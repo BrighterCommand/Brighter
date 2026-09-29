@@ -6,11 +6,11 @@ using Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
 using Paramore.Brighter.Core.Tests.MessageDispatch.TestDoubles;
 using Paramore.Brighter.Testing;
 using Paramore.Brighter.ServiceActivator;
-using Xunit;
+
 
 namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
 {
-    public class MessageDispatcherRoutingTests : IDisposable
+    public class MessageDispatcherRoutingTests
     {
         private readonly Dispatcher _dispatcher;
         private readonly DrainSignal _drain = new();
@@ -46,35 +46,39 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
                 requestContextFactory: new InMemoryRequestContextFactory()
             );
 
+        }
+
+        [Before(HookType.Test)]
+        public async Task Setup()
+        {
             var @event = new MyEvent();
             var message = new MyEventMessageMapper().MapToMessage(@event, new Publication{Topic = _routingKey});
             _bus.Enqueue(message);
 
-            Assert.Equal(DispatcherState.DS_AWAITING, _dispatcher.State);
+            await Assert.That(_dispatcher.State).IsEqualTo(DispatcherState.DS_AWAITING);
             _dispatcher.Receive();
             
         }
 
-#pragma warning disable xUnit1031
-        [Fact]
-        public void When_A_Message_Dispatcher_Is_Asked_To_Connect_A_Channel_And_Handler()
+        [Test]
+        public async Task When_A_Message_Dispatcher_Is_Asked_To_Connect_A_Channel_And_Handler()
         {
-            _drain.WhenDrainedAsync(_routingKey).Wait();
+            await _drain.WhenDrainedAsync(_routingKey);
             _timeProvider.Advance(TimeSpan.FromSeconds(2)); //This will trigger requeue of not acked/rejected messages
             
-            _dispatcher.End().Wait();
+            await _dispatcher.End();
             
-            Assert.Empty(_bus.Stream(_routingKey));
-            Assert.Equal(DispatcherState.DS_STOPPED, _dispatcher.State);
-            Assert.NotNull(_commandProcessor.Observe<MyEvent>());
-            Assert.Contains(_commandProcessor.Commands, ctype => ctype == CommandType.Publish);
+            await Assert.That(_bus.Stream(_routingKey)).IsEmpty();
+            await Assert.That(_dispatcher.State).IsEqualTo(DispatcherState.DS_STOPPED);
+            await Assert.That(_commandProcessor.Observe<MyEvent>()).IsNotNull();
+            await Assert.That(System.Linq.Enumerable.Any(_commandProcessor.Commands, ctype => ctype == CommandType.Publish)).IsTrue();
         }
-#pragma warning restore xUnit1031
         
-        public void Dispose()
+        [After(HookType.Test)]
+        public async Task Dispose()
         {
             if (_dispatcher?.State == DispatcherState.DS_RUNNING)
-                _dispatcher.End().Wait();
+                await _dispatcher.End();
         }
     }
 }

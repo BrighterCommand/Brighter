@@ -41,11 +41,10 @@ using Polly;
 using Polly.Registry;
 using Serilog.Events;
 using Serilog.Sinks.TestCorrelator;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Observability.CommandProcessor;
 
-[Collection("Observability")]
+[NotInParallel("Observability")]
 public class OutboxCancellationTracingTests : IDisposable
 {
     private readonly List<Activity> _spans = [];
@@ -80,11 +79,11 @@ public class OutboxCancellationTracingTests : IDisposable
             _pipelines, _mediator, new InMemorySchedulerFactory(), tracer: _tracer);
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(true, true)]
+    [Test]
+    [Arguments(false, false)]
+    [Arguments(true, false)]
+    [Arguments(false, true)]
+    [Arguments(true, true)]
     public async Task When_the_caller_cancels_an_outbox_deposit_should_record_cancellation(bool bulk, bool contextOnly)
     {
         // Arrange
@@ -96,22 +95,22 @@ public class OutboxCancellationTracingTests : IDisposable
 
         // Act
         if (bulk)
-            await Assert.ThrowsAsync<ChannelFailureException>(() =>
-                _processor.DepositPostAsync<MyEvent>([message], requestContext: context, cancellationToken: token));
+            await Assert.That(() =>
+                _processor.DepositPostAsync<MyEvent>([message], requestContext: context, cancellationToken: token)).ThrowsExactly<ChannelFailureException>();
         else
-            await Assert.ThrowsAsync<ChannelFailureException>(() =>
-                _processor.PostAsync(message, context, cancellationToken: token));
+            await Assert.That(() =>
+                _processor.PostAsync(message, context, cancellationToken: token)).ThrowsExactly<ChannelFailureException>();
 
         // Assert
-        Assert.Equal(0, _outbox.EntryCount);
-        AssertCancelled(Assert.Single(_spans, s => s.DisplayName == (bulk ? "MyEvent create" : "MyEvent deposit")));
-        AssertNoErrorLog();
+        await Assert.That(_outbox.EntryCount).IsEqualTo(0);
+        await AssertCancelled(await Assert.That(System.Linq.Enumerable.Where(_spans, s => s.DisplayName == (bulk ? "MyEvent create" : "MyEvent deposit"))).HasSingleItem());
+        await AssertNoErrorLog();
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
+    [Test]
+    [Arguments(false, false)]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
     public async Task When_the_caller_cancels_outbox_dispatch_should_record_cancellation(bool sweep, bool bulk)
     {
         // Arrange
@@ -128,17 +127,17 @@ public class OutboxCancellationTracingTests : IDisposable
             await _processor.ClearOutboxAsync([message.Id], context, cancellationToken: _caller.Token);
 
         // Assert
-        Assert.Equal(message.Id, Assert.Single(_outbox.OutstandingMessages(TimeSpan.Zero, context)).Id);
-        AssertCancelled(Assert.Single(_spans, s => s.DisplayName == $"{_topic} publish"));
-        AssertCancelled(Assert.Single(_spans, s => s.DisplayName == $"{BrighterSemanticConventions.ClearMessages} clear"));
+        await Assert.That((await Assert.That(_outbox.OutstandingMessages(TimeSpan.Zero, context)).HasSingleItem()).Id).IsEqualTo(message.Id);
+        await AssertCancelled(await Assert.That(System.Linq.Enumerable.Where(_spans, s => s.DisplayName == $"{_topic} publish")).HasSingleItem());
+        await AssertCancelled(await Assert.That(System.Linq.Enumerable.Where(_spans, s => s.DisplayName == $"{BrighterSemanticConventions.ClearMessages} clear")).HasSingleItem());
         if (!sweep)
-            AssertCancelled(Assert.Single(_spans, s => s.DisplayName == $"{BrighterSemanticConventions.ClearMessages} create"));
-        AssertNoErrorLog();
+            await AssertCancelled(await Assert.That(System.Linq.Enumerable.Where(_spans, s => s.DisplayName == $"{BrighterSemanticConventions.ClearMessages} create")).HasSingleItem());
+        await AssertNoErrorLog();
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     public async Task When_a_send_is_cancelled_should_dispatch_the_same_topic_on_the_next_sweep(bool bulk)
     {
         // Arrange
@@ -150,19 +149,19 @@ public class OutboxCancellationTracingTests : IDisposable
 
         // Act
         await _mediator.ClearOutstandingFromOutboxAsync(1, TimeSpan.Zero, bulk, context, cancellationToken: _caller.Token);
-        Assert.Equal(first.Id, Assert.Single(_outbox.OutstandingMessages(TimeSpan.Zero, context)).Id);
+        await Assert.That((await Assert.That(_outbox.OutstandingMessages(TimeSpan.Zero, context)).HasSingleItem()).Id).IsEqualTo(first.Id);
         _producer.OnSending = null;
         _outbox.Add(next, context);
         await _mediator.ClearOutstandingFromOutboxAsync(2, TimeSpan.Zero, bulk, new RequestContext());
 
         // Assert
-        Assert.Empty(_breaker.TrippedTopics);
-        Assert.Empty(_outbox.OutstandingMessages(TimeSpan.Zero, context));
+        await Assert.That(_breaker.TrippedTopics).IsEmpty();
+        await Assert.That(_outbox.OutstandingMessages(TimeSpan.Zero, context)).IsEmpty();
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     public async Task When_the_context_token_cancels_a_send_should_leave_the_topic_available_for_retry(bool bulk)
     {
         // Arrange
@@ -176,20 +175,20 @@ public class OutboxCancellationTracingTests : IDisposable
         await _mediator.ClearOutstandingFromOutboxAsync(1, TimeSpan.Zero, bulk, context);
 
         // Assert
-        Assert.Empty(_breaker.TrippedTopics);
-        Assert.Equal(message.Id, Assert.Single(_outbox.OutstandingMessages(TimeSpan.Zero, context)).Id);
-        AssertCancelled(Assert.Single(_spans, s => s.DisplayName == $"{_topic} publish"));
-        AssertCancelled(Assert.Single(_spans, s => s.DisplayName == $"{BrighterSemanticConventions.ClearMessages} clear"));
-        AssertNoErrorLog();
+        await Assert.That(_breaker.TrippedTopics).IsEmpty();
+        await Assert.That((await Assert.That(_outbox.OutstandingMessages(TimeSpan.Zero, context)).HasSingleItem()).Id).IsEqualTo(message.Id);
+        await AssertCancelled(await Assert.That(System.Linq.Enumerable.Where(_spans, s => s.DisplayName == $"{_topic} publish")).HasSingleItem());
+        await AssertCancelled(await Assert.That(System.Linq.Enumerable.Where(_spans, s => s.DisplayName == $"{BrighterSemanticConventions.ClearMessages} clear")).HasSingleItem());
+        await AssertNoErrorLog();
 
         _producer.OnSending = null;
         await _mediator.ClearOutstandingFromOutboxAsync(1, TimeSpan.Zero, bulk, new RequestContext());
-        Assert.Empty(_outbox.OutstandingMessages(TimeSpan.Zero, context));
+        await Assert.That(_outbox.OutstandingMessages(TimeSpan.Zero, context)).IsEmpty();
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
     public async Task When_batch_creation_fails_should_record_the_fault_on_the_producer_and_clear_spans(bool independentCancellation)
     {
         // Arrange
@@ -202,22 +201,22 @@ public class OutboxCancellationTracingTests : IDisposable
         _producer.OnCreatingBatches = () => throw fault;
 
         // Act
-        var thrown = await Record.ExceptionAsync(() => _mediator.ClearOutstandingFromOutboxAsync(1, TimeSpan.Zero, true, context));
+        var thrown = await TestExceptionRecorder.CaptureAsync(() => _mediator.ClearOutstandingFromOutboxAsync(1, TimeSpan.Zero, true, context));
 
         // Assert
-        Assert.Same(fault, thrown);
-        var producer = Assert.Single(_spans, s => s.DisplayName == $"{_topic} publish");
-        Assert.Equal(ActivityStatusCode.Error, producer.Status);
-        Assert.Single(producer.Events, e => e.Name == "exception");
-        Assert.DoesNotContain(producer.Events, e => e.Name == "paramore.brighter.cancelled");
-        var clear = Assert.Single(_spans, s => s.DisplayName == $"{BrighterSemanticConventions.ClearMessages} clear");
-        Assert.Equal(ActivityStatusCode.Error, clear.Status);
-        Assert.Equal(message.Id, Assert.Single(_outbox.OutstandingMessages(TimeSpan.Zero, context)).Id);
+        await Assert.That(thrown).IsSameReferenceAs(fault);
+        var producer = await Assert.That(System.Linq.Enumerable.Where(_spans, s => s.DisplayName == $"{_topic} publish")).HasSingleItem();
+        await Assert.That(producer.Status).IsEqualTo(ActivityStatusCode.Error);
+        await Assert.That(System.Linq.Enumerable.Where(producer.Events, e => e.Name == "exception")).HasSingleItem();
+        await Assert.That(System.Linq.Enumerable.Any(producer.Events, e => e.Name == "paramore.brighter.cancelled")).IsFalse();
+        var clear = await Assert.That(System.Linq.Enumerable.Where(_spans, s => s.DisplayName == $"{BrighterSemanticConventions.ClearMessages} clear")).HasSingleItem();
+        await Assert.That(clear.Status).IsEqualTo(ActivityStatusCode.Error);
+        await Assert.That((await Assert.That(_outbox.OutstandingMessages(TimeSpan.Zero, context)).HasSingleItem()).Id).IsEqualTo(message.Id);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
     public async Task When_clearing_directly_should_keep_the_outcome_on_the_owned_spans(bool callerCancels)
     {
         // Arrange
@@ -233,20 +232,20 @@ public class OutboxCancellationTracingTests : IDisposable
         await _mediator.ClearOutboxAsync([message.Id], context, cancellationToken: _caller.Token);
 
         // Assert
-        Assert.Equal(ActivityStatusCode.Unset, parent.Status);
-        Assert.DoesNotContain(parent.Events, e => e.Name is "exception" or "paramore.brighter.cancelled");
-        var clear = Assert.Single(_spans, s => s.DisplayName == $"{BrighterSemanticConventions.ClearMessages} clear");
-        Assert.Equal(parent.SpanId, clear.ParentSpanId);
+        await Assert.That(parent.Status).IsEqualTo(ActivityStatusCode.Unset);
+        await Assert.That(System.Linq.Enumerable.Any(parent.Events, e => e.Name is "exception" or "paramore.brighter.cancelled")).IsFalse();
+        var clear = await Assert.That(System.Linq.Enumerable.Where(_spans, s => s.DisplayName == $"{BrighterSemanticConventions.ClearMessages} clear")).HasSingleItem();
+        await Assert.That(clear.ParentSpanId).IsEqualTo(parent.SpanId);
         if (callerCancels)
-            AssertCancelled(clear);
+            await AssertCancelled(clear);
         else
         {
-            Assert.Equal(ActivityStatusCode.Error, clear.Status);
-            Assert.Contains(_topic, _breaker.TrippedTopics);
+            await Assert.That(clear.Status).IsEqualTo(ActivityStatusCode.Error);
+            await Assert.That(_breaker.TrippedTopics).Contains(_topic);
         }
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_caller_cancels_archiving_should_record_cancellation()
     {
         // Arrange
@@ -255,23 +254,23 @@ public class OutboxCancellationTracingTests : IDisposable
         _caller.Cancel();
 
         // Act
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => archiver.ArchiveAsync(TimeSpan.Zero, cancellationToken: _caller.Token));
+        await Assert.That(() => archiver.ArchiveAsync(TimeSpan.Zero, cancellationToken: _caller.Token)).Throws<OperationCanceledException>();
 
         // Assert
-        AssertCancelled(Assert.Single(_spans, s => s.DisplayName == $"{BrighterSemanticConventions.ArchiveMessages} archive"));
-        AssertNoErrorLog();
+        await AssertCancelled(await Assert.That(System.Linq.Enumerable.Where(_spans, s => s.DisplayName == $"{BrighterSemanticConventions.ArchiveMessages} archive")).HasSingleItem());
+        await AssertNoErrorLog();
     }
 
-    private static void AssertCancelled(Activity span)
+    private static async Task AssertCancelled(Activity span)
     {
-        Assert.Equal(ActivityStatusCode.Unset, span.Status);
-        Assert.Single(span.Events, e => e.Name == "paramore.brighter.cancelled");
-        Assert.DoesNotContain(span.Events, e => e.Name == "exception");
-        Assert.Null(span.GetTagItem("error.type"));
+        await Assert.That(span.Status).IsEqualTo(ActivityStatusCode.Unset);
+        await Assert.That(System.Linq.Enumerable.Where(span.Events, e => e.Name == "paramore.brighter.cancelled")).HasSingleItem();
+        await Assert.That(System.Linq.Enumerable.Any(span.Events, e => e.Name == "exception")).IsFalse();
+        await Assert.That(span.GetTagItem("error.type")).IsNull();
     }
 
-    private static void AssertNoErrorLog()
-        => Assert.DoesNotContain(TestCorrelator.GetLogEventsFromCurrentContext(), e => e.Level >= LogEventLevel.Error);
+    private static async Task AssertNoErrorLog()
+        => await Assert.That(System.Linq.Enumerable.Any(TestCorrelator.GetLogEventsFromCurrentContext(), e => e.Level >= LogEventLevel.Error)).IsFalse();
 
     public void Dispose()
     {

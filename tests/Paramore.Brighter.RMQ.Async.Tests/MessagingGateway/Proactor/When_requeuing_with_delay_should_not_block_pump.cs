@@ -27,12 +27,11 @@ using System.Diagnostics;
 using System.Threading.Tasks;
 using Paramore.Brighter.MessagingGateway.RMQ.Async;
 using Paramore.Brighter.RMQ.Async.Tests.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.RMQ.Async.Tests.MessagingGateway.Proactor;
 
 /// <summary>The native scheduler accepts a delayed retry without blocking the message pump for the delay.</summary>
-[Trait("Category", "RMQ")]
+[Property("Category", "RMQ")]
 public class RmqMessageConsumerDelayTestsAsync : IAsyncDisposable
 {
     private readonly IAmAMessageProducerAsync _messageProducer;
@@ -73,13 +72,13 @@ public class RmqMessageConsumerDelayTestsAsync : IAsyncDisposable
             .GetResult();
     }
 
-    [Fact]
+    [Test]
     public async Task When_requeuing_with_delay_should_not_block_pump()
     {
         //Arrange
         await _messageProducer.SendAsync(_message);
         var received = await _channel.ReceiveAsync(TimeSpan.FromMilliseconds(10000));
-        Assert.False(received.IsEmpty);
+        await Assert.That(received.IsEmpty).IsFalse();
 
         //Act
         var stopwatch = Stopwatch.StartNew();
@@ -87,13 +86,12 @@ public class RmqMessageConsumerDelayTestsAsync : IAsyncDisposable
         stopwatch.Stop();
 
         //Assert
-        Assert.True(result, "Requeue should succeed");
+        await Assert.That(result).IsTrue().Because("Requeue should succeed");
 
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(2),
-            $"Requeue should not block with Task.Delay; took {stopwatch.Elapsed.TotalSeconds:F1}s");
+        await Assert.That(stopwatch.Elapsed < TimeSpan.FromSeconds(2)).IsTrue().Because($"Requeue should not block with Task.Delay; took {stopwatch.Elapsed.TotalSeconds:F1}s");
 
         var requeued = await _channel.ReceiveAsync(TimeSpan.FromMilliseconds(10000));
-        Assert.Equal(_message.Body.Value, requeued.Body.Value);
+        await Assert.That(requeued.Body.Value).IsEqualTo(_message.Body.Value);
     }
 
     public async ValueTask DisposeAsync()

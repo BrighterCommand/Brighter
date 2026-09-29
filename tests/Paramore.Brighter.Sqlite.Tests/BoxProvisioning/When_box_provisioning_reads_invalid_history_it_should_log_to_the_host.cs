@@ -29,13 +29,12 @@ using Microsoft.Extensions.Logging;
 using Paramore.Brighter.BoxProvisioning;
 using Paramore.Brighter.BoxProvisioning.Sqlite;
 using Paramore.Brighter.Sqlite.Tests.BoxProvisioning.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Sqlite.Tests.BoxProvisioning;
 
 public class BoxProvisioningHostLoggingTests
 {
-    [Fact]
+    [Test]
     public async Task When_box_provisioning_reads_invalid_history_it_should_log_to_the_host()
     {
         //Arrange
@@ -56,12 +55,12 @@ public class BoxProvisioningHostLoggingTests
         capture.Logger.Entries.Clear();
 
         //Act
-        await Assert.ThrowsAsync<SqliteException>(() => provisioner.ProvisionAsync());
+        await Assert.That(() => provisioner.ProvisionAsync()).ThrowsExactly<SqliteException>();
 
         //Assert
-        Assert.Contains(capture.Logger.Entries, entry => entry.Level == LogLevel.Debug &&
-            entry.Exception is SqliteException && entry.Message.Contains("Pre-lock maxVersion hint"));
-        Assert.Contains(capture.Logger.Entries, entry => entry.Level == LogLevel.Information &&
-            entry.Message.Contains("Box migration history for Messages"));
+        await Assert.That(System.Linq.Enumerable.Any(capture.Logger.Entries, entry => entry.Level == LogLevel.Debug &&
+            entry.Exception is SqliteException && entry.Message.Contains("Pre-lock maxVersion hint"))).IsTrue();
+        await Assert.That(System.Linq.Enumerable.Any(capture.Logger.Entries, entry => entry.Level == LogLevel.Information &&
+            entry.Message.Contains("Box migration history for Messages"))).IsTrue();
     }
 }

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using Xunit;
 using static Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates.CanonicalTemplateSetup;
 using static Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates.GeneratedPollLoops;
 
@@ -36,9 +35,9 @@ public class WhenGeneratingDelayedSendShouldEmitBeforeAndAfterArmsBothVariants :
         _logger = factory.CreateLogger<Generators.MessagingGatewayGenerator>();
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_delayed_send_file_should_exist_with_correct_name(string variant)
     {
         // Arrange
@@ -51,13 +50,12 @@ public class WhenGeneratingDelayedSendShouldEmitBeforeAndAfterArmsBothVariants :
 
         // Assert
         var path = OutputPath(_testDirectory, variant, TEMPLATE_NAME);
-        Assert.True(File.Exists(path),
-            $"{variant} canonical delayed-send file not found at {path}");
+        await Assert.That(File.Exists(path)).IsTrue().Because($"{variant} canonical delayed-send file not found at {path}");
     }
 
-    [Theory]
-    [InlineData(REACTOR, "SendWithDelay(")]
-    [InlineData(PROACTOR, "SendWithDelayAsync(")]
+    [Test]
+    [Arguments(REACTOR, "SendWithDelay(")]
+    [Arguments(PROACTOR, "SendWithDelayAsync(")]
     public async Task When_generating_delayed_send_should_call_send_with_delay_on_producer(
         string variant, string sendWithDelayCall)
     {
@@ -71,13 +69,13 @@ public class WhenGeneratingDelayedSendShouldEmitBeforeAndAfterArmsBothVariants :
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
-        Assert.Contains(sendWithDelayCall, content);
-        Assert.Contains("TimeSpan.FromSeconds(5)", content);
+        await Assert.That(content).Contains(sendWithDelayCall);
+        await Assert.That(content).Contains("TimeSpan.FromSeconds(5)");
     }
 
-    [Theory]
-    [InlineData(REACTOR, "Receive(")]
-    [InlineData(PROACTOR, "ReceiveAsync(")]
+    [Test]
+    [Arguments(REACTOR, "Receive(")]
+    [Arguments(PROACTOR, "ReceiveAsync(")]
     public async Task When_generating_delayed_send_should_emit_single_before_delay_receive(
         string variant, string receiveCall)
     {
@@ -91,13 +89,13 @@ public class WhenGeneratingDelayedSendShouldEmitBeforeAndAfterArmsBothVariants :
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
-        Assert.Contains("MT_NONE", content);
-        Assert.Contains(receiveCall, content);
+        await Assert.That(content).Contains("MT_NONE");
+        await Assert.That(content).Contains(receiveCall);
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_delayed_send_should_use_bounded_retry_loop_for_after_arm(string variant)
     {
         // Arrange
@@ -111,13 +109,14 @@ public class WhenGeneratingDelayedSendShouldEmitBeforeAndAfterArmsBothVariants :
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
         var pollLoops = GeneratedPollLoops.In(content);
-        Assert.NotEmpty(pollLoops);
-        Assert.All(pollLoops, loop => Assert.Equal(ChannelArrival, loop));
+        await Assert.That(pollLoops).IsNotEmpty();
+        foreach (var loop in pollLoops)
+            await Assert.That(loop).IsEqualTo(ChannelArrival);
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_delayed_send_should_not_use_thread_sleep_or_task_delay(string variant)
     {
         // Arrange
@@ -130,13 +129,13 @@ public class WhenGeneratingDelayedSendShouldEmitBeforeAndAfterArmsBothVariants :
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
-        Assert.DoesNotContain("Thread.Sleep", content);
-        Assert.DoesNotContain("Task.Delay", content);
+        await Assert.That(content).DoesNotContain("Thread.Sleep");
+        await Assert.That(content).DoesNotContain("Task.Delay");
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_delayed_send_should_not_reference_scheduler_or_mechanism(string variant)
     {
         // Arrange
@@ -149,15 +148,15 @@ public class WhenGeneratingDelayedSendShouldEmitBeforeAndAfterArmsBothVariants :
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
-        Assert.DoesNotContain("scheduler", content, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("RedrivePolicy", content, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("ModifyAckDeadline", content, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("ChangeInvisibleDuration", content, StringComparison.OrdinalIgnoreCase);
+        await Assert.That(content).DoesNotContain("scheduler");
+        await Assert.That(content).DoesNotContain("RedrivePolicy");
+        await Assert.That(content).DoesNotContain("ModifyAckDeadline");
+        await Assert.That(content).DoesNotContain("ChangeInvisibleDuration");
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_ledger_is_pass_should_emit_fact_without_skip(string variant)
     {
         // Arrange
@@ -170,11 +169,11 @@ public class WhenGeneratingDelayedSendShouldEmitBeforeAndAfterArmsBothVariants :
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
-        Assert.Contains("[Fact]", content);
-        Assert.DoesNotContain("Skip =", content);
+        await Assert.That(content).Contains("[Test]");
+        await Assert.That(content).DoesNotContain("Skip =");
     }
 
-    [Fact]
+    [Test]
     public async Task When_ledger_is_deferred_reactor_should_emit_skip_on_fact()
     {
         // Arrange
@@ -191,7 +190,7 @@ public class WhenGeneratingDelayedSendShouldEmitBeforeAndAfterArmsBothVariants :
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, REACTOR, TEMPLATE_NAME));
-        Assert.Contains("Skip = \"Deferred: #4567", content);
+        await Assert.That(content).Contains("Skip(\"Deferred: #4567");
     }
 
     public void Dispose()

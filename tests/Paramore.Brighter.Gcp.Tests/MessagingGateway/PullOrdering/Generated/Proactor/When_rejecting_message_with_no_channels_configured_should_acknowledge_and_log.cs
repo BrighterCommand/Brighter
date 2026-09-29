@@ -8,7 +8,8 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
-using Xunit;
+using TUnit.Core;
+using TUnit.Assertions;
 
 namespace Paramore.Brighter.Gcp.Tests.MessagingGateway.PullOrdering.Proactor;
 
@@ -17,9 +18,9 @@ namespace Paramore.Brighter.Gcp.Tests.MessagingGateway.PullOrdering.Proactor;
 /// never comes back, and the message behind it still arrives. Messages are identified by id, never
 /// by arrival order.
 /// </summary>
-[Trait("Category", "GcpPubSubPullOrdering")]
-[Collection("PullOrdering")]
-public class WhenRejectingMessageWithNoChannelsConfiguredShouldAcknowledgeAndLogAsync : IAsyncLifetime
+[Property("Category", "GcpPubSubPullOrdering")]
+[NotInParallel("PullOrdering")]
+public class WhenRejectingMessageWithNoChannelsConfiguredShouldAcknowledgeAndLogAsync
 {
     private readonly IAmAMessageGatewayProactorProvider _messageGatewayProvider;
     private readonly IAmAMessageBuilder _messageBuilder;
@@ -40,17 +41,20 @@ public class WhenRejectingMessageWithNoChannelsConfiguredShouldAcknowledgeAndLog
         _messageAssertion = new DefaultMessageAssertion();
     }
 
+    [Before(HookType.Test)]
     public Task InitializeAsync()
     {
         return Task.CompletedTask;
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         await _messageGatewayProvider.CleanUpAsync(_producer, _channel, _sentMessages);
     }
 
-    [Fact(Skip = "Deferred: #4240 — no channels configured: acknowledge and log not yet conformant for GCP / PullOrdering (maintainer sign-off)")]
+    [Test]
+    [Skip("Deferred: #4240 — no channels configured: acknowledge and log not yet conformant for GCP / PullOrdering (maintainer sign-off)")]
     public async Task When_rejecting_message_with_no_channels_configured_should_acknowledge_and_log_async()
     {
         // Arrange
@@ -79,7 +83,7 @@ public class WhenRejectingMessageWithNoChannelsConfiguredShouldAcknowledgeAndLog
 
         // Act
         var received = await _channel.ReceiveAsync(TimeSpan.FromMilliseconds(15000));
-        Assert.NotEqual(MessageType.MT_NONE, received.Header.MessageType);
+        await Assert.That(received.Header.MessageType).IsNotEqualTo(MessageType.MT_NONE);
 
         var rejectedMessage = _sentMessages.Single(m => m.Header.MessageId == received.Header.MessageId);
         var theOtherMessage = _sentMessages.Single(m => m.Header.MessageId != rejectedMessage.Header.MessageId);
@@ -87,7 +91,7 @@ public class WhenRejectingMessageWithNoChannelsConfiguredShouldAcknowledgeAndLog
         var rejected = await _channel.RejectAsync(received, new MessageRejectionReason(RejectionReason.DeliveryError, "Test rejection with no channels configured"));
 
         // Assert
-        Assert.True(rejected, "RejectAsync should return true when no channels are configured");
+        await Assert.That(rejected).IsTrue().Because("RejectAsync should return true when no channels are configured");
 
         // Assert
         var receivedOther = new Message();
@@ -100,13 +104,13 @@ public class WhenRejectingMessageWithNoChannelsConfiguredShouldAcknowledgeAndLog
                 continue;
             }
 
-            Assert.NotEqual(rejectedMessage.Header.MessageId, next.Header.MessageId);
+            await Assert.That(next.Header.MessageId).IsNotEqualTo(rejectedMessage.Header.MessageId);
 
             receivedOther = next;
             break;
         }
 
-        Assert.NotEqual(MessageType.MT_NONE, receivedOther.Header.MessageType);
-        _messageAssertion.Assert(theOtherMessage, receivedOther);
+        await Assert.That(receivedOther.Header.MessageType).IsNotEqualTo(MessageType.MT_NONE);
+        await _messageAssertion.AssertAsync(theOtherMessage, receivedOther);
     }
 }

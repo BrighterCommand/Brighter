@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using Xunit;
 using static Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates.CanonicalTemplateSetup;
 using static Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates.GeneratedPollLoops;
 
@@ -40,9 +39,9 @@ public class WhenGeneratingNackTestShouldEmitRedeliveryAndTwoMessageVariantBothV
         _logger = factory.CreateLogger<Generators.MessagingGatewayGenerator>();
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_nack_file_should_exist_with_correct_name(string variant)
     {
         // Arrange
@@ -55,13 +54,12 @@ public class WhenGeneratingNackTestShouldEmitRedeliveryAndTwoMessageVariantBothV
 
         // Assert
         var path = OutputPath(_testDirectory, variant, TEMPLATE_NAME);
-        Assert.True(File.Exists(path),
-            $"{variant} canonical nack-redelivery file not found at {path}");
+        await Assert.That(File.Exists(path)).IsTrue().Because($"{variant} canonical nack-redelivery file not found at {path}");
     }
 
-    [Theory]
-    [InlineData(REACTOR, "Nack(")]
-    [InlineData(PROACTOR, "NackAsync(")]
+    [Test]
+    [Arguments(REACTOR, "Nack(")]
+    [Arguments(PROACTOR, "NackAsync(")]
     public async Task When_generating_nack_should_call_nack_on_received_message(string variant, string nackCall)
     {
         // Arrange
@@ -74,12 +72,12 @@ public class WhenGeneratingNackTestShouldEmitRedeliveryAndTwoMessageVariantBothV
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
-        Assert.Contains(nackCall, content);
+        await Assert.That(content).Contains(nackCall);
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_nack_should_assert_redelivery_inside_bounded_retry_loop(string variant)
     {
         // Arrange
@@ -93,13 +91,14 @@ public class WhenGeneratingNackTestShouldEmitRedeliveryAndTwoMessageVariantBothV
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
         var pollLoops = GeneratedPollLoops.In(content);
-        Assert.Equal(ARRIVAL_WAITS, pollLoops.Count);
-        Assert.All(pollLoops, loop => Assert.Equal(ChannelArrival, loop));
+        await Assert.That(pollLoops.Count).IsEqualTo(ARRIVAL_WAITS);
+        foreach (var loop in pollLoops)
+            await Assert.That(loop).IsEqualTo(ChannelArrival);
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_nack_should_contain_two_message_variant(string variant)
     {
         // Arrange
@@ -112,12 +111,12 @@ public class WhenGeneratingNackTestShouldEmitRedeliveryAndTwoMessageVariantBothV
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
-        Assert.Contains("When_nacking_first_of_two_messages_should_redeliver_nacked_then_receive_second", content);
+        await Assert.That(content).Contains("When_nacking_first_of_two_messages_should_redeliver_nacked_then_receive_second");
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_ledger_is_pass_should_emit_fact_without_skip(string variant)
     {
         // Arrange
@@ -130,11 +129,11 @@ public class WhenGeneratingNackTestShouldEmitRedeliveryAndTwoMessageVariantBothV
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
-        Assert.Contains("[Fact]", content);
-        Assert.DoesNotContain("Skip =", content);
+        await Assert.That(content).Contains("[Test]");
+        await Assert.That(content).DoesNotContain("Skip =");
     }
 
-    [Fact]
+    [Test]
     public async Task When_ledger_is_deferred_reactor_should_emit_skip_on_fact()
     {
         // Arrange
@@ -151,12 +150,12 @@ public class WhenGeneratingNackTestShouldEmitRedeliveryAndTwoMessageVariantBothV
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, REACTOR, TEMPLATE_NAME));
-        Assert.Contains("Skip = \"Deferred: #9999", content);
+        await Assert.That(content).Contains("Skip(\"Deferred: #9999");
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_nack_should_tell_the_following_message_from_the_nacked_one(string variant)
     {
         // Arrange
@@ -170,11 +169,12 @@ public class WhenGeneratingNackTestShouldEmitRedeliveryAndTwoMessageVariantBothV
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
         var sent = GeneratedSentMessages.In(content);
-        Assert.Equal(DISTINCTLY_BUILT_MESSAGES, sent.Count);
-        Assert.All(sent, message => Assert.Equal(new SentMessage(message.Name, HasOwnId: true, HasOwnBody: true), message));
+        await Assert.That(sent.Count).IsEqualTo(DISTINCTLY_BUILT_MESSAGES);
+        foreach (var message in sent)
+            await Assert.That(message).IsEqualTo(new SentMessage(message.Name, HasOwnId: true, HasOwnBody: true));
 
-        Assert.Contains("Assert.Contains(nackedMessage.Header.MessageId.Value, observedIds)", content);
-        Assert.Contains("Assert.Contains(theOtherMessage.Header.MessageId.Value, observedIds)", content);
+        await Assert.That(content).Contains("Assert.That(observedIds).Contains(nackedMessage.Header.MessageId.Value)");
+        await Assert.That(content).Contains("Assert.That(observedIds).Contains(theOtherMessage.Header.MessageId.Value)");
     }
 
     public void Dispose()

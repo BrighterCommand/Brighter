@@ -28,11 +28,10 @@ using System.Threading;
 using System.Threading.Tasks;
 using Paramore.Brighter.MessagingGateway.RMQ.Async;
 using Paramore.Brighter.RMQ.Async.Tests.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.RMQ.Async.Tests.MessagingGateway.Proactor;
 
-[Trait("Category", "RMQ")]
+[Property("Category", "RMQ")]
 public class RmqGlobalRetrySchedulerTests : IAsyncDisposable
 {
     private readonly RmqMessageProducer _messageProducer;
@@ -74,51 +73,51 @@ public class RmqGlobalRetrySchedulerTests : IAsyncDisposable
             .GetResult();
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(5)]
+    [Test]
+    [Arguments(0)]
+    [Arguments(5)]
     public async Task When_retrying_with_a_global_scheduler_should_pass_the_physical_queue(int seconds)
     {
         //Arrange
         await _messageProducer.SendAsync(_message);
-        var received = Assert.Single(await _consumer.ReceiveAsync(TimeSpan.FromSeconds(5)));
-        Assert.Equal(_message.Id, received.Id);
+        var received = await Assert.That(await _consumer.ReceiveAsync(TimeSpan.FromSeconds(5))).HasSingleItem();
+        await Assert.That(received.Id).IsEqualTo(_message.Id);
         var delay = TimeSpan.FromSeconds(seconds);
 
         //Act
         var accepted = await _consumer.RequeueAsync(received, delay);
 
         //Assert
-        Assert.True(accepted);
-        Assert.Equal(_queue, _scheduler.Queue);
-        Assert.Equal(delay, _scheduler.Delay);
-        Assert.Same(received, _scheduler.Message);
-        Assert.Equal(_message.Header.Topic, received.Header.Topic);
+        await Assert.That(accepted).IsTrue();
+        await Assert.That(_scheduler.Queue).IsEqualTo(_queue);
+        await Assert.That(_scheduler.Delay).IsEqualTo(delay);
+        await Assert.That(_scheduler.Message).IsSameReferenceAs(received);
+        await Assert.That(received.Header.Topic).IsEqualTo(_message.Header.Topic);
     }
 
-    [Fact]
+    [Test]
     public async Task When_cancelling_before_acceptance_should_preserve_the_original()
     {
         //Arrange
         await _messageProducer.SendAsync(_message);
-        var received = Assert.Single(await _consumer.ReceiveAsync(TimeSpan.FromSeconds(5)));
+        var received = await Assert.That(await _consumer.ReceiveAsync(TimeSpan.FromSeconds(5))).HasSingleItem();
 
         //Act
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            _consumer.RequeueAsync(received, TimeSpan.Zero, new CancellationToken(canceled: true)));
+        await Assert.That(() =>
+            _consumer.RequeueAsync(received, TimeSpan.Zero, new CancellationToken(canceled: true))).Throws<OperationCanceledException>();
 
         //Assert
-        Assert.Null(_scheduler.Message);
+        await Assert.That(_scheduler.Message).IsNull();
         await _consumer.NackAsync(received);
-        Assert.Equal(_message.Id, Assert.Single(await _consumer.ReceiveAsync(TimeSpan.FromSeconds(5))).Id);
+        await Assert.That((await Assert.That(await _consumer.ReceiveAsync(TimeSpan.FromSeconds(5))).HasSingleItem()).Id).IsEqualTo(_message.Id);
     }
 
-    [Fact]
+    [Test]
     public async Task When_acknowledgement_fails_after_acceptance_should_preserve_both_deliveries()
     {
         //Arrange
         await _messageProducer.SendAsync(_message);
-        var original = Assert.Single(await _consumer.ReceiveAsync(TimeSpan.FromSeconds(5)));
+        var original = await Assert.That(await _consumer.ReceiveAsync(TimeSpan.FromSeconds(5))).HasSingleItem();
         _scheduler.Accept = async (message, destination, delay, token) =>
         {
             await _messageProducer.RequeueAsync(message, destination, delay, token);
@@ -126,7 +125,7 @@ public class RmqGlobalRetrySchedulerTests : IAsyncDisposable
         };
 
         //Act
-        await Assert.ThrowsAsync<ChannelFailureException>(() => _consumer.RequeueAsync(original, TimeSpan.Zero));
+        await Assert.That(() => _consumer.RequeueAsync(original, TimeSpan.Zero)).ThrowsExactly<ChannelFailureException>();
 
         //Assert
         await using var recovery = new RmqMessageConsumer(_connection, _queue, _message.Header.Topic,
@@ -134,15 +133,15 @@ public class RmqGlobalRetrySchedulerTests : IAsyncDisposable
         var ids = new HashSet<Id>();
         for (var i = 0; i < 2; i++)
         {
-            var delivery = Assert.Single(await recovery.ReceiveAsync(TimeSpan.FromSeconds(5)));
-            Assert.False(delivery.IsEmpty);
+            var delivery = await Assert.That(await recovery.ReceiveAsync(TimeSpan.FromSeconds(5))).HasSingleItem();
+            await Assert.That(delivery.IsEmpty).IsFalse();
             ids.Add(delivery.Id);
             if (delivery.Id != original.Id)
-                Assert.Equal(original.Id.Value, delivery.Header.Bag[Message.OriginalMessageIdHeaderName]);
+                await Assert.That(delivery.Header.Bag[Message.OriginalMessageIdHeaderName]).IsEqualTo(original.Id.Value);
             await recovery.AcknowledgeAsync(delivery);
         }
-        Assert.Equal(2, ids.Count);
-        Assert.Contains(original.Id, ids);
+        await Assert.That(ids.Count).IsEqualTo(2);
+        await Assert.That(ids).Contains(original.Id);
     }
 
     public async ValueTask DisposeAsync()

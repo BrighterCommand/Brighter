@@ -56,7 +56,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
         private readonly InstrumentationOptions _instrumentationOptions;
         private static readonly ILogger s_logger = ApplicationLogging.CreateLogger<RmqMessageProducer>();
 
-        static readonly object s_lock = new();
+        private readonly object _sendLock = new();
         private RmqPublication _publication;
         private readonly ConcurrentDictionary<ulong, PendingConfirmation> _pendingConfirmations = new ConcurrentDictionary<ulong, PendingConfirmation>();
         // The channel in confirm mode with our handlers on it; the gateway replaces a closed channel with a new instance
@@ -180,7 +180,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
             var publishesOnChannel = accepted != null || delay == TimeSpan.Zero;
             try
             {
-                lock (s_lock)
+                lock (_sendLock)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     EnsureBroker(makeExchange: accepted == null ? _publication.MakeChannels : OnMissingChannel.Assume);
@@ -273,7 +273,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
             Dispose(true);
             GC.SuppressFinalize(this);
         }
-        
+
         public ValueTask DisposeAsync()
         {
             // The sync client has no async teardown, so dispose runs synchronously here; returning
@@ -447,7 +447,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
 
             [LoggerMessage(LogLevel.Debug, "RmqMessageProducer: Publishing message to exchange {ExchangeName} on subscription {URL} with a delay of {Delay} and topic {Topic} and persisted {Persist} and id {Id} and body: {Request}")]
             public static partial void PublishingMessage(ILogger logger, string exchangeName, string url, double delay, string topic, bool persist, string id, string request);
-            
+
             [LoggerMessage(LogLevel.Information, "RmqMessageProducer: Published message to exchange {ExchangeName} on broker {URL} with a delay of {Delay} and topic {Topic} and persisted {Persist} and id {Id} and message: {Request} at {Time}")]
             public static partial void PublishedMessage(ILogger logger, string exchangeName, string url, TimeSpan? delay, string topic, bool persist, string id, string request, DateTime time);
 
@@ -483,4 +483,3 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
     /// <param name="Accepted">A native retry caller waiting for the routed confirmation, if applicable.</param>
     internal readonly record struct PendingConfirmation(Id MessageId, RoutingKey Topic, ActivityContext? Context, TaskCompletionSource<bool>? Accepted);
 }
-

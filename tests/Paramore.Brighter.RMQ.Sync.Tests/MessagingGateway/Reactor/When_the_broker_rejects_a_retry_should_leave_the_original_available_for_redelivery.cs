@@ -27,16 +27,15 @@ using System.Collections.Generic;
 using System.Linq;
 using Paramore.Brighter.MessagingGateway.RMQ.Sync;
 using RabbitMQ.Client;
-using Xunit;
 
 namespace Paramore.Brighter.RMQ.Sync.Tests.MessagingGateway.Reactor;
 
-[Trait("Category", "RMQ")]
-[Collection("RMQ")]
+[Property("Category", "RMQ")]
+[NotInParallel("RMQ")]
 public class RmqRejectedRetryTests
 {
-    [Fact]
-    public void When_the_broker_rejects_a_retry_should_leave_the_original_available_for_redelivery()
+    [Test]
+    public async Task When_the_broker_rejects_a_retry_should_leave_the_original_available_for_redelivery()
     {
         //Arrange
         var uri = new Uri("amqp://guest:guest@localhost:5672/%2f");
@@ -64,30 +63,30 @@ public class RmqRejectedRetryTests
                 using var consumer = new RmqMessageConsumer(connection, queue, topic, isDurable: true, batchSize: 1,
                     makeChannels: OnMissingChannel.Assume);
                 var received = consumer.Receive(TimeSpan.FromSeconds(5)).Single();
-                Assert.Equal(original.Id, received.Id);
+                await Assert.That(received.Id).IsEqualTo(original.Id);
                 admin.BasicPublish(string.Empty, queue.Value, mandatory: true, basicProperties: null, body: new byte[] { 1 });
                 admin.WaitForConfirmsOrDie(TimeSpan.FromSeconds(5));
-                Assert.Equal(1u, admin.MessageCount(queue.Value));
+                await Assert.That(admin.MessageCount(queue.Value)).IsEqualTo(1u);
 
                 //Act
-                var error = Record.Exception(() => consumer.Requeue(received, TimeSpan.Zero));
+                var error = TestExceptionRecorder.Capture(() => consumer.Requeue(received, TimeSpan.Zero));
 
                 //Assert
-                Assert.IsType<ChannelFailureException>(error);
-                Assert.Equal(1u, admin.QueuePurge(queue.Value));
+                await Assert.That(error).IsTypeOf<ChannelFailureException>();
+                await Assert.That(admin.QueuePurge(queue.Value)).IsEqualTo(1u);
             }
 
             var context = new RequestContext();
-            var pending = Assert.Single(outbox.OutstandingMessages(TimeSpan.Zero, context));
+            var pending = await Assert.That(outbox.OutstandingMessages(TimeSpan.Zero, context)).HasSingleItem();
             using var recovery = new RmqMessageConsumer(connection, queue, topic, isDurable: true,
                 makeChannels: OnMissingChannel.Assume);
             var redelivered = recovery.Receive(TimeSpan.FromSeconds(5)).Single();
-            Assert.Equal(original.Id, redelivered.Id);
-            Assert.True(recovery.Requeue(redelivered, TimeSpan.Zero));
-            var retry = Assert.Single(recovery.Receive(TimeSpan.FromSeconds(5)));
-            Assert.Equal(pending.Id, retry.Id);
+            await Assert.That(redelivered.Id).IsEqualTo(original.Id);
+            await Assert.That(recovery.Requeue(redelivered, TimeSpan.Zero)).IsTrue();
+            var retry = await Assert.That(recovery.Receive(TimeSpan.FromSeconds(5))).HasSingleItem();
+            await Assert.That(retry.Id).IsEqualTo(pending.Id);
             recovery.Acknowledge(retry);
-            Assert.Empty(outbox.OutstandingMessages(TimeSpan.Zero, context));
+            await Assert.That(outbox.OutstandingMessages(TimeSpan.Zero, context)).IsEmpty();
         }
         finally
         {

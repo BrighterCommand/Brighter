@@ -37,18 +37,17 @@ using Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
 using Paramore.Brighter.Core.Tests.MessageDispatch.TestDoubles;
 using Paramore.Brighter.Observability;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Observability.CommandProcessor;
 
-[Collection("Observability")]
+[NotInParallel("Observability")]
 public class PublishCancellationTracingTests
 {
-    [Theory]
-    [InlineData(false, 1)]
-    [InlineData(true, 1)]
-    [InlineData(false, 2)]
-    [InlineData(true, 2)]
+    [Test]
+    [Arguments(false, 1)]
+    [Arguments(true, 1)]
+    [Arguments(false, 2)]
+    [Arguments(true, 2)]
     public async Task When_a_publish_handler_is_cancelled_should_record_any_other_handler_failure(bool anotherHandlerFails, int cancellingSubscriptions)
     {
         // Arrange
@@ -75,42 +74,42 @@ public class PublishCancellationTracingTests
         var message = new MyEvent();
 
         // Act
-        var exception = await Assert.ThrowsAsync<AggregateException>(() =>
-            processor.PublishAsync(message, cancellationToken: callerToken));
+        var exception = await Assert.That(() =>
+            processor.PublishAsync(message, cancellationToken: callerToken)).ThrowsExactly<AggregateException>();
 
         // Assert
-        Assert.True(provider.ForceFlush());
-        var parent = Assert.Single(spans, span => span.DisplayName == "MyEvent create"
-            && Equals(span.GetTagItem(BrighterSemanticConventions.RequestId), message.Id.Value));
+        await Assert.That(provider.ForceFlush()).IsTrue();
+        var parent = await Assert.That(System.Linq.Enumerable.Where(spans, span => span.DisplayName == "MyEvent create"
+            && Equals(span.GetTagItem(BrighterSemanticConventions.RequestId), message.Id.Value))).HasSingleItem();
         var children = spans.Where(span => span.ParentSpanId == parent.SpanId).ToArray();
-        Assert.Equal(cancellingSubscriptions + (anotherHandlerFails ? 1 : 0), children.Length);
+        await Assert.That(children.Length).IsEqualTo(cancellingSubscriptions + (anotherHandlerFails ? 1 : 0));
         var cancelled = children.Where(span => span.Events.Any(e => e.Name == "paramore.brighter.cancelled")).ToArray();
-        Assert.Equal(cancellingSubscriptions, cancelled.Length);
-        Assert.All(cancelled, child =>
-        {
-            Assert.Equal(ActivityStatusCode.Unset, child.Status);
-            Assert.DoesNotContain(child.Events, e => e.Name == "exception");
-            Assert.Null(child.GetTagItem("error.type"));
-        });
+        await Assert.That(cancelled.Length).IsEqualTo(cancellingSubscriptions);
+        foreach (var child in cancelled)
+            {
+            await Assert.That(child.Status).IsEqualTo(ActivityStatusCode.Unset);
+            await Assert.That(System.Linq.Enumerable.Any(child.Events, e => e.Name == "exception")).IsFalse();
+            await Assert.That(child.GetTagItem("error.type")).IsNull();
+        }
         if (anotherHandlerFails)
         {
-            Assert.Contains(failure, exception.InnerExceptions);
-            Assert.Equal(ActivityStatusCode.Error, parent.Status);
-            Assert.Equal(failure.Message, parent.StatusDescription);
-            var faulted = Assert.Single(children, span => span.Status == ActivityStatusCode.Error);
-            Assert.Contains(faulted.Events, e => e.Name == "exception");
+            await Assert.That(exception.InnerExceptions).Contains(failure);
+            await Assert.That(parent.Status).IsEqualTo(ActivityStatusCode.Error);
+            await Assert.That(parent.StatusDescription).IsEqualTo(failure.Message);
+            var faulted = await Assert.That(System.Linq.Enumerable.Where(children, span => span.Status == ActivityStatusCode.Error)).HasSingleItem();
+            await Assert.That(System.Linq.Enumerable.Any(faulted.Events, e => e.Name == "exception")).IsTrue();
         }
         else
         {
-            Assert.IsAssignableFrom<OperationCanceledException>(Assert.Single(exception.InnerExceptions));
-            Assert.Equal(ActivityStatusCode.Unset, parent.Status);
-            Assert.Contains(parent.Events, e => e.Name == "paramore.brighter.cancelled");
-            Assert.DoesNotContain(parent.Events, e => e.Name == "exception");
+            await Assert.That(await Assert.That(exception.InnerExceptions).HasSingleItem()).IsAssignableTo<OperationCanceledException>();
+            await Assert.That(parent.Status).IsEqualTo(ActivityStatusCode.Unset);
+            await Assert.That(System.Linq.Enumerable.Any(parent.Events, e => e.Name == "paramore.brighter.cancelled")).IsTrue();
+            await Assert.That(System.Linq.Enumerable.Any(parent.Events, e => e.Name == "exception")).IsFalse();
         }
     }
 
-    [Fact]
-    public void When_a_synchronous_publish_handler_throws_cancellation_should_export_the_handler_and_publish_spans_as_errors()
+    [Test]
+    public async Task When_a_synchronous_publish_handler_throws_cancellation_should_export_the_handler_and_publish_spans_as_errors()
     {
         // Arrange
         var spans = new List<Activity>();
@@ -128,19 +127,19 @@ public class PublishCancellationTracingTests
         var message = new MyEvent();
 
         // Act
-        var exception = Assert.Throws<AggregateException>(() => processor.Publish(message));
+        var exception = await Assert.That(() => processor.Publish(message)).ThrowsExactly<AggregateException>();
 
         // Assert
-        Assert.Same(failure, Assert.Single(exception.InnerExceptions));
-        Assert.True(provider.ForceFlush());
-        var parent = Assert.Single(spans, span => span.DisplayName == "MyEvent create"
-            && Equals(span.GetTagItem(BrighterSemanticConventions.RequestId), message.Id.Value));
-        var child = Assert.Single(spans, span => span.ParentSpanId == parent.SpanId);
-        Assert.All(new[] { parent, child }, span =>
-        {
-            Assert.Equal(ActivityStatusCode.Error, span.Status);
-            Assert.Contains(span.Events, e => e.Name == "exception");
-            Assert.DoesNotContain(span.Events, e => e.Name == "paramore.brighter.cancelled");
-        });
+        await Assert.That(await Assert.That(exception.InnerExceptions).HasSingleItem()).IsSameReferenceAs(failure);
+        await Assert.That(provider.ForceFlush()).IsTrue();
+        var parent = await Assert.That(System.Linq.Enumerable.Where(spans, span => span.DisplayName == "MyEvent create"
+            && Equals(span.GetTagItem(BrighterSemanticConventions.RequestId), message.Id.Value))).HasSingleItem();
+        var child = await Assert.That(System.Linq.Enumerable.Where(spans, span => span.ParentSpanId == parent.SpanId)).HasSingleItem();
+        foreach (var span in new[] { parent, child })
+            {
+            await Assert.That(span.Status).IsEqualTo(ActivityStatusCode.Error);
+            await Assert.That(System.Linq.Enumerable.Any(span.Events, e => e.Name == "exception")).IsTrue();
+            await Assert.That(System.Linq.Enumerable.Any(span.Events, e => e.Name == "paramore.brighter.cancelled")).IsFalse();
+        }
     }
 }

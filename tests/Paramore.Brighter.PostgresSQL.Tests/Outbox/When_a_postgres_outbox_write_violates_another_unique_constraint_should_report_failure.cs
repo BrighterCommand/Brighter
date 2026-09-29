@@ -24,46 +24,45 @@ THE SOFTWARE. */
 using System.Threading.Tasks;
 using Npgsql;
 using Paramore.Brighter.Outbox.PostgreSql;
-using Xunit;
 
 namespace Paramore.Brighter.PostgresSQL.Tests.Outbox;
 
-[Trait("Category", "PostgresSql")]
+[Property("Category", "PostgresSql")]
 public class PostgreSqlOutboxUniqueConstraintFailureTests
 {
-    [Theory]
-    [InlineData(false, false, false, false, false)]
-    [InlineData(false, false, false, false, true)]
-    [InlineData(false, false, false, true, false)]
-    [InlineData(false, false, false, true, true)]
-    [InlineData(false, false, true, false, false)]
-    [InlineData(false, false, true, false, true)]
-    [InlineData(false, false, true, true, false)]
-    [InlineData(false, false, true, true, true)]
-    [InlineData(false, true, false, false, false)]
-    [InlineData(false, true, false, false, true)]
-    [InlineData(false, true, false, true, false)]
-    [InlineData(false, true, false, true, true)]
-    [InlineData(false, true, true, false, false)]
-    [InlineData(false, true, true, false, true)]
-    [InlineData(false, true, true, true, false)]
-    [InlineData(false, true, true, true, true)]
-    [InlineData(true, false, false, false, false)]
-    [InlineData(true, false, false, false, true)]
-    [InlineData(true, false, false, true, false)]
-    [InlineData(true, false, false, true, true)]
-    [InlineData(true, false, true, false, false)]
-    [InlineData(true, false, true, false, true)]
-    [InlineData(true, false, true, true, false)]
-    [InlineData(true, false, true, true, true)]
-    [InlineData(true, true, false, false, false)]
-    [InlineData(true, true, false, false, true)]
-    [InlineData(true, true, false, true, false)]
-    [InlineData(true, true, false, true, true)]
-    [InlineData(true, true, true, false, false)]
-    [InlineData(true, true, true, false, true)]
-    [InlineData(true, true, true, true, false)]
-    [InlineData(true, true, true, true, true)]
+    [Test]
+    [Arguments(false, false, false, false, false)]
+    [Arguments(false, false, false, false, true)]
+    [Arguments(false, false, false, true, false)]
+    [Arguments(false, false, false, true, true)]
+    [Arguments(false, false, true, false, false)]
+    [Arguments(false, false, true, false, true)]
+    [Arguments(false, false, true, true, false)]
+    [Arguments(false, false, true, true, true)]
+    [Arguments(false, true, false, false, false)]
+    [Arguments(false, true, false, false, true)]
+    [Arguments(false, true, false, true, false)]
+    [Arguments(false, true, false, true, true)]
+    [Arguments(false, true, true, false, false)]
+    [Arguments(false, true, true, false, true)]
+    [Arguments(false, true, true, true, false)]
+    [Arguments(false, true, true, true, true)]
+    [Arguments(true, false, false, false, false)]
+    [Arguments(true, false, false, false, true)]
+    [Arguments(true, false, false, true, false)]
+    [Arguments(true, false, false, true, true)]
+    [Arguments(true, false, true, false, false)]
+    [Arguments(true, false, true, false, true)]
+    [Arguments(true, false, true, true, false)]
+    [Arguments(true, false, true, true, true)]
+    [Arguments(true, true, false, false, false)]
+    [Arguments(true, true, false, false, true)]
+    [Arguments(true, true, false, true, false)]
+    [Arguments(true, true, false, true, true)]
+    [Arguments(true, true, true, false, false)]
+    [Arguments(true, true, true, false, true)]
+    [Arguments(true, true, true, true, false)]
+    [Arguments(true, true, true, true, true)]
     public async Task When_a_postgres_outbox_write_violates_another_unique_constraint_should_report_failure(
         bool useAsync, bool binaryPayload, bool hasCausation, bool useBatch, bool hasDataRef)
     {
@@ -78,7 +77,7 @@ public class PostgreSqlOutboxUniqueConstraintFailureTests
         var fresh = PostgreSqlOutboxTestStore.MessageWith(Id.Random(), "new", "new-topic");
 
         //Act
-        var exception = await Record.ExceptionAsync(async () =>
+        var exception = await TestExceptionRecorder.CaptureAsync(async () =>
         {
             if (useAsync)
             {
@@ -97,10 +96,10 @@ public class PostgreSqlOutboxUniqueConstraintFailureTests
         });
 
         //Assert
-        var postgresException = Assert.IsType<PostgresException>(exception);
-        Assert.Equal(PostgresErrorCodes.UniqueViolation, postgresException.SqlState);
-        Assert.Equal("unique_topic", postgresException.ConstraintName);
-        Assert.Equal(1L, store.Count());
-        Assert.Equal(original.Body.Value, outbox.Get(original.Id, context).Body.Value);
+        var postgresException = await Assert.That(exception).IsTypeOf<PostgresException>();
+        await Assert.That(postgresException.SqlState).IsEqualTo(PostgresErrorCodes.UniqueViolation);
+        await Assert.That(postgresException.ConstraintName).IsEqualTo("unique_topic");
+        await Assert.That(store.Count()).IsEqualTo(1L);
+        await Assert.That(outbox.Get(original.Id, context).Body.Value).IsEqualTo(original.Body.Value);
     }
 }

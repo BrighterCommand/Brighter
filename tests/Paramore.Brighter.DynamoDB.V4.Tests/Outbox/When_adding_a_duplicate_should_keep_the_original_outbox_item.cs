@@ -22,14 +22,13 @@ THE SOFTWARE. */
 #endregion
 
 using System.Threading.Tasks;
-using Xunit;
 
 namespace Paramore.Brighter.DynamoDB.V4.Tests.Outbox;
 
-[Collection("DynamoDBOutbox")]
+[NotInParallel("DynamoDBOutbox")]
 public class DuplicateOutboxItemTests
 {
-    [Fact]
+    [Test]
     public async Task When_adding_a_duplicate_should_keep_the_original_outbox_item()
     {
         //Arrange
@@ -47,7 +46,7 @@ public class DuplicateOutboxItemTests
 
             //Assert
             var stored = await outbox.GetAsync(first.Id, context);
-            Assert.Equal(first.Body.Value, stored.Body.Value);
+            await Assert.That(stored.Body.Value).IsEqualTo(first.Body.Value);
         }
         finally
         {

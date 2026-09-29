@@ -31,18 +31,17 @@ using System.Linq;
 using System.Threading.Tasks;
 using Paramore.Brighter.Extensions.Tests.TestDoubles;
 using Paramore.Brighter.ServiceActivator;
-using Xunit;
 
 namespace Paramore.Brighter.Extensions.Tests;
 
-[Collection(DispatcherHealthCheckCollection.NAME)]
+[NotInParallel(DispatcherHealthCheckCollection.NAME)]
 public class DispatcherAddedConsumerCompletionTests
 {
     private static readonly TimeSpan s_guard = TimeSpan.FromSeconds(10);
 
-    [Theory]
-    [InlineData(MessagePumpType.Reactor)]
-    [InlineData(MessagePumpType.Proactor)]
+    [Test]
+    [Arguments(MessagePumpType.Reactor)]
+    [Arguments(MessagePumpType.Proactor)]
     public async Task When_a_newly_added_consumer_stops_should_remove_it_while_existing_consumers_keep_running(
         MessagePumpType messagePumpType)
     {
@@ -50,12 +49,12 @@ public class DispatcherAddedConsumerCompletionTests
         await using var host = new MultiSubscriptionReceiveHealthTestHost(
             [new ReceiveHealthSubscription("orders", 1)], messagePumpType);
         host.Dispatcher.Receive();
-        var original = Assert.Single(host.Dispatcher.Consumers);
+        var original = await Assert.That(host.Dispatcher.Consumers).HasSingleItem();
         await host.Transports("orders")[0].FailuresObserved.WaitAsync(s_guard);
 
         //Act
         ((Dispatcher)host.Dispatcher).SetActivePerformers("orders", 2);
-        var added = Assert.Single(host.Dispatcher.Consumers, consumer => consumer != original);
+        var added = await Assert.That(System.Linq.Enumerable.Where(host.Dispatcher.Consumers, consumer => consumer != original)).HasSingleItem();
         await host.Transports("orders")[1].FailuresObserved.WaitAsync(s_guard);
         host.StopPerformer("orders", 1);
         await added.Job!.WaitAsync(s_guard);
@@ -64,8 +63,8 @@ public class DispatcherAddedConsumerCompletionTests
             await Task.Delay(5);
 
         //Assert
-        Assert.DoesNotContain(added, host.Dispatcher.Consumers);
-        Assert.Same(original, Assert.Single(host.Dispatcher.Consumers));
-        Assert.False(original.Job!.IsCompleted);
+        await Assert.That(host.Dispatcher.Consumers).DoesNotContain(added);
+        await Assert.That(await Assert.That(host.Dispatcher.Consumers).HasSingleItem()).IsSameReferenceAs(original);
+        await Assert.That(original.Job!.IsCompleted).IsFalse();
     }
 }

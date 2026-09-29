@@ -28,11 +28,10 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Paramore.Brighter.Outbox.Sqlite;
-using Xunit;
 
 namespace Paramore.Brighter.Sqlite.Tests.Outbox;
 
-[Trait("Category", "Sqlite")]
+[Property("Category", "Sqlite")]
 public class TopicCountCancelledTokenTests
 {
     private readonly CountingSqliteConnectionProvider _connectionProvider;
@@ -46,7 +45,7 @@ public class TopicCountCancelledTokenTests
         _outbox = new SqliteOutbox(configuration, _connectionProvider);
     }
 
-    [Fact]
+    [Test]
     public async Task When_counting_by_topic_with_a_cancelled_token_should_not_read_the_store()
     {
         //Arrange
@@ -55,12 +54,12 @@ public class TopicCountCancelledTokenTests
         cancellation.Cancel();
 
         //Act
-        var exception = await Record.ExceptionAsync(() => _outbox.GetOutstandingMessageCountsByTopicAsync(
+        var exception = await TestExceptionRecorder.CaptureAsync(() => _outbox.GetOutstandingMessageCountsByTopicAsync(
             ages, new RequestContext(), 100, cancellationToken: cancellation.Token));
         await Task.Delay(TimeSpan.FromSeconds(1));
 
         //Assert
-        Assert.IsAssignableFrom<OperationCanceledException>(exception);
-        Assert.Equal(0, _connectionProvider.AsyncConnections);
+        await Assert.That(exception).IsAssignableTo<OperationCanceledException>();
+        await Assert.That(_connectionProvider.AsyncConnections).IsEqualTo(0);
     }
 }

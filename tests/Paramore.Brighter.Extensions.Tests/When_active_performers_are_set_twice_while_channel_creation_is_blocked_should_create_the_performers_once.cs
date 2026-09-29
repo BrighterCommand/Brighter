@@ -31,16 +31,15 @@ using System.Threading;
 using System.Threading.Tasks;
 using Paramore.Brighter.Extensions.Tests.TestDoubles;
 using Paramore.Brighter.ServiceActivator;
-using Xunit;
 
 namespace Paramore.Brighter.Extensions.Tests;
 
-[Collection(DispatcherHealthCheckCollection.NAME)]
+[NotInParallel(DispatcherHealthCheckCollection.NAME)]
 public class OverlappingSetActivePerformersTests
 {
     private static readonly TimeSpan s_guard = TimeSpan.FromSeconds(10);
 
-    [Fact]
+    [Test]
     public async Task When_active_performers_are_set_twice_while_channel_creation_is_blocked_should_create_the_performers_once()
     {
         //Arrange
@@ -71,7 +70,7 @@ public class OverlappingSetActivePerformersTests
             await first.WaitAsync(s_guard);
 
             //Assert
-            Assert.Equal(2, dispatcher.Consumers.Count(consumer => consumer.Subscription.Name == "orders"));
+            await Assert.That(dispatcher.Consumers.Count(consumer => consumer.Subscription.Name == "orders")).IsEqualTo(2);
         }
         finally
         {

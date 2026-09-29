@@ -1,4 +1,4 @@
-﻿#region Licence
+#region Licence
 /* The MIT License (MIT)
 Copyright © 2014 Ian Cooper <ian_hammond_cooper@yahoo.co.uk>
 
@@ -21,7 +21,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE. */
 
 #endregion
-
 using System;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
@@ -30,7 +29,6 @@ using Paramore.Brighter.Core.Tests.MessageDispatch.TestDoubles;
 using Paramore.Brighter.Testing;
 using Paramore.Brighter.Observability;
 using Paramore.Brighter.ServiceActivator;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
 {
@@ -45,46 +43,43 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
         private readonly FakeTimeProvider _timeProvider = new();
         private readonly InternalBus _bus;
         private readonly ChannelAsync _channel;
-
+        private readonly MessageMapperRegistry _messageMapperRegistry;
         public MessagePumpEventProcessingDeferMessageActionTestsAsync()
         {
             SpyRequeueCommandProcessor commandProcessor = new();
-
             _bus = new InternalBus();
             _channel = new ChannelAsync(new (Channel), _routingKey, _drain.Observe(new InMemoryMessageConsumer(_routingKey, _bus, _timeProvider, ackTimeout: TimeSpan.FromMilliseconds(1000))));
             
-            var messageMapperRegistry = new MessageMapperRegistry(
+            _messageMapperRegistry = new MessageMapperRegistry(
                 null,
                 new SimpleMessageMapperFactoryAsync(_ => new MyEventMessageMapperAsync()));
-            messageMapperRegistry.RegisterAsync<MyEvent, MyEventMessageMapperAsync>();
+            _messageMapperRegistry.RegisterAsync<MyEvent, MyEventMessageMapperAsync>();
              
             _messagePump = new ServiceActivator.Proactor(commandProcessor, (message) => typeof(MyEvent), 
-                    messageMapperRegistry, new EmptyMessageTransformerFactoryAsync(), new InMemoryRequestContextFactory(), _channel) 
+                    _messageMapperRegistry, new EmptyMessageTransformerFactoryAsync(), new InMemoryRequestContextFactory(), _channel)
                 { Channel = _channel, TimeOut = TimeSpan.FromMilliseconds(5000), EmptyChannelDelay = TimeSpan.FromMilliseconds(10), RequeueCount = _requeueCount };
 
-            var msg = new TransformPipelineBuilderAsync(messageMapperRegistry, null, InstrumentationOptions.All)
-                .BuildWrapPipeline<MyEvent>()
-                .WrapAsync(new MyEvent(),  new RequestContext(), new Publication{Topic = _routingKey})
-                .Result;
-            _channel.Enqueue(msg);
             
         }
 
+        [Before(HookType.Test)]
+        public async Task Setup()
+        {
+            var msg = await new TransformPipelineBuilderAsync(_messageMapperRegistry, null, InstrumentationOptions.All).BuildWrapPipeline<MyEvent>().WrapAsync(new MyEvent(), new RequestContext(), new Publication { Topic = _routingKey });
+            _channel.Enqueue(msg);
+        }
 
-        [Fact]
+        [Test]
         public async Task When_an_event_handler_throws_a_defer_message_the_message_is_requeued_until_rejectedAsync()
         {
-            var task = Task.Factory.StartNew(() => _messagePump.Run(), TaskCreationOptions.LongRunning);
+            var task = Task.Factory.StartNew(() => _messagePump.Run(), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             await _drain.WhenDrainedAsync(_routingKey, task);
             
             _timeProvider.Advance(TimeSpan.FromSeconds(2)); //This will trigger requeue of not acked/rejected messages
-            
             var quitMessage = MessageFactory.CreateQuitMessage(new RoutingKey(Topic));
             _channel.Enqueue(quitMessage);
-
             await Task.WhenAll(task);
-            Assert.Empty(_bus.Stream(_routingKey));
-
+            await Assert.That(_bus.Stream(_routingKey)).IsEmpty();
         }
     }
 }

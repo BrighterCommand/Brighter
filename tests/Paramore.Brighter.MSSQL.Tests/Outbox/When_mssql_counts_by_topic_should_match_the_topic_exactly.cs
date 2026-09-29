@@ -30,14 +30,13 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Paramore.Brighter.MSSQL.Tests.TestDoubles;
 using Paramore.Brighter.Outbox.MsSql;
-using Xunit;
 
 namespace Paramore.Brighter.MSSQL.Tests.Outbox;
 
-[Trait("Category", "MSSQL")]
+[Property("Category", "MSSQL")]
 public class MsSqlTopicCountExactTopicTests
 {
-    [Fact]
+    [Test]
     public async Task When_mssql_counts_by_topic_should_match_the_topic_exactly()
     {
         //Arrange
@@ -48,7 +47,7 @@ public class MsSqlTopicCountExactTopicTests
         await outbox.AddAsync(StaleMessage("orders"), context);
         await outbox.AddAsync(StaleMessage("orders"), context);
         await outbox.AddAsync(StaleMessage("Orders"), context);
-        var counting = Assert.IsAssignableFrom<IAmATopicCountingOutbox>(outbox);
+        var counting = await Assert.That(outbox).IsAssignableTo<IAmATopicCountingOutbox>();
         var orders = new RoutingKey("orders");
         var ages = new Dictionary<RoutingKey, TimeSpan> { [orders] = TimeSpan.FromMinutes(5) };
 
@@ -57,7 +56,7 @@ public class MsSqlTopicCountExactTopicTests
 
         //Assert
         IReadOnlyDictionary<RoutingKey, int> expected = new Dictionary<RoutingKey, int> { [orders] = 2 };
-        Assert.Equal(expected, counts);
+        await Assert.That(counts).IsEquivalentTo(expected);
     }
 
     private static Message StaleMessage(string topic) => new(

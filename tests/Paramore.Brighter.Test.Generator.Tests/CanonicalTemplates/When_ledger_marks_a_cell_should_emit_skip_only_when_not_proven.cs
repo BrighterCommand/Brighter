@@ -4,7 +4,7 @@ using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Test.Generator.Configuration;
-using Xunit;
+
 
 namespace Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates;
 
@@ -51,17 +51,17 @@ public class WhenLedgerMarksACellShouldEmitSkipOnlyWhenNotProven : IDisposable
             ? File.ReadAllText(_canonicalTemplatePath)
             : null;
         File.WriteAllText(_canonicalTemplatePath,
-            "[Fact{%- if Skip != empty -%}(Skip = \"{{ Skip }}\"){%- endif -%}]\n" +
+            "[Test]\n{% if Skip != empty %}[Skip(\"{{ Skip }}\")]{% endif %}\n" +
             $"public void {CANONICAL_TEMPLATE_NAME}() {{ }}\n");
 
         _nonCanonicalTemplatePath = Path.Combine(
             reactorTemplatesDir, $"{NON_CANONICAL_TEMPLATE_NAME}.cs.liquid");
         File.WriteAllText(_nonCanonicalTemplatePath,
-            "[Fact{%- if Skip != empty -%}(Skip = \"{{ Skip }}\"){%- endif -%}]\n" +
+            "[Test]\n{% if Skip != empty %}[Skip(\"{{ Skip }}\")]{% endif %}\n" +
             $"public void {NON_CANONICAL_TEMPLATE_NAME}() {{ }}\n");
     }
 
-    [Fact]
+    [Test]
     public async Task When_ledger_cell_is_pass_should_not_emit_skip()
     {
         // Arrange
@@ -79,10 +79,10 @@ public class WhenLedgerMarksACellShouldEmitSkipOnlyWhenNotProven : IDisposable
 
         // Assert
         var generatedContent = await ReadGeneratedCanonicalFile(configuration);
-        Assert.DoesNotContain("Skip", generatedContent);
+        await Assert.That(generatedContent).DoesNotContain("Skip");
     }
 
-    [Fact]
+    [Test]
     public async Task When_ledger_cell_is_fixed_should_not_emit_skip()
     {
         // Arrange
@@ -100,10 +100,10 @@ public class WhenLedgerMarksACellShouldEmitSkipOnlyWhenNotProven : IDisposable
 
         // Assert
         var generatedContent = await ReadGeneratedCanonicalFile(configuration);
-        Assert.DoesNotContain("Skip", generatedContent);
+        await Assert.That(generatedContent).DoesNotContain("Skip");
     }
 
-    [Fact]
+    [Test]
     public async Task When_ledger_cell_is_unknown_should_emit_skip_with_placeholder_number()
     {
         // Arrange
@@ -121,11 +121,11 @@ public class WhenLedgerMarksACellShouldEmitSkipOnlyWhenNotProven : IDisposable
 
         // Assert
         var generatedContent = await ReadGeneratedCanonicalFile(configuration);
-        Assert.Contains("Skip = \"Deferred: #NNNN", generatedContent);
-        Assert.Contains("(maintainer sign-off)", generatedContent);
+        await Assert.That(generatedContent).Contains("Skip(\"Deferred: #NNNN");
+        await Assert.That(generatedContent).Contains("(maintainer sign-off)");
     }
 
-    [Fact]
+    [Test]
     public async Task When_ledger_cell_is_deferred_should_emit_skip_with_real_issue_number()
     {
         // Arrange
@@ -144,11 +144,11 @@ public class WhenLedgerMarksACellShouldEmitSkipOnlyWhenNotProven : IDisposable
 
         // Assert
         var generatedContent = await ReadGeneratedCanonicalFile(configuration);
-        Assert.Contains($"Skip = \"Deferred: #{REAL_ISSUE_NUMBER}", generatedContent);
-        Assert.DoesNotContain("#NNNN", generatedContent);
+        await Assert.That(generatedContent).Contains($"Skip(\"Deferred: #{REAL_ISSUE_NUMBER}");
+        await Assert.That(generatedContent).DoesNotContain("#NNNN");
     }
 
-    [Fact]
+    [Test]
     public async Task When_template_is_not_canonical_should_not_emit_skip_regardless_of_ledger()
     {
         // Arrange
@@ -168,13 +168,12 @@ public class WhenLedgerMarksACellShouldEmitSkipOnlyWhenNotProven : IDisposable
         var nonCanonicalOutput = Path.Combine(
             _testDirectory, "MessagingGateway", "Test", "Generated", "Reactor",
             $"{NON_CANONICAL_TEMPLATE_NAME}.cs");
-        Assert.True(File.Exists(nonCanonicalOutput),
-            "Non-canonical template must still be generated");
+        await Assert.That(File.Exists(nonCanonicalOutput)).IsTrue().Because("Non-canonical template must still be generated");
         var nonCanonicalContent = await File.ReadAllTextAsync(nonCanonicalOutput);
-        Assert.DoesNotContain("Skip", nonCanonicalContent);
+        await Assert.That(nonCanonicalContent).DoesNotContain("Skip");
     }
 
-    [Fact]
+    [Test]
     public async Task When_no_ledger_key_is_set_should_not_emit_skip()
     {
         // Arrange
@@ -192,10 +191,10 @@ public class WhenLedgerMarksACellShouldEmitSkipOnlyWhenNotProven : IDisposable
 
         // Assert
         var generatedContent = await ReadGeneratedCanonicalFile(configuration);
-        Assert.DoesNotContain("Skip", generatedContent);
+        await Assert.That(generatedContent).DoesNotContain("Skip");
     }
 
-    [Fact]
+    [Test]
     public async Task When_ledger_is_loaded_from_repo_root_it_matches_an_independently_parsed_ledger()
     {
         // Arrange
@@ -203,7 +202,7 @@ public class WhenLedgerMarksACellShouldEmitSkipOnlyWhenNotProven : IDisposable
         const string FR22_BEHAVIOUR = "canonical plain requeue"; // generator's label for FR-22
 
         var ledgerPath = ConformanceLedger.FindLedgerPath(AppContext.BaseDirectory);
-        Assert.NotNull(ledgerPath);
+        await Assert.That(ledgerPath).IsNotNull();
         var expectedSkip = new ConformanceLedger(ledgerPath!)
             .GetSkip(REAL_LEDGER_ROW, FR_COLUMN, FR22_BEHAVIOUR);
 
@@ -216,9 +215,9 @@ public class WhenLedgerMarksACellShouldEmitSkipOnlyWhenNotProven : IDisposable
         // Assert
         var generatedContent = await ReadGeneratedCanonicalFile(configuration);
         if (expectedSkip.Length == 0)
-            Assert.DoesNotContain("Skip = \"Deferred:", generatedContent);
+            await Assert.That(generatedContent).DoesNotContain("Skip(\"Deferred:");
         else
-            Assert.Contains(expectedSkip, generatedContent);
+            await Assert.That(generatedContent).Contains(expectedSkip);
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
@@ -246,8 +245,7 @@ public class WhenLedgerMarksACellShouldEmitSkipOnlyWhenNotProven : IDisposable
         var outputPath = Path.Combine(
             _testDirectory, "MessagingGateway", "Test", "Generated", "Reactor",
             $"{CANONICAL_TEMPLATE_NAME}.cs");
-        Assert.True(File.Exists(outputPath),
-            $"Generated file not found at {outputPath}");
+        await Assert.That(File.Exists(outputPath)).IsTrue().Because($"Generated file not found at {outputPath}");
         return await File.ReadAllTextAsync(outputPath);
     }
 

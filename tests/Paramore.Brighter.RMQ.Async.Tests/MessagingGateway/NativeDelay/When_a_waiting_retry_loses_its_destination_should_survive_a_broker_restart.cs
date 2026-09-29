@@ -28,18 +28,20 @@ using System.Threading;
 using System.Threading.Tasks;
 using Paramore.Brighter.MessagingGateway.RMQ.Async;
 using RabbitMQ.Client;
-using Xunit;
 
 namespace Paramore.Brighter.RMQ.Async.Tests.MessagingGateway.NativeDelay;
 
-[Trait("Category", "RMQRestart")]
+[Property("Category", "RMQRestart")]
 public class RmqRestartRecoveryTests
 {
-    [RestartTheory]
-    [InlineData(QueueType.Classic)]
-    [InlineData(QueueType.Quorum)]
+    [Test]
+    [Arguments(QueueType.Classic)]
+    [Arguments(QueueType.Quorum)]
     public async Task When_a_waiting_retry_loses_its_destination_should_survive_a_broker_restart(QueueType queueType)
     {
+        Skip.When(string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RMQ_RESTART_TEST_CONTAINER")),
+            "Requires a dedicated RabbitMQ container explicitly designated for restart.");
+
         //Arrange
         var uri = new Uri(Environment.GetEnvironmentVariable("RMQ_NATIVE_DELAY_URI") ?? "amqp://guest:guest@localhost:5673/%2f");
         var factory = new ConnectionFactory { Uri = uri };
@@ -56,14 +58,14 @@ public class RmqRestartRecoveryTests
         {
             await original.PurgeAsync();
             await producer.SendAsync(message);
-            var received = Assert.Single(await original.ReceiveAsync(TimeSpan.FromSeconds(5)));
-            Assert.Equal(message.Id, received.Id);
+            var received = await Assert.That(await original.ReceiveAsync(TimeSpan.FromSeconds(5))).HasSingleItem();
+            await Assert.That(received.Id).IsEqualTo(message.Id);
             await using var broker = await factory.CreateConnectionAsync();
             await using var admin = await broker.CreateChannelAsync();
             await admin.QueueUnbindAsync(queue.Value, connection.RequeueTopologyPrefix + ".delivery",
                 "#." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(queue.Value))));
-            Assert.True(await original.RequeueAsync(received, TimeSpan.FromSeconds(1)));
-            Assert.True(Assert.Single(await original.ReceiveAsync(TimeSpan.FromSeconds(2))).IsEmpty);
+            await Assert.That(await original.RequeueAsync(received, TimeSpan.FromSeconds(1))).IsTrue();
+            await Assert.That((await Assert.That(await original.ReceiveAsync(TimeSpan.FromSeconds(2))).HasSingleItem()).IsEmpty).IsTrue();
         }
 
         //Act
@@ -77,11 +79,11 @@ public class RmqRestartRecoveryTests
         Message retry;
         do
         {
-            retry = Assert.Single(await recovery.ReceiveAsync(TimeSpan.FromSeconds(2)));
+            retry = await Assert.That(await recovery.ReceiveAsync(TimeSpan.FromSeconds(2))).HasSingleItem();
         } while (retry.IsEmpty && wait.Elapsed < TimeSpan.FromMinutes(4));
-        Assert.False(retry.IsEmpty);
-        Assert.True(retry.Persist);
-        new RmqMessageAssertion().Assert(message, retry);
+        await Assert.That(retry.IsEmpty).IsFalse();
+        await Assert.That(retry.Persist).IsTrue();
+        await new RmqMessageAssertion().AssertAsync(message, retry);
         await recovery.AcknowledgeAsync(retry);
         await using var channel = await cleanup.CreateChannelAsync();
         await channel.QueueDeleteAsync(queue.Value);
@@ -109,15 +111,7 @@ public class RmqRestartRecoveryTests
         using var process = Process.Start(start)!;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         await process.WaitForExitAsync(timeout.Token);
-        Assert.Equal(0, process.ExitCode);
+        await Assert.That(process.ExitCode).IsEqualTo(0);
     }
 
-    private sealed class RestartTheoryAttribute : TheoryAttribute
-    {
-        public RestartTheoryAttribute()
-        {
-            if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("RMQ_RESTART_TEST_CONTAINER")))
-                Skip = "Requires a dedicated RabbitMQ container explicitly designated for restart.";
-        }
-    }
 }
