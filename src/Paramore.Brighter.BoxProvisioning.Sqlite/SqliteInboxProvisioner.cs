@@ -22,7 +22,6 @@ THE SOFTWARE. */
 #endregion
 
 using Microsoft.Data.Sqlite;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Paramore.Brighter.BoxProvisioning.Sqlite;
@@ -36,27 +35,14 @@ namespace Paramore.Brighter.BoxProvisioning.Sqlite;
 /// </summary>
 public class SqliteInboxProvisioner : SqlBoxProvisioner<SqliteConnection, SqliteTransaction>
 {
-    /// <summary>Initialises the inbox provisioner with logging disabled.</summary>
-    public SqliteInboxProvisioner(
-        IAmAVersionDetectingMigrationHelper<SqliteConnection, SqliteTransaction> detectionHelper,
-        IAmABoxMigrationCatalog catalog,
-        IAmABoxPayloadModeValidator<SqliteConnection> payloadValidator,
-        IAmARelationalDatabaseConfiguration configuration,
-        IAmABoxMigrationRunner migrationRunner)
-        : this(detectionHelper, catalog, payloadValidator, configuration, migrationRunner, logger: null)
-    {
-    }
-
-    /// <summary>Initialises the inbox provisioner with an optional logger for pre-lock detection failures.</summary>
-    [ActivatorUtilitiesConstructor]
     public SqliteInboxProvisioner(
         IAmAVersionDetectingMigrationHelper<SqliteConnection, SqliteTransaction> detectionHelper,
         IAmABoxMigrationCatalog catalog,
         IAmABoxPayloadModeValidator<SqliteConnection> payloadValidator,
         IAmARelationalDatabaseConfiguration configuration,
         IAmABoxMigrationRunner migrationRunner,
-        ILogger? logger = null)
-        : base(detectionHelper, catalog, payloadValidator, configuration, migrationRunner, BoxType.Inbox, logger)
+        ILoggerFactory loggerFactory)
+        : base(detectionHelper, catalog, payloadValidator, configuration, migrationRunner, BoxType.Inbox, loggerFactory)
     {
     }
 

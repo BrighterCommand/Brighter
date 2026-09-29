@@ -42,7 +42,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
                 messagePumpType: MessagePumpType.Proactor,
                 routingKey: _routingKey
             );
-            
+
             Subscription newSubscription = new Subscription<MyEvent>(
                 new SubscriptionName("newTest"), 
                 noOfPerformers: 1, timeOut: TimeSpan.FromMilliseconds(100),
@@ -52,13 +52,13 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
                 messagePumpType: MessagePumpType.Proactor,
                 routingKey: _routingKey
             );
-            
+
             _publication = new Publication{Topic = subscription.RoutingKey};
-            
+
             _dispatcher = new Dispatcher(
-                commandProcessor, 
-                new List<Subscription> { subscription, newSubscription }, 
-                messageMapperRegistryAsync: messageMapperRegistry)
+                commandProcessor,
+                new List<Subscription> { subscription, newSubscription },
+                messageMapperRegistryAsync: messageMapperRegistry, loggerFactory: Initializer.TestLoggerFactory)
             ;
 
             var @event = new MyEvent();
@@ -66,7 +66,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
                 .MapToMessageAsync(@event, _publication )
                 .GetAwaiter()
                 .GetResult();
-           
+
             _bus.Enqueue(message);
 
 
@@ -77,7 +77,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
             _dispatcher.Shut(newSubscription.Name);
             SpinWait.SpinUntil(() => _dispatcher.State == DispatcherState.DS_STOPPED, TimeSpan.FromSeconds(5));
             Assert.Empty(_dispatcher.Consumers);
-            
+
         }
 
         [Fact]
@@ -90,7 +90,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
             
             await _drain.WhenDrainedAsync(_routingKey);
             _timeProvider.Advance(TimeSpan.FromSeconds(2)); //This will trigger requeue of not acked/rejected messages
-            
+
             Assert.Empty(_bus.Stream(_routingKey));
             Assert.Equal(DispatcherState.DS_RUNNING, _dispatcher.State);
             Assert.Single(_dispatcher.Consumers);

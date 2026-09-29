@@ -1,4 +1,6 @@
-﻿using System;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
+using System;
 using System.Threading.Tasks;
 using Paramore.Brighter.MessagingGateway.RMQ.Async;
 using Xunit;
@@ -10,13 +12,13 @@ public class RmqValidateExistingInfrastructureTestsAsync : IDisposable, IAsyncDi
     private readonly IAmAMessageProducerAsync _messageProducer;
     private readonly IAmAMessageConsumerAsync _messageConsumer;
     private readonly Message _message;
-        
-    public RmqValidateExistingInfrastructureTestsAsync() 
+
+    public RmqValidateExistingInfrastructureTestsAsync()
     {
         var routingKey = new RoutingKey(Guid.NewGuid().ToString());
         var queueName = new ChannelName(Guid.NewGuid().ToString());
-            
-        _message = new Message(new MessageHeader(Guid.NewGuid().ToString(), routingKey, MessageType.MT_COMMAND), 
+
+        _message = new Message(new MessageHeader(Guid.NewGuid().ToString(), routingKey, MessageType.MT_COMMAND),
             new MessageBody("test content")
         );
 
@@ -26,20 +28,20 @@ public class RmqValidateExistingInfrastructureTestsAsync : IDisposable, IAsyncDi
             Exchange = new Exchange("paramore.brighter.exchange")
         };
 
-        _messageProducer = new RmqMessageProducer(rmqConnection, new RmqPublication{MakeChannels = OnMissingChannel.Validate});
+        _messageProducer = new RmqMessageProducer(rmqConnection, new RmqPublication{MakeChannels = OnMissingChannel.Validate}, loggerFactory: NullLoggerFactory.Instance);
         _messageConsumer = new RmqMessageConsumer(
-            connection: rmqConnection, 
-            queueName: queueName, 
-            routingKey: routingKey, 
-            isDurable: true, 
-            highAvailability: false, 
-            makeChannels: OnMissingChannel.Validate);
+            connection: rmqConnection,
+            queueName: queueName,
+            routingKey: routingKey,
+            isDurable: true,
+            highAvailability: false,
+            makeChannels: OnMissingChannel.Validate, loggerFactory: NullLoggerFactory.Instance);
 
         using var setup = new RmqMessageConsumer(rmqConnection, queueName, routingKey,
-            isDurable: true, makeChannels: OnMissingChannel.Create);
+            isDurable: true, makeChannels: OnMissingChannel.Create, loggerFactory: NullLoggerFactory.Instance);
         setup.Purge();
     }
-        
+
     [Fact]
     public async Task When_infrastructure_exists_can_validate_producer()
     {

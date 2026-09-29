@@ -26,6 +26,7 @@ THE SOFTWARE. */
 
 #nullable enable
 
+using Microsoft.Extensions.Logging.Abstractions;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -50,7 +51,7 @@ public class DispatcherRestartStoppedPerformerTests
     {
         // Arrange
         var bus = new InternalBus();
-        var channelFactory = new InMemoryChannelFactory(bus, new FakeTimeProvider());
+        var channelFactory = new InMemoryChannelFactory(bus, new FakeTimeProvider(), loggerFactory: NullLoggerFactory.Instance);
         using var dispatcher = NewRunningDispatcher(channelFactory, bus, pumpType);
 
         try
@@ -78,7 +79,7 @@ public class DispatcherRestartStoppedPerformerTests
     {
         // Arrange
         var bus = new InternalBus();
-        var channelFactory = new InMemoryChannelFactory(bus, new FakeTimeProvider());
+        var channelFactory = new InMemoryChannelFactory(bus, new FakeTimeProvider(), loggerFactory: NullLoggerFactory.Instance);
         using var dispatcher = NewRunningDispatcher(channelFactory, bus, MessagePumpType.Reactor, ordersPerformers: 2, unacceptableMessages: 1);
 
         try
@@ -103,7 +104,7 @@ public class DispatcherRestartStoppedPerformerTests
     {
         // Arrange
         var bus = new InternalBus();
-        var channelFactory = new InMemoryChannelFactory(bus, new FakeTimeProvider());
+        var channelFactory = new InMemoryChannelFactory(bus, new FakeTimeProvider(), loggerFactory: NullLoggerFactory.Instance);
         using var dispatcher = NewRunningDispatcher(channelFactory, bus, MessagePumpType.Reactor);
 
         try
@@ -164,6 +165,7 @@ public class DispatcherRestartStoppedPerformerTests
                 NewSubscription(ORDERS, channelFactory, pumpType, ordersPerformers, unacceptableMessageLimit: 1),
                 NewSubscription(BILLING, channelFactory, pumpType, 1, unacceptableMessageLimit: 0)
             ],
+            NullLoggerFactory.Instance,
             registry,
             registry);
         dispatcher.Receive();

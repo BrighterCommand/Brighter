@@ -22,6 +22,7 @@ THE SOFTWARE. */
 
 #endregion
 
+using Microsoft.Extensions.Logging.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
@@ -57,7 +58,7 @@ public class ConcurrentSchedulerReplacementTests : IDisposable
         _routingKey = new RoutingKey($"Test-{Guid.NewGuid():N}");
         _timeProvider = new CoordinatedSchedulerTimeProvider();
 
-        _schedulerFactory = new InMemorySchedulerFactory
+        _schedulerFactory = new InMemorySchedulerFactory(NullLoggerFactory.Instance)
         {
             TimeProvider = _timeProvider,
             GetOrCreateMessageSchedulerId = _ => FIXED_SCHEDULER_ID,
@@ -85,7 +86,7 @@ public class ConcurrentSchedulerReplacementTests : IDisposable
 
         var producerRegistry = new ProducerRegistry(new Dictionary<RoutingKey, IAmAMessageProducer>
         {
-            [_routingKey] = new InMemoryMessageProducer(_internalBus, new Publication { Topic = _routingKey, RequestType = typeof(MyEvent) })
+            [_routingKey] = new InMemoryMessageProducer(_internalBus, NullLoggerFactory.Instance, new Publication { Topic = _routingKey, RequestType = typeof(MyEvent) })
             {
                 PublishFailurePredicate = _ =>
                 {
@@ -117,6 +118,7 @@ public class ConcurrentSchedulerReplacementTests : IDisposable
             new EmptyMessageTransformerFactoryAsync(),
             trace,
             new FindPublicationByPublicationTopicOrRequestType(),
+            NullLoggerFactory.Instance,
             outbox
         );
 
@@ -127,7 +129,8 @@ public class ConcurrentSchedulerReplacementTests : IDisposable
             policyRegistry,
             new ResiliencePipelineRegistry<string>(),
             outboxBus,
-            _schedulerFactory
+            _schedulerFactory,
+            NullLoggerFactory.Instance
         );
     }
 

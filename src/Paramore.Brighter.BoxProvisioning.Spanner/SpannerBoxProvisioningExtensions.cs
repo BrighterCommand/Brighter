@@ -49,8 +49,8 @@ public static class SpannerBoxProvisioningExtensions
             {
                 var detectionHelper = sp.GetRequiredService<SpannerBoxDetectionHelper>();
                 var runner = new SpannerBoxMigrationRunner(detectionHelper, configuration,
-                    tracer: sp.GetService<IAmABrighterTracer>(),
-                    logger: sp.GetService<ILogger<SpannerBoxMigrationRunner>>());
+                    sp.GetRequiredService<ILoggerFactory>(),
+                    tracer: sp.GetService<IAmABrighterTracer>());
                 return new SpannerOutboxProvisioner(
                     detectionHelper,
                     sp.GetRequiredService<SpannerPayloadModeValidator>(),
@@ -85,8 +85,8 @@ public static class SpannerBoxProvisioningExtensions
                     binaryMessagePayload: binaryMessagePayload);
                 var detectionHelper = sp.GetRequiredService<SpannerBoxDetectionHelper>();
                 var runner = new SpannerBoxMigrationRunner(detectionHelper, dbConfig,
-                    tracer: sp.GetService<IAmABrighterTracer>(),
-                    logger: sp.GetService<ILogger<SpannerBoxMigrationRunner>>());
+                    sp.GetRequiredService<ILoggerFactory>(),
+                    tracer: sp.GetService<IAmABrighterTracer>());
                 return new SpannerOutboxProvisioner(
                     detectionHelper,
                     sp.GetRequiredService<SpannerPayloadModeValidator>(),
@@ -111,8 +111,8 @@ public static class SpannerBoxProvisioningExtensions
             {
                 var detectionHelper = sp.GetRequiredService<SpannerBoxDetectionHelper>();
                 var runner = new SpannerBoxMigrationRunner(detectionHelper, configuration,
-                    tracer: sp.GetService<IAmABrighterTracer>(),
-                    logger: sp.GetService<ILogger<SpannerBoxMigrationRunner>>());
+                    sp.GetRequiredService<ILoggerFactory>(),
+                    tracer: sp.GetService<IAmABrighterTracer>());
                 return new SpannerInboxProvisioner(
                     detectionHelper,
                     sp.GetRequiredService<SpannerPayloadModeValidator>(),
@@ -147,8 +147,8 @@ public static class SpannerBoxProvisioningExtensions
                     binaryMessagePayload: binaryMessagePayload);
                 var detectionHelper = sp.GetRequiredService<SpannerBoxDetectionHelper>();
                 var runner = new SpannerBoxMigrationRunner(detectionHelper, dbConfig,
-                    tracer: sp.GetService<IAmABrighterTracer>(),
-                    logger: sp.GetService<ILogger<SpannerBoxMigrationRunner>>());
+                    sp.GetRequiredService<ILoggerFactory>(),
+                    tracer: sp.GetService<IAmABrighterTracer>());
                 return new SpannerInboxProvisioner(
                     detectionHelper,
                     sp.GetRequiredService<SpannerPayloadModeValidator>(),

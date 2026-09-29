@@ -25,6 +25,7 @@ THE SOFTWARE. */
 
 #nullable enable
 
+using Microsoft.Extensions.Logging.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -63,7 +64,7 @@ public class PostgreSqlTopicCountExactTopicTests : IAsyncLifetime
     public async Task When_postgresql_counts_by_topic_should_match_the_topic_exactly()
     {
         //Arrange
-        var outbox = new PostgreSqlOutbox(_configuration);
+        var outbox = new PostgreSqlOutbox(_configuration, logger: NullLogger<PostgreSqlOutbox>.Instance);
         var context = new RequestContext();
         await outbox.AddAsync(StaleMessage("orders"), context);
         await outbox.AddAsync(StaleMessage("orders"), context);

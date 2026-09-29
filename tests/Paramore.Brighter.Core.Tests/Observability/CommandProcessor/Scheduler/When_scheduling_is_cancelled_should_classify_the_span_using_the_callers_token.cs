@@ -25,6 +25,7 @@ THE SOFTWARE. */
 
 #nullable enable
 
+using Microsoft.Extensions.Logging.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -56,7 +57,7 @@ public class SchedulerCancellationTracingTests
         using var pipelines = new ResiliencePipelineRegistry<string>();
         var caller = new CancellationToken(canceled: callerCancels);
         var schedulerToken = callerCancels ? caller : new CancellationToken(canceled: true);
-        var scheduler = new InMemorySchedulerFactory
+        var scheduler = new InMemorySchedulerFactory(NullLoggerFactory.Instance)
         {
             GetOrCreateRequestSchedulerId = request =>
             {
@@ -65,7 +66,7 @@ public class SchedulerCancellationTracingTests
             }
         };
         var processor = new Brighter.CommandProcessor(new SubscriberRegistry(), new SimpleHandlerFactoryAsync(_ => throw new InvalidOperationException()),
-            new InMemoryRequestContextFactory(), new PolicyRegistry(), pipelines, scheduler, tracer: tracer);
+            new InMemoryRequestContextFactory(), new PolicyRegistry(), pipelines, scheduler, tracer: tracer, loggerFactory: NullLoggerFactory.Instance);
         var command = new MyCommand();
         var delay = TimeSpan.FromMinutes(1);
 

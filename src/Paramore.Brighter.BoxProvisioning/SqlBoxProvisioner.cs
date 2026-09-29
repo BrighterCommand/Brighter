@@ -26,7 +26,6 @@ using System.Data.Common;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Paramore.Brighter.BoxProvisioning;
 
@@ -52,7 +51,9 @@ public abstract class SqlBoxProvisioner<TConnection, TTransaction>
     where TConnection : DbConnection
     where TTransaction : DbTransaction
 {
+    // Logger is only exercised by the pre-lock-hint failure swallow below.
     private readonly ILogger _logger;
+
     private readonly IAmAVersionDetectingMigrationHelper<TConnection, TTransaction> _detectionHelper;
     private readonly IAmABoxMigrationCatalog _catalog;
     private readonly IAmABoxPayloadModeValidator<TConnection> _payloadValidator;
@@ -60,22 +61,16 @@ public abstract class SqlBoxProvisioner<TConnection, TTransaction>
     private readonly IAmABoxMigrationRunner _migrationRunner;
 
     /// <summary>
-    /// Initialises the provisioner with logging disabled.
+    /// Initialises the base. Derived classes forward their 5-arg ctor plus the per-derivation
+    /// <see cref="BoxProvisioning.BoxType"/> value to this ctor.
     /// </summary>
-    protected SqlBoxProvisioner(
-        IAmAVersionDetectingMigrationHelper<TConnection, TTransaction> detectionHelper,
-        IAmABoxMigrationCatalog catalog,
-        IAmABoxPayloadModeValidator<TConnection> payloadValidator,
-        IAmARelationalDatabaseConfiguration configuration,
-        IAmABoxMigrationRunner migrationRunner,
-        BoxType boxType)
-        : this(detectionHelper, catalog, payloadValidator, configuration, migrationRunner, boxType, logger: null)
-    {
-    }
-
-    /// <summary>
-    /// Initialises the provisioner with an optional logger for pre-lock detection failures.
-    /// </summary>
+    /// <param name="detectionHelper">Detects the current schema version.</param>
+    /// <param name="catalog">Provides the ordered schema migrations.</param>
+    /// <param name="payloadValidator">Validates the configured payload storage mode.</param>
+    /// <param name="configuration">The relational database and table configuration.</param>
+    /// <param name="migrationRunner">Executes the required schema migrations.</param>
+    /// <param name="boxType">The inbox or outbox to provision.</param>
+    /// <param name="loggerFactory">The application-owned logger factory. Must not be null.</param>
     protected SqlBoxProvisioner(
         IAmAVersionDetectingMigrationHelper<TConnection, TTransaction> detectionHelper,
         IAmABoxMigrationCatalog catalog,
@@ -83,7 +78,7 @@ public abstract class SqlBoxProvisioner<TConnection, TTransaction>
         IAmARelationalDatabaseConfiguration configuration,
         IAmABoxMigrationRunner migrationRunner,
         BoxType boxType,
-        ILogger? logger = null)
+        ILoggerFactory loggerFactory)
     {
         _detectionHelper = detectionHelper;
         _catalog = catalog;
@@ -91,7 +86,8 @@ public abstract class SqlBoxProvisioner<TConnection, TTransaction>
         _configuration = configuration;
         _migrationRunner = migrationRunner;
         BoxType = boxType;
-        _logger = logger ?? NullLogger.Instance;
+        _logger = (loggerFactory)
+            .CreateBrighterLogger<SqlBoxProvisioner<TConnection, TTransaction>>();
     }
 
     /// <inheritdoc />

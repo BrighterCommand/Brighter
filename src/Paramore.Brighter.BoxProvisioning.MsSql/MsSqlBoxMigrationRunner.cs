@@ -55,17 +55,20 @@ public class MsSqlBoxMigrationRunner : SqlBoxMigrationRunner<SqlConnection, SqlT
     /// <summary>
     /// Initialises the runner with an explicit detection helper and optional UoW dependencies.
     /// </summary>
+    /// <param name="loggerFactory">The application-owned logger factory. Must not be null.</param>
     public MsSqlBoxMigrationRunner(
         MsSqlBoxDetectionHelper detectionHelper,
         IAmABoxMigrationCatalog catalog,
         IAmARelationalDatabaseConfiguration configuration,
+        ILoggerFactory loggerFactory,
         IMsSqlAdvisoryLock? advisoryLock = null,
         ILogger? logger = null,
         TimeSpan? lockTimeout = null,
         IAmABrighterTracer? tracer = null,
         MigrationHistoryScope scope = MigrationHistoryScope.Global)
         : base(detectionHelper, catalog, configuration, lockTimeout ?? TimeSpan.FromSeconds(30),
-            logger, tracer, scope)
+            logger ?? loggerFactory.CreateBrighterLogger<MsSqlBoxMigrationRunner>(),
+            tracer, scope)
     {
         _advisoryLock = advisoryLock ?? new MsSqlAdvisoryLock();
     }
@@ -73,15 +76,17 @@ public class MsSqlBoxMigrationRunner : SqlBoxMigrationRunner<SqlConnection, SqlT
     /// <summary>
     /// Initialises the runner with a default <see cref="MsSqlBoxDetectionHelper"/>.
     /// </summary>
+    /// <param name="loggerFactory">The application-owned logger factory. Must not be null.</param>
     public MsSqlBoxMigrationRunner(
         IAmABoxMigrationCatalog catalog,
         IAmARelationalDatabaseConfiguration configuration,
         TimeSpan lockTimeout,
+        ILoggerFactory loggerFactory,
         IMsSqlAdvisoryLock? advisoryLock = null,
         ILogger? logger = null,
         IAmABrighterTracer? tracer = null,
         MigrationHistoryScope scope = MigrationHistoryScope.Global)
-        : this(new MsSqlBoxDetectionHelper(), catalog, configuration, advisoryLock, logger, lockTimeout, tracer, scope)
+        : this(new MsSqlBoxDetectionHelper(), catalog, configuration, loggerFactory, advisoryLock, logger, lockTimeout, tracer, scope)
     {
     }
 
@@ -322,7 +327,8 @@ WHERE src.[SchemaName] = @SchemaName
         for (var i = 0; i < migrations.Count; i++)
         {
             var migration = migrations[i];
-            if (migration.Version <= detected) continue;
+            if (migration.Version <= detected)
+                continue;
 
             await ExecuteUpScriptAsync(connection, transaction!, migration, cancellationToken);
             await InsertHistoryRowAsync(
@@ -342,7 +348,8 @@ WHERE src.[SchemaName] = @SchemaName
 
         foreach (var migration in migrations)
         {
-            if (migration.Version <= maxVersion) continue;
+            if (migration.Version <= maxVersion)
+                continue;
 
             await ExecuteUpScriptAsync(connection, transaction!, migration, cancellationToken);
             await InsertHistoryRowAsync(

@@ -21,6 +21,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE. */
 #endregion
 
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Collections.Generic;
 using System.Data.Common;
 using System.Diagnostics;
@@ -80,7 +81,7 @@ public class RmqNativeDelayTests : IAsyncLifetime
         }
 
         //Act
-        await using (var consumer = new RmqMessageConsumer(connection, _queueName, _topic, isDurable: true, makeChannels: OnMissingChannel.Assume))
+        await using (var consumer = new RmqMessageConsumer(connection, _queueName, _topic, isDurable: true, makeChannels: OnMissingChannel.Assume, loggerFactory: NullLoggerFactory.Instance))
         {
             foreach (var tenant in new[] { "A", "B" })
             {
@@ -148,7 +149,7 @@ public class RmqNativeDelayTests : IAsyncLifetime
         await admin.BasicPublishAsync(string.Empty, _queueName.Value, false, properties, payload);
 
         //Act
-        await using (var consumer = new RmqMessageConsumer(connection, _queueName, _topic, isDurable: true, makeChannels: OnMissingChannel.Create))
+        await using (var consumer = new RmqMessageConsumer(connection, _queueName, _topic, isDurable: true, makeChannels: OnMissingChannel.Create, loggerFactory: NullLoggerFactory.Instance))
         {
             var received = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5)));
             Assert.True(received.DeliveryTag > 0);
@@ -191,7 +192,7 @@ public class RmqNativeDelayTests : IAsyncLifetime
         await admin.QueueDeclareAsync(_queueName.Value, durable: true, exclusive: false, autoDelete: false);
         var body = DeferredPump.CommandBody();
         await admin.BasicPublishAsync(string.Empty, _queueName.Value, false, new BasicProperties(), body);
-        await using var consumer = new RmqMessageConsumer(connection, _queueName, _topic, isDurable: true, makeChannels: OnMissingChannel.Assume);
+        await using var consumer = new RmqMessageConsumer(connection, _queueName, _topic, isDurable: true, makeChannels: OnMissingChannel.Assume, loggerFactory: NullLoggerFactory.Instance);
         var channel = DeferredPump.CreateRecordingChannelAsync(_queueName, _topic, consumer);
         var pump = DeferredPump.CreateProactor(channel, requeueCount: 2, timeOut: TimeSpan.FromMilliseconds(50));
 
@@ -227,18 +228,18 @@ public class RmqNativeDelayTests : IAsyncLifetime
         var stage = _exchangeName + ".0";
         var binding = string.Concat(Enumerable.Repeat("*.", 15)) + "1.#";
         await using var admin = await _broker.CreateChannelAsync();
-        await using (var setup = new RmqMessageConsumer(connection, _queueName, _topic, isDurable: true, queueType: QueueType.Quorum))
+        await using (var setup = new RmqMessageConsumer(connection, _queueName, _topic, isDurable: true, queueType: QueueType.Quorum, loggerFactory: NullLoggerFactory.Instance))
             await setup.PurgeAsync();
         await admin.QueueUnbindAsync(stage, stage, binding, null);
         var original = new DefaultMessageBuilder().SetTopic(_topic).SetBody(DeferredPump.CommandBody()).Build();
-        await using var producer = new RmqMessageProducer(connection);
+        await using var producer = new RmqMessageProducer(connection, loggerFactory: NullLoggerFactory.Instance);
         await producer.SendAsync(original);
         var consumingConnection = CreateConnection(ExchangeType.Direct);
         consumingConnection.RequeueTopologyPrefix = _exchangeName;
         if (useGlobalScheduler)
             consumingConnection.RequeueScheduler = RequeueSchedulerMode.Global;
         await using var consumer = new RmqMessageConsumer(consumingConnection, _queueName, _topic, isDurable: true,
-            makeChannels: OnMissingChannel.Assume, scheduler: useGlobalScheduler ? producer : null);
+            makeChannels: OnMissingChannel.Assume, scheduler: useGlobalScheduler ? producer : null, loggerFactory: NullLoggerFactory.Instance);
         var channel = DeferredPump.CreateRecordingChannelAsync(_queueName, _topic, consumer);
         var pump = DeferredPump.CreateProactor(channel, requeueCount: 2, timeOut: TimeSpan.FromMilliseconds(50));
         pump.RequeueDelay = TimeSpan.FromSeconds(1);
@@ -287,7 +288,7 @@ public class RmqNativeDelayTests : IAsyncLifetime
         connection.RequeueTopologyPrefix = _exchangeName;
         var outbox = new ContendedRetryOutbox();
         connection.UseRequeueOutbox(outbox, _topic);
-        await using var producer = new RmqMessageProducer(connection);
+        await using var producer = new RmqMessageProducer(connection, loggerFactory: NullLoggerFactory.Instance);
         await using var admin = await _broker.CreateChannelAsync();
         await admin.QueueDeclareAsync(_queueName.Value, durable: true, exclusive: false, autoDelete: false);
         await admin.ExchangeDeclareAsync($"{_exchangeName}.0", ExchangeType.Topic, durable: true);
@@ -353,7 +354,7 @@ public class RmqNativeDelayTests : IAsyncLifetime
         var outbox = new InMemoryOutbox(TimeProvider.System);
         if (useOutbox)
             connection.UseRequeueOutbox(outbox, _topic);
-        await using var consumer = new RmqMessageConsumer(connection, _queueName, _topic, isDurable: true);
+        await using var consumer = new RmqMessageConsumer(connection, _queueName, _topic, isDurable: true, loggerFactory: NullLoggerFactory.Instance);
         await consumer.PurgeAsync();
         await using var admin = await _broker.CreateChannelAsync();
         var properties = new BasicProperties();
@@ -415,11 +416,10 @@ public class RmqNativeDelayTests : IAsyncLifetime
     {
         //Arrange
         await using var consumer = new RmqMessageConsumer(
-            CreateConnection(exchangeType), _queueName, _topic, isDurable: true, queueType: queueType);
+connection: CreateConnection(exchangeType), queueName: _queueName, routingKey: _topic, isDurable: true, queueType: queueType, loggerFactory: Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
         await using var otherConsumer = new RmqMessageConsumer(
-            CreateConnection(exchangeType), _otherQueueName, OtherRoutingKey(exchangeType), isDurable: true,
-            queueType: queueType);
-        await using var producer = new RmqMessageProducer(CreateConnection(exchangeType));
+connection: CreateConnection(exchangeType), queueName: _otherQueueName, routingKey: OtherRoutingKey(exchangeType), isDurable: true, queueType: queueType, loggerFactory: Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
+        await using var producer = new RmqMessageProducer(connection: CreateConnection(exchangeType), loggerFactory: Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
         await consumer.PurgeAsync();
         await otherConsumer.PurgeAsync();
 
@@ -468,7 +468,7 @@ public class RmqNativeDelayTests : IAsyncLifetime
     public async Task When_sending_with_delay_without_a_scheduler_should_reject_configuration()
     {
         //Arrange
-        await using var producer = new RmqMessageProducer(CreateConnection(ExchangeType.Direct));
+        await using var producer = new RmqMessageProducer(CreateConnection(ExchangeType.Direct), loggerFactory: NullLoggerFactory.Instance);
         var message = new DefaultMessageBuilder().SetTopic(_topic).Build();
 
         //Act
@@ -491,8 +491,8 @@ public class RmqNativeDelayTests : IAsyncLifetime
         //Arrange
         var connection = CreateConnection(exchangeType);
         await using var consumer = new RmqMessageConsumer(
-            connection, _queueName, _topic, isDurable: true, queueType: queueType);
-        await using var producer = new RmqMessageProducer(connection);
+connection: connection, queueName: _queueName, routingKey: _topic, isDurable: true, queueType: queueType, loggerFactory: Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
+        await using var producer = new RmqMessageProducer(connection: connection, loggerFactory: Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
         var message = new DefaultMessageBuilder().SetTopic(_topic).Build();
 
         //Act
@@ -517,13 +517,12 @@ public class RmqNativeDelayTests : IAsyncLifetime
     public async Task When_using_preprovisioned_retry_topology_should_honor_native_delay(OnMissingChannel makeChannels)
     {
         //Arrange
-        await using (var setup = new RmqMessageConsumer(CreateConnection(ExchangeType.Direct), _queueName, _topic, isDurable: true))
+        await using (var setup = new RmqMessageConsumer(connection: CreateConnection(ExchangeType.Direct), queueName: _queueName, routingKey: _topic, isDurable: true, loggerFactory: Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance))
         {
             await setup.PurgeAsync();
         }
-        await using var consumer = new RmqMessageConsumer(CreateConnection(ExchangeType.Direct), _queueName, _topic,
-            isDurable: true, makeChannels: makeChannels);
-        await using var producer = new RmqMessageProducer(CreateConnection(ExchangeType.Direct));
+        await using var consumer = new RmqMessageConsumer(connection: CreateConnection(ExchangeType.Direct), queueName: _queueName, routingKey: _topic, isDurable: true, makeChannels: makeChannels, loggerFactory: Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
+        await using var producer = new RmqMessageProducer(connection: CreateConnection(ExchangeType.Direct), loggerFactory: Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
         var message = new DefaultMessageBuilder().SetTopic(_topic).Build();
         await producer.SendAsync(message);
         var received = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5)));
@@ -549,14 +548,13 @@ public class RmqNativeDelayTests : IAsyncLifetime
         var connection = CreateConnection(ExchangeType.Direct);
         _privateTopology = true;
         connection.RequeueTopologyPrefix = _exchangeName;
-        await using (var setup = new RmqMessageConsumer(connection, _queueName, _topic, isDurable: true))
+        await using (var setup = new RmqMessageConsumer(connection: connection, queueName: _queueName, routingKey: _topic, isDurable: true, loggerFactory: Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance))
         {
             await setup.PurgeAsync();
         }
         await using var inspection = await _broker.CreateChannelAsync();
         await inspection.ExchangeDeleteAsync($"{_exchangeName}.delivery");
-        await using var consumer = new RmqMessageConsumer(connection, _queueName, _topic,
-            isDurable: true, makeChannels: makeChannels);
+        await using var consumer = new RmqMessageConsumer(connection: connection, queueName: _queueName, routingKey: _topic, isDurable: true, makeChannels: makeChannels, loggerFactory: Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
 
         //Act
         var exception = await Record.ExceptionAsync(async () => await consumer.ReceiveAsync(TimeSpan.FromMilliseconds(100)));
@@ -576,7 +574,7 @@ public class RmqNativeDelayTests : IAsyncLifetime
     public async Task When_delay_is_outside_the_supported_range_should_reject_it(int milliseconds)
     {
         //Arrange
-        await using var producer = new RmqMessageProducer(CreateConnection(ExchangeType.Direct));
+        await using var producer = new RmqMessageProducer(CreateConnection(ExchangeType.Direct), loggerFactory: NullLoggerFactory.Instance);
         var message = new DefaultMessageBuilder().SetTopic(_topic).Build();
 
         //Act
@@ -612,16 +610,16 @@ public class RmqNativeDelayTests : IAsyncLifetime
         };
         await using var admin = await _broker.CreateChannelAsync();
         await admin.ExchangeDeclareAsync($"{_exchangeName}.0", ExchangeType.Topic, durable: true);
-        using var producer = new RmqMessageProducer(connection);
+        using var producer = new RmqMessageProducer(connection, loggerFactory: NullLoggerFactory.Instance);
         using var registry = new ProducerRegistry(new Dictionary<RoutingKey, IAmAMessageProducer>
         {
-            [replayTopic] = new RmqMessageProducer(connection, new RmqPublication { Topic = replayTopic })
+            [replayTopic] = new RmqMessageProducer(connection, new RmqPublication { Topic = replayTopic }, loggerFactory: NullLoggerFactory.Instance)
         });
         using var mappers = new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => throw new InvalidOperationException()), null);
         using var mediator = new OutboxProducerMediator<Message, DbTransaction>(
             registry, new ResiliencePipelineRegistry<string>().AddBrighterDefault(), mappers,
             new EmptyMessageTransformerFactory(), new EmptyMessageTransformerFactoryAsync(), null,
-            new FindPublicationByPublicationTopicOrRequestType(), outbox);
+            new FindPublicationByPublicationTopicOrRequestType(), NullLoggerFactory.Instance, outbox);
 
         //Act
         var error = await Record.ExceptionAsync(() => producer.RequeueAsync(original, _queueName, TimeSpan.FromTicks(1)));
@@ -632,8 +630,8 @@ public class RmqNativeDelayTests : IAsyncLifetime
         Assert.NotEqual(original.Id, pending.Id);
         Assert.False(original.Header.Bag.ContainsKey(Message.ProducerTopicHeaderName));
 
-        await using var target = new RmqMessageConsumer(connection, _queueName, _topic, isDurable: true);
-        await using var other = new RmqMessageConsumer(connection, _otherQueueName, _topic, isDurable: true);
+        await using var target = new RmqMessageConsumer(connection, _queueName, _topic, isDurable: true, loggerFactory: NullLoggerFactory.Instance);
+        await using var other = new RmqMessageConsumer(connection, _otherQueueName, _topic, isDurable: true, loggerFactory: NullLoggerFactory.Instance);
         await target.PurgeAsync();
         await other.PurgeAsync();
         var clock = Stopwatch.StartNew();
@@ -666,8 +664,8 @@ public class RmqNativeDelayTests : IAsyncLifetime
     {
         //Arrange
         var connection = CreateConnection(ExchangeType.Direct);
-        await using var target = new RmqMessageConsumer(connection, _queueName, _topic, isDurable: true);
-        await using var producer = new RmqMessageProducer(connection);
+        await using var target = new RmqMessageConsumer(connection: connection, queueName: _queueName, routingKey: _topic, isDurable: true, loggerFactory: Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
+        await using var producer = new RmqMessageProducer(connection: connection, loggerFactory: Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
         await target.PurgeAsync();
         var first = new DefaultMessageBuilder().SetTopic(_topic).Build();
         var second = new DefaultMessageBuilder().SetTopic(_topic).Build();
@@ -694,9 +692,9 @@ public class RmqNativeDelayTests : IAsyncLifetime
         var connection = CreateConnection(ExchangeType.Direct);
         connection.RequeueTopologyPrefix = _exchangeName;
         _privateTopology = true;
-        await using var consumer = new RmqMessageConsumer(connection, _queueName, _topic, isDurable: true);
+        await using var consumer = new RmqMessageConsumer(connection, _queueName, _topic, isDurable: true, loggerFactory: NullLoggerFactory.Instance);
         await consumer.PurgeAsync();
-        await using var producer = new RmqMessageProducer(connection);
+        await using var producer = new RmqMessageProducer(connection, loggerFactory: NullLoggerFactory.Instance);
         var original = new DefaultMessageBuilder().SetTopic(_topic).Build();
 
         //Act
@@ -713,7 +711,7 @@ public class RmqNativeDelayTests : IAsyncLifetime
         //Arrange
         var connection = CreateConnection(ExchangeType.Direct);
         using var scheduler = new Classic.ConformanceHarnessMessageScheduler(_ => null);
-        var factory = new RmqMessageConsumerFactory(connection, scheduler)
+        var factory = new RmqMessageConsumerFactory(connection, NullLoggerFactory.Instance, scheduler)
         {
             Publication = new RmqPublication { RequeueScheduler = RequeueSchedulerMode.Global }
         };
@@ -735,7 +733,7 @@ public class RmqNativeDelayTests : IAsyncLifetime
         schema.CommandText = SqliteOutboxBuilder.GetDDL("Retries", hasBinaryMessagePayload: binaryStorage);
         await schema.ExecuteNonQueryAsync();
         return new SqliteOutbox(new RelationalDatabaseConfiguration(
-            database.ConnectionString, outBoxTableName: "Retries", binaryMessagePayload: binaryStorage));
+            database.ConnectionString, outBoxTableName: "Retries", binaryMessagePayload: binaryStorage), NullLogger<SqliteOutbox>.Instance);
     }
 
     private RmqMessagingGatewayConnection CreateConnection(string exchangeType) => new()

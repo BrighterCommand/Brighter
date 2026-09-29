@@ -22,7 +22,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
         public DispatcherAddNewConnectionTestsAsync()
         {
             _bus = new InternalBus();
-            
+
             IAmACommandProcessor commandProcessor = new SpyCommandProcessor();
 
             var messageMapperRegistry = new MessageMapperRegistry(
@@ -36,13 +36,13 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
                 channelFactory: _drain.ChannelFactory(_bus, TimeProvider.System), channelName: new ChannelName("fakeChannel"), 
                 messagePumpType: MessagePumpType.Proactor, routingKey: _routingKey
             );
-            
+
             _newSubscription = new Subscription<MyEvent>(
                 new SubscriptionName("newTest"), noOfPerformers: 1, timeOut: TimeSpan.FromMilliseconds(1000),
                 emptyChannelDelay: TimeSpan.FromMilliseconds(10),
                 channelFactory: _drain.ChannelFactory(_bus, TimeProvider.System), 
                 channelName: new ChannelName("fakeChannelTwo"), messagePumpType: MessagePumpType.Proactor, routingKey: _routingKeyTwo);
-            _dispatcher = new Dispatcher(commandProcessor, new List<Subscription> { subscription }, messageMapperRegistryAsync: messageMapperRegistry);
+            _dispatcher = new Dispatcher(commandProcessor, new List<Subscription> { subscription }, messageMapperRegistryAsync: messageMapperRegistry, loggerFactory: Initializer.TestLoggerFactory);
 
             var @event = new MyEvent();
             var message = new MyEventMessageMapperAsync()
@@ -53,7 +53,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
 
             Assert.Equal(DispatcherState.DS_AWAITING, _dispatcher.State);
             _dispatcher.Receive();
-            
+
         }
 
         [Fact]

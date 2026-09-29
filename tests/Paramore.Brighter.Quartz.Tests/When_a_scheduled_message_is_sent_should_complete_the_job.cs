@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Collections.Specialized;
 using System.Text.Json;
 using System.Transactions;
@@ -52,7 +53,7 @@ public class QuartzBrighterJobCompletionTests : IAsyncLifetime
         var producerRegistry = new ProducerRegistry(new Dictionary<RoutingKey, IAmAMessageProducer>
         {
             [_routingKey] = new InMemoryMessageProducer(_internalBus,
-                new Publication { Topic = _routingKey, RequestType = typeof(MyEvent) })
+                NullLoggerFactory.Instance, new Publication { Topic = _routingKey, RequestType = typeof(MyEvent) })
         });
 
         var messageMapperRegistry = new MessageMapperRegistry(
@@ -69,6 +70,7 @@ public class QuartzBrighterJobCompletionTests : IAsyncLifetime
             new EmptyMessageTransformerFactoryAsync(),
             trace,
             new FindPublicationByPublicationTopicOrRequestType(),
+            NullLoggerFactory.Instance,
             new InMemoryOutbox(TimeProvider.System) { Tracer = trace });
 
         _backend = await SchedulerBuilder.Create(new NameValueCollection
@@ -91,7 +93,8 @@ public class QuartzBrighterJobCompletionTests : IAsyncLifetime
             policyRegistry,
             new ResiliencePipelineRegistry<string>(),
             outboxBus,
-            _scheduler);
+            _scheduler,
+            NullLoggerFactory.Instance);
 
         BrighterResolver.Processor = _processor;
     }

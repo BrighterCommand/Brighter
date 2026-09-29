@@ -56,7 +56,7 @@ public class TopicCountCeilingPerTopicTests : IDisposable
             """;
         command.Parameters.AddWithValue("@Old", DateTimeOffset.UtcNow.AddMinutes(-10));
         command.ExecuteNonQuery();
-        _outbox = new SqliteOutbox(new RelationalDatabaseConfiguration(connectionString, outBoxTableName: "outbox"));
+        _outbox = new SqliteOutbox(new RelationalDatabaseConfiguration(connectionString, outBoxTableName: "outbox"), Microsoft.Extensions.Logging.Abstractions.NullLogger<SqliteOutbox>.Instance);
     }
 
     [Fact]

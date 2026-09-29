@@ -21,6 +21,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE. */
 #endregion
 
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Threading.Tasks;
 using Paramore.Brighter.Outbox.PostgreSql;
 using Xunit;
@@ -68,7 +69,7 @@ public class PostgreSqlBulkDuplicatePreservationTests
     {
         //Arrange
         using var store = new PostgreSqlOutboxTestStore(binaryPayload, hasCausation, hasDataRef);
-        var outbox = new PostgreSqlOutbox(store.Configuration);
+        var outbox = new PostgreSqlOutbox(store.Configuration, logger: NullLogger<PostgreSqlOutbox>.Instance);
         var originalContext = new RequestContext();
         originalContext.Bag[RequestContextBagNames.CausationId] = "original-causation";
         var batchContext = new RequestContext();

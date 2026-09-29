@@ -25,6 +25,7 @@ THE SOFTWARE. */
 
 #nullable enable
 
+using Microsoft.Extensions.Logging.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -63,7 +64,7 @@ public class MySqlTopicCountExactTopicTests : IAsyncLifetime
     public async Task When_mysql_counts_by_topic_should_match_the_topic_exactly()
     {
         //Arrange
-        var outbox = new MySqlOutbox(_configuration);
+        var outbox = new MySqlOutbox(_configuration, logger: NullLogger<MySqlOutbox>.Instance);
         var context = new RequestContext();
         await outbox.AddAsync(StaleMessage("orders"), context);
         await outbox.AddAsync(StaleMessage("orders"), context);

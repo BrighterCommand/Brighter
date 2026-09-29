@@ -28,7 +28,7 @@ public static class PostgreSqlBoxProvisioningExtensions
                 var catalog = sp.GetRequiredService<PostgreSqlOutboxMigrationCatalog>();
                 var detectionHelper = sp.GetRequiredService<PostgreSqlBoxDetectionHelper>();
                 var runner = new PostgreSqlBoxMigrationRunner(detectionHelper, catalog, configuration,
-                    logger: sp.GetService<ILogger<PostgreSqlBoxMigrationRunner>>(), lockTimeout: options.MigrationLockTimeout,
+                    sp.GetRequiredService<ILoggerFactory>(), lockTimeout: options.MigrationLockTimeout,
                     tracer: sp.GetService<IAmABrighterTracer>(), scope: options.MigrationHistoryScope);
                 return new PostgreSqlOutboxProvisioner(
                     detectionHelper,
@@ -36,7 +36,7 @@ public static class PostgreSqlBoxProvisioningExtensions
                     sp.GetRequiredService<PostgreSqlPayloadModeValidator>(),
                     configuration,
                     runner,
-                    sp.GetService<ILogger<PostgreSqlOutboxProvisioner>>());
+                    sp.GetRequiredService<ILoggerFactory>());
             });
         });
         return options;
@@ -70,7 +70,7 @@ public static class PostgreSqlBoxProvisioningExtensions
                 var catalog = sp.GetRequiredService<PostgreSqlOutboxMigrationCatalog>();
                 var detectionHelper = sp.GetRequiredService<PostgreSqlBoxDetectionHelper>();
                 var runner = new PostgreSqlBoxMigrationRunner(detectionHelper, catalog, dbConfig,
-                    logger: sp.GetService<ILogger<PostgreSqlBoxMigrationRunner>>(), lockTimeout: options.MigrationLockTimeout,
+                    sp.GetRequiredService<ILoggerFactory>(), lockTimeout: options.MigrationLockTimeout,
                     tracer: sp.GetService<IAmABrighterTracer>(), scope: options.MigrationHistoryScope);
                 return new PostgreSqlOutboxProvisioner(
                     detectionHelper,
@@ -78,7 +78,7 @@ public static class PostgreSqlBoxProvisioningExtensions
                     sp.GetRequiredService<PostgreSqlPayloadModeValidator>(),
                     dbConfig,
                     runner,
-                    sp.GetService<ILogger<PostgreSqlOutboxProvisioner>>());
+                    sp.GetRequiredService<ILoggerFactory>());
             });
         });
         return options;
@@ -100,7 +100,7 @@ public static class PostgreSqlBoxProvisioningExtensions
                 var catalog = sp.GetRequiredService<PostgreSqlInboxMigrationCatalog>();
                 var detectionHelper = sp.GetRequiredService<PostgreSqlBoxDetectionHelper>();
                 var runner = new PostgreSqlBoxMigrationRunner(detectionHelper, catalog, configuration,
-                    logger: sp.GetService<ILogger<PostgreSqlBoxMigrationRunner>>(), lockTimeout: options.MigrationLockTimeout,
+                    sp.GetRequiredService<ILoggerFactory>(), lockTimeout: options.MigrationLockTimeout,
                     tracer: sp.GetService<IAmABrighterTracer>(), scope: options.MigrationHistoryScope);
                 return new PostgreSqlInboxProvisioner(
                     detectionHelper,
@@ -108,7 +108,7 @@ public static class PostgreSqlBoxProvisioningExtensions
                     sp.GetRequiredService<PostgreSqlPayloadModeValidator>(),
                     configuration,
                     runner,
-                    sp.GetService<ILogger<PostgreSqlInboxProvisioner>>());
+                    sp.GetRequiredService<ILoggerFactory>());
             });
         });
         return options;
@@ -142,7 +142,7 @@ public static class PostgreSqlBoxProvisioningExtensions
                 var catalog = sp.GetRequiredService<PostgreSqlInboxMigrationCatalog>();
                 var detectionHelper = sp.GetRequiredService<PostgreSqlBoxDetectionHelper>();
                 var runner = new PostgreSqlBoxMigrationRunner(detectionHelper, catalog, dbConfig,
-                    logger: sp.GetService<ILogger<PostgreSqlBoxMigrationRunner>>(), lockTimeout: options.MigrationLockTimeout,
+                    sp.GetRequiredService<ILoggerFactory>(), lockTimeout: options.MigrationLockTimeout,
                     tracer: sp.GetService<IAmABrighterTracer>(), scope: options.MigrationHistoryScope);
                 return new PostgreSqlInboxProvisioner(
                     detectionHelper,
@@ -150,7 +150,7 @@ public static class PostgreSqlBoxProvisioningExtensions
                     sp.GetRequiredService<PostgreSqlPayloadModeValidator>(),
                     dbConfig,
                     runner,
-                    sp.GetService<ILogger<PostgreSqlInboxProvisioner>>());
+                    sp.GetRequiredService<ILoggerFactory>());
             });
         });
         return options;
@@ -159,8 +159,7 @@ public static class PostgreSqlBoxProvisioningExtensions
     // Shared by the outbox and inbox registrations; TryAdd makes calling both safe.
     private static void RegisterSharedRoleImpls(IServiceCollection services)
     {
-        services.TryAddSingleton(sp => new PostgreSqlBoxDetectionHelper(
-            sp.GetService<ILogger>() ?? sp.GetService<ILogger<PostgreSqlBoxDetectionHelper>>()));
+        services.TryAddSingleton<PostgreSqlBoxDetectionHelper>();
         services.TryAddSingleton<PostgreSqlPayloadModeValidator>();
     }
 }

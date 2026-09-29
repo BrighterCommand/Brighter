@@ -50,7 +50,7 @@ public static class MySqlBoxProvisioningExtensions
             {
                 var catalog = sp.GetRequiredService<MySqlOutboxMigrationCatalog>();
                 var runner = new MySqlBoxMigrationRunner(catalog, configuration, options.MigrationLockTimeout,
-                    logger: sp.GetService<ILogger<MySqlBoxMigrationRunner>>(),
+                    sp.GetRequiredService<ILoggerFactory>(),
                     tracer: sp.GetService<IAmABrighterTracer>(), scope: options.MigrationHistoryScope);
                 return new MySqlOutboxProvisioner(
                     sp.GetRequiredService<MySqlBoxDetectionHelper>(),
@@ -58,7 +58,7 @@ public static class MySqlBoxProvisioningExtensions
                     sp.GetRequiredService<MySqlPayloadModeValidator>(),
                     configuration,
                     runner,
-                    sp.GetService<ILogger<MySqlOutboxProvisioner>>());
+                    sp.GetRequiredService<ILoggerFactory>());
             });
         });
         return options;
@@ -91,7 +91,7 @@ public static class MySqlBoxProvisioningExtensions
                     binaryMessagePayload: binaryMessagePayload);
                 var catalog = sp.GetRequiredService<MySqlOutboxMigrationCatalog>();
                 var runner = new MySqlBoxMigrationRunner(catalog, dbConfig, options.MigrationLockTimeout,
-                    logger: sp.GetService<ILogger<MySqlBoxMigrationRunner>>(),
+                    sp.GetRequiredService<ILoggerFactory>(),
                     tracer: sp.GetService<IAmABrighterTracer>(), scope: options.MigrationHistoryScope);
                 return new MySqlOutboxProvisioner(
                     sp.GetRequiredService<MySqlBoxDetectionHelper>(),
@@ -99,7 +99,7 @@ public static class MySqlBoxProvisioningExtensions
                     sp.GetRequiredService<MySqlPayloadModeValidator>(),
                     dbConfig,
                     runner,
-                    sp.GetService<ILogger<MySqlOutboxProvisioner>>());
+                    sp.GetRequiredService<ILoggerFactory>());
             });
         });
         return options;
@@ -120,7 +120,7 @@ public static class MySqlBoxProvisioningExtensions
             {
                 var catalog = sp.GetRequiredService<MySqlInboxMigrationCatalog>();
                 var runner = new MySqlBoxMigrationRunner(catalog, configuration, options.MigrationLockTimeout,
-                    logger: sp.GetService<ILogger<MySqlBoxMigrationRunner>>(),
+                    sp.GetRequiredService<ILoggerFactory>(),
                     tracer: sp.GetService<IAmABrighterTracer>(), scope: options.MigrationHistoryScope);
                 return new MySqlInboxProvisioner(
                     sp.GetRequiredService<MySqlBoxDetectionHelper>(),
@@ -128,7 +128,7 @@ public static class MySqlBoxProvisioningExtensions
                     sp.GetRequiredService<MySqlPayloadModeValidator>(),
                     configuration,
                     runner,
-                    sp.GetService<ILogger<MySqlInboxProvisioner>>());
+                    sp.GetRequiredService<ILoggerFactory>());
             });
         });
         return options;
@@ -161,7 +161,7 @@ public static class MySqlBoxProvisioningExtensions
                     binaryMessagePayload: binaryMessagePayload);
                 var catalog = sp.GetRequiredService<MySqlInboxMigrationCatalog>();
                 var runner = new MySqlBoxMigrationRunner(catalog, dbConfig, options.MigrationLockTimeout,
-                    logger: sp.GetService<ILogger<MySqlBoxMigrationRunner>>(),
+                    sp.GetRequiredService<ILoggerFactory>(),
                     tracer: sp.GetService<IAmABrighterTracer>(), scope: options.MigrationHistoryScope);
                 return new MySqlInboxProvisioner(
                     sp.GetRequiredService<MySqlBoxDetectionHelper>(),
@@ -169,7 +169,7 @@ public static class MySqlBoxProvisioningExtensions
                     sp.GetRequiredService<MySqlPayloadModeValidator>(),
                     dbConfig,
                     runner,
-                    sp.GetService<ILogger<MySqlInboxProvisioner>>());
+                    sp.GetRequiredService<ILoggerFactory>());
             });
         });
         return options;

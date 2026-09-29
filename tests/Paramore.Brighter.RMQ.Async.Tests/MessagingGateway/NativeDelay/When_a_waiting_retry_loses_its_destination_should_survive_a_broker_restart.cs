@@ -22,6 +22,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE. */
 #endregion
 
+using Microsoft.Extensions.Logging.Abstractions;
 using System;
 using System.Diagnostics;
 using System.Threading;
@@ -51,8 +52,8 @@ public class RmqRestartRecoveryTests
         var queue = new ChannelName(Guid.NewGuid().ToString());
         var topic = new RoutingKey("invoices");
         var message = new DefaultMessageBuilder().SetTopic(topic).Build();
-        await using (var original = new RmqMessageConsumer(connection, queue, topic, isDurable: true, queueType: queueType))
-        await using (var producer = new RmqMessageProducer(connection))
+        await using (var original = new RmqMessageConsumer(connection, queue, topic, isDurable: true, queueType: queueType, loggerFactory: NullLoggerFactory.Instance))
+        await using (var producer = new RmqMessageProducer(connection, loggerFactory: NullLoggerFactory.Instance))
         {
             await original.PurgeAsync();
             await producer.SendAsync(message);
@@ -72,7 +73,7 @@ public class RmqRestartRecoveryTests
         await using var cleanup = await ConnectWhenReadyAsync(factory);
 
         //Assert
-        await using var recovery = new RmqMessageConsumer(connection, queue, topic, isDurable: true, queueType: queueType);
+        await using var recovery = new RmqMessageConsumer(connection, queue, topic, isDurable: true, queueType: queueType, loggerFactory: NullLoggerFactory.Instance);
         var wait = Stopwatch.StartNew();
         Message retry;
         do

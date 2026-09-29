@@ -60,7 +60,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch
             _dispatcher = new Dispatcher(
                 commandProcessor,
                 new List<Subscription> { subscription },
-                messageMapperRegistry,
+                Initializer.TestLoggerFactory, messageMapperRegistry,
                 messageTransformerFactory: _transformerFactory,
                 ownsTransformerFactories: true);
 

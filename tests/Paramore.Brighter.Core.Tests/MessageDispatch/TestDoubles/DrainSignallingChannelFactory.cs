@@ -49,6 +49,7 @@ internal sealed class DrainSignallingChannelFactory(DrainSignal signal, Internal
             subscription.RoutingKey,
             bus,
             timeProvider,
+            Initializer.TestLoggerFactory,
             (subscription as IUseBrighterDeadLetterSupport)?.DeadLetterRoutingKey,
             (subscription as IUseBrighterInvalidMessageSupport)?.InvalidMessageRoutingKey));
 }
