@@ -212,7 +212,7 @@ These terms are used with exactly these meanings throughout this document.
 | **Module smell** | One of the findings MS-1…MS-8 defined in FR-25. |
 | **Modules spec** | A spec directory under `specs/` whose `.flow` names the flow `refactor-modules`. |
 | **Active spec** | The spec directory named by `specs/.current-spec`, as used by every `/spec:*` command. |
-| **Slip**, **flow**, **step**, **kind**, **gate**, **detour**, **route report** | As defined in [spec 0040's requirements](../0040-routing-slips/requirements.md#definitions) and the spec README's route model. |
+| **Slip**, **flow**, **step**, **kind**, **detour**, **route report** | As defined in [spec 0040's requirements](../0040-routing-slips/requirements.md#definitions) and the spec README's route model. |
 
 ### Functional Requirements
 
@@ -244,7 +244,8 @@ The route-following commands take the active spec from the route report, as `/sp
 `specs/.current-spec` is missing, empty or names a directory that does not exist, they print the
 resolver's stop message, which recommends `/spec:switch`. `/refactor:modules-check` does the same.
 When the active spec exists but its slip names a flow other than `refactor-modules`, the command stops,
-creating or modifying no file, and prints:
+creating or modifying no file, and prints the following in place of the route templates' "Not on the
+route" text, because it names this flow's way in:
 
 `Spec {dir} is on flow {flow}, not refactor-modules. Use that flow's commands, or start a modules
 spec with /refactor:modules-suggest.`
@@ -252,13 +253,18 @@ spec with /refactor:modules-suggest.`
 *Example*: when `specs/.current-spec` holds `0037-show-me` (a `feature` spec),
 `/refactor:modules-evaluate` prints this message with `{dir}` = `0037-show-me` and `{flow}` = `feature`.
 
+`/refactor:modules-check` does not follow the route. When the route report says the slip is invalid or
+tampered, it prints the report's violations, or the tamper case when there are none, and stops.
+
 #### Measurement
 
 **FR-3 — Every measured value comes from one shipped measurement script, run over a stated root, with defined outcomes.**
 The measurement script is a single file beside the commands. It runs as a .NET file-based app
 (`dotnet run <path> -- <args>`) with no project file, no package reference and no explicit build or
 restore step. It takes a **root** directory: the repository root, or a fixture tree under
-`.claude/test-fixtures/modules/`, and an output path. It emits exactly one measurement record. The
+`.claude/test-fixtures/modules/`, and an output path. It emits exactly one measurement record. A command
+that only reads the record (survey, suggest's candidate check) gives an output path outside the work
+tree, in the operating system's temporary directory, and removes the file afterwards. The
 record is JSON, written by the commands as `baseline.json` and `after.json`. Its field names and structure
 are fixed by the ADR. It contains everything FR-4
 through FR-12 and FR-13's candidates define, and nothing else.
@@ -444,6 +450,9 @@ The command runs the measurement script over the repository root and presents:
 | `spurious-reference` | an edge (A, B) where the evidence rule finds no use of B in A: no `using` of a namespace declared in B, no qualified use of one, and no use of the simple name of a public top-level type of B, in any counted source file of A, outside comments and literals. A declaring a namespace that B also declares is a use. The ADR fixes the lexical rule, and the report states it. | `A->B` | path:line of the `ProjectReference` |
 | `duplicated-module` | the module names `N` and `N.V{digits}` both exist | `N+N.V{digits}` | lines of each, and a deterministic count of differing lines |
 
+Every threshold and comparison in this section, and MS-5's I comparison, uses the value as recorded
+(after FR-6's and FR-8's rounding), never an unrounded value.
+
 Within a kind, candidates are sorted ordinally by subject. The thresholds are stated in the command
 file and printed in the report. The command creates or modifies no tracked file, and `git status
 --porcelain` is identical before and after.
@@ -501,12 +510,15 @@ naming `Paramore.Brigher`.
 - It creates `specs/{NNNN}-modules-{slug}/` by `/spec:new`'s numbering rule: one more than the highest
   four-digit-prefixed directory under `specs/`, zero-padded. On the current tree that is `0041`.
   `slug` is kebab-case, derived from the suggestion and at most 50 characters.
-- It writes a `README.md` naming the `/refactor:modules-*` next steps, installs the slip as `.flow` with
-  its creation record as the starter contract (C2, C3) requires, and writes `specs/.current-spec` last. It then runs the resolver again and prints the next-step line, as
-  `/spec:new` does (C7); the spec is on flow `refactor-modules`, and the line names
-  `/refactor:modules-evaluate`.
-- For form (b) it writes `.issue-number`.
-- It writes `suggestion.md` with these fields:
+- It writes these in this order, and `specs/.current-spec` is last (C2): a `README.md` naming the
+  `/refactor:modules-*` next steps; the slip as `.flow`, with its creation record as the starter contract
+  (C2, C3) requires; for form (b), `.issue-number`; `suggestion.md` (fields below); then
+  `specs/.current-spec`.
+- It then runs the resolver again, as `/spec:new`'s post-check does (C7). When the spec is on flow
+  `refactor-modules`, valid and not tampered, it prints the next-step line, which names
+  `/refactor:modules-evaluate`. Otherwise it prints the route README's Post-check template and undoes no
+  write.
+- `suggestion.md` holds these fields:
   - **Statement**: one sentence
   - **Kind**: one of FR-13's kinds, or `other`
   - **Source**: the candidate id, `#{n}`, or `free text`
@@ -514,7 +526,7 @@ naming `Paramore.Brigher`.
     `existing` or `new`
   - **Decision hidden**: one sentence, or `Unstated — evaluate must propose one`
   - **Evidence**: copied from the candidate or the issue, or `none`
-- It offers, and does not force, the branch `spec/{directory name without NNNN-}`. This is the name
+- After a successful post-check only, it offers, and does not force, the branch `spec/{directory name without NNNN-}`. This is the name
   `/spec:show-me` resolves.
 
 The command never modifies an existing spec directory: each invocation that passes validation
@@ -543,9 +555,18 @@ sections, in this order:
 2. `## Baseline`: the commit sha. Then, for each touched module: Ce, Ca, Ca_tests, I, public,
    internal, % public, hook counts, and FR-11 counts for the named types. Then totals and graph
    faults.
-3. `## Moves`: one row per move. For a type move: identity, origin, destination, whether it is
-   forwarded with `[TypeForwardedTo]`, visibility before and after, and marked before and after. A
-   group named in the suggestion (for example "the JSON converter stacks") is expanded into its
+3. `## Moves`: one row per move, and one row is one **move outcome**. The row form depends on the move:
+   - type move: identity, origin, destination, whether it is forwarded with `[TypeForwardedTo]`,
+     visibility before and after, and marked before and after
+   - reference change: the referencing module, the referenced module, and `added` or `removed`; each
+     reference is its own row
+   - visibility or marker change without a move: identity, visibility before and after, marked before
+     and after
+   - module creation or merge: the module or modules, and `create` or `merge`
+   - seam replacement: the seam type and what it is replaced by
+   The origin → destination `ProjectReference` that a forwarded type move needs (C-4) belongs to that
+   type move's row and is not a separate reference-change row.
+   A group named in the suggestion (for example "the JSON converter stacks") is expanded into its
    individual types, using the baseline record.
 4. `## Dependencies`: for each type move, the types it uses that would stay behind, and the types
    staying behind that use it, each with `file:line` evidence.
@@ -627,11 +648,16 @@ lists:
 - any test double in those files that replaces a type that is not a port of another module, with
   `file:line`
 
-*Example*: for a suggestion that hides `OutboxProducerMediator`2`, the section lists 131 files.
+A **retargeting group** is one such type that has a non-zero FR-11 count: one group per type, however
+many test projects its files span. FR-20's gate titles and FR-21's FRs are counted per group.
+
+*Example*: for a suggestion that hides `OutboxProducerMediator`2`, the section lists 131 files in one
+retargeting group.
 
 **FR-19 — Targets are stated so that `/refactor:modules-check` can judge them mechanically.**
 A target is one row: metric, subject, comparator (`=`, `<=` or `>=`), value, and a one-line
-rationale.
+rationale. `evaluation.md`'s `## Targets` is the single authority for targets: the requirements, the
+ADRs and `/refactor:modules-check` all read them from there.
 
 - The metric is one of the user-facing names `Ce`, `Ca`, `Ca_tests`, `I`, `public`, `internal`,
   `% public`, `hooks`, `test-constructions`, `edges`, `CT`, `cycles` or `InternalsVisibleTo`. The ADR
@@ -669,7 +695,9 @@ scope handling inside one boundary.
 `/refactor:modules-evaluate` ends by presenting the verdict, the moves, the public API impact and the
 targets, and the next step. On `RESHAPE` it also asks, with `AskUserQuestion`, whether to **Accept
 reshape**: replace `suggestion.md`'s fields with the reshaped suggestion, append the previous fields under a
-`## History` section, and re-run FR-15 from the baseline measurement. On `NO-GO` it offers no option: the spec stays at
+`## History` section, and re-run FR-15's analysis against the existing `baseline.json`. The baseline is not re-measured and not
+rewritten, and the clean-tree check is not repeated. If the new verdict is again `RESHAPE`, the option is
+offered again. On `NO-GO` it offers no option: the spec stays at
 step `evaluation`, unapproved, until the user re-runs evaluate or approves against the verdict at the
 gate.
 
@@ -679,7 +707,7 @@ contract's (`Approve`, `Cancel`, and the existing-artefact and second questions)
 
 - the first question shows the verdict, the moves, the public API impact, the targets and the titles of
   the FRs and NFRs `requirements.md` would declare. The titles are derived without drafting: one per
-  move outcome in `## Moves`, one per FR-18 retargeting group, and FR-21's fixed NFRs
+  row of `## Moves`, one per FR-18 retargeting group, and FR-21's fixed NFRs
 - **the verdict is advisory.** When the verdict is `NO-GO` or `RESHAPE`, the first question opens with a
   warning that names the verdict and lists the findings that ruled out `GO`, and then asks the same
   question. Choosing **Approve** is the user's decision to proceed against that verdict. The gate has no
@@ -704,8 +732,8 @@ agent before it is written. It:
   Assumptions` and `### Out of Scope`, then `## Acceptance Criteria` and `## Additional Context`.
   `**Linked Issue**` is `#{n}` from `.issue-number`, or `N/A — survey candidate {id}`, or
   `N/A — free-text suggestion`.
-- declares one FR per move outcome, stated as an observable end state, plus one FR per
-  test-retargeting group from FR-18. *Example*: `**FR-1 — Paramore.Brighter.Outbox.MsSql has no
+- declares one FR per row of `## Moves` (the **move outcome**), stated as an observable end state, plus one FR per
+  retargeting group (FR-18). *Example*: `**FR-1 — Paramore.Brighter.Outbox.MsSql has no
   ProjectReference to Paramore.Brighter.Extensions.DependencyInjection.**`.
 - declares these NFRs:
   - namespaces unchanged
@@ -741,14 +769,18 @@ Each ADR is written to `docs/adr/{NNNN}-{focus}.md` under every convention of `/
 Under `### Key Components` the ADR contains these H4 subsections:
 
 - `#### Module cards`: FR-17 cards for every touched module, carried over from the evaluation or
-  revised with a stated reason.
+  revised with a stated reason, except that Allowed dependencies are restated unchanged: the evaluation's
+  cards are the only authority for them, as `## Targets` is for targets.
 - `#### Type forwards`: one row per `forwarded-move` type: identity, origin, destination. This set
   must equal the forwarded set in `## Moves`.
 - `#### Compatibility shims`: each shim, its `[Obsolete]` message, and the version in which it may
   be removed; or `none`.
 - `#### Test project changes`: new, split or retargeted test projects, and which tests move; or
   `none`.
-- `#### Measurement targets`: the evaluation's targets, unchanged or revised with a reason.
+- `#### Measurement targets`: the evaluation's `## Targets`, restated unchanged. The ADR never revises a
+  target: `evaluation.md`'s `## Targets` is the only authority for `/refactor:modules-check` and for
+  FR-21's targets NFR. A target that the design shows to be wrong is changed only by re-opening the
+  evaluation as FR-26 describes, which invalidates the ADRs and `tasks.md` built on it.
 
 A second invocation adds a further ADR for a distinct focus. It never overwrites an ADR named in
 `.adr-list`. `/spec:approve design` flips each ADR to `Accepted` unchanged.
@@ -799,7 +831,7 @@ when the scope is a range.
     subject whose value differs between the two records, plus every target's metric and subject:
     subject, metric, baseline, after, delta. A declaration that only moved to another file or line is
     not a metric and gives no row.
-  - **`## Targets`**: one row per target, with outcome `MET` or `MISSED`. If `tasks.md` has any
+  - **`## Targets`**: one row per target of `evaluation.md`'s `## Targets`, with outcome `MET` or `MISSED`. If `tasks.md` has any
     unchecked or `[!]` task, every outcome is `INTERIM` and the section heading line says
     `Interim check: {n} of {m} tasks not complete`. If there is no `tasks.md`, every outcome is `INTERIM`
     and the line says `Interim check: no tasks.md`.
@@ -815,7 +847,8 @@ smells are scheduled (FR-24). That command's own report and scheduling run unmod
 
 **Module smells are scheduled the way smells schedules its findings.**
 The command offers, with `AskUserQuestion`, `/refactor:smells`' four options for its module-smell
-findings: run now with `/refactor:tidy-first`, add to `tasks.md`, record only, or skip. When it adds
+findings: run now with `/refactor:tidy-first`, add to `tasks.md`, record only, or skip. The add option is
+offered only when the spec's `tasks.md` exists; check never creates it. When it adds
 to `tasks.md`:
 
 - it appends a new phase `## Phase N: Module refactoring`, after whatever phase `/refactor:smells`
@@ -835,10 +868,10 @@ and the approved `tasks.md` append.
 |---|---|---|---|
 | MS-1 | `InternalsVisibleTo` introduced | the after record has any FR-12 occurrence | structural |
 | MS-2 | Type widened to public | a type identity that is internal in the baseline record is public in the after record | structural |
-| MS-3 | Reference outside allowed dependencies | an edge (A, B) in the after record where A has a module card in the spec's ADRs and B is not in that card's Allowed dependencies | structural |
+| MS-3 | Reference outside allowed dependencies | an edge (A, B) in the after record where A has a card in `evaluation.md`'s `## Module cards` and B is not in that card's Allowed dependencies | structural |
 | MS-4 | Cycle | the after record has a cycle. A cycle also present in the baseline record is reported as pre-existing. | structural |
 | MS-5 | Dependency towards instability (approaching a cycle) | an edge (A, B) that is absent from the baseline record and present in the after record, with I(B) > I(A) in the after record | structural |
-| MS-6 | Tests still pin a moved or hidden type | for a type listed in the ADR's moves as moved, made internal or marked, the after record's FR-11 count is greater than 0 | structural |
+| MS-6 | Tests still pin a moved or hidden type | for a type that `evaluation.md`'s `## Moves` lists as moved, made internal or marked, the after record's FR-11 count is greater than 0 | structural |
 | MS-7 | Namespace changed or public type lost | a type identity in the baseline record is absent from the after record. It is reported as a **namespace change** when a type with the same simple name and arity exists in a different namespace in the after record. It is a finding for any type, but it is Kind `public API change` only when the type is unmarked public. | public API change, or structural for internal types |
 | MS-8 | Public API change on an unmarked type | every FR-16 `unmarked-break` in the scope's diff is detected: removals, signature or modifier changes, additions of abstract or interface members, sealing, making a type static, `[Obsolete(…, true)]` and base-list removals, including members of interfaces (which carry no access modifier) and changes whose signature spans several lines. The ADR fixes the detection. The agent classifies each candidate per FR-16, with `file:line` evidence, and candidates classified otherwise go to Worth a look. | public API change |
 
@@ -852,15 +885,16 @@ complete, no MS-1…MS-8 finding fires.
 
 | Command | State | Effect |
 |---|---|---|
-| `/refactor:modules-survey` | any | Runs again and writes nothing. |
+| `/refactor:modules-survey` | any | Runs again and writes nothing in the work tree. |
 | `/refactor:modules-suggest` | any | Creates a new spec directory. It never touches an existing one. |
-| `/refactor:modules-evaluate` | `.evaluation-approved` present | Stops with `Spec {dir}'s evaluation is approved and requirements.md was written from it. Remove .evaluation-approved, .requirements-approved and requirements.md to re-open it; doing so invalidates any ADR or tasks.md built on it.`, and changes nothing. |
-| `/refactor:modules-evaluate` | `evaluation.md` present, no approval | Re-measures and replaces `baseline.json` and `evaluation.md`, and prints `Replaced the previous evaluation (verdict {previous verdict}).` |
+| `/refactor:modules-evaluate` | `.evaluation-approved` present | Stops with `Spec {dir}'s evaluation is approved and requirements.md was written from it. Remove .evaluation-approved, .requirements-approved and requirements.md (and .design-approved and .tasks-approved, if present) to re-open it; doing so invalidates any ADR or tasks.md built on it.`, and changes nothing. |
+| `/refactor:modules-evaluate` | `evaluation.md` and `requirements.md` present, no `.evaluation-approved` | Stops with `Spec {dir} has a requirements.md drafted from the previous evaluation. Remove it to re-run evaluate.`, and changes nothing. |
+| `/refactor:modules-evaluate` | `evaluation.md` present, no approval, no `requirements.md` | Re-measures and replaces `baseline.json` and `evaluation.md`, and prints `Replaced the previous evaluation (verdict {previous verdict}).` |
 | `/refactor:modules-approve` | `.evaluation-approved` present, `requirements.md` absent | Contract row 3: produces `requirements.md` and asks the second question. It does not ask the first question or write a second provenance line for `evaluation`. |
 | `/refactor:modules-approve` | `requirements.md` present, `.evaluation-approved` absent | Contract row 2: asks the first question (with the advisory warning when the verdict is not `GO`), approves `evaluation`, then asks the existing-artefact question (`Approve as is`, `Regenerate` or `Cancel`). It regenerates only on `Regenerate`. |
 | `/refactor:modules-approve` | `requirements.md` present, `.evaluation-approved` present, `.requirements-approved` absent | Contract row 4: asks the existing-artefact question only. |
 | `/refactor:modules-approve` | `.requirements-approved` present, `.evaluation-approved` absent | Contract row 5: asks the first question and approves `evaluation`. It never touches `requirements.md`. |
-| `/refactor:modules-approve` | both markers present | Contract row 5: prints that both steps are approved, and changes nothing. |
+| `/refactor:modules-approve` | both markers present | Contract row 5: runs the closing instructions (the next-step line) and writes nothing. |
 | `/refactor:modules-design` | ADRs in `.adr-list` | Adds an ADR for the given distinct focus (FR-22). It never overwrites an ADR named in `.adr-list`. |
 | `/refactor:modules-tasks` | `tasks.md` present, `.tasks-approved` present | Stops with `Spec {dir}'s tasks.md is approved; it will not be regenerated.` |
 | `/refactor:modules-tasks` | `tasks.md` present, not approved | Asks whether to replace it or cancel. It replaces only on confirmation. |
@@ -918,7 +952,7 @@ Its known limitations (C-9) are documented in `.claude/commands/refactor/README.
 
 | Command | Writes |
 |---|---|
-| `/refactor:modules-survey` | nothing |
+| `/refactor:modules-survey` | nothing in the work tree (its transient record is outside it, FR-3) |
 | `/refactor:modules-suggest` | the new spec directory, its `README.md`, `suggestion.md`, `.flow` and its creation record, optionally `.issue-number`, and `specs/.current-spec` |
 | `/refactor:modules-evaluate` | `baseline.json` and `evaluation.md`; on Accept reshape, also `suggestion.md` |
 | `/refactor:modules-approve` | `.evaluation-approved`, `requirements.md` and `.requirements-approved` (each marker with a provenance line) |
@@ -926,7 +960,7 @@ Its known limitations (C-9) are documented in `.claude/commands/refactor/README.
 | `/refactor:modules-tasks` | `tasks.md`. The marker is written by `/spec:approve tasks` |
 | `/refactor:modules-check` | `after.json`, `check.md`, and `tasks.md` (append only, on approval). `/refactor:smells`, which it invokes, makes its own writes |
 
-No command writes under `src/` or `tests/`. No command commits. Branch creation happens only when the
+The transient records of FR-3 are not writes in this sense. No command writes under `src/` or `tests/`. No command commits. Branch creation happens only when the
 user accepts the offer in FR-14.
 
 **NFR-4 — The flow runs on the slip model and modifies no existing command.**
@@ -1002,7 +1036,7 @@ reachable from `Brighter.sln` or from any CI build. The ADR names the fixtures. 
 | `seams` | hook count across modifier orders; `private protected virtual` not counted; deriving module detected through the first base-list entry |
 | `tests` | FR-11 counts, including `new T<…>(`, whitespace before `(`, a `new TBuilder(` near-miss, and a commented occurrence |
 | `ivt` | the attribute, an MSBuild item, and a doc-comment mention (not counted) |
-| `candidates` | one positive and one near-miss per FR-13 kind, at each threshold boundary (Ca 9 against Ca 10, % public 79.9 against 80.0, 9 against 10 hooks, 19 against 20 files) |
+| `candidates` | one positive and one near-miss per FR-13 kind, at each threshold boundary (Ca 9 against Ca 10, % public raw below 79.95, recorded 79.9, against raw 79.95 up to below 80.0, recorded 80.0, 9 against 10 hooks, 19 against 20 files) |
 | `determinism` | two runs, one from a different current directory, produce byte-identical output |
 
 **NFR-8 — Works offline.**
@@ -1056,10 +1090,10 @@ This spec adds or changes nothing under `src/` or `tests/`, and it adds no proje
   - nothing under `samples/` is measured
 - **C-10** The .NET SDK version that `show_me_facts.cs` already requires for file-based apps is
   available wherever these commands run.
-- **C-12** The slip rules bind this flow: one producer per step (R5), a gate approves the step before
+- **C-11** The slip rules bind this flow: one producer per step (R5), a gate approves the step before
   the one it produces (R9, R10), the last step is `tasks` with `.tasks-approved` (R13), and the hand-off
   is `/spec:implement` (R14). `evaluation` is the flow's only new artefact kind.
-- **C-11** `.tasks-approved` freezes `tasks.md`'s content. Like `/refactor:smells`, `/refactor:modules-check`
+- **C-12** `.tasks-approved` freezes `tasks.md`'s content. Like `/refactor:smells`, `/refactor:modules-check`
   appends after approval only with the user's explicit consent, and it tells the user that an
   appended phase is not covered by the earlier approval.
 
@@ -1222,7 +1256,7 @@ It contains no `hub-module:Paramore.Brighter.Extensions.DependencyInjection`. Th
 phrase list are printed.
 
 **AC-21** *(FR-13, NFR-7)* **Given** the `candidates` fixture, **when** the survey candidates are
-computed, **then** each kind's positive case is listed and each near-miss (Ca 9, % public 79.9, 9
+computed, **then** each kind's positive case is listed and each near-miss (Ca 9, % public raw below 79.95 (recorded 79.9), 9
 hooks, 19 files, a reference that is actually used) is not.
 
 **AC-22** *(FR-13, NFR-3)* **Given** any tree, **when** `/refactor:modules-survey` runs, **then** `git status
@@ -1302,7 +1336,7 @@ printed, and `git status --porcelain` is unchanged.
 
 **AC-36** *(FR-20)* **Given** a `RESHAPE` verdict, **when** the user chooses **Accept reshape** in
 `/refactor:modules-evaluate`, **then** `suggestion.md` holds the reshaped fields and a `## History`
-section with the previous fields, and the evaluation re-runs from the baseline measurement.
+section with the previous fields, and the analysis re-runs against the existing `baseline.json`, which is neither re-measured nor rewritten.
 
 **AC-37** *(FR-20, FR-21, FR-24)* **Given** a `NO-GO` verdict whose findings include an `unmarked-break`,
 **when** the user runs `/refactor:modules-approve`, **then** the first question opens with a warning that
@@ -1318,7 +1352,7 @@ without a first question. **Given** `requirements.md` exists, `.evaluation-appro
 not, **then** it asks `Approve as is`, `Regenerate` or `Cancel`, and rewrites `requirements.md` only on
 `Regenerate`. **Given** `requirements.md` exists and `.evaluation-approved` does not, **then** it asks the
 first question before the existing-artefact question.
-**Given** both markers exist, **then** it changes nothing.
+**Given** both markers exist, **then** it prints the next-step line and changes nothing.
 
 **AC-39** *(FR-21, NFR-4)* **Given** a `requirements.md` written by FR-21, **when** it is inspected,
 **then**:
@@ -1336,7 +1370,7 @@ the ADR statuses and the task progress.
 
 **AC-41** *(FR-18)* **Given** the suggestion "hide `OutboxProducerMediator`2` behind the command
 processor facade", **when** it is evaluated, **then** `## Tests that pin implementation` lists 131
-files grouped by test project and names `CommandProcessorBuilder` as the facade path, or states `No
+files in one retargeting group, grouped by test project, and names `CommandProcessorBuilder` as the facade path, or states `No
 facade path — design gap`, in which case the verdict is not `GO`.
 
 **AC-42** *(FR-22)* **Given** `requirements` is approved, **when** `/refactor:modules-design` runs,
@@ -1391,7 +1425,7 @@ smell's rule fires on it (for example, no module card for A in the MS-5 case):
 - adding an abstract member to an unmarked public class → MS-8
 - changing a multi-line signature of a public method of an unmarked type → MS-8
 
-**AC-48** *(FR-24)* **Given** an active modules spec with `tasks.md` whose last phase is `## Phase 6`
+**AC-48** *(FR-24)* **Given** an active modules spec with no `tasks.md`, **when** `/refactor:modules-check` finds module smells, **then** the add option is not offered. **Given** an active modules spec with `tasks.md` whose last phase is `## Phase 6`
 and last task is 41, **when** the user chooses to add two module-smell findings, one structural and
 one `public API change`, **then**:
 
@@ -1400,7 +1434,9 @@ one `public API change`, **then**:
 - tasks 42 (`STRUCTURAL`) and 43 (`DOC`) are added
 - nothing is committed
 
-**AC-49** *(FR-26)* **Given** `.evaluation-approved` exists, **when** `/refactor:modules-evaluate` runs,
+**AC-49** *(FR-26)* **Given** `evaluation.md` and `requirements.md` exist and `.evaluation-approved` does not, **when**
+`/refactor:modules-evaluate` runs, **then** it prints the stop message and changes nothing. **Given**
+`.evaluation-approved` exists, **when** `/refactor:modules-evaluate` runs,
 **then** it prints the re-open message and changes nothing. **Given** an unapproved evaluation with
 verdict `NO-GO`, **when** it runs, **then** it replaces `evaluation.md` and `baseline.json`, and prints
 `Replaced the previous evaluation (verdict NO-GO).`
@@ -1411,8 +1447,9 @@ nothing.
 
 **AC-51** *(FR-14, FR-27)* **Given** a missing or invalid flow definition, **when**
 `/refactor:modules-suggest` runs with any argument, **then** it stops before any measurement, `gh` call or
-question, and creates nothing. **Given** a valid definition and a created spec, **then** it ends with the
-next-step line naming `/refactor:modules-evaluate`.
+question, and creates nothing. **Given** a valid definition and a created spec, **then** it prints the
+next-step line, before any branch offer, naming `/refactor:modules-evaluate`. **Given** the post-check reports a tampered or
+invalid slip, **then** it prints the Post-check template and `specs/.current-spec` was written last.
 
 **AC-52** *(FR-3)* **Given** the measurement script exits with a usage error, crashes, or `dotnet` is
 missing, **when** `/refactor:modules-survey` runs, **then** it prints a tooling-fault message naming the
@@ -1467,6 +1504,24 @@ $(git merge-base HEAD master) -- src tests Brighter.sln` runs, **then** the outp
 **then** each judged section (Decision hidden, FR-16 classifications, MS-8) carries the single line
 that marks it as judgement, and every count in either document matches a field of the named record
 (NFR-10).
+
+**AC-65** *(FR-19, FR-22, FR-24)* **Given** an evaluation whose `## Targets` holds `Ca
+Paramore.Brighter.Extensions.DependencyInjection = 10`, **when** `/refactor:modules-design` writes its
+ADR, **then** `#### Measurement targets` restates that row unchanged. **When** `/refactor:modules-check`
+runs, **then** `## Targets` has one row per row of `evaluation.md`'s `## Targets`, whatever the ADRs say.
+
+**AC-66** *(FR-25)* **Given** a modules spec, with or without ADRs, **when** `/refactor:modules-check` runs,
+**then** MS-3 judges edges against the Allowed dependencies in `evaluation.md`'s `## Module cards`, and
+MS-6 against its `## Moves`.
+
+**AC-67** *(FR-15, FR-21)* **Given** a suggestion that removes six `ProjectReference`s, **when** it is
+evaluated, **then** `## Moves` has six `reference change` rows, one per reference, and `requirements.md`
+declares one FR for each. **Given** a suggestion that hides `OutboxProducerMediator`2`, **then**
+`requirements.md` declares exactly one FR for its one retargeting group.
+
+**AC-68** *(FR-13, NFR-7)* **Given** the `candidates` fixture with two modules, each with Ca 10, one with raw % public below 79.95
+(recorded 79.9) and one with raw % public from 79.95 up to below 80.0 (recorded 80.0), **when** the survey candidates are computed, **then** the second is a `hub-module`
+candidate and the first is not.
 
 ## Additional Context
 
