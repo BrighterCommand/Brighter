@@ -73,10 +73,10 @@ The family runs this flow:
       ▼
 /refactor:modules-evaluate
       │  measures the baseline, assesses the move, sets targets, gives a GO / NO-GO / RESHAPE verdict
-      │  step: evaluation   (evaluation.md)
+      │  step: evaluation   (evaluation.md, baseline.json, suggestion.md)
       ▼
 /refactor:modules-approve                                              ✋ the gate
-      │  approves the evaluation (a GO verdict only), then writes requirements.md
+      │  approves the evaluation (the verdict is advisory: a warning on NO-GO/RESHAPE), then writes requirements.md
       │  and approves it                                               (kind: requirements)
       ▼
 /refactor:modules-design [focus-area]
@@ -154,14 +154,13 @@ record**. Check stores its output as the **after record** and compares the two.
 - seven command files in `.claude/commands/refactor/`
 - the flow definition `.claude/flows/refactor-modules.flow`, and its resolver fixtures under
   `.claude/test-fixtures/routing/`, which `resolve_route_tests.cs` discovers without an edit
-- three edits to existing files, and no others (NFR-4): the `evaluation` row in
-  `.claude/flows/approvals.md`, the flow's copy registrations in `spec_text_tests.cs`, and the flow's
-  section in `.claude/commands/refactor/README.md`
+- five edits to existing files, and no others (NFR-4): the `evaluation` row in
+  `.claude/flows/approvals.md`, the flow's copy registrations in `spec_text_tests.cs`, the flow's
+  section in `.claude/commands/refactor/README.md`, the catalogue entry in `.claude/commands/README.md`,
+  and the allow-list entries in `.claude/settings.json` that the commands' script invocations need, so
+  that the script runs without a permission prompt
 - the measurement script and its test script, beside the commands
 - fixtures under `.claude/test-fixtures/modules/`
-- the `.claude/settings.json` allow-list entries the commands need, so the script runs without a
-  permission prompt
-- a catalogue entry in `.claude/commands/README.md`
 
 Nothing is added or changed under `src/` or `tests/`. No refactoring A–F is performed.
 
@@ -260,7 +259,8 @@ The measurement script is a single file beside the commands. It runs as a .NET f
 (`dotnet run <path> -- <args>`) with no project file, no package reference and no explicit build or
 restore step. It takes a **root** directory: the repository root, or a fixture tree under
 `.claude/test-fixtures/modules/`, and an output path. It emits exactly one measurement record. The
-record's field names, structure and serialisation are fixed by the ADR. It contains everything FR-4
+record is JSON, written by the commands as `baseline.json` and `after.json`. Its field names and structure
+are fixed by the ADR. It contains everything FR-4
 through FR-12 and FR-13's candidates define, and nothing else.
 
 The script ends in exactly one of three outcomes, each distinguishable by its exit status, which
@@ -669,8 +669,9 @@ scope handling inside one boundary.
 `/refactor:modules-evaluate` ends by presenting the verdict, the moves, the public API impact and the
 targets, and the next step. On `RESHAPE` it also asks, with `AskUserQuestion`, whether to **Accept
 reshape**: replace `suggestion.md`'s fields with the reshaped suggestion, append the previous fields under a
-`## History` section, and re-run FR-15 from the baseline measurement. A `NO-GO` verdict is closed by
-doing nothing further: the spec stays at step `evaluation`, unapproved.
+`## History` section, and re-run FR-15 from the baseline measurement. On `NO-GO` it offers no option: the spec stays at
+step `evaluation`, unapproved, until the user re-runs evaluate or approves against the verdict at the
+gate.
 
 `/refactor:modules-approve` is the ✋ gate on the slip: it approves step `evaluation` and produces step
 `requirements`. It follows the gate run contract in the spec README, and its question options are the
@@ -721,8 +722,8 @@ agent before it is written. It:
   module cards by reference
 - states the evaluation's verdict. Immediately after `**Linked Issue**` it carries the line
   `**Evaluation verdict**: {GO | NO-GO | RESHAPE}`, and when the verdict is not `GO` the line continues
-  `— approved against this verdict on {YYYY-MM-DD}`. Under `## Additional Context` a `Bypassed
-  findings` list then repeats each finding that ruled out `GO`, with its `evaluation.md` section
+  `— approved against this verdict on {YYYY-MM-DD}`. When the verdict is not `GO`, a `Bypassed
+  findings` list under `## Additional Context` repeats each finding that ruled out `GO`, with its `evaluation.md` section
 
 #### Design and tasks
 
@@ -776,8 +777,7 @@ In addition:
 - No task introduces a test double for a type that no module card lists as a port of
   another module.
 - The command ends with the next-step line from the closing instructions (the route report's `next`)
-  and nothing hand-written, so it names the route's next step and, once every step is approved, the
-  `/refactor:modules-check` detour from `next.detours`.
+  and nothing hand-written, so it names the route's next step (`/spec:review tasks` then `/spec:approve tasks`).
 
 #### Check
 
@@ -854,10 +854,12 @@ complete, no MS-1…MS-8 finding fires.
 |---|---|---|
 | `/refactor:modules-survey` | any | Runs again and writes nothing. |
 | `/refactor:modules-suggest` | any | Creates a new spec directory. It never touches an existing one. |
-| `/refactor:modules-evaluate` | `.evaluation-approved` present | Stops with `Spec {dir}'s evaluation is approved and requirements.md was written from it. Remove .evaluation-approved and .requirements-approved to re-open it; doing so invalidates any ADR or tasks.md built on it.`, and changes nothing. |
+| `/refactor:modules-evaluate` | `.evaluation-approved` present | Stops with `Spec {dir}'s evaluation is approved and requirements.md was written from it. Remove .evaluation-approved, .requirements-approved and requirements.md to re-open it; doing so invalidates any ADR or tasks.md built on it.`, and changes nothing. |
 | `/refactor:modules-evaluate` | `evaluation.md` present, no approval | Re-measures and replaces `baseline.json` and `evaluation.md`, and prints `Replaced the previous evaluation (verdict {previous verdict}).` |
 | `/refactor:modules-approve` | `.evaluation-approved` present, `requirements.md` absent | Contract row 3: produces `requirements.md` and asks the second question. It does not ask the first question or write a second provenance line for `evaluation`. |
-| `/refactor:modules-approve` | `requirements.md` present, `.requirements-approved` absent | Contract rows 2 and 4: asks the existing-artefact question (`Approve as is`, `Regenerate` or `Cancel`). It regenerates only on `Regenerate`. |
+| `/refactor:modules-approve` | `requirements.md` present, `.evaluation-approved` absent | Contract row 2: asks the first question (with the advisory warning when the verdict is not `GO`), approves `evaluation`, then asks the existing-artefact question (`Approve as is`, `Regenerate` or `Cancel`). It regenerates only on `Regenerate`. |
+| `/refactor:modules-approve` | `requirements.md` present, `.evaluation-approved` present, `.requirements-approved` absent | Contract row 4: asks the existing-artefact question only. |
+| `/refactor:modules-approve` | `.requirements-approved` present, `.evaluation-approved` absent | Contract row 5: asks the first question and approves `evaluation`. It never touches `requirements.md`. |
 | `/refactor:modules-approve` | both markers present | Contract row 5: prints that both steps are approved, and changes nothing. |
 | `/refactor:modules-design` | ADRs in `.adr-list` | Adds an ADR for the given distinct focus (FR-22). It never overwrites an ADR named in `.adr-list`. |
 | `/refactor:modules-tasks` | `tasks.md` present, `.tasks-approved` present | Stops with `Spec {dir}'s tasks.md is approved; it will not be regenerated.` |
@@ -871,8 +873,11 @@ README's *Starter commands* section. In particular: the route-following commands
 write changes `next`; `/refactor:modules-approve` carries the gate run contract, the sub-flow
 instructions and the provenance commands; `design` has its sub-flow in the approval table; the new
 kind `evaluation` has a row in `.claude/flows/approvals.md`; and the flow ships resolver fixtures that
-cover every step approved and unapproved (NFR-7). The flow edits no `/spec:*` command file. Its registrations in `spec_text_tests.cs` (NFR-4) are test
-registrations, and the starter rule in that README concerns command files.
+cover every step approved and unapproved (NFR-7). For check C5a, `/refactor:modules-evaluate` writes
+`evaluation.md` and `baseline.json` on every run and `suggestion.md` only on Accept reshape; the starter
+writes the first `suggestion.md`; and no producer writes a file outside its step's Artefacts cell. The flow edits no `/spec:*` command file. It deviates from the literal check in that README's starter
+rule: `git diff --stat -- .claude/commands/spec/` shows exactly one file, `spec_text_tests.cs`, whose
+registrations (NFR-4) the statement checks C6 and C7 require, and that is the only accepted exception.
 
 ### Non-functional Requirements
 
@@ -925,10 +930,12 @@ No command writes under `src/` or `tests/`. No command commits. Branch creation 
 user accepts the offer in FR-14.
 
 **NFR-4 — The flow runs on the slip model and modifies no existing command.**
-Across this spec's implementation, no existing command file (`*.md`) in `.claude/commands/spec/`,
+Across this spec's implementation, no existing command file (`*.md`, other than the README listed below) in `.claude/commands/spec/`,
 `.claude/commands/refactor/`, `.claude/commands/adr/`, `.claude/commands/bugfix/` or
 `.claude/commands/tdd/` is modified or deleted, and `/spec:new` is untouched. Existing files that the
-flow does edit are exactly these, and each edit only adds:
+flow does edit are exactly these, and no edit removes an existing entry or line of meaning (a
+registration in `spec_text_tests.cs` may extend an existing line, because a registration is a one-line
+list of the files that carry a copy):
 
 - `.claude/flows/approvals.md`: the `evaluation` row
 - `.claude/commands/spec/spec_text_tests.cs`: registrations for the copies of the routing texts that
@@ -983,7 +990,7 @@ The resolver reports the modules slip as valid and not tampered at every step, a
 A test script beside the measurement script, with no test framework and no project, invokes it
 against fixture trees under `.claude/test-fixtures/modules/`. It asserts on fields of the records,
 prints each failed assertion, and exits non-zero if any assertion fails. The fixtures must not be
-reachable from `Brighter.sln` or from any CI build. The ADR names the fixtures. At minimum they exercise these behaviours, and the flow's resolver fixtures (FR-1) are separate:
+reachable from `Brighter.sln` or from any CI build. The ADR names the fixtures. At minimum they exercise these behaviours, and the flow's resolver fixtures (FR-27) are separate:
 
 | Fixture | Asserted |
 |---|---|
@@ -1307,8 +1314,10 @@ that the verdict was bypassed.
 
 **AC-38** *(FR-26)* **Given** `.evaluation-approved` exists and `requirements.md` does not, **when**
 `/refactor:modules-approve` runs, **then** it produces `requirements.md` and asks the second question
-without a first question. **Given** `requirements.md` exists and `.requirements-approved` does not, **then**
-it asks `Approve as is`, `Regenerate` or `Cancel`, and rewrites `requirements.md` only on `Regenerate`.
+without a first question. **Given** `requirements.md` exists, `.evaluation-approved` exists and `.requirements-approved` does
+not, **then** it asks `Approve as is`, `Regenerate` or `Cancel`, and rewrites `requirements.md` only on
+`Regenerate`. **Given** `requirements.md` exists and `.evaluation-approved` does not, **then** it asks the
+first question before the existing-artefact question.
 **Given** both markers exist, **then** it changes nothing.
 
 **AC-39** *(FR-21, NFR-4)* **Given** a `requirements.md` written by FR-21, **when** it is inspected,
@@ -1427,11 +1436,11 @@ both are overwritten.
 **AC-56** *(FR-21)* **Given** an approved evaluation, **when** `requirements.md` is written, **then**
 `## Additional Context` links `evaluation.md` and `baseline.json`, and incorporates the module cards.
 
-**AC-57** *(NFR-4)* **Given** this spec's implementation branch, **when** `git diff --name-status
+**AC-57** *(NFR-4, FR-27)* **Given** this spec's implementation branch, **when** `git diff --name-status
 $(git merge-base HEAD master) -- .claude` runs, **then** every `M` line is one of the five files NFR-4
-lists, each diff only adds lines, and no `.md` command file in the five command directories shows `M` or
+lists, no diff removes an existing registration, row or section, and no `.md` command file in the five command directories shows `M` or
 `D` except `.claude/commands/refactor/README.md`. Every `A` line is one of the seven commands, the
-measurement script and its test script, the flow definition, or a fixture. `/spec:new` is unchanged.
+measurement script and its test script, the flow definition, or a fixture. `/spec:new` is unchanged, and `git diff --stat -- .claude/commands/spec/` lists only `spec_text_tests.cs`.
 
 **AC-58** *(NFR-5)* **Given** the command files, **when** they are read, **then** evaluate, approve,
 design and tasks launch a read-only planning sub-agent on the model the README policy table names, and
@@ -1495,7 +1504,8 @@ arithmetic, not the issue's numbers.
 1. `/refactor:modules-survey` lists six `spurious-reference:Paramore.Brighter.Outbox.{MsSql, MySql,
    PostgreSql, Sqlite, DynamoDB, DynamoDB.V4}->Paramore.Brighter.Extensions.DependencyInjection`
    candidates. `Outbox.Hosting`'s reference to DI is listed only if the evidence rule finds no use.
-2. `/refactor:modules-suggest` creates `specs/0041-modules-outbox-di-references/`, with its `.flow` slip.
+2. `/refactor:modules-suggest`, given free text naming all six references, creates
+   `specs/0041-modules-outbox-di-references/`, with its `.flow` slip.
 3. `/refactor:modules-evaluate` records DI Ca 16 and finds no public API impact, and six package-dependency
    changes, each needing a release note. It sets the targets `Ca Paramore.Brighter.Extensions.DependencyInjection = 10` and `edges total =
    143`, and gives `GO`.
@@ -1534,5 +1544,6 @@ It sets a target on the new port's member count, not on the shim's 73 hooks.
    are starting values chosen so that the issue's examples qualify and the DI package does not count
    as a hub. They may need tuning after the first survey.
 5. **A closing `DOC` task in `tasks.md` that prompts `/refactor:modules-check`.** This was rejected for now,
-   because `/spec:implement` would execute it as a task. FR-23 puts the prompt in next steps
-   instead.
+   because `/spec:implement` would execute it as a task. The route's next-step line offers
+   `/refactor:modules-check` as a detour once every step is approved (the closing line of
+   `/spec:approve tasks`, and `/spec:status`).
