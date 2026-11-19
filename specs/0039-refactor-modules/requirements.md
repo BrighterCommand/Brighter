@@ -569,8 +569,8 @@ sections, in this order:
    - create or merge: the module or modules
    - seam replacement: the seam type and what it is replaced by
    The origin → destination `ProjectReference` that a forwarded type move needs (C-4) belongs to that
-   type move's row and is not a separate reference-change row. A type move whose destination is a new
-   module each new module has exactly one `create` row, however many types move to it, in addition to the type-move rows.
+   type move's row and is not a separate reference-change row. Each new module that a type move names as
+   destination has exactly one `create` row, however many types move to it, in addition to the type-move rows.
    A group named in the suggestion (for example "the JSON converter stacks") is expanded into its
    individual types, using the baseline record.
 4. `## Dependencies`: for each type move, the types it uses that would stay behind, and the types
@@ -669,7 +669,8 @@ ADRs and `/refactor:modules-check` all read them from there.
   maps each name onto a field of the measurement record (FR-3). A relative target is written as the
   absolute value it implies: "edges reduced by 6" is `edges total = {baseline - 6}`.
 - The subject is a full module name, a type identity (for `hooks` and `test-constructions`), or
-  `total`. A target never abbreviates a module name.
+  `total`. A type identity names a type that has a value for that metric in the baseline record: a target on
+  a type the refactoring creates is not allowed, and evaluate does not write one. A target never abbreviates a module name.
 - Every evaluation includes at least one suggestion-specific target, plus the two invariant targets
   `InternalsVisibleTo total = 0` and `cycles total = 0`.
 
@@ -787,15 +788,18 @@ Under `### Key Components` the ADR contains these H4 subsections:
 - `#### Measurement targets`: the evaluation's `## Targets`, restated unchanged. The ADR never revises a
   target: `evaluation.md`'s `## Targets` is the only authority for `/refactor:modules-check` and for
   FR-21's targets NFR. A target that the design shows to be wrong is changed only by re-opening the
-  evaluation as FR-26 describes. That invalidates the ADRs and `tasks.md` built on it: the next
-  `/refactor:modules-design` supersedes every ADR in `.adr-list` whose restated targets or Allowed
-  dependencies differ from `evaluation.md`, through `/spec:design`'s supersede step, and writes a replacement.
+  evaluation as FR-26 describes. That replaces every ADR (below), and `/refactor:modules-tasks` later regenerates the `tasks.md`.
 
-A second invocation adds a further ADR for a distinct focus. It never overwrites an ADR named in
-`.adr-list`. A superseded ADR stays named in `.adr-list`, and every command that reads the list (FR-23,
-`/spec:approve design`) skips an ADR whose status is `Superseded`. `/spec:approve design` flips each other
-ADR to `Accepted` unchanged. When the run's only job is to replace superseded ADRs, as after a re-open, and
-no focus is given, it writes only the replacements.
+A second invocation, with `.adr-list` present, adds a further ADR for a distinct focus. It never
+overwrites an ADR named in `.adr-list`.
+
+After a re-open (FR-26) the user re-runs evaluate and approves again. `.adr-list` is absent, so once
+`requirements` is approved the route's next command is `/refactor:modules-design`. The command then finds
+this spec's ADRs by the `Parent Requirement` link to its `requirements.md` and supersedes every one that
+is not already `Superseded`, through `/spec:design`'s supersede step. It writes exactly one replacement
+per superseded ADR, with the same focus and stating that it supersedes that ADR, and writes a new
+`.adr-list` naming only the replacements. Every ADR in the list is therefore `Proposed` or `Accepted`.
+`/spec:approve design` flips each to `Accepted` unchanged, and `/spec:implement` accepts only `Accepted`.
 
 **FR-23 — `/refactor:modules-tasks` produces a `tasks.md` in `/spec:tasks` form that schedules test retargeting before or with the moves.**
 `tasks.md` follows every `/spec:tasks` rule:
@@ -815,8 +819,10 @@ In addition:
   - moving a test onto the facade while asserting the same property: `STRUCTURAL`
   - a test for new behaviour, such as a new test builder in `Paramore.Brighter.Testing` or a new
     facade member: `TEST + IMPLEMENT`
-  - a forwarded type move, including the origin → destination `ProjectReference` it needs: `STRUCTURAL`
-  - creating a project or any other `ProjectReference` change: `PROJECT`
+  - a type move, forwarded or not, including the origin → destination `ProjectReference` it needs: `STRUCTURAL`
+  - creating a project, merging modules or any other `ProjectReference` change: `PROJECT`
+  - narrowing visibility or adding or removing a marker, without a move: `STRUCTURAL`
+  - replacing a seam by delegation, which introduces a port: `TEST + IMPLEMENT`
   - release notes and ADR follow-ups: `DOC`
 - No task introduces a test double for a type that no module card lists as a port of
   another module. A module's card is the one in the highest-numbered ADR in `.adr-list` that carries a
@@ -844,12 +850,16 @@ when the scope is a range.
     subject whose value differs between the two records, plus every target's metric and subject:
     subject, metric, baseline, after, delta. A declaration that only moved to another file or line is
     not a metric and gives no row.
-  - **`## Targets`**: one row per target of `evaluation.md`'s `## Targets`, with outcome `MET` or `MISSED`. A target on a type (`hooks`, `test-constructions`) that the after
-    record does not hold is judged against 0 when the baseline record holds it (the type was removed), and
-    its after value in `## Comparison` is `absent`. When neither record holds the type, the outcome is
-    `FAULT`. If `tasks.md` has any
+  - **`## Targets`**: one row per target of `evaluation.md`'s `## Targets`, with outcome `MET`, `MISSED` or `FAULT`. A target on a module that is absent from the baseline record (a new
+    module) is allowed, and its baseline value in `## Comparison` is `absent`; one on a module absent from the
+    after record is `MISSED`. A target on a type (`hooks`, `test-constructions`) is judged on that
+    metric's value for the type in each record. A record has no value when the type is absent from it or,
+    for `hooks`, when the type is not a public, non-sealed seam (FR-10). No value in the after record, with a
+    value in the baseline record, is judged as 0 (the type was removed, hidden or sealed), and its after
+    value in `## Comparison` is `absent`. No value in the baseline record is a `FAULT`, because FR-19
+    allows targets only on baseline types. If `tasks.md` has any
     unchecked or `[!]` task, every `MET` and `MISSED` outcome is `INTERIM` and the section heading line says
-    `Interim check: {n} of {m} tasks not complete`. If there is no `tasks.md`, every outcome is `INTERIM`
+    `Interim check: {n} of {m} tasks not complete`. If there is no `tasks.md`, every `MET` and `MISSED` outcome is `INTERIM`
     and the line says `Interim check: no tasks.md`.
   - **`## Module smells`**: FR-25 findings in `/refactor:smells`' finding format (title, location,
     Evidence, Refactoring, Kind, Size), then a **Worth a look** list.
@@ -903,7 +913,7 @@ complete, no MS-1…MS-8 finding fires.
 |---|---|---|
 | `/refactor:modules-survey` | any | Runs again and writes nothing in the work tree. |
 | `/refactor:modules-suggest` | any | Creates a new spec directory. It never touches an existing one. |
-| `/refactor:modules-evaluate` | `.evaluation-approved` present | Stops with `Spec {dir}'s evaluation is approved and requirements.md was written from it. Remove .evaluation-approved, .requirements-approved and requirements.md (and .design-approved and .tasks-approved, if present) to re-open it; doing so invalidates any ADR or tasks.md built on it.`, and changes nothing. |
+| `/refactor:modules-evaluate` | `.evaluation-approved` present | Stops with `Spec {dir}'s evaluation is approved and requirements.md was written from it. Remove .evaluation-approved, .requirements-approved and requirements.md, and .design-approved, .adr-list, tasks.md and .tasks-approved if present, to re-open it. Then run /refactor:modules-evaluate again; once requirements are approved, /refactor:modules-design replaces the ADRs built on it.`, and changes nothing. |
 | `/refactor:modules-evaluate` | `evaluation.md` and `requirements.md` present, no `.evaluation-approved` | Stops with `Spec {dir} has a requirements.md drafted from the previous evaluation. Remove it to re-run evaluate.`, and changes nothing. |
 | `/refactor:modules-evaluate` | `evaluation.md` present, no approval, no `requirements.md` | Re-measures and replaces `baseline.json` and `evaluation.md`, and prints `Replaced the previous evaluation (verdict {previous verdict}).` |
 | `/refactor:modules-approve` | `.evaluation-approved` present, `.requirements-approved` absent, `requirements.md` absent | Contract row 3: produces `requirements.md` and asks the second question. It does not ask the first question or write a second provenance line for `evaluation`. |
@@ -911,7 +921,8 @@ complete, no MS-1…MS-8 finding fires.
 | `/refactor:modules-approve` | `requirements.md` present, `.evaluation-approved` present, `.requirements-approved` absent | Contract row 4: asks the existing-artefact question only. |
 | `/refactor:modules-approve` | `.requirements-approved` present, `.evaluation-approved` absent | Contract row 5: asks the first question and approves `evaluation`. It never touches `requirements.md`. |
 | `/refactor:modules-approve` | both markers present | Contract row 5: runs the closing instructions (the next-step line) and writes nothing. |
-| `/refactor:modules-design` | ADRs in `.adr-list` | Adds an ADR for the given distinct focus (FR-22). It never overwrites an ADR named in `.adr-list`. Where an ADR's restated targets or Allowed dependencies differ from `evaluation.md`, it first supersedes that ADR through `/spec:design`'s supersede step and writes a replacement. |
+| `/refactor:modules-design` | ADRs in `.adr-list` | Adds an ADR for the given distinct focus (FR-22). It never overwrites an ADR named in `.adr-list`. |
+| `/refactor:modules-design` | `.adr-list` absent, ADRs link to this spec's `requirements.md` | Supersedes each such ADR that is not already `Superseded`, writes a one replacement per superseded ADR, and writes a new `.adr-list` naming only the replacements (FR-22). |
 | `/refactor:modules-tasks` | `tasks.md` present, `.tasks-approved` present | Stops with `Spec {dir}'s tasks.md is approved; it will not be regenerated.` |
 | `/refactor:modules-tasks` | `tasks.md` present, not approved | Asks whether to replace it or cancel. It replaces only on confirmation. |
 | `/refactor:modules-check` | `check.md` and `after.json` present | Overwrites both in place. It appends to `tasks.md` only on approval (FR-24). |
@@ -1547,12 +1558,14 @@ candidate and the first is not.
 record and internal in the after record with tests still constructing it (an interim check, since a finished refactoring leaves none), **when**
 `/refactor:modules-check` runs, **then** the after record holds a count above 0 for it and MS-6 fires.
 **Given** a `test-constructions` target on a type absent from both records, **then** `check.md`'s
-`## Targets` reports `FAULT` for it, and still does so when `tasks.md` is incomplete.
+`## Targets` reports `FAULT` for it, and still does so when `tasks.md` is incomplete or absent.
 
-**AC-70** *(FR-22, FR-26)* **Given** an Accepted ADR whose `#### Measurement targets` differs from a
-re-run `evaluation.md`, **when** `/refactor:modules-design` runs, **then** it supersedes that ADR through
-`/spec:design`'s supersede step and writes a replacement, and an ADR whose targets and Allowed
-dependencies match is left untouched.
+**AC-70** *(FR-22, FR-26)* **Given** an evaluation re-opened as FR-26 describes, with `.adr-list`
+removed and two Accepted ADRs linking to the spec's `requirements.md`, **when** evaluate has been re-run
+and `/refactor:modules-approve` has approved both steps again, **then** the next-step line names
+`/refactor:modules-design`. **When** that command runs, **then**
+both ADRs are `Superseded`, each has exactly one replacement, and the new `.adr-list` names only the replacements.
+**When** the replacements are approved, **then** `/spec:implement`'s ADR-status check passes.
 
 ## Additional Context
 
@@ -1610,7 +1623,8 @@ or more other modules. The evaluation reshapes it into #4659's option C:
 - introduce a narrow dialect port
 - keep the abstract base as an `[Obsolete]` shim
 
-It sets a target on the new port's member count, not on the shim's 73 hooks.
+Its targets are on the module graph (for example `Ca Paramore.Brighter.Outbox.Relational >= 1`), not on the
+shim's 73 hooks or on the new port, which the baseline record does not hold.
 
 **Open questions (to settle in the ADR or later).**
 
