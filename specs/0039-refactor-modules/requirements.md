@@ -399,15 +399,17 @@ has hook count 73, and its deriving modules include at least `Paramore.Brighter.
 `Paramore.Brighter.Outbox.MySql`, `Paramore.Brighter.Outbox.PostgreSql` and
 `Paramore.Brighter.Outbox.Sqlite`.
 
-**FR-11 — Direct construction of public concrete classes in test files is counted, keyed by type identity.**
-For every public concrete class in every module, the record holds, keyed by its type identity, the
+**FR-11 — Direct construction of concrete classes in test files is counted, keyed by type identity.**
+For every concrete top-level class in every module, public or internal, the record holds, keyed by its type identity, the
 sorted list of test-project counted source files that contain, outside comments and string literals,
 `new` followed by optional whitespace, the class's simple name, optional whitespace, and then `(` or
 `<`, and the length of that list. A construction is attributed to the identities whose simple name and
 generic arity match it, so classes that share a simple name and arity in different namespaces or
 modules each receive the same count (C-9). Target-typed `new(` is not counted (C-9). There is no type
-list: every run counts every public concrete class, so any two records are comparable on any type and
-`test-pinning` candidates (FR-13) appear in every record.
+list: every run counts every concrete class, so a class that is public in the baseline record and internal in
+the after record has a count in both, any two records are comparable on any type, and `test-pinning`
+candidates (FR-13), which are public classes only, appear in every record. How check judges a target
+on a type that is absent from the after record is stated in FR-24.
 
 *Example (current tree)*:
 
@@ -542,7 +544,7 @@ baseline on a clean tree; src/ or tests/ has uncommitted changes.` and changes n
 
 Otherwise it runs the measurement script over the repository root exactly once, before the analysis.
 That record is the baseline record, and it is authoritative: the analysis reads from it, including
-FR-11's counts for every public concrete class, so the analysis never needs a second measurement to
+FR-11's counts for every concrete class, so the analysis never needs a second measurement to
 learn about a type it identifies as pinned. The command writes the record into the spec directory
 (tracked) as `baseline.json`. It records the `HEAD` commit sha **in `evaluation.md`**,
 not in the record (NFR-1).
@@ -555,17 +557,20 @@ sections, in this order:
 2. `## Baseline`: the commit sha. Then, for each touched module: Ce, Ca, Ca_tests, I, public,
    internal, % public, hook counts, and FR-11 counts for the named types. Then totals and graph
    faults.
-3. `## Moves`: one row per move, and one row is one **move outcome**. The row form depends on the move:
+3. `## Moves`: a single table, one row per move, and one row is one **move outcome**. The first column is
+   `Kind`, with the fixed values `type move`, `reference change`, `visibility/marker change`, `create`,
+   `merge` and `seam replacement`; the other columns depend on the kind:
    - type move: identity, origin, destination, whether it is forwarded with `[TypeForwardedTo]`,
      visibility before and after, and marked before and after
    - reference change: the referencing module, the referenced module, and `added` or `removed`; each
      reference is its own row
    - visibility or marker change without a move: identity, visibility before and after, marked before
      and after
-   - module creation or merge: the module or modules, and `create` or `merge`
+   - create or merge: the module or modules
    - seam replacement: the seam type and what it is replaced by
    The origin → destination `ProjectReference` that a forwarded type move needs (C-4) belongs to that
-   type move's row and is not a separate reference-change row.
+   type move's row and is not a separate reference-change row. A type move whose destination is a new
+   module each new module has exactly one `create` row, however many types move to it, in addition to the type-move rows.
    A group named in the suggestion (for example "the JSON converter stacks") is expanded into its
    individual types, using the baseline record.
 4. `## Dependencies`: for each type move, the types it uses that would stay behind, and the types
@@ -695,7 +700,9 @@ scope handling inside one boundary.
 `/refactor:modules-evaluate` ends by presenting the verdict, the moves, the public API impact and the
 targets, and the next step. On `RESHAPE` it also asks, with `AskUserQuestion`, whether to **Accept
 reshape**: replace `suggestion.md`'s fields with the reshaped suggestion, append the previous fields under a
-`## History` section, and re-run FR-15's analysis against the existing `baseline.json`. The baseline is not re-measured and not
+`## History` section, after applying FR-14's module checks to the reshaped Modules field (an existing module that is not a src
+module stops, writing nothing; a new module that already exists gets FR-14's question, and cancelling
+writes nothing), and re-run FR-15's analysis against the existing `baseline.json`. The baseline is not re-measured and not
 rewritten, and the clean-tree check is not repeated. If the new verdict is again `RESHAPE`, the option is
 offered again. On `NO-GO` it offers no option: the spec stays at
 step `evaluation`, unapproved, until the user re-runs evaluate or approves against the verdict at the
@@ -780,10 +787,15 @@ Under `### Key Components` the ADR contains these H4 subsections:
 - `#### Measurement targets`: the evaluation's `## Targets`, restated unchanged. The ADR never revises a
   target: `evaluation.md`'s `## Targets` is the only authority for `/refactor:modules-check` and for
   FR-21's targets NFR. A target that the design shows to be wrong is changed only by re-opening the
-  evaluation as FR-26 describes, which invalidates the ADRs and `tasks.md` built on it.
+  evaluation as FR-26 describes. That invalidates the ADRs and `tasks.md` built on it: the next
+  `/refactor:modules-design` supersedes every ADR in `.adr-list` whose restated targets or Allowed
+  dependencies differ from `evaluation.md`, through `/spec:design`'s supersede step, and writes a replacement.
 
 A second invocation adds a further ADR for a distinct focus. It never overwrites an ADR named in
-`.adr-list`. `/spec:approve design` flips each ADR to `Accepted` unchanged.
+`.adr-list`. A superseded ADR stays named in `.adr-list`, and every command that reads the list (FR-23,
+`/spec:approve design`) skips an ADR whose status is `Superseded`. `/spec:approve design` flips each other
+ADR to `Accepted` unchanged. When the run's only job is to replace superseded ADRs, as after a re-open, and
+no focus is given, it writes only the replacements.
 
 **FR-23 — `/refactor:modules-tasks` produces a `tasks.md` in `/spec:tasks` form that schedules test retargeting before or with the moves.**
 `tasks.md` follows every `/spec:tasks` rule:
@@ -803,11 +815,12 @@ In addition:
   - moving a test onto the facade while asserting the same property: `STRUCTURAL`
   - a test for new behaviour, such as a new test builder in `Paramore.Brighter.Testing` or a new
     facade member: `TEST + IMPLEMENT`
-  - a forwarded type move: `STRUCTURAL`
-  - creating a project or changing a `ProjectReference`: `PROJECT`
+  - a forwarded type move, including the origin → destination `ProjectReference` it needs: `STRUCTURAL`
+  - creating a project or any other `ProjectReference` change: `PROJECT`
   - release notes and ADR follow-ups: `DOC`
 - No task introduces a test double for a type that no module card lists as a port of
-  another module.
+  another module. A module's card is the one in the highest-numbered ADR in `.adr-list` that carries a
+  card for it, or `evaluation.md`'s card when no ADR does.
 - The command ends with the next-step line from the closing instructions (the route report's `next`)
   and nothing hand-written, so it names the route's next step (`/spec:review tasks` then `/spec:approve tasks`).
 
@@ -831,8 +844,11 @@ when the scope is a range.
     subject whose value differs between the two records, plus every target's metric and subject:
     subject, metric, baseline, after, delta. A declaration that only moved to another file or line is
     not a metric and gives no row.
-  - **`## Targets`**: one row per target of `evaluation.md`'s `## Targets`, with outcome `MET` or `MISSED`. If `tasks.md` has any
-    unchecked or `[!]` task, every outcome is `INTERIM` and the section heading line says
+  - **`## Targets`**: one row per target of `evaluation.md`'s `## Targets`, with outcome `MET` or `MISSED`. A target on a type (`hooks`, `test-constructions`) that the after
+    record does not hold is judged against 0 when the baseline record holds it (the type was removed), and
+    its after value in `## Comparison` is `absent`. When neither record holds the type, the outcome is
+    `FAULT`. If `tasks.md` has any
+    unchecked or `[!]` task, every `MET` and `MISSED` outcome is `INTERIM` and the section heading line says
     `Interim check: {n} of {m} tasks not complete`. If there is no `tasks.md`, every outcome is `INTERIM`
     and the line says `Interim check: no tasks.md`.
   - **`## Module smells`**: FR-25 findings in `/refactor:smells`' finding format (title, location,
@@ -871,12 +887,12 @@ and the approved `tasks.md` append.
 | MS-3 | Reference outside allowed dependencies | an edge (A, B) in the after record where A has a card in `evaluation.md`'s `## Module cards` and B is not in that card's Allowed dependencies | structural |
 | MS-4 | Cycle | the after record has a cycle. A cycle also present in the baseline record is reported as pre-existing. | structural |
 | MS-5 | Dependency towards instability (approaching a cycle) | an edge (A, B) that is absent from the baseline record and present in the after record, with I(B) > I(A) in the after record | structural |
-| MS-6 | Tests still pin a moved or hidden type | for a type that `evaluation.md`'s `## Moves` lists as moved, made internal or marked, the after record's FR-11 count is greater than 0 | structural |
+| MS-6 | Tests still pin a moved or hidden type | for a type that a `type move` or `visibility/marker change` row of `evaluation.md`'s `## Moves` moves, makes internal or marks, the after record's FR-11 count is greater than 0 | structural |
 | MS-7 | Namespace changed or public type lost | a type identity in the baseline record is absent from the after record. It is reported as a **namespace change** when a type with the same simple name and arity exists in a different namespace in the after record. It is a finding for any type, but it is Kind `public API change` only when the type is unmarked public. | public API change, or structural for internal types |
 | MS-8 | Public API change on an unmarked type | every FR-16 `unmarked-break` in the scope's diff is detected: removals, signature or modifier changes, additions of abstract or interface members, sealing, making a type static, `[Obsolete(…, true)]` and base-list removals, including members of interfaces (which carry no access modifier) and changes whose signature spans several lines. The ADR fixes the detection. The agent classifies each candidate per FR-16, with `file:line` evidence, and candidates classified otherwise go to Worth a look. | public API change |
 
 *Example*: after removing the six spurious references, `check.md` shows `Ca
-Paramore.Brighter.Extensions.DependencyInjection` 16 → 10, and the target is `MET`. If `tasks.md` is
+Paramore.Brighter.Extensions.DependencyInjection` 16 → 10, and every target is `MET`. If `tasks.md` is
 complete, no MS-1…MS-8 finding fires.
 
 #### Re-running a step
@@ -890,12 +906,12 @@ complete, no MS-1…MS-8 finding fires.
 | `/refactor:modules-evaluate` | `.evaluation-approved` present | Stops with `Spec {dir}'s evaluation is approved and requirements.md was written from it. Remove .evaluation-approved, .requirements-approved and requirements.md (and .design-approved and .tasks-approved, if present) to re-open it; doing so invalidates any ADR or tasks.md built on it.`, and changes nothing. |
 | `/refactor:modules-evaluate` | `evaluation.md` and `requirements.md` present, no `.evaluation-approved` | Stops with `Spec {dir} has a requirements.md drafted from the previous evaluation. Remove it to re-run evaluate.`, and changes nothing. |
 | `/refactor:modules-evaluate` | `evaluation.md` present, no approval, no `requirements.md` | Re-measures and replaces `baseline.json` and `evaluation.md`, and prints `Replaced the previous evaluation (verdict {previous verdict}).` |
-| `/refactor:modules-approve` | `.evaluation-approved` present, `requirements.md` absent | Contract row 3: produces `requirements.md` and asks the second question. It does not ask the first question or write a second provenance line for `evaluation`. |
-| `/refactor:modules-approve` | `requirements.md` present, `.evaluation-approved` absent | Contract row 2: asks the first question (with the advisory warning when the verdict is not `GO`), approves `evaluation`, then asks the existing-artefact question (`Approve as is`, `Regenerate` or `Cancel`). It regenerates only on `Regenerate`. |
+| `/refactor:modules-approve` | `.evaluation-approved` present, `.requirements-approved` absent, `requirements.md` absent | Contract row 3: produces `requirements.md` and asks the second question. It does not ask the first question or write a second provenance line for `evaluation`. |
+| `/refactor:modules-approve` | `requirements.md` present, `.evaluation-approved` absent, `.requirements-approved` absent | Contract row 2: asks the first question (with the advisory warning when the verdict is not `GO`), approves `evaluation`, then asks the existing-artefact question (`Approve as is`, `Regenerate` or `Cancel`). It regenerates only on `Regenerate`. |
 | `/refactor:modules-approve` | `requirements.md` present, `.evaluation-approved` present, `.requirements-approved` absent | Contract row 4: asks the existing-artefact question only. |
 | `/refactor:modules-approve` | `.requirements-approved` present, `.evaluation-approved` absent | Contract row 5: asks the first question and approves `evaluation`. It never touches `requirements.md`. |
 | `/refactor:modules-approve` | both markers present | Contract row 5: runs the closing instructions (the next-step line) and writes nothing. |
-| `/refactor:modules-design` | ADRs in `.adr-list` | Adds an ADR for the given distinct focus (FR-22). It never overwrites an ADR named in `.adr-list`. |
+| `/refactor:modules-design` | ADRs in `.adr-list` | Adds an ADR for the given distinct focus (FR-22). It never overwrites an ADR named in `.adr-list`. Where an ADR's restated targets or Allowed dependencies differ from `evaluation.md`, it first supersedes that ADR through `/spec:design`'s supersede step and writes a replacement. |
 | `/refactor:modules-tasks` | `tasks.md` present, `.tasks-approved` present | Stops with `Spec {dir}'s tasks.md is approved; it will not be regenerated.` |
 | `/refactor:modules-tasks` | `tasks.md` present, not approved | Asks whether to replace it or cancel. It replaces only on confirmation. |
 | `/refactor:modules-check` | `check.md` and `after.json` present | Overwrites both in place. It appends to `tasks.md` only on approval (FR-24). |
@@ -1034,7 +1050,7 @@ reachable from `Brighter.sln` or from any CI build. The ADR names the fixtures. 
 | `types` | public, no-modifier, `internal`, `file`, nested public inside internal (not counted), a type in a comment and in a raw string (not counted), a partial public type split across two files (counted once), `Foo` and `Foo<T>` (two identities), `record struct`, enum, delegate, interface, a primary-constructor class, block and file-scoped namespaces; files under `bin/`, under `obj/`, `.g.cs` and `<auto-generated` excluded; exact public and internal counts and % public, including null |
 | `marker` | each accepted marker form detected; `Advanced`, a commented marker and a member-level marker not detected |
 | `seams` | hook count across modifier orders; `private protected virtual` not counted; deriving module detected through the first base-list entry |
-| `tests` | FR-11 counts, including `new T<…>(`, whitespace before `(`, a `new TBuilder(` near-miss, and a commented occurrence |
+| `tests` | FR-11 counts, including an `internal` concrete class constructed in a test, `new T<…>(`, whitespace before `(`, a `new TBuilder(` near-miss, and a commented occurrence |
 | `ivt` | the attribute, an MSBuild item, and a doc-comment mention (not counted) |
 | `candidates` | one positive and one near-miss per FR-13 kind, at each threshold boundary (Ca 9 against Ca 10, % public raw below 79.95, recorded 79.9, against raw 79.95 up to below 80.0, recorded 80.0, 9 against 10 hooks, 19 against 20 files) |
 | `determinism` | two runs, one from a different current directory, produce byte-identical output |
@@ -1226,9 +1242,10 @@ fixture, **then** `private protected virtual` members are not counted, and `abst
 **AC-17** *(FR-11, NFR-7)* **Given** the repository tree, **when** the script runs, **then** the file counts
 for `Paramore.Brighter.OutboxProducerMediator`2` and `Paramore.Brighter.CommandProcessor` are 131 and 252.
 **Given** two public classes with the same simple name in different modules, **then** each receives the
-same count. **Given**
+same count.  **Given**
 the `tests` fixture, **then** `new CommandProcessorBuilder(` and a commented `new CommandProcessor(`
-are not counted, and `new OutboxProducerMediator<A, B>(` and `new CommandProcessor (` are counted.
+are not counted, and `new OutboxProducerMediator<A, B>(` and `new CommandProcessor (` are counted, and an
+`internal` concrete class constructed in a test receives a count.
 
 **AC-18** *(FR-12, NFR-7)* **Given** the repository tree, **when** the script runs, **then**
 `InternalsVisibleTo` total is 0. **Given** the `ivt` fixture, with
@@ -1337,6 +1354,8 @@ printed, and `git status --porcelain` is unchanged.
 **AC-36** *(FR-20)* **Given** a `RESHAPE` verdict, **when** the user chooses **Accept reshape** in
 `/refactor:modules-evaluate`, **then** `suggestion.md` holds the reshaped fields and a `## History`
 section with the previous fields, and the analysis re-runs against the existing `baseline.json`, which is neither re-measured nor rewritten.
+**Given** a reshaped suggestion naming an existing module that is not a src module, **then** the command
+stops with FR-14's message and `suggestion.md` is unchanged.
 
 **AC-37** *(FR-20, FR-21, FR-24)* **Given** a `NO-GO` verdict whose findings include an `unmarked-break`,
 **when** the user runs `/refactor:modules-approve`, **then** the first question opens with a warning that
@@ -1401,7 +1420,7 @@ checked, **when** `/refactor:modules-check` runs, **then**:
 
 - the after record and `check.md` are written
 - `## Comparison` shows DI Ca 16 → 10
-- the target is `MET`
+- every target is `MET`
 - `## Module smells` reports no MS-1…MS-8 finding
 - `/refactor:smells` is invoked with the same scope argument
 
@@ -1516,12 +1535,24 @@ MS-6 against its `## Moves`.
 
 **AC-67** *(FR-15, FR-21)* **Given** a suggestion that removes six `ProjectReference`s, **when** it is
 evaluated, **then** `## Moves` has six `reference change` rows, one per reference, and `requirements.md`
-declares one FR for each. **Given** a suggestion that hides `OutboxProducerMediator`2`, **then**
+declares one FR for each. **Given** a suggestion that moves one type to a new module, **then** `## Moves`
+has two rows (`type move` and `create`) and `requirements.md` declares two FRs for them. **Given** a suggestion that hides `OutboxProducerMediator`2`, **then**
 `requirements.md` declares exactly one FR for its one retargeting group.
 
 **AC-68** *(FR-13, NFR-7)* **Given** the `candidates` fixture with two modules, each with Ca 10, one with raw % public below 79.95
 (recorded 79.9) and one with raw % public from 79.95 up to below 80.0 (recorded 80.0), **when** the survey candidates are computed, **then** the second is a `hub-module`
 candidate and the first is not.
+
+**AC-69** *(FR-11, FR-24, FR-25)* **Given** a type that `## Moves` lists as made internal, public and constructed in tests in the baseline
+record and internal in the after record with tests still constructing it (an interim check, since a finished refactoring leaves none), **when**
+`/refactor:modules-check` runs, **then** the after record holds a count above 0 for it and MS-6 fires.
+**Given** a `test-constructions` target on a type absent from both records, **then** `check.md`'s
+`## Targets` reports `FAULT` for it, and still does so when `tasks.md` is incomplete.
+
+**AC-70** *(FR-22, FR-26)* **Given** an Accepted ADR whose `#### Measurement targets` differs from a
+re-run `evaluation.md`, **when** `/refactor:modules-design` runs, **then** it supersedes that ADR through
+`/spec:design`'s supersede step and writes a replacement, and an ADR whose targets and Allowed
+dependencies match is left untouched.
 
 ## Additional Context
 
@@ -1562,14 +1593,14 @@ arithmetic, not the issue's numbers.
 2. `/refactor:modules-suggest`, given free text naming all six references, creates
    `specs/0041-modules-outbox-di-references/`, with its `.flow` slip.
 3. `/refactor:modules-evaluate` records DI Ca 16 and finds no public API impact, and six package-dependency
-   changes, each needing a release note. It sets the targets `Ca Paramore.Brighter.Extensions.DependencyInjection = 10` and `edges total =
-   143`, and gives `GO`.
+   changes, each needing a release note. It sets the targets `Ca Paramore.Brighter.Extensions.DependencyInjection = 10`, `edges total =
+   143`, `InternalsVisibleTo total = 0` and `cycles total = 0`, and gives `GO`.
 4. `/refactor:modules-approve`, the gate, approves the evaluation and writes a `requirements.md` with FR-1…FR-6 (one per removed reference) and the five
    invariant NFRs plus the release-note NFR.
-5. `/refactor:modules-design` writes one ADR whose cards drop DI from each outbox's Allowed dependencies.
+5. `/refactor:modules-design` writes one ADR whose cards restate the evaluation's, in which no outbox lists DI.
 6. `/refactor:modules-tasks` writes six `PROJECT` tasks and one `DOC` task.
 7. `/spec:implement` runs the tasks.
-8. `/refactor:modules-check` reports DI Ca 16 → 10, `MET`, with no module smells.
+8. `/refactor:modules-check` reports DI Ca 16 → 10, every target `MET`, with no module smells.
 
 **A `RESHAPE` example: option C.** A suggestion to "make `RelationDatabaseOutbox` internal" is an
 `unmarked-break`: the class is public, abstract and unmarked, with 73 hooks and derivations in four
