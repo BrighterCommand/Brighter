@@ -27,7 +27,7 @@ regex over type declarations:
 - Tests are tied to implementation classes. 131 test files construct `OutboxProducerMediator`
   directly and 252 construct `CommandProcessor`.
 - Some references are spurious. `Paramore.Brighter.Outbox.MsSql` (and five other outbox projects)
-  references `Paramore.Brighter.Extensions.DependencyInjection` without using it, which raises the DI
+  references `Paramore.Brighter.Extensions.DependencyInjection` without using it, which raises the DependencyInjection
   package's Ca to 16.
 - Modules are duplicated. Seven V3/V4 AWS module pairs exist.
 
@@ -207,7 +207,8 @@ These terms are used with exactly these meanings throughout this document.
 | **Move** | One change to a module boundary: a type moving between modules, a type's visibility or marker changing, a `ProjectReference` being added or removed, a module being created or merged, or a seam being replaced by delegation. |
 | **Evaluation** | The analysis that `/refactor:modules-evaluate` writes into `evaluation.md` (FR-15), ending in a **verdict**: `GO`, `NO-GO` or `RESHAPE` (FR-20). |
 | **Gate** | The ✋ approval step, `/refactor:modules-approve` (FR-20). Its verdict check is advisory. |
-| **Touched module** | A module that is the origin or destination of a move, whose project file's references change, or that has at least one public API impact other than `none` (FR-16). |
+| **Touched module** | A module that is the origin or destination of a move, whose project file's references change, that is the referenced module of a `reference change` move, that is the module subject of a target, or declares a type that is a target's subject (FR-19), or that has at least one public API impact other than `none` (FR-16). A referenced module needs a baseline entry because a reference change alters its Ca although its own project file is unchanged. |
+| **Packable module** | A src module whose effective `IsPackable` is not `false`: the project file's setting if it has one, otherwise that of the nearest `Directory.Build.props` that applies to it. Evaluate cites the `file:line` of the setting that decides it, or states that no file sets it. The measurement record does not hold it. |
 | **Module card** | The fixed-form description of a touched module given by FR-17. |
 | **Module smell** | One of the findings MS-1…MS-8 defined in FR-25. |
 | **Modules spec** | A spec directory under `specs/` whose `.flow` names the flow `refactor-modules`. |
@@ -231,9 +232,9 @@ precondition fails, it prints the stated message, stops, and creates or modifies
 | `/refactor:modules-suggest` | the flow's starter | the flow definition is valid, checked before any other step (FR-14) | the stop message the starter contract (C1) prescribes |
 | `/refactor:modules-evaluate` | producer of `evaluation` | the active spec is a modules spec (FR-2) | FR-2 |
 | `/refactor:modules-approve` | the gate: approves `evaluation`, produces and approves `requirements` | the active spec is a modules spec, and the evaluation step's artefacts are present | FR-2; the artefacts-missing template |
-| `/refactor:modules-design` | producer of `design` | step `design`'s precondition in the route report holds (`requirements` approved) | the route report's own message |
-| `/refactor:modules-tasks` | producer of `tasks` | step `tasks`'s precondition in the route report holds (`design` approved) | the route report's own message |
-| `/refactor:modules-check` | a detour from the hand-off | the active spec is a modules spec; the spec directory holds a baseline record; `evaluation.md`'s `## Targets` lists at least one target | `Spec {dir} has no baseline record. Run /refactor:modules-evaluate first.` or `Spec {dir}'s evaluation lists no targets. Run /refactor:modules-evaluate first.` |
+| `/refactor:modules-design` | producer of `design` | the active spec is a modules spec (FR-2), then step `design`'s precondition in the route report holds (`requirements` approved) | FR-2; then the route report's own message |
+| `/refactor:modules-tasks` | producer of `tasks` | the active spec is a modules spec (FR-2), then step `tasks`'s precondition in the route report holds (`design` approved) | FR-2; then the route report's own message |
+| `/refactor:modules-check` | a detour from the hand-off | the active spec is a modules spec; the spec directory holds a baseline record; `evaluation.md`'s `## Targets` lists at least one target | FR-2; then `Spec {dir} has no baseline record. Run /refactor:modules-evaluate first.` or `Spec {dir}'s evaluation lists no targets. Run /refactor:modules-evaluate first.` |
 
 *Example*: when the active spec is `0041-modules-outbox-di-references` and `requirements` is not approved,
 `/refactor:modules-design` prints the route report's precondition message for step `design` and `git
@@ -244,14 +245,19 @@ The route-following commands take the active spec from the route report, as `/sp
 `specs/.current-spec` is missing, empty or names a directory that does not exist, they print the
 resolver's stop message, which recommends `/spec:switch`. `/refactor:modules-check` does the same.
 When the active spec exists but its slip names a flow other than `refactor-modules`, the command stops,
-creating or modifying no file, and prints the following in place of the route templates' "Not on the
-route" text, because it names this flow's way in:
+creating or modifying no file, and prints the following. The flow check comes before the route report's
+step preconditions, so every route-following command (evaluate, approve, design and tasks) prints it, and so does
+`/refactor:modules-check`,
+whatever template the route report would give for that command's step ("Not on the route" for evaluate and
+approve, "Another producer" for design and tasks). It replaces both templates, because it names this
+flow's way in:
 
 `Spec {dir} is on flow {flow}, not refactor-modules. Use that flow's commands, or start a modules
 spec with /refactor:modules-suggest.`
 
 *Example*: when `specs/.current-spec` holds `0037-show-me` (a `feature` spec),
-`/refactor:modules-evaluate` prints this message with `{dir}` = `0037-show-me` and `{flow}` = `feature`.
+`/refactor:modules-evaluate` prints this message with `{dir}` = `0037-show-me` and `{flow}` = `feature`,
+and so does `/refactor:modules-design`, though the route report would call it "Another producer".
 
 `/refactor:modules-check` does not follow the route. When the route report says the slip is invalid or
 tampered, it prints the report's violations, or the tamper case when there are none, and stops.
@@ -450,10 +456,16 @@ The command runs the measurement script over the repository root and presents:
 | `inheritance-seam` | a cross-assembly seam with hook count ≥ 10 | type identity | hook count, deriving modules |
 | `test-pinning` | a public concrete class constructed (FR-11) in ≥ 20 test files whose base list names an interface whose name begins `IAmA` or `IAmAn` | type identity | file count, test projects involved |
 | `spurious-reference` | an edge (A, B) where the evidence rule finds no use of B in A: no `using` of a namespace declared in B, no qualified use of one, and no use of the simple name of a public top-level type of B, in any counted source file of A, outside comments and literals. A declaring a namespace that B also declares is a use. The ADR fixes the lexical rule, and the report states it. | `A->B` | path:line of the `ProjectReference` |
-| `duplicated-module` | the module names `N` and `N.V{digits}` both exist | `N+N.V{digits}` | lines of each, and a deterministic count of differing lines |
+| `duplicated-module` | the module names `N` and `N.V{digits}` both exist | `N+N.V{digits}` | lines of each, and the differing-line count defined below |
 
 Every threshold and comparison in this section, and MS-5's I comparison, uses the value as recorded
 (after FR-6's and FR-8's rounding), never an unrounded value.
+
+The **differing-line count** of a `duplicated-module` pair pairs the counted source files of the two modules by
+path relative to each module's directory. For a path in both, it counts the lines of the two files, with
+trailing whitespace trimmed and blank lines ignored, that have no equal line in the other file, equal lines
+matching one for one and order ignored. For a path in only one module it counts every non-blank line of
+that file. The `candidates` fixture asserts the value.
 
 Within a kind, candidates are sorted ordinally by subject. The thresholds are stated in the command
 file and printed in the report. The command creates or modifies no tracked file, and `git status
@@ -539,6 +551,13 @@ creates a new one.
 **FR-15 — `/refactor:modules-evaluate` records a baseline and writes an evaluation with a fixed section set.**
 
 **The baseline is measured once, on a clean tree, and recorded.**
+When `baseline.json` already exists in the spec directory and `evaluation.md` exists to carry its `HEAD` sha,
+the command reuses the record: it skips the clean-tree check and the measurement, carries the sha over from
+the `## Baseline` of the evaluation it replaces, and prints `Reusing baseline.json. Delete it to measure
+again.` On a reuse the analysis reads source at that carried-over sha (`git show {sha}:{path}`), not the working tree,
+so every `file:line` in sections 4–8 describes the tree the baseline measured. This is what makes a re-open
+(FR-26) judge targets against the original "before". Otherwise:
+
 If `git status --porcelain -- src tests` is non-empty, the command stops with `Evaluate measures the
 baseline on a clean tree; src/ or tests/ has uncommitted changes.` and changes nothing.
 
@@ -674,7 +693,7 @@ ADRs and `/refactor:modules-check` all read them from there.
 - Every evaluation includes at least one suggestion-specific target, plus the two invariant targets
   `InternalsVisibleTo total = 0` and `cycles total = 0`.
 
-*Example*: for removing the six spurious outbox → DI references, the target is
+*Example*: for removing the six spurious outbox → DependencyInjection references, the target is
 `Ca Paramore.Brighter.Extensions.DependencyInjection = 10`, with rationale "16 at baseline minus six
 spurious edges".
 
@@ -699,13 +718,13 @@ scope handling inside one boundary.
 
 **The gate is modelled on `/bugfix:confirm` and meets the gate run contract.**
 `/refactor:modules-evaluate` ends by presenting the verdict, the moves, the public API impact and the
-targets, and the next step. On `RESHAPE` it also asks, with `AskUserQuestion`, whether to **Accept
-reshape**: replace `suggestion.md`'s fields with the reshaped suggestion, append the previous fields under a
+targets, and the next step. On `RESHAPE` it also asks, with `AskUserQuestion`, whether to **Accept reshape** or **Keep as is**. **Accept reshape** is: replace `suggestion.md`'s fields with the reshaped suggestion, append the previous fields under a
 `## History` section, after applying FR-14's module checks to the reshaped Modules field (an existing module that is not a src
-module stops, writing nothing; a new module that already exists gets FR-14's question, and cancelling
-writes nothing), and re-run FR-15's analysis against the existing `baseline.json`. The baseline is not re-measured and not
+module stops, leaving `suggestion.md` and the evaluation as they were; a new module that already exists gets FR-14's question, and cancelling
+also leaves them as they were), and re-run FR-15's analysis against the existing `baseline.json`. The baseline is not re-measured and not
 rewritten, and the clean-tree check is not repeated. If the new verdict is again `RESHAPE`, the option is
-offered again. On `NO-GO` it offers no option: the spec stays at
+offered again. **Keep as is** leaves `suggestion.md`, `evaluation.md` and `baseline.json` as written, prints
+`Reshape not applied; the RESHAPE evaluation stands and is unapproved.`, and leaves the gate available. On `NO-GO` it offers no option: the spec stays at
 step `evaluation`, unapproved, until the user re-runs evaluate or approves against the verdict at the
 gate.
 
@@ -790,7 +809,10 @@ Under `### Key Components` the ADR contains these H4 subsections:
   FR-21's targets NFR. A target that the design shows to be wrong is changed only by re-opening the
   evaluation as FR-26 describes. That replaces every ADR (below), and `/refactor:modules-tasks` later regenerates the `tasks.md`.
 
-A second invocation, with `.adr-list` present, adds a further ADR for a distinct focus. It never
+A second invocation, with `.adr-list` present, adds a further ADR for a distinct focus. The focus is the
+command's argument. It is distinct when its slug is not the `{focus}` part of any ADR file name in
+`.adr-list`. With no argument, or a duplicate focus, the command stops with `Spec {dir} already has ADRs.
+Give /refactor:modules-design a focus that none of them uses.` and changes nothing. It never
 overwrites an ADR named in `.adr-list`.
 
 After a re-open (FR-26) the user re-runs evaluate and approves again. `.adr-list` is absent, so once
@@ -898,7 +920,7 @@ and the approved `tasks.md` append.
 | MS-4 | Cycle | the after record has a cycle. A cycle also present in the baseline record is reported as pre-existing. | structural |
 | MS-5 | Dependency towards instability (approaching a cycle) | an edge (A, B) that is absent from the baseline record and present in the after record, with I(B) > I(A) in the after record | structural |
 | MS-6 | Tests still pin a moved or hidden type | for a type that a `type move` or `visibility/marker change` row of `evaluation.md`'s `## Moves` moves, makes internal or marks, the after record's FR-11 count is greater than 0 | structural |
-| MS-7 | Namespace changed or public type lost | a type identity in the baseline record is absent from the after record. It is reported as a **namespace change** when a type with the same simple name and arity exists in a different namespace in the after record. It is a finding for any type, but it is Kind `public API change` only when the type is unmarked public. | public API change, or structural for internal types |
+| MS-7 | Namespace changed or public type lost | a type identity in the baseline record is absent from the after record. It is reported as a **namespace change** when a type with the same simple name and arity exists in a different namespace in the after record. It is a finding for any type, but it is Kind `public API change` only when the type is unmarked public. | public API change for an unmarked public type, otherwise structural |
 | MS-8 | Public API change on an unmarked type | every FR-16 `unmarked-break` in the scope's diff is detected: removals, signature or modifier changes, additions of abstract or interface members, sealing, making a type static, `[Obsolete(…, true)]` and base-list removals, including members of interfaces (which carry no access modifier) and changes whose signature spans several lines. The ADR fixes the detection. The agent classifies each candidate per FR-16, with `file:line` evidence, and candidates classified otherwise go to Worth a look. | public API change |
 
 *Example*: after removing the six spurious references, `check.md` shows `Ca
@@ -913,9 +935,9 @@ complete, no MS-1…MS-8 finding fires.
 |---|---|---|
 | `/refactor:modules-survey` | any | Runs again and writes nothing in the work tree. |
 | `/refactor:modules-suggest` | any | Creates a new spec directory. It never touches an existing one. |
-| `/refactor:modules-evaluate` | `.evaluation-approved` present | Stops with `Spec {dir}'s evaluation is approved and requirements.md was written from it. Remove .evaluation-approved, .requirements-approved and requirements.md, and .design-approved, .adr-list, tasks.md and .tasks-approved if present, to re-open it. Then run /refactor:modules-evaluate again; once requirements are approved, /refactor:modules-design replaces the ADRs built on it.`, and changes nothing. |
+| `/refactor:modules-evaluate` | `.evaluation-approved` present | Stops with `Spec {dir}'s evaluation is approved and requirements.md was written from it. Remove .evaluation-approved, .requirements-approved and requirements.md, and .design-approved, .adr-list, tasks.md and .tasks-approved if present, to re-open it. Then run /refactor:modules-evaluate again; once requirements are approved, /refactor:modules-design replaces the ADRs built on it.`, and changes nothing. A re-open keeps `baseline.json`, `after.json` and `check.md`: evaluate reuses the baseline, and the next `/refactor:modules-check` overwrites the other two. |
 | `/refactor:modules-evaluate` | `evaluation.md` and `requirements.md` present, no `.evaluation-approved` | Stops with `Spec {dir} has a requirements.md drafted from the previous evaluation. Remove it to re-run evaluate.`, and changes nothing. |
-| `/refactor:modules-evaluate` | `evaluation.md` present, no approval, no `requirements.md` | Re-measures and replaces `baseline.json` and `evaluation.md`, and prints `Replaced the previous evaluation (verdict {previous verdict}).` |
+| `/refactor:modules-evaluate` | `evaluation.md` present, no approval, no `requirements.md` | Replaces `evaluation.md`, reuses an existing `baseline.json` (FR-15) and measures only when it is absent, and prints `Replaced the previous evaluation (verdict {previous verdict}).` |
 | `/refactor:modules-approve` | `.evaluation-approved` present, `.requirements-approved` absent, `requirements.md` absent | Contract row 3: produces `requirements.md` and asks the second question. It does not ask the first question or write a second provenance line for `evaluation`. |
 | `/refactor:modules-approve` | `requirements.md` present, `.evaluation-approved` absent, `.requirements-approved` absent | Contract row 2: asks the first question (with the advisory warning when the verdict is not `GO`), approves `evaluation`, then asks the existing-artefact question (`Approve as is`, `Regenerate` or `Cancel`). It regenerates only on `Regenerate`. |
 | `/refactor:modules-approve` | `requirements.md` present, `.evaluation-approved` present, `.requirements-approved` absent | Contract row 4: asks the existing-artefact question only. |
@@ -935,10 +957,12 @@ write changes `next`; `/refactor:modules-approve` carries the gate run contract,
 instructions and the provenance commands; `design` has its sub-flow in the approval table; the new
 kind `evaluation` has a row in `.claude/flows/approvals.md`; and the flow ships resolver fixtures that
 cover every step approved and unapproved (NFR-7). For check C5a, `/refactor:modules-evaluate` writes
-`evaluation.md` and `baseline.json` on every run and `suggestion.md` only on Accept reshape; the starter
+`evaluation.md` on every run, `baseline.json` only when it measures (FR-15), and `suggestion.md` only on Accept reshape; the starter
 writes the first `suggestion.md`; and no producer writes a file outside its step's Artefacts cell. The flow edits no `/spec:*` command file. It deviates from the literal check in that README's starter
-rule: `git diff --stat -- .claude/commands/spec/` shows exactly one file, `spec_text_tests.cs`, whose
-registrations (NFR-4) the statement checks C6 and C7 require, and that is the only accepted exception.
+rule: `git diff --stat $(git merge-base HEAD master) -- .claude/commands/spec/` shows exactly one file,
+`spec_text_tests.cs`, whose registrations (NFR-4) the statement checks C6 and C7 require, and that is the
+only accepted exception. The README's rule is written for uncommitted work. Against the merge-base it
+applies to a committed branch.
 
 ### Non-functional Requirements
 
@@ -1161,7 +1185,9 @@ kind `evaluation`. Each command file has front matter with `allowed-tools` and `
 
 **AC-3** *(FR-2)* **Given** `specs/.current-spec` holds `0037-show-me`, **when** `/refactor:modules-evaluate`
 runs, **then** it prints `Spec 0037-show-me is on flow feature, not refactor-modules. …` and creates
-or modifies no file.
+or modifies no file. **Given** the same active spec, **when** `/refactor:modules-design`, `/refactor:modules-tasks`,
+`/refactor:modules-approve` or `/refactor:modules-check` runs, **then** each prints the same message, not the route report's "Another
+producer" or "Not on the route" text.
 
 **AC-4** *(FR-1)* **Given** a modules spec in each state below, **when** the command runs, **then** it
 prints the stated message and `git status --porcelain` is unchanged:
@@ -1297,7 +1323,7 @@ runs, **then**:
 - `specs/0041-modules-{slug}/` is created, with `README.md`, `suggestion.md`, `.flow` and its creation
   record, and the resolver reports flow `refactor-modules`, valid, not tampered
 - `suggestion.md` has Statement, Kind `spurious-reference`, Source equal to the id, Modules (MsSql
-  `origin` `existing`; DI `affected` `existing`), Decision hidden, and Evidence naming the
+  `origin` `existing`; `Paramore.Brighter.Extensions.DependencyInjection` `affected` `existing`), Decision hidden, and Evidence naming the
   `ProjectReference` line
 - `specs/.current-spec` holds the new directory name
 - the branch `spec/modules-{slug}` is offered
@@ -1323,19 +1349,21 @@ is asked to choose one move from the issue's options, and the created spec's `.i
 **AC-28** *(FR-14)* **Given** an empty argument, **when** `/refactor:modules-suggest` runs, **then** it prints
 the usage line and creates nothing.
 
-**AC-29** *(FR-15)* **Given** an uncommitted edit under `src/`, **when** `/refactor:modules-evaluate` runs,
-**then** it prints `Evaluate measures the baseline on a clean tree; …` and changes nothing.
+**AC-29** *(FR-15)* **Given** no `baseline.json` and an uncommitted edit under `src/`, **when** `/refactor:modules-evaluate` runs,
+**then** it prints `Evaluate measures the baseline on a clean tree; …` and changes nothing. **Given** a reusable
+`baseline.json` and the same edit, **then** it prints `Reusing baseline.json. …` and proceeds.
 
 **AC-30** *(FR-15, FR-17, FR-19, NFR-10)* **Given** a modules spec created by `/refactor:modules-suggest`
-from the free text "remove the six spurious outbox → DI references", naming all six outbox modules, **when** `/refactor:modules-evaluate` runs on a clean tree, **then**:
+from the free text "remove the six spurious outbox → DependencyInjection references", naming all six outbox modules, **when** `/refactor:modules-evaluate` runs on a clean tree, **then**:
 
 - `baseline.json` is written
 - `evaluation.md` has the ten H2 sections in FR-15's order
-- `## Baseline` names the `HEAD` sha and DI Ca 16
+- `## Baseline` names the `HEAD` sha and `Paramore.Brighter.Extensions.DependencyInjection` Ca 16
 - `## Public API impact` is all `none`
 - `## Package dependency impact` lists six packages, each `release note required`
-- `## Module cards` holds one card per touched module, with all six fields, and no card's Allowed
-  dependencies lists DI for an outbox
+- `## Module cards` holds one card per touched module, which is the six outbox modules and
+  `Paramore.Brighter.Extensions.DependencyInjection`, with all six fields, and no card's Allowed
+  dependencies lists the DependencyInjection module for an outbox
 - `## Targets` includes `Ca Paramore.Brighter.Extensions.DependencyInjection = 10`,
   `InternalsVisibleTo total = 0` and `cycles total = 0`
 
@@ -1366,7 +1394,8 @@ printed, and `git status --porcelain` is unchanged.
 `/refactor:modules-evaluate`, **then** `suggestion.md` holds the reshaped fields and a `## History`
 section with the previous fields, and the analysis re-runs against the existing `baseline.json`, which is neither re-measured nor rewritten.
 **Given** a reshaped suggestion naming an existing module that is not a src module, **then** the command
-stops with FR-14's message and `suggestion.md` is unchanged.
+stops with FR-14's message and `suggestion.md` is unchanged. **When** the user chooses **Keep as is**, **then**
+the three files are unchanged and the command prints `Reshape not applied; …`.
 
 **AC-37** *(FR-20, FR-21, FR-24)* **Given** a `NO-GO` verdict whose findings include an `unmarked-break`,
 **when** the user runs `/refactor:modules-approve`, **then** the first question opens with a warning that
@@ -1430,13 +1459,13 @@ that becomes internal, **when** `/refactor:modules-tasks` runs, **then**:
 checked, **when** `/refactor:modules-check` runs, **then**:
 
 - the after record and `check.md` are written
-- `## Comparison` shows DI Ca 16 → 10
+- `## Comparison` shows `Paramore.Brighter.Extensions.DependencyInjection` Ca 16 → 10
 - every target is `MET`
 - `## Module smells` reports no MS-1…MS-8 finding
 - `/refactor:smells` is invoked with the same scope argument
 
 **AC-46** *(FR-24)* **Given** `tasks.md` has 3 of 12 tasks unchecked, **when** `/refactor:modules-check` runs,
-**then** every target outcome is `INTERIM` and the line reads `Interim check: 3 of 12 tasks not
+**then** every `MET` and `MISSED` target outcome is `INTERIM` (a `FAULT` stays `FAULT`) and the line reads `Interim check: 3 of 12 tasks not
 complete`.
 
 **AC-47** *(FR-25)* **Given** a synthetic change set, **when** `/refactor:modules-check` runs, **then** each of
@@ -1468,8 +1497,9 @@ one `public API change`, **then**:
 `/refactor:modules-evaluate` runs, **then** it prints the stop message and changes nothing. **Given**
 `.evaluation-approved` exists, **when** `/refactor:modules-evaluate` runs,
 **then** it prints the re-open message and changes nothing. **Given** an unapproved evaluation with
-verdict `NO-GO`, **when** it runs, **then** it replaces `evaluation.md` and `baseline.json`, and prints
-`Replaced the previous evaluation (verdict NO-GO).`
+verdict `NO-GO`, **when** it runs, **then** it replaces `evaluation.md`, keeps `baseline.json`, and prints
+`Replaced the previous evaluation (verdict NO-GO).` **Given** `baseline.json` has been deleted, **when** it runs on a clean tree, **then**
+it measures anew; **when** it runs on a dirty tree, **then** it prints the clean-tree stop message and changes nothing.
 
 **AC-50** *(FR-26)* **Given** `tasks.md` and `.tasks-approved` exist, **when** `/refactor:modules-tasks` runs,
 **then** it prints `Spec {dir}'s tasks.md is approved; it will not be regenerated.` and changes
@@ -1507,7 +1537,7 @@ both are overwritten.
 $(git merge-base HEAD master) -- .claude` runs, **then** every `M` line is one of the five files NFR-4
 lists, no diff removes an existing registration, row or section, and no `.md` command file in the five command directories shows `M` or
 `D` except `.claude/commands/refactor/README.md`. Every `A` line is one of the seven commands, the
-measurement script and its test script, the flow definition, or a fixture. `/spec:new` is unchanged, and `git diff --stat -- .claude/commands/spec/` lists only `spec_text_tests.cs`.
+measurement script and its test script, the flow definition, or a fixture. `/spec:new` is unchanged, and `git diff --stat $(git merge-base HEAD master) -- .claude/commands/spec/` lists only `spec_text_tests.cs`.
 
 **AC-58** *(NFR-5)* **Given** the command files, **when** they are read, **then** evaluate, approve,
 design and tasks launch a read-only planning sub-agent on the model the README policy table names, and
@@ -1567,6 +1597,22 @@ and `/refactor:modules-approve` has approved both steps again, **then** the next
 both ADRs are `Superseded`, each has exactly one replacement, and the new `.adr-list` names only the replacements.
 **When** the replacements are approved, **then** `/spec:implement`'s ADR-status check passes.
 
+**AC-71** *(FR-13, FR-15, FR-22)* **Given** each case below, **when** the stated command runs, **then** the result holds:
+
+- a suggestion that moves one type to a new module: `## Dependencies` states the requirement on the design, names where
+  the framework value comes from (the fixture's origin uses `$(BrighterTargetFrameworks)`, so that property),
+  and compares no frameworks
+- a type move whose required reference would form a cycle with the forwarding reference: `## Dependencies` states a
+  cycle finding with `file:line` evidence, and the verdict is not `GO`
+- a suggestion naming a group such as "the JSON converter stacks": `## Moves` has one `type move` row per type of
+  the group in the baseline record, and no row names the group
+- a reference change in a project that sets `<IsPackable>false</IsPackable>`: `## Package dependency impact` does
+  not list it
+- the `candidates` fixture's `N` and `N.V2` pair, whose differing lines are known: the `duplicated-module` evidence
+  holds the expected differing-line count
+- `/refactor:modules-design` with `.adr-list` present: with no argument, or a focus already used, it prints the
+  stop message and changes nothing; with an unused focus it adds one ADR and leaves the existing ADRs untouched
+
 ## Additional Context
 
 **The command names.** The owner chose `/refactor:modules-*`: seven flat command files in
@@ -1602,18 +1648,18 @@ arithmetic, not the issue's numbers.
 
 1. `/refactor:modules-survey` lists six `spurious-reference:Paramore.Brighter.Outbox.{MsSql, MySql,
    PostgreSql, Sqlite, DynamoDB, DynamoDB.V4}->Paramore.Brighter.Extensions.DependencyInjection`
-   candidates. `Outbox.Hosting`'s reference to DI is listed only if the evidence rule finds no use.
+   candidates. `Outbox.Hosting`'s reference to the DependencyInjection module is listed only if the evidence rule finds no use.
 2. `/refactor:modules-suggest`, given free text naming all six references, creates
    `specs/0041-modules-outbox-di-references/`, with its `.flow` slip.
-3. `/refactor:modules-evaluate` records DI Ca 16 and finds no public API impact, and six package-dependency
+3. `/refactor:modules-evaluate` records `Paramore.Brighter.Extensions.DependencyInjection` Ca 16 and finds no public API impact, and six package-dependency
    changes, each needing a release note. It sets the targets `Ca Paramore.Brighter.Extensions.DependencyInjection = 10`, `edges total =
    143`, `InternalsVisibleTo total = 0` and `cycles total = 0`, and gives `GO`.
 4. `/refactor:modules-approve`, the gate, approves the evaluation and writes a `requirements.md` with FR-1…FR-6 (one per removed reference) and the five
    invariant NFRs plus the release-note NFR.
-5. `/refactor:modules-design` writes one ADR whose cards restate the evaluation's, in which no outbox lists DI.
+5. `/refactor:modules-design` writes one ADR whose cards restate the evaluation's, in which no outbox lists the DependencyInjection module.
 6. `/refactor:modules-tasks` writes six `PROJECT` tasks and one `DOC` task.
 7. `/spec:implement` runs the tasks.
-8. `/refactor:modules-check` reports DI Ca 16 → 10, every target `MET`, with no module smells.
+8. `/refactor:modules-check` reports `Paramore.Brighter.Extensions.DependencyInjection` Ca 16 → 10, every target `MET`, with no module smells.
 
 **A `RESHAPE` example: option C.** A suggestion to "make `RelationDatabaseOutbox` internal" is an
 `unmarked-break`: the class is public, abstract and unmarked, with 73 hooks and derivations in four
@@ -1641,7 +1687,7 @@ shim's 73 hooks or on the new port, which the baseline record does not hold.
    `/spec:review requirements` on a modules spec may run on an already-approved phase and report its
    findings as informational. The gate's second question is the user's chance to read it first.
 4. **Threshold calibration.** FR-13's thresholds (Ca ≥ 10, % public ≥ 80, ≥ 10 hooks, ≥ 20 files)
-   are starting values chosen so that the issue's examples qualify and the DI package does not count
+   are starting values chosen so that the issue's examples qualify and the DependencyInjection package does not count
    as a hub. They may need tuning after the first survey.
 5. **A closing `DOC` task in `tasks.md` that prompts `/refactor:modules-check`.** This was rejected for now,
    because `/spec:implement` would execute it as a task. The route's next-step line offers
