@@ -935,10 +935,10 @@ complete, no MS-1…MS-8 finding fires.
 |---|---|---|
 | `/refactor:modules-survey` | any | Runs again and writes nothing in the work tree. |
 | `/refactor:modules-suggest` | any | Creates a new spec directory. It never touches an existing one. |
-| `/refactor:modules-evaluate` | `tasks.md` present with a top-level task checkbox line (the form `/spec:tasks` writes) in state `[x]`, in any state | Stops with `Spec {dir} has implemented tasks, so its baseline cannot be re-measured. Start a new modules spec with /refactor:modules-suggest.` and changes nothing. This check runs before the rows below, because a re-open is for work not yet implemented. It guards against forgetting, not against deliberate removal: a user who removes `tasks.md` has chosen to re-measure. A `tasks.md` whose tasks are all `[ ]`, including the Phase N tasks that FR-24 appends, does not trigger it. |
-| `/refactor:modules-evaluate` | `.evaluation-approved` present | Stops with `Spec {dir}'s evaluation is approved and requirements.md was written from it. Remove .evaluation-approved, .requirements-approved and requirements.md, and .design-approved, .adr-list, tasks.md, .tasks-approved, after.json and check.md if present, to re-open it. Then run /refactor:modules-evaluate again; once requirements are approved, /refactor:modules-design replaces the ADRs built on it.`, and changes nothing. |
+| `/refactor:modules-evaluate` | `tasks.md` present with a top-level task checkbox line (the form `/spec:tasks` writes) in state `[x]`, in any state | Stops with `Spec {dir} has implemented tasks, so its baseline cannot be re-measured. Start a new modules spec with /refactor:modules-suggest.` and changes nothing. This check runs before the rows below, because a re-open is for work not yet implemented. It guards against forgetting, not against deliberate removal: a user who removes `tasks.md` has chosen to re-measure. A `tasks.md` whose tasks are all `[ ]`, including the Phase N tasks that FR-24 appends, does not trigger it. These stops run before FR-15's clean-tree check. The rows below are checked on every evaluate run, whether or not `evaluation.md` exists; with `evaluation.md` absent and no row matching, the run is FR-15's first run. |
+| `/refactor:modules-evaluate` | `.evaluation-approved` present | Stops with `Spec {dir}'s evaluation is approved and requirements.md was written from it. Remove .evaluation-approved, .requirements-approved and requirements.md, and .design-approved, .adr-list, tasks.md, .tasks-approved, after.json, check.md and .current-gear if present, to re-open it. Then run /refactor:modules-evaluate again; once requirements are approved, /refactor:modules-design replaces the ADRs built on it.`, and changes nothing. |
 | `/refactor:modules-evaluate` | `requirements.md` present, no `.evaluation-approved` | Stops with `Spec {dir} has a requirements.md drafted from the previous evaluation. Remove it to re-run evaluate.`, and changes nothing. |
-| `/refactor:modules-evaluate` | no `.evaluation-approved`, no `requirements.md`, and any of `.requirements-approved`, `.design-approved`, `.adr-list`, `tasks.md`, `.tasks-approved`, `after.json` or `check.md` present | Stops with `Spec {dir} still has files from a previous evaluation: {the files present}. Remove them to re-run evaluate.`, and changes nothing. |
+| `/refactor:modules-evaluate` | no `.evaluation-approved`, no `requirements.md`, and any of `.requirements-approved`, `.design-approved`, `.adr-list`, `tasks.md`, `.tasks-approved`, `after.json` or `check.md` present | Stops with `Spec {dir} still has files that depend on the evaluation: {the files present}. Remove them to re-run evaluate.`, and changes nothing. |
 | `/refactor:modules-evaluate` | `evaluation.md` present, and none of the files named in the rows above | Re-measures and replaces `baseline.json` and `evaluation.md`, and prints `Replaced the previous evaluation (verdict {previous verdict}).` |
 | `/refactor:modules-approve` | `.evaluation-approved` present, `.requirements-approved` absent, `requirements.md` absent | Contract row 3: produces `requirements.md` and asks the second question. It does not ask the first question or write a second provenance line for `evaluation`. |
 | `/refactor:modules-approve` | `requirements.md` present, `.evaluation-approved` absent, `.requirements-approved` absent | Contract row 2: asks the first question (with the advisory warning when the verdict is not `GO`), approves `evaluation`, then asks the existing-artefact question (`Approve as is`, `Regenerate` or `Cancel`). It regenerates only on `Regenerate`. |
@@ -1351,7 +1351,7 @@ is asked to choose one move from the issue's options, and the created spec's `.i
 **AC-28** *(FR-14)* **Given** an empty argument, **when** `/refactor:modules-suggest` runs, **then** it prints
 the usage line and creates nothing.
 
-**AC-29** *(FR-15)* **Given** an uncommitted edit under `src/`, **when** `/refactor:modules-evaluate` runs,
+**AC-29** *(FR-15)* **Given** no FR-26 stop condition and an uncommitted edit under `src/`, **when** `/refactor:modules-evaluate` runs,
 **then** it prints `Evaluate measures the baseline on a clean tree; …` and changes nothing.
 
 **AC-30** *(FR-15, FR-17, FR-19, NFR-10)* **Given** a modules spec created by `/refactor:modules-suggest`
@@ -1503,7 +1503,7 @@ verdict `NO-GO`, **when** it runs, **then** it replaces `evaluation.md` and `bas
 states above, **when** it runs, **then** it prints the implemented-tasks stop message and changes nothing. **Given**
 `.evaluation-approved` and a `tasks.md` whose tasks are all `[ ]`, **then** it prints the re-open message. **Given**
 `.evaluation-approved` and `requirements.md` removed but `.requirements-approved` or `.adr-list`
-left behind, **when** it runs, **then** it prints `Spec {dir} still has files from a previous evaluation: …`, names the
+left behind, **when** it runs, **then** it prints `Spec {dir} still has files that depend on the evaluation: …`, names the
 leftover files, and changes nothing.
 
 **AC-50** *(FR-26)* **Given** `tasks.md` and `.tasks-approved` exist, **when** `/refactor:modules-tasks` runs,
