@@ -244,7 +244,7 @@ status --porcelain` is unchanged.
 The route-following commands take the active spec from the route report, as `/spec:*` does. When
 `specs/.current-spec` is missing, empty or names a directory that does not exist, they print the
 resolver's stop message, which recommends `/spec:switch`. `/refactor:modules-check` does the same.
-When the active spec exists but its slip names a flow other than `refactor-modules`, the command stops,
+When the active spec exists but the route report's flow (`flow.name`; `feature` for a legacy spec with no `.flow`) is not `refactor-modules`, the command stops,
 creating or modifying no file, and prints the following. The flow check comes before the route report's
 step preconditions, so every route-following command (evaluate, approve, design and tasks) prints it, and so does
 `/refactor:modules-check`,
@@ -258,6 +258,10 @@ spec with /refactor:modules-suggest.`
 *Example*: when `specs/.current-spec` holds `0037-show-me` (a `feature` spec),
 `/refactor:modules-evaluate` prints this message with `{dir}` = `0037-show-me` and `{flow}` = `feature`,
 and so does `/refactor:modules-design`, though the route report would call it "Another producer".
+
+A route report with violations, or a tampered slip, is handled before the flow-name check: route-following
+commands print the report's stop, or its violations or tamper case, and stop. The flow-name check applies only to a
+valid, untampered slip.
 
 `/refactor:modules-check` does not follow the route. When the route report says the slip is invalid or
 tampered, it prints the report's violations, or the tamper case when there are none, and stops.
@@ -550,14 +554,7 @@ creates a new one.
 
 **FR-15 — `/refactor:modules-evaluate` records a baseline and writes an evaluation with a fixed section set.**
 
-**The baseline is measured once, on a clean tree, and recorded.**
-When `baseline.json` already exists in the spec directory and `evaluation.md` exists to carry its `HEAD` sha,
-the command reuses the record: it skips the clean-tree check and the measurement, carries the sha over from
-the `## Baseline` of the evaluation it replaces, and prints `Reusing baseline.json. Delete it to measure
-again.` On a reuse the analysis reads source at that carried-over sha (`git show {sha}:{path}`), not the working tree,
-so every `file:line` in sections 4–8 describes the tree the baseline measured. This is what makes a re-open
-(FR-26) judge targets against the original "before". Otherwise:
-
+**The baseline is measured once per run, on a clean tree, and recorded.**
 If `git status --porcelain -- src tests` is non-empty, the command stops with `Evaluate measures the
 baseline on a clean tree; src/ or tests/ has uncommitted changes.` and changes nothing.
 
@@ -573,7 +570,7 @@ The analysis runs in a planning sub-agent (NFR-5). The main agent writes `evalua
 sections, in this order:
 
 1. `## Suggestion`: copied from `suggestion.md`.
-2. `## Baseline`: the commit sha. Then, for each touched module: Ce, Ca, Ca_tests, I, public,
+2. `## Baseline`: the commit sha. Then, for each touched module (a new module, absent from the record, is listed with every value `absent`): Ce, Ca, Ca_tests, I, public,
    internal, % public, hook counts, and FR-11 counts for the named types. Then totals and graph
    faults.
 3. `## Moves`: a single table, one row per move, and one row is one **move outcome**. The first column is
@@ -590,8 +587,10 @@ sections, in this order:
    The origin → destination `ProjectReference` that a forwarded type move needs (C-4) belongs to that
    type move's row and is not a separate reference-change row. Each new module that a type move names as
    destination has exactly one `create` row, however many types move to it, in addition to the type-move rows.
-   A group named in the suggestion (for example "the JSON converter stacks") is expanded into its
-   individual types, using the baseline record.
+   A group named in the suggestion (for example "the JSON converter stacks") is expanded into the individual
+   types the suggestion's Statement lists for it. A group with no listed types is expanded by the planning
+   sub-agent from the baseline record, and a line immediately below the `## Moves` table states the rule it used.
+   A listed type that the baseline record does not hold is stated below the table as a fault and rules out `GO`.
 4. `## Dependencies`: for each type move, the types it uses that would stay behind, and the types
    staying behind that use it, each with `file:line` evidence.
    - Any reference the move requires that would create a cycle with the forwarding reference
@@ -708,6 +707,7 @@ The verdict must not be `GO` when any of these holds:
 - a destination's target frameworks are narrower than the origin's, or a new destination's design
   does not meet the requirement FR-15 states for it
 - a type is to be hidden but has `No facade path — design gap`
+- a type the suggestion lists for a group is not in the baseline record
 
 In each case the verdict is `RESHAPE` when the sub-agent can state a reshaped move that clears every
 such finding. Otherwise it is `NO-GO`.
@@ -935,9 +935,10 @@ complete, no MS-1…MS-8 finding fires.
 |---|---|---|
 | `/refactor:modules-survey` | any | Runs again and writes nothing in the work tree. |
 | `/refactor:modules-suggest` | any | Creates a new spec directory. It never touches an existing one. |
-| `/refactor:modules-evaluate` | `.evaluation-approved` present | Stops with `Spec {dir}'s evaluation is approved and requirements.md was written from it. Remove .evaluation-approved, .requirements-approved and requirements.md, and .design-approved, .adr-list, tasks.md and .tasks-approved if present, to re-open it. Then run /refactor:modules-evaluate again; once requirements are approved, /refactor:modules-design replaces the ADRs built on it.`, and changes nothing. A re-open keeps `baseline.json`, `after.json` and `check.md`: evaluate reuses the baseline, and the next `/refactor:modules-check` overwrites the other two. |
+| `/refactor:modules-evaluate` | `tasks.md` present with a task marked `[x]` or `[!]`, in any state | Stops with `Spec {dir} has implemented tasks, so its baseline cannot be re-measured. Start a new modules spec with /refactor:modules-suggest.` and changes nothing. This check runs before the three rows below, because a re-open is for work not yet implemented. It covers a `tasks.md` that is still present: a user who removes `tasks.md` has chosen to re-measure. |
+| `/refactor:modules-evaluate` | `.evaluation-approved` present | Stops with `Spec {dir}'s evaluation is approved and requirements.md was written from it. Remove .evaluation-approved, .requirements-approved and requirements.md, and .design-approved, .adr-list, tasks.md and .tasks-approved if present, to re-open it. Then run /refactor:modules-evaluate again; once requirements are approved, /refactor:modules-design replaces the ADRs built on it.`, and changes nothing. A re-open keeps `after.json` and `check.md`; the next `/refactor:modules-check` overwrites them. |
 | `/refactor:modules-evaluate` | `evaluation.md` and `requirements.md` present, no `.evaluation-approved` | Stops with `Spec {dir} has a requirements.md drafted from the previous evaluation. Remove it to re-run evaluate.`, and changes nothing. |
-| `/refactor:modules-evaluate` | `evaluation.md` present, no approval, no `requirements.md` | Replaces `evaluation.md`, reuses an existing `baseline.json` (FR-15) and measures only when it is absent, and prints `Replaced the previous evaluation (verdict {previous verdict}).` |
+| `/refactor:modules-evaluate` | `evaluation.md` present, no approval, no `requirements.md` | Re-measures and replaces `baseline.json` and `evaluation.md`, and prints `Replaced the previous evaluation (verdict {previous verdict}).` |
 | `/refactor:modules-approve` | `.evaluation-approved` present, `.requirements-approved` absent, `requirements.md` absent | Contract row 3: produces `requirements.md` and asks the second question. It does not ask the first question or write a second provenance line for `evaluation`. |
 | `/refactor:modules-approve` | `requirements.md` present, `.evaluation-approved` absent, `.requirements-approved` absent | Contract row 2: asks the first question (with the advisory warning when the verdict is not `GO`), approves `evaluation`, then asks the existing-artefact question (`Approve as is`, `Regenerate` or `Cancel`). It regenerates only on `Regenerate`. |
 | `/refactor:modules-approve` | `requirements.md` present, `.evaluation-approved` present, `.requirements-approved` absent | Contract row 4: asks the existing-artefact question only. |
@@ -957,7 +958,7 @@ write changes `next`; `/refactor:modules-approve` carries the gate run contract,
 instructions and the provenance commands; `design` has its sub-flow in the approval table; the new
 kind `evaluation` has a row in `.claude/flows/approvals.md`; and the flow ships resolver fixtures that
 cover every step approved and unapproved (NFR-7). For check C5a, `/refactor:modules-evaluate` writes
-`evaluation.md` on every run, `baseline.json` only when it measures (FR-15), and `suggestion.md` only on Accept reshape; the starter
+`evaluation.md` and `baseline.json` on every run that passes its stop checks and `suggestion.md` only on Accept reshape; the starter
 writes the first `suggestion.md`; and no producer writes a file outside its step's Artefacts cell. The flow edits no `/spec:*` command file. It deviates from the literal check in that README's starter
 rule: `git diff --stat $(git merge-base HEAD master) -- .claude/commands/spec/` shows exactly one file,
 `spec_text_tests.cs`, whose registrations (NFR-4) the statement checks C6 and C7 require, and that is the
@@ -1349,9 +1350,8 @@ is asked to choose one move from the issue's options, and the created spec's `.i
 **AC-28** *(FR-14)* **Given** an empty argument, **when** `/refactor:modules-suggest` runs, **then** it prints
 the usage line and creates nothing.
 
-**AC-29** *(FR-15)* **Given** no `baseline.json` and an uncommitted edit under `src/`, **when** `/refactor:modules-evaluate` runs,
-**then** it prints `Evaluate measures the baseline on a clean tree; …` and changes nothing. **Given** a reusable
-`baseline.json` and the same edit, **then** it prints `Reusing baseline.json. …` and proceeds.
+**AC-29** *(FR-15)* **Given** an uncommitted edit under `src/`, **when** `/refactor:modules-evaluate` runs,
+**then** it prints `Evaluate measures the baseline on a clean tree; …` and changes nothing.
 
 **AC-30** *(FR-15, FR-17, FR-19, NFR-10)* **Given** a modules spec created by `/refactor:modules-suggest`
 from the free text "remove the six spurious outbox → DependencyInjection references", naming all six outbox modules, **when** `/refactor:modules-evaluate` runs on a clean tree, **then**:
@@ -1497,9 +1497,9 @@ one `public API change`, **then**:
 `/refactor:modules-evaluate` runs, **then** it prints the stop message and changes nothing. **Given**
 `.evaluation-approved` exists, **when** `/refactor:modules-evaluate` runs,
 **then** it prints the re-open message and changes nothing. **Given** an unapproved evaluation with
-verdict `NO-GO`, **when** it runs, **then** it replaces `evaluation.md`, keeps `baseline.json`, and prints
-`Replaced the previous evaluation (verdict NO-GO).` **Given** `baseline.json` has been deleted, **when** it runs on a clean tree, **then**
-it measures anew; **when** it runs on a dirty tree, **then** it prints the clean-tree stop message and changes nothing.
+verdict `NO-GO`, **when** it runs, **then** it replaces `evaluation.md` and `baseline.json`, and prints
+`Replaced the previous evaluation (verdict NO-GO).` **Given** `tasks.md` has a task marked `[x]` or `[!]`, in any of the
+states above, **when** it runs, **then** it prints the implemented-tasks stop message and changes nothing.
 
 **AC-50** *(FR-26)* **Given** `tasks.md` and `.tasks-approved` exist, **when** `/refactor:modules-tasks` runs,
 **then** it prints `Spec {dir}'s tasks.md is approved; it will not be regenerated.` and changes
@@ -1600,12 +1600,17 @@ both ADRs are `Superseded`, each has exactly one replacement, and the new `.adr-
 **AC-71** *(FR-13, FR-15, FR-22)* **Given** each case below, **when** the stated command runs, **then** the result holds:
 
 - a suggestion that moves one type to a new module: `## Dependencies` states the requirement on the design, names where
-  the framework value comes from (the fixture's origin uses `$(BrighterTargetFrameworks)`, so that property),
-  and compares no frameworks
+  the framework value comes from (for an origin of `Paramore.Brighter`, whose project file sets
+  `<TargetFrameworks>$(BrighterTargetFrameworks)</TargetFrameworks>` on line 5, that property), and compares no
+  frameworks
 - a type move whose required reference would form a cycle with the forwarding reference: `## Dependencies` states a
   cycle finding with `file:line` evidence, and the verdict is not `GO`
-- a suggestion naming a group such as "the JSON converter stacks": `## Moves` has one `type move` row per type of
-  the group in the baseline record, and no row names the group
+- a suggestion whose Statement names a group and lists its member types ("the converter stack: A, B, C"): `## Moves`
+  has one `type move` row for each of exactly A, B and C, and no row names the group
+- a suggestion naming a group without listing its types: `## Moves` has one `type move` row per expanded type, each a
+  type in the baseline record, and states the rule used to expand the group
+- a suggestion listing a group member that the baseline record does not hold: the fault is stated below `## Moves` and
+  the verdict is not `GO`
 - a reference change in a project that sets `<IsPackable>false</IsPackable>`: `## Package dependency impact` does
   not list it
 - the `candidates` fixture's `N` and `N.V2` pair, whose differing lines are known: the `duplicated-module` evidence
