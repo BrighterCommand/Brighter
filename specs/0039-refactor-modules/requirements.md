@@ -271,19 +271,22 @@ tampered, it prints the report's violations, or the tamper case when there are n
 **FR-3 — Every measured value comes from one shipped measurement script, run over a stated root, with defined outcomes.**
 The measurement script is a single file beside the commands. It runs as a .NET file-based app
 (`dotnet run <path> -- <args>`) with no project file, no package reference and no explicit build or
-restore step. It takes a **root** directory: the repository root, or a fixture tree under
-`.claude/test-fixtures/modules/`, and an output path. It emits exactly one measurement record. A command
+restore step. It takes a **root** directory: the repository root, or a temporary copy of a fixture tree
+that the test script materialises from `.claude/test-fixtures/modules/` (NFR-7), and an output path.
+The output path must lie under `{root}/specs/` or in the operating system's temporary directory. It emits exactly one measurement record. A command
 that only reads the record (survey, suggest's candidate check) gives an output path outside the work
 tree, in the operating system's temporary directory, and removes the file afterwards. The
 record is JSON, written by the commands as `baseline.json` and `after.json`. Its field names and structure
 are fixed by the ADR. It contains everything FR-4
-through FR-12 and FR-13's candidates define, and nothing else.
+through FR-12 and FR-13's candidates define, the record's schema name and version, and the candidate
+rules (thresholds and phrase list) it applied, and nothing else.
 
 The script ends in exactly one of three outcomes, each distinguishable by its exit status, which
 the ADR sets:
 
 - **success**: a record is emitted, including when graph faults exist
-- **usage error**: missing or unrecognised arguments, or a root that does not exist
+- **usage error**: missing, unrecognised or repeated arguments, a root that does not exist, or an
+  output path outside `{root}/specs/` and the operating system's temporary directory
 - **no modules**: `{root}/src/*/*.csproj` matches nothing
 
 On usage error and no modules it writes no record and no file. Commands that invoke it map the
@@ -1075,9 +1078,12 @@ The resolver reports the modules slip as valid and not tampered at every step, a
 
 **NFR-7 — The measurement script has a sibling test script, run against tracked fixtures.**
 A test script beside the measurement script, with no test framework and no project, invokes it
-against fixture trees under `.claude/test-fixtures/modules/`. It asserts on fields of the records,
+against fixture trees tracked under `.claude/test-fixtures/modules/`. Fixture project files are tracked
+under a name that is not `*.csproj`, and the test script copies each tree into the operating system's
+temporary directory, restoring the project-file names and generating the cases git cannot keep (`bin/`,
+`obj/`, CRLF, BOM), before it measures the copy. It asserts on fields of the records,
 prints each failed assertion, and exits non-zero if any assertion fails. The fixtures must not be
-reachable from `Brighter.sln` or from any CI build. The ADR names the fixtures. At minimum they exercise these behaviours, and the flow's resolver fixtures (FR-27) are separate:
+reachable from `Brighter.slnx` or from any CI build. The ADR names the fixtures. At minimum they exercise these behaviours, and the flow's resolver fixtures (FR-27) are separate:
 
 | Fixture | Asserted |
 |---|---|
@@ -1106,7 +1112,7 @@ cites a `file:line`. Every module card's Allowed dependencies entry names a modu
 baseline record or is created in `## Moves`.
 
 **NFR-11 — No product change.**
-This spec adds or changes nothing under `src/` or `tests/`, and it adds no project to `Brighter.sln`.
+This spec adds or changes nothing under `src/` or `tests/`, and it adds no project to `Brighter.slnx`.
 
 ### Constraints and Assumptions
 
@@ -1563,7 +1569,7 @@ of `/refactor:modules-evaluate` run, **then** both succeed.
 measurement run is timed, **then** it completes in under 60 seconds.
 
 **AC-63** *(NFR-11, NFR-3)* **Given** this spec's implementation branch, **when** `git diff --stat
-$(git merge-base HEAD master) -- src tests Brighter.sln` runs, **then** the output is empty.
+$(git merge-base HEAD master) -- src tests Brighter.slnx` runs, **then** the output is empty.
 
 **AC-64** *(NFR-1)* **Given** a completed `evaluation.md` and `check.md`, **when** they are read,
 **then** each judged section (Decision hidden, FR-16 classifications, MS-8) carries the single line
