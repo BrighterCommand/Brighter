@@ -31,7 +31,7 @@ The distributed circuit breaker shares tripped topics only through a trip table 
 
 ### Terms
 
-ADR 0089's *Terms* block defines **trip length**, **trip table**, **stamp**, **trip batch** and **refresh**. The requirements' *Definitions* define **outbox backend**, **relational backend**, **document backend** and **trip store contract**, with its five properties. This ADR uses those words exactly as defined there. Three words are this ADR's own.
+ADR 0089's *Terms* block defines **trip length**, **trip table**, **stamp**, **trip batch** and **refresh**. The requirements' *Definitions* define **outbox backend**, **relational backend**, **document backend** and **trip store contract**, with its five properties. This ADR uses those words exactly as defined there. **Run out** and **marked ended** keep ADR 0089's meanings: a trip has run out when its trip length has passed, and a row is marked ended when its `EndedAt` is set. A row can have run out without being marked ended. Two words are this ADR's own, and one is extended.
 
 - **Trip table**: as in ADR 0089, extended to a collection or a DynamoDB table. *The mechanism, end to end* gives each one's shape.
 - **UTC ticks**: a stamp stored as a 64-bit integer of `DateTimeOffset.UtcTicks`. The stores that lack an exact native time type use this form. *Why UTC ticks where the native time type is not exact* gives the rule.
@@ -46,7 +46,7 @@ ADR 0089's *Terms* block defines **trip length**, **trip table**, **stamp**, **t
 - **FR-10.3**: every store writes to the outbox's durable database. Sqlite needs a file, not `:memory:`.
 - **FR-10.4**: `SqliteTrippedTopicStore` and `SpannerTrippedTopicStore` derive from `RelationDatabaseTrippedTopicStore` and add their SQL, their `IsDeadlock` rule and their stamp form only.
 - **FR-10.5**: the four document stores implement `IAmATrippedTopicStore` directly, pass the breaker's token to every call, and never block before their first `await`.
-- **FR-10.6**: no store deletes a row on a read or a write. Sqlite and Spanner publish `GetPurgeSql`. The document stores purge through a TTL: the outbox's on MongoDb and Firestore, and the store's own `timeToLive` on DynamoDB. With no TTL set, an operator uses the documented purge.
+- **FR-10.6**: no store deletes a row on a read or a write. *How ended trips are removed* gives the one policy: Sqlite and Spanner publish `GetPurgeSql`; each document store may also let its database remove rows by TTL, set on the trip store's own configuration with the mechanism its outbox uses; and every document store has a documented purge for an operator.
 - **FR-10.7**: the read cost of each store is fixed, or bounded by the formula in *The mechanism, end to end*.
 - **FR-10.8**: the DynamoDB V3 and V4 stores are two copies of one design, held together by one generated suite with the same configuration.
 - **FR-10.9, FR-10A, FR-10A.1 to FR-10A.4**: each store's table or collection is provisioned by the route its outbox uses. Sqlite and Spanner use Box Provisioning. MongoDb, DynamoDB and Firestore use their collection or table configuration.
@@ -72,6 +72,8 @@ ADR 0089's *Terms* block defines **trip length**, **trip table**, **stamp**, **t
 - *Why the outbox database*: "MsSql, PostgreSql and MySql ship first because each has a lock provider" becomes a statement that those three shipped first and this ADR adds the rest. Sqlite and Spanner need a store without a lock provider, because trips survive restarts and several processes can share one database.
 - *Why the outbox database*: the DynamoDB sentence points to this ADR's bound, P scan pages plus k updates. It then reads: its scan reads every row, ended rows included, so P grows with ended trips, and ending k rows costs k updates.
 - *`IAmATrippedTopicStore`*: "All-or-nothing in one transaction" holds for the relational stores. The MongoDb and DynamoDB stores are atomic per topic, and Firestore is all-or-nothing per 500 topics.
+- *Ending a trip marks a row and never deletes it*, *A Reset has exactly one announcer while the store works*, and the Negative bullet "Ended rows stay until an operator runs the purge script": each gains the document-store TTL of *How ended trips are removed*, and its one exception to a Reset.
+- *Terms*: **trip table** is widened from "one table beside the outbox" to a table or collection in the outbox's database.
 - *Technology Choices*, OQ-1 row, and *Testing strategy*: the six later stores are named here, and the store contract suite is the generated suite.
 - *Consequences*, Negative: the bullet "Sqlite, DynamoDB, MongoDb, Firestore and Spanner users cannot use the distributed breaker until a backend ships" is removed.
 
@@ -133,9 +135,9 @@ The two relational backends, Sqlite and Spanner, derive from `RelationDatabaseTr
 | --- | --- | --- | --- |
 | Sqlite | One `INSERT ... VALUES ... ON CONFLICT (Topic) DO UPDATE SET ... RETURNING Topic, PriorTripTime, TripTime, EndedAt`, with PostgreSql's `CASE` rules and `max()`. The `PriorTripTime` column carries the prior stamp, so the new row returns it | One `UPDATE ... SET EndedAt = @now WHERE EndedAt IS NULL AND TripTime <= @cutoff RETURNING Topic, TripTime`. SQLite has one writer, so racing callers run one after another | One `SELECT` |
 | Spanner | One read-write transaction. Per topic, in ordinal order: `UPDATE ... THEN RETURN` with MsSql's `CASE` rules and `GREATEST`, then `INSERT ... THEN RETURN` when no row matched | One `UPDATE ... SET EndedAt = @now WHERE EndedAt IS NULL AND TripTime <= @cutoff THEN RETURN Topic, TripTime` in a read-write transaction | One single-use `SELECT` |
-| MongoDb | Per topic, in ordinal order: `FindOneAndUpdateAsync` on `_id` equal to the topic, with `IsUpsert`, an aggregation-pipeline update that sets `PriorTripTime`, `EndedAt` and `TripTime` from the old document and `TimeStamp` to the stored (later) stamp as a date, and `ReturnDocument.After` | `UpdateManyAsync` on unmarked rows at or before the cutoff sets `EndedAt` and this call's claim token. Then `FindAsync` by the claim token | One `FindAsync` on `EndedAt` null and `TripTime` after the cutoff |
-| DynamoDB and V4 | Per topic, in ordinal order: `UpdateItem` with `SET TripTime = :t REMOVE EndedAt`, plus `ExpiresAt = :expires` when a TTL is set, condition `attribute_not_exists(Topic) OR TripTime < :t`, `ReturnValues ALL_OLD` and `ReturnValuesOnConditionCheckFailure ALL_OLD`. The store maps the old item to the result | A consistent `Scan` for unmarked rows at or before the cutoff. Then per row, a conditional `UpdateItem` that sets `EndedAt` only while the row is still unmarked and still expired | A consistent `Scan` for unmarked rows after the cutoff |
-| Firestore | One transaction per 500 topics: `BatchGetDocuments` in the transaction, the later-of rule in the store, then `Commit` | `RunQuery` for unmarked rows. If any has expired: per batch of 500, a transaction that re-reads them, marks them ended and commits. `ABORTED` is retried once | One `RunQuery` for unmarked rows. The store drops the rows at or before the cutoff |
+| MongoDb | Per topic, in ordinal order: `FindOneAndUpdateAsync` on `_id` equal to the topic, with `IsUpsert`, an aggregation-pipeline update that sets `PriorTripTime`, `EndedAt` and `TripTime` from the old document, sets `TimeStamp` to the kept stamp as a BSON date, and `ReturnDocument.After` | `UpdateManyAsync` with a pipeline update, on unmarked rows at or before the cutoff, sets `EndedAt`, this call's claim token, and `ClaimedTripTime` to the row's `TripTime`. Then `FindAsync` by the claim token, returning `Topic` and `ClaimedTripTime` | One `FindAsync` on `EndedAt` null and `TripTime` after the cutoff |
+| DynamoDB and V4 | Per topic, in ordinal order: `UpdateItem` with `SET TripTime = :t REMOVE EndedAt`, plus `ExpiresAt = :expires` (the stamp plus the TTL) when a TTL is set, or `REMOVE ExpiresAt` too when none is, condition `attribute_not_exists(Topic) OR TripTime < :t`, `ReturnValues ALL_OLD` and `ReturnValuesOnConditionCheckFailure ALL_OLD`. The store maps the old item to the result | A consistent `Scan` for unmarked rows at or before the cutoff. Then per row, a conditional `UpdateItem` that sets `EndedAt` only while the row is still unmarked and still expired | A consistent `Scan` for unmarked rows after the cutoff |
+| Firestore | One transaction per 500 topics: `BatchGetDocuments` in the transaction, the later-of rule in the store, then `Commit`. A write whose stamp is kept sets `EndedAt` to null and `Ttl` to the stamp plus the TTL, or null with no TTL. A write whose stamp loses changes nothing | `RunQuery` for unmarked rows. If any has expired: per batch of 500, a transaction that re-reads them, marks them ended and commits. `ABORTED` is retried once | One `RunQuery` for unmarked rows. The store drops the rows at or before the cutoff |
 
 Every relational write keeps the later stamp in SQL, as ADR 0089's three stores do. MongoDb keeps it in the pipeline update and DynamoDB in the condition. Firestore applies the rule in the store, between a transactional read and its commit.
 
@@ -145,23 +147,44 @@ Every relational write keeps the later stamp in SQL, as ADR 0089's three stores 
 
 | Backend | Stamp storage | Read cost (property 5) | Cancellation and `StoreTimeout` | Missing table or collection | Purge |
 | --- | --- | --- | --- | --- | --- |
-| Sqlite | `INTEGER`, UTC ticks | One statement per call | Every call runs on the thread pool, whatever its token. The caller stops waiting when its token is cancelled, through the guard `SqliteOutbox` already uses. A call waits for an abandoned one to finish before it starts. A blocked step ends at the command timeout | `SqliteException` "no such table: {name}" | `GetPurgeSql`, binding `@EndedBefore` as UTC ticks |
-| Spanner | `TIMESTAMP`, nanoseconds | One statement per call | The token and the command timeout reach the gRPC call | `SpannerException` naming the table | `GetPurgeSql`, binding `@EndedBefore` as a timestamp |
-| MongoDb | `TripTime` and `EndedAt` as UTC ticks. `TimeStamp` as a date, for TTL only | `ReadLiveAsync`: one command. `EndExpiredAsync`: two commands. Each adds one `getMore` per further cursor batch | The driver's async calls take the token. The first resolution of the collection is async | `Validate`: fails naming the collection. `Assume`: a read finds nothing, and the first write creates it. `CreateIfNotExists`: created on first use | The TTL index from `MongoDbCollectionConfiguration.TimeToLive`, counted from the latest stamp. With no TTL, the documented purge |
-| DynamoDB and V4 | `N`, UTC ticks | `ReadLiveAsync`: P pages. `EndExpiredAsync`: P pages plus k updates | The SDK's async calls take the token | `ConfigurationException` naming the table, wrapping `ResourceNotFoundException` | DynamoDB TTL on `ExpiresAt`, from the store's `timeToLive`, counted from the latest stamp. With no TTL, the documented purge |
-| Firestore | `Timestamp`, microseconds | `ReadLiveAsync`: one RPC. `EndExpiredAsync`: one RPC, or one plus three per batch of 500 | `CallSettings.FromCancellationToken` on every RPC | Collections are implicit, so none can be missing. No composite index is needed | The `Ttl` field from `FirestoreConfiguration.TrippedTopics.Ttl`, counted from the latest stamp. With no TTL, the documented purge |
+| Sqlite | `INTEGER`, UTC ticks | One statement per call | Every call runs on the thread pool, whatever its token. The caller stops waiting when its token is cancelled, through the guard `SqliteOutbox` already uses. A call waits for an abandoned one to finish before it starts. A blocked step ends at the command timeout | `SqliteException` "no such table: {name}" | `GetPurgeSql`, binding `@EndedBefore` as UTC ticks. No TTL |
+| Spanner | `TIMESTAMP`, nanoseconds | One statement per call | The token and the command timeout reach the gRPC call | `SpannerException` naming the table | `GetPurgeSql`, binding `@EndedBefore` as a timestamp. No TTL |
+| MongoDb | `TripTime` and `EndedAt` as UTC ticks. `TimeStamp` as a date, written by every write whose stamp is kept, TTL or not, and read only by the TTL index | `ReadLiveAsync`: one command. `EndExpiredAsync`: two commands. Each adds one `getMore` per further cursor batch | The driver's async calls take the token. The first resolution of the collection is async | `Validate`: fails naming the collection. `Assume`: a read finds nothing, and the first write creates it, or, with a TTL, the first resolution, because creating the TTL index creates the collection. `CreateIfNotExists`: created on first use | TTL index on `TimeStamp`, created by Brighter, or the documented purge. See *How ended trips are removed* |
+| DynamoDB and V4 | `N`, UTC ticks | `ReadLiveAsync`: P pages. `EndExpiredAsync`: P pages plus k updates | The SDK's async calls take the token | `ConfigurationException` naming the table, wrapping `ResourceNotFoundException` | DynamoDB TTL on `ExpiresAt`, switched on by the user, or the documented purge. See *How ended trips are removed* |
+| Firestore | `Timestamp`, microseconds | `ReadLiveAsync`: one RPC. `EndExpiredAsync`: one RPC, or one plus three per batch of 500 | `CallSettings.FromCancellationToken` on every RPC | Collections are implicit, so none can be missing. No composite index is needed | A TTL policy on `Ttl`, created by the user, or the documented purge. See *How ended trips are removed* |
 
-P is the number of 1 MB scan pages in the trip table, which is one page for about ten thousand rows. A scan reads every row, ended rows included, so P grows with ended rows until TTL or a purge removes them. k is the number of rows that ran out since the last read. Neither depends on the number of outstanding messages, and both are bounded by the number of distinct topics, because a topic has one row however often it trips. On every store except DynamoDB, a read over ended rows makes the same number of operations however many ended rows there are. The generated read-cost case uses 1,000 ended rows, which fit in one DynamoDB page, so it cannot see P grow. Step 15 adds a hand-written case over a table larger than one page.
+P is the number of 1 MB scan pages in the trip table, which is one page for about ten thousand rows. A scan reads every row, rows marked ended included, so P grows with them until the database's TTL or a purge deletes them. k is the number of rows that ran out since the last read. Neither depends on the number of outstanding messages, and both are bounded by the number of distinct topics, because a topic has one row however often it trips. On every store except DynamoDB, a read over ended rows makes the same number of operations however many ended rows there are. The generated read-cost case uses 1,000 ended rows, which fit in one DynamoDB page, so it cannot see P grow. Step 15 adds a hand-written case over a table larger than one page.
 
-A document store rejects a TTL shorter than 48 hours with a `ConfigurationException`. `DistributedOutboxCircuitBreaker` accepts at most 24 hours each of `CooldownDuration` and `ClockSkewLeeway`, so the longest trip is 48 hours. The floor follows that limit, and must change if the limit does. So TTL removes only rows whose trip has ended. A row that ran out but was never marked can be removed too, and then no instance announces its Reset. A later write of that topic inserts a fresh row and announces a Trip.
-
-With no TTL set, a document store keeps every row. The rows stay bounded by the number of distinct topics. An operator purges ended trips by deleting rows whose `EndedAt` is before a cutoff, as `GetPurgeSql` does for the SQL stores. On MongoDb that is one `DeleteMany` filtered on `EndedAt`. On DynamoDB it is a scan for ended rows and a `DeleteItem` per row, each conditioned on `EndedAt` still being before the cutoff. On Firestore it is a query on `EndedAt` and a delete per row in a transaction that re-reads it. Each delete re-checks `EndedAt`, so a row revived meanwhile stays. The docs give each one.
+Each store whose table or collection can be missing has a hand-written missing-table case. A read through a `DistributedOutboxCircuitBreaker` over the store falls back, logs one Warning carrying the error that names the table, and `StoreStatus` reports the failure. Steps 7, 9, 14 and 15 add it.
 
 - Durability, satisfies FR-10.3, AC-49.
 - Cost, satisfies FR-10.7, NFR-2, AC-50.
 - Cancellation, satisfies FR-10.5, NFR-3, AC-51.
-- Missing schema, satisfies FR-10A.5, AC-54. Each store whose table or collection can be missing has a hand-written missing-table case: a read through a `DistributedOutboxCircuitBreaker` over the store falls back, logs one Warning carrying the error that names the table, and `StoreStatus` reports the failure. Steps 7, 9, 14 and 15 add it.
-- Purge, satisfies FR-10.6.
+- Missing schema, satisfies FR-10A.5, AC-54.
+
+#### How ended trips are removed
+
+No store deletes a row on a read or a write (FR-10.6). A row leaves the table in one of two ways: an operator purges rows marked ended, or, on a document store with a TTL set, the database deletes rows whose expiry has passed. Every rule below follows from that.
+
+| Backend | TTL setting | Expiry the store writes | Who switches TTL on in the database | Purge with no TTL |
+| --- | --- | --- | --- | --- |
+| Sqlite, Spanner | none | none | not applicable | `GetPurgeSql`: a `DELETE` of rows whose `EndedAt` is before `@EndedBefore` |
+| MongoDb | `IAmAMongoDbConfiguration.TrippedTopics.TimeToLive` | `TimeStamp`, a BSON date of the kept stamp. The index's `expireAfter` is the TTL | Brighter: resolving the collection creates the index `brighter_ttl_{name}`, under every `OnResolvingACollection` rule, as for the outbox | One `DeleteMany` on `EndedAt` before the cutoff |
+| DynamoDB and V4 | the store's `timeToLive` constructor argument | `ExpiresAt`, Unix seconds of the kept stamp plus the TTL | The user: TTL enabled on `ExpiresAt` for the table, as for the outbox's table | A scan for rows marked ended, then a `DeleteItem` per row, conditioned on `EndedAt` still being before the cutoff |
+| Firestore | `FirestoreConfiguration.TrippedTopics.Ttl` | `Ttl`, a `Timestamp` of the kept stamp plus the TTL, or null with no TTL | The user: a TTL policy on the `Ttl` field of the collection group, as for the outbox | A query on `EndedAt` before the cutoff, then a delete per row in a transaction that re-reads it |
+
+The rules are these.
+
+1. **The TTL is the trip store's own value.** It uses the mechanism the outbox uses, so the user operates one kind of TTL per backend. It is set separately, because how long to keep ended trips has nothing to do with how long to keep messages.
+2. **Every write whose stamp is kept sets the expiry from that stamp, and nothing else changes it.** Five cases follow, and each is tested: a first trip sets it; a re-trip with a later stamp moves it forward; a revive of a row marked ended moves it forward; a write whose stamp loses to the stored one leaves it as it was; and `EndExpiredAsync` leaves it as it was.
+3. **A TTL under 7 days is rejected** with a `ConfigurationException` when the store is built. `DistributedOutboxCircuitBreaker` accepts at most 24 hours each of `CooldownDuration` and `ClockSkewLeeway`, so the longest trip length is 48 hours. A 7-day floor leaves at least 5 days between a trip running out and its expiry. That gap absorbs rounding, the database clock differing from the instances' clocks, and any change to the breaker's limit short of 7 days. So the database never deletes a live trip.
+4. **The database may delete a row that has run out but was never marked ended.** Any sweep or refresh after the trip runs out marks it through `EndExpiredAsync`, and a write of that topic ends it and announces the Reset. So the row stays unmarked only if neither happens between run-out and expiry, which is at least 5 days. The same holds for a MongoDb row that an `EndExpiredAsync` marked but has not yet read back. No instance then announces that trip's Reset. FR-4.4 allows this as its one exception. A later write of that topic inserts a fresh row and announces a Trip.
+5. **Deletion lags expiry.** MongoDb's TTL monitor runs about once a minute. Firestore deletes typically within a day of expiry, and DynamoDB within a few days. Until then the row stays, and on DynamoDB it still counts in P.
+6. **A TTL that is set but not switched on in the database removes nothing.** The store writes the expiry field either way. On DynamoDB and Firestore the store cannot see whether TTL is on, so the docs give the step beside the table definition and the collection name. The rows then behave as with no TTL.
+7. **With no TTL, rows are kept** and stay bounded by the number of distinct topics. An operator uses the purge for that backend, with a cutoff at least a day old, as the docs give it. A purge deletes only rows marked ended before its cutoff, and re-checks `EndedAt` as it deletes, so a row revived meanwhile stays. The old cutoff keeps a purge from deleting a row that a MongoDb `EndExpiredAsync` marked but has not yet read back, so a purge never costs a Reset.
+8. **Changing or removing a TTL.** On MongoDb, the TTL index must be dropped first. MongoDb refuses to create an index whose name exists with other options, so resolving the collection throws, every store call fails, the breaker falls back, and `StoreStatus` reports the failure until the index is dropped. Brighter never drops an index, so removing the TTL from the configuration leaves the old index deleting rows until an operator drops it. The outbox has the same rules. On DynamoDB, a store with no TTL removes `ExpiresAt` on every write whose stamp is kept, so a row written under an old TTL is not deleted once revived. On Firestore, a store with no TTL writes `Ttl` as null. On both, the user switches TTL off in the database when it is no longer wanted.
+
+- Satisfies FR-10.6, and the exception in FR-4.4. Tests: steps 7 and 9 cover `GetPurgeSql`. Steps 14, 15 and 18 cover the TTL minimum, the five expiry cases of rule 2, a store with no TTL, and the purge with no TTL, including a row revived during it. Step 14 also covers the TTL index and a changed TTL that fails resolution.
 
 #### How each table is provisioned
 
@@ -271,9 +294,10 @@ Every dependency already exists as a project reference. `Paramore.Brighter.BoxPr
 | Stores trips in a MongoDb collection | `MongoDbTrippedTopicStore` (Outbox.MongoDb, new) | Pipeline upserts; claim-token ending; finds; rejects a short TTL | doing | `BaseMongoDb<T>`, `IAmAMongoDbConfiguration`, `TrippedTopicDocument` |
 | Names each MongoDb collection Brighter uses | `IAmAMongoDbConfiguration`, `MongoDbConfiguration` (MongoDb, changed) | Adds `TrippedTopics` beside `Outbox`, `Inbox` and `Locking` | knowing | `MongoDbCollectionConfiguration` |
 | Resolves a collection by the configured rule | `BaseMongoDb<T>` (MongoDb, changed) | Adds async resolution; names the collection when `Validate` fails | doing | `MongoDbCollectionConfiguration` |
-| Describes a stored trip in MongoDb | `TrippedTopicDocument` (Outbox.MongoDb, new) | Holds the topic as `_id`, ticks, ended marker, claim token and TTL timestamp | knowing | `MongoDbTrippedTopicStore` |
+| Describes a stored trip in MongoDb | `TrippedTopicDocument` (Outbox.MongoDb, new) | Holds the topic as `_id`, the stamp and prior stamp as ticks, the ended marker, the claim token and the claimed stamp, and the TTL timestamp | knowing | `MongoDbTrippedTopicStore` |
 | Stores trips in a DynamoDB table | `DynamoDbTrippedTopicStore` (Outbox.DynamoDB and V4, new) | Conditional updates; consistent scans; maps old items to results; names a missing table | doing | `IAmazonDynamoDB`, `TrippedTopicItem` |
 | Describes the DynamoDB trip table | `TrippedTopicItem` (Outbox.DynamoDB and V4, new) | Carries the table name, hash key and attributes that `DynamoDbTableFactory` reads | knowing | `DynamoDbTableFactory` |
+| Names each Firestore collection Brighter uses | `FirestoreConfiguration` (Firestore, changed) | Adds `TrippedTopics` beside `Outbox`, `Inbox` and `Locking` | knowing | `FirestoreCollection` |
 | Stores trips in Firestore | `FirestoreTrippedTopicStore` (Outbox.Firestore, new) | Transactions in batches of 500; the later-of rule; encodes topics as document IDs; retries `ABORTED` | doing, deciding | `IAmAFirestoreConnectionProvider`, `FirestoreConfiguration` |
 | Renders the trip store suite | `TrippedTopicStoreGenerator` (Test.Generator, new) | Plans and renders the `TrippedTopics` templates per configured store | doing | `TrippedTopicStoreConfiguration`, `BaseGenerator` |
 | Configures one store's suite | `TrippedTopicStoreConfiguration` (Test.Generator, new) | Holds the store type, provider, category, collection and one gap mark per case | knowing | `TestConfiguration` |
@@ -307,7 +331,7 @@ Neither extension takes a schema, because neither backend has one. Both mirror `
 
 | Member | Input | Output | Error conditions |
 | --- | --- | --- | --- |
-| constructor | `(IAmAMongoDbConnectionProvider connectionProvider, IAmAMongoDbConfiguration configuration)` | A store over `configuration.TrippedTopics` | `ArgumentException` when `TrippedTopics` is null, as the outbox does for `Outbox`. `ConfigurationException` for an unsafe name, or a `TimeToLive` under 48 hours |
+| constructor | `(IAmAMongoDbConnectionProvider connectionProvider, IAmAMongoDbConfiguration configuration)` | A store over `configuration.TrippedTopics` | `ArgumentException` when `TrippedTopics` is null, as the outbox does for `Outbox`. `ConfigurationException` for an unsafe name, or a `TimeToLive` under 7 days |
 | constructor | `(IAmAMongoDbConfiguration configuration)` | As above, over a new `MongoDbConnectionProvider` | As above |
 | the three contract members | as in ADR 0089 | as in ADR 0089 | `InvalidOperationException` naming the collection under `Validate` when it is missing |
 
@@ -318,9 +342,15 @@ Neither extension takes a schema, because neither backend has one. Both mirror `
 | `_id` | string | The topic |
 | `TripTime` | int64 | The stamp, as UTC ticks |
 | `PriorTripTime` | int64 or null | The stamp before the last write, when that row was unmarked |
-| `EndedAt` | int64 or null | When the trip was marked ended, as UTC ticks. Null while live |
-| `ClaimToken` | string or null | The token of the `EndExpiredAsync` call that marked it |
-| `TimeStamp` | date | The latest stamp, for the TTL index only |
+| `EndedAt` | int64 or null | When the trip was marked ended, as UTC ticks. Null while unmarked |
+| `ClaimToken` | string or null | The token of the last `EndExpiredAsync` call that marked it |
+| `ClaimedTripTime` | int64 or null | The stamp that call marked ended, as UTC ticks |
+| `TimeStamp` | date | The kept stamp, for the TTL index only. The property is a `DateTimeOffset` with `[BsonRepresentation(BsonType.DateTime)]`, so `BaseMongoDb.CreateTtlIndexKeys` keys the index on `TimeStamp` |
+| `ExpireAfterSeconds` | absent | Always null. The index's `expireAfter` applies |
+
+`TrippedTopicDocument` implements `IMongoDbCollectionTTL`, as `BaseMongoDb<T>` requires. The pipeline update writes `TimeStamp` as `{ $toDate: { $divide: [ { $subtract: [ <kept ticks>, 621355968000000000 ] }, 10000 ] } }`. `$toDate` reads a number as milliseconds since the Unix epoch, and UTC ticks count 100 ns from year 1, so the expression converts one to the other. The result is the BSON date that the serializer reads and the index keys on.
+
+A write can revive a row between `EndExpiredAsync`'s two commands. The second command still finds the row by its claim token, and returns the stamp the call marked from `ClaimedTripTime`, not the revived `TripTime`. So the marking call announces the Reset of the trip it ended, and the reviving write, which found the row marked ended, announces a Trip only. That is the same outcome as on the SQL stores when a revive commits just after an end.
 
 The pipeline update needs MongoDB 4.2 or later. On 4.2 and later, the server retries an upsert that loses a race on `_id` when the filter is an equality on `_id` and the update does not change `_id`, which this update meets. If a duplicate-key error still reaches the store, it retries the topic once, as the relational stores retry a deadlock, and the retry finds the row. A hand-written test races two first writes of one topic. A write of several topics makes one atomic upsert per topic and does not use a multi-document transaction.
 
@@ -328,7 +358,7 @@ The pipeline update needs MongoDB 4.2 or later. On 4.2 and later, the server ret
 
 | Member | Input | Output | Error conditions |
 | --- | --- | --- | --- |
-| constructor | `(IAmazonDynamoDB client, string tableName = "brighter_tripped_topics", TimeSpan? timeToLive = null)` | A store over the table | `ConfigurationException` for an unsafe name, a name outside 3 to 255 characters, or a `timeToLive` under 48 hours |
+| constructor | `(IAmazonDynamoDB client, string tableName = "brighter_tripped_topics", TimeSpan? timeToLive = null)` | A store over the table | `ConfigurationException` for an unsafe name, a name outside 3 to 255 characters, or a `timeToLive` under 7 days |
 | the three contract members | as in ADR 0089 | as in ADR 0089 | `ConfigurationException` naming the table when it does not exist |
 
 `TrippedTopicItem` carries `[DynamoDBTable("brighter_tripped_topics")]` and these attributes.
@@ -337,8 +367,8 @@ The pipeline update needs MongoDB 4.2 or later. On 4.2 and later, the server ret
 | --- | --- | --- |
 | `Topic` | `S`, hash key | The topic |
 | `TripTime` | `N` | The stamp, as UTC ticks |
-| `EndedAt` | `N`, absent while live | When the trip was marked ended, as UTC ticks |
-| `ExpiresAt` | `N`, present only when a TTL is set | Unix seconds, as `MessageItem.ExpiresAt` is |
+| `EndedAt` | `N`, absent while unmarked | When the trip was marked ended, as UTC ticks |
+| `ExpiresAt` | `N`, present only when the last write had a TTL | Unix seconds of the kept stamp plus the TTL, rounded up, as `MessageItem.ExpiresAt` is Unix seconds |
 
 The default name follows the outbox's `brighter_outbox`. The table needs no `PriorTripTime` attribute, because `ALL_OLD` returns the old item atomically. The V3 and V4 stores are two copies with two namespaces, as the outbox is.
 
@@ -346,11 +376,18 @@ The default name follows the outbox's `brighter_outbox`. The table needs no `Pri
 
 | Member | Input | Output | Error conditions |
 | --- | --- | --- | --- |
-| constructor | `(IAmAFirestoreConnectionProvider connectionProvider, FirestoreConfiguration configuration)` | A store over `configuration.TrippedTopics` | `ArgumentException` when `TrippedTopics` is null or unnamed, as the outbox does. `ConfigurationException` for an unsafe name or a `Ttl` under 48 hours |
+| constructor | `(IAmAFirestoreConnectionProvider connectionProvider, FirestoreConfiguration configuration)` | A store over `configuration.TrippedTopics` | `ArgumentException` when `TrippedTopics` is null or unnamed, as the outbox does. `ConfigurationException` for an unsafe name or a `Ttl` under 7 days |
 | constructor | `(FirestoreConfiguration configuration)` | As above, over a new `FirestoreConnectionProvider` | As above |
 | the three contract members | as in ADR 0089 | as in ADR 0089 | An `RpcException` from the client. A second `ABORTED` is a store failure |
 
-`FirestoreConfiguration.TrippedTopics` is a `FirestoreCollection?`, as `Outbox` is.
+`FirestoreConfiguration.TrippedTopics` is a `FirestoreCollection?`, as `Outbox` is. Each trip document holds these fields.
+
+| Field | Firestore type | Meaning |
+| --- | --- | --- |
+| `Topic` | string | The topic |
+| `TripTime` | `Timestamp` | The stamp |
+| `EndedAt` | `Timestamp`, or null while unmarked | When the trip was marked ended. Always present: an unmarked row holds an explicit null, and a revive writes null rather than deleting the field, because the `EndedAt == null` filter matches only a field that exists and holds null |
+| `Ttl` | `Timestamp`, or null with no TTL | The kept stamp plus the TTL. The form is the outbox's, a `Timestamp` or null, but the outbox counts from now and the trip store counts from the stamp. A `Ttl` of `TimeSpan.Zero` is under the floor and rejected, where the outbox reads it as no TTL |
 
 A topic can contain `/`, which a Firestore document ID cannot. The store therefore uses the base64url encoding of the topic's UTF-8 bytes as the document ID, and keeps the topic in a `Topic` field.
 
@@ -380,7 +417,7 @@ A topic can contain `/`, which a Firestore document ID cannot. The store therefo
 | `When_a_read_runs_over_many_ended_trips_should_make_the_same_number_of_operations.cs.liquid` | Reads over 10 and over 1,000 ended rows make the same count. On DynamoDB both fit in one scan page, so step 15 covers P |
 | `When_a_trip_store_call_is_cancelled_should_end_the_call.cs.liquid` | A token cancelled while the backend is held ends the call with the cancellation |
 
-`TrippedTopicStoreConfiguration` holds `StoreType`, `StoreProvider`, `Namespace`, `Category`, `CollectionName` and seven gap marks: `LaterStampGap`, `ReviveGap`, `RacingEndGap`, `LiveReadGap`, `RestartGap`, `ReadCostGap` and `CancellationGap`. Every property is a string or a value type, so the generator copies it with `MemberwiseClone`, as `OutboxConfiguration.WithPrefix` does. `TestConfiguration` gains `TrippedTopicStore` and `TrippedTopicStores`, mirroring `Outbox` and `Outboxes`. The generator renders into `CircuitBreaker/{name}/Generated/TrippedTopics`, in the namespace `{Namespace}.CircuitBreaker{.name}.TrippedTopics`.
+`TrippedTopicStoreConfiguration` holds `StoreType`, `StoreProvider`, `Namespace`, `Category`, `CollectionName` and seven gap marks: `LaterStampGap`, `ReviveGap`, `RacingEndGap`, `LiveReadGap`, `RestartGap`, `ReadCostGap` and `CancellationGap`. Every property is a string or a value type, so the generator copies it with `MemberwiseClone`, as `OutboxConfiguration.WithPrefix` does. `TestConfiguration` gains `TrippedTopicStore` and `TrippedTopicStores`, mirroring `Outbox` and `Outboxes`. With one `TrippedTopicStore` entry, the generator renders into `CircuitBreaker/Generated/TrippedTopics`, in the namespace `{Namespace}.CircuitBreaker.TrippedTopics`. With `TrippedTopicStores`, it renders each named entry into `CircuitBreaker/{name}/Generated/TrippedTopics`, in `{Namespace}.CircuitBreaker.{name}.TrippedTopics`, as the outbox suites do.
 
 | Test project | Entries | Provider classes |
 | --- | --- | --- |
@@ -447,7 +484,7 @@ A stamp read back must equal the stamp written, and the later-stamp comparison m
 
 #### Why MongoDb ends rows with a claim token
 
-`UpdateManyAsync` changes each document atomically, and the server re-checks the filter when two updates conflict. So each unmarked row is marked by exactly one call. The claim token lets that call find exactly the rows it marked, in a second command. The read costs two commands however many rows have expired. A loop of `FindOneAndUpdateAsync` calls would cost one command per expired row.
+`UpdateManyAsync` changes each document atomically, and the server re-checks the filter when two updates conflict. So each unmarked row is marked by exactly one call. The claim token lets that call find exactly the rows it marked, in a second command, and `ClaimedTripTime` gives it the stamp it marked even if a write revived the row in between. The read costs two commands however many rows have expired. A loop of `FindOneAndUpdateAsync` calls would cost one command per expired row.
 
 #### Why DynamoDB scans rather than querying a sparse index
 
@@ -457,9 +494,11 @@ A global secondary index is read with eventual consistency only, so a read could
 
 A query that filters on `EndedAt` and ranges on `TripTime` needs a composite index. No route delivers an index to a user: no outbox index is created in code today. A composite index would be a manual step for every Firestore user, and a user who missed it would find every trip query failing. Each trip query filters only on `EndedAt` being null, which the automatic single-field index serves. The store then filters the stamps itself. The unmarked rows are bounded by the number of distinct topics, so the extra rows cost little.
 
-#### Why document stores purge through their outbox's TTL
+#### Why document stores remove trips with their outbox's TTL mechanism
 
-Each document outbox already offers a TTL: `MongoDbCollectionConfiguration.TimeToLive`, `DynamoDbConfiguration.TimeToLive` and `FirestoreCollection.Ttl`. The database deletes the expired rows, so the application account still deletes nothing. Counting the TTL from the latest stamp keeps the rule simple, because every write sets it and nothing else does. The 48-hour minimum makes every removed trip one that has ended.
+The database deletes expired rows, so the application account still deletes nothing, and FR-10.6 holds. Each document outbox already has a TTL mechanism that its users operate: `MongoDbCollectionConfiguration.TimeToLive`, `DynamoDbConfiguration.TimeToLive` with `ExpiresAt`, and `FirestoreCollection.Ttl`. Using the same mechanism adds no new operational step. The trip store does not take the outbox's value, because message retention and trip retention are unrelated. Counting the expiry from the kept stamp makes one rule, because every write whose stamp is kept sets it and nothing else does. The 7-day floor makes a deleted row one whose trip ran out at least 5 days earlier.
+
+Brighter switches TTL on only where the outbox does. MongoDb's TTL index is created from code, so the trip store creates it. DynamoDB's TTL setting and Firestore's TTL policy are table and project administration that the outbox leaves to the user, and doing them from code would need rights the application account does not otherwise have.
 
 #### Why a new generator rather than another `OutboxGenerator` suite
 
@@ -497,24 +536,24 @@ Each behavioural step is red first through `/tdd:test-first`. Each structural st
 
 12. **Behavioural, shared: the configuration.** Add `MongoDbCollectionConfiguration? TrippedTopics { get; set; }` to `IAmAMongoDbConfiguration` and `MongoDbConfiguration`, after `Locking`. `MongoDbConfiguration` is the interface's only implementation in Brighter, and `OutstandingCountTimeout` was added the same way.
 13. **Behavioural, shared: collection resolution.** In `BaseMongoDb.cs:124`, name the collection in the `Validate` failure. Add a protected async resolution beside `Collection` (`:75`) that applies the same rules with the driver's async calls. Existing MongoDb outbox, inbox and locking tests stay green.
-14. **Behavioural: the store.** Add `MongoDbTrippedTopicStore` and `TrippedTopicDocument`, the provider and the entry. Hand-written tests cover the missing-table case under `Validate`, `CreateIfNotExists`, the TTL minimum, the two-command claim, two racing first writes of one topic, and the purge with no TTL set.
+14. **Behavioural: the store.** Add `MongoDbTrippedTopicStore` and `TrippedTopicDocument`, the provider and the entry. Hand-written tests cover the missing-table case under `Validate`, `CreateIfNotExists`, the TTL minimum, the TTL index, the five expiry cases of rule 2 on `TimeStamp`, a changed TTL that fails resolution, the two-command claim, a revive between the claim's two commands that yields exactly one Reset and one Trip, two racing first writes of one topic, and the purge with no TTL set, including a row revived during it.
 
 #### Phase E: DynamoDB, then DynamoDB V4
 
-15. **Behavioural: the V3 store.** Add `DynamoDbTrippedTopicStore` and `TrippedTopicItem`, keyed as `MessageItem.cs:13` declares its table. Add the provider, building the table as `tests/Paramore.Brighter.DynamoDB.Tests/Outbox/DynamoDbOutboxTable.cs:76-99` does. Hand-written tests cover the bound of P pages plus k updates over a table larger than one scan page, the missing-table case, `ExpiresAt`, and the purge with no TTL set.
+15. **Behavioural: the V3 store.** Add `DynamoDbTrippedTopicStore` and `TrippedTopicItem`, keyed as `MessageItem.cs:13` declares its table. Add the provider, building the table as `tests/Paramore.Brighter.DynamoDB.Tests/Outbox/DynamoDbOutboxTable.cs:76-99` does. Hand-written tests cover the bound of P pages plus k updates over a table larger than one scan page, the missing-table case, the TTL minimum, the five expiry cases of rule 2 on `ExpiresAt`, a store with no TTL that removes `ExpiresAt` from a row written under one, and the purge with no TTL set, including a row revived during it.
 16. **Behavioural: the V4 store.** Copy the store, the item and the tests into the V4 packages, with the V4 namespaces and the same configuration (FR-10.8).
 
 #### Phase F: Firestore
 
 17. **Behavioural: the configuration.** Add `TrippedTopics` to `FirestoreConfiguration.cs`, after `Outbox` at `:36`.
-18. **Behavioural: the store.** Add `FirestoreTrippedTopicStore`, the provider and the `Firestore` entry. It writes `Ttl` as `FirestoreOutbox.cs:1297-1311` does. Hand-written tests cover 501 expired rows in two transactions, a topic that contains `/`, and the TTL minimum.
+18. **Behavioural: the store.** Add `FirestoreTrippedTopicStore`, the provider and the `Firestore` entry. It writes `Ttl` in the form `FirestoreOutbox.cs:1297-1311` uses, with the value the kept stamp plus the TTL. Hand-written tests cover 501 expired rows in two transactions, a topic that contains `/`, a revive that writes `EndedAt` as null, the TTL minimum and a `Ttl` of `TimeSpan.Zero` rejected, the five expiry cases of rule 2 on `Ttl`, a store with no TTL that writes `Ttl` as null, and the purge with no TTL set, including a row revived during it.
 
 #### Phase G: enforcement and records
 
 19. **Structural: gap marks.** Remove any gap mark whose case is now green.
 20. **Check: retirement.** Apply step 5's rule to the remaining hand-written cases.
 21. **Behavioural: the audit.** Add `TrippedTopicStoreAudit` beside `GatewayConformanceAudit.cs:69`, with the same split into a pure `Of` and a thin `OfRepository` (`:143`). It excludes `Paramore.Brighter.Outbox.Hosting` by name (AC-45).
-22. **Docs.** Run `/spec:write_release_notes` to replace the marked 0039 section. It names each new store, its provisioning extension or table definition, and the DynamoDB and Firestore bounds (AC-55). It also names the source-breaking `IAmAMongoDbConfiguration.TrippedTopics` under its own heading with a migration snippet, as the `OutstandingCountTimeout` note does; the changed `Validate` message in `BaseMongoDb`; the new `FirestoreConfiguration.TrippedTopics`; the 48-hour TTL minimum; and the purge for a document store with no TTL. Make the ADR 0089 amendments listed under *Scope*. List the BrighterCommand/Docs changes in the pull request: per-backend construction, provisioning, the DynamoDB table definition, the MongoDb and Firestore collections, the TTL minimum, and the purge for each document store.
+22. **Docs.** Run `/spec:write_release_notes` to replace the marked 0039 section. It names each new store, its provisioning extension or table definition, and the DynamoDB and Firestore bounds (AC-55). Its existing *Breaking changes* list gains two items: `IAmAMongoDbConfiguration.TrippedTopics` *(source)*, with a migration snippet, and the changed `Validate` message in `BaseMongoDb` *(behavioural)*. The section's prose names the new `FirestoreConfiguration.TrippedTopics`, the 7-day TTL minimum, and the rules of *How ended trips are removed* that a user acts on: switching TTL on and off for DynamoDB and Firestore, a Firestore `Ttl` of `TimeSpan.Zero` being rejected where the outbox reads it as no TTL, the MongoDb index `brighter_ttl_{name}` and dropping it before changing or removing the TTL, and the purge with no TTL. Make the ADR 0089 amendments listed under *Scope*. List the BrighterCommand/Docs changes in the pull request: per-backend construction, provisioning, the DynamoDB table definition, the MongoDb and Firestore collections, the TTL minimum, switching TTL on and off for DynamoDB (`ExpiresAt`) and Firestore (a policy on `Ttl`), dropping the MongoDb TTL index before changing or removing the TTL, and the purge for each document store with its cutoff.
 
 ## Consequences
 
@@ -530,13 +569,15 @@ Each behavioural step is red first through `/tdd:test-first`. Each structural st
 ### Negative
 
 - Eight packages gain public types: six stores, two `TrippedTopicItem` copies, one `TrippedTopicDocument`, one catalog and two extensions. `Paramore.Brighter.MongoDb` and `Paramore.Brighter.Firestore` gain a public property each. Each one is API to support.
-- The DynamoDB read scans the whole trip table on every sweep and refresh. Ended rows add to it until TTL or a purge removes them, and ending k rows costs k more requests (FR-10.7).
+- The DynamoDB read scans the whole trip table on every sweep and refresh. Ended rows add to it until the database's TTL or a purge deletes them, and ending k rows costs k more requests (FR-10.7).
 - MongoDb and DynamoDB writes are atomic per topic, not per batch. A failed write can leave some topics stored. The breaker treats all of them as unshared, and its recovery write sets them again.
 - Firestore applies the later-of rule in C#, so a fourth copy of that rule exists beside SQL, the pipeline update and the DynamoDB condition.
 - The DynamoDB V3 and V4 stores are two copies. Only the shared generated suite keeps them alike.
 - Sqlite has one writer. Under contention a call waits up to its command timeout on a thread pool thread (`SqliteOutbox.cs:113`).
 - On MongoDb with `Assume` and on Firestore, a missing collection reads as empty, not as a failure, until the first write creates it. A misnamed collection therefore splits trips silently and reports nothing (FR-10A.5).
-- A purge by TTL can remove a row that ran out but was never marked, so its Reset is never announced.
+- A TTL can delete a row that has run out but was never marked ended, so its Reset is never announced. That needs no sweep, no refresh and no write of that topic for at least 5 days after the trip ran out. FR-4.4 records it as an exception.
+- A user cannot keep ended trips for less than 7 days through TTL. Shorter retention needs the purge.
+- On DynamoDB and Firestore, a TTL does nothing until the user switches it on in the database, and the store cannot tell whether they have.
 - The Sqlite purge binds UTC ticks while the other SQL purges bind a timestamp.
 - The generator gains a configuration, a generator, eight templates and an audit, and every outbox test project gains a provider.
 - CI costs grow, because Firestore cases run against Google Cloud.
@@ -552,7 +593,8 @@ Each behavioural step is red first through `/tdd:test-first`. Each structural st
 | Spanner trip tests run in no CI job | The Spanner cases run locally against the emulator, as the Spanner outbox tests do. Any change to the Spanner store or `RelationDatabaseTrippedTopicStore` is run there before it merges |
 | DynamoDB Local does not support `ReturnValuesOnConditionCheckFailure` | Step 15 tests it first. The fallback is a consistent `GetItem` after a failed condition, which cannot move the stored stamp backwards |
 | A V3 or V4 fix lands in one copy only | Both projects render the same suite with the same settings, so a divergence fails one of them |
-| A user sets a short TTL that deletes live trips | Each document store rejects a TTL under 48 hours at construction |
+| A user sets a short TTL that deletes live trips | Each document store rejects a TTL under 7 days at construction |
+| A user sets a TTL on DynamoDB or Firestore and never switches it on, so ended rows stay and the DynamoDB scan grows | The docs give the switch-on step beside the table definition and the collection name. The purge with no TTL still works |
 | A Firestore topic is not a legal document ID | The store encodes every topic in base64url and keeps the topic in a field |
 | `SET` expressions on Spanner read assigned values, not the old row | The later-stamp and revive cases catch it on the emulator |
 | A first resolution of a MongoDb collection blocks the sweeper | The store uses the new async resolution, so no call blocks before its first `await` |
@@ -591,6 +633,10 @@ Each behavioural step is red first through `/tdd:test-first`. Each structural st
 **15. One source file shared by the DynamoDB V3 and V4 projects.** **Rejected because** the outbox, the factory and the builder are duplicated by convention, in two namespaces, for two SDKs with different collection defaults. The shared suite holds the two copies together.
 
 **16. An AC-45 test that loads every outbox assembly by reflection.** **Rejected because** the test project would reference every backend driver, or would read `project.assets.json`. The audit compares directory names with configured types, as the gateway audit does.
+
+**17. Forbid a TTL on the document trip stores.** **Rejected because** a user of a document outbox already relies on TTL for retention, and without it every such user must schedule a purge. The 7-day floor keeps a TTL from deleting a live trip, and limits the lost-Reset case to no instance sweeping, refreshing or writing that topic for at least 5 days.
+
+**18. Switch on DynamoDB TTL or a Firestore TTL policy from the store.** **Rejected because** it needs table or project administration rights that the application account does not otherwise have, and the outboxes leave the step to the user.
 
 ## References
 
