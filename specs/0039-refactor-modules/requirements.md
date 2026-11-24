@@ -155,10 +155,11 @@ record**. Check stores its output as the **after record** and compares the two.
 - the flow definition `.claude/flows/refactor-modules.flow`, and its resolver fixtures under
   `.claude/test-fixtures/routing/`, which `resolve_route_tests.cs` discovers without an edit
 - five edits to existing files, and no others (NFR-4): the `evaluation` row in
-  `.claude/flows/approvals.md`, the flow's copy registrations in `spec_text_tests.cs`, the flow's
+  `.claude/flows/approvals.md`, the flow's registrations in `spec_text_tests.cs` (its copies of the
+  `/spec` texts, and its own canonical texts, kept in the refactor README's flow section), the flow's
   section in `.claude/commands/refactor/README.md`, the catalogue entry in `.claude/commands/README.md`,
-  and the allow-list entries in `.claude/settings.json` that the commands' script invocations need, so
-  that the script runs without a permission prompt
+  and the two allow-list entries in `.claude/settings.json`, for the script and for removing the
+  working directory, so that neither runs with a permission prompt
 - the measurement script and its test script, beside the commands
 - fixtures under `.claude/test-fixtures/modules/`
 
@@ -200,6 +201,7 @@ These terms are used with exactly these meanings throughout this document.
 | **Measurement record** | The output of one run of the measurement script over one tree (FR-3). |
 | **Baseline record** | The measurement record that `/refactor:modules-evaluate` writes into the spec directory as `baseline.json` (FR-15). |
 | **After record** | The measurement record that `/refactor:modules-check` writes into the spec directory as `after.json` (FR-24). |
+| **Working directory** | `.work/modules/` at the repository root, where survey and suggest's candidate check write their measurement records (FR-3). `.work/` ignores itself through `.work/.gitignore`. |
 | **Target** | A stated expected value for one measured quantity after the refactoring, in the form of FR-19. |
 | **Survey** | A run of `/refactor:modules-survey`: the #4659-style analysis of the current tree, plus the list of candidate suggestions (FR-13). |
 | **Candidate suggestion** | One survey finding, identified by a **candidate id** of the form `{kind}:{subject}` (FR-13). |
@@ -232,7 +234,7 @@ precondition fails, it prints the stated message, stops, and creates or modifies
 | `/refactor:modules-suggest` | the flow's starter | the flow definition is valid, checked before any other step (FR-14) | the stop message the starter contract (C1) prescribes |
 | `/refactor:modules-evaluate` | producer of `evaluation` | the active spec is a modules spec (FR-2) | FR-2 |
 | `/refactor:modules-approve` | the gate: approves `evaluation`, produces and approves `requirements` | the active spec is a modules spec, and the evaluation step's artefacts are present | FR-2; the artefacts-missing template |
-| `/refactor:modules-design` | producer of `design` | the active spec is a modules spec (FR-2), then step `design`'s precondition in the route report holds (`requirements` approved) | FR-2; then the route report's own message |
+| `/refactor:modules-design` | producer of `design` | the active spec is a modules spec (FR-2), then step `design`'s precondition in the route report holds (`requirements` approved), then `requirements.md` is present | FR-2; then the route report's own message; then FR-26's leftover-marker message |
 | `/refactor:modules-tasks` | producer of `tasks` | the active spec is a modules spec (FR-2), then step `tasks`'s precondition in the route report holds (`design` approved) | FR-2; then the route report's own message |
 | `/refactor:modules-check` | a detour from the hand-off | the active spec is a modules spec; the spec directory holds a baseline record; `evaluation.md`'s `## Targets` lists at least one target | FR-2; then `Spec {dir} has no baseline record. Run /refactor:modules-evaluate first.` or `Spec {dir}'s evaluation lists no targets. Run /refactor:modules-evaluate first.` |
 
@@ -273,9 +275,15 @@ The measurement script is a single file beside the commands. It runs as a .NET f
 (`dotnet run <path> -- <args>`) with no project file, no package reference and no explicit build or
 restore step. It takes a **root** directory: the repository root, or a temporary copy of a fixture tree
 that the test script materialises from `.claude/test-fixtures/modules/` (NFR-7), and an output path.
-The output path must lie under `{root}/specs/` or in the operating system's temporary directory. It emits exactly one measurement record. A command
-that only reads the record (survey, suggest's candidate check) gives an output path outside the work
-tree, in the operating system's temporary directory, and removes the file afterwards. The
+The output path must lie under `{root}/specs/`, under `{root}/.work/modules/`, or in the operating
+system's temporary directory. It emits exactly one measurement record. A command that only reads the
+record (survey, suggest's candidate check) writes it into the **working directory**, `.work/modules/` at
+the repository root, under a file name of its own, `survey-record.json` or `suggest-record.json`, which a
+re-run of that command overwrites, so that the user can inspect it during and after a run. When a command
+first needs `.work/`, it creates `.work/.gitignore` holding `*` if that file is absent, so that everything
+under `.work/`, that file included, is ignored with no edit to the root `.gitignore`. `.work/` is a
+repository-level scratch area, and this flow owns only `.work/modules/`. Survey never removes its files.
+`/refactor:modules-suggest` asks at its end whether to keep or delete `.work/modules/` (FR-14). The
 record is JSON, written by the commands as `baseline.json` and `after.json`. Its field names and structure
 are fixed by the ADR. It contains everything FR-4
 through FR-12 and FR-13's candidates define, the record's schema name and version, and the candidate
@@ -286,7 +294,8 @@ the ADR sets:
 
 - **success**: a record is emitted, including when graph faults exist
 - **usage error**: missing, unrecognised or repeated arguments, a root that does not exist, or an
-  output path outside `{root}/specs/` and the operating system's temporary directory
+  output path outside `{root}/specs/`, `{root}/.work/modules/` and the operating system's temporary
+  directory
 - **no modules**: `{root}/src/*/*.csproj` matches nothing
 
 On usage error and no modules it writes no record and no file. Commands that invoke it map the
@@ -476,7 +485,8 @@ that file. The `candidates` fixture asserts the value.
 
 Within a kind, candidates are sorted ordinally by subject. The thresholds are stated in the command
 file and printed in the report. The command creates or modifies no tracked file, and `git status
---porcelain` is identical before and after.
+--porcelain` is identical before and after. It writes its record to `.work/modules/survey-record.json`
+and the report it presents to `.work/modules/survey.md` (FR-3), and never removes them.
 
 *Example (current tree)*: the report lists, among others:
 
@@ -506,9 +516,11 @@ Before any measurement, `gh` call or question, the command runs the route resolv
 `refactor-modules` and stops, creating nothing, when the definition is missing or invalid (starter
 contract C1). That is its precondition (FR-1).
 
-**Each input form is validated before anything is created.**
+**Each input form is validated before the spec is created.** Form (a)'s working record (FR-3) is the only
+file written before validation ends.
 
-- **(a)** The command re-runs the measurement script. If the id is not among the current candidates,
+- **(a)** The command re-runs the measurement script, writing `.work/modules/suggest-record.json`
+  (FR-3). If the id is not among the current candidates,
   it stops with `Candidate '{id}' is not in the current survey. Run /refactor:modules-survey to list
   candidates.`
 - **(b)** The command reads the issue's number, title, body and comments with `gh`.
@@ -549,6 +561,10 @@ naming `Paramore.Brigher`.
   - **Evidence**: copied from the candidate or the issue, or `none`
 - After a successful post-check only, it offers, and does not force, the branch `spec/{directory name without NNNN-}`. This is the name
   `/spec:show-me` resolves.
+- Last, when the spec was created and `.work/modules/` exists, it asks whether to keep or delete
+  `.work/modules/` (`Keep` or `Delete`). `Delete` removes that directory and leaves `.work/.gitignore`.
+  `Keep`, or a dismissed question, leaves it. A failed removal prints `Could not remove .work/modules:
+  {reason}. The spec is created; remove the directory by hand.` and undoes nothing.
 
 The command never modifies an existing spec directory: each invocation that passes validation
 creates a new one.
@@ -820,10 +836,15 @@ overwrites an ADR named in `.adr-list`.
 
 After a re-open (FR-26) the user re-runs evaluate and approves again. `.adr-list` is absent, so once
 `requirements` is approved the route's next command is `/refactor:modules-design`. The command then finds
-this spec's ADRs by the `Parent Requirement` link to its `requirements.md` and supersedes every one that
-is not already `Superseded`, through `/spec:design`'s supersede step. It writes exactly one replacement
-per superseded ADR, with the same focus and stating that it supersedes that ADR, and writes a new
-`.adr-list` naming only the replacements. Every ADR in the list is therefore `Proposed` or `Accepted`.
+this spec's ADRs by the `Parent Requirement` link to its `requirements.md`. Before it writes anything, it
+lists every one that is not already `Superseded` and asks `Replace all` or `Cancel`. `Cancel` writes
+nothing. On `Replace all` it writes exactly one replacement per such ADR, with the same focus, whose
+`## Status` holds `Proposed` and then the line `Supersedes [{id}]({id}.md).` naming the ADR it replaces.
+It writes a new `.adr-list` naming only the replacements, and supersedes each replaced ADR through
+`/spec:design`'s supersede step. The `Supersedes` line makes an interrupted replacement resumable: a
+re-run treats an ADR that carries it as a replacement, not as an ADR to replace, writes replacements only
+for the ADRs that have none, and completes any supersession still pending. Every ADR in the list is
+therefore `Proposed` or `Accepted`.
 `/spec:approve design` flips each to `Accepted` unchanged, and `/spec:implement` accepts only `Accepted`.
 
 **FR-23 — `/refactor:modules-tasks` produces a `tasks.md` in `/spec:tasks` form that schedules test retargeting before or with the moves.**
@@ -936,20 +957,22 @@ complete, no MS-1…MS-8 finding fires.
 
 | Command | State | Effect |
 |---|---|---|
-| `/refactor:modules-survey` | any | Runs again and writes nothing in the work tree. |
-| `/refactor:modules-suggest` | any | Creates a new spec directory. It never touches an existing one. |
+| `/refactor:modules-survey` | any | Runs again, overwrites `.work/modules/survey-record.json` and `.work/modules/survey.md`, and writes nothing tracked. |
+| `/refactor:modules-suggest` | any | Creates a new spec directory. It never touches an existing one. In form (a) it overwrites `.work/modules/suggest-record.json`. |
 | `/refactor:modules-evaluate` | `tasks.md` present with a top-level task checkbox line (the form `/spec:tasks` writes) in state `[x]`, in any state | Stops with `Spec {dir} has implemented tasks, so its baseline cannot be re-measured. Start a new modules spec with /refactor:modules-suggest.` and changes nothing. This check runs before the rows below, because a re-open is for work not yet implemented. It guards against forgetting, not against deliberate removal: a user who removes `tasks.md` has chosen to re-measure. A `tasks.md` whose tasks are all `[ ]`, including the Phase N tasks that FR-24 appends, does not trigger it. These stops run before FR-15's clean-tree check. The rows below are checked on every evaluate run, whether or not `evaluation.md` exists; with `evaluation.md` absent and no row matching, the run is FR-15's first run. |
 | `/refactor:modules-evaluate` | `.evaluation-approved` present | Stops with `Spec {dir}'s evaluation is approved and requirements.md was written from it. Remove .evaluation-approved, .requirements-approved and requirements.md, and .design-approved, .adr-list, tasks.md, .tasks-approved, after.json, check.md and .current-gear if present, to re-open it. Then run /refactor:modules-evaluate again; once requirements are approved, /refactor:modules-design replaces the ADRs built on it.`, and changes nothing. |
 | `/refactor:modules-evaluate` | `requirements.md` present, no `.evaluation-approved` | Stops with `Spec {dir} has a requirements.md drafted from the previous evaluation. Remove it to re-run evaluate.`, and changes nothing. |
 | `/refactor:modules-evaluate` | no `.evaluation-approved`, no `requirements.md`, and any of `.requirements-approved`, `.design-approved`, `.adr-list`, `tasks.md`, `.tasks-approved`, `after.json` or `check.md` present | Stops with `Spec {dir} still has files that depend on the evaluation: {the files present}. Remove them to re-run evaluate.`, and changes nothing. |
 | `/refactor:modules-evaluate` | `evaluation.md` present, and none of the files named in the rows above | Re-measures and replaces `baseline.json` and `evaluation.md`, and prints `Replaced the previous evaluation (verdict {previous verdict}).` |
+| `/refactor:modules-approve` | `.requirements-approved` present, `requirements.md` absent, whether or not `.evaluation-approved` is present | Stops with `Spec {dir} has .requirements-approved but no requirements.md, so /refactor:modules-design would have no requirements to link to. Remove .requirements-approved, then run /refactor:modules-approve again to write requirements.md. Nothing was written.`, asks no question, and changes nothing. This check runs before the approve rows below. |
 | `/refactor:modules-approve` | `.evaluation-approved` present, `.requirements-approved` absent, `requirements.md` absent | Contract row 3: produces `requirements.md` and asks the second question. It does not ask the first question or write a second provenance line for `evaluation`. |
 | `/refactor:modules-approve` | `requirements.md` present, `.evaluation-approved` absent, `.requirements-approved` absent | Contract row 2: asks the first question (with the advisory warning when the verdict is not `GO`), approves `evaluation`, then asks the existing-artefact question (`Approve as is`, `Regenerate` or `Cancel`). It regenerates only on `Regenerate`. |
 | `/refactor:modules-approve` | `requirements.md` present, `.evaluation-approved` present, `.requirements-approved` absent | Contract row 4: asks the existing-artefact question only. |
-| `/refactor:modules-approve` | `.requirements-approved` present, `.evaluation-approved` absent | Contract row 5: asks the first question and approves `evaluation`. It never touches `requirements.md`. |
-| `/refactor:modules-approve` | both markers present | Contract row 5: runs the closing instructions (the next-step line) and writes nothing. |
+| `/refactor:modules-approve` | `.requirements-approved` present, `requirements.md` present, `.evaluation-approved` absent | Contract row 5: asks the first question and approves `evaluation`. It never touches `requirements.md`. |
+| `/refactor:modules-approve` | both markers present, `requirements.md` present | Contract row 5: runs the closing instructions (the next-step line) and writes nothing. |
+| `/refactor:modules-design` | `.requirements-approved` present, `requirements.md` absent | After FR-1's route-report precondition, stops with the same message as approve's leftover-marker row, `Spec {dir} has .requirements-approved but no requirements.md, so /refactor:modules-design would have no requirements to link to. Remove .requirements-approved, then run /refactor:modules-approve again to write requirements.md. Nothing was written.`, and changes nothing. This check runs before the design rows below. |
 | `/refactor:modules-design` | ADRs in `.adr-list` | Adds an ADR for the given distinct focus (FR-22). It never overwrites an ADR named in `.adr-list`. |
-| `/refactor:modules-design` | `.adr-list` absent, ADRs link to this spec's `requirements.md` | Supersedes each such ADR that is not already `Superseded`, writes a one replacement per superseded ADR, and writes a new `.adr-list` naming only the replacements (FR-22). |
+| `/refactor:modules-design` | `.adr-list` absent, ADRs link to this spec's `requirements.md` | Asks `Replace all` or `Cancel`, and writes nothing on `Cancel`. On `Replace all`, writes one replacement per ADR that is not already `Superseded` and has no replacement yet, each with the line `Supersedes [{id}]({id}.md).` in its `## Status`, writes a new `.adr-list` naming only the replacements, and supersedes each replaced ADR (FR-22). |
 | `/refactor:modules-tasks` | `tasks.md` present, `.tasks-approved` present | Stops with `Spec {dir}'s tasks.md is approved; it will not be regenerated.` |
 | `/refactor:modules-tasks` | `tasks.md` present, not approved | Asks whether to replace it or cancel. It replaces only on confirmation. |
 | `/refactor:modules-check` | `check.md` and `after.json` present | Overwrites both in place. It appends to `tasks.md` only on approval (FR-24). |
@@ -1008,15 +1031,15 @@ Its known limitations (C-9) are documented in `.claude/commands/refactor/README.
 
 | Command | Writes |
 |---|---|
-| `/refactor:modules-survey` | nothing in the work tree (its transient record is outside it, FR-3) |
-| `/refactor:modules-suggest` | the new spec directory, its `README.md`, `suggestion.md`, `.flow` and its creation record, optionally `.issue-number`, and `specs/.current-spec` |
+| `/refactor:modules-survey` | nothing tracked: only `.work/modules/survey-record.json`, `.work/modules/survey.md` and, when absent, `.work/.gitignore` (FR-3) |
+| `/refactor:modules-suggest` | the new spec directory, its `README.md`, `suggestion.md`, `.flow` and its creation record, optionally `.issue-number`, and `specs/.current-spec`; in form (a), `.work/modules/suggest-record.json` and, when absent, `.work/.gitignore`; on `Delete`, it removes `.work/modules/` (FR-14) |
 | `/refactor:modules-evaluate` | `baseline.json` and `evaluation.md`; on Accept reshape, also `suggestion.md` |
 | `/refactor:modules-approve` | `.evaluation-approved`, `requirements.md` and `.requirements-approved` (each marker with a provenance line) |
 | `/refactor:modules-design` | the ADR, sibling ADRs' maps, `docs/adr/index.md`, `.adr-list`; any superseded ADR, per `/spec:design`. The marker is written by `/spec:approve design` |
 | `/refactor:modules-tasks` | `tasks.md`. The marker is written by `/spec:approve tasks` |
 | `/refactor:modules-check` | `after.json`, `check.md`, and `tasks.md` (append only, on approval). `/refactor:smells`, which it invokes, makes its own writes |
 
-The transient records of FR-3 are not writes in this sense. No command writes under `src/` or `tests/`. No command commits. Branch creation happens only when the
+Files under the working directory (FR-3) are not writes in this sense: `.work/` ignores itself, so `git status --porcelain` never shows them. No command writes under `src/` or `tests/`. No command commits. Branch creation happens only when the
 user accepts the offer in FR-14.
 
 **NFR-4 — The flow runs on the slip model and modifies no existing command.**
@@ -1028,14 +1051,17 @@ registration in `spec_text_tests.cs` may extend an existing line, because a regi
 list of the files that carry a copy):
 
 - `.claude/flows/approvals.md`: the `evaluation` row
-- `.claude/commands/spec/spec_text_tests.cs`: registrations for the copies of the routing texts that
-  the flow's commands carry (`resolve_route_tests.cs` needs no edit, because fixtures are discovered)
+- `.claude/commands/spec/spec_text_tests.cs`: registrations for the copies of the `/spec` routing texts
+  that the flow's commands carry, and for the flow's own canonical texts, kept in the refactor README's
+  flow section, and their copies (`resolve_route_tests.cs` needs no edit, because fixtures are
+  discovered)
 - `.claude/commands/refactor/README.md`: the flow's section (NFR-6)
 - `.claude/commands/README.md`: the catalogue entry (NFR-6)
-- `.claude/settings.json`: the allow-list entries (NFR-6)
+- `.claude/settings.json`: the two allow-list entries (NFR-6)
 
 Every other change is an added file: the seven commands, the measurement script and its test script, the
-flow definition and its fixtures. A modules spec's `requirements.md`, ADRs and `tasks.md` are accepted by:
+flow definition and its fixtures. The root `.gitignore` is not edited: the working directory ignores
+itself (FR-3). A modules spec's `requirements.md`, ADRs and `tasks.md` are accepted by:
 
 - `/spec:review requirements|design|tasks|code`
 - `/spec:approve design|tasks`
@@ -1068,12 +1094,13 @@ The resolver reports the modules slip as valid and not tampered at every step, a
 - `.claude/commands/refactor/README.md` gains the one section that documents the flow, every command, the
   measurement script (what it emits, how it is invoked, and that users do not invoke it directly) and
   the known limitations. The routing texts stay canonical in `.claude/commands/spec/README.md`, and the
-  flow's commands carry identical copies (FR-27).
+  flow's commands carry identical copies (FR-27). The flow's own shared texts are canonical in this
+  section, and the commands carry identical copies of them too.
 - `.claude/commands/README.md` gains a catalogue entry.
-- `.claude/settings.json` gains the allow-list entries the commands' script invocations need, so that
-  they run without a permission prompt, following the existing
-  `Bash(dotnet run .claude/commands/spec/show_me_facts.cs -- specs/:*)` precedent. The ADR decides how
-  many entries.
+- `.claude/settings.json` gains exactly two allow-list entries, so that the commands run without a
+  permission prompt: the script entry, following the existing
+  `Bash(dotnet run .claude/commands/spec/show_me_facts.cs -- specs/:*)` precedent, and the exact rule
+  `Bash(rm -rf .work/modules)`, with no `:*`, for suggest's removal of the working directory (FR-14).
 - The script and its test script are committed with the file mode their invocation requires.
 
 **NFR-7 — The measurement script has a sibling test script, run against tracked fixtures.**
@@ -1338,7 +1365,7 @@ runs, **then**:
 
 **AC-24** *(FR-14)* **Given** a survey without the candidate `hub-module:Paramore.Brighter.Mediator`,
 **when** `/refactor:modules-suggest hub-module:Paramore.Brighter.Mediator` runs, **then** it prints `Candidate
-'hub-module:Paramore.Brighter.Mediator' is not in the current survey. …` and creates no directory.
+'hub-module:Paramore.Brighter.Mediator' is not in the current survey. …` and creates no spec directory.
 
 **AC-25** *(FR-14)* **Given** the free text `move FeatureSwitch from Paramore.Brigher to a new
 Paramore.Brighter.FeatureSwitch`, **when** `/refactor:modules-suggest` runs, **then** it stops with
@@ -1412,13 +1439,13 @@ in AC-34, `requirements.md` reads `**Evaluation verdict**: NO-GO — approved ag
 and its `evaluation.md` section. **When** `/refactor:modules-check` later runs, **then** `## Inputs` states
 that the verdict was bypassed.
 
-**AC-38** *(FR-26)* **Given** `.evaluation-approved` exists and `requirements.md` does not, **when**
+**AC-38** *(FR-26)* **Given** `.evaluation-approved` exists and neither `requirements.md` nor `.requirements-approved` does, **when**
 `/refactor:modules-approve` runs, **then** it produces `requirements.md` and asks the second question
 without a first question. **Given** `requirements.md` exists, `.evaluation-approved` exists and `.requirements-approved` does
 not, **then** it asks `Approve as is`, `Regenerate` or `Cancel`, and rewrites `requirements.md` only on
-`Regenerate`. **Given** `requirements.md` exists and `.evaluation-approved` does not, **then** it asks the
-first question before the existing-artefact question.
-**Given** both markers exist, **then** it prints the next-step line and changes nothing.
+`Regenerate`. **Given** `requirements.md` exists and neither `.evaluation-approved` nor `.requirements-approved` does,
+**then** it asks the first question before the existing-artefact question.
+**Given** both markers and `requirements.md` exist, **then** it prints the next-step line and changes nothing.
 
 **AC-39** *(FR-21, NFR-4)* **Given** a `requirements.md` written by FR-21, **when** it is inspected,
 **then**:
@@ -1524,7 +1551,7 @@ invalid slip, **then** it prints the Post-check template and `specs/.current-spe
 
 **AC-52** *(FR-3)* **Given** the measurement script exits with a usage error, crashes, or `dotnet` is
 missing, **when** `/refactor:modules-survey` runs, **then** it prints a tooling-fault message naming the
-script and the outcome, and writes nothing.
+script and the outcome, writes no record, and `git status --porcelain` is unchanged.
 
 **AC-53** *(FR-23)* **Given** `tasks.md` has just been written, **when** `/refactor:modules-tasks` ends,
 **then** its last line is the next-step line from the route report and it contains no hand-written list of
@@ -1555,8 +1582,9 @@ design and tasks launch a read-only planning sub-agent on the model the README p
 every `AskUserQuestion` appears in main-agent steps only.
 
 **AC-59** *(NFR-6)* **Given** `.claude/settings.json`, **when** it is diffed against `master`, **then**
-every added allow-list entry is path-scoped to this flow's scripts, and each command's invocations of the
-script run without a permission prompt.
+every added allow-list entry is either path-scoped to this flow's scripts or the one exact rule
+`Bash(rm -rf .work/modules)`, and each command's invocations of the script, and suggest's removal of
+`.work/modules`, run without a permission prompt.
 
 **AC-60** *(NFR-7)* **Given** the fixtures, **when** the test script runs, **then** it exits 0.
 **Given** one fixture expectation altered to a wrong value, **then** it prints the failing assertion
@@ -1604,7 +1632,7 @@ record and internal in the after record with tests still constructing it (an int
 **AC-70** *(FR-22, FR-26)* **Given** an evaluation re-opened as FR-26 describes, with `.adr-list`
 removed and two Accepted ADRs linking to the spec's `requirements.md`, **when** evaluate has been re-run
 and `/refactor:modules-approve` has approved both steps again, **then** the next-step line names
-`/refactor:modules-design`. **When** that command runs, **then**
+`/refactor:modules-design`. **When** that command runs and the user chooses `Replace all`, **then**
 both ADRs are `Superseded`, each has exactly one replacement, and the new `.adr-list` names only the replacements.
 **When** the replacements are approved, **then** `/spec:implement`'s ADR-status check passes.
 
@@ -1628,6 +1656,33 @@ both ADRs are `Superseded`, each has exactly one replacement, and the new `.adr-
   holds the expected differing-line count
 - `/refactor:modules-design` with `.adr-list` present: with no argument, or a focus already used, it prints the
   stop message and changes nothing; with an unused focus it adds one ADR and leaves the existing ADRs untouched
+
+**AC-72** *(FR-26, FR-20)* **Given** a modules spec with `.requirements-approved` and no `requirements.md`,
+with or without `.evaluation-approved`, **when** `/refactor:modules-approve` runs, **then** it prints
+`Spec {dir} has .requirements-approved but no requirements.md, so /refactor:modules-design would have no requirements to link to. Remove .requirements-approved, then run /refactor:modules-approve again to write requirements.md. Nothing was written.`
+with `{dir}` the spec's directory name, asks no question, and `git status --porcelain` is unchanged.
+**When** `.requirements-approved` is removed and the command runs again, **then** it writes `requirements.md`.
+
+**AC-73** *(FR-1, FR-26)* **Given** a modules spec with `.evaluation-approved` and `.requirements-approved`
+and no `requirements.md`, **when** `/refactor:modules-design` runs, **then** it prints the same message as
+AC-72, writes no ADR, and `git status --porcelain` is unchanged.
+
+**AC-74** *(FR-22, FR-26)* **Given** an evaluation re-opened and approved again, with `.adr-list` absent and
+two ADRs that link to the spec's `requirements.md` and are not `Superseded`, **when**
+`/refactor:modules-design` runs and the user chooses `Cancel`, **then** no file changes. **When** the user
+chooses `Replace all`, **then** each replacement's `## Status` holds `Proposed` and then
+`Supersedes [{id}]({id}.md).` naming the ADR it replaces. **Given** a run interrupted after one replacement
+was written and before `.adr-list` was, **when** the command runs again and the user chooses `Replace all`,
+**then** it writes only the missing replacement, both original ADRs end `Superseded`, and the new `.adr-list`
+names the two replacements and no other ADR.
+
+**AC-75** *(FR-3, FR-13, FR-14, NFR-3, NFR-6)* **Given** a checkout with no `.work/`, **when**
+`/refactor:modules-survey` runs, **then** `.work/.gitignore` holds the single line `*`,
+`.work/modules/survey-record.json` and `.work/modules/survey.md` exist, and `git status --porcelain` is
+unchanged. **Given** `/refactor:modules-suggest` with a candidate id has created a spec, **when** the user
+chooses `Keep`, **then** `.work/modules/suggest-record.json` remains; **when** the user chooses `Delete`,
+**then** `.work/modules/` is absent, `.work/.gitignore` remains, the spec is unchanged, and no permission
+prompt appeared for the removal.
 
 ## Additional Context
 

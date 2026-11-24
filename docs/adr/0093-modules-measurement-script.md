@@ -5,7 +5,7 @@ status: Proposed
 author:
   - "Ian Cooper"
 created: 2026-11-23
-summary: "Every number in the refactor-modules flow comes from one dependency-free C# file-based app, .claude/commands/refactor/modules_measure.cs (--root, --out; exit 0 success, 2 usage error, 3 no modules, 70 internal fault), which lexes each counted source file once, computes FR-4 to FR-13's quantities and candidates by stated lexical rules, and atomically writes one deterministic, line-per-entry JSON record into a spec directory or the temporary directory. Its sibling test script modules_measure_tests.cs materialises tracked fixture trees from .claude/test-fixtures/modules/ into a temporary directory before measuring them, and one path-scoped allow-list entry covers the commands' calls."
+summary: "Every number in the refactor-modules flow comes from one dependency-free C# file-based app, .claude/commands/refactor/modules_measure.cs (--root, --out; exit 0 success, 2 usage error, 3 no modules, 70 internal fault), which lexes each counted source file once, computes FR-4 to FR-13's quantities and candidates by stated lexical rules, and atomically writes one deterministic, line-per-entry JSON record into a spec directory, the flow's working directory .work/modules/, or the temporary directory. Its sibling test script modules_measure_tests.cs materialises tracked fixture trees from .claude/test-fixtures/modules/ into a temporary directory before measuring them, and one path-scoped allow-list entry covers the commands' calls of the script."
 tags:
   - "meta"
   - "testing"
@@ -52,7 +52,7 @@ These words have the meanings that [requirements § Definitions](../../specs/003
 - FR-19, record half — the map from each target metric name onto a record field. The target grammar belongs to ADR 0095, and judging targets to ADR 0096.
 - NFR-1 — determinism of the record: ordering, number formats, LF, invariant culture, and no absolute path, time or sha.
 - NFR-2 — the precision the fixtures exercise, and the text of the known limitations for the README.
-- NFR-6 — one allow-list entry, and the file mode of both scripts.
+- NFR-6 — the script's one allow-list entry, and the file mode of both scripts. ADR 0094 adds the flow's other entry, an exact `rm` rule for the working directory.
 - NFR-7 — the sibling test script and the named fixtures.
 - NFR-8 and NFR-9 — offline by construction, and the run-time bound.
 - NFR-11 — the script and its fixtures live under `.claude/` and touch nothing under `src/` or `tests/`.
@@ -60,7 +60,7 @@ These words have the meanings that [requirements § Definitions](../../specs/003
 
 This ADR deliberately does not decide these things:
 
-- How each command invokes the script, chooses and removes a temporary output path, maps outcomes to messages, and presents the survey. ADR 0094 decides them, and it owns the README section that NFR-6 requires. This ADR supplies the text of that section's measurement-script and known-limitations parts.
+- How each command invokes the script, chooses its output path, prepares and cleans up the working directory `.work/modules/`, maps outcomes to messages, and presents the survey. ADR 0094 decides them, and it owns the README section that NFR-6 requires. This ADR supplies the text of that section's measurement-script and known-limitations parts.
 - How the evaluation reads the baseline record, and the target grammar that FR-19 states. ADR 0095 decides them.
 - How check compares two records, judges targets, and detects MS-1 to MS-8. ADR 0096 decides them, including MS-8's public-API change detection. FR-3 limits the record to what FR-4 to FR-13 define, so MS-8's detection is not in the record.
 - The flow's resolver fixtures under `.claude/test-fixtures/routing/`. NFR-7 keeps them separate, and ADR 0094 adds them.
@@ -112,7 +112,7 @@ The mechanism that produces these failures is the line: a line search sees chara
 
 **One dependency-free C# file-based app lexes every counted source file once into code tokens, derives every quantity FR-4 to FR-13 define from those tokens and from the project files' XML by the rules stated here, and writes one deterministic JSON record, one entry per line, atomically to a confined output path.**
 
-The script is a pipeline with no state between runs: arguments, discovery, project files, lexing, scanning, aggregation, candidate rules, serialisation, write. The lexer knows C# literals and comments but nothing about declarations. The scanner knows declarations but applies no threshold. Only the rule-holding roles decide anything, and they decide from recorded, rounded values. A sibling test script materialises tracked fixture trees into a temporary directory and asserts on record fields. One allow-list entry permits the commands' invocations, and the script itself refuses to write anywhere except a spec directory or the temporary directory.
+The script is a pipeline with no state between runs: arguments, discovery, project files, lexing, scanning, aggregation, candidate rules, serialisation, write. The lexer knows C# literals and comments but nothing about declarations. The scanner knows declarations but applies no threshold. Only the rule-holding roles decide anything, and they decide from recorded, rounded values. A sibling test script materialises tracked fixture trees into a temporary directory and asserts on record fields. One allow-list entry permits the commands' invocations, and the script itself refuses to write anywhere except a spec directory, the working directory `.work/modules/` or the temporary directory.
 
 ### The mechanism, end to end
 
@@ -155,14 +155,16 @@ flowchart LR
     end
     subgraph TMP["OS temporary directory"]
         MAT["materialised fixtures"]
-        TR["transient record"]
+    end
+    subgraph WORK[".work/modules/, ignored"]
+        TR["working records<br/>survey, suggest"]
     end
     subgraph SPEC["specs/NNNN-modules-slug/"]
         BJ["baseline.json, after.json"]
     end
     subgraph REPO["repository root"]
         SRC["src/ and tests/<br/>read only"]
-        SET[".claude/settings.json<br/>one entry"]
+        SET[".claude/settings.json<br/>the script's entry"]
     end
     CMD -->|invokes| MS
     SET -->|permits| MS
@@ -218,7 +220,7 @@ The `--` after the script's path is load-bearing. ADR 0072 measured that, withou
 | --- | --- | --- | --- |
 | `Invocation.Parse(args)` | the script's arguments: `--root {dir}` and `--out {file}`, each exactly once, in either order | an `Invocation` with both paths made absolute against the current directory | usage error when an option is missing, repeated or unknown, or has no value |
 | root check | `--root` | — | usage error when the root is not an existing directory |
-| output check | `--out` | — | usage error when the path does not end in `.json`, its parent directory does not exist, it names an existing directory, or it is outside both `{root}/specs/` and the directory `Path.GetTempPath()` returns |
+| output check | `--out` | — | usage error when the path does not end in `.json`, its parent directory does not exist, it names an existing directory, or it is outside all of `{root}/specs/`, `{root}/.work/modules/` and the directory `Path.GetTempPath()` returns |
 | module glob | `{root}/src/*/*.csproj` | the module list | no modules when the glob matches nothing |
 
 | Outcome | Exit status | Writes | Standard error |
@@ -231,7 +233,7 @@ The `--` after the script's path is load-bearing. ADR 0072 measured that, withou
 
 The script writes nothing to standard output, because the toolchain writes compiler warnings there on a recompile (ADR 0072). ADR 0094 maps the outcomes onto FR-3's messages: `3` is the no-modules message, and every status other than `0` and `3` is the tooling-fault message, naming `usage error` for `2`, `internal fault` for `70`, and `exited {n}` otherwise.
 
-Two refusal rules go beyond FR-3's literal list, and both exist for the allow-list entry. A repeated option is a usage error, so `--root . --out x.json --root /elsewhere` cannot widen what the entry permits. An output path outside a spec directory and the temporary directory is a usage error, so the entry cannot overwrite a source file.
+Two refusal rules go beyond FR-3's literal list, and both exist for the allow-list entry. A repeated option is a usage error, so `--root . --out x.json --root /elsewhere` cannot widen what the entry permits. An output path outside a spec directory, the working directory and the temporary directory is a usage error, so the entry cannot overwrite a source file. The temporary directory stays permitted because the test script writes the records of materialised fixtures there.
 
 #### The record
 
@@ -475,7 +477,7 @@ The test script generates the files that git cannot keep, and the files too regu
 
 The script also runs these rows, which use no tree of their own:
 
-- **Usage.** Each FR-3 usage error, including a repeated `--root` and an output outside both permitted places, gives `2` and writes nothing (AC-8).
+- **Usage.** Each FR-3 usage error, including a repeated `--root` and an output outside every permitted place, gives `2` and writes nothing (AC-8).
 - **Determinism.** The `candidates` fixture is materialised twice, the second time with its files created in reverse order. The second run starts from another working directory with `LANG` and `LC_ALL` set to `tr_TR.UTF-8`. Both records must be byte-identical, and neither may contain the temporary root's path (AC-19). The run also asserts that the raw text holds a literal backtick identity and a literal `->`, which would fail if the writer fell back to the default encoder.
 - **Repository.** The script runs over the repository root. The row asserts only what holds for any tree: outcome `0`, CT equal to twice the edge count, every edge endpoint a module, and a byte-identical second run. It prints AC-9's, AC-14's, AC-16's, AC-17's and AC-18's figures as `INFO` lines and the run time as a `WARN` line when it exceeds 60 seconds (NFR-9). The figures themselves are checked by hand at acceptance, because asserting them would fail on every unrelated change to the tree.
 
@@ -486,7 +488,7 @@ The script also runs these rows, which use no tree of their own:
 | `.claude/commands/refactor/modules_measure.cs` | every role in the first table except the last three | **new**, mode `100644`, no first-line marker |
 | `.claude/commands/refactor/modules_measure_tests.cs` | `FixtureMaterialiser`, `MeasureRun`, `Check` rows | **new**, mode `100644` |
 | `.claude/test-fixtures/modules/` | ten fixture trees and their READMEs | **new** |
-| `.claude/settings.json` | `permissions.allow` | **one entry**: `Bash(dotnet run .claude/commands/refactor/modules_measure.cs -- --root . --out :*)` |
+| `.claude/settings.json` | `permissions.allow` | **one entry** for the script: `Bash(dotnet run .claude/commands/refactor/modules_measure.cs -- --root . --out :*)`. ADR 0094 adds the flow's `rm` entry |
 | `.claude/commands/refactor/README.md` | the flow's section | the measurement-script and known-limitations text, placed by ADR 0094 |
 
 These are deliberately unchanged:
@@ -512,7 +514,7 @@ A tracked fixture `.csproj` fails CI's solution check, and a tracked `bin/`, `ob
 
 #### Why one allow-list entry, and why the script confines its output
 
-The commands' four invocations differ only in the output path: two temporary paths for survey and suggest, `baseline.json` for evaluate and `after.json` for check. One entry, fixed up to `--out`, covers all four. A temporary path differs by machine, so a second entry could not be scoped by a literal prefix without assuming `/tmp`, which macOS and sandboxed sessions do not use. The script's own refusals do the scoping instead: an output outside a spec directory or the temporary directory, or a repeated option, is a usage error. The test script needs no entry, because a person runs it, as with `show_me_facts_tests.cs` (ADR 0072).
+The commands' four invocations differ only in the output path: `.work/modules/survey-record.json` for survey, `.work/modules/suggest-record.json` for suggest, `baseline.json` for evaluate and `after.json` for check. One entry, fixed up to `--out`, covers all four, so the script needs no second entry. The script's own refusals do the scoping instead: an output outside a spec directory, the working directory `.work/modules/` or the temporary directory, or a repeated option, is a usage error. The temporary directory is permitted for the test script's materialised fixtures, not for the commands. The flow's other entry, an exact `rm` rule for `.work/modules`, removes working files rather than running this script, and ADR 0094 decides it. The test script needs no entry, because a person runs it, as with `show_me_facts_tests.cs` (ADR 0072).
 
 #### Why one entry per line
 
@@ -564,7 +566,7 @@ Numbered in commit order. Each behavioural step is test-first: the fixture and i
 - A lone CR, a BOM, invalid UTF-8 or an unterminated literal produces a warning, never a crash.
 - The record is searchable one entry at a time, which suits an agent's `Grep`.
 - No fixture can reach `Brighter.slnx` or a CI build, and the solution check stays green (NFR-7, NFR-11).
-- One allow-list entry, which permits nothing but this script writing a record into a spec directory or the temporary directory (NFR-6, AC-59).
+- One allow-list entry for the script, which permits nothing but this script writing a record into a spec directory, the working directory or the temporary directory (NFR-6, AC-59).
 
 ### Negative
 
@@ -574,15 +576,15 @@ Numbered in commit order. Each behavioural step is test-first: the fixture and i
 - A person cannot point the script at a tracked fixture directory. The test script, or a hand copy that strips the `.fixture` suffixes, is the only way to run a fixture.
 - The `candidates` fixture's hub modules and pinning test files are generated, so a reader sees their arithmetic in a README, not their files.
 - The acceptance figures are not a regression test. After acceptance, nothing fails when the lexer drifts on the real tree in a way no fixture covers.
-- The output-path refusals mean a person who wants a record elsewhere must write it to the temporary directory and copy it.
-- Behaviour on Windows is untested. In particular, whether a temporary path that a shell passes matches `Path.GetTempPath()` has not been checked there.
+- The output-path refusals mean a person who wants a record elsewhere must write it to the working directory or the temporary directory and copy it.
+- Behaviour on Windows is untested. In particular, whether the confinement check accepts the test script's temporary paths and `{root}/.work/modules/` with `\` separators has not been checked there.
 
 ### Risks and Mitigations
 
 - **Risk: new C# syntax confuses the scanner**, for example C# 14 extension blocks or a structure split across `#if` branches. Mitigation: a `}` with no open scope and an unterminated construct each produce a warning with path and line, and the repository row prints the warnings, so a regression is visible on the first run. A new form gets a `types` case before the fix.
 - **Risk: the requirements' current-tree figures have drifted.** Today a line regex finds 254 files for `CommandProcessor` and 136 for ``OutboxProducerMediator`2``, against AC-17's 252 and 131, and no matching file has only commented matches. Mitigation: step 13 re-measures at acceptance and records the measured figures. The lexical rule, proven by the `tests` fixture, is authoritative.
 - **Risk: the record outgrows what an agent can read.** Mitigation: one entry per line keeps each entry readable on its own, and ADR 0094 and ADR 0095 read by search, never whole.
-- **Risk: the permission matcher prompts on a variable in a temporary path.** Mitigation: the entry's fixed part ends before the path, so ADR 0094 can resolve the temporary path first and pass it literally.
+- **Risk: the permission matcher prompts on a command's output path.** Mitigation: the entry's fixed part ends before the path, and every command passes a literal relative path, under `.work/modules/` or `specs/`, so no variable is expanded.
 - **Risk: two modules share a type identity**, so a `hooks` or `test-constructions` target names two entries. Mitigation: `seams` keys by identity and module, and `test_constructions` lists every declaring module. ADR 0096 decides how a target treats more than one.
 
 ## Alternatives Considered
