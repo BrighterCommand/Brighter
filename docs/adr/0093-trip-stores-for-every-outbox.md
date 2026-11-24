@@ -1,7 +1,7 @@
 ---
 id: 0093-trip-stores-for-every-outbox
 title: "A trip store for every outbox backend"
-status: Proposed
+status: Accepted
 author:
   - "Ian Cooper"
 created: 2026-11-20
@@ -19,7 +19,7 @@ Date: 2026-11-20
 
 ## Status
 
-Proposed
+Accepted
 
 This ADR amends ADR 0089 (`0089-distributed-outbox-circuit-breaker.md`). ADR 0089 still owns the distributed breaker, the trip store contract, and the MsSql, PostgreSql and MySql stores with their provisioning. This ADR adds a store for each of the six other outbox backends, and the generated suite that tests every store. *Scope* lists exactly which parts of ADR 0089 change.
 

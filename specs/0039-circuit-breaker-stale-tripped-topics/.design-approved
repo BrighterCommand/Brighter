@@ -1,0 +1,1 @@
+approved: step=design artefacts=docs/adr/0089-distributed-outbox-circuit-breaker.md,docs/adr/0093-trip-stores-for-every-outbox.md sha=3e5fd5b1a1709544fc12642a1c3f0c686f54c15c
