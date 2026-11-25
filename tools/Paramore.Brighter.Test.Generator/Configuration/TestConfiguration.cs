@@ -70,6 +70,12 @@ public class TestConfiguration
     public TrippedTopicStoreConfiguration? TrippedTopicStore { get; set; }
 
     /// <summary>
+    /// Gets or sets a dictionary of named trip store configurations, one per trip table.
+    /// The key names the folder and the namespace segment each store's tests render into.
+    /// </summary>
+    public Dictionary<string, TrippedTopicStoreConfiguration>? TrippedTopicStores { get; set; }
+
+    /// <summary>
     /// Gets or sets the messaging gateway configuration for generating messaging gateway tests.
     /// Use this for a single gateway implementation, or use <see cref="MessagingGateways"/> for multiple implementations.
     /// </summary>

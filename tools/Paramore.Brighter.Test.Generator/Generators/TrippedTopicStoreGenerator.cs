@@ -59,12 +59,25 @@ public class TrippedTopicStoreGenerator(ILogger<TrippedTopicStoreGenerator> logg
 
         if (configuration.TrippedTopicStore != null)
         {
-            var model = configuration.TrippedTopicStore.WithDefaultsFrom(configuration);
+            var model = configuration.TrippedTopicStore.WithPrefix(string.Empty).WithDefaultsFrom(configuration);
 
             suites.Add(new GenerationSuite(
                 Path.Combine("CircuitBreaker", "Generated", "TrippedTopics"),
                 "TrippedTopics",
                 model));
+        }
+        else if (configuration.TrippedTopicStores != null)
+        {
+            foreach (var (name, storeConfiguration) in configuration.TrippedTopicStores)
+            {
+                logger.LogInformation("Describing trip store test suite for {TripStoreName}", name);
+                var model = storeConfiguration.WithPrefix($".{name}").WithDefaultsFrom(configuration);
+
+                suites.Add(new GenerationSuite(
+                    Path.Combine("CircuitBreaker", name, "Generated", "TrippedTopics"),
+                    "TrippedTopics",
+                    model));
+            }
         }
 
         return suites;

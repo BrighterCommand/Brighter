@@ -29,6 +29,11 @@ namespace Paramore.Brighter.Test.Generator.Configuration;
 public class TrippedTopicStoreConfiguration
 {
     /// <summary>
+    /// Gets or sets the namespace segment prefix the templates append after <c>CircuitBreaker</c>.
+    /// </summary>
+    public string Prefix { get; set; } = string.Empty;
+
+    /// <summary>
     /// Gets or sets the full name of the trip store type the suite tests.
     /// </summary>
     public string StoreType { get; set; } = string.Empty;
@@ -52,6 +57,22 @@ public class TrippedTopicStoreConfiguration
     /// Gets or sets the xUnit collection name to apply to generated test classes.
     /// </summary>
     public string? CollectionName { get; set; }
+
+    /// <summary>
+    /// Returns a copy of this configuration carrying <paramref name="prefix"/>.
+    /// </summary>
+    /// <param name="prefix">The prefix the copy should carry.</param>
+    /// <returns>A copy; this instance is unchanged.</returns>
+    /// <remarks>
+    /// The copy is a <see cref="object.MemberwiseClone"/>, which is a deep copy only because every
+    /// property here is a string or a value type.
+    /// </remarks>
+    internal TrippedTopicStoreConfiguration WithPrefix(string prefix)
+    {
+        var copy = (TrippedTopicStoreConfiguration)MemberwiseClone();
+        copy.Prefix = prefix;
+        return copy;
+    }
 
     /// <summary>
     /// Returns a copy of this configuration with values it does not set taken from the root
