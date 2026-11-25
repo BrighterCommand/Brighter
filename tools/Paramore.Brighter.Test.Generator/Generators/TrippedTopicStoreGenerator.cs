@@ -79,6 +79,10 @@ public class TrippedTopicStoreGenerator(ILogger<TrippedTopicStoreGenerator> logg
                     model));
             }
         }
+        else
+        {
+            logger.LogInformation("No trip store configured");
+        }
 
         return suites;
     }
