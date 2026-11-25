@@ -1927,7 +1927,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.1
   - References: `tools/Paramore.Brighter.Test.Generator/Configuration/TestConfiguration.cs:60-65`, `tools/Paramore.Brighter.Test.Generator/Generators/OutboxGenerator.cs:48-124`, `tools/Paramore.Brighter.Test.Generator/Generators/GenerationSuite.cs`, `tests/Paramore.Brighter.Test.Generator.Tests/OutboxGenerator/When_generating_with_single_outbox_should_emit_sync_and_async_suites.cs`.
 
-- [ ] **TEST + IMPLEMENT: T3.3 - Named trip store entries each render into their own folder without changing the configuration**
+- [x] **TEST + IMPLEMENT: T3.3 - Named trip store entries each render into their own folder without changing the configuration**
   - **USE COMMAND**: `/tdd:test-first when a test configuration declares named trip stores should render each into CircuitBreaker/{name}/Generated/TrippedTopics and leave the configuration unchanged`
   - Test location: "tests/Paramore.Brighter.Test.Generator.Tests/TrippedTopicStoreGenerator"
   - Test files: `When_generating_with_named_trip_stores_should_render_each_into_its_own_folder.cs`, `When_planning_trip_stores_twice_should_not_change_the_configuration.cs`
