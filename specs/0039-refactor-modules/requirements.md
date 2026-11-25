@@ -581,15 +581,16 @@ Otherwise it runs the measurement script over the repository root exactly once, 
 That record is the baseline record, and it is authoritative: the analysis reads from it, including
 FR-11's counts for every concrete class, so the analysis never needs a second measurement to
 learn about a type it identifies as pinned. The command writes the record into the spec directory
-(tracked) as `baseline.json`. It records the `HEAD` commit sha **in `evaluation.md`**,
+(tracked) as `baseline.json`. It records the `HEAD` commit sha and the record's SHA-256 digest **in `evaluation.md`**,
 not in the record (NFR-1).
 
 **The analysis is delegated, and `evaluation.md` has fixed sections.**
-The analysis runs in a planning sub-agent (NFR-5). The main agent writes `evaluation.md` with these H2
+The analysis runs in a planning sub-agent (NFR-5). The main agent writes `evaluation.md` under the fixed H1 `# Evaluation`, with these H2
 sections, in this order:
 
 1. `## Suggestion`: copied from `suggestion.md`.
-2. `## Baseline`: the commit sha. Then, for each touched module (a new module, absent from the record, is listed with every value `absent`): Ce, Ca, Ca_tests, I, public,
+2. `## Baseline`: the commit sha, then the line `` **Record**: `baseline.json`, SHA-256 `{64-hex digest}` ``, which names the `baseline.json`
+   that this evaluation read. Then, for each touched module (a new module, absent from the record, is listed with every value `absent`): Ce, Ca, Ca_tests, I, public,
    internal, % public, hook counts, and FR-11 counts for the named types. Then totals and graph
    faults.
 3. `## Moves`: a single table, one row per move, and one row is one **move outcome**. The first column is
@@ -609,7 +610,8 @@ sections, in this order:
    A group named in the suggestion (for example "the JSON converter stacks") is expanded into the individual
    types the suggestion's Statement lists for it. A group with no listed types is expanded by the planning
    sub-agent from the baseline record, and a line immediately below the `## Moves` table states the rule it used.
-   A listed type that the baseline record does not hold is stated below the table as a fault and rules out `GO`.
+   Any type the Statement lists, alone or in a group, that the baseline record does not hold is stated below the table as a
+   fault, and rules out `GO`.
 4. `## Dependencies`: for each type move, the types it uses that would stay behind, and the types
    staying behind that use it, each with `file:line` evidence.
    - Any reference the move requires that would create a cycle with the forwarding reference
@@ -620,7 +622,7 @@ sections, in this order:
      design (frameworks at least the origin's; the repository key) and names where the framework value
      comes from, which may be an MSBuild property such as `$(BrighterTargetFrameworks)`.
 5. `## Public API impact`: one row per affected public type or member, classified per FR-16, with
-   evidence.
+   evidence. When no public type or member is affected, the section is the single word `none`.
 6. `## Package dependency impact`: for each package whose dependency graph changes (a
    `ProjectReference` added or removed in a packable module), the change. Each change is marked
    `release note required`.
@@ -659,7 +661,10 @@ because the release rule is judged against the baseline. *Examples*:
   `marking` + `unmarked-break`
 
 **FR-17 — Each touched module gets a module card in a fixed, agent-followable form.**
-A card is an H3 heading with the module name, followed by these bold-labelled fields in this order.
+A card is a heading with the module name, whose level follows its container: H3 in `evaluation.md`'s
+`## Module cards`, and H5 under an ADR's `#### Module cards` (FR-22). The heading is followed by these
+bold-labelled fields in this order, the same in both containers. Readers find a card by its heading
+text under its container, never by its level.
 A field with no entries says `none`; no field is omitted.
 
 1. **Decision hidden**: one sentence naming the design decision likely to change that the module
@@ -675,7 +680,8 @@ A field with no entries says `none`; no field is omitted.
 6. **Rules**: always includes `No InternalsVisibleTo.` and `Public API of unmarked types is frozen.`,
    plus any module-specific rule.
 
-*Example*: `### Paramore.Brighter.Outbox.MsSql` — Allowed dependencies:
+*Example*: `### Paramore.Brighter.Outbox.MsSql` in `evaluation.md`, `##### Paramore.Brighter.Outbox.MsSql` in an
+ADR — Allowed dependencies:
 `Paramore.Brighter`, `Paramore.Brighter.MsSql`. It does not list
 `Paramore.Brighter.Extensions.DependencyInjection`.
 
@@ -708,6 +714,11 @@ ADRs and `/refactor:modules-check` all read them from there.
 - The subject is a full module name, a type identity (for `hooks` and `test-constructions`), or
   `total`. A type identity names a type that has a value for that metric in the baseline record: a target on
   a type the refactoring creates is not allowed, and evaluate does not write one. A target never abbreviates a module name.
+- A module subject is a module in the baseline record, or a new module that a `create` row of `## Moves`
+  names. A target on a new module is allowed, and its baseline value is `absent` (FR-24), as in the
+  option C example's `Ca Paramore.Brighter.Outbox.Relational >= 1`. A module that a `merge` row merges
+  away is never a subject, because the after record cannot hold it.
+- No two targets share metric, subject and comparator.
 - Every evaluation includes at least one suggestion-specific target, plus the two invariant targets
   `InternalsVisibleTo total = 0` and `cycles total = 0`.
 
@@ -724,9 +735,14 @@ The verdict must not be `GO` when any of these holds:
 - the move needs `InternalsVisibleTo`
 - the move would leave a cycle finding
 - a destination's target frameworks are narrower than the origin's, or a new destination's design
-  does not meet the requirement FR-15 states for it
+  does not meet the frameworks requirement FR-15 states for it
 - a type is to be hidden but has `No facade path — design gap`
-- a type the suggestion lists for a group is not in the baseline record
+- a type the suggestion's Statement lists, alone or in a group, is not in the baseline record
+
+The planning sub-agent may also add a **judged** finding that rules out `GO` for a reason this list does
+not name, citing its `file:line` or record-field evidence. A judged finding can only rule out `GO`: no
+judgement clears, lowers or rewords a finding the list derives. A difference in signing is recorded
+under `## Dependencies` as a fact, and is never a finding.
 
 In each case the verdict is `RESHAPE` when the sub-agent can state a reshaped move that clears every
 such finding. Otherwise it is `NO-GO`.
@@ -737,10 +753,11 @@ scope handling inside one boundary.
 
 **The gate is modelled on `/bugfix:confirm` and meets the gate run contract.**
 `/refactor:modules-evaluate` ends by presenting the verdict, the moves, the public API impact and the
-targets, and the next step. On `RESHAPE` it also asks, with `AskUserQuestion`, whether to **Accept reshape** or **Keep as is**. **Accept reshape** is: replace `suggestion.md`'s fields with the reshaped suggestion, append the previous fields under a
-`## History` section, after applying FR-14's module checks to the reshaped Modules field (an existing module that is not a src
+targets, and the next step. On `RESHAPE` it also asks, with `AskUserQuestion`, whether to **Accept reshape** or **Keep as is**. **Accept reshape** is: apply FR-14's module checks to the reshaped Modules field (an existing module that is not a src
 module stops, leaving `suggestion.md` and the evaluation as they were; a new module that already exists gets FR-14's question, and cancelling
-also leaves them as they were), and re-run FR-15's analysis against the existing `baseline.json`. The baseline is not re-measured and not
+also leaves them as they were); re-run FR-15's analysis on the reshaped suggestion against the existing `baseline.json`; and only
+when the new draft passes the main agent's checks, write `suggestion.md` (the reshaped fields, then the previous fields under a
+`## History` section) and then the new `evaluation.md`. A draft that fails those checks leaves both files as they were. The baseline is not re-measured and not
 rewritten, and the clean-tree check is not repeated. If the new verdict is again `RESHAPE`, the option is
 offered again. **Keep as is** leaves `suggestion.md`, `evaluation.md` and `baseline.json` as written, prints
 `Reshape not applied; the RESHAPE evaluation stands and is unapproved.`, and leaves the gate available. On `NO-GO` it offers no option: the spec stays at
@@ -751,6 +768,10 @@ gate.
 `requirements`. It follows the gate run contract in the spec README, and its question options are the
 contract's (`Approve`, `Cancel`, and the existing-artefact and second questions). It adds these specifics:
 
+- before any question, it compares the SHA-256 of `baseline.json` with the `**Record**` digest in
+  `evaluation.md`'s `## Baseline`. When they differ, or the line is absent, the evaluation does not
+  describe the current record, and the gate stops with `Spec {dir}'s evaluation.md does not describe the current baseline.json: its Record digest is {recorded}, and baseline.json's SHA-256 is {current}. Re-run /refactor:modules-evaluate to evaluate the current record. Nothing was written.`, asks no question and changes
+  nothing (FR-26)
 - the first question shows the verdict, the moves, the public API impact, the targets and the titles of
   the FRs and NFRs `requirements.md` would declare. The titles are derived without drafting: one per
   row of `## Moves`, one per FR-18 retargeting group, and FR-21's fixed NFRs
@@ -814,7 +835,7 @@ Each ADR is written to `docs/adr/{NNNN}-{focus}.md` under every convention of `/
 
 Under `### Key Components` the ADR contains these H4 subsections:
 
-- `#### Module cards`: FR-17 cards for every touched module, carried over from the evaluation or
+- `#### Module cards`: FR-17 cards, each under an H5 heading, for every touched module, carried over from the evaluation or
   revised with a stated reason, except that Allowed dependencies are restated unchanged: the evaluation's
   cards are the only authority for them, as `## Targets` is for targets.
 - `#### Type forwards`: one row per `forwarded-move` type: identity, origin, destination. This set
@@ -871,8 +892,9 @@ In addition:
   - replacing a seam by delegation, which introduces a port: `TEST + IMPLEMENT`
   - release notes and ADR follow-ups: `DOC`
 - No task introduces a test double for a type that no module card lists as a port of
-  another module. A module's card is the one in the highest-numbered ADR in `.adr-list` that carries a
-  card for it, or `evaluation.md`'s card when no ADR does.
+  another module. A module's card is the one under `#### Module cards` in the highest-numbered ADR in
+  `.adr-list` that carries a card for it, or the one under `evaluation.md`'s `## Module cards` when no ADR
+  does. A card is found by the heading text that names its module, whatever the heading's level (FR-17).
 - The command ends with the next-step line from the closing instructions (the route report's `next`)
   and nothing hand-written, so it names the route's next step (`/spec:review tasks` then `/spec:approve tasks`).
 
@@ -965,6 +987,7 @@ complete, no MS-1…MS-8 finding fires.
 | `/refactor:modules-evaluate` | no `.evaluation-approved`, no `requirements.md`, and any of `.requirements-approved`, `.design-approved`, `.adr-list`, `tasks.md`, `.tasks-approved`, `after.json` or `check.md` present | Stops with `Spec {dir} still has files that depend on the evaluation: {the files present}. Remove them to re-run evaluate.`, and changes nothing. |
 | `/refactor:modules-evaluate` | `evaluation.md` present, and none of the files named in the rows above | Re-measures and replaces `baseline.json` and `evaluation.md`, and prints `Replaced the previous evaluation (verdict {previous verdict}).` |
 | `/refactor:modules-approve` | `.requirements-approved` present, `requirements.md` absent, whether or not `.evaluation-approved` is present | Stops with `Spec {dir} has .requirements-approved but no requirements.md, so /refactor:modules-design would have no requirements to link to. Remove .requirements-approved, then run /refactor:modules-approve again to write requirements.md. Nothing was written.`, asks no question, and changes nothing. This check runs before the approve rows below. |
+| `/refactor:modules-approve` | `evaluation.md` and `baseline.json` present, and the SHA-256 of `baseline.json` differs from the digest on `evaluation.md`'s `**Record**` line, or that line is absent, whatever the markers' state | Stops with `Spec {dir}'s evaluation.md does not describe the current baseline.json: its Record digest is {recorded}, and baseline.json's SHA-256 is {current}. Re-run /refactor:modules-evaluate to evaluate the current record. Nothing was written.`, where `{recorded}` is the digest on the `**Record**` line, or `none` when the line is absent, and `{current}` is the computed digest. It asks no question and changes nothing. This check runs after the leftover-marker row and before the approve rows below. |
 | `/refactor:modules-approve` | `.evaluation-approved` present, `.requirements-approved` absent, `requirements.md` absent | Contract row 3: produces `requirements.md` and asks the second question. It does not ask the first question or write a second provenance line for `evaluation`. |
 | `/refactor:modules-approve` | `requirements.md` present, `.evaluation-approved` absent, `.requirements-approved` absent | Contract row 2: asks the first question (with the advisory warning when the verdict is not `GO`), approves `evaluation`, then asks the existing-artefact question (`Approve as is`, `Regenerate` or `Cancel`). It regenerates only on `Regenerate`. |
 | `/refactor:modules-approve` | `requirements.md` present, `.evaluation-approved` present, `.requirements-approved` absent | Contract row 4: asks the existing-artefact question only. |
@@ -985,7 +1008,8 @@ write changes `next`; `/refactor:modules-approve` carries the gate run contract,
 instructions and the provenance commands; `design` has its sub-flow in the approval table; the new
 kind `evaluation` has a row in `.claude/flows/approvals.md`; and the flow ships resolver fixtures that
 cover every step approved and unapproved (NFR-7). For check C5a, `/refactor:modules-evaluate` writes
-`evaluation.md` and `baseline.json` on every run that passes its stop checks and `suggestion.md` only on Accept reshape; the starter
+`baseline.json` on every run that passes its stop checks, `evaluation.md` on each such run whose draft passes the main agent's
+checks, and `suggestion.md` only on Accept reshape; the starter
 writes the first `suggestion.md`; and no producer writes a file outside its step's Artefacts cell. The flow edits no `/spec:*` command file. It deviates from the literal check in that README's starter
 rule: `git diff --stat $(git merge-base HEAD master) -- .claude/commands/spec/` shows exactly one file,
 `spec_text_tests.cs`, whose registrations (NFR-4) the statement checks C6 and C7 require, and that is the
@@ -1393,7 +1417,7 @@ from the free text "remove the six spurious outbox → DependencyInjection refer
 - `baseline.json` is written
 - `evaluation.md` has the ten H2 sections in FR-15's order
 - `## Baseline` names the `HEAD` sha and `Paramore.Brighter.Extensions.DependencyInjection` Ca 16
-- `## Public API impact` is all `none`
+- `## Public API impact` is the single word `none`
 - `## Package dependency impact` lists six packages, each `release note required`
 - `## Module cards` holds one card per touched module, which is the six outbox modules and
   `Paramore.Brighter.Extensions.DependencyInjection`, with all six fields, and no card's Allowed
@@ -1406,8 +1430,8 @@ they are, in order: `unmarked-break`, `unmarked-break`, `addition`, `forwarded-m
 together with `unmarked-break`.
 
 **AC-32** *(FR-20)* **Given** an evaluation with at least one `unmarked-break`, a required
-`InternalsVisibleTo`, a cycle finding, a narrower destination framework, or a `No facade path —
-design gap`, **when** the verdict is issued, **then** it is `RESHAPE` or `NO-GO`, never `GO`.
+`InternalsVisibleTo`, a cycle finding, a narrower destination framework, a `No facade path —
+design gap`, or a type the Statement lists, alone or in a group, that the baseline record does not hold, **when** the verdict is issued, **then** it is `RESHAPE` or `NO-GO`, never `GO`.
 
 **AC-33** *(FR-20)* **Given** the suggestion "make `AmbientScopeSuppression` internal and give
 `Paramore.Brighter.ServiceActivator` `InternalsVisibleTo`", **when** it is evaluated, **then** the
@@ -1427,6 +1451,8 @@ printed, and `git status --porcelain` is unchanged.
 **AC-36** *(FR-20)* **Given** a `RESHAPE` verdict, **when** the user chooses **Accept reshape** in
 `/refactor:modules-evaluate`, **then** `suggestion.md` holds the reshaped fields and a `## History`
 section with the previous fields, and the analysis re-runs against the existing `baseline.json`, which is neither re-measured nor rewritten.
+**Given** the re-run's draft still fails the main agent's checks after its one revision, **then** `suggestion.md` and
+`evaluation.md` are unchanged and `baseline.json` is untouched.
 **Given** a reshaped suggestion naming an existing module that is not a src module, **then** the command
 stops with FR-14's message and `suggestion.md` is unchanged. **When** the user chooses **Keep as is**, **then**
 the three files are unchanged and the command prints `Reshape not applied; …`.
@@ -1648,8 +1674,8 @@ both ADRs are `Superseded`, each has exactly one replacement, and the new `.adr-
   has one `type move` row for each of exactly A, B and C, and no row names the group
 - a suggestion naming a group without listing its types: `## Moves` has one `type move` row per expanded type, each a
   type in the baseline record, and states the rule used to expand the group
-- a suggestion listing a group member that the baseline record does not hold: the fault is stated below `## Moves` and
-  the verdict is not `GO`
+- a suggestion whose Statement lists a type, alone or as a group member, that the baseline record does not hold: the
+  fault is stated below `## Moves` and the verdict is not `GO`
 - a reference change in a project that sets `<IsPackable>false</IsPackable>`: `## Package dependency impact` does
   not list it
 - the `candidates` fixture's `N` and `N.V2` pair, whose differing lines are known: the `duplicated-module` evidence
@@ -1683,6 +1709,31 @@ unchanged. **Given** `/refactor:modules-suggest` with a candidate id has created
 chooses `Keep`, **then** `.work/modules/suggest-record.json` remains; **when** the user chooses `Delete`,
 **then** `.work/modules/` is absent, `.work/.gitignore` remains, the spec is unchanged, and no permission
 prompt appeared for the removal.
+
+**AC-76** *(FR-15, NFR-1)* **Given** `/refactor:modules-evaluate` has written `evaluation.md`, **when** it is read,
+**then** it opens with `# Evaluation`, and `## Baseline` holds the line `` **Record**: `baseline.json`, SHA-256 `{64-hex digest}` `` whose
+digest equals the SHA-256 of the `baseline.json` written by the same run, and `baseline.json` contains neither
+the commit sha nor that digest.
+
+**AC-77** *(FR-20, FR-26, NFR-3)* **Given** an unapproved evaluation, **when** a re-run of
+`/refactor:modules-evaluate` re-measures `baseline.json` and then stops without writing `evaluation.md`, and
+`/refactor:modules-approve` runs, **then** it prints `Spec {dir}'s evaluation.md does not describe the current baseline.json: its Record digest is {recorded}, and baseline.json's SHA-256 is {current}. Re-run /refactor:modules-evaluate to evaluate the current record. Nothing was written.` with `{dir}` the spec's directory name,
+`{recorded}` the previous evaluation's digest and `{current}` the new record's, asks no question, and
+`git status --porcelain` is unchanged. **When** evaluate is re-run and writes `evaluation.md`, **then**
+`/refactor:modules-approve` asks its first question.
+
+**AC-78** *(FR-20)* **Given** a suggestion that no listed finding covers, whose removed reference the source
+shows to be used at a cited `file:line`, **when** it is evaluated, **then** the findings that rule out `GO`
+include a judged finding that cites that `file:line`, and the verdict is not `GO`. **Given** an evaluation
+with a listed finding, **then** that finding is listed whatever the planning sub-agent judges, and the verdict
+is not `GO`. **Given** a type move to a destination signed differently from its origin, **then**
+`## Dependencies` states the difference and no finding names it.
+
+**AC-79** *(FR-19, FR-24)* **Given** a suggestion that merges module `M` into module `N`, **when** it is
+evaluated, **then** no row of `## Targets` has `M` as its subject. **Given** any evaluation, **then** no two
+rows of `## Targets` share metric, subject and comparator. **Given** the option C reshape, which creates
+`Paramore.Brighter.Outbox.Relational`, **then** `## Targets` may hold `Ca Paramore.Brighter.Outbox.Relational >= 1`,
+and `/refactor:modules-check` reports its baseline value as `absent`.
 
 ## Additional Context
 
