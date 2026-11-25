@@ -86,20 +86,24 @@ public static class GatewaySkipConventionAudit
     /// to the artifact layout cannot silently desync the two audits.
     /// </summary>
     public static IEnumerable<string> EnumerateGatewayArtifacts(string repoRoot)
+        => EnumerateGatewayTemplates(repoRoot).Concat(EnumerateGeneratedGatewayCopies(repoRoot));
+
+    private static IEnumerable<string> EnumerateGatewayTemplates(string repoRoot)
     {
-        // ── Templates ─────────────────────────────────────────────────────────
         var templateRoot = Path.Combine(
             repoRoot, "tools", "Paramore.Brighter.Test.Generator",
             "Templates", "MessagingGateway");
 
-        if (Directory.Exists(templateRoot))
-        {
-            foreach (var file in Directory.EnumerateFiles(
-                         templateRoot, "*.cs.liquid", SearchOption.AllDirectories))
-                yield return file;
-        }
+        if (!Directory.Exists(templateRoot))
+            yield break;
 
-        // ── Generated copies ──────────────────────────────────────────────────
+        foreach (var file in Directory.EnumerateFiles(
+                     templateRoot, "*.cs.liquid", SearchOption.AllDirectories))
+            yield return file;
+    }
+
+    private static IEnumerable<string> EnumerateGeneratedGatewayCopies(string repoRoot)
+    {
         var testsRoot = Path.Combine(repoRoot, "tests");
         if (!Directory.Exists(testsRoot))
             yield break;

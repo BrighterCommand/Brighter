@@ -201,113 +201,121 @@ public static class DeadLetterPollContractAudit
 
         while (i < source.Length)
         {
-            // line comment
             if (Matches(source, i, "//"))
-            {
-                while (i < source.Length && source[i] != '\n')
-                {
-                    result[i] = ' ';
-                    i++;
-                }
-
-                continue;
-            }
-
-            // block comment
-            if (Matches(source, i, "/*"))
-            {
-                while (i < source.Length && !Matches(source, i, "*/"))
-                {
-                    if (source[i] != '\n')
-                    {
-                        result[i] = ' ';
-                    }
-
-                    i++;
-                }
-
-                for (var k = 0; k < 2 && i < source.Length; k++, i++)
-                {
-                    result[i] = ' ';
-                }
-
-                continue;
-            }
-
-            // verbatim string, interpolated or not
-            if (Matches(source, i, "@\"") || Matches(source, i, "$@\"") || Matches(source, i, "@$\""))
-            {
-                var quote = source.IndexOf('"', i);
-                result[quote] = ' ';
-                i = quote + 1;
-
-                while (i < source.Length)
-                {
-                    if (source[i] == '"' && Matches(source, i, "\"\""))
-                    {
-                        result[i] = ' ';
-                        result[i + 1] = ' ';
-                        i += 2;
-                        continue;
-                    }
-
-                    if (source[i] == '"')
-                    {
-                        result[i] = ' ';
-                        i++;
-                        break;
-                    }
-
-                    if (source[i] != '\n')
-                    {
-                        result[i] = ' ';
-                    }
-
-                    i++;
-                }
-
-                continue;
-            }
-
-            // regular string or char literal
-            if (source[i] == '"' || source[i] == '\'')
-            {
-                var terminator = source[i];
-                result[i] = ' ';
+                i = BlankLineComment(source, result, i);
+            else if (Matches(source, i, "/*"))
+                i = BlankBlockComment(source, result, i);
+            else if (IsVerbatimStringStart(source, i))
+                i = BlankVerbatimString(source, result, i);
+            else if (source[i] == '"' || source[i] == '\'')
+                i = BlankQuotedLiteral(source, result, i);
+            else
                 i++;
+        }
 
-                while (i < source.Length && source[i] != terminator)
-                {
-                    if (source[i] == '\\' && i + 1 < source.Length)
-                    {
-                        result[i] = ' ';
-                        result[i + 1] = ' ';
-                        i += 2;
-                        continue;
-                    }
+        return result.ToString();
+    }
 
-                    if (source[i] == '\n')
-                    {
-                        break;
-                    }
+    private static int BlankLineComment(string source, StringBuilder result, int i)
+    {
+        while (i < source.Length && source[i] != '\n')
+        {
+            result[i] = ' ';
+            i++;
+        }
 
-                    result[i] = ' ';
-                    i++;
-                }
+        return i;
+    }
 
-                if (i < source.Length && source[i] == terminator)
-                {
-                    result[i] = ' ';
-                    i++;
-                }
-
-                continue;
+    private static int BlankBlockComment(string source, StringBuilder result, int i)
+    {
+        while (i < source.Length && !Matches(source, i, "*/"))
+        {
+            if (source[i] != '\n')
+            {
+                result[i] = ' ';
             }
 
             i++;
         }
 
-        return result.ToString();
+        for (var k = 0; k < 2 && i < source.Length; k++, i++)
+        {
+            result[i] = ' ';
+        }
+
+        return i;
+    }
+
+    private static bool IsVerbatimStringStart(string source, int i) =>
+        Matches(source, i, "@\"") || Matches(source, i, "$@\"") || Matches(source, i, "@$\"");
+
+    private static int BlankVerbatimString(string source, StringBuilder result, int i)
+    {
+        var quote = source.IndexOf('"', i);
+        result[quote] = ' ';
+        i = quote + 1;
+
+        while (i < source.Length)
+        {
+            if (source[i] == '"' && Matches(source, i, "\"\""))
+            {
+                result[i] = ' ';
+                result[i + 1] = ' ';
+                i += 2;
+                continue;
+            }
+
+            if (source[i] == '"')
+            {
+                result[i] = ' ';
+                i++;
+                break;
+            }
+
+            if (source[i] != '\n')
+            {
+                result[i] = ' ';
+            }
+
+            i++;
+        }
+
+        return i;
+    }
+
+    private static int BlankQuotedLiteral(string source, StringBuilder result, int i)
+    {
+        var terminator = source[i];
+        result[i] = ' ';
+        i++;
+
+        while (i < source.Length && source[i] != terminator)
+        {
+            if (source[i] == '\\' && i + 1 < source.Length)
+            {
+                result[i] = ' ';
+                result[i + 1] = ' ';
+                i += 2;
+                continue;
+            }
+
+            if (source[i] == '\n')
+            {
+                break;
+            }
+
+            result[i] = ' ';
+            i++;
+        }
+
+        if (i < source.Length && source[i] == terminator)
+        {
+            result[i] = ' ';
+            i++;
+        }
+
+        return i;
     }
 
     private static bool Matches(string source, int index, string token) =>
