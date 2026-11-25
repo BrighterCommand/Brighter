@@ -53,6 +53,23 @@ public class TrippedTopicStoreGenerator(ILogger<TrippedTopicStoreGenerator> logg
         }
     }
 
+    /// <summary>
+    /// Computes every file <see cref="GenerateAsync(TestConfiguration)"/> would write for
+    /// <paramref name="configuration"/>, without writing any of them.
+    /// </summary>
+    /// <param name="configuration">The root test configuration containing trip store settings and destination folder.</param>
+    /// <returns>The trip store test files this configuration owns.</returns>
+    public IReadOnlyList<PlannedFile> Plan(TestConfiguration configuration)
+    {
+        var planned = new List<PlannedFile>();
+        foreach (var suite in Suites(configuration))
+        {
+            planned.AddRange(Plan(configuration, suite.Prefix, suite.TemplateFolderName, suite.Ignore));
+        }
+
+        return planned;
+    }
+
     private IReadOnlyList<GenerationSuite> Suites(TestConfiguration configuration)
     {
         var suites = new List<GenerationSuite>();
