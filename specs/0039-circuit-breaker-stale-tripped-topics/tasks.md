@@ -2055,7 +2055,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.9
   - References: `tests/Paramore.Brighter.MSSQL.Tests/CircuitBreaker/When_a_live_read_runs_should_change_nothing_and_not_return_an_expired_row.cs`, `When_expired_trips_are_ended_should_mark_the_row_and_never_delete_it.cs`.
 
-- [ ] **CHARACTERISE: T3.11 - Generated case: a recreated store keeps its trips and is of the configured StoreType, on MsSql, PostgreSql and MySql**
+- [x] **CHARACTERISE: T3.11 - Generated case: a recreated store keeps its trips and is of the configured StoreType, on MsSql, PostgreSql and MySql**
   - **USE COMMAND**: `/tdd:test-first when the trip store is recreated over the same table should read the first store's trip, and the store should be of the configured store type, rendered into the three sql test projects`
   - Test location: "tools/Paramore.Brighter.Test.Generator/Templates/TrippedTopics", rendered into the three projects' `CircuitBreaker/Generated/TrippedTopics`
   - Test file: `When_the_store_is_recreated_over_the_same_table_should_keep_its_trips.cs.liquid`, and its three rendered copies
