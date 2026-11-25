@@ -60,7 +60,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
      -> T3.36..T3.39 (ABORTED, purge, names, missing table) -> T3.40 (provisioning) -> T3.41 (local emulator run)
   3d T3.42 (configuration), T3.43, T3.44 (collection resolution) -> T3.45 (MongoDb store, generated suite)
      -> T3.46..T3.58 (validation, TTL minimum and index, rule-2 expiry, changed TTL, claim, revive, racing writes, purge, missing collection, CreateIfNotExists) -> T3.59
-  3e T3.60 (DynamoDB Local check) -> T3.61 (V3 store, generated suite) -> T3.62..T3.70 (names, TTL, expiry, no TTL, P pages, missing table, purge)
+  3e T3.60 (DynamoDB Local check) -> T3.61 (V3 store, generated suite) -> T3.61a (a lost end is skipped), T3.62..T3.70 (names, TTL, expiry, no TTL, P pages, missing table, purge)
      -> T3.71 (V4 store, same suite) -> T3.72, T3.73 (V4 parity) -> T3.74
   3f T3.75 (configuration) -> T3.76 (Firestore store, generated suite) -> T3.76a, T3.76b (ABORTED retry, 500-topic write batches) -> T3.77..T3.87 (validation, TTL, '/', explicit null, 501 rows, expiry, purge) -> T3.88
   3g T3.89 (remove gap marks), T3.90 (retirement check) -> T3.91, T3.92 (audit) -> T3.93..T3.95 (ADR 0089, release notes, Docs list) -> T3.96 (verification)
@@ -1901,7 +1901,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **USE COMMAND**: `/refactor:tidy-first add TrippedTopicStoreOperationCounter and TrippedTopicStoreCancellationSetup to Paramore.Brighter.Base.Test/CircuitBreaker beside RelationDatabaseTrippedTopicStoreTestBase, following OutstandingCountCancellationSetup, and give RecordingConnectionProvider a constructor that takes the counter`
   - Change:
     - Add `TrippedTopicStoreOperationCounter`, a thread-safe count of backend operations with `Increment()`, `Count` and `Reset()`. Each provider increments it at the boundary its backend offers: commands for SQL, command events for MongoDb, requests for DynamoDB and RPCs for Firestore.
-    - Add `TrippedTopicStoreCancellationSetup`: a store, whether the backend is held, how to release it, and the `TrippedTopicStoreOperationCounter` that the store's operations increment. ADR 0093's provider table names the first three parts; the counter lets T3.13's held branch assert AC-51's "starts no further operation". A not-held setup's counter is unused; that branch counts through `CreateCountingStoreAsync`. Model it on `tests/Paramore.Brighter.Base.Test/Outbox/OutstandingCountCancellationSetup.cs`.
+    - Add `TrippedTopicStoreCancellationSetup`: a store, whether the backend is held, how to release it, the `TrippedTopicStoreOperationCounter` that the store's operations increment, and `ClientCancellationException`, the `Type?` of the exception the backend's client ends a cancelled call with (null when it ends one with `OperationCanceledException`). ADR 0093's provider table names the first three parts; the last two are tasks-only additions. The counter lets T3.13's held branch assert AC-51's "starts no further operation". The client exception lets it accept a driver that reports the cancellation in its own exception, as `OutstandingCountCancellationSetup.ClientCancellationException` and `OutstandingCountCancellationOutboxBaseTests.cs:66-68` do (`SqlException`, `PostgresException`, `MySqlException`, `SqliteException`). A not-held setup's counter is unused; that branch counts through `CreateCountingStoreAsync`. Model it on `tests/Paramore.Brighter.Base.Test/Outbox/OutstandingCountCancellationSetup.cs`.
     - Add a second `RecordingConnectionProvider` constructor, `(IAmARelationalDbConnectionProvider inner, TrippedTopicStoreOperationCounter counter)`. Pass the counter through `RecordingDbConnection` to `RecordingDbCommand`, whose `Record()` calls `counter.Increment()` as well as recording the command. The existing constructor records only, as now. This is the SQL providers' counting boundary in T3.6, T3.22 and T3.35.
     - Nothing uses them yet. No production code changes.
   - Green before and after: `Paramore.Brighter.Base.Test` builds, and every `CircuitBreaker` test in `Paramore.Brighter.MSSQL.Tests`, `Paramore.Brighter.PostgresSQL.Tests` and `Paramore.Brighter.MySQL.Tests` passes.
@@ -1980,7 +1980,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - `CreateStoreOverTheSameTable` returns a new store object over that table.
     - `CreateCountingStoreAsync` returns a store over `new RecordingConnectionProvider(inner, counter)` (T3.1), which increments the counter for each command.
     - `CountRowsAsync` counts every row, ended rows included.
-    - `PrepareCancellationAsync` holds a row or table lock in an open transaction, as `DeadlockRowHolder` does, and releases it on dispose. Its store is over `new RecordingConnectionProvider(inner, setup's counter)` (T3.1), as `CreateCountingStoreAsync`'s is.
+    - `PrepareCancellationAsync` holds a row or table lock in an open transaction, as `DeadlockRowHolder` does, and releases it on dispose. Its store is over `new RecordingConnectionProvider(inner, setup's counter)` (T3.1), as `CreateCountingStoreAsync`'s is, with a command timeout that outlasts T3.13's `holdFor` of 10 seconds (for example 30 seconds). Its `ClientCancellationException` is the driver's, as the held outstanding-count stores give it: `SqlException` (`HeldMsSqlOutstandingCountStore.cs:66`), `PostgresException` and `MySqlException`.
     - `DeleteStoreAsync` drops the table and never throws.
   - Build the generator, regenerate the three projects, and build them for every target framework. The provider interface is the only file rendered under `CircuitBreaker/Generated/TrippedTopics`. The generated namespace (`{Namespace}.CircuitBreaker.TrippedTopics`) is a child of the hand-written one, so the case files that T3.7-T3.13 render beside the hand-written ones of the same name compile until T3.17-T3.19 retire the duplicates.
   - Covers: NFR-10, AC-47 (three of the outbox test projects). ADR 0093 step 4, the provider table in *`TrippedTopicStoreGenerator` and its templates*.
@@ -2065,7 +2065,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - The template holds a method that assigns a `{{ StoreType }}` to an `IAmATrippedTopicStore` variable. The project then does not compile when the configured type does not implement the contract. That check holds wherever the project builds, Spanner included, and reads no `project.assets.json`.
   - 🔁 RED mutation, one per store, each applied and reverted alone:
     - MsSql: in `MsSqlTrippedTopicStore.WriteOnceAsync`, remove `transaction.CommitAsync` (`MsSqlTrippedTopicStore.cs:186`).
-    - PostgreSql: `WriteOnceAsync` is one autocommit statement with no transaction (`PostgreSqlTrippedTopicStore.cs:155-173`), so replace the upsert with a `SELECT` of the same columns, which stores nothing.
+    - PostgreSql: `WriteOnceAsync` is one autocommit statement with no transaction (`PostgreSqlTrippedTopicStore.cs:157-174`), so replace the upsert with a `SELECT` of the same columns, which stores nothing.
     - MySql: in `MySqlTrippedTopicStore.WriteOnceAsync`, remove `transaction.CommitAsync` (`MySqlTrippedTopicStore.cs:189`).
     - Each store's copy must fail on "the second store reads the trip".
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
@@ -2098,12 +2098,12 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Test file: `When_a_trip_store_call_is_cancelled_should_end_the_call.cs.liquid`, and its three rendered copies
   - Test should verify:
     - The cancelled call is `EndExpiredAsync`, over one run-out row.
-    - Held branch: `PrepareCancellationAsync(holdFor)` returns a held store. `EndExpiredAsync` on it, with a token cancelled after a short delay, ends with `OperationCanceledException` well before `holdFor`. The call does not complete synchronously before its first `await`: the returned task is not completed when the call returns. It starts no further operation: once `holdFor` has elapsed, the hold is released and a further settle delay of twice the cancel delay has passed, the setup's counter is no higher than when the call ended.
-    - Not-held branch, where the provider reports the backend cannot be held and gives the reason: `EndExpiredAsync` on a store from `CreateCountingStoreAsync`, with a token already cancelled, does not throw synchronously; the returned task ends cancelled with `OperationCanceledException`; and that store's counter records no backend operation. The reason names the tracked issue for held-backend cancellation on that backend.
+    - Held branch: `PrepareCancellationAsync(holdFor)`, with `holdFor` 10 seconds, returns a held store. 10 seconds is under the held store's command timeout (T3.6, T3.22) and under MySQL's default `innodb_lock_wait_timeout` of 50 seconds, so no driver timeout can end the call while it is held. The test awaits the call to completion, bounded by `holdFor` plus 5 seconds, and asserts first that it ended with the cancellation, then that it ended well before `holdFor`. `EndExpiredAsync` on it, with a token cancelled after a short delay, ends with the cancellation well before `holdFor`: an `OperationCanceledException`, or an exception of the setup's `ClientCancellationException` type, as `OutstandingCountCancellationOutboxBaseTests.cs:66-68` accepts. The call does not complete synchronously before its first `await`: the returned task is not completed when the call returns. It starts no further operation: once `holdFor` has elapsed, the hold is released and a further settle delay of twice the cancel delay has passed, the setup's counter is no higher than when the call ended.
+    - Not-held branch, where the provider reports the backend cannot be held and gives the reason: `EndExpiredAsync` on a store from `CreateCountingStoreAsync`, with a token already cancelled, does not throw synchronously; the returned task ends cancelled with `OperationCanceledException`; and that store's counter records no backend operation. A not-held store meets this by checking the token before its first backend call (each store task, T3.35, T3.45, T3.61 and T3.76, says so), because its counting boundary (a command event, an SDK decorator, a gRPC interceptor) can see a call before the client checks the token. The reason names the tracked issue for held-backend cancellation on that backend.
   - 🔁 RED mutation, one per store, each applied and reverted alone, passing `CancellationToken.None` to the command that blocks on the held row:
     - MsSql and PostgreSql: the `EndExpiredOnceAsync` command, through `QueryTripsAsync` (`RelationDatabaseTrippedTopicStore.cs:300`).
     - MySql: one mutation that passes `CancellationToken.None` to every await in `EndExpiredOnceAsync` after `BeginTransactionAsync` (`MySqlTrippedTopicStore.cs:144-154`): the candidate `SELECT` through `QueryTripsAsync`, the `SELECT ... FOR UPDATE` command and its `ReadTripsAsync` in `LockStillExpiredAsync` (`:210-211`), the `UPDATE` in `MarkEndedAsync` (`:215-226`) and `transaction.CommitAsync` (`:154`). The `FOR UPDATE` and the `UPDATE` are the commands a held row blocks; the candidate `SELECT` is a consistent read that it does not. Mutating only the blocked commands is not enough: once the hold is released, the next await on the cancelled token throws `OperationCanceledException` late, and the copy would fail on "well before `holdFor`" instead.
-    - Under each mutation the call does not end with `OperationCanceledException`: it returns once the hold is released, or fails with the backend's command timeout exception if `holdFor` outlasts the store's command timeout. Each store's copy must fail on "ends with `OperationCanceledException`".
+    - Under each mutation the call does not end with the cancellation: the held store's command timeout outlasts `holdFor` (T3.6), so the call returns normally once the hold is released, and no driver exception is thrown that the client-exception slot could accept. Each store's copy must fail on "ends with the cancellation".
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing in `src`. Fix template defects in the template.
@@ -2130,7 +2130,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - Add `CircuitBreaker/Generated/TrippedTopics` to the *Architecture* tree.
     - Add a **TrippedTopics** row set to *Templates*: the provider interface and the seven cases, one line each, as ADR 0093's template table gives them.
     - Add the `TrippedTopicStore` / `TrippedTopicStores` fields and the seven gap marks to *Configuration*.
-    - Add a *Trip Store Provider Pattern* subsection: one entry per trip table, not per outbox variant; the six provider members; the counting boundary per backend; `PrepareCancellationAsync`.
+    - Add a *Trip Store Provider Pattern* subsection: one entry per trip table, not per outbox variant; the six provider members; the counting boundary per backend; `PrepareCancellationAsync` and the setup's counter and `ClientCancellationException`.
     - Add the trip store projects to *Projects Using the Generator*, and `Templates/TrippedTopics/` to *Step 1* of *How to Modify Generated Tests*.
   - Covers: AC-46 (the description). NFR-10. ADR 0093 step 3.
   - Depends on: T3.14
@@ -2203,7 +2203,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Test files: the seven generated cases, rendered from a new `TrippedTopicStore` entry in `tests/Paramore.Brighter.Sqlite.Tests/test-configuration.json`. Declare one entry for the Text and Binary outboxes: `"StoreType": "Paramore.Brighter.Outbox.Sqlite.SqliteTrippedTopicStore"`, `"Category": "Sqlite"`. Add the hand-written `SqliteTrippedTopicStoreProvider`:
     - The store is over a temporary file, never `:memory:`, with a unique table from `GetDDL`.
     - Counting is through `RecordingConnectionProvider`'s counter constructor (T3.1).
-    - The backend is held by a second connection's `BEGIN IMMEDIATE` on the file. The held store is over a `RecordingConnectionProvider` built with the setup's counter (T3.1). An abandoned statement still completes after the release; that is not a further operation, because no new command is started.
+    - The backend is held by a second connection's `BEGIN IMMEDIATE` on the file. The held store is over a `RecordingConnectionProvider` built with the setup's counter (T3.1), with a command timeout that outlasts T3.13's `holdFor` of 10 seconds (for example 30 seconds), so a `SQLITE_BUSY` at the default 2 seconds (T3.25) cannot pass for the cancellation. Its `ClientCancellationException` is `SqliteException`, as `HeldSqliteOutstandingCountStore.cs:66` gives it. An abandoned statement still completes after the release; that is not a further operation, because no new command is started.
     - `DeleteStoreAsync` drops the table and deletes the file.
   - Test should verify:
     - All seven generated cases pass (RED first: the store type does not exist, so the project does not compile).
@@ -2417,7 +2417,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Test location: "tests/Paramore.Brighter.Gcp.Tests/CircuitBreaker/Spanner/Generated/TrippedTopics" (generated), with the provider in "tests/Paramore.Brighter.Gcp.Tests/Spanner/CircuitBreaker"
   - Test files: the seven generated cases, rendered from a new `TrippedTopicStores` section in `tests/Paramore.Brighter.Gcp.Tests/test-configuration.json` with one named entry `Spanner`: `"StoreType": "Paramore.Brighter.Outbox.Spanner.SpannerTrippedTopicStore"`, `"Category": "Spanner"`. One entry serves both `SpannerBinary` and `SpannerText`. Add the hand-written `SpannerTrippedTopicStoreProvider`:
     - The table is unique, created from `GetDDL` and `GetIndexDDL`.
-    - Counting is through `RecordingConnectionProvider`'s counter constructor (T3.1), over the `SpannerConnectionProvider`. That works only if the store uses `DbConnection` APIs alone; if it needs `SpannerConnection`-specific ones, count at the gRPC boundary instead (a call interceptor, as T3.76a does for Firestore) and say so in the provider, and T3.36 counts there too.
+    - Counting is through `RecordingConnectionProvider`'s counter constructor (T3.1), over the `SpannerConnectionProvider`. That works only if the store uses `DbConnection` APIs alone; if it needs `SpannerConnection`-specific ones, count at the gRPC boundary instead (a call interceptor, as T3.76a does for Firestore) and say so in the provider. T3.36 then injects its `ABORTED` at that boundary too, failing the first `Commit` RPC as T3.76a does for Firestore, and counts attempts as `Commit` RPCs.
     - The backend is reported as not held, with a reason naming a tracked issue for held-backend cancellation on Spanner. The emulator runs one read-write transaction at a time and aborts a concurrent one rather than blocking it, so an open transaction cannot hold the store's call. Opening that issue is part of this task.
     - `DeleteStoreAsync` drops the index and the table and never throws.
   - Test should verify:
@@ -2430,22 +2430,23 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - Write: one read-write transaction. Per topic, in ordinal order, `UPDATE ... THEN RETURN` with MsSql's `CASE` rules and `GREATEST`, then `INSERT ... THEN RETURN` when no row matched.
     - End expired: one `UPDATE ... WHERE EndedAt IS NULL AND TripTime <= @cutoff THEN RETURN Topic, TripTime` in a read-write transaction.
     - Read live: one single-use `SELECT`.
-    - Override `AddStampParameter` and `ReadStamp` for a UTC `Timestamp`. Pass the token and the command timeout to every call.
+    - Override `AddStampParameter` and `ReadStamp` for a UTC `Timestamp`. Pass the token and the command timeout to every call. When the token is already cancelled, throw `OperationCanceledException` inside the async path before the first backend call, so the returned task ends cancelled and the call does not throw synchronously (T3.13's not-held branch).
   - Covers: FR-10, FR-10.1, FR-10.2, FR-10.3, FR-10.4, FR-10.5 (partly: not-held branch), NFR-10, NFR-12, AC-47 (Spanner), AC-48, AC-49, AC-50, AC-51 (partly: not-held branch). ADR 0093 step 9, the Spanner rows of both store tables. Risk row 2.
   - Depends on: T3.34 (and T3.34a if it ran), T3.16
   - References: `src/Paramore.Brighter.Outbox.Spanner/SpannerOutboxBuilder.cs` (`GetDDL`, `GetCausationIndexDDL`), `src/Paramore.Brighter.Outbox.MsSql/MsSqlTrippedTopicStore.cs` (the `CASE` rules), `tests/Paramore.Brighter.Gcp.Tests/test-configuration.json`, `tests/Paramore.Brighter.Gcp.Tests/Spanner/SpannerTestHelper.cs`.
 
 - [ ] **TEST + IMPLEMENT: T3.36 - The Spanner trip store retries ABORTED once**
-  - **USE COMMAND**: `/tdd:test-first when a spanner trip store write is aborted by a conflicting transaction should retry it once and succeed, a second abort should reach the caller, and a failure that is not an abort should reach the caller with no retry`
+  - **USE COMMAND**: `/tdd:test-first when a spanner trip store write is aborted should retry it once and succeed, a second abort should reach the caller, and a failure that is not an abort should reach the caller with no retry`
   - Test location: "tests/Paramore.Brighter.Gcp.Tests/Spanner/CircuitBreaker"
   - Test file: `When_the_spanner_trip_store_is_aborted_should_retry_once_and_succeed.cs`
   - Test should verify:
-    - A conflicting read-write transaction on the emulator makes the store's first attempt fail with gRPC status `ABORTED`. The store runs the write once more and returns its result.
-    - When the retry is aborted too (the conflicting transaction is kept open across both attempts), the second `ABORTED` reaches the caller, and the store makes no third attempt, counted through `RecordingConnectionProvider`'s counter constructor (T3.1).
-    - A failure that is not `ABORTED` (for example a missing table) reaches the caller with no retry.
+    - How the abort is provoked: a conflicting transaction on the emulator cannot be ended between the two attempts, because `RunWithDeadlockRetryAsync` (`RelationDatabaseTrippedTopicStore.cs:152-162`) retries at once with no hook. So, as T3.24 does for Sqlite, the store is built over a connection provider over the real emulator whose first connection's first command (in the second case, the first command of each of the first two connections) throws `RpcException` with `StatusCode.Aborted`. Every other command runs on the emulator. Each attempt opens its own connection, so the provider counts attempts as connections. If T3.35 had to count at the gRPC boundary instead, the same cases run through that interceptor: it fails the first `Commit` RPC (second case: the first two) with `StatusCode.Aborted`, and attempts are counted as `Commit` RPCs.
+    - First case: the store runs the write once more, on a second connection, and returns its result, and the row is stored.
+    - Second case: the second `ABORTED` reaches the caller, and the provider sees exactly two connections, so there is no third attempt.
+    - A failure that is not `ABORTED` (a missing table, on the real emulator) reaches the caller after one connection, with no retry.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
-    - Override `IsDeadlock` to return true for a `SpannerException` (or `RpcException`) whose status is `ABORTED`.
+    - Override `IsDeadlock` to return true for an `RpcException` with `StatusCode.Aborted` (the test injects it) and for a `SpannerException` with `ErrorCode.Aborted`.
   - Covers: FR-10.4. ADR 0093 step 9, *Why Spanner uses `UPDATE ... THEN RETURN`* (two first trips abort, retried once), the `IsDeadlock` row.
   - Depends on: T3.35
   - References: `src/Paramore.Brighter/CircuitBreaker/RelationDatabaseTrippedTopicStore.cs:151-172`.
@@ -2578,7 +2579,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - Write: per topic, in ordinal order, `FindOneAndUpdateAsync` on `_id` with `IsUpsert`, an aggregation-pipeline update that sets `PriorTripTime`, `EndedAt` and `TripTime` from the old document, and `ReturnDocument.After`. `TimeStamp` arrives in T3.49.
     - End expired: `UpdateManyAsync` with a pipeline that sets `EndedAt`, a fresh `ClaimToken` and `ClaimedTripTime = TripTime` on unmarked rows at or before the cutoff, then `FindAsync` by the claim token, returning `_id` and `ClaimedTripTime`.
     - Read live: one `FindAsync` on `EndedAt` null and `TripTime` after the cutoff.
-    - Pass the token to every driver call.
+    - Pass the token to every driver call. When the token is already cancelled, throw `OperationCanceledException` inside the async path before the first driver call, collection resolution included, so the returned task ends cancelled and the call does not throw synchronously (T3.13's not-held branch).
   - Covers: FR-10, FR-10.1, FR-10.2, FR-10.3, FR-10.5 (partly: not-held branch), NFR-5, NFR-10, AC-47 (MongoDb), AC-48, AC-49, AC-50, AC-51 (partly: not-held branch). ADR 0093 step 14, the MongoDb rows of both store tables, *`MongoDbTrippedTopicStore`*, *Why MongoDb ends rows with a claim token*, *Why UTC ticks*.
   - Depends on: T3.44, T3.16
   - References: `src/Paramore.Brighter.Outbox.MongoDb/MongoDbOutbox.cs`, `src/Paramore.Brighter.Outbox.MongoDb/OutboxMessage.cs` (`IMongoDbCollectionTTL`), `tests/Paramore.Brighter.MongoDb.Tests/Outbox/MongoDbOutboxProvider.cs`, `tests/Paramore.Brighter.MongoDb.Tests/test-configuration.json`.
@@ -2679,7 +2680,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - The collection has `brighter_ttl_{name}` with 7 days, and the store is configured with 8 days.
     - A read through a `DistributedOutboxCircuitBreaker` falls back, logs one Warning carrying the index conflict, and `StoreStatus` reports the failure.
     - The old index still exists with 7 days.
-  - 🔁 RED mutation: in `BaseMongoDb`'s async resolution, catch the `MongoCommandException` from index creation and continue. The test must fail on "`StoreStatus` reports the failure". Revert.
+  - 🔁 RED mutation: in `BaseMongoDb`'s async resolution, catch the `MongoCommandException` from index creation and continue. The read then succeeds, so the test must fail on "falls back, logs one Warning carrying the index conflict", the first assertion it reaches. Revert.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing. MongoDB refuses an index whose name exists with other options.
@@ -2815,12 +2816,28 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - Add the public, attributed `TrippedTopicItem` (`[DynamoDBTable("brighter_tripped_topics")]`, `Topic` `S` hash key, `TripTime` `N`, `EndedAt` `N`, `ExpiresAt` `N`), keyed as `MessageItem.cs:12-13` declares its table.
     - Add `DynamoDbTrippedTopicStore(IAmazonDynamoDB client, string tableName = "brighter_tripped_topics", TimeSpan? timeToLive = null)` in `src/Paramore.Brighter.Outbox.DynamoDB/`.
     - Write: per topic, in ordinal order, `UpdateItem` with `SET TripTime = :t REMOVE EndedAt`, condition `attribute_not_exists(Topic) OR TripTime < :t`, `ReturnValues ALL_OLD`, and `ReturnValuesOnConditionCheckFailure ALL_OLD` or the T3.60 fallback. Map the old item to the result. `ExpiresAt` arrives in T3.64 and T3.67.
-    - End expired: a consistent `Scan` for unmarked rows at or before the cutoff, then per row a conditional `UpdateItem` that sets `EndedAt` while the row is still unmarked and still expired.
+    - End expired: a consistent `Scan` for unmarked rows at or before the cutoff, then per row a conditional `UpdateItem` that sets `EndedAt` while the row is still unmarked and still expired. T3.61 does not catch `ConditionalCheckFailedException`; what a failed condition means arrives in T3.61a.
     - Read live: a consistent `Scan` for unmarked rows after the cutoff.
-    - Stamps are UTC ticks as `N`. Pass the token to every SDK call. Paging arrives in T3.68.
+    - Stamps are UTC ticks as `N`. Pass the token to every SDK call. When the token is already cancelled, throw `OperationCanceledException` inside the async path before the first SDK call, so the returned task ends cancelled and the call does not throw synchronously (T3.13's not-held branch). Paging arrives in T3.68.
   - Covers: FR-10, FR-10.1, FR-10.2, FR-10.3, FR-10.5 (partly: not-held branch), FR-10A.3, FR-10.9, NFR-5, NFR-10, AC-47 (DynamoDB), AC-48, AC-49, AC-50, AC-51 (partly: not-held branch), AC-53 (DynamoDB). ADR 0093 step 15, the DynamoDB rows of both store tables, *`DynamoDbTrippedTopicStore`*, *Why DynamoDB scans rather than querying a sparse index*.
   - Depends on: T3.60, T3.16
   - References: `src/Paramore.Brighter.Outbox.DynamoDB/MessageItem.cs:12-13`, `tests/Paramore.Brighter.DynamoDB.Tests/Outbox/DynamoDbOutboxTable.cs:76-99`, `tests/Paramore.Brighter.DynamoDB.Tests/Outbox/DynamoDBOutboxProvider.cs`, `src/Paramore.Brighter.DynamoDb/` (`DynamoDbTableFactory`, `DynamoDbTableBuilder`).
+
+- [ ] **TEST + IMPLEMENT: T3.61a - A DynamoDB end of expired trips skips a row another caller ended between its Scan and its update**
+  - **USE COMMAND**: `/tdd:test-first when another caller ends a dynamodb trip row between end expired's scan and its conditional update should skip that row without failing and return the other rows it ended`
+  - Test location: "tests/Paramore.Brighter.DynamoDB.Tests/CircuitBreaker"
+  - Test file: `When_a_dynamodb_trip_row_is_ended_by_another_caller_during_end_expired_should_skip_it.cs`
+  - Test should verify:
+    - Three run-out rows, `orders`, `payments` and `refunds`. The store is over an `IAmazonDynamoDB` decorator that, on the end-expired `UpdateItem` whose key is `orders`, wherever it falls in the `Scan` order, first marks `orders` ended through the raw client, then forwards the request. That request's condition fails with `ConditionalCheckFailedException`.
+    - `EndExpiredAsync` does not throw, and returns `payments` and `refunds` only.
+    - `orders` keeps the `EndedAt` the other caller wrote.
+    - RED first: T3.61's end-expired lets the `ConditionalCheckFailedException` escape.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Catch `ConditionalCheckFailedException` from the end-expired `UpdateItem`: another caller ended that row, or a write revived it, so it is not this call's. Skip it and go on. It is not a store failure. Any other exception still reaches the caller.
+  - Covers: FR-4.4 (each ended trip is returned to exactly one caller), FR-10.5, NFR-5, AC-48 (racing end, the losing caller). ADR 0093 the DynamoDB end-expired cell ("sets `EndedAt` only while the row is still unmarked and still expired"). T3.9 counts a throwing caller as returning nothing, so only this test catches a loser that throws, which the breaker would log as a read failure and fall back on.
+  - Depends on: T3.61
+  - References: `src/Paramore.Brighter/CircuitBreaker/DistributedOutboxCircuitBreaker.cs:150-157` (a thrown read failure logs and falls back).
 
 - [ ] **TEST + IMPLEMENT: T3.62 - The DynamoDB trip store rejects an unsafe table name or one outside 3 to 255 characters**
   - **USE COMMAND**: `/tdd:test-first when the dynamodb trip store is given an unsafe table name or one shorter than three or longer than 255 characters should reject it at construction`
@@ -2910,6 +2927,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Test file: `When_a_dynamodb_trip_table_spans_several_scan_pages_should_cost_pages_plus_ended_rows.cs`
   - Test should verify:
     - Rows are seeded through the raw `IAmazonDynamoDB` client until the table spans more than one 1 MB page: about 10,000 rows, or fewer items padded with a large unused attribute. The store takes no page-size setting.
+    - P is measured, not assumed: before each store call, the test runs a raw consistent paginated `Scan` through the uncounted client, with that call's own filter (live rows for `ReadLiveAsync`, run-out unmarked rows for `EndExpiredAsync`), follows `LastEvaluatedKey`, and counts its pages. P > 1 is asserted, so the table really spans several pages.
     - `ReadLiveAsync` returns every live row and makes exactly P `Scan` requests.
     - `EndExpiredAsync` with k run-out rows makes P `Scan` requests plus k `UpdateItem` requests, returns all k rows, and no row past the first page is missed.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
@@ -2956,18 +2974,19 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - All seven generated cases pass on DynamoDB Local. RED first: the V4 store type does not exist.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
-    - Copy `DynamoDbTrippedTopicStore` and `TrippedTopicItem` into `src/Paramore.Brighter.Outbox.DynamoDB.V4/` with the V4 namespace, as the outbox is duplicated. Copy everything T3.61-T3.69 delivered, and change only what the V4 SDK requires.
+    - Copy `DynamoDbTrippedTopicStore` and `TrippedTopicItem` into `src/Paramore.Brighter.Outbox.DynamoDB.V4/` with the V4 namespace, as the outbox is duplicated. Copy everything T3.61-T3.69 (with T3.61a) delivered, and change only what the V4 SDK requires.
   - Covers: FR-10.1, FR-10.5 (partly: not-held branch), FR-10.8, FR-10A.3, NFR-10, AC-47 (DynamoDB V4), AC-51 (partly: not-held branch), AC-53 (V3 and V4 same results). ADR 0093 step 16, alternative 15, Risk "a V3 or V4 fix lands in one copy only".
-  - Depends on: T3.70, T3.69, T3.68, T3.67
+  - Depends on: T3.70, T3.69, T3.68, T3.67, T3.61a
   - References: `src/Paramore.Brighter.Outbox.DynamoDB.V4/`, `src/Paramore.Brighter.DynamoDb.V4/`, `tests/Paramore.Brighter.DynamoDB.V4.Tests/test-configuration.json`.
 
-- [ ] **CHARACTERISE: T3.72 - DynamoDB V4 rejects bad names and short TTLs, keeps the P-pages bound and names a missing table, as V3 does**
-  - **USE COMMAND**: `/tdd:test-first when the dynamodb v4 trip store is given the v3 name, ttl, paging and missing table cases should behave exactly as v3`
+- [ ] **CHARACTERISE: T3.72 - DynamoDB V4 rejects bad names and short TTLs, skips a lost end, keeps the P-pages bound and names a missing table, as V3 does**
+  - **USE COMMAND**: `/tdd:test-first when the dynamodb v4 trip store is given the v3 name, ttl, lost end, paging and missing table cases should behave exactly as v3`
   - Test location: "tests/Paramore.Brighter.DynamoDB.V4.Tests/CircuitBreaker"
-  - Test files: V4 copies of the T3.62, T3.63, T3.68 and T3.69 test files, one file per case, with the V4 namespaces only. One behaviour: V3 and V4 parity (FR-10.8).
+  - Test files: V4 copies of the T3.61a, T3.62, T3.63, T3.68 and T3.69 test files, one file per case, with the V4 namespaces only. One behaviour: V3 and V4 parity (FR-10.8).
   - Test should verify:
     - Each copied case's assertions, unchanged. The T3.69 copy keeps T3.29's order: the first read before any trip.
   - 🔁 RED mutation, one per copied file, each in the V4 store only, applied and reverted alone:
+    - T3.61a copy: let the end-expired `ConditionalCheckFailedException` escape; it must fail on "does not throw".
     - T3.62 copy: remove the 3-to-255-character guard from the constructor; it must fail on "a name outside 3 to 255 characters is rejected".
     - T3.63 copy: remove the 7-day TTL floor; it must fail on "a TTL under 7 days is rejected".
     - T3.68 copy: stop following `LastEvaluatedKey`; it must fail on "every live row returned".
@@ -2975,9 +2994,9 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing. A failure is a V4 copy defect, fixed in V4 to match V3.
-  - Covers: FR-10.8, FR-10A.5, FR-10A.6, FR-10.7, AC-54 (DynamoDB V4), AC-53. ADR 0093 step 16.
+  - Covers: FR-10.8, FR-10A.5, FR-10A.6, FR-10.7, AC-48 (V4 losing caller), AC-50 (V4 P-pages bound), AC-54 (DynamoDB V4), AC-53. ADR 0093 step 16.
   - Depends on: T3.71
-  - References: the T3.62, T3.63, T3.68 and T3.69 test files.
+  - References: the T3.61a, T3.62, T3.63, T3.68 and T3.69 test files.
 
 - [ ] **CHARACTERISE: T3.73 - DynamoDB V4 sets and keeps ExpiresAt, removes it with no TTL, and purges, as V3 does**
   - **USE COMMAND**: `/tdd:test-first when the dynamodb v4 trip store is given the v3 expiry, no ttl and purge cases should behave exactly as v3`
@@ -3040,7 +3059,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - Write: one transaction, topics in ordinal order. `BatchGetDocuments` in the transaction, the later-of rule in the store, then `Commit`. A losing write changes nothing. Batches of 500 arrive in T3.76b.
     - End expired: `RunQuery` on `EndedAt == null`, filtering the run-out rows in the store. If any has run out, then per batch of 500, a transaction that re-reads them, marks them ended and commits. The `ABORTED` retry arrives in T3.76a.
     - Read live: one `RunQuery` on `EndedAt == null`, dropping rows at or before the cutoff.
-    - Pass `CallSettings.FromCancellationToken` on every RPC. `Ttl` arrives in T3.83 and T3.86, and topic encoding in T3.80.
+    - Pass `CallSettings.FromCancellationToken` on every RPC. When the token is already cancelled, throw `OperationCanceledException` inside the async path before the first RPC, so the returned task ends cancelled and the call does not throw synchronously (T3.13's not-held branch). `Ttl` arrives in T3.83 and T3.86, and topic encoding in T3.80.
   - Covers: FR-10, FR-10.1, FR-10.2, FR-10.3, FR-10.5 (partly: not-held branch), FR-10.7, NFR-5, NFR-10, AC-47 (Firestore), AC-48, AC-49, AC-50, AC-51 (partly: not-held branch). ADR 0093 step 18, the Firestore rows of both store tables, *`FirestoreTrippedTopicStore`*, *Why Firestore queries one field*, alternative 9.
   - Depends on: T3.75
   - References: `src/Paramore.Brighter.Outbox.Firestore/FirestoreOutbox.cs`, `tests/Paramore.Brighter.Gcp.Tests/test-configuration.json`, `tests/Paramore.Brighter.Gcp.Tests/Firestore/Configuration.cs`.
@@ -3332,7 +3351,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - a Firestore `Ttl` of `TimeSpan.Zero` is rejected, where the outbox reads it as no TTL;
     - the MongoDb index `brighter_ttl_{name}`, and dropping it before changing or removing the TTL;
     - the purge with no TTL for each document store, with its cutoff form (UTC ticks on MongoDb, at least a day old, and on DynamoDB; a `Timestamp` on Firestore), using the snippets tested in T3.56, T3.70 and T3.87.
-  - Covers: FR-9, FR-9.2 (Phase 3), AC-55. ADR 0093 step 22.
+  - Covers: FR-9, FR-9.2 (Phase 3), FR-4.4 (the release note of its TTL exception), AC-55. ADR 0093 step 22.
   - Depends on: T3.93
   - References: `release_notes.md:168`.
 
@@ -3392,7 +3411,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
 | FR-3 | T2.10 |
 | FR-3.1 | T2.13, T2.39 |
 | FR-3.2 | T2.19 |
-| FR-3.3 | T2.14, T2.16a, T2.18, T2.67 |
+| FR-3.3 | T2.14, T2.16a, T2.18, T2.67; Phase 3: T3.55 |
 | FR-3.4 | T2.23, T2.66 |
 | FR-3.5 | T2.44 |
 | FR-3.6 | T2.10, T2.12, T2.39 |
@@ -3405,7 +3424,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
 | FR-4.3 | T2.20 |
 | FR-4.4 | T2.6, T2.7, T2.10, T2.16, T2.20, T2.57a, T2.58a, T2.59a, T2.66 |
 | FR-4A | T2.49, T2.50 |
-| FR-5 | T2.27 |
+| FR-5 | T2.27; Phase 3: T3.29, T3.39, T3.52, T3.57, T3.69 (each backend's failure reaches the fallback) |
 | FR-5.1 | T2.27, T2.40 |
 | FR-5.2 | T2.28, T2.28a |
 | FR-5.3 | T2.29 |
@@ -3428,19 +3447,19 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
 | FR-8.3 | T2.54, T2.56a |
 | FR-8.4 | T2.30, T2.30a, T2.30b, T2.55, T2.55a, T2.56b |
 | FR-8.5 | T2.56 |
-| FR-8.6 | T1.7, T2.16, T2.16a, T2.17, T2.33 |
+| FR-8.6 | T1.7, T2.16, T2.16a, T2.17, T2.33; Phase 3: T3.54 |
 | FR-8.7 | T2.72 |
 | FR-9 | T1.14, T1.14a, T2.70-T2.72 (sub-items below) |
 | FR-9.1 | T1.14a, T2.70 |
 | FR-9.2 | T1.14, T2.71 |
 | FR-9.3 | T2.72 |
 | NFR-1 | T1.1, T1.3, T1.15, T2.1, T2.51, T2.69 |
-| NFR-2 | T2.8, T2.11, T2.12, T2.26, T2.39a, T2.43, T2.47 |
-| NFR-3 | T2.3, T2.10, T2.25, T2.26, T2.44, T2.57b, T2.58b, T2.59b |
+| NFR-2 | T2.8, T2.11, T2.12, T2.26, T2.39a, T2.43, T2.47; Phase 3: T3.12, T3.68, T3.82 |
+| NFR-3 | T2.3, T2.10, T2.25, T2.26, T2.44, T2.57b, T2.58b, T2.59b; Phase 3: T3.13, T3.23, T3.23a, T3.25 |
 | NFR-4 | T2.31, T2.35, T2.49, T2.56 |
-| NFR-5 | T1.1, T1.10, T1.11, T2.6, T2.7, T2.18, T2.31, T2.36, T2.57a, T2.58a, T2.59a, T2.60, T2.67, T3.76a (Firestore `ABORTED` retry) |
+| NFR-5 | T1.1, T1.10, T1.11, T2.6, T2.7, T2.18, T2.31, T2.36, T2.57a, T2.58a, T2.59a, T2.60, T2.67; Phase 3: T3.8, T3.9, T3.45, T3.53, T3.54, T3.55, T3.61, T3.61a, T3.76, T3.76a (Firestore `ABORTED` retry) |
 | NFR-6 | T1.4, T2.5, T2.10, T2.14, T2.24 |
-| NFR-7 | T1.15, T2.57, T2.58, T2.59 |
+| NFR-7 | T1.15, T2.57, T2.58, T2.59; Phase 3: T3.96 |
 | NFR-8 | T1.1, T1.10, T1.11, T2.10, T2.36 |
 | NFR-9 | T2.25, T2.26, T2.27, T2.28, T2.28a, T2.38, T2.40, T2.41, T2.42, T2.43a, T2.60a-T2.60c, T2.69 |
 | AC-1 | T1.4 |
@@ -3486,17 +3505,17 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
 | AC-42 | T2.14, T2.15, T2.16 |
 | AC-43 | T2.39c |
 | AC-44 | T2.38 |
-| FR-4.4 (Phase 3: the document-store TTL exception) | T3.47, T3.48, T3.49-T3.52, T3.63-T3.67, T3.73, T3.78, T3.79, T3.83-T3.86, T3.93 (amendment), T3.94 (release notes); the exactly-once Reset parts held by T3.9, T3.53, T3.54 |
+| FR-4.4 (Phase 3: the document-store TTL exception) | T3.47, T3.48, T3.49-T3.51, T3.63-T3.67, T3.73, T3.78, T3.79, T3.83-T3.86, T3.93 (amendment), T3.94 (release notes); the exactly-once Reset parts held by T3.9, T3.10, T3.53, T3.54, T3.61a |
 | FR-9 (Phase 3 records) | T3.93, T3.94, T3.95 |
 | FR-9.1 (Phase 3) | T3.93 |
 | FR-9.2 (Phase 3) | T3.94 |
 | FR-9.3 (Phase 3) | T3.95 |
-| FR-10 | T3.22, T3.35, T3.45, T3.61, T3.71, T3.76, T3.80, T3.81 |
+| FR-10 | T3.22, T3.35, T3.45, T3.61, T3.76, T3.76b, T3.80, T3.81 |
 | FR-10.1 | T3.22, T3.35, T3.45, T3.61, T3.71, T3.76, T3.92, T3.96 |
 | FR-10.2 | T3.22, T3.26, T3.35, T3.42, T3.45, T3.61, T3.75, T3.76, T3.32, T3.96 |
 | FR-10.3 | T3.11, T3.22, T3.26, T3.35, T3.45, T3.61, T3.76 |
 | FR-10.4 | T3.20, T3.22, T3.24, T3.25, T3.33, T3.34a, T3.35, T3.36 |
-| FR-10.5 | T3.13, T3.21, T3.22, T3.23, T3.23a, T3.35 (partly: not-held branch), T3.44, T3.45 (partly: not-held branch), T3.60, T3.61 and T3.71 (partly: not-held branch), T3.76 (partly: not-held branch) |
+| FR-10.5 | T3.13, T3.21, T3.22, T3.23, T3.23a, T3.35 (partly: not-held branch), T3.44, T3.45 (partly: not-held branch), T3.60, T3.61 and T3.71 (partly: not-held branch), T3.61a, T3.76 (partly: not-held branch) |
 | FR-10.6 | T3.10, T3.27, T3.37, T3.47-T3.52, T3.56, T3.63-T3.67, T3.70, T3.73, T3.78, T3.79, T3.83-T3.87 |
 | FR-10.7 | T3.12, T3.53, T3.68, T3.72, T3.76, T3.76b, T3.82 |
 | FR-10.8 | T3.60, T3.71, T3.72, T3.73, T3.74 |
@@ -3515,9 +3534,9 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
 | AC-45 | T3.91, T3.92 |
 | AC-46 | T3.2, T3.7-T3.13, T3.14, T3.15 |
 | AC-47 | T3.3, T3.6, T3.14, T3.16, T3.22, T3.32, T3.35, T3.41, T3.45, T3.59, T3.61, T3.71, T3.74, T3.76, T3.88, T3.89, T3.96 |
-| AC-48 | T3.7, T3.8, T3.9, T3.10, T3.22, T3.35, T3.45, T3.61, T3.71, T3.76, T3.81 |
+| AC-48 | T3.7, T3.8, T3.9, T3.10, T3.22, T3.35, T3.45, T3.61, T3.61a, T3.72, T3.76, T3.81 |
 | AC-49 | T3.11, T3.22, T3.26, T3.35, T3.45, T3.61, T3.76 |
-| AC-50 | T3.12, T3.68, T3.72, T3.82 |
+| AC-50 | T3.12, T3.68, T3.72, T3.82; T3.22, T3.35, T3.45, T3.61, T3.76 (each store passes the generated read-cost case) |
 | AC-51 | T3.13 (held branch on MsSql, PostgreSql, MySql: the call ends with the cancellation and starts no further operation), T3.22 (held branch on Sqlite), T3.23a (a cancelled Sqlite call blocked on the lock), T3.35, T3.45, T3.61, T3.71 and T3.76 (the not-held branch only: partly covered; a tracked issue holds the held-backend case on Spanner, MongoDb, DynamoDB and Firestore) |
 | AC-52 | T3.30, T3.31, T3.40 |
 | AC-53 | T3.43, T3.57, T3.58, T3.61, T3.71, T3.72, T3.74, T3.88 |
@@ -3592,7 +3611,7 @@ Every requirement and acceptance criterion maps to at least one task. Phase 3 re
 | Properties 1-3, Sqlite row (upsert `RETURNING` with `PriorTripTime`; `UPDATE ... RETURNING`; one `SELECT`) | T3.20, T3.22 |
 | Properties 1-3, Spanner row (one read-write transaction, `UPDATE ... THEN RETURN` then `INSERT ... THEN RETURN`; end in a RW transaction; single-use `SELECT`) | T3.33, T3.35 |
 | Properties 1-3, MongoDb row (`FindOneAndUpdateAsync` pipeline upsert; `UpdateManyAsync` with claim token then `FindAsync`; one `FindAsync`) | T3.45, T3.49, T3.53 |
-| Properties 1-3, DynamoDB and V4 row (conditional `UpdateItem` with `ALL_OLD` and `ReturnValuesOnConditionCheckFailure`; consistent Scan then per-row conditional update; consistent Scan) | T3.60, T3.61, T3.64, T3.67, T3.71 |
+| Properties 1-3, DynamoDB and V4 row (conditional `UpdateItem` with `ALL_OLD` and `ReturnValuesOnConditionCheckFailure`; consistent Scan then per-row conditional update; consistent Scan) | T3.60, T3.61, T3.61a (a lost end is skipped), T3.64, T3.67, T3.71, T3.72 |
 | Properties 1-3, Firestore row (a transaction per 500 topics, later-of in the store; `RunQuery` then batched transactions with one `ABORTED` retry; one `RunQuery`, filtering in the store) | T3.76, T3.76a (`ABORTED` retry), T3.76b (500-topic write batches), T3.81, T3.82 |
 | Property 5, stamp storage (UTC ticks: Sqlite, MongoDb, DynamoDB; `TIMESTAMP` on Spanner; `Timestamp` on Firestore; MongoDb `TimeStamp` date) | T3.22, T3.35, T3.45, T3.49, T3.61, T3.76 |
 | Property 5, read cost (one statement on Sqlite and Spanner; MongoDb one and two commands plus `getMore`; DynamoDB P pages and P pages plus k with P growing over ended rows; Firestore one RPC or one plus three per 500) | T3.12, T3.53, T3.68, T3.72, T3.82 |
@@ -3705,7 +3724,7 @@ Phase 3. Several tasks trace to ADR 0093 rather than to a single FR, and are kep
 - **T3.6** (the SQL providers and entries) and **T3.17-T3.19**, **T3.89**, **T3.90** (retiring duplicates, removing gap marks): ADR 0093 steps 4, 5, 19 and 20. NFR-10 leaves retirement as a task decision.
 - **T3.20, T3.33, T3.34, T3.34a, T3.60**: the facts ADR 0093 calls unverified and its *Risks and Mitigations* (SQLite ≥ 3.35 for `RETURNING`, the Spanner emulator's `THEN RETURN` and old-row `SET`, `SpannerParameter` with `DbType.String`, DynamoDB Local's `ReturnValuesOnConditionCheckFailure`). They are checked before the store that relies on them.
 - **T3.21** (the shared Sqlite guard) and **T3.23** (its always-offload option): ADR 0093 step 6 and *Why Sqlite work runs on the thread pool*.
-- **T3.24, T3.25, T3.36, T3.55**: the retry rules the ADR's Key Components state (`SQLITE_BUSY_SNAPSHOT`, a plain `SQLITE_BUSY` not retried, `ABORTED`, a MongoDb duplicate key). They serve FR-10.4 and NFR-5 but are decided by the ADR.
+- **T3.24, T3.25, T3.36, T3.55**: the retry rules the ADR's Key Components state (`SQLITE_BUSY_SNAPSHOT`, a plain `SQLITE_BUSY` not retried, `ABORTED`, a MongoDb duplicate key). They serve FR-10.4, NFR-5 and, for T3.55, FR-3.3, but are decided by the ADR.
 - **T3.43, T3.44**: the `BaseMongoDb<T>` changes (the `Validate` message, async resolution) that ADR 0093 step 13 requires so the MongoDb store meets FR-10.5 and FR-10A.5.
 - **T3.53, T3.54, T3.80, T3.81, T3.82**: backend mechanisms ADR 0093 chose (the claim token, the revive between its two commands, base64url document IDs, an explicit null `EndedAt`, 500-row batches).
 - **T3.72-T3.74**: V3 and V4 parity copies that hold FR-10.8 together, per ADR 0093 step 16 and its V3/V4 risk.
