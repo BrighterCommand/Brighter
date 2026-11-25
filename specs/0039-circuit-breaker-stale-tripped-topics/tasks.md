@@ -1897,7 +1897,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
 
 ### Phase 3a - The generated trip store suite, proven on MsSql, PostgreSql and MySql
 
-- [ ] **STRUCTURAL: T3.1 - Add the trip store suite's test helpers to Base.Test**
+- [x] **STRUCTURAL: T3.1 - Add the trip store suite's test helpers to Base.Test**
   - **USE COMMAND**: `/refactor:tidy-first add TrippedTopicStoreOperationCounter and TrippedTopicStoreCancellationSetup to Paramore.Brighter.Base.Test/CircuitBreaker beside RelationDatabaseTrippedTopicStoreTestBase, following OutstandingCountCancellationSetup, and give RecordingConnectionProvider a constructor that takes the counter`
   - Change:
     - Add `TrippedTopicStoreOperationCounter`, a thread-safe count of backend operations with `Increment()`, `Count` and `Reset()`. Each provider increments it at the boundary its backend offers: commands for SQL, command events for MongoDb, requests for DynamoDB and RPCs for Firestore.
