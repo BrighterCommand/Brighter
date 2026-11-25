@@ -52,7 +52,7 @@ These words have the meanings that [requirements § Definitions](../../specs/003
 - FR-19, record half — the map from each target metric name onto a record field. The target grammar belongs to ADR 0095, and judging targets to ADR 0096.
 - NFR-1 — determinism of the record: ordering, number formats, LF, invariant culture, and no absolute path, time or sha.
 - NFR-2 — the precision the fixtures exercise, and the text of the known limitations for the README.
-- NFR-6 — the script's one allow-list entry, and the file mode of both scripts. ADR 0094 adds the flow's other entry, an exact `rm` rule for the working directory.
+- NFR-6 — the script's one allow-list entry, and the file mode of both scripts. ADR 0094 and ADR 0096 add the flow's other entries: an exact `rm` rule for the working directory, and the API diff script's entry.
 - NFR-7 — the sibling test script and the named fixtures.
 - NFR-8 and NFR-9 — offline by construction, and the run-time bound.
 - NFR-11 — the script and its fixtures live under `.claude/` and touch nothing under `src/` or `tests/`.
@@ -488,7 +488,7 @@ The script also runs these rows, which use no tree of their own:
 | `.claude/commands/refactor/modules_measure.cs` | every role in the first table except the last three | **new**, mode `100644`, no first-line marker |
 | `.claude/commands/refactor/modules_measure_tests.cs` | `FixtureMaterialiser`, `MeasureRun`, `Check` rows | **new**, mode `100644` |
 | `.claude/test-fixtures/modules/` | ten fixture trees and their READMEs | **new** |
-| `.claude/settings.json` | `permissions.allow` | **one entry** for the script: `Bash(dotnet run .claude/commands/refactor/modules_measure.cs -- --root . --out :*)`. ADR 0094 adds the flow's `rm` entry |
+| `.claude/settings.json` | `permissions.allow` | **one entry** for the script: `Bash(dotnet run .claude/commands/refactor/modules_measure.cs -- --root . --out :*)`. ADR 0094 adds the flow's `rm` entry, and ADR 0096 the API diff script's entry |
 | `.claude/commands/refactor/README.md` | the flow's section | the measurement-script and known-limitations text, placed by ADR 0094 |
 
 These are deliberately unchanged:
@@ -514,7 +514,7 @@ A tracked fixture `.csproj` fails CI's solution check, and a tracked `bin/`, `ob
 
 #### Why one allow-list entry, and why the script confines its output
 
-The commands' four invocations differ only in the output path: `.work/modules/survey-record.json` for survey, `.work/modules/suggest-record.json` for suggest, `baseline.json` for evaluate and `after.json` for check. One entry, fixed up to `--out`, covers all four, so the script needs no second entry. The script's own refusals do the scoping instead: an output outside a spec directory, the working directory `.work/modules/` or the temporary directory, or a repeated option, is a usage error. The temporary directory is permitted for the test script's materialised fixtures, not for the commands. The flow's other entry, an exact `rm` rule for `.work/modules`, removes working files rather than running this script, and ADR 0094 decides it. The test script needs no entry, because a person runs it, as with `show_me_facts_tests.cs` (ADR 0072).
+The commands' four invocations differ only in the output path: `.work/modules/survey-record.json` for survey, `.work/modules/suggest-record.json` for suggest, `baseline.json` for evaluate and `after.json` for check. One entry, fixed up to `--out`, covers all four, so the script needs no second entry. The script's own refusals do the scoping instead: an output outside a spec directory, the working directory `.work/modules/` or the temporary directory, or a repeated option, is a usage error. The temporary directory is permitted for the test script's materialised fixtures, not for the commands. The flow's other entries do not run this script: an exact `rm` rule for `.work/modules`, which removes working files and which ADR 0094 decides, and the API diff script's entry, which ADR 0096 decides. The test script needs no entry, because a person runs it, as with `show_me_facts_tests.cs` (ADR 0072).
 
 #### Why one entry per line
 
@@ -576,6 +576,7 @@ Numbered in commit order. Each behavioural step is test-first: the fixture and i
 - A person cannot point the script at a tracked fixture directory. The test script, or a hand copy that strips the `.fixture` suffixes, is the only way to run a fixture.
 - The `candidates` fixture's hub modules and pinning test files are generated, so a reader sees their arithmetic in a README, not their files.
 - The acceptance figures are not a regression test. After acceptance, nothing fails when the lexer drifts on the real tree in a way no fixture covers.
+- ADR 0096's API diff script carries a copy of `CSharpLexer`, so a lexer fix must be made in both files.
 - The output-path refusals mean a person who wants a record elsewhere must write it to the working directory or the temporary directory and copy it.
 - Behaviour on Windows is untested. In particular, whether the confinement check accepts the test script's temporary paths and `{root}/.work/modules/` with `\` separators has not been checked there.
 

@@ -158,9 +158,11 @@ record**. Check stores its output as the **after record** and compares the two.
   `.claude/flows/approvals.md`, the flow's registrations in `spec_text_tests.cs` (its copies of the
   `/spec` texts, and its own canonical texts, kept in the refactor README's flow section), the flow's
   section in `.claude/commands/refactor/README.md`, the catalogue entry in `.claude/commands/README.md`,
-  and the two allow-list entries in `.claude/settings.json`, for the script and for removing the
-  working directory, so that neither runs with a permission prompt
+  and the three allow-list entries in `.claude/settings.json`, for the measurement script, for the API
+  diff script and for removing the working directory, so that none runs with a permission prompt
 - the measurement script and its test script, beside the commands
+- the API diff script and its test script, beside the commands, with fixtures under
+  `.claude/test-fixtures/modules-api-diff/`
 - fixtures under `.claude/test-fixtures/modules/`
 
 Nothing is added or changed under `src/` or `tests/`. No refactoring A–F is performed.
@@ -966,7 +968,7 @@ and the approved `tasks.md` append.
 | MS-4 | Cycle | the after record has a cycle. A cycle also present in the baseline record is reported as pre-existing. | structural |
 | MS-5 | Dependency towards instability (approaching a cycle) | an edge (A, B) that is absent from the baseline record and present in the after record, with I(B) > I(A) in the after record | structural |
 | MS-6 | Tests still pin a moved or hidden type | for a type that a `type move` or `visibility/marker change` row of `evaluation.md`'s `## Moves` moves, makes internal or marks, the after record's FR-11 count is greater than 0 | structural |
-| MS-7 | Namespace changed or public type lost | a type identity in the baseline record is absent from the after record. It is reported as a **namespace change** when a type with the same simple name and arity exists in a different namespace in the after record. It is a finding for any type, but it is Kind `public API change` only when the type is unmarked public. | public API change for an unmarked public type, otherwise structural |
+| MS-7 | Namespace changed or public type lost | a type identity in the baseline record is absent from the after record. It is reported as a **namespace change** when a type with the same simple name and arity exists in a different namespace in the after record and not in the baseline record. It is a finding for any type, but it is Kind `public API change` only when the type is unmarked public. | public API change for an unmarked public type, otherwise structural |
 | MS-8 | Public API change on an unmarked type | every FR-16 `unmarked-break` in the scope's diff is detected: removals, signature or modifier changes, additions of abstract or interface members, sealing, making a type static, `[Obsolete(…, true)]` and base-list removals, including members of interfaces (which carry no access modifier) and changes whose signature spans several lines. The ADR fixes the detection. The agent classifies each candidate per FR-16, with `file:line` evidence, and candidates classified otherwise go to Worth a look. | public API change |
 
 *Example*: after removing the six spurious references, `check.md` shows `Ca
@@ -1081,10 +1083,10 @@ list of the files that carry a copy):
   discovered)
 - `.claude/commands/refactor/README.md`: the flow's section (NFR-6)
 - `.claude/commands/README.md`: the catalogue entry (NFR-6)
-- `.claude/settings.json`: the two allow-list entries (NFR-6)
+- `.claude/settings.json`: the three allow-list entries (NFR-6)
 
 Every other change is an added file: the seven commands, the measurement script and its test script, the
-flow definition and its fixtures. The root `.gitignore` is not edited: the working directory ignores
+API diff script and its test script, the flow definition and its fixtures. The root `.gitignore` is not edited: the working directory ignores
 itself (FR-3). A modules spec's `requirements.md`, ADRs and `tasks.md` are accepted by:
 
 - `/spec:review requirements|design|tasks|code`
@@ -1116,16 +1118,19 @@ The resolver reports the modules slip as valid and not tampered at every step, a
 - Each command file has front matter with `allowed-tools`, `description` and, where it takes
   arguments, `argument-hint`.
 - `.claude/commands/refactor/README.md` gains the one section that documents the flow, every command, the
-  measurement script (what it emits, how it is invoked, and that users do not invoke it directly) and
-  the known limitations. The routing texts stay canonical in `.claude/commands/spec/README.md`, and the
+  measurement script and the API diff script (what each emits, how it is invoked, and that users do not
+  invoke it directly) and the known limitations. The routing texts stay canonical in `.claude/commands/spec/README.md`, and the
   flow's commands carry identical copies (FR-27). The flow's own shared texts are canonical in this
   section, and the commands carry identical copies of them too.
 - `.claude/commands/README.md` gains a catalogue entry.
-- `.claude/settings.json` gains exactly two allow-list entries, so that the commands run without a
-  permission prompt: the script entry, following the existing
-  `Bash(dotnet run .claude/commands/spec/show_me_facts.cs -- specs/:*)` precedent, and the exact rule
-  `Bash(rm -rf .work/modules)`, with no `:*`, for suggest's removal of the working directory (FR-14).
-- The script and its test script are committed with the file mode their invocation requires.
+- `.claude/settings.json` gains exactly three allow-list entries, so that the commands run without a
+  permission prompt: the measurement-script entry, following the existing
+  `Bash(dotnet run .claude/commands/spec/show_me_facts.cs -- specs/:*)` precedent, the API diff script
+  entry
+  `Bash(dotnet run .claude/commands/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json :*)` for check's MS-8
+  (FR-25), and the exact rule `Bash(rm -rf .work/modules)`, with no `:*`, for suggest's removal of the
+  working directory (FR-14).
+- Each script and its test script are committed with the file mode their invocation requires.
 
 **NFR-7 — The measurement script has a sibling test script, run against tracked fixtures.**
 A test script beside the measurement script, with no test framework and no project, invokes it
@@ -1601,16 +1606,17 @@ both are overwritten.
 $(git merge-base HEAD master) -- .claude` runs, **then** every `M` line is one of the five files NFR-4
 lists, no diff removes an existing registration, row or section, and no `.md` command file in the five command directories shows `M` or
 `D` except `.claude/commands/refactor/README.md`. Every `A` line is one of the seven commands, the
-measurement script and its test script, the flow definition, or a fixture. `/spec:new` is unchanged, and `git diff --stat $(git merge-base HEAD master) -- .claude/commands/spec/` lists only `spec_text_tests.cs`.
+measurement script and its test script, the API diff script and its test script, the flow definition, or a fixture. `/spec:new` is unchanged, and `git diff --stat $(git merge-base HEAD master) -- .claude/commands/spec/` lists only `spec_text_tests.cs`.
 
 **AC-58** *(NFR-5)* **Given** the command files, **when** they are read, **then** evaluate, approve,
 design and tasks launch a read-only planning sub-agent on the model the README policy table names, and
 every `AskUserQuestion` appears in main-agent steps only.
 
 **AC-59** *(NFR-6)* **Given** `.claude/settings.json`, **when** it is diffed against `master`, **then**
-every added allow-list entry is either path-scoped to this flow's scripts or the one exact rule
-`Bash(rm -rf .work/modules)`, and each command's invocations of the script, and suggest's removal of
-`.work/modules`, run without a permission prompt.
+exactly three allow-list entries are added, each either path-scoped to one of this flow's two scripts or
+the one exact rule `Bash(rm -rf .work/modules)`, and each command's invocations of the measurement
+script, check's invocation of the API diff script, and suggest's removal of `.work/modules`, run
+without a permission prompt.
 
 **AC-60** *(NFR-7)* **Given** the fixtures, **when** the test script runs, **then** it exits 0.
 **Given** one fixture expectation altered to a wrong value, **then** it prints the failing assertion

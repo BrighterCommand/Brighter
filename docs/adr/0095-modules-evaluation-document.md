@@ -92,7 +92,7 @@ The mechanism behind these failures is delegation. NFR-5 has a planning sub-agen
 - **The sub-agent is one-shot and never prompts** (NFR-5). Questions and writes stay in the main agent.
 - **The record is large.** ADR 0093 writes one entry per line so that an agent reads it by search, never whole. The sub-agent receives the record's path, not its text.
 - **The script counts and never judges.** ADR 0093's seam keeps every rule that needs judgement out of the measurement script, and its CLI is fixed.
-- **The existing files that this flow edits are fixed.** NFR-4 allows registrations in `spec_text_tests.cs` and the refactor README's flow section, and no new allow-list entry beyond ADR 0094's two.
+- **The existing files that this flow edits are fixed.** NFR-4 allows registrations in `spec_text_tests.cs` and the refactor README's flow section, and no new allow-list entry beyond the flow's three (ADR 0094 and ADR 0096).
 - **Cards appear in two kinds of document.** FR-17 sets a card's heading level by its container: H3 in `evaluation.md`, H5 under an ADR's `#### Module cards` (FR-22), where an H3 heading would end `### Key Components`.
 - **The rules that rule out `GO` are a floor** (FR-20). The verdict may not be `GO` when any of them holds. FR-20 also lets the sub-agent add a cited judged finding that rules out `GO`, and never lets judgement clear a mechanical one.
 
@@ -602,7 +602,7 @@ A validate mode would parse markdown, compare it with the record and decide whet
 
 #### Why not a separate validator script
 
-A second file-based app would give the checks a deterministic implementation. It would need its own test script and fixtures, a third allow-list entry beyond ADR 0094's two (NFR-6 and AC-59 allow exactly two), and a markdown reader that agrees with how agents write these forms. The forms are prescribed by example (ADR 0078), so a strict parser would reject drafts that every reader accepts. Most of the checks that matter compare a draft with record entries, and the main agent performs those comparisons by exact search.
+A second file-based app would give the checks a deterministic implementation. It would need its own test script and fixtures, a further allow-list entry of its own beyond the flow's three (NFR-6 and AC-59 allow exactly three), and a markdown reader that agrees with how agents write these forms. The forms are prescribed by example (ADR 0078), so a strict parser would reject drafts that every reader accepts. Most of the checks that matter compare a draft with record entries, and the main agent performs those comparisons by exact search.
 
 #### Why tables and bold-labelled fields given by example
 
@@ -663,7 +663,7 @@ ADR 0094's write order measures `baseline.json` before the analysis runs. A run 
 
 ### Alternative 2: A separate validator script
 
-A new file-based app would run E1 to E13 in code. It needs its own tests and fixtures and a third allow-list entry, which NFR-6 and AC-59 do not allow. Its strict parser would also fight forms that are prescribed by example.
+A new file-based app would run E1 to E13 in code. It needs its own tests and fixtures and a further allow-list entry of its own beyond the flow's three, which NFR-6 and AC-59 do not allow. Its strict parser would also fight forms that are prescribed by example.
 
 ### Alternative 3: The main agent repairs every failure after the revision, as ADR 0094 does for `requirements.md`
 

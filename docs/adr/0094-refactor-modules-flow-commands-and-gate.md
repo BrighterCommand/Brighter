@@ -53,7 +53,7 @@ These words have the meanings that [requirements § Definitions](../../specs/003
 - NFR-3, contributing — the writes of survey, suggest, evaluate, approve, design and tasks.
 - NFR-4 — the five edited files and nothing else.
 - NFR-5 — the sub-agent each command launches, and the README's model-policy table.
-- NFR-6 — front matter, the README section, the catalogue entry and the exact `rm` allow-list entry for `.work/modules`. ADR 0093 supplies the script entry.
+- NFR-6 — front matter, the README section, the catalogue entry and the exact `rm` allow-list entry for `.work/modules`. ADR 0093 supplies the measurement-script entry, and ADR 0096 the API diff script entry.
 - Acceptance criteria AC-1 to AC-6, AC-7 (survey message), AC-20 (presentation), AC-22 to AC-29, AC-34 to AC-36, AC-37 (gate part), AC-38 to AC-40, AC-42 to AC-44 (mechanics), AC-49 to AC-53, AC-55 (design and tasks parts), AC-56 to AC-59, AC-61 (survey), AC-67 (FR derivation), AC-70, AC-71's last item, AC-72 to AC-75, and AC-77.
 
 This ADR deliberately does not decide these things:
@@ -412,7 +412,7 @@ flowchart LR
         WM["modules/<br/>working records, survey report"]
     end
     subgraph CONF[".claude/"]
-        SET["settings.json<br/>changed, two entries"]
+        SET["settings.json<br/>changed, three entries"]
         CAT["commands/README.md<br/>changed, catalogue entry"]
     end
     CMDS -->|runs| RES
@@ -536,7 +536,7 @@ Both carry the route instructions, the flow check, the closing instructions, and
 
 #### `/refactor:modules-check`, route half
 
-Front matter is ADR 0096's. For the route, it needs the resolver entry and the script entry.
+Front matter is ADR 0096's. For the route, it needs the resolver entry and the script entry. ADR 0096's procedure also needs the API diff script entry.
 
 | Member | Input | Output | Error conditions |
 | --- | --- | --- | --- |
@@ -588,14 +588,15 @@ Together the cases cover every step approved and unapproved (C5b, C9, AC-6). Sho
 
 #### The allow-list entries
 
-`.claude/settings.json` gains two entries after the `show_me_facts.cs` entry, as JSON strings:
+`.claude/settings.json` gains three entries after the `show_me_facts.cs` entry, as JSON strings:
 
 ```json
 "Bash(dotnet run .claude/commands/refactor/modules_measure.cs -- --root . --out :*)",
-"Bash(rm -rf .work/modules)"
+"Bash(rm -rf .work/modules)",
+"Bash(dotnet run .claude/commands/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json :*)"
 ```
 
-The first is ADR 0093's entry, unchanged. It covers every command's output path, because each `{out}` is a literal path after `--out`. The second is an exact rule with no `:*`, so it permits that one command and no further operand. It names a literal path inside the repository, so no variable needs expanding, and it removes only `.work/modules`, never `.work/.gitignore` or anything outside `.work/`. These two are the flow's only entries.
+The first is ADR 0093's entry, unchanged. It covers every command's output path, because each `{out}` is a literal path after `--out`. The second is an exact rule with no `:*`, so it permits that one command and no further operand. It names a literal path inside the repository, so no variable needs expanding, and it removes only `.work/modules`, never `.work/.gitignore` or anything outside `.work/`. The third is ADR 0096's entry for its API diff script, which that ADR decides and adds after these two. These three are the flow's only entries.
 
 #### Where each type is touched
 
@@ -604,10 +605,10 @@ The first is ADR 0093's entry, unchanged. It covers every command's output path,
 | `.claude/flows/refactor-modules.flow` | whole file | **new** |
 | `.claude/flows/approvals.md` | last row | `\| evaluation \| (empty) \|` added |
 | `.claude/commands/refactor/modules-{survey,suggest,evaluate,approve,design,tasks,check}.md` | whole files | **new**, front matter per NFR-6 |
-| `.claude/commands/refactor/README.md` | new section `## The modules flow` | the flow diagram, the command table, the slip, the model-policy table (NFR-5), the six canonical blocks (three from this ADR, three from ADR 0095), the U1 to U4 statement, and ADR 0093's measurement-script and known-limitations text |
+| `.claude/commands/refactor/README.md` | new section `## The modules flow` | the flow diagram, the command table, the slip, the model-policy table (NFR-5), the six canonical blocks (three from this ADR, three from ADR 0095), the U1 to U4 statement, ADR 0093's measurement-script and known-limitations text, and ADR 0096's paragraph on the API diff script and its known limitations |
 | `.claude/commands/README.md` | `## Available Skills` | a catalogue entry, `### 5. Modules refactoring`, plus a line under *Development Workflow Skills* |
 | `.claude/commands/spec/spec_text_tests.cs` | `registry`, `templateRegistry`, `toolingFaultFiles` | the registrations above, six of them for the canonical blocks; no entry removed |
-| `.claude/settings.json` | `permissions.allow` | the two entries above |
+| `.claude/settings.json` | `permissions.allow` | the three entries above: the first two from this ADR, the third from ADR 0096 |
 | `.claude/test-fixtures/routing/specs/mod-*`, `expect/` | — | **new** cases and expectations |
 
 These are deliberately unchanged:
@@ -658,7 +659,7 @@ Numbered in commit order. Each behavioural step is test-first: the fixture, expe
 7. **Behavioural.** Write evaluate's EV1 to EV7 and the reshape writes, in the order *The other commands' ladders* gives. Verify AC-29, AC-36 and AC-49. The analysis content follows ADR 0095.
 8. **Behavioural.** Write approve: C10, rows 5a and 5b, the contract copy as it applies here (`README.md:1083-1102`), the summary and warning, the drafting prompt and V1 to V9. Verify AC-34, AC-35, AC-37's gate part, AC-38, AC-39, AC-56, AC-72 on a spec in the `mod-leftover-marker` state, and AC-77 on a spec whose `baseline.json` was re-measured after its `evaluation.md` was written.
 9. **Behavioural.** Write design's D1 to D7 against `design.md:342-422`, and tasks' T1 to T4 against `tasks.md:44-211`. Verify AC-42, AC-43, AC-44, AC-50, AC-53, AC-55, AC-70, AC-71's last item, AC-73 on a spec in the `mod-leftover-marker` state, and AC-74.
-10. **Structural.** Add the two entries to `.claude/settings.json` after `:42`. Run each command once and confirm that no permission prompt appears for the script or the `rm` (AC-59).
+10. **Structural.** Add the first two entries above to `.claude/settings.json` after `:42`; ADR 0096 adds the third. Run each command once and confirm that no permission prompt appears for the script or the `rm` (AC-59).
 11. **Documentation.** Complete the README section with the model-policy table, and add the catalogue entry.
 12. **Verification, by hand.** Run `resolve_route_tests.cs`, `spec_text_tests.cs` and `modules_measure_tests.cs`. Confirm `git diff --name-status $(git merge-base HEAD master) -- .claude` against AC-57, and confirm that `-- src tests Brighter.slnx` is empty (AC-63).
 
