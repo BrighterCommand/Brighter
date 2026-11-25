@@ -1987,7 +1987,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.5
   - References: `tests/Paramore.Brighter.MSSQL.Tests/test-configuration.json`, `tests/Paramore.Brighter.PostgresSQL.Tests/test-configuration.json`, `tests/Paramore.Brighter.MySQL.Tests/test-configuration.json`, `tests/Paramore.Brighter.Base.Test/CircuitBreaker/RecordingConnectionProvider.cs`, `tests/Paramore.Brighter.Base.Test/CircuitBreaker/DeadlockRowHolder.cs`, `generate-test.sh`.
 
-- [ ] **CHARACTERISE: T3.7 - Generated case: a write keeps the later stamp and returns the prior, on MsSql, PostgreSql and MySql**
+- [x] **CHARACTERISE: T3.7 - Generated case: a write keeps the later stamp and returns the prior, on MsSql, PostgreSql and MySql**
   - **USE COMMAND**: `/tdd:test-first when a trip is written at t1, t2 and t0 should keep t2 and return prior t1 on the second write, rendered from the trip store template into the three sql test projects`
   - Test location: "tools/Paramore.Brighter.Test.Generator/Templates/TrippedTopics", rendered into "tests/Paramore.Brighter.MSSQL.Tests/CircuitBreaker/Generated/TrippedTopics", "tests/Paramore.Brighter.PostgresSQL.Tests/CircuitBreaker/Generated/TrippedTopics" and "tests/Paramore.Brighter.MySQL.Tests/CircuitBreaker/Generated/TrippedTopics"
   - Test file: `When_a_trip_is_written_should_keep_the_later_stamp_and_return_the_prior.cs.liquid`, and its three rendered copies
