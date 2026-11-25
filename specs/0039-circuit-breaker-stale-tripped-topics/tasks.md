@@ -2038,7 +2038,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.8
   - References: `tests/Paramore.Brighter.MSSQL.Tests/CircuitBreaker/When_readers_race_over_an_expired_row_should_end_it_for_exactly_one_caller.cs`.
 
-- [ ] **CHARACTERISE: T3.10 - Generated case: a live read changes nothing and no operation deletes a row, on MsSql, PostgreSql and MySql**
+- [x] **CHARACTERISE: T3.10 - Generated case: a live read changes nothing and no operation deletes a row, on MsSql, PostgreSql and MySql**
   - **USE COMMAND**: `/tdd:test-first when live trips are read should return only live rows, return the same rows twice, leave a run-out row unmarked and never reduce the row count, rendered into the three sql test projects`
   - Test location: "tools/Paramore.Brighter.Test.Generator/Templates/TrippedTopics", rendered into the three projects' `CircuitBreaker/Generated/TrippedTopics`
   - Test file: `When_a_live_read_runs_should_change_nothing_and_delete_no_row.cs.liquid`, and its three rendered copies
