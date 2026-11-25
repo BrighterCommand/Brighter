@@ -1955,7 +1955,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.3
   - References: `tests/Paramore.Brighter.Test.Generator.Tests/OutboxGenerator/When_generating_without_outbox_configuration_should_log_and_complete.cs`.
 
-- [ ] **TEST + IMPLEMENT: T3.5 - The trip store plan lists exactly the files the generator writes, and the run and the tree audit use it**
+- [x] **TEST + IMPLEMENT: T3.5 - The trip store plan lists exactly the files the generator writes, and the run and the tree audit use it**
   - **USE COMMAND**: `/tdd:test-first when the trip store generator is planned should list exactly the files it writes, and the generator run and the generated tree audit should include it`
   - Test location: "tests/Paramore.Brighter.Test.Generator.Tests/GeneratorPlan"
   - Test file: `When_planning_a_trip_store_should_cover_every_file_it_generates.cs`
