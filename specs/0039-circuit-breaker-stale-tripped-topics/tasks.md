@@ -2125,7 +2125,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.13
   - References: `tools/Paramore.Brighter.Test.Generator/Configuration/OutboxConfiguration.cs:104-116`, `tests/Paramore.Brighter.Test.Generator.Tests/OutboxGenerator/When_an_outstanding_count_gap_is_marked_should_render_a_deferred_skip.cs`.
 
-- [ ] **DOC: T3.15 - Describe the TrippedTopics suite in generated_tests.md**
+- [x] **DOC: T3.15 - Describe the TrippedTopics suite in generated_tests.md**
   - In `.agent_instructions/generated_tests.md`, beside the `OutstandingCount` section:
     - Add `CircuitBreaker/Generated/TrippedTopics` to the *Architecture* tree.
     - Add a **TrippedTopics** row set to *Templates*: the provider interface and the seven cases, one line each, as ADR 0093's template table gives them.
