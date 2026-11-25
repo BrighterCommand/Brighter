@@ -24,18 +24,6 @@ Proposed
 
 A maintainer who suggests moving a module boundary needs one document that says whether the move is safe, what it will change and how its success will be measured. `/refactor:modules-evaluate` writes that document, `evaluation.md`. Four later commands read it without a person in between: the gate, the design producer, the tasks producer and the check. If the evaluation is free prose, each reader has to guess where the moves, the findings and the targets are. A wrong guess is quiet: an FR goes missing, a target is never judged, or a move that breaks public API reaches the gate marked `GO`.
 
-### Terms
-
-These words have the meanings that [requirements § Definitions](../../specs/0039-refactor-modules/requirements.md#definitions) gives them: **suggestion**, **move**, **evaluation**, **verdict**, **gate**, **baseline record**, **target**, **touched module**, **module card**, **marked type**, **unmarked type**, **public API**, **port**, **export**, **facade**, **test pinning**, **packable module** and **modules spec**. FR-18 defines **retargeting group**. [0094 § Terms](0094-refactor-modules-flow-commands-and-gate.md#terms) defines **flow check** and **working record**. This ADR adds these words:
-
-- **Draft**: the text of `evaluation.md` that the planning sub-agent returns. The main agent writes a draft only after it passes the agent checklist.
-- **Finding**: a row or value in sections 3 to 7 that rules out `GO`. *The verdict ladder* lists the seven kinds and the row that makes each one.
-- **Judged finding**: a finding that the sub-agent adds from cited evidence that none of the seven kinds covers. *The verdict ladder* states when one is allowed.
-- **Record pass** and **source pass**: the two ways the sub-agent finds a public API impact. *`## Public API impact`* states both.
-- **Agent checklist**: checks E1 to E13, which the main agent runs on a draft. *The agent checklist* states them.
-- **Citation**: a `file:line` or a baseline-record field, written in one of the two forms that *The document's skeleton* gives.
-- **Judgement line**: the single fixed line that marks a section as judgement (NFR-1).
-
 **Parent Requirement**: [specs/0039-refactor-modules/requirements.md](../../specs/0039-refactor-modules/requirements.md)
 
 **Scope**: This ADR decides one thing — **the content and machine-readable form of `evaluation.md`, the rules that decide its verdict, and the checklist the main agent applies before it writes the document**. It discharges these requirements:
@@ -56,6 +44,18 @@ This ADR deliberately does not decide these things:
 - The measurement script, the record schema and the map from metric names to record fields. ADR 0093 decides them.
 - Evaluate's stop checks and clean-tree check (ADR 0094's EV1 to EV5), single measurement and write order (EV6 and EV7); the end-of-evaluate question and the Accept-reshape writes; the gate's summary, warning, stale-record stop (row 5b) and run contract; the drafting of `requirements.md`; and the mechanics of design and tasks. ADR 0094 decides them. This ADR gives the forms those steps read.
 - Check's comparison of the after record with the baseline, its judgement of targets, module smells MS-1 to MS-8 and follow-up scheduling. ADR 0096 decides them.
+
+### Terms
+
+These words have the meanings that [requirements § Definitions](../../specs/0039-refactor-modules/requirements.md#definitions) gives them: **suggestion**, **move**, **evaluation**, **verdict**, **gate**, **baseline record**, **target**, **touched module**, **module card**, **marked type**, **unmarked type**, **public API**, **port**, **export**, **facade**, **test pinning**, **packable module** and **modules spec**. FR-18 defines **retargeting group**. [0094 § Terms](0094-refactor-modules-flow-commands-and-gate.md#terms) defines **flow check** and **working record**. This ADR adds these words:
+
+- **Draft**: the text of `evaluation.md` that the planning sub-agent returns. The main agent writes a draft only after it passes the agent checklist.
+- **Finding**: a row or value in sections 3 to 7 that rules out `GO`. *The verdict ladder* lists the seven kinds and the row that makes each one.
+- **Judged finding**: a finding that the sub-agent adds from cited evidence that none of the seven kinds covers. *The verdict ladder* states when one is allowed.
+- **Record pass** and **source pass**: the two ways the sub-agent finds a public API impact. *`## Public API impact`* states both.
+- **Agent checklist**: checks E1 to E13, which the main agent runs on a draft. *The agent checklist* states them.
+- **Citation**: a `file:line` or a baseline-record field, written in one of the two forms that *The document's skeleton* gives.
+- **Judgement line**: the single fixed line that marks a section as judgement (NFR-1).
 
 ### Where this ADR sits
 
@@ -131,11 +131,11 @@ sequenceDiagram
     end
 ```
 
-Three invariants read off the diagram:
+Four invariants read off the diagram:
 
 - No `evaluation.md` is written that fails a check. A failure that needs judgement goes back to the sub-agent, never to the main agent's own analysis.
 - On Accept reshape, `suggestion.md` is written only together with an `evaluation.md` that passed, and immediately before it (ADR 0094). A checklist stop writes neither.
-- The sub-agent gets exactly one revision. A run therefore launches at most two sub-agents, and the user sees a stop, not a loop.
+- The sub-agent gets exactly one revision per analysis. An analysis is evaluate's first draft, or the draft of one Accept reshape (ADR 0094), so each analysis launches at most two sub-agents, and the user sees a stop, not a revision loop.
 - Every value that the main agent compares, it compares with the record by an exact search. The main agent never recounts anything.
 
 #### The verdict ladder
@@ -178,7 +178,7 @@ The main agent runs every check on every draft and collects every failure before
 | E1 | Skeleton | the first line is not `# Evaluation`, or the H2 headings are not exactly FR-15's ten, in order, with no other H2 | repaired when all ten sections are present and only their order or heading wording is wrong |
 | E2 | Judgement lines | any of the five judged sections does not open with the judgement line, or any other section carries it | repaired |
 | E3 | Suggestion | `## Suggestion` differs from the six field lines of `suggestion.md`, or, on Accept reshape, from the reshaped fields the sub-agent was given | repaired by copying the six lines |
-| E4 | Baseline | `**Commit**` is not the output of `git rev-parse HEAD`; `**Record**`'s hash differs from the SHA-256 of `baseline.json`; the module rows are not exactly the touched modules that the cards name; a value differs from its record field; a new module's values are not all `absent`; the totals or the graph faults differ from the record | values, hash and commit repaired from the record; a wrong module set is not repaired |
+| E4 | Baseline | `**Commit**` differs from the `git rev-parse HEAD` taken with the measurement; `**Record**`'s hash differs from the SHA-256 of `baseline.json`; the module rows are not exactly the touched modules that the cards name; a value differs from its record field; a new module's values are not all `absent`; the totals or the graph faults differ from the record | values and hash repaired from the record; commit repaired from the `git rev-parse HEAD` taken with the measurement; a wrong module set is not repaired |
 | E5 | Moves | a Kind cell is not one of the six values; a cell breaks its kind's form; a `type move` or `visibility/marker change` identity is not in the record's `types[]` and no **Fault** line names it; a "before" visibility or marked state differs from the record; a new destination has no `create` row, or more than one; a forwarded move has a separate `reference change` row for its forwarding reference; the sub-agent expanded a group and wrote no **Group expansion** line | not repaired |
 | E6 | Dependencies | a `type move` row has no block; a use row has no citation; the **Reference removals**, **Cycle findings**, **InternalsVisibleTo findings** or **Frameworks and signing** block is missing; a destination of a type move has no frameworks row; a Finding cell is not a fixed value | not repaired |
 | E7 | Public API impact | a Class is not one of FR-16's seven; a Baseline-marked cell differs from the record's `marked`; a row that the record pass implies is missing or has a different class; `marked-change` on a type that is not baseline-marked, or `unmarked-break` on one that is; a row has no citation | not repaired |
@@ -336,7 +336,7 @@ Values in braces stand for the record's values. The other figures are the ones t
 
 | Field | Form | Read by | Rule |
 | --- | --- | --- | --- |
-| `**Commit**` | 40 hexadecimal digits | E4; ADR 0096's `## Inputs` | `git rev-parse HEAD` at measurement. The sha lives here, not in the record (NFR-1) |
+| `**Commit**` | 40 hexadecimal digits | E4; ADR 0096's `## Inputs` | the `git rev-parse HEAD` taken with the measurement. The sha lives here, not in the record (NFR-1) |
 | `**Record**` | the file name, then its SHA-256 digest | E4; the gate's row 5b (ADR 0094); any reader that must know the evaluation describes this record | a stale evaluation beside a re-measured record shows as a digest mismatch, and the gate stops before its first question. The digest lives here, not in the record (NFR-1) |
 | module table | the columns above, named by FR-19's metric names | E4; E11 | exactly one row per touched module. A new module has `absent` in every value cell |
 | type table | Type, Module, `hooks`, `test-constructions` | E4; E11 | one row per type that `## Moves`, `## Public API impact`, `## Tests that pin implementation` or `## Targets` names, or `none`. `absent` where the record has no `seams[]` or `test_constructions[]` entry |
@@ -614,7 +614,7 @@ FR-20's list is the floor: any of those findings rules out `GO`, and FR-20 forbi
 
 #### Why one revision, and why the main agent repairs so little
 
-One revision bounds a run at two sub-agent launches, as ADR 0094 bounds the `requirements.md` draft at one return. After that return, ADR 0094's main agent fixes the draft itself, because `requirements.md` is derived from `evaluation.md` mechanically. An evaluation is analysis. A missing citation, a wrong class or an unsupported verdict can only be fixed by doing the analysis that NFR-5 delegates. The main agent therefore repairs only what it can copy from the record or `suggestion.md`, and adds the two fixed invariant rows. For anything else it stops.
+One revision bounds each analysis at two sub-agent launches, as ADR 0094 bounds the `requirements.md` draft at one return. After that return, ADR 0094's main agent fixes the draft itself, because `requirements.md` is derived from `evaluation.md` mechanically. An evaluation is analysis. A missing citation, a wrong class or an unsupported verdict can only be fixed by doing the analysis that NFR-5 delegates. The main agent therefore repairs only what it can copy from the record or `suggestion.md`, and adds the two fixed invariant rows. For anything else it stops.
 
 #### Why a card's heading level follows its container
 
@@ -623,6 +623,26 @@ FR-22 puts cards inside an ADR's `#### Module cards`, and the ADR template's H2 
 #### Why the evaluation records the record's digest
 
 ADR 0094's write order measures `baseline.json` before the analysis runs. A run that stops at the checklist after a re-measurement leaves the previous `evaluation.md` beside a new record. NFR-1 keeps the sha and any digest out of the record itself. A digest written into `## Baseline` lets E4, and any later reader, detect that mismatch with one hash, and lets ADR 0094's row 5b refuse to put a stale evaluation before the user.
+
+### Implementation Approach
+
+Numbered in commit order. The steps slot into ADR 0094's: steps 1 to 3 here are the half of ADR 0094's steps 3 and 4 that concern this ADR's three blocks, and steps 4 to 6 are the analysis content and its verification, which ADR 0094's step 7 defers to this ADR. Each behavioural step is test-first where a test exists: the registration lands first and fails, and then the README or command text makes it pass. The analysis itself has no test, so its ACs are verified by hand in step 6.
+
+1. **Test.** Add three entries to `spec_text_tests.cs`'s `registry` (`spec_text_tests.cs:14-31`), each with `.claude/commands/refactor/README.md` as its canonical file and the required copies that *Where each type is touched* lists: `modules-evaluation-forms` for evaluate, approve, design, tasks and check; `modules-card-form` for evaluate, design, tasks and check; `modules-target-form` for evaluate, approve, design and check. The script now fails with `canonical block missing` for each (`spec_text_tests.cs:110`).
+2. **Behavioural.** Add the three canonical blocks to the flow section that ADR 0094's step 3 adds to the refactor README, each between `<!-- routing-text:{id}:begin -->` and `<!-- routing-text:{id}:end -->` (`spec_text_tests.cs:154-155`), after the precedent of `adr-selection-rule` (`.claude/commands/adr/README.md:209-213`). `modules-evaluation-forms` holds the skeleton, the four conventions, the judgement line and the forms of every section except the cards and the targets. `modules-card-form` holds the module card and its field table. `modules-target-form` holds the target row, its one-line rendering and the rules for what evaluate may write. The canonical checks now pass, and the script fails with `copy missing from` for each command file (`spec_text_tests.cs:124`).
+3. **Structural.** With ADR 0094's step 4, paste a marked copy of each block into each command file that its registration lists. `spec_text_tests.cs` exits `0`.
+4. **Behavioural.** Write the analysis step of `modules-evaluate.md`, which ADR 0094's EV7 and Accept reshape call. It launches the `Plan` sub-agent with the inputs the mechanism diagram names: `suggestion.md`'s fields, or the reshaped fields on Accept reshape; the record's path; the commit sha; the record's digest; the three blocks; FR-16's classes with the record pass and the source pass; the touched-module rule; the detection table and the verdict ladder; and E1 to E13. The prompt ends with the instruction to return the draft as text, write no file and ask no question, as `/spec:requirements`' Step 3 does (`.claude/commands/spec/requirements.md:70-84`).
+5. **Behavioural.** Write the main agent's validation in the same step: run E1 to E13 on every draft and collect every failure, send the draft back once with the failing ids and details, apply the repairs that the last column of *The agent checklist* allows, and otherwise print the checklist stop. This replaces `/spec:requirements`' looser rule, "ask the sub-agent to revise (or fix it yourself)" (`.claude/commands/spec/requirements.md:186-188`), with the one-revision rule. The write order after a pass is ADR 0094's.
+6. **Verification, by hand.** On a scratch branch, with each suggestion created by `/refactor:modules-suggest`:
+    1. AC-30 and AC-76: evaluate the free-text suggestion "remove the six spurious outbox → DependencyInjection references" on a clean tree. Check each AC-30 item. Confirm that the first line is `# Evaluation`, that `shasum -a 256 specs/{dir}/baseline.json` prints the `**Record**` line's digest, and that `grep -c` finds neither the `**Commit**` sha nor that digest in `baseline.json`.
+    2. AC-64's evaluation half: in the same `evaluation.md`, confirm that exactly the five judged sections open with the judgement line, and Grep each count in `## Baseline` and `## Tests that pin implementation` against its record field.
+    3. AC-65's row form and AC-67's `## Moves` half: confirm that the same document's `## Targets` rows follow *The target row*, ending in the two invariant rows, and that `## Moves` has six `reference change` rows. Evaluate a move of one type to a new module and confirm a `type move` row and one `create` row.
+    4. AC-31: evaluate a suggestion for each of FR-16's five examples and confirm the classes in AC-31's order.
+    5. AC-32 and AC-33: evaluate the AC-33 suggestion, a suggestion that makes `Paramore.Brighter.RelationDatabaseOutbox` internal, one whose Statement lists a type the record does not hold, one that moves a type to a destination with narrower frameworks, and one whose required reference closes a cycle with the forwarding reference. Each verdict is `RESHAPE` or `NO-GO`, and its findings table lists the finding. AC-33's `RESHAPE`, if given, needs no `InternalsVisibleTo`.
+    6. AC-41: evaluate "hide `` OutboxProducerMediator`2 `` behind the command processor facade". The entry lists AC-41's 131 files, in one retargeting group, grouped by test project, with `CommandProcessorBuilder` or the design-gap line, and with the gap the verdict is not `GO`. If the record's count is not 131, the step fails and AC-41 is amended at acceptance to the measured figure, as ADR 0093's drift risk states for AC-17.
+    7. AC-71's first six items: one suggestion per item, each checked against its section.
+    8. AC-78: evaluate a reference removal whose use the source shows, and confirm a judged finding citing the `file:line`; confirm that an evaluation with a listed finding keeps it; and evaluate a move to a differently signed destination and confirm a Signing fact with no finding.
+    9. AC-79: evaluate a merge of `M` into `N` and confirm that no target has `M` as subject, and that no two rows of any evaluation's `## Targets` share metric, subject and comparator. Accept the option C reshape and confirm that `Ca Paramore.Brighter.Outbox.Relational >= 1` is written with an `absent` baseline value.
 
 ## Consequences
 
@@ -639,7 +659,7 @@ ADR 0094's write order measures `baseline.json` before the analysis runs. A run 
 ### Negative
 
 - The checklist is run by an agent, not by a test. A check that the main agent skips or misreads passes silently.
-- A run can launch two sub-agents, and either may need to read many record entries, which costs time and tokens.
+- Each analysis can launch two sub-agents, and each Accept reshape starts another analysis. Any of them may need to read many record entries, which costs time and tokens.
 - `evaluation.md` is long for a hiding move. ``Paramore.Brighter.OutboxProducerMediator`2`` alone lists every constructing file, more than a hundred paths.
 - Each reader carries copies of up to three blocks, which adds length to five command files. The refactor README carries six canonical blocks in all.
 - A run that stops at the checklist leaves `baseline.json` written and `evaluation.md` absent, or stale on a re-run. The digest shows the stale case, the gate stops on it (ADR 0094's row 5b), and the user must re-run evaluate.
@@ -675,7 +695,7 @@ More revisions would rescue more drafts. A sub-agent that fails the same check t
 
 ### Alternative 5: A free-form evaluation with a verdict judged freely
 
-The sub-agent would write prose and choose a verdict. This was the state the problem table describes: every reader guesses, and nothing stops a `GO` beside an `unmarked-break`.
+The sub-agent would write prose and choose a verdict. That is the state the problem table describes: every reader guesses, and nothing stops a `GO` beside an `unmarked-break`.
 
 ### Alternative 6: A JSON evaluation file beside the record
 
@@ -695,7 +715,7 @@ One heading level would serve both containers. In an ADR it would break the temp
 - Related ADRs (this ADR supersedes none of them):
   - [0093-modules-measurement-script](0093-modules-measurement-script.md): the record that every count and citation names, the one-entry-per-line layout that the checks search, and the metric map that the target row cites
   - [0094-refactor-modules-flow-commands-and-gate](0094-refactor-modules-flow-commands-and-gate.md): evaluate's run, write order and Accept-reshape writes; the gate's row 5b, which compares the `**Record**` line with `baseline.json`; the gate that reads `## Verdict`, `## Moves`, the retargeting groups, `## Package dependency impact` and `## Targets`; V1 to V9, the validation style the agent checklist follows; K7, which reads `## Targets`
-  - 0096: the check that judges the targets and reads the cards and moves
+  - [0096-modules-check](0096-modules-check.md): the check that judges the targets and reads the cards and moves
   - [0078-spec-family-machine-readable-forms](0078-spec-family-machine-readable-forms.md): forms prescribed by example, never by pattern
   - [0073-show-me-advisory-risk-model](0073-show-me-advisory-risk-model.md): an advisory judgement computed from stated factors, which may be raised with a reason and never lowered
   - [0072-show-me-command-resolution-and-output](0072-show-me-command-resolution-and-output.md): the seam between counting and judging

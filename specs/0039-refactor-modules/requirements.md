@@ -203,7 +203,7 @@ These terms are used with exactly these meanings throughout this document.
 | **Measurement record** | The output of one run of the measurement script over one tree (FR-3). |
 | **Baseline record** | The measurement record that `/refactor:modules-evaluate` writes into the spec directory as `baseline.json` (FR-15). |
 | **After record** | The measurement record that `/refactor:modules-check` writes into the spec directory as `after.json` (FR-24). |
-| **Working directory** | `.work/modules/` at the repository root, where survey and suggest's candidate check write their measurement records (FR-3). `.work/` ignores itself through `.work/.gitignore`. |
+| **Working directory** | `.work/modules/` at the repository root, where survey and suggest's candidate check write their measurement records (FR-3), and where `/refactor:modules-check` writes the API diff script's candidates, `api-candidates.json` (FR-25). `.work/` ignores itself through `.work/.gitignore`. |
 | **Target** | A stated expected value for one measured quantity after the refactoring, in the form of FR-19. |
 | **Survey** | A run of `/refactor:modules-survey`: the #4659-style analysis of the current tree, plus the list of candidate suggestions (FR-13). |
 | **Candidate suggestion** | One survey finding, identified by a **candidate id** of the form `{kind}:{subject}` (FR-13). |
@@ -759,7 +759,7 @@ targets, and the next step. On `RESHAPE` it also asks, with `AskUserQuestion`, w
 module stops, leaving `suggestion.md` and the evaluation as they were; a new module that already exists gets FR-14's question, and cancelling
 also leaves them as they were); re-run FR-15's analysis on the reshaped suggestion against the existing `baseline.json`; and only
 when the new draft passes the main agent's checks, write `suggestion.md` (the reshaped fields, then the previous fields under a
-`## History` section) and then the new `evaluation.md`. A draft that fails those checks leaves both files as they were. The baseline is not re-measured and not
+`## History` section; on a later reshape, the previous fields go first under that single `## History`, followed by its existing entries unchanged) and then the new `evaluation.md`. A draft that fails those checks leaves both files as they were. The baseline is not re-measured and not
 rewritten, and the clean-tree check is not repeated. If the new verdict is again `RESHAPE`, the option is
 offered again. **Keep as is** leaves `suggestion.md`, `evaluation.md` and `baseline.json` as written, prints
 `Reshape not applied; the RESHAPE evaluation stands and is unapproved.`, and leaves the gate available. On `NO-GO` it offers no option: the spec stays at
@@ -904,10 +904,23 @@ In addition:
 
 **FR-24 — `/refactor:modules-check` re-measures, compares with the baseline and targets, flags module smells, runs `/refactor:smells` as-is, and schedules follow-ups.**
 The argument grammar and its scope resolution are exactly `/refactor:smells`' (none, a ref, a range,
-or paths). The scope decides which changes MS-8 and `/refactor:smells` review. It never decides what is
+or paths). The scope decides which changes MS-8 and `/refactor:smells` review. For a paths scope, a path **lies under `src/`** when, made relative to the repository root with a leading `./` removed, it is `src` or `src/` (the pathspec `src/`), a path inside `src/` (passed as given, normalised the same way), or an ancestor of `src/` such as `.` (mapped to the pathspec `src/`); MS-8 reviews only those pathspecs, any other path is dropped from MS-8's review while `/refactor:smells` receives every path unchanged, and when no path lies under `src/` MS-8 has no candidates and `## Inputs` carries the line `` - **MS-8 caveat**: No scope path lies under src/, so the API diff script did not run and MS-8 has no candidates. `` The scope never decides what is
 measured: the measurement is always of the working tree. A range scope can therefore give an after
 record for a different tree than the one MS-8 and `/refactor:smells` examine, and `## Inputs` says so
 when the scope is a range.
+
+**The command stops when its records cannot be compared.**
+
+- First, before it resolves the scope or measures, it compares the SHA-256 of `baseline.json` with the
+  `**Record**` digest in `evaluation.md`'s `## Baseline`. When they differ, or the line is absent, it
+  stops with `Spec {dir}'s evaluation.md does not describe the current baseline.json: its Record digest is {recorded}, and baseline.json's SHA-256 is {current}. Re-run /refactor:modules-evaluate before checking. Nothing was written.`,
+  where `{recorded}` is the digest on the `**Record**` line, or `none` when the line is absent, and
+  `{current}` is the computed digest. It writes nothing.
+- Then, only when the digests match, when `baseline.json`'s `schema_version` is not 1, the version this command reads,
+  it stops with `Spec {dir}'s {file} is a measurement record of schema version {version}, and /refactor:modules-check reads version 1. Nothing was written to check.md.`,
+  with `{file}` as `baseline.json`. It writes nothing.
+- After it measures, when `after.json`'s `schema_version` is not 1, it stops with the same message, with
+  `{file}` as `after.json`. The `after.json` it has just written stays, and it writes no `check.md`.
 
 **The command measures and compares.**
 
@@ -956,7 +969,7 @@ to `tasks.md`:
 - it shows the exact text before editing, and does not commit
 
 The command never edits production or test code. Its only writes are the after record, `check.md`
-and the approved `tasks.md` append.
+and the approved `tasks.md` append; files in the working directory aside (FR-3).
 
 **FR-25 — Module smells are defined mechanically wherever the measurement allows, and are judged with evidence where it does not.**
 
@@ -1063,7 +1076,7 @@ Its known limitations (C-9) are documented in `.claude/commands/refactor/README.
 | `/refactor:modules-approve` | `.evaluation-approved`, `requirements.md` and `.requirements-approved` (each marker with a provenance line) |
 | `/refactor:modules-design` | the ADR, sibling ADRs' maps, `docs/adr/index.md`, `.adr-list`; any superseded ADR, per `/spec:design`. The marker is written by `/spec:approve design` |
 | `/refactor:modules-tasks` | `tasks.md`. The marker is written by `/spec:approve tasks` |
-| `/refactor:modules-check` | `after.json`, `check.md`, and `tasks.md` (append only, on approval). `/refactor:smells`, which it invokes, makes its own writes |
+| `/refactor:modules-check` | `after.json`, `check.md`, and `tasks.md` (append only, on approval); in the working directory, `.work/modules/api-candidates.json` and, when absent, `.work/.gitignore` (FR-25). `/refactor:smells`, which it invokes, makes its own writes |
 
 Files under the working directory (FR-3) are not writes in this sense: `.work/` ignores itself, so `git status --porcelain` never shows them. No command writes under `src/` or `tests/`. No command commits. Branch creation happens only when the
 user accepts the offer in FR-14.
@@ -1589,7 +1602,7 @@ script and the outcome, writes no record, and `git status --porcelain` is unchan
 commands.
 
 **AC-54** *(FR-24)* **Given** a range scope, **when** `/refactor:modules-check` runs, **then** `check.md`'s
-`## Inputs` says the measurement is of the working tree and the review is of the range. **Given** module
+`## Inputs` says the measurement is of the working tree and the review is of the range. **Given** a paths scope in which no path lies under `src/` (FR-24), such as `tests/`, **when** `/refactor:modules-check` runs, **then** the API diff script does not run, `/refactor:smells` receives the same paths, and `## Inputs` holds the line `` - **MS-8 caveat**: No scope path lies under src/, so the API diff script did not run and MS-8 has no candidates. `` **Given** module
 smells and `/refactor:smells` findings, **then** `check.md` is written first, `/refactor:smells` runs
 second, and the scheduling question for module smells is asked last.
 
@@ -1740,6 +1753,18 @@ evaluated, **then** no row of `## Targets` has `M` as its subject. **Given** any
 rows of `## Targets` share metric, subject and comparator. **Given** the option C reshape, which creates
 `Paramore.Brighter.Outbox.Relational`, **then** `## Targets` may hold `Ca Paramore.Brighter.Outbox.Relational >= 1`,
 and `/refactor:modules-check` reports its baseline value as `absent`.
+
+**AC-80** *(FR-24)* **Given** a modules spec whose `baseline.json` was re-measured after its `evaluation.md`
+was written, so that the SHA-256 of `baseline.json` differs from the digest on `evaluation.md`'s
+`**Record**` line, **when** `/refactor:modules-check` runs, **then** it prints `Spec {dir}'s evaluation.md does not describe the current baseline.json: its Record digest is {recorded}, and baseline.json's SHA-256 is {current}. Re-run /refactor:modules-evaluate before checking. Nothing was written.`
+with `{dir}` the spec's directory name, `{recorded}` the evaluation's digest and `{current}` the record's,
+writes no `after.json` and no `check.md`, and `git status --porcelain` is unchanged. **Given** a
+`baseline.json` whose `schema_version` is not 1 and whose digest matches the `**Record**` line, **when**
+`/refactor:modules-check` runs, **then** it prints `Spec {dir}'s baseline.json is a measurement record of schema version {version}, and /refactor:modules-check reads version 1. Nothing was written to check.md.`
+with `{version}` the record's value, and `git status --porcelain` is unchanged. **Given** a measurement
+script that writes an after record whose `schema_version` is not 1, **when** `/refactor:modules-check`
+runs, **then** it prints the same message naming `after.json`, `after.json` holds the new record, and no
+`check.md` is written or changed.
 
 ## Additional Context
 

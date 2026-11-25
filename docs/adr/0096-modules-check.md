@@ -24,21 +24,11 @@ Proposed
 
 A maintainer who has carried out a module refactoring needs to know three things: did the numbers move as the evaluation said they would, did the change break a public API that users implement, and what is left to do. `/refactor:modules-check` answers them. Today nothing does. `/refactor:smells` reads a diff for Fowler's smells but knows nothing about module boundaries or the public-API rule. An agent that reads a diff by eye misses the API breaks that matter most: a method removed from an interface has no `public` on its line, and a signature that spans three lines shows only one changed line in a hunk. Two megabyte-sized measurement records cannot be compared by reading them either. So a check written as free prose would report "no breaks" and "targets met" on evidence nobody could reproduce.
 
-### Terms
-
-These words have the meanings that [requirements § Definitions](../../specs/0039-refactor-modules/requirements.md#definitions) gives them: **baseline record**, **after record**, **measurement record**, **target**, **module smell**, **module card**, **marked type**, **baseline-marked**, **unmarked type**, **public API**, **edge**, **I** and **modules spec**. FR-24 defines **comparable metrics**. [0094 § Terms](0094-refactor-modules-flow-commands-and-gate.md#terms) defines **flow check** and **working record**. [0095 § Terms](0095-modules-evaluation-document.md#terms) defines **citation**, **agent checklist** and **judgement line**. This ADR adds these words:
-
-- **Scope base** and **scope head**: the two trees that the scope's diff compares. *The scope* states how each scope form sets them.
-- **API candidate**: one changed declaration of a public, unmarked type that the API diff script reports. *The candidate kinds* lists them.
-- **API diff script**: the new file-based app that finds API candidates. *The API diff script* states its contract.
-- **Record diff**: the output of `diff baseline.json after.json`. *Reading the records* states how check uses it.
-- **Check checklist**: checks C1 to C12, which the main agent runs on its draft of `check.md`. *The check checklist* states them.
-
 **Parent Requirement**: [specs/0039-refactor-modules/requirements.md](../../specs/0039-refactor-modules/requirements.md)
 
 **Scope**: This ADR decides one thing — **what `/refactor:modules-check` does once its route checks pass: how it compares the after record with the baseline record and the targets, how it finds module smells MS-1 to MS-8 (with a new API diff script for MS-8), what `check.md` holds, and how it schedules follow-ups**. It discharges these requirements:
 
-- FR-24, except the route half — scope resolution to a scope base and scope head, the single measurement into `after.json`, the four sections of `check.md` and their forms, target judgement with `MET`, `MISSED`, `FAULT` and `INTERIM`, the run of `/refactor:smells` through the Skill tool, and the scheduling question with its `tasks.md` append.
+- FR-24, except the route half — the stale-baseline and schema stops (P2 and P7), scope resolution to a scope base and scope head, the single measurement into `after.json`, the four sections of `check.md` and their forms, target judgement with `MET`, `MISSED`, `FAULT` and `INTERIM`, the run of `/refactor:smells` through the Skill tool, and the scheduling question with its `tasks.md` append.
 - FR-25 — the detection rule for each of MS-1 to MS-8, the matching of a pre-existing cycle (MS-4) and of a namespace change (MS-7), and MS-8's API diff script with the main agent's FR-16 classification.
 - FR-26, check's row — `check.md` and `after.json` are overwritten in place, and `tasks.md` is appended to only on approval.
 - FR-19, judgement half — how each target row is judged against the two records through ADR 0093's metric map.
@@ -48,7 +38,7 @@ These words have the meanings that [requirements § Definitions](../../specs/003
 - NFR-6, contributing — check's front matter, and the API diff script's one allow-list entry, the third of the three that NFR-6 and AC-59 allow.
 - NFR-10, contributing — every count in `check.md` is a field of a named record, checked by C3 and C10.
 - C-12 — the appended phase's consent and its statement that the earlier approval does not cover it.
-- Acceptance criteria AC-37 (the `## Inputs` part), AC-45, AC-46, AC-47, AC-48, AC-54, AC-55 (check's part), AC-64 (the `check.md` half), AC-65 (check's part), AC-66, AC-69 and AC-79 (check's part).
+- Acceptance criteria AC-37 (the `## Inputs` part), AC-45, AC-46, AC-47, AC-48, AC-54, AC-55 (check's part), AC-64 (the `check.md` half), AC-65 (check's part), AC-66, AC-69, AC-79 (check's part) and AC-80.
 
 This ADR deliberately does not decide these things:
 
@@ -56,6 +46,16 @@ This ADR deliberately does not decide these things:
 - The measurement record's schema, the measurement script's CLI and exit statuses, and the map from target metric names to record fields. ADR 0093 decides them. This ADR reads the record and adds nothing to it.
 - The target row's grammar, the module card form and the `## Moves` form, and the `**Commit**`, `**Record**` and `**Verdict**` lines. ADR 0095 decides them. MS-3 reads the cards' Allowed dependencies, MS-6 reads `## Moves`, and `## Inputs` reads the three lines.
 - `/refactor:smells` itself. Check runs it unmodified (FR-24, NFR-4).
+
+### Terms
+
+These words have the meanings that [requirements § Definitions](../../specs/0039-refactor-modules/requirements.md#definitions) gives them: **baseline record**, **after record**, **measurement record**, **target**, **module smell**, **module card**, **marked type**, **baseline-marked**, **unmarked type**, **public API**, **edge**, **I** and **modules spec**. FR-24 defines **comparable metrics**. [0094 § Terms](0094-refactor-modules-flow-commands-and-gate.md#terms) defines **flow check** and **working record**. [0095 § Terms](0095-modules-evaluation-document.md#terms) defines **citation**, **agent checklist** and **judgement line**. This ADR adds these words:
+
+- **Scope base** and **scope head**: the two trees that the scope's diff compares. *The scope* states how each scope form sets them.
+- **API candidate**: one changed declaration of a public, unmarked type that the API diff script reports. *The candidate kinds* lists them.
+- **API diff script**: the new file-based app that finds API candidates. *The API diff script* states its contract.
+- **Record diff**: the output of `diff baseline.json after.json`. *Reading the records* states how check uses it.
+- **Check checklist**: checks C1 to C12, which the main agent runs on its draft of `check.md`. *The check checklist* states them.
 
 ### Where this ADR sits
 
@@ -98,7 +98,7 @@ The mechanism behind the failures is the diff hunk. A hunk shows changed lines, 
 - **`/refactor:smells` runs unmodified, in a fixed order.** `check.md` is written first, smells runs second, and the module-smell question comes last (AC-54).
 - **Check writes three things.** NFR-3 allows `after.json`, `check.md` and an approved `tasks.md` append. Files under `.work/` are not writes in that sense.
 - **The records are large and line-per-entry.** ADR 0093 writes one entry per line so that agents read by search, and the record is deterministic and sorted.
-- **`dotnet run` owns exit status 1 and may write to standard output.** A recompile writes compiler warnings there (`show_me_facts.cs:353-368` writes its ledger to a file for this reason, ADR 0072).
+- **`dotnet run` owns exit status 1 and may write to standard output.** A recompile writes compiler warnings there (`show_me_facts.cs:356-375` writes its ledger to a file for this reason, ADR 0072).
 - **File-based apps cannot share code** without a project file (ADR 0092), so a second script cannot call the measurement script's lexer.
 - **`.tasks-approved` freezes `tasks.md`** (C-12). An append needs the user's consent and a statement that the earlier approval does not cover it.
 
@@ -123,8 +123,10 @@ sequenceDiagram
     CK->>SD: read evaluation.md targets, cards, moves, Commit, Record, Verdict
     CK->>SD: SHA-256 of baseline.json against the Record line
     CK->>CK: resolve the scope to a scope base and scope head
-    CK->>AD: --out, --baseline, --base, optional --head and --path
-    AD->>WK: api-candidates.json
+    opt unless a paths scope has no path that lies under src/
+        CK->>AD: --out, --baseline, --base, optional --head, a --path per scope path under src/
+        AD->>WK: api-candidates.json
+    end
     CK->>MS: the measurement-run block, out after.json
     MS->>SD: after.json
     CK->>SD: diff baseline.json after.json, then Grep each entry
@@ -146,11 +148,11 @@ After ADR 0094's K8, check applies these steps in order. A step that stops print
 | # | Step | Stops with | Writes |
 | --- | --- | --- | --- |
 | P1 | Read `evaluation.md`: the `## Targets` rows, every card's Allowed dependencies under `## Module cards`, the `## Moves` rows, the `**Commit**` and `**Record**` lines of `## Baseline`, and the `**Verdict**` line of `## Verdict` | — | nothing |
-| P2 | Compute the SHA-256 of `baseline.json` with `shasum -a 256`, or `sha256sum` where `shasum` is absent, and compare it with the `**Record**` digest. Grep the record's `schema_version` | the stale-baseline message, or the schema message | nothing |
-| P3 | Resolve the scope to a scope base, a scope head and paths, as *The scope* states | the scope message | nothing |
+| P2 | First compute the SHA-256 of `baseline.json` with `shasum -a 256`, or `sha256sum` where `shasum` is absent, and compare it with the `**Record**` digest. Only when they match, Grep the record's `schema_version` | the stale-baseline message, or the schema message | nothing |
+| P3 | Resolve the scope to a scope base, a scope head and paths, and map each scope path to its pathspec by *The scope*'s `src/` rule | the scope message | nothing |
 | P4 | Read the interim state: whether `tasks.md` exists, and its counts of open and all top-level tasks | — | nothing |
 | P5 | Record the working-tree state, `git status --porcelain -- src tests`, and `git rev-parse HEAD` | — | nothing |
-| P6 | Prepare `.work/modules/` by the measurement-run block's two preparation steps, then run the API diff script into `.work/modules/api-candidates.json` | the API diff tooling-fault message | `.work/modules/api-candidates.json`, and `.work/.gitignore` when absent |
+| P6 | Prepare `.work/modules/` by the measurement-run block's two preparation steps, then run the API diff script into `.work/modules/api-candidates.json`, with one `--path` per pathspec that P3's `src/` rule gave. For a paths scope in which no path lies under `src/`, skip this step: the script does not run, and MS-8 has no candidates | the API diff tooling-fault message | `.work/modules/api-candidates.json`, and `.work/.gitignore` when absent; nothing when the step is skipped |
 | P7 | Run the measurement-run block with `{out}` as `"specs/{dir}/after.json"`, then Grep `after.json`'s `schema_version` | the block's no-modules or tooling-fault message, or the schema message | `after.json`, only on exit 0 |
 | P8 | Build `## Comparison` and `## Targets` from the record diff and the target rows | — | nothing |
 | P9 | Apply MS-1 to MS-7 to the records and `## Moves`. Classify each API candidate under FR-16 by reading its declaration | — | nothing |
@@ -201,9 +203,16 @@ The argument grammar is `/refactor:smells`' four forms (FR-24). Check resolves e
 | none | `git merge-base HEAD master` | the working tree | — |
 | a ref | the ref's commit | the working tree | — |
 | a range `{base}..{head}` | `{base}`'s commit | `{head}`'s commit | — |
-| one or more paths | `git merge-base HEAD master` | the working tree | the paths |
+| one or more paths | `git merge-base HEAD master` | the working tree | the paths; the API diff script gets only the pathspecs of those that lie under `src/` |
 
-When the scope head is the working tree, the review includes uncommitted and untracked files under `src/`. A paths scope with no changes gives no API candidates. `/refactor:smells` then reads the files themselves, as its own Phase 1 says, and MS-8 has nothing to review. The measurement is of the working tree in every row.
+When the scope head is the working tree, the review includes uncommitted and untracked files under `src/`. For a paths scope, check applies the **`src/` rule** to each path, after making it relative to the repository root and removing a leading `./`:
+
+- `src`, `src/` and `./src` normalise to `src/`, which is the pathspec.
+- A path inside `src/`, such as `src/Paramore.Brighter/` or `./src/Paramore.Brighter/CommandProcessor.cs`, passes as given, normalised the same way.
+- A path that is an ancestor of `src/`, such as `.`, maps to the pathspec `src/`.
+- Any other path, such as `tests/` or `docs/`, is dropped from the API diff, and still goes to `/refactor:smells`.
+
+A scope path **lies under `src/`** when the rule gives it a pathspec. Check passes those pathspecs, and only those, to the API diff script as `--path` values, and passes every path, unchanged, to `/refactor:smells`, which takes the same argument. When no scope path lies under `src/`, check does not run the API diff script, MS-8 has no candidates, and `## Inputs` carries the line `- **MS-8 caveat**: No scope path lies under src/, so the API diff script did not run and MS-8 has no candidates.` The script's path check stays as a guard, and accepts exactly the pathspecs the rule produces. A paths scope with no changes gives no API candidates. `/refactor:smells` then reads the files themselves, as its own Phase 1 says, and MS-8 has nothing to review. The measurement is of the working tree in every row.
 
 #### Reading the records
 
@@ -405,6 +414,7 @@ The current directory is the repository root. `--out` comes first so that the al
 | `Invocation.Parse(args)` | `--out` once, `--baseline` once, `--base` once, `--head` at most once, `--path` any number of times, in any order | an `Invocation` with paths made absolute | usage error when an option is missing, repeated, unknown or has no value |
 | output check | `--out` | — | usage error when the path does not end in `.json`, its parent does not exist, it names a directory, or it is outside both `{cwd}/.work/modules/` and the directory `Path.GetTempPath()` returns |
 | root check | the current directory | — | usage error when `git rev-parse --show-toplevel` fails or names another directory |
+| path check | each `--path` | the pathspecs | usage error when a path, made relative to the repository root with a leading `./` removed, is neither `src/` nor a path inside `src/`, so that it accepts exactly the pathspecs check's `src/` rule produces (*The scope*) |
 | baseline check | `--baseline` | the `types[]` entries | usage error when the file is missing, does not parse, or its `schema` is not `refactor-modules-record` or its `schema_version` is not `1` |
 | revision check | `--base`, `--head` | commit shas | usage error when `git rev-parse --verify --quiet {rev}^{commit}` fails |
 | `ScopeFiles.Changed()` | the shas and paths | each changed `src/**/*.cs` path and its status | internal fault when a `git` command fails |
@@ -420,10 +430,12 @@ The statuses follow ADR 0093's vocabulary. Status 3 is unused, because the scrip
 
 The script runs `git`, which ADR 0093's measurement script may not. FR-3's ban on `git` binds the measurement script, and a diff between two commits cannot be read any other way. Every `git` command it runs reads only:
 
-- `git diff --name-status -z --no-renames {base} [{head}] -- src/ [paths]`
-- when there is no `--head`, `git ls-files --others --exclude-standard -z -- src/ [paths]` for untracked files
+- `git diff --name-status -z --no-renames {base} [{head}] -- {pathspecs}`
+- when there is no `--head`, `git ls-files --others --exclude-standard -z -- {pathspecs}` for untracked files
 - `git show {rev}:{path}` for a file at the scope base, or at the scope head of a range
 - the working-tree file, read directly, when there is no `--head`
+
+`{pathspecs}` is the `--path` values, and only those, when at least one `--path` is given, and `src/` when none is. Git treats several pathspecs as a union, so passing `src/` beside the paths would list every change under `src/`. The path check keeps every pathspec inside `src/`, so the paths can only narrow the scope.
 
 #### The candidate file
 
@@ -512,7 +524,7 @@ The `git` entries are `/refactor:smells`' own. `Write` writes `check.md` and `.w
 
 | Member | Input | Output | Error conditions |
 | --- | --- | --- | --- |
-| `/refactor:modules-check [scope]` | the active modules spec; `/refactor:smells`' argument forms | `.work/modules/api-candidates.json`; `after.json`; `check.md` when its draft passes C1 to C12; `/refactor:smells`' report; on approval, one appended phase in `tasks.md` | ADR 0094's K1 to K7; the stale-baseline, schema and scope messages; the API diff tooling-fault message; the measurement-run block's messages; the checklist stop. Each stop before P7 writes nothing tracked. A stop at P7 or later keeps the `after.json` that P7 wrote |
+| `/refactor:modules-check [scope]` | the active modules spec; `/refactor:smells`' argument forms | `.work/modules/api-candidates.json`, unless no scope path lies under `src/`; `after.json`; `check.md` when its draft passes C1 to C12; `/refactor:smells`' report; on approval, one appended phase in `tasks.md` | ADR 0094's K1 to K7; the stale-baseline, schema and scope messages; the API diff tooling-fault message; the measurement-run block's messages; the checklist stop. Each stop before P7 writes nothing tracked. A stop at P7 or later keeps the `after.json` that P7 wrote |
 
 The file carries ADR 0094's copies of the flow-check and measurement-run blocks and ADR 0095's three form blocks, and the check-specific texts above. None of those texts is canonical elsewhere, so this ADR adds no registration.
 
@@ -583,6 +595,7 @@ The example is the requirements' option F, after every task is checked, so the `
 | `## Inputs` | **Commit** | 40 hexadecimal digits | C11 | `git rev-parse HEAD` at P5 |
 | `## Inputs` | **Working tree** | `clean`, or `dirty — {n} paths under src or tests` | C11 | `git status --porcelain -- src tests` at P5, before the measurement |
 | `## Inputs` | **Scope** | the argument, or `none`, then the scope base sha and the scope head | C11 | *The scope* |
+| `## Inputs` | **MS-8 caveat** | `No scope path lies under src/, so the API diff script did not run and MS-8 has no candidates.` | C9; C11 | only for a paths scope in which no path lies under `src/` |
 | `## Inputs` | **Range caveat** | `The measurement is of the working tree; MS-8 and /refactor:smells review the range.` | C11; AC-54 | only for a range scope |
 | `## Inputs` | **Baseline**, **After** | the file name, its SHA-256 digest; for the baseline, the commit on ADR 0095's `**Commit**` line | C11 | the digests make a stale pair visible |
 | `## Inputs` | **Verdict** | `{verdict}`; `{verdict} — bypassed at the gate on {date}`; or `{verdict} — not yet approved at the gate` | C11; AC-37 | the verdict is ADR 0095's `**Verdict**` value. It is bypassed when it is not `GO` and `.evaluation-approved` exists. The date is the one on `requirements.md`'s `**Evaluation verdict**` line, and is left out when that file is absent |
@@ -601,10 +614,10 @@ The main agent runs every check on every draft and collects every failure before
 | C6 | Interim line | the line is present when J8 does not apply, or absent when it does; its text differs from the two forms; `{n}` or `{m}` differs from the two counts |
 | C7 | Smell form | the judgement line is missing or not first; a finding breaks smells' format; a Kind or Size is not a fixed value; **Worth a look** is missing |
 | C8 | Mechanical smells | a firing of MS-1 to MS-7 that the records and `evaluation.md` support is missing; a finding has no such support; MS-4's pre-existing label or MS-7's namespace-change label or Kind disagrees with its rule |
-| C9 | API candidates | a candidate in `api-candidates.json` is not accounted for exactly once; an MS-8 finding's class is not `unmarked-break`; a **Worth a look** entry for a candidate names no FR-16 class; `not_in_baseline` is non-empty and **Worth a look** does not list it |
+| C9 | API candidates | when P6 ran, a candidate in the `api-candidates.json` that P6 wrote is not accounted for exactly once; P6 was skipped and the draft accounts for any API candidate, such as one in an `api-candidates.json` left by an earlier run; an MS-8 finding's class is not `unmarked-break`; a **Worth a look** entry for a candidate names no FR-16 class; when P6 ran, the file P6 wrote has a non-empty `not_in_baseline` and **Worth a look** does not list it |
 | C10 | Citations and counts | a cited path does not exist or has fewer lines than the cited line; a cited record field does not resolve; a count in the document is not a record field (NFR-10) |
-| C11 | Inputs | the commit, the working-tree state, the scope, either digest or the verdict differs from what P2, P3 and P5 read; the bypass text is wrong; the range caveat is missing for a range or present otherwise |
-| C12 | Scope of claims | a finding names a smell other than MS-1 to MS-8; a module smell restates a `/refactor:smells` finding that smells will report itself |
+| C11 | Inputs | the commit, the working-tree state, the scope, either digest or the verdict differs from what P2, P3 and P5 read; the bypass text is wrong; the range caveat is missing for a range or present otherwise; the MS-8 caveat is missing for a paths scope in which no path lies under `src/`, or present otherwise |
+| C12 | Scope of claims | a finding names an id other than MS-1 to MS-8; a finding's title names a smell from `/refactor:smells`' catalogue |
 
 There is one redraft. The main agent drafts `check.md` itself, because NFR-5 keeps MS-8 and the report out of a sub-agent. When a check still fails on the redraft, check prints the checklist stop and writes no `check.md`. It then runs neither `/refactor:smells` nor the scheduling question.
 
@@ -629,7 +642,7 @@ The fixtures live under `.claude/test-fixtures/modules-api-diff/`, one directory
 | `multiline-signature` | the second line of a three-line public method signature changes a parameter type | one `member-signature-changed` at the signature's first line (AC-47) |
 | `interface-member-added` | one member with no body and one with a default body added | one `member-added-abstract`, for the first only |
 | `type-modifiers` | `sealed` added to one class, `static` to another, `class` changed to `struct` | three `type-modifiers-changed` |
-| `obsolete` | `[Obsolete("x", true)]`, `[Obsolete("x", error: true)]` and `[Obsolete("x")]` added | two `obsolete-error` candidates, none for the third |
+| `obsolete` | `[Obsolete("x", true)]` added to a public type, `[Obsolete("x", error: true)]` added to a public method of another type, and `[Obsolete("x")]` added to a second public method | one `type-obsolete-error` and one `member-obsolete-error`, none for the third |
 | `base-list` | `IDisposable` removed from a class's base list; an entry added to an interface's base list | one `type-base-removed`, one `interface-base-added` |
 | `narrowing` | a public method made `internal`; a protected one made `private protected`; a public type made `internal` | two `member-modifiers-changed`, one `type-visibility-narrowed` |
 | `moves` | one type moved to another file in its module; one moved to another module's directory; one member moved between partial files | one `type-module-changed`, nothing else |
@@ -640,13 +653,13 @@ The fixtures live under `.claude/test-fixtures/modules-api-diff/`, one directory
 | `if-directive` | a member declared differently in two `#if` branches, one branch changed | the candidates the README states |
 | `untracked` | an untracked new partial file adds an abstract member, with no `--head` | one `member-added-abstract` |
 | `range` | the head commit removes a member, and the working tree then restores it | one `member-removed` with `--head`, none without it |
-| `paths` | changes in two directories, with `--path` naming one | candidates from the named directory only |
+| `paths` | changes in two directories under `src/`, with `--path` naming one | candidates from the named directory only, because only that path is passed as a pathspec. Check's `src/` rule means it never passes any other path; the usage row covers that guard |
 
 The script also runs these rows:
 
-- **Usage.** Each usage error, including a repeated `--out`, an output outside both permitted places, an unknown revision and a baseline that is not a schema-1 record, gives `2` and writes nothing.
+- **Usage.** Each usage error, including a repeated `--out`, an output outside both permitted places, a `--path` that is neither `src/` nor inside it, an unknown revision and a baseline that is not a schema-1 record, gives `2` and writes nothing.
 - **Generated files.** Files under `bin/` and `obj/`, a `.g.cs` file and an `<auto-generated` file, generated in the scratch repository, give no candidate.
-- **Determinism.** Two runs over the same scratch repository, one from another working directory with `LANG` and `LC_ALL` set to `tr_TR.UTF-8`, give byte-identical output.
+- **Determinism.** Two scratch repositories built from the same case, the second with its files created in reverse order, give byte-identical output. Both runs start from the scratch root, as the root check requires, and the second sets `LANG` and `LC_ALL` to `tr_TR.UTF-8`.
 
 #### Where each type is touched
 
@@ -696,7 +709,7 @@ Both records are sorted, deterministic and one entry per line (ADR 0093), so `di
 
 #### Why check verifies the baseline's digest
 
-An evaluate re-run that stops at ADR 0095's checklist leaves a re-measured `baseline.json` beside the previous `evaluation.md`. The targets then describe a different record from the one check would compare. ADR 0094's row 5b refuses to approve that state, and check refuses to judge it for the same reason. ADR 0094's EV4 stops evaluate once `after.json` exists, so the state can arise only before check's first successful run, when the stop writes nothing.
+An evaluate re-run that stops at ADR 0095's checklist leaves a re-measured `baseline.json` beside the previous `evaluation.md`. The targets then describe a different record from the one check would compare. ADR 0094's row 5b refuses to approve that state, and check refuses to judge it for the same reason (FR-24, AC-80). ADR 0094's EV4 stops evaluate once `after.json` exists, so the state can arise only before check's first successful run, when the stop writes nothing.
 
 #### Why a checklist with one redraft, and why the main agent drafts
 
@@ -711,22 +724,23 @@ FR-24 requires smells to run unmodified with the same argument. The Skill tool r
 Numbered in commit order. Each behavioural step is test-first: the fixture case and its row land first and fail, and then the script or command text makes them pass. Step 4 depends on ADR 0093's step 4, which lands the lexer.
 
 1. **Structural.** Add `.claude/test-fixtures/modules-api-diff/` with the `interface-member-removed`, `abstract-member-added` and `multiline-signature` cases, each with `base/`, `head/`, `baseline.json` and `README.md`. Confirm that `git ls-files -- '*.csproj'` lists no new path.
-2. **Behavioural.** Add `modules_api_diff_tests.cs`'s harness. `ScratchRepository` follows `comment_census_tests.cs:149-190`, and `ApiDiffRun` runs the script by absolute path from the scratch root with `--`, as `comment_census_tests.cs:133-134` does. Add the usage rows. Then add the script's skeleton: `Invocation`, the constants `0`, `2` and `70`, and `CandidateWriter`'s atomic write after `show_me_facts.cs:356-368`, with `NewLine` set to LF.
+2. **Behavioural.** Add `modules_api_diff_tests.cs`'s harness. `ScratchRepository` follows `comment_census_tests.cs:149-190`, and `ApiDiffRun` runs the script by absolute path from the scratch root with `--`, as `comment_census_tests.cs:133-134` does. Add the usage rows. Then add the script's skeleton: `Invocation`, the constants `0`, `2` and `70`, and `CandidateWriter`'s atomic write after `show_me_facts.cs:356-375`, with `NewLine` set to LF.
 3. **Behavioural.** Add `ScopeFiles`, which reads `git` output with `ArgumentList` as `comment_census.cs:189-215` does, and the `range`, `untracked` and `paths` rows.
 4. **Behavioural.** Copy `CSharpLexer` from `modules_measure.cs`. Add `SurfaceScanner`, `TypeSurface` and the `noise`, `multiline-signature`, `nested` and `if-directive` cases.
 5. **Behavioural.** Add `BaselineFilter`, reading only `schema`, `schema_version` and `types[]`, and the `not-api` and `not-in-baseline` cases.
 6. **Behavioural.** Add `SurfaceComparer`'s type-level kinds, with the `type-modifiers`, `base-list`, `obsolete`, `narrowing` and `moves` cases.
 7. **Behavioural.** Add the member-level kinds, the pairing rule and the remaining cases, including AC-47's three. Add the generated-files and determinism rows.
 8. **Structural.** Add the one entry to `.claude/settings.json` after the measurement-script and `rm` entries that ADR 0094 lists, which follow `:42`.
-9. **Behavioural.** Write `modules-check.md`'s front matter and P1 to P13 after ADR 0094's K8 (`0094-refactor-modules-flow-commands-and-gate.md:293-306`). Write the scope table after `smells.md:41-46`, the finding format after `smells.md:133-139`, and the scheduling options and phase form after `smells.md:157-186`. Add the forms, the judgement ladder, the MS rules, C1 to C12 and the stop messages.
+9. **Behavioural.** Write `modules-check.md`'s front matter and P1 to P13 after ADR 0094's K8 (`0094-refactor-modules-flow-commands-and-gate.md:295-308`). Write the scope table after `smells.md:41-46`, the finding format after `smells.md:133-139`, and the scheduling options and phase form after `smells.md:157-186`. Add the forms, the judgement ladder, the MS rules, C1 to C12 and the stop messages.
 10. **Documentation.** Give ADR 0094 the README paragraph on the API diff script and its known limitations, for the flow section.
 11. **Verification, by hand.**
     1. Run `modules_api_diff_tests.cs`; it exits `0`. Change one expected candidate; it prints that row's `FAIL` and exits `1`; revert.
     2. On a scratch branch with option F's six references removed and every task checked, run check: AC-45.
     3. Uncheck three of twelve tasks: AC-46. Remove `tasks.md`: the no-`tasks.md` line.
     4. Apply AC-47's ten changes one at a time on a scratch branch, with no card for A in the MS-5 case, and confirm each named finding.
-    5. Confirm AC-48's phase and task numbers after `/refactor:smells` appends a phase, AC-54's order and range caveat, AC-55's overwrite, AC-64's judgement line, AC-65's target rows, AC-66, AC-69's MS-6 and `FAULT`, AC-79's `absent`, and AC-37's bypass text.
-    6. Confirm that no permission prompt appears for either script (AC-59), and that `git diff --stat $(git merge-base HEAD master) -- src tests Brighter.slnx` is empty (AC-63).
+    5. Confirm AC-48's phase and task numbers after `/refactor:smells` appends a phase, AC-54's order and range caveat, AC-54's MS-8 caveat for a paths scope of `tests/` only (smells still reviews `tests/`, and no `api-candidates.json` is written), AC-55's overwrite, AC-64's judgement line, AC-65's target rows, AC-66, AC-69's MS-6 and `FAULT`, AC-79's `absent`, AC-37's bypass text, and AC-80's stale-baseline stop, on a spec whose `baseline.json` was re-measured after its `evaluation.md` was written. For AC-80's baseline schema stop, edit `baseline.json`'s `schema_version`, then set `evaluation.md`'s `**Record**` digest to the edited file's SHA-256, so that the digest comparison passes and the schema check is reached.
+    6. For AC-80's after-record case, on a scratch branch, temporarily change the measurement script's schema-version constant, run check, and confirm the after-record schema stop: the new `after.json` is kept and no `check.md` is written. Then discard the branch.
+    7. Confirm that no permission prompt appears for either script (AC-59), and that `git diff --stat $(git merge-base HEAD master) -- src tests Brighter.slnx` is empty (AC-63).
 
 ## Consequences
 
@@ -747,7 +761,7 @@ Numbered in commit order. Each behavioural step is test-first: the fixture case 
 - The lexer is copied from ADR 0093's script and is not pinned, so the two copies can drift. A fix in one must be made in both.
 - The API diff script runs `git`, so it depends on the repository's state, unlike the measurement script.
 - The checklist is run by an agent, not by a test. A check that the main agent skips passes silently.
-- A stop at P10 leaves a new `after.json` beside the previous `check.md` until the next run. The digest shows it, but nothing removes it.
+- A stop at P7's schema check or at P10 leaves a new `after.json` beside the previous `check.md` until the next run. The digest shows it, but nothing removes it.
 - A large refactoring gives a long record diff, for example a hundred `types[]` lines for a hundred moved types, which costs context.
 - Candidates for changes to marked or internal types are not listed, so a reviewer who wants every surface change must read the diff.
 - J3 turns an ambiguous `hooks` target into a `FAULT` that only a new evaluation can fix.

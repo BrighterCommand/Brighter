@@ -24,16 +24,6 @@ Proposed
 
 Issue #4659 described Brighter's module shape with numbers produced once, by hand-run `grep` and `diff` over project files and source text. Those numbers cannot be reproduced exactly. A line regex cannot tell a declaration from a comment, a nested type from a top-level one, or one partial type from three. So a "before" and an "after" taken that way cannot be compared, and a refactoring flow that sets targets and checks them has nothing to stand on. The `/refactor:modules-*` flow therefore needs one program that counts the same way every time, and one record that every command reads instead of counting for itself.
 
-### Terms
-
-These words have the meanings that [requirements § Definitions](../../specs/0039-refactor-modules/requirements.md#definitions) gives them: **module**, **test project**, **edge**, **Ce**, **Ca**, **Ca_tests**, **I**, **CT**, **counted source file**, **top-level type**, **type identity**, **public type**, **marked type**, **inheritance seam**, **hook count**, **graph fault**, **measurement record**, **baseline record**, **after record**, **candidate suggestion** and **duplicated modules**. This ADR adds these words:
-
-- **Code token**: a token the lexer emits after it has removed comments and the text of string and character literals. *The lexer* in Key Components states what it emits.
-- **Declaration start**: a token position where a type or member declaration may begin. *The declaration scanner* states the rule.
-- **File facts**: what the scanner extracts from one counted source file. Every measured quantity is computed from file facts and project files, never from raw text, except FR-4's line count and FR-13's differing-line count.
-- **Use rules U1–U4**: the lexical rule for `spurious-reference` evidence. *The candidate rules* states it.
-- **Materialised fixture**: a copy of a tracked fixture tree, made in a temporary directory by the test script, that the measurement script runs over. *The test script and its fixtures* states why.
-
 **Parent Requirement**: [specs/0039-refactor-modules/requirements.md](../../specs/0039-refactor-modules/requirements.md)
 
 **Scope**: This ADR decides one thing — **the measurement script, a dependency-free C# file-based app beside the `/refactor:modules-*` commands, and the measurement record it emits**. It discharges these requirements:
@@ -64,6 +54,16 @@ This ADR deliberately does not decide these things:
 - How the evaluation reads the baseline record, and the target grammar that FR-19 states. ADR 0095 decides them.
 - How check compares two records, judges targets, and detects MS-1 to MS-8. ADR 0096 decides them, including MS-8's public-API change detection. FR-3 limits the record to what FR-4 to FR-13 define, so MS-8's detection is not in the record.
 - The flow's resolver fixtures under `.claude/test-fixtures/routing/`. NFR-7 keeps them separate, and ADR 0094 adds them.
+
+### Terms
+
+These words have the meanings that [requirements § Definitions](../../specs/0039-refactor-modules/requirements.md#definitions) gives them: **module**, **test project**, **edge**, **Ce**, **Ca**, **Ca_tests**, **I**, **CT**, **counted source file**, **top-level type**, **type identity**, **public type**, **marked type**, **inheritance seam**, **hook count**, **graph fault**, **measurement record**, **baseline record**, **after record**, **candidate suggestion** and **duplicated modules**. This ADR adds these words:
+
+- **Code token**: a token the lexer emits after it has removed comments and the text of string and character literals. *The lexer* in Key Components states what it emits.
+- **Declaration start**: a token position where a type or member declaration may begin. *The declaration scanner* states the rule.
+- **File facts**: what the scanner extracts from one counted source file. Every measured quantity is computed from file facts and project files, never from raw text, except FR-4's line count and FR-13's differing-line count.
+- **Use rules U1–U4**: the lexical rule for `spurious-reference` evidence. *The candidate rules* states it.
+- **Materialised fixture**: a copy of a tracked fixture tree, made in a temporary directory by the test script, that the measurement script runs over. *The test script and its fixtures* states why.
 
 ### Where this ADR sits
 
@@ -233,7 +233,7 @@ The `--` after the script's path is load-bearing. ADR 0072 measured that, withou
 
 The script writes nothing to standard output, because the toolchain writes compiler warnings there on a recompile (ADR 0072). ADR 0094 maps the outcomes onto FR-3's messages: `3` is the no-modules message, and every status other than `0` and `3` is the tooling-fault message, naming `usage error` for `2`, `internal fault` for `70`, and `exited {n}` otherwise.
 
-Two refusal rules go beyond FR-3's literal list, and both exist for the allow-list entry. A repeated option is a usage error, so `--root . --out x.json --root /elsewhere` cannot widen what the entry permits. An output path outside a spec directory, the working directory and the temporary directory is a usage error, so the entry cannot overwrite a source file. The temporary directory stays permitted because the test script writes the records of materialised fixtures there.
+Two of FR-3's usage errors exist to scope the allow-list entry. A repeated option is a usage error, so `--root . --out x.json --root /elsewhere` cannot widen what the entry permits. An output path outside a spec directory, the working directory and the temporary directory is a usage error, so the entry cannot overwrite a source file. The temporary directory stays permitted because the test script writes the records of materialised fixtures there. The output check's other three refusals go beyond FR-3's list: a path that does not end in `.json`, a path whose parent directory does not exist, and a path that names an existing directory.
 
 #### The record
 
@@ -291,22 +291,22 @@ The example is abridged: it omits module C and some types. Field order inside ev
 | `seams[]` | `identity`, `module`, `hooks`, `deriving_modules` | `identity`, then `module` | FR-10 |
 | `test_constructions[]` | `identity`, `modules` (every module declaring a concrete class of that identity), `count`, `files` | `identity` | FR-11 |
 | `internals_visible_to[]` | `path`, `line`, `form` (`attribute` or `msbuild-item`) | `path`, then `line` | FR-12 |
-| `candidates[]` | `id`, `kind`, `subject`, `evidence` | kind in FR-13's order, then `subject` | FR-13 |
+| `candidates[]` | `id`, which is `{kind}:{subject}`; `kind`; `subject`, in the form the next table gives for its kind; `evidence` | kind in FR-13's order, then `subject` | FR-13 |
 
 Every sort is ordinal (`StringComparer.Ordinal`). Every path is root-relative with `/` separators. Numbers are integers except two. `i` is written with exactly two decimals and `percent_public` with exactly one, from `decimal` values rounded with `MidpointRounding.AwayFromZero` and formatted with the invariant culture. Both are `null` when FR-6 or FR-8 says so. `450` public and `33` internal therefore write `93.2` (AC-13).
 
 The record contains no timestamp, no absolute path, no root path, no machine or user name and no sha (NFR-1). It holds no `IsPackable` value, which the Definitions keep out of the record.
 
-Each candidate kind carries this evidence:
+Each candidate kind has FR-13's subject form and carries this evidence. The id is the kind, a colon and the subject, so a person can type it and suggest can find its line by an exact, fixed-string search (`grep -F`):
 
-| Kind | `evidence` |
-| --- | --- |
-| `hub-module` | `ca`, `ce`, `percent_public`, `lines` |
-| `public-by-necessity` | `module`, `comments[]` of `{path, line, phrase}` |
-| `inheritance-seam` | `module`, `hooks`, `deriving_modules` |
-| `test-pinning` | `module`, `count`, `test_projects` (the distinct test projects of the files) |
-| `spurious-reference` | `from`, `to`, `references[]` of `{path, line}` for each `ProjectReference` that makes the edge |
-| `duplicated-module` | `modules` (`N`, then `N.V{digits}`), `lines` (each module's line count, in the same order), `differing_lines` |
+| Kind | `subject` | Example `id` | `evidence` |
+| --- | --- | --- | --- |
+| `hub-module` | the module name | `hub-module:Paramore.Brighter` | `ca`, `ce`, `percent_public`, `lines` |
+| `public-by-necessity` | the type identity | `public-by-necessity:Paramore.Brighter.AmbientScopeSuppression` | `module`, `comments[]` of `{path, line, phrase}` |
+| `inheritance-seam` | the type identity | `inheritance-seam:Paramore.Brighter.RelationDatabaseOutbox` | `module`, `hooks`, `deriving_modules` |
+| `test-pinning` | the type identity | ``test-pinning:Paramore.Brighter.OutboxProducerMediator`2`` | `module`, `count`, `test_projects` (the distinct test projects of the files) |
+| `spurious-reference` | `{A}->{B}`, the two module names joined by `->` with no spaces | `spurious-reference:Paramore.Brighter.Outbox.MsSql->Paramore.Brighter.Extensions.DependencyInjection` | `from`, `to`, `references[]` of `{path, line}` for each `ProjectReference` that makes the edge |
+| `duplicated-module` | `{N}+{N}.V{digits}`, the two module names joined by `+` with no spaces | `duplicated-module:Paramore.Brighter.MessagingGateway.AWSSQS+Paramore.Brighter.MessagingGateway.AWSSQS.V4` | `modules` (`N`, then `N.V{digits}`), `lines` (each module's line count, in the same order), `differing_lines` |
 
 FR-19 leaves the map from target metric names onto record fields to the ADR that fixes the record. ADR 0095's target grammar and ADR 0096's judgement both cite this table:
 
@@ -477,7 +477,7 @@ The test script generates the files that git cannot keep, and the files too regu
 
 The script also runs these rows, which use no tree of their own:
 
-- **Usage.** Each FR-3 usage error, including a repeated `--root` and an output outside every permitted place, gives `2` and writes nothing (AC-8).
+- **Usage.** Each FR-3 usage error, including a repeated `--root` and an output outside every permitted place, and each of the output check's three further refusals, gives `2` and writes nothing (AC-8).
 - **Determinism.** The `candidates` fixture is materialised twice, the second time with its files created in reverse order. The second run starts from another working directory with `LANG` and `LC_ALL` set to `tr_TR.UTF-8`. Both records must be byte-identical, and neither may contain the temporary root's path (AC-19). The run also asserts that the raw text holds a literal backtick identity and a literal `->`, which would fail if the writer fell back to the default encoder.
 - **Repository.** The script runs over the repository root. The row asserts only what holds for any tree: outcome `0`, CT equal to twice the edge count, every edge endpoint a module, and a byte-identical second run. It prints AC-9's, AC-14's, AC-16's, AC-17's and AC-18's figures as `INFO` lines and the run time as a `WARN` line when it exceeds 60 seconds (NFR-9). The figures themselves are checked by hand at acceptance, because asserting them would fail on every unrelated change to the tree.
 
@@ -537,7 +537,7 @@ ADR 0092 put expectations in JSON files because each new flow adds cases without
 Numbered in commit order. Each behavioural step is test-first: the fixture and its row land first and fail, and then the script code makes them pass.
 
 1. **Structural.** Add `.claude/test-fixtures/modules/` with `graph`, `faults` and `no-src`, each project file suffixed `.fixture`. `git ls-files -- '*.csproj'` must still list only the paths it listed before, so `check_solution_projects.sh:35` stays green.
-2. **Behavioural.** Add the test script's harness: `FixtureMaterialiser`, `MeasureRun` with `ArgumentList` and the `--` separator as in `show_me_facts_tests.cs:522-524`, the `FAIL` reporter and the pre-check that the script runs at all. Add the usage rows and the `no-src` row. Then add the script's skeleton: `Invocation`, the outcomes with the constants `0`, `2`, `3` and `70` (not `resolve_route.cs:9-11`'s shared `1`), the module glob, and `RecordWriter`'s atomic write as in `show_me_facts.cs:349-367`, with `NewLine` set to LF.
+2. **Behavioural.** Add the test script's harness: `FixtureMaterialiser`, `MeasureRun` with `ArgumentList` and the `--` separator as in `show_me_facts_tests.cs:522-524`, the `FAIL` reporter and the pre-check that the script runs at all. Add the usage rows and the `no-src` row. Then add the script's skeleton: `Invocation`, the outcomes with the constants `0`, `2`, `3` and `70` (not `resolve_route.cs:9-11`'s shared `1`), the module glob, and `RecordWriter`'s atomic write as in `show_me_facts.cs:356-375`, with `NewLine` set to LF.
 3. **Behavioural.** Add the `graph` and `faults` rows, then `ProjectFileReader`, `ReferenceResolver` and `DependencyGraph` with Tarjan's algorithm.
 4. **Behavioural.** Add the `types` fixture, its generated files and its rows. Then add `SourceFileFilter`, `CSharpLexer`, `DeclarationScanner`, `FileFacts` and `TypeCatalogue`. Include the `DbMeter.cs:72-76` shape and the lone-CR case, which is the resolver's `resolve_route.cs:230` failure turned into a fixture.
 5. **Behavioural.** Add the `marker` fixture and rows, then the marker rule.
@@ -631,6 +631,6 @@ Expectation files keep a growing set of cases out of a script. This fixture set 
   - [0089-slips-resolver-and-routing](0089-slips-resolver-and-routing.md): strictly parsed inputs in a read-only file-based app
   - [0078-spec-family-machine-readable-forms](0078-spec-family-machine-readable-forms.md): machine-readable forms in the `/spec` family
   - [0065-add-frontmatter-to-adrs](0065-add-frontmatter-to-adrs.md): the frontmatter this ADR will carry
-  - 0094, 0095 and 0096: the sibling ADRs in *Where this ADR sits*
+  - [0094-refactor-modules-flow-commands-and-gate](0094-refactor-modules-flow-commands-and-gate.md), [0095-modules-evaluation-document](0095-modules-evaluation-document.md) and [0096-modules-check](0096-modules-check.md): the sibling ADRs in *Where this ADR sits*
 - Code and configuration: `.claude/commands/spec/show_me_facts.cs`, `.claude/commands/spec/show_me_facts_tests.cs`, `.claude/commands/spec/resolve_route.cs`, `.claude/commands/refactor/comment_census.cs`, `.claude/settings.json`, `check_solution_projects.sh`, `.github/workflows/ci.yml`, `.gitignore`, `.gitattributes`
 - External references: [C# lexical structure](https://learn.microsoft.com/dotnet/csharp/language-reference/language-specification/lexical-structure); [raw string literals](https://learn.microsoft.com/dotnet/csharp/language-reference/tokens/raw-string); [file-based apps](https://learn.microsoft.com/dotnet/core/sdk/file-based-apps); Tarjan, R. E., "Depth-first search and linear graph algorithms", *SIAM Journal on Computing* 1(2), 1972; `sysexits.h` (`EX_SOFTWARE`)
