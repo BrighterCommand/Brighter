@@ -2003,7 +2003,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.6
   - References: `tests/Paramore.Brighter.MSSQL.Tests/CircuitBreaker/When_a_trip_is_written_should_keep_the_later_stamp_and_return_the_prior.cs` (the hand-written original), `src/Paramore.Brighter/CircuitBreaker/RelationDatabaseTrippedTopicStore.cs:336`.
 
-- [ ] **CHARACTERISE: T3.8 - Generated case: an ended trip is revived only by a later stamp, on MsSql, PostgreSql and MySql**
+- [x] **CHARACTERISE: T3.8 - Generated case: an ended trip is revived only by a later stamp, on MsSql, PostgreSql and MySql**
   - **USE COMMAND**: `/tdd:test-first when an ended trip is written with an equal, earlier or later stamp should stay ended unless the stamp is later, rendered into the three sql test projects`
   - Test location: "tools/Paramore.Brighter.Test.Generator/Templates/TrippedTopics", rendered into the three projects' `CircuitBreaker/Generated/TrippedTopics`
   - Test file: `When_an_ended_trip_is_written_should_revive_it_only_with_a_later_stamp.cs.liquid`, and its three rendered copies
