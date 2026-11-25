@@ -30,7 +30,7 @@ using System.Threading.Tasks;
 
 namespace Paramore.Brighter.Base.Test.CircuitBreaker;
 
-public class RecordingDbCommand(DbCommand inner, DbConnection connection, List<RecordedCommand> executed) : DbCommand
+public class RecordingDbCommand(DbCommand inner, DbConnection connection, List<RecordedCommand> executed, TrippedTopicStoreOperationCounter? counter = null) : DbCommand
 {
     [AllowNull]
     public override string CommandText { get => inner.CommandText; set => inner.CommandText = value; }
@@ -88,5 +88,9 @@ public class RecordingDbCommand(DbCommand inner, DbConnection connection, List<R
         base.Dispose(disposing);
     }
 
-    private void Record() => executed.Add(new RecordedCommand(inner.CommandText, inner.CommandTimeout));
+    private void Record()
+    {
+        executed.Add(new RecordedCommand(inner.CommandText, inner.CommandTimeout));
+        counter?.Increment();
+    }
 }

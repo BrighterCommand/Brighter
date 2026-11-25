@@ -30,7 +30,7 @@ using System.Threading.Tasks;
 
 namespace Paramore.Brighter.Base.Test.CircuitBreaker;
 
-public class RecordingDbConnection(DbConnection inner, List<RecordedCommand> executed) : DbConnection
+public class RecordingDbConnection(DbConnection inner, List<RecordedCommand> executed, TrippedTopicStoreOperationCounter? counter = null) : DbConnection
 {
     [AllowNull]
     public override string ConnectionString { get => inner.ConnectionString; set => inner.ConnectionString = value; }
@@ -45,7 +45,7 @@ public class RecordingDbConnection(DbConnection inner, List<RecordedCommand> exe
     public override Task OpenAsync(CancellationToken cancellationToken) => inner.OpenAsync(cancellationToken);
 
     protected override DbTransaction BeginDbTransaction(IsolationLevel isolationLevel) => inner.BeginTransaction(isolationLevel);
-    protected override DbCommand CreateDbCommand() => new RecordingDbCommand(inner.CreateCommand(), this, executed);
+    protected override DbCommand CreateDbCommand() => new RecordingDbCommand(inner.CreateCommand(), this, executed, counter);
 
     protected override void Dispose(bool disposing)
     {

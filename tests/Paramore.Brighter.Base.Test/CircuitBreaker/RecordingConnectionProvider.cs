@@ -28,14 +28,27 @@ using System.Threading.Tasks;
 
 namespace Paramore.Brighter.Base.Test.CircuitBreaker;
 
-public class RecordingConnectionProvider(IAmARelationalDbConnectionProvider inner) : IAmARelationalDbConnectionProvider
+public class RecordingConnectionProvider : IAmARelationalDbConnectionProvider
 {
+    private readonly IAmARelationalDbConnectionProvider _inner;
+    private readonly TrippedTopicStoreOperationCounter? _counter;
     private readonly List<RecordedCommand> _executed = [];
+
+    public RecordingConnectionProvider(IAmARelationalDbConnectionProvider inner)
+    {
+        _inner = inner;
+    }
+
+    public RecordingConnectionProvider(IAmARelationalDbConnectionProvider inner, TrippedTopicStoreOperationCounter counter)
+    {
+        _inner = inner;
+        _counter = counter;
+    }
 
     public IReadOnlyList<RecordedCommand> ExecutedCommands => _executed;
 
-    public DbConnection GetConnection() => new RecordingDbConnection(inner.GetConnection(), _executed);
+    public DbConnection GetConnection() => new RecordingDbConnection(_inner.GetConnection(), _executed, _counter);
 
     public async Task<DbConnection> GetConnectionAsync(CancellationToken cancellationToken) =>
-        new RecordingDbConnection(await inner.GetConnectionAsync(cancellationToken), _executed);
+        new RecordingDbConnection(await _inner.GetConnectionAsync(cancellationToken), _executed, _counter);
 }
