@@ -2075,7 +2075,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.10
   - References: `src/Paramore.Brighter.Outbox.MsSql/MsSqlTrippedTopicStore.cs:158-186`.
 
-- [ ] **CHARACTERISE: T3.12 - Generated case: a read over many ended trips makes the same number of operations, on MsSql, PostgreSql and MySql**
+- [x] **CHARACTERISE: T3.12 - Generated case: a read over many ended trips makes the same number of operations, on MsSql, PostgreSql and MySql**
   - **USE COMMAND**: `/tdd:test-first when end expired and read live run over ten and then a thousand ended trips should make the same number of backend operations, rendered into the three sql test projects`
   - Test location: "tools/Paramore.Brighter.Test.Generator/Templates/TrippedTopics", rendered into the three projects' `CircuitBreaker/Generated/TrippedTopics`
   - Test file: `When_a_read_runs_over_many_ended_trips_should_make_the_same_number_of_operations.cs.liquid`, and its three rendered copies
