@@ -96,17 +96,12 @@ public sealed record LedgerResolutionResult(
 /// </list>
 ///
 /// The build deliberately does <em>not</em> query the live issue tracker — issue-open state and
-/// sign-off provenance are the maintainer-review gate's responsibility (ADR 0067, step 7).
-///
-/// Scanned artifact paths (in-tree only):
-/// <list type="bullet">
-///   <item><c>tools/Paramore.Brighter.Test.Generator/Templates/MessagingGateway/**/*.cs.liquid</c></item>
-///   <item><c>tests/Paramore.Brighter.*.Tests/**/Generated/**/*.cs</c></item>
-/// </list>
+/// sign-off provenance are the maintainer-review gate's responsibility (ADR 0067,
+/// <em>Implementation Approach</em> step 7). The artifacts scanned are those
+/// <see cref="GatewaySkipConventionAudit.EnumerateGatewayArtifacts"/> yields.
 /// </summary>
 public static class LedgerSkipCrossCheckAudit
 {
-    // #<digits> — present in both Deferred ledger cells and conforming Skip values
     private static readonly Regex ISSUE_LINK_PATTERN =
         new(@"#(\d+)", RegexOptions.Compiled);
 
@@ -117,13 +112,11 @@ public static class LedgerSkipCrossCheckAudit
     private static readonly Regex SIGN_OFF_PATTERN =
         new(@"sign-off:\s*@(?<handle>[A-Za-z0-9](?:-?[A-Za-z0-9]){1,38})\b", RegexOptions.Compiled);
 
-    // The bare token, with no constraint on what follows it. Only used to tell "there is no
-    // sign-off here at all" from "there is one, but its handle names nobody" when reporting.
+    // Tells "no sign-off at all" from "a sign-off whose handle names nobody" when reporting.
     private static readonly Regex SIGN_OFF_TOKEN_PATTERN =
         new(@"sign-off:", RegexOptions.Compiled);
 
-    // Handles that satisfy the shape above while naming nobody. A deferral signed by one of these
-    // has no accountable owner, which is the whole point of requiring a sign-off.
+    // Handles that satisfy the shape above while naming nobody, leaving the deferral with no owner.
     private static readonly HashSet<string> PLACEHOLDER_HANDLES =
         new(System.StringComparer.OrdinalIgnoreCase)
         {
@@ -132,7 +125,6 @@ public static class LedgerSkipCrossCheckAudit
             "placeholder", "example", "xxx", "yyy", "zzz", "foo", "bar"
         };
 
-    // Deferred: #<digits> — the only valid Skip prefix; captures the issue number
     private static readonly Regex SKIP_DEFERRED_PREFIX =
         new(@"^Deferred:\s*#(\d+)", RegexOptions.Compiled);
 
@@ -146,14 +138,7 @@ public static class LedgerSkipCrossCheckAudit
         && ISSUE_LINK_PATTERN.IsMatch(cellValue)
         && HasAccountableSignOff(cellValue);
 
-    /// <summary>
-    /// Returns <c>true</c> when <paramref name="cellValue"/> carries a sign-off whose handle both
-    /// looks like a GitHub handle and is not a placeholder standing in for one.
-    /// </summary>
-    /// <remarks>
-    /// A cell may carry more than one sign-off; one accountable handle is enough, so this reports
-    /// whether <em>any</em> of them names a person rather than demanding that all of them do.
-    /// </remarks>
+    // One accountable handle is enough when a cell carries several sign-offs.
     private static bool HasAccountableSignOff(string cellValue) =>
         SIGN_OFF_PATTERN.Matches(cellValue)
             .Any(m => !PLACEHOLDER_HANDLES.Contains(m.Groups["handle"].Value));
@@ -173,9 +158,6 @@ public static class LedgerSkipCrossCheckAudit
     {
         var violations = new List<LedgerCrossCheckViolation>();
 
-        // ── Read the conformance ledger ───────────────────────────────────────
-        // Through ConformanceLedger, which is the generator's own parser: one reader, so the
-        // audit cannot disagree with the generator about what the ledger says.
         var (dataRowsFound, deferredCells, ledgerIssueNumbers) = ReadLedger(ledgerPath);
 
         // ── Direction 2: Ledger → Trail ───────────────────────────────────────
@@ -202,7 +184,6 @@ public static class LedgerSkipCrossCheckAudit
                 $"Deferred ledger cell is missing {missing}: \"{cell}\""));
         }
 
-        // ── Scan in-tree artifacts for Deferred Skip issue numbers ────────────
         var skipIssueNumbers = ScanTreeForDeferredIssueNumbers(repoRoot);
 
         // ── Direction 1: Skip → Ledger ────────────────────────────────────────
@@ -222,20 +203,8 @@ public static class LedgerSkipCrossCheckAudit
             violations);
     }
 
-    // ── Private helpers ───────────────────────────────────────────────────────
-
-    /// <summary>
-    /// Reads the conformance matrix through <see cref="ConformanceLedger"/> - the generator's own
-    /// parser - and returns the row count, the Deferred cell values, and the issue numbers those
-    /// cells cite.
-    /// </summary>
-    /// <remarks>
-    /// The audit used to carry its own markdown parser, keyed on a <c>"| Configuration |"</c>
-    /// header where the generator keys on the conformance ledger's FR-2 + FR-4 column pair. Two
-/// parsers means two
-    /// answers to "what does the ledger say", and the audit's job is to check the generator
-    /// against the ledger - which it cannot do from a different reading of the same file.
-    /// </remarks>
+    // Through ConformanceLedger, the generator's own parser: one reader, so the audit cannot
+    // disagree with the generator about what the ledger says.
     private static (int dataRowsFound, List<string> deferredCells, HashSet<string> ledgerIssueNumbers)
         ReadLedger(string ledgerPath)
     {
@@ -258,11 +227,7 @@ public static class LedgerSkipCrossCheckAudit
         return (ledger.RowCount, deferredCells, ledgerIssueNumbers);
     }
 
-    /// <summary>
-    /// Returns the distinct issue numbers extracted from conforming <c>Deferred: #&lt;n&gt;</c> Skip
-    /// markers. The artifact set and the Skip extraction are borrowed from
-    /// <see cref="GatewaySkipConventionAudit"/> so both audits provably scan the same files.
-    /// </summary>
+    // Borrows GatewaySkipConventionAudit's artifact set and Skip extraction, so both audits scan the same files.
     private static HashSet<string> ScanTreeForDeferredIssueNumbers(string repoRoot)
     {
         var numbers = new HashSet<string>();
@@ -285,12 +250,12 @@ public static class LedgerSkipCrossCheckAudit
     /// (LedgerKey × FR column) intersection — in both directions: a cell that defers must have a
     /// Skip, a cell that passes must not, and a Skip that exists must be character-for-character
     /// what the generator would emit for that cell.
-    ///
-    /// The expected value comes from <see cref="ConformanceLedger.GetSkip"/> — the generator's own
-    /// emitter — so this cannot drift from what generation produces. It makes the audit a
-    /// regeneration-drift detector for Skip attributes: a cell flipped without re-running
-    /// ./generate-test.sh fails here.
     /// </summary>
+    /// <remarks>
+    /// The expected value comes from <see cref="ConformanceLedger.GetSkip"/>, the generator's own
+    /// emitter, so this detects regeneration drift: a cell flipped without re-running
+    /// <c>./generate-test.sh</c> fails here.
+    /// </remarks>
     public static CellAgreementResult CheckCellAgreement(string repoRoot, string ledgerPath)
     {
         var violations         = new List<CellAgreementViolation>();
@@ -308,7 +273,7 @@ public static class LedgerSkipCrossCheckAudit
             {
                 var frColumn = CanonicalBehaviours.FrColumnFor(Path.GetFileNameWithoutExtension(file));
                 if (frColumn == null)
-                    continue; // not a canonical behaviour — never ledger-gated
+                    continue;
 
                 var expected = ledger.GetSkip(ledgerKey, frColumn, CanonicalBehaviours.BehaviourFor(frColumn));
 
@@ -403,14 +368,8 @@ public static class LedgerSkipCrossCheckAudit
         return new LedgerResolutionResult(configurationsResolved, cellsChecked, violations);
     }
 
-    /// <summary>
-    /// Yields every messaging gateway declared by a test project's configuration, whether or not
-    /// it names a ledger row and whether or not its Generated directory exists yet.
-    /// </summary>
-    /// <remarks>
-    /// Deliberately wider than <see cref="EnumerateGeneratedDirectories"/>, which skips a gateway
-    /// with no LedgerKey - the very case that has to be reported here rather than passed over.
-    /// </remarks>
+    // Wider than EnumerateGeneratedDirectories, which skips a gateway with no LedgerKey: the very
+    // case reported here.
     private static IEnumerable<(string ProjectName, string Prefix, MessagingGatewayConfiguration Gateway)>
         EnumerateConfiguredGateways(string repoRoot)
     {
@@ -442,16 +401,8 @@ public static class LedgerSkipCrossCheckAudit
         }
     }
 
-    /// <summary>
-    /// Yields each generated-test directory paired with the LedgerKey of the configuration that
-    /// produced it, by reading every test project's test-configuration.json.
-    ///
-    /// This mirrors the generator's output-path convention
-    /// (<c>MessagingGateway/{prefix}/Generated</c>, where prefix is the gateway's declared Prefix
-    /// or, for a multi-gateway configuration, its key). The live-tree fact asserts a non-zero
-    /// resolved count, so if that convention ever changes this fails loudly rather than silently
-    /// checking nothing.
-    /// </summary>
+    // This mirrors the generator's output path, MessagingGateway/{Prefix, or the gateway's key}/Generated.
+    // The live-tree fact asserts a non-zero resolved count, so a changed convention fails loudly.
     private static IEnumerable<(string GeneratedDir, string LedgerKey)> EnumerateGeneratedDirectories(string repoRoot)
     {
         var testsRoot = Path.Combine(repoRoot, "tests");
@@ -480,7 +431,7 @@ public static class LedgerSkipCrossCheckAudit
             foreach (var (prefix, gateway) in EnumerateGateways(configuration))
             {
                 if (string.IsNullOrEmpty(gateway.LedgerKey))
-                    continue; // no ledger row declared — nothing to check against
+                    continue;
 
                 var generatedDir = Path.Combine(projectDir, "MessagingGateway", prefix, "Generated");
                 if (Directory.Exists(generatedDir))
