@@ -2092,7 +2092,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.11
   - References: `tests/Paramore.Brighter.Base.Test/CircuitBreaker/RecordingConnectionProvider.cs`.
 
-- [ ] **CHARACTERISE: T3.13 - Generated case: a cancelled call ends with the cancellation, on MsSql, PostgreSql and MySql**
+- [x] **CHARACTERISE: T3.13 - Generated case: a cancelled call ends with the cancellation, on MsSql, PostgreSql and MySql**
   - **USE COMMAND**: `/tdd:test-first when a trip store call is cancelled while the backend is held should end the call with the cancellation, rendered into the three sql test projects`
   - Test location: "tools/Paramore.Brighter.Test.Generator/Templates/TrippedTopics", rendered into the three projects' `CircuitBreaker/Generated/TrippedTopics`
   - Test file: `When_a_trip_store_call_is_cancelled_should_end_the_call.cs.liquid`, and its three rendered copies
