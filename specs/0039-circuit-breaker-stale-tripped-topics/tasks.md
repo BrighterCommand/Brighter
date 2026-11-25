@@ -1971,7 +1971,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.4
   - References: `tools/Paramore.Brighter.Test.Generator/Program.cs:90-97`, `tests/Paramore.Brighter.Test.Generator.Tests/GeneratedFileAudit/GeneratedTreeAudit.cs:158-188`, `tests/Paramore.Brighter.Test.Generator.Tests/GeneratorPlan/When_planning_a_gateway_should_cover_every_suite_it_generates.cs`.
 
-- [ ] **PROJECT: T3.6 - The MSSQL, PostgresSQL and MySQL test projects declare a trip store and a provider, and render the provider interface**
+- [x] **PROJECT: T3.6 - The MSSQL, PostgresSQL and MySQL test projects declare a trip store and a provider, and render the provider interface**
   - Add a `TrippedTopicStore` entry to each `test-configuration.json`. Declare one entry, not one per Text or Binary outbox. For example, in `tests/Paramore.Brighter.MSSQL.Tests/test-configuration.json`:
     `"TrippedTopicStore": { "StoreType": "Paramore.Brighter.Outbox.MsSql.MsSqlTrippedTopicStore", "StoreProvider": "Paramore.Brighter.MSSQL.Tests.CircuitBreaker.MsSqlTrippedTopicStoreProvider", "Category": "MSSQL", "CollectionName": "MSSQLTrippedTopicStore" }`.
     PostgresSQL uses `Category` `PostgresSql` and `PostgreSqlTrippedTopicStore`. MySQL uses `Category` `MySQL` and `MySqlTrippedTopicStore`.
