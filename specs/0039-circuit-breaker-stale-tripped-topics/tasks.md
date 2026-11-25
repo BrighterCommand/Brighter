@@ -2159,7 +2159,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.16
   - References: `tests/Paramore.Brighter.MSSQL.Tests/CircuitBreaker/`.
 
-- [ ] **STRUCTURAL: T3.18 - Retire the PostgreSql hand-written cases that a green generated case duplicates**
+- [x] **STRUCTURAL: T3.18 - Retire the PostgreSql hand-written cases that a green generated case duplicates**
   - **USE COMMAND**: `/refactor:tidy-first delete each hand-written PostgreSql trip store case whose generated TrippedTopics case is green on PostgreSQL and asserts the same thing`
   - Change: as T3.17, for `tests/Paramore.Brighter.PostgresSQL.Tests/CircuitBreaker/`, in its own commit.
   - Green before and after: the PostgresSQL generated `TrippedTopics` suite and every remaining test in `tests/Paramore.Brighter.PostgresSQL.Tests/CircuitBreaker/`.
