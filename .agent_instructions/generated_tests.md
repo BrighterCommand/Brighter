@@ -20,6 +20,7 @@ tools/Paramore.Brighter.Test.Generator/
 │   │   ├── Async/      ← 14 Liquid templates for async outbox tests (13 tests + 1 interface)
 │   │   ├── Causation/  ← Liquid template for causation-tracking outbox tests (subclass of CausationTrackingOutboxBaseTests)
 │   │   └── OutstandingCount/  ← 3 tests + 1 interface for the overall outstanding count
+│   ├── TrippedTopics/  ← 7 cases + 1 interface for the circuit breaker trip store
 │   ├── MessagingGateway/
 │   │   ├── Reactor/    ← 21 Liquid templates for sync messaging gateway tests (20 tests + 1 interface)
 │   │   ├── Proactor/   ← 21 Liquid templates for async messaging gateway tests (20 tests + 1 interface)
@@ -30,16 +31,20 @@ tools/Paramore.Brighter.Test.Generator/
 │   ├── OutboxGenerator.cs
 │   ├── MessagingGatewayGenerator.cs
 │   ├── GatewayConformanceGenerator.cs
+│   ├── TrippedTopicStoreGenerator.cs
 │   └── SharedGenerator.cs
 ├── Configuration/
 │   ├── TestConfiguration.cs
 │   ├── OutboxConfiguration.cs
 │   ├── MessagingGatewayConfiguration.cs
+│   ├── TrippedTopicStoreConfiguration.cs
 │   └── GatewayConformanceConfiguration.cs
 └── Program.cs
 
 tests/Paramore.Brighter.*.Tests/
 ├── test-configuration.json      ← Per-provider configuration
+├── CircuitBreaker/
+│   └── Generated/TrippedTopics/*.cs      ← Output directory (do not hand-edit); with named trip stores, CircuitBreaker/[name]/Generated/TrippedTopics
 ├── Outbox/
 │   └── [Prefix]/Generated/      ← Output directory (do not hand-edit)
 │       ├── Sync/*.cs
@@ -56,25 +61,25 @@ tests/Paramore.Brighter.*.Tests/
 
 ### Projects Using the Generator
 
-| Project | Outbox | Messaging Gateway | Variants |
-|---|---|---|---|
-| `Paramore.Brighter.AWS.Tests` |  | ✅ | SnsStandard, SnsFifo, SqsStandard, SqsFifo |
-| `Paramore.Brighter.AWS.V4.Tests` |  | ✅ | SnsStandard, SnsFifo, SqsStandard, SqsFifo |
-| `Paramore.Brighter.AzureServiceBus.Tests` |  | ✅ | single |
-| `Paramore.Brighter.DynamoDB.Tests` | ✅ |  | single |
-| `Paramore.Brighter.DynamoDB.V4.Tests` | ✅ |  | single |
-| `Paramore.Brighter.Gcp.Tests` | ✅ | ✅ | Firestore, SpannerBinary, SpannerText (outbox); Pull, PullOrdering, Stream, StreamOrdering (gateway) |
-| `Paramore.Brighter.Kafka.Tests` |  | ✅ | Classic, Consumer, PartitionKey |
-| `Paramore.Brighter.MQTT.Tests` |  | ✅ | single |
-| `Paramore.Brighter.MSSQL.Tests` | ✅ | ✅ | Text, Binary (outbox); single (gateway) |
-| `Paramore.Brighter.MongoDb.Tests` | ✅ |  | single |
-| `Paramore.Brighter.MySQL.Tests` | ✅ |  | Text, Binary |
-| `Paramore.Brighter.PostgresSQL.Tests` | ✅ | ✅ | Text, Binary (outbox); single (gateway) |
-| `Paramore.Brighter.RMQ.Async.Tests` |  | ✅ | Classic, Quorum |
-| `Paramore.Brighter.RMQ.Sync.Tests` |  | ✅ | single |
-| `Paramore.Brighter.Redis.Tests` |  | ✅ | single |
-| `Paramore.Brighter.RocketMQ.Tests` |  | ✅ | single |
-| `Paramore.Brighter.Sqlite.Tests` | ✅ |  | Text, Binary |
+| Project | Outbox | Trip Store | Messaging Gateway | Variants |
+|---|---|---|---|---|
+| `Paramore.Brighter.AWS.Tests` |  |  | ✅ | SnsStandard, SnsFifo, SqsStandard, SqsFifo |
+| `Paramore.Brighter.AWS.V4.Tests` |  |  | ✅ | SnsStandard, SnsFifo, SqsStandard, SqsFifo |
+| `Paramore.Brighter.AzureServiceBus.Tests` |  |  | ✅ | single |
+| `Paramore.Brighter.DynamoDB.Tests` | ✅ |  |  | single |
+| `Paramore.Brighter.DynamoDB.V4.Tests` | ✅ |  |  | single |
+| `Paramore.Brighter.Gcp.Tests` | ✅ |  | ✅ | Firestore, SpannerBinary, SpannerText (outbox); Pull, PullOrdering, Stream, StreamOrdering (gateway) |
+| `Paramore.Brighter.Kafka.Tests` |  |  | ✅ | Classic, Consumer, PartitionKey |
+| `Paramore.Brighter.MQTT.Tests` |  |  | ✅ | single |
+| `Paramore.Brighter.MSSQL.Tests` | ✅ | ✅ | ✅ | Text, Binary (outbox); single (gateway) |
+| `Paramore.Brighter.MongoDb.Tests` | ✅ |  |  | single |
+| `Paramore.Brighter.MySQL.Tests` | ✅ | ✅ |  | Text, Binary |
+| `Paramore.Brighter.PostgresSQL.Tests` | ✅ | ✅ | ✅ | Text, Binary (outbox); single (gateway) |
+| `Paramore.Brighter.RMQ.Async.Tests` |  |  | ✅ | Classic, Quorum |
+| `Paramore.Brighter.RMQ.Sync.Tests` |  |  | ✅ | single |
+| `Paramore.Brighter.Redis.Tests` |  |  | ✅ | single |
+| `Paramore.Brighter.RocketMQ.Tests` |  |  | ✅ | single |
+| `Paramore.Brighter.Sqlite.Tests` | ✅ |  |  | Text, Binary |
 
 > **All 17 projects carrying a `test-configuration.json` are listed above**, derived from those
 > files. If you add a project or change its variants, rebuild the whole row set from
@@ -83,7 +88,7 @@ tests/Paramore.Brighter.*.Tests/
 
 ## Templates
 
-Templates use [Liquid syntax](https://shopify.github.io/liquid/) (via the Fluid library). There are 56 Liquid templates total.
+Templates use [Liquid syntax](https://shopify.github.io/liquid/) (via the Fluid library). There are 64 Liquid templates total.
 
 ### Shared Templates (Root Level)
 
@@ -135,6 +140,21 @@ The suite has no `SkipTest` filter, so every template renders for every outbox, 
 | `OutstandingCountAgeGap`, `OutstandingCountCeilingGap`, `OutstandingCountCancellationGap` | An issue number for a store that does not yet meet that column. The affected facts render as `[Fact(Skip = "Deferred: #<n> ...")]` |
 
 A gap mark names a tracked issue and is removed when the store meets the column. The Skip audits scan the gateway folders only, so these marks stay out of the gateway audits.
+
+**TrippedTopics** (8 templates): the circuit breaker trip store, one suite per trip table rather than per outbox variant. It has its own provider interface, `IAmATrippedTopicStoreProvider`, and no sync version:
+
+| Template | Description |
+|---|---|
+| `IAmATrippedTopicStoreProvider` | Provider interface: `CreateStoreAsync`, `CreateStoreOverTheSameTable`, `CreateCountingStoreAsync`, `CountRowsAsync`, `PrepareCancellationAsync` and `DeleteStoreAsync` |
+| `When_a_trip_is_written_should_keep_the_later_stamp_and_return_the_prior` | A write keeps the later stamp and returns the prior one |
+| `When_an_ended_trip_is_written_should_revive_it_only_with_a_later_stamp` | An equal or earlier stamp leaves an ended trip ended; a later stamp revives it |
+| `When_readers_race_over_an_expired_trip_should_end_it_for_exactly_one_caller` | Of 8 concurrent `EndExpiredAsync` calls, exactly one returns the trip |
+| `When_a_live_read_runs_should_change_nothing_and_delete_no_row` | A live read returns only live trips, marks nothing ended and no operation deletes a row |
+| `When_the_store_is_recreated_over_the_same_table_should_keep_its_trips` | A second store over the same table reads the first store's trip, and the store is of the configured `StoreType` |
+| `When_a_read_runs_over_many_ended_trips_should_make_the_same_number_of_operations` | A read over 10 and over 1,000 ended trips makes the same number of backend operations |
+| `When_a_trip_store_call_is_cancelled_should_end_the_call` | A token cancelled while the backend is held ends the call with the cancellation |
+
+Its settings are on the `TrippedTopicStore` entry in `test-configuration.json`: `StoreType`, `StoreProvider`, `Namespace`, `Category` and `CollectionName`, and one gap mark per case: `LaterStampGap`, `ReviveGap`, `RacingEndGap`, `LiveReadGap`, `RestartGap`, `ReadCostGap` and `CancellationGap`. A gap mark is an issue number for a store that does not yet meet that case; the case then renders as `[Fact(Skip = "Deferred: #<n> ...")]`, as the outstanding count marks do, and the mark is removed when the store meets the case.
 
 #### Outbox Template Variables
 
@@ -242,6 +262,24 @@ To disable transaction tests for providers that don't support them (e.g. MongoDB
   }
 }
 ```
+
+### Trip Store Configuration
+
+A project that tests a circuit breaker trip store declares one `TrippedTopicStore` entry per trip table, not one per outbox variant. MSSQL, PostgresSQL and MySQL have Text and Binary outboxes over one database, so each declares one:
+
+```json
+{
+  "Namespace": "Paramore.Brighter.MSSQL.Tests",
+  "TrippedTopicStore": {
+    "StoreType": "Paramore.Brighter.Outbox.MsSql.MsSqlTrippedTopicStore",
+    "StoreProvider": "Paramore.Brighter.MSSQL.Tests.CircuitBreaker.MsSqlTrippedTopicStoreProvider",
+    "Category": "MSSQL",
+    "CollectionName": "MSSQLTrippedTopicStore"
+  }
+}
+```
+
+A project with more than one trip table uses `TrippedTopicStores` instead, a dictionary keyed by name, as `Outboxes` is. Each entry renders into `CircuitBreaker/{name}/Generated/TrippedTopics`, in the namespace `{Namespace}.CircuitBreaker.{name}.TrippedTopics`. A single `TrippedTopicStore` renders into `CircuitBreaker/Generated/TrippedTopics`, in `{Namespace}.CircuitBreaker.TrippedTopics`. The seven gap marks are properties of the entry.
 
 ### Messaging Gateway Configuration
 
@@ -369,6 +407,21 @@ The overall count suite has its own interface, `IAmAnOutstandingCountOutboxProvi
 
 The optional `TopicCounting` suite is generated only when `SupportsTopicCounting` is `true` (the default is `false`). It derives from `TopicCountingOutboxBaseTests` and adds a cancellation case using the same `PrepareCancellationAsync(holdFor)` hook as the overall count. It runs against the store from `CreateOutstandingCountStore()` and cleans up with `DeleteOutstandingCountStore()`, the same hooks the overall count suite uses. The generated test stores each message with the requested age itself, keeping the message ID, header topic, message type, partition key and bag. `ReadConsistencyTimeoutInMilliseconds` also controls the topic-counting suite's polling window. Both planning and generation honor the opt-in flag.
 
+### Trip Store Provider Pattern
+
+Each trip table needs one hand-written provider class, named by `StoreProvider`, that implements the generated `IAmATrippedTopicStoreProvider`. It has a parameterless constructor, and the generated tests create one per test. Its six members:
+
+- **`CreateStoreAsync()`** — create a table or collection no other test uses and return a store over it
+- **`CreateStoreOverTheSameTable()`** — return a second store object over that table
+- **`CreateCountingStoreAsync(counter)`** — return a store over the same table whose backend calls increment a `TrippedTopicStoreOperationCounter`
+- **`CountRowsAsync()`** — count every row, ended rows included
+- **`PrepareCancellationAsync(holdFor)`** — return a `TrippedTopicStoreCancellationSetup`: a store, whether its backend is held, how to release it, the operation counter its operations increment, and `ClientCancellationException`, the type the backend's client ends a cancelled call with (null when it ends one with `OperationCanceledException`)
+- **`DeleteStoreAsync()`** — remove the table or collection; it never throws
+
+`TrippedTopicStoreOperationCounter` and `TrippedTopicStoreCancellationSetup` are in `Paramore.Brighter.Base.Test`. Each provider counts at the boundary its backend offers: commands for SQL, through `RecordingConnectionProvider`, command events for MongoDb, requests for DynamoDB and RPCs for Firestore.
+
+A store that can be held, such as a SQL table locked by a second connection, is held for `holdFor` and releases itself after that time. The held store's command timeout must outlast `holdFor`, so that only the cancellation can end the call. A store that cannot be held reports `StoreHeld` false, and the cancellation case checks the token before the first backend call instead.
+
 ### Gateway Conformance Configuration
 
 Every shipped messaging gateway carries a channel factory declaration conformance sweep (ADR 0073),
@@ -440,6 +493,7 @@ Templates are in:
 
 - **Outbox:** `tools/Paramore.Brighter.Test.Generator/Templates/Outbox/Sync/` and `.../Async/`
 - **Messaging Gateway:** `tools/Paramore.Brighter.Test.Generator/Templates/MessagingGateway/Reactor/` and `.../Proactor/`
+- **Trip store:** `tools/Paramore.Brighter.Test.Generator/Templates/TrippedTopics/`
 
 Find the template that corresponds to the test you want to change.
 
