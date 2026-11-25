@@ -2146,7 +2146,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.15
   - References: `generate-test.sh`, `tests/Paramore.Brighter.Test.Generator.Tests/GeneratedFileAudit/`.
 
-- [ ] **STRUCTURAL: T3.17 - Retire the MsSql hand-written cases that a green generated case duplicates**
+- [x] **STRUCTURAL: T3.17 - Retire the MsSql hand-written cases that a green generated case duplicates**
   - **USE COMMAND**: `/refactor:tidy-first delete each hand-written MsSql trip store case whose generated TrippedTopics case is green on SQL Server and asserts the same thing`
   - Change:
     - For each file in `tests/Paramore.Brighter.MSSQL.Tests/CircuitBreaker/`, compare it with its generated counterpart and delete it only if the generated case asserts the same thing.
