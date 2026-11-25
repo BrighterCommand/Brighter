@@ -48,7 +48,7 @@ public class TrippedTopicStoreReviveEndedRowTests : IAsyncLifetime
 
     public async Task DisposeAsync() => await _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Fact{% if ReviveGap %}(Skip = "Deferred: #{{ ReviveGap }} reviving an ended trip only with a later stamp is not yet conformant for this store"){% endif %}]
     public async Task When_an_ended_trip_is_written_should_revive_it_only_with_a_later_stamp()
     {
         // Arrange

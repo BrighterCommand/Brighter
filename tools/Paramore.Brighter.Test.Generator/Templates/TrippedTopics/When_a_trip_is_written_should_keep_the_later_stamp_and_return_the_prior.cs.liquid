@@ -47,7 +47,7 @@ public class TrippedTopicStoreKeepsLaterStampTests : IAsyncLifetime
 
     public async Task DisposeAsync() => await _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Fact{% if LaterStampGap %}(Skip = "Deferred: #{{ LaterStampGap }} keeping the later stamp on a write is not yet conformant for this store"){% endif %}]
     public async Task When_a_trip_is_written_should_keep_the_later_stamp_and_return_the_prior()
     {
         // Arrange

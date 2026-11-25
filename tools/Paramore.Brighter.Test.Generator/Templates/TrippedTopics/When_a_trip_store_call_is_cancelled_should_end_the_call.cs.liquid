@@ -55,7 +55,7 @@ public class TrippedTopicStoreCancellationTests : IAsyncLifetime
 
     public async Task DisposeAsync() => await _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Fact{% if CancellationGap %}(Skip = "Deferred: #{{ CancellationGap }} cancellation is not yet conformant for this store"){% endif %}]
     public async Task When_a_trip_store_call_is_cancelled_should_end_the_call()
     {
         await using var setup = await _provider.PrepareCancellationAsync(s_holdFor);

@@ -49,7 +49,7 @@ public class TrippedTopicStoreRecreatedTests : IAsyncLifetime
 
     public static IAmATrippedTopicStore AsTrippedTopicStore({{ StoreType }} store) => store;
 
-    [Fact]
+    [Fact{% if RestartGap %}(Skip = "Deferred: #{{ RestartGap }} keeping trips across a recreated store is not yet conformant for this store"){% endif %}]
     public async Task When_the_store_is_recreated_over_the_same_table_should_keep_its_trips()
     {
         // Arrange

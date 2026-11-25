@@ -59,6 +59,48 @@ public class TrippedTopicStoreConfiguration
     public string? CollectionName { get; set; }
 
     /// <summary>
+    /// Gets or sets the issue number that tracks the store's gap in keeping the later stamp on a write.
+    /// When set, the case renders with a deferred skip naming the issue.
+    /// </summary>
+    public int? LaterStampGap { get; set; }
+
+    /// <summary>
+    /// Gets or sets the issue number that tracks the store's gap in reviving an ended trip only with a later stamp.
+    /// When set, the case renders with a deferred skip naming the issue.
+    /// </summary>
+    public int? ReviveGap { get; set; }
+
+    /// <summary>
+    /// Gets or sets the issue number that tracks the store's gap in ending an expired trip for exactly one racing caller.
+    /// When set, the case renders with a deferred skip naming the issue.
+    /// </summary>
+    public int? RacingEndGap { get; set; }
+
+    /// <summary>
+    /// Gets or sets the issue number that tracks the store's gap in the live read.
+    /// When set, the case renders with a deferred skip naming the issue.
+    /// </summary>
+    public int? LiveReadGap { get; set; }
+
+    /// <summary>
+    /// Gets or sets the issue number that tracks the store's gap in keeping trips across a recreated store.
+    /// When set, the case renders with a deferred skip naming the issue.
+    /// </summary>
+    public int? RestartGap { get; set; }
+
+    /// <summary>
+    /// Gets or sets the issue number that tracks the store's gap in the read cost over many ended trips.
+    /// When set, the case renders with a deferred skip naming the issue.
+    /// </summary>
+    public int? ReadCostGap { get; set; }
+
+    /// <summary>
+    /// Gets or sets the issue number that tracks the store's gap in cancellation.
+    /// When set, the case renders with a deferred skip naming the issue.
+    /// </summary>
+    public int? CancellationGap { get; set; }
+
+    /// <summary>
     /// Returns a copy of this configuration carrying <paramref name="prefix"/>.
     /// </summary>
     /// <param name="prefix">The prefix the copy should carry.</param>

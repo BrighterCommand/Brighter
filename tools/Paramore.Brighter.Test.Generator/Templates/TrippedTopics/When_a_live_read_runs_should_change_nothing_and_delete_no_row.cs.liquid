@@ -50,7 +50,7 @@ public class TrippedTopicStoreLiveReadTests : IAsyncLifetime
 
     public async Task DisposeAsync() => await _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Fact{% if LiveReadGap %}(Skip = "Deferred: #{{ LiveReadGap }} the live read is not yet conformant for this store"){% endif %}]
     public async Task When_a_live_read_runs_should_change_nothing_and_delete_no_row()
     {
         // Arrange
