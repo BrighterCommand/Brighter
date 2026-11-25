@@ -2111,7 +2111,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.12
   - References: `src/Paramore.Brighter/CircuitBreaker/RelationDatabaseTrippedTopicStore.cs:81,:300`, `tests/Paramore.Brighter.Base.Test/Outbox/OutstandingCountCancellationOutboxBaseTests.cs`.
 
-- [ ] **TEST + IMPLEMENT: T3.14 - A trip store gap mark renders only its case as a deferred skip naming the issue**
+- [x] **TEST + IMPLEMENT: T3.14 - A trip store gap mark renders only its case as a deferred skip naming the issue**
   - **USE COMMAND**: `/tdd:test-first when a trip store case has a gap mark should render that case as a skipped fact naming the tracked issue and leave the other cases as facts`
   - Test location: "tests/Paramore.Brighter.Test.Generator.Tests/TrippedTopicStoreGenerator"
   - Test file: `When_a_trip_store_gap_is_marked_should_render_that_case_as_a_deferred_skip.cs`
