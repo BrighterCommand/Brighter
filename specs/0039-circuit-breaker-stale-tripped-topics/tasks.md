@@ -2136,7 +2136,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.14
   - References: `.agent_instructions/generated_tests.md:9-48,:97-135,:347-370,:437-445`.
 
-- [ ] **PROJECT: T3.16 - Phase 3a verification: the generated suite is green on SQL Server, PostgreSQL and MySQL**
+- [x] **PROJECT: T3.16 - Phase 3a verification: the generated suite is green on SQL Server, PostgreSQL and MySQL**
   - Build the generator, run `./generate-test.sh`, and confirm `git status` shows no change under any `Generated/` folder beyond the `TrippedTopics` folders of the three SQL projects.
   - Run `tests/Paramore.Brighter.Test.Generator.Tests`, including both generated-tree audits.
   - Run the MSSQL, PostgresSQL and MySQL test projects against their containers (`/test-infra:run-tests`) on every test target framework. All seven generated cases pass with no gap mark on all three databases, and every hand-written `CircuitBreaker` test still passes.
