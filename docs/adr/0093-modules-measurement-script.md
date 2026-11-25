@@ -45,8 +45,8 @@ Issue #4659 described Brighter's module shape with numbers produced once, by han
 - NFR-6 — the script's one allow-list entry, and the file mode of both scripts. ADR 0094 and ADR 0096 add the flow's other entries: an exact `rm` rule for the working directory, and the API diff script's entry.
 - NFR-7 — the sibling test script and the named fixtures.
 - NFR-8 and NFR-9 — offline by construction, and the run-time bound.
-- NFR-11 — the script and its fixtures live under `.claude/` and touch nothing under `src/` or `tests/`.
-- Acceptance criteria AC-7 to AC-19, AC-21, AC-59 (the entry), AC-60, AC-62, AC-68, and AC-71's `duplicated-module` item.
+- NFR-11 — the script and its fixtures live under `.claude/` and touch nothing under `src/` or `tests/`. AC-63, the empty `src tests Brighter.slnx` diff, verifies it for the whole branch, and ADR 0094 and ADR 0096 each re-run it in their own verification.
+- Acceptance criteria AC-7 to AC-19, AC-21, AC-59 (the entry), AC-60, AC-62, AC-63, AC-68, and AC-71's `duplicated-module` item.
 
 This ADR deliberately does not decide these things:
 
@@ -475,7 +475,7 @@ The test script generates the files that git cannot keep, and the files too regu
 | `candidates` | the hub modules' types: H1 with 323 public and 81 internal (79.95 raw, recorded `80.0`), H2 with 318 public and 80 internal (79.90 raw, recorded `79.9`), both with Ca 10, and H3 with Ca 9 and 100% public | 404 and 398 one-line declarations are arithmetic, not reading matter; the README states it |
 | `candidates` | 20 and 19 test files constructing the positive and near-miss `test-pinning` classes | the same |
 
-The script also runs these rows, which use no tree of their own:
+The script also runs these rows, which use no tree of their own. NFR-7's table names a `determinism` fixture. The Determinism row below discharges it, over the `candidates` tree, because a determinism check needs only a tree to re-measure, not a tree of its own, and `candidates` exercises every candidate kind as well as the graph and type counts they rest on. There is therefore no `determinism` directory, and NFR-7 stands as written.
 
 - **Usage.** Each FR-3 usage error, including a repeated `--root` and an output outside every permitted place, and each of the output check's three further refusals, gives `2` and writes nothing (AC-8).
 - **Determinism.** The `candidates` fixture is materialised twice, the second time with its files created in reverse order. The second run starts from another working directory with `LANG` and `LC_ALL` set to `tr_TR.UTF-8`. Both records must be byte-identical, and neither may contain the temporary root's path (AC-19). The run also asserts that the raw text holds a literal backtick identity and a literal `->`, which would fail if the writer fell back to the default encoder.

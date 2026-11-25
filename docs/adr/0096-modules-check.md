@@ -147,13 +147,13 @@ After ADR 0094's K8, check applies these steps in order. A step that stops print
 
 | # | Step | Stops with | Writes |
 | --- | --- | --- | --- |
-| P1 | Read `evaluation.md`: the `## Targets` rows, every card's Allowed dependencies under `## Module cards`, the `## Moves` rows, the `**Commit**` and `**Record**` lines of `## Baseline`, and the `**Verdict**` line of `## Verdict` | — | nothing |
+| P1 | Read `evaluation.md`: the `## Targets` rows, every card's Allowed dependencies under `## Module cards`, the `## Moves` rows, the `**Commit**` and `**Record**` lines of `## Baseline`, and the `**Verdict**` line of `## Verdict`. Then, for the bypass text of `## Inputs`' **Verdict** field, `test -f` whether `.evaluation-approved` exists, and, when the verdict is not `GO` and `requirements.md` exists, Grep the date on its `**Evaluation verdict**` line | — | nothing |
 | P2 | First compute the SHA-256 of `baseline.json` with `shasum -a 256`, or `sha256sum` where `shasum` is absent, and compare it with the `**Record**` digest. Only when they match, Grep the record's `schema_version` | the stale-baseline message, or the schema message | nothing |
 | P3 | Resolve the scope to a scope base, a scope head and paths, and map each scope path to its pathspec by *The scope*'s `src/` rule | the scope message | nothing |
 | P4 | Read the interim state: whether `tasks.md` exists, and its counts of open and all top-level tasks | — | nothing |
 | P5 | Record the working-tree state, `git status --porcelain -- src tests`, and `git rev-parse HEAD` | — | nothing |
 | P6 | Prepare `.work/modules/` by the measurement-run block's two preparation steps, then run the API diff script into `.work/modules/api-candidates.json`, with one `--path` per pathspec that P3's `src/` rule gave. For a paths scope in which no path lies under `src/`, skip this step: the script does not run, and MS-8 has no candidates | the API diff tooling-fault message | `.work/modules/api-candidates.json`, and `.work/.gitignore` when absent; nothing when the step is skipped |
-| P7 | Run the measurement-run block with `{out}` as `"specs/{dir}/after.json"`, then Grep `after.json`'s `schema_version` | the block's no-modules or tooling-fault message, or the schema message | `after.json`, only on exit 0 |
+| P7 | Run the measurement-run block with `{out}` as `"specs/{dir}/after.json"`. On exit 0, compute the SHA-256 of `after.json` with `shasum -a 256`, or `sha256sum` where `shasum` is absent, as P2 does, then Grep `after.json`'s `schema_version` | the block's no-modules or tooling-fault message, or the schema message | `after.json`, only on exit 0 |
 | P8 | Build `## Comparison` and `## Targets` from the record diff and the target rows | — | nothing |
 | P9 | Apply MS-1 to MS-7 to the records and `## Moves`. Classify each API candidate under FR-16 by reading its declaration | — | nothing |
 | P10 | Draft `check.md`. Run C1 to C12. On any failure, redraft once and run them again | the checklist stop | nothing |
@@ -370,7 +370,7 @@ flowchart LR
     RD -->|documents| AD
 ```
 
-Dependencies point from the command to the scripts and documents it uses. The API diff script reads only `baseline.json`'s `schema`, `schema_version` and `types[]` and the git objects of the scope. It knows nothing of `check.md`, the evaluation or the measurement script. `/refactor:smells` knows nothing of check: check passes it the argument it was given, and smells does what it always does.
+Dependencies point from the command to the scripts and documents it uses. The API diff script reads only `baseline.json`'s `schema`, `schema_version` and `types[]` and the git objects of the scope, or the working tree when there is no `--head`. It knows nothing of `check.md`, the evaluation or the measurement script. `/refactor:smells` knows nothing of check: check passes it the argument it was given, and smells does what it always does.
 
 ### Key Components
 
@@ -430,6 +430,8 @@ The statuses follow ADR 0093's vocabulary. Status 3 is unused, because the scrip
 
 The script runs `git`, which ADR 0093's measurement script may not. FR-3's ban on `git` binds the measurement script, and a diff between two commits cannot be read any other way. Every `git` command it runs reads only:
 
+- `git rev-parse --show-toplevel`, for the root check
+- `git rev-parse --verify --quiet {rev}^{commit}`, for the revision check, once per `--base` and `--head`
 - `git diff --name-status -z --no-renames {base} [{head}] -- {pathspecs}`
 - when there is no `--head`, `git ls-files --others --exclude-standard -z -- {pathspecs}` for untracked files
 - `git show {rev}:{path}` for a file at the scope base, or at the scope head of a range
@@ -597,7 +599,7 @@ The example is the requirements' option F, after every task is checked, so the `
 | `## Inputs` | **Scope** | the argument, or `none`, then the scope base sha and the scope head | C11 | *The scope* |
 | `## Inputs` | **MS-8 caveat** | `No scope path lies under src/, so the API diff script did not run and MS-8 has no candidates.` | C9; C11 | only for a paths scope in which no path lies under `src/` |
 | `## Inputs` | **Range caveat** | `The measurement is of the working tree; MS-8 and /refactor:smells review the range.` | C11; AC-54 | only for a range scope |
-| `## Inputs` | **Baseline**, **After** | the file name, its SHA-256 digest; for the baseline, the commit on ADR 0095's `**Commit**` line | C11 | the digests make a stale pair visible |
+| `## Inputs` | **Baseline**, **After** | the file name, its SHA-256 digest; for the baseline, the commit on ADR 0095's `**Commit**` line | C11 | the baseline digest is P2's and the after digest is P7's. The digests make a stale pair visible |
 | `## Inputs` | **Verdict** | `{verdict}`; `{verdict} — bypassed at the gate on {date}`; or `{verdict} — not yet approved at the gate` | C11; AC-37 | the verdict is ADR 0095's `**Verdict**` value. It is bypassed when it is not `GO` and `.evaluation-approved` exists. The date is the one on `requirements.md`'s `**Evaluation verdict**` line, and is left out when that file is absent |
 
 #### The check checklist
@@ -616,7 +618,7 @@ The main agent runs every check on every draft and collects every failure before
 | C8 | Mechanical smells | a firing of MS-1 to MS-7 that the records and `evaluation.md` support is missing; a finding has no such support; MS-4's pre-existing label or MS-7's namespace-change label or Kind disagrees with its rule |
 | C9 | API candidates | when P6 ran, a candidate in the `api-candidates.json` that P6 wrote is not accounted for exactly once; P6 was skipped and the draft accounts for any API candidate, such as one in an `api-candidates.json` left by an earlier run; an MS-8 finding's class is not `unmarked-break`; a **Worth a look** entry for a candidate names no FR-16 class; when P6 ran, the file P6 wrote has a non-empty `not_in_baseline` and **Worth a look** does not list it |
 | C10 | Citations and counts | a cited path does not exist or has fewer lines than the cited line; a cited record field does not resolve; a count in the document is not a record field (NFR-10) |
-| C11 | Inputs | the commit, the working-tree state, the scope, either digest or the verdict differs from what P2, P3 and P5 read; the bypass text is wrong; the range caveat is missing for a range or present otherwise; the MS-8 caveat is missing for a paths scope in which no path lies under `src/`, or present otherwise |
+| C11 | Inputs | the commit, the working-tree state, the scope, either digest or the verdict differs from what P1, P2, P3, P5 and P7 read; the bypass text disagrees with what P1 read; the range caveat is missing for a range or present otherwise; the MS-8 caveat is missing for a paths scope in which no path lies under `src/`, or present otherwise |
 | C12 | Scope of claims | a finding names an id other than MS-1 to MS-8; a finding's title names a smell from `/refactor:smells`' catalogue |
 
 There is one redraft. The main agent drafts `check.md` itself, because NFR-5 keeps MS-8 and the report out of a sub-agent. When a check still fails on the redraft, check prints the checklist stop and writes no `check.md`. It then runs neither `/refactor:smells` nor the scheduling question.

@@ -226,11 +226,11 @@ The question text is the canonical "Gate, first question" template, with options
 Warning: the evaluation's verdict is {verdict}, not GO. Findings that ruled out GO: {findings joined with "; "}. Choosing Approve proceeds against this verdict.
 ```
 
-The findings are the ones ADR 0095's `## Verdict` lists as ruling out `GO`. The gate offers no other option and accepts no `--force` (FR-20).
+The findings are the ones ADR 0095's `## Verdict` lists as ruling out `GO`, each rendered as `{Finding}: {Subject} ({Section})`, with Section the heading text without `## `, as ADR 0095's verdict form gives it. The gate offers no other option and accepts no `--force` (FR-20).
 
 #### Producing `requirements.md`
 
-The gate launches a `Plan` sub-agent on the model that the README's policy table names (**opus**). Its prompt holds:
+The gate launches a `Plan` sub-agent on the model that the README's policy table names (**opus**, *The model-policy table*). Its prompt holds:
 
 - `evaluation.md` and `suggestion.md`, as text
 - the path of `baseline.json`, which is too large to inline
@@ -251,7 +251,7 @@ The sub-agent returns text. The main agent then checks it, sends it back once on
 | V6 | Declaration form | any FR or NFR is declared by a heading or a numbered-list item rather than the bold lead-in |
 | V7 | ACs | any AC is not in the form `**AC-n** *(ids)* **Given** … **when** … **then** …`, or any FR or NFR is cited by no AC |
 | V8 | Additional context | `## Additional Context` does not link `evaluation.md` and `baseline.json`, or does not incorporate the module cards by reference |
-| V9 | Bypass record | the verdict is not `GO` and there is no `Bypassed findings` list naming each finding with its `evaluation.md` section |
+| V9 | Bypass record | the verdict is not `GO` and there is no `Bypassed findings` list naming each finding with its `evaluation.md` section, in the gate warning's `{Finding}: {Subject} ({Section})` form |
 
 #### The other commands' ladders
 
@@ -267,7 +267,7 @@ The sub-agent returns text. The main agent then checks it, sends it back once on
 | EV6 | `steps[evaluation]`'s `evaluation.md` exists | Read the previous verdict, then run EV7, then, when EV7 wrote `evaluation.md`, print `Replaced the previous evaluation (verdict {previous verdict}).` |
 | EV7 | otherwise | Take `git rev-parse HEAD` with the measurement, and measure once into `baseline.json`; run the analysis sub-agent (content: ADR 0095), write `evaluation.md` only when the draft passes ADR 0095's agent checklist, E1 to E13, and otherwise print that ADR's checklist stop; present, then the closing instructions |
 
-On `RESHAPE`, evaluate asks `Accept reshape` or `Keep as is` after presenting. Accept reshape first applies suggest's module checks to the reshaped Modules field: S5 to each existing module and S6 to each new module. An S5 failure stops with the not-a-src-module message, and a cancelled S6 question stops too. Either stop leaves `suggestion.md` and `evaluation.md` unchanged. Otherwise evaluate passes the reshaped fields to the planning sub-agent as text, in place of `suggestion.md`'s, and re-runs the analysis against the existing `baseline.json`. Only when that draft passes ADR 0095's agent checklist, E1 to E13, does evaluate write, in this order: `suggestion.md`, holding the reshaped fields and then the previous fields under `## History`; then `evaluation.md` (AC-36). On a later reshape, the previous fields go first under the single `## History`, followed by its existing entries unchanged. On the checklist stop it writes neither file. `baseline.json` is neither re-measured nor rewritten on any Accept-reshape path, and EV5, the clean-tree check, is not run again (FR-20). Keep as is prints FR-20's message and writes nothing.
+On `RESHAPE`, evaluate asks `Accept reshape` or `Keep as is` after presenting. Accept reshape first applies suggest's module checks to the reshaped Modules field: S5 to each existing module and S6 to each new module. An S5 failure stops with the not-a-src-module message. A cancelled S6 question stops with `Reshape stopped: '{name}' already exists and no choice was made. suggestion.md and evaluation.md are unchanged.` Either stop leaves `suggestion.md` and `evaluation.md` unchanged. An S6 answer amends the reshaped Modules field, and the amended fields are the ones passed and written. Otherwise evaluate passes the reshaped fields to the planning sub-agent as text, in place of `suggestion.md`'s, and re-runs the analysis against the existing `baseline.json`. Only when that draft passes ADR 0095's agent checklist, E1 to E13, does evaluate write, in this order: `suggestion.md`, holding the reshaped fields and then the previous fields under `## History`; then `evaluation.md` (AC-36). On a later reshape, the previous fields go first under the single `## History`, followed by its existing entries unchanged. On the checklist stop it writes neither file. `baseline.json` is neither re-measured nor rewritten on any Accept-reshape path, and EV5, the clean-tree check, is not run again (FR-20). Keep as is prints FR-20's message and writes nothing.
 
 When an Accept reshape writes `evaluation.md` and its verdict is again `RESHAPE`, evaluate presents it and asks `Accept reshape` or `Keep as is` again, and the next Accept reshape runs the paragraph above from the module checks, against the same `baseline.json` and still without EV5. Each reshape analysis is a new analysis with its own one-revision budget (ADR 0095), so each launches at most two sub-agents. The loop ends at `Keep as is`, at a verdict that is not `RESHAPE`, or at a stop.
 
@@ -277,7 +277,7 @@ When an Accept reshape writes `evaluation.md` and its verdict is again `RESHAPE`
 | --- | --- | --- |
 | D1 | `steps[design].precondition.holds` is false | print `precondition.message` (AC-4) |
 | D2 | the leftover-marker block's condition holds | the leftover-marker message (AC-73) |
-| D3 | an ADR in `.adr-list` has a line `Supersedes [{id}]({id}.md).` whose target is not `Superseded` | complete that supersession with `write_adr_metadata … supersede --by`, regenerate the index, and continue |
+| D3 | an ADR in `.adr-list` has a line `Supersedes [{id}]({id}.md).` whose target is not `Superseded` | complete that supersession with `write_adr_metadata … supersede --by`, regenerate the index, back-fill the sibling maps among `.adr-list`'s ADRs, give `/spec:design`'s Step 7 item 8 release-notes recommendation when any of them records a break, and continue |
 | D4 | `steps[design].artefacts_present`, and the argument is empty or its slug is the focus of an ADR in `.adr-list` | FR-22's already-has-ADRs stop |
 | D5 | `steps[design].artefacts_present` and the focus is distinct | add one ADR by `/spec:design`'s procedure (AC-55, AC-71) |
 | D6 | `.adr-list` absent and the predecessor set is non-empty | ask `Replace all` or `Cancel`, then replace every predecessor ADR (*Re-open: replace all*, AC-74) |
@@ -320,7 +320,7 @@ When an Accept reshape writes `evaluation.md` and its verdict is again `RESHAPE`
 | S4b | (b) `gh issue view {n} --json number,title,body,comments`. Ask the user to choose one move when there are several | `Could not read issue #{n}: {reason}.` (AC-27) |
 | S4c | (c) Restate as a structured suggestion and ask the user to confirm or correct it | — |
 | S5 | Each **existing** module: `test -f "src/{name}/{name}.csproj"` | the not-a-src-module message (AC-25) |
-| S6 | Each **new** module: the same test must fail. Otherwise ask whether the user meant the existing module | — (AC-26) |
+| S6 | Each **new** module: the same test must fail. Otherwise ask, as FR-14 does, whether the user meant "the existing module or a different new name". **The existing module** re-marks that Modules entry as existing, which S5's test already accepts. **A different new name** takes the name the user gives in place of the entry's, and S6 runs again on it. The question is **cancelled** when the user dismisses it or gives no choice, which is FR-20's "cancelling" | a cancelled S6 question prints `No spec created: '{name}' already exists and no choice was made.` and stops, creating no spec (AC-26) |
 | S7 | Derive `{slug}`, at most 50 characters of `[a-z0-9-]`. Number `{NNNN}` by `/spec:new`'s rule. `{dir}` is `{NNNN}-modules-{slug}` | Spec name, when the slug is empty |
 | S8 | `git check-ignore -q --no-index "specs/{dir}/.flow"`, then `mkdir "specs/{dir}"` with no `-p` | Spec ignored, Spec exists, Start failed |
 | S9 | Write `README.md`. Run the installation steps with `{S}` as `.claude/flows/refactor-modules.flow`. Write `.issue-number` for form (b), then `suggestion.md` in ADR 0095's field form (FR-14's six bold-labelled fields, each Modules entry written `` `{name}` ({role}, {existing or new}) `` and the entries joined by `; `), then `specs/.current-spec`, last | New spec failed |
@@ -376,12 +376,17 @@ The survey writes the same text to `.work/modules/survey.md`. It makes no other 
 D6 finds the spec's ADRs by the `Parent Requirement` link. **Linked ADRs** are the files under `docs/adr/` whose `**Parent Requirement**` line contains `specs/{dir}/requirements.md`. A linked ADR is **live** when its frontmatter `status` is not `Superseded`. The predecessor set is every live linked ADR, except one that carries `Supersedes [{p}]({p}.md).` where `{p}` is itself a live linked ADR. Such an ADR is a replacement written by an interrupted run.
 
 1. Ask `Replace all` or `Cancel`, listing the predecessors. `Cancel` writes nothing.
-2. For each predecessor `{p}`, in id order, that has no replacement yet: draft a replacement by `/spec:design`'s Steps 4 to 7, with `{p}`'s focus (its file name without the number) and `{p}`'s text as an input. The replacement's `## Status` holds `Proposed`, then the line `Supersedes [{p}]({p}.md).` Write it, and stamp it with `write_adr_metadata … init`.
+2. For each predecessor `{p}`, in id order, that has no replacement yet, draft and write one replacement. Only these parts of `/spec:design` apply while drafting it:
+   - Step 3, items 1, 2 and 4: the number is the next free number under `docs/adr/`, and the file name is `{NNNN}-{focus}.md` with the focus fixed to `{p}`'s (its file name without the number). Item 3 does not apply, so no focus is asked.
+   - Steps 4 to 6: prior art, inputs and the `Plan` sub-agent's draft, with `{p}`'s text as an extra input. In Steps 5 and 6, the siblings are the replacements already written in this run or an earlier interrupted run, passed as text, and, for each predecessor still without a replacement, its one-line decision. The draft's map names no predecessor.
+   - Step 7, item 1 (validate, including its re-check of the number against `docs/adr/` just before writing), item 2 (write) and item 3 (the mechanical checks), and item 4 only as `write_adr_metadata … init`.
+
+   The replacement's `## Status` holds `Proposed`, then the line `Supersedes [{p}]({p}.md).` Step 7 item 4's `supersede`, item 5 (the index), item 6 (the `.adr-list` append) and item 7 (the sibling back-fill) do not run here. They are deferred to steps 3 to 5, so no `.adr-list` exists until every replacement is written. Step 7 item 8, the release-notes recommendation, runs once, in step 5.
 3. Write `.adr-list`, naming only the replacements.
 4. For each predecessor, run `write_adr_metadata docs/adr/{p}.md supersede --by {replacement}`.
-5. Regenerate `docs/adr/index.md`, and back-fill the sibling maps among the replacements.
+5. Regenerate `docs/adr/index.md`. Back-fill every replacement's `### Where this ADR sits` map so that it lists every other replacement, and remove any row that names a predecessor. Then give Step 7 item 8's release-notes recommendation when any replacement records a break.
 
-An interruption before step 3 leaves `.adr-list` absent. The rule above then excludes the replacements already written, and step 2 skips the predecessors they cover. An interruption after step 3 leaves `.adr-list` present, and D3 completes each pending supersession on the next run. In both cases every ADR in the final `.adr-list` is `Proposed` or `Accepted`, as `/spec:implement` requires (AC-70).
+An interruption before step 3 leaves `.adr-list` absent. The rule above then excludes the replacements already written, and step 2 skips the predecessors they cover. A replacement already written keeps its number, and only a missing replacement takes a new one. The number is an ordering hint, not an identity, so a gap left by an interrupted run is acceptable. Step 2's id order keeps the replacements in their predecessors' order, so FR-23's highest-numbered-card rule is unaffected. An interruption after step 3 leaves `.adr-list` present, and on the next run D3 completes each pending supersession, regenerates the index, back-fills the sibling maps among `.adr-list`'s ADRs and gives the release-notes recommendation, which together are what steps 4 and 5 would have done. In both cases every ADR in the final `.adr-list` is `Proposed` or `Accepted`, as `/spec:implement` requires (AC-70).
 
 ### Where the pieces live
 
@@ -454,7 +459,7 @@ Dependencies point from the commands to the resolver, the script and the texts t
 | Starts a spec | `/refactor:modules-suggest` (`modules-suggest.md`) | Validates one suggestion, creates the spec, installs the slip, post-checks, and offers to delete the working directory | doing, deciding | the resolver, the script, `gh` |
 | Produces the evaluation | `/refactor:modules-evaluate` (`modules-evaluate.md`) | Guards re-runs, measures the baseline once, writes `evaluation.md` through a sub-agent | doing, deciding | the script, a `Plan` sub-agent |
 | Gates the move | `/refactor:modules-approve` (`modules-approve.md`) | Applies rows 5a and 5b and the gate run contract, warns on a verdict that is not `GO`, writes and approves `requirements.md` | deciding, doing | the resolver, a `Plan` sub-agent |
-| Produces the design | `/refactor:modules-design` (`modules-design.md`) | Writes ADRs by `/spec:design`'s procedure, and replaces them on a re-open | doing | `design.md`, `write_adr_metadata` |
+| Produces the design | `/refactor:modules-design` (`modules-design.md`) | Writes ADRs by `/spec:design`'s procedure, and replaces them on a re-open | doing | `design.md`, `write_adr_metadata`, a `Plan` sub-agent |
 | Produces the tasks | `/refactor:modules-tasks` (`modules-tasks.md`) | Writes `tasks.md` by `/spec:tasks`' procedure, with FR-23's coverage and ordering | doing | `tasks.md`, a `Plan` sub-agent |
 | Re-measures | `/refactor:modules-check` (`modules-check.md`) | Here: resolves the route and checks its preconditions. Otherwise ADR 0096's | deciding | the resolver |
 | Holds the flow's texts | six canonical blocks (`.claude/commands/refactor/README.md`) | Holds the flow check, the leftover-marker row and the measurement run with its working-directory preparation, and ADR 0095's evaluation forms, card form and target form, once | knowing | `spec_text_tests.cs` |
@@ -502,11 +507,11 @@ Front matter: `allowed-tools: Bash(dotnet run .claude/commands/refactor/modules_
 
 #### `/refactor:modules-suggest`
 
-Front matter: `allowed-tools` holds the resolver entry, the script entry, the `rm` entry `Bash(rm -rf .work/modules)`, `Bash(gh issue view:*)`, `Bash(test:*)`, `Bash(ls:*)`, `Bash(mkdir:*)`, `Bash(tr:*)`, `Bash(shasum:*)`, `Bash(sha256sum:*)`, `Bash(date:*)`, `Bash(cat:*)`, `Bash(git check-ignore:*)`, `Bash(git switch -c:*)`, `Read`, `Write`, `Grep`, `Glob` and `AskUserQuestion`. `argument-hint: <candidate-id | issue-number | description>`.
+Front matter: `allowed-tools` holds the resolver entry, the script entry, the `rm` entry `Bash(rm -rf .work/modules)`, `Bash(gh issue view:*)`, `Bash(test:*)`, `Bash(ls:*)`, `Bash(mkdir:*)`, `Bash(tr:*)`, `Bash(shasum:*)`, `Bash(sha256sum:*)`, `Bash(date:*)`, `Bash(cat:*)`, `Bash(grep:*)`, `Bash(git check-ignore:*)`, `Bash(git switch -c:*)`, `Read`, `Write`, `Grep`, `Glob` and `AskUserQuestion`. `argument-hint: <candidate-id | issue-number | description>`.
 
 | Member | Input | Output | Error conditions |
 | --- | --- | --- | --- |
-| `/refactor:modules-suggest {arg}` | one of FR-14's three forms | a new `specs/{NNNN}-modules-{slug}/` with `README.md`, `.flow`, `.flow.record`, optional `.issue-number`, `suggestion.md`; `specs/.current-spec`; the next-step line; in form (a), `.work/modules/suggest-record.json`; then S12's question | S1 to S8 stop and create no spec. S9 failures print New spec failed, naming the files written. A failed S12 removal undoes nothing |
+| `/refactor:modules-suggest {arg}` | one of FR-14's three forms | a new `specs/{NNNN}-modules-{slug}/` with `README.md`, `.flow`, `.flow.record`, optional `.issue-number`, `suggestion.md`; `specs/.current-spec`; the next-step line; in form (a), `.work/modules/suggest-record.json`; then S12's question | S1 to S8 stop and create no spec, including S6's cancelled-question message. S9 failures print New spec failed, naming the files written. A failed S12 removal undoes nothing |
 
 #### `/refactor:modules-evaluate`
 
@@ -514,9 +519,9 @@ Front matter: `allowed-tools` holds the resolver entry, the script entry, `Bash(
 
 | Member | Input | Output | Error conditions |
 | --- | --- | --- | --- |
-| `/refactor:modules-evaluate` | the active modules spec | `baseline.json`, and `evaluation.md` when the draft passes ADR 0095's agent checklist; on Accept reshape, `suggestion.md` and then `evaluation.md`, both only after the checklist passes | L1 to L4; EV1 to EV5; the measurement messages; S5's message on Accept reshape. Each of these stops writes nothing. ADR 0095's checklist stop writes no `evaluation.md` and keeps the `baseline.json` that the run measured |
+| `/refactor:modules-evaluate` | the active modules spec | `baseline.json`, and `evaluation.md` when the draft passes ADR 0095's agent checklist; on Accept reshape, `suggestion.md` and then `evaluation.md`, both only after the checklist passes | L1 to L4; EV1 to EV5; the measurement messages; S5's message and S6's cancelled-question message on Accept reshape. Each of these stops writes nothing. ADR 0095's checklist stop writes no `evaluation.md` and keeps the `baseline.json` that the run measured |
 
-It carries marked copies of the route instructions, the flow check, the measurement-run block, the closing instructions, and ADR 0095's `modules-evaluation-forms`, `modules-card-form` and `modules-target-form`, and a templates block of exactly: Next-step line, Not on the route and Another producer. These are the templates its route and closing instructions print, at L4 and after the work, the same three that `/spec:requirements` carries (`spec_text_tests.cs:54`). Evaluate's other messages are its own text, not spec README templates, so the block holds none of them: the flow-mismatch message, FR-26's stops at EV1 to EV4, FR-15's clean-tree stop at EV5, the `Replaced the previous evaluation` line, the measurement messages, ADR 0095's checklist stop, S5's not-a-src-module message on Accept reshape, and FR-20's Keep-as-is message.
+It carries marked copies of the route instructions, the flow check, the measurement-run block, the closing instructions, and ADR 0095's `modules-evaluation-forms`, `modules-card-form` and `modules-target-form`, and a templates block of exactly: Next-step line, Not on the route and Another producer. These are the templates its route and closing instructions print, at L4 and after the work, the same three that `/spec:requirements` carries (`spec_text_tests.cs:54`). Evaluate's other messages are its own text, not spec README templates, so the block holds none of them: the flow-mismatch message, FR-26's stops at EV1 to EV4, FR-15's clean-tree stop at EV5, the `Replaced the previous evaluation` line, the measurement messages, ADR 0095's checklist stop, S5's not-a-src-module message and S6's `Reshape stopped` message on Accept reshape, and FR-20's Keep-as-is message.
 
 #### `/refactor:modules-approve`
 
@@ -535,7 +540,7 @@ Design's front matter copies `/spec:design`'s `allowed-tools`, with `argument-hi
 
 | Member | Input | Output | Error conditions |
 | --- | --- | --- | --- |
-| `/refactor:modules-design [focus]` | `requirements.md`, `evaluation.md`, `.adr-list` | one ADR, or the replacements, by `/spec:design`'s Steps 3 to 7 read from `design.md` at run time, with FR-22's five H4 subsections added to the template, and each card under `#### Module cards` in ADR 0095's card form under an H5 heading | L1 to L4, D1, D2, D4. The validation finds each card by its module-name heading text under `#### Module cards`, never by heading level. It also fails when `#### Type forwards` differs from `## Moves`' forwarded set, `#### Measurement targets` differs from `## Targets`, or a card's Allowed dependencies differ from those of the evaluation's card for the same module |
+| `/refactor:modules-design [focus]` | `requirements.md`, `evaluation.md`, `.adr-list` | one ADR by `/spec:design`'s Steps 3 to 7 read from `design.md` at run time, or the replacements by the parts of them that *Re-open: replace all* names, with FR-22's five H4 subsections added to the template, and each card under `#### Module cards` in ADR 0095's card form under an H5 heading | L1 to L4, D1, D2, D4. The validation finds each card by its module-name heading text under `#### Module cards`, never by heading level. It also fails when `#### Type forwards` differs from `## Moves`' forwarded set, `#### Measurement targets` differs from `## Targets`, or a card's Allowed dependencies differ from those of the evaluation's card for the same module |
 | `/refactor:modules-tasks` | `requirements.md`, the ADRs, `evaluation.md` | `tasks.md` by `/spec:tasks`' Steps 2 and 3 read from `tasks.md` at run time, plus FR-23's rules | L1 to L4, T1, T2. The validation also fails when a pinned path appears in zero tasks or in more than one, a retargeting task follows the task that narrows visibility, or a task introduces a double of a type that no card lists as a port. A module's card is FR-23's: the one under `#### Module cards` in the highest-numbered ADR in `.adr-list` that carries a card for the module, otherwise the one under `evaluation.md`'s `## Module cards`. Either is found by its module-name heading text, whatever its heading level |
 
 Both carry the route instructions, the flow check, the closing instructions, and a templates block of Next-step line, Not on the route and Another producer. Design also carries the leftover-marker block and ADR 0095's three blocks. Tasks also carries ADR 0095's `modules-evaluation-forms` and `modules-card-form`.
@@ -549,6 +554,22 @@ Front matter is ADR 0096's. For the route, it needs the resolver entry and the s
 | K1 to K7 | the active spec | hand-over to ADR 0096's procedure | the messages of the check ladder. Each writes nothing |
 
 It carries the flow-check and measurement-run blocks and ADR 0095's three blocks, quotes the resolver tooling-fault sentence, and carries no route instructions.
+
+#### The model-policy table
+
+The refactor README's `## The modules flow` section carries this table, in the form of `.claude/commands/spec/README.md`'s *Model policy* table (NFR-5). The four commands that launch a sub-agent are the four that list `Agent` in their `allowed-tools`, or copy a `/spec:*` command's that does, and AC-58 reads their command files against this table.
+
+| Command | Sub-agent (type) | Model | Rationale |
+| --- | --- | --- | --- |
+| `/refactor:modules-survey` | No | — | Counting is the measurement script's; the main agent presents the record |
+| `/refactor:modules-suggest` | No | — | Counting is the measurement script's; the rest is mechanical bookkeeping |
+| `/refactor:modules-evaluate` | Yes — `Plan` (read-only) | **opus** | Analysis of the move and its verdict (ADR 0095) |
+| `/refactor:modules-approve` | Yes — `Plan` (read-only drafting) | **opus** | Drafting `requirements.md` at the gate |
+| `/refactor:modules-design` | Yes — `Plan` (read-only) | **opus** | Architecture / design, as `/spec:design` |
+| `/refactor:modules-tasks` | Yes — `Plan` (read-only) | **opus** | Planning / coverage mapping, as `/spec:tasks` |
+| `/refactor:modules-check` | No | — | MS-8's classification and the report run in the main agent, as `/refactor:smells` runs (ADR 0096) |
+
+Every `AskUserQuestion`, and the gate's question, is in the main agent, and no sub-agent prompts.
 
 #### The registrations
 
@@ -666,9 +687,9 @@ Numbered in commit order. Each behavioural step is test-first: the fixture, expe
 6. **Behavioural.** Write the measurement-run block with its working-directory preparation, and survey with it. From a checkout with no `.work/`, verify AC-7, AC-20, AC-22, AC-52 and AC-75's survey part. Write suggest's S1 to S12, and verify AC-23 to AC-28, AC-51 and AC-75's suggest part.
 7. **Behavioural.** Write evaluate's EV1 to EV7 and the reshape writes, in the order *The other commands' ladders* gives. Verify AC-29, AC-36 and AC-49. The analysis content follows ADR 0095's Implementation Approach, steps 4 to 6.
 8. **Behavioural.** Write approve: C10, rows 5a and 5b, the contract copy as it applies here (`README.md:1083-1102`), the summary and warning, the drafting prompt and V1 to V9. Verify AC-34, AC-35, AC-37's gate part, AC-38, AC-39, AC-56, AC-72 on a spec in the `mod-leftover-marker` state, and AC-77 on a spec whose `baseline.json` was re-measured after its `evaluation.md` was written.
-9. **Behavioural.** Write design's D1 to D7 against `design.md:342-422`, and tasks' T1 to T4 against `tasks.md:44-211`. Verify AC-42, AC-43, AC-44, AC-50, AC-53, AC-55, AC-70, AC-71's last item, AC-73 on a spec in the `mod-leftover-marker` state, and AC-74.
+9. **Behavioural.** Write design's D1 to D7 against `design.md:56-422`, and tasks' T1 to T4 against `tasks.md:44-211`. Verify AC-42, AC-43, AC-44, AC-50, AC-53, AC-55, AC-70, AC-71's last item, AC-73 on a spec in the `mod-leftover-marker` state, and AC-74.
 10. **Structural.** Add the first two entries above to `.claude/settings.json` after `:42`; ADR 0096 adds the third. Run each command once and confirm that no permission prompt appears for the script or the `rm` (AC-59).
-11. **Documentation.** Complete the README section with the model-policy table, and add the catalogue entry.
+11. **Documentation.** Complete the README section with the model-policy table (*The model-policy table*), and add the catalogue entry. Verify AC-58 by reading evaluate, approve, design and tasks against the table's rows.
 12. **Verification, by hand.** Run `resolve_route_tests.cs`, `spec_text_tests.cs` and `modules_measure_tests.cs`. Confirm `git diff --name-status $(git merge-base HEAD master) -- .claude` against AC-57, and confirm that `-- src tests Brighter.slnx` is empty (AC-63).
 
 ## Consequences

@@ -546,7 +546,7 @@ Evaluate may write a target only under these rules:
 
 | Finding | Subject | Section |
 | --- | --- | --- |
-| unmarked-break | `Paramore.Brighter.RelationDatabaseOutbox`: public -> internal | ## Public API impact |
+| unmarked-break | `Paramore.Brighter.RelationDatabaseOutbox`: public -> internal | Public API impact |
 
 **Rationale**: The class is public, abstract and unmarked, and four or more outbox modules derive from it (`## Baseline`, `## Dependencies`). Making it internal is an unmarked-break (`## Public API impact`). Moving it with a forward keeps its identity and its public API.
 
@@ -567,7 +567,7 @@ Evaluate may write a target only under these rules:
 | Field | Form | Read by | Rule |
 | --- | --- | --- | --- |
 | `**Verdict**` | `GO`, `NO-GO` or `RESHAPE` | the gate's warning; V3; FR-26's "Replaced the previous evaluation" line; ADR 0096's `## Inputs` | the ladder's result |
-| `**Findings that rule out GO**` | `none`, or the table | the gate's warning; V9's `Bypassed findings` | Finding is a detection-table value. Section is the H2 heading's text. The gate renders each row as `{Finding}: {Subject} ({Section})` |
+| `**Findings that rule out GO**` | `none`, or the table | the gate's warning; V9's `Bypassed findings` | Finding is a detection-table value. Section is the H2 heading's text without the `## ` marker, such as `Public API impact`: the detection table's Section with `## ` removed, or for a judged finding the section its evidence is in. The gate renders each row as `{Finding}: {Subject} ({Section})` |
 | `**Rationale**` | two to five sentences, each naming the sections it relies on | the reviewer at the gate | FR-15 |
 | `**Reshaped suggestion**` | the six fields in the field form | Accept reshape (ADR 0094) | `RESHAPE` only. Source equals the current `suggestion.md`'s, so V2's Linked Issue keeps its origin |
 | `**Reshape clears**` | one list item per finding row, opening with that row's Finding and Subject | E13 | `RESHAPE` only |
