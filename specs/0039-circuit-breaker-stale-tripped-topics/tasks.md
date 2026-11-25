@@ -1942,7 +1942,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.2
   - References: `tools/Paramore.Brighter.Test.Generator/Generators/OutboxGenerator.cs:100-117`, `tools/Paramore.Brighter.Test.Generator/Configuration/OutboxConfiguration.cs` (`WithPrefix`), `tests/Paramore.Brighter.Test.Generator.Tests/GeneratorPlan/When_planning_twice_should_not_change_the_configuration.cs`.
 
-- [ ] **TEST + IMPLEMENT: T3.4 - A configuration with no trip store renders no trip store files**
+- [x] **TEST + IMPLEMENT: T3.4 - A configuration with no trip store renders no trip store files**
   - **USE COMMAND**: `/tdd:test-first when a test configuration declares no trip store should log it and render no trip store files`
   - Test location: "tests/Paramore.Brighter.Test.Generator.Tests/TrippedTopicStoreGenerator"
   - Test file: `When_generating_without_a_trip_store_configuration_should_log_and_render_nothing.cs`
