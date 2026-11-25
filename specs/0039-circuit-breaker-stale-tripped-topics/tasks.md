@@ -2019,7 +2019,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.7
   - References: `tests/Paramore.Brighter.MSSQL.Tests/CircuitBreaker/When_a_trip_is_written_over_an_ended_row_should_revive_only_with_a_later_stamp.cs`.
 
-- [ ] **CHARACTERISE: T3.9 - Generated case: an expired trip is ended for exactly one of 8 racing callers, on MsSql, PostgreSql and MySql**
+- [x] **CHARACTERISE: T3.9 - Generated case: an expired trip is ended for exactly one of 8 racing callers, on MsSql, PostgreSql and MySql**
   - **USE COMMAND**: `/tdd:test-first when eight callers race to end one expired trip should return it to exactly one caller, a caller that throws counting as returning nothing, rendered into the three sql test projects`
   - Test location: "tools/Paramore.Brighter.Test.Generator/Templates/TrippedTopics", rendered into the three projects' `CircuitBreaker/Generated/TrippedTopics`
   - Test file: `When_readers_race_over_an_expired_trip_should_end_it_for_exactly_one_caller.cs.liquid`, and its three rendered copies
