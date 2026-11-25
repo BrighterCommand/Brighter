@@ -1909,7 +1909,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T2.75
   - References: `tests/Paramore.Brighter.Base.Test/CircuitBreaker/RelationDatabaseTrippedTopicStoreTestBase.cs`, `tests/Paramore.Brighter.Base.Test/Outbox/OutstandingCountCancellationSetup.cs`, `tests/Paramore.Brighter.Base.Test/CircuitBreaker/RecordingConnectionProvider.cs`, `RecordingDbConnection.cs`, `RecordingDbCommand.cs:91`. ADR 0093 *`IAmATrippedTopicStoreProvider`*.
 
-- [ ] **TEST + IMPLEMENT: T3.2 - One trip store entry renders the provider interface into the circuit breaker folder**
+- [x] **TEST + IMPLEMENT: T3.2 - One trip store entry renders the provider interface into the circuit breaker folder**
   - **USE COMMAND**: `/tdd:test-first when a test configuration declares one trip store should render the trip store provider interface into CircuitBreaker/Generated/TrippedTopics in the circuit breaker namespace`
   - Test location: "tests/Paramore.Brighter.Test.Generator.Tests/TrippedTopicStoreGenerator"
   - Test file: `When_generating_with_a_single_trip_store_should_render_the_provider_interface_into_the_circuit_breaker_folder.cs`
