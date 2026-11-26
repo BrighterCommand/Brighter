@@ -854,8 +854,8 @@ Under `### Key Components` the ADR contains these H4 subsections:
 A second invocation, with `.adr-list` present, adds a further ADR for a distinct focus. The focus is the
 command's argument. It is distinct when its slug is not the `{focus}` part of any ADR file name in
 `.adr-list`. With no argument, or a duplicate focus, the command stops with `Spec {dir} already has ADRs.
-Give /refactor:modules-design a focus that none of them uses.` and changes nothing. It never
-overwrites an ADR named in `.adr-list`.
+Give /refactor:modules-design a focus that none of them uses.` and changes nothing apart from regenerating a
+stale index after a re-open (below). It never overwrites an ADR named in `.adr-list`.
 
 After a re-open (FR-26) the user re-runs evaluate and approves again. `.adr-list` is absent, so once
 `requirements` is approved the route's next command is `/refactor:modules-design`. The command then finds
@@ -867,9 +867,9 @@ It writes a new `.adr-list` naming only the replacements, and supersedes each re
 `/spec:design`'s supersede step. The `Supersedes` line makes an interrupted replacement resumable: a
 re-run treats an ADR that carries it as a replacement, not as an ADR to replace, writes replacements only
 for the ADRs that have none, and completes whatever the interrupted run left pending: frontmatter, the
-`.adr-list` entries, the supersessions, the index and the sibling maps. When every replaced ADR already has
-a replacement, the re-run asks no question, completes what is pending, prints the next-step line and stops,
-whatever its argument; the second-invocation rule above applies only once nothing but a stale index is
+`.adr-list` entries, the supersessions, the index and the sibling maps. When a re-run finds every replaced ADR
+already replaced and an item other than the index pending, it asks no question, completes what is pending,
+prints the next-step line and stops, whatever its argument; the second-invocation rule above applies only once nothing but a stale index is
 pending, and the command regenerates that index first. Every ADR in the list is therefore `Proposed` or
 `Accepted`.
 `/spec:approve design` flips each to `Accepted` unchanged, and `/spec:implement` accepts only `Accepted`.
@@ -1705,7 +1705,7 @@ both ADRs are `Superseded`, each has exactly one replacement, and the new `.adr-
 - the `candidates` fixture's `N` and `N.V2` pair, whose differing lines are known: the `duplicated-module` evidence
   holds the expected differing-line count
 - `/refactor:modules-design` with `.adr-list` present and no interrupted re-open pending: with no argument, or a focus already used, it prints the
-  stop message and changes nothing apart from regenerating a stale `docs/adr/index.md` (FR-22); with an unused focus it adds one ADR and leaves the existing ADRs untouched
+  stop message and changes nothing apart from regenerating a stale `docs/adr/index.md` after a re-open (FR-22); with an unused focus it adds one ADR and leaves the existing ADRs untouched
 
 **AC-72** *(FR-26, FR-20)* **Given** a modules spec with `.requirements-approved` and no `requirements.md`,
 with or without `.evaluation-approved`, **when** `/refactor:modules-approve` runs, **then** it prints
@@ -1770,6 +1770,15 @@ with `{version}` the record's value, and `git status --porcelain` is unchanged. 
 script that writes an after record whose `schema_version` is not 1, **when** `/refactor:modules-check`
 runs, **then** it prints the same message naming `after.json`, `after.json` holds the new record, and no
 `check.md` is written or changed.
+
+**AC-81** *(FR-22, FR-26)* **Given** an evaluation re-opened and approved again, two original ADRs that link
+to the spec's `requirements.md`, each with a stamped replacement, and a run of `/refactor:modules-design` that chose `Replace all` and was
+interrupted after it wrote `.adr-list` and before the supersessions, **when** `/refactor:modules-design`
+runs with no argument, and, on a separate copy of that state, with a focus that no ADR uses, **then** it
+asks no question, both original ADRs end `Superseded`, each replacement's `### Where this ADR sits` map has
+a row for every other replacement and none for either original ADR, `docs/adr/index.md` is current, the
+next-step line is printed, and no ADR is written for the focus. **When** the command then runs again with
+no argument, **then** it prints FR-22's `Spec {dir} already has ADRs.` stop.
 
 ## Additional Context
 
