@@ -1,7 +1,7 @@
 ---
 id: 0096-modules-check
 title: "Modules Check: Comparison, Target Judgement, Module Smells and Follow-ups"
-status: Proposed
+status: Accepted
 author:
   - "Ian Cooper"
 created: 2026-11-25
@@ -18,7 +18,7 @@ Date: 2026-11-25
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 

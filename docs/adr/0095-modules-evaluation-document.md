@@ -1,7 +1,7 @@
 ---
 id: 0095-modules-evaluation-document
 title: "The Modules Evaluation Document, Its Targets and the Verdict Rules"
-status: Proposed
+status: Accepted
 author:
   - "Ian Cooper"
 created: 2026-11-25
@@ -18,7 +18,7 @@ Date: 2026-11-25
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 

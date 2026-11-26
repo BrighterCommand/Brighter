@@ -1,7 +1,7 @@
 ---
 id: 0094-refactor-modules-flow-commands-and-gate
 title: "The Refactor-Modules Flow, Its Commands and the Approval Gate"
-status: Proposed
+status: Accepted
 author:
   - "Ian Cooper"
 created: 2026-11-24
@@ -18,7 +18,7 @@ Date: 2026-11-24
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 

@@ -1,7 +1,7 @@
 ---
 id: 0093-modules-measurement-script
 title: "The Modules Measurement Script and Its Record"
-status: Proposed
+status: Accepted
 author:
   - "Ian Cooper"
 created: 2026-11-23
@@ -18,7 +18,7 @@ Date: 2026-11-23
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
