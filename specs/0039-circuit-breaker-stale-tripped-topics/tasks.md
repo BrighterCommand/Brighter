@@ -2197,7 +2197,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.16
   - References: `src/Paramore.Brighter.Outbox.Sqlite/SqliteOutbox.cs:113-171`.
 
-- [ ] **TEST + IMPLEMENT: T3.22 - The Sqlite trip store passes the generated trip store suite over a file**
+- [x] **TEST + IMPLEMENT: T3.22 - The Sqlite trip store passes the generated trip store suite over a file**
   - **USE COMMAND**: `/tdd:test-first when the sqlite trip store runs the generated trip store suite over a file database should pass every contract case`
   - Test location: "tests/Paramore.Brighter.Sqlite.Tests/CircuitBreaker/Generated/TrippedTopics" (generated), with the provider in "tests/Paramore.Brighter.Sqlite.Tests/CircuitBreaker"
   - Test files: the seven generated cases, rendered from a new `TrippedTopicStore` entry in `tests/Paramore.Brighter.Sqlite.Tests/test-configuration.json`. Declare one entry for the Text and Binary outboxes: `"StoreType": "Paramore.Brighter.Outbox.Sqlite.SqliteTrippedTopicStore"`, `"Category": "Sqlite"`. Add the hand-written `SqliteTrippedTopicStoreProvider`:
