@@ -2220,7 +2220,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.20, T3.21, T3.16
   - References: `src/Paramore.Brighter/CircuitBreaker/RelationDatabaseTrippedTopicStore.cs:44,:127-147,:225,:349`, `src/Paramore.Brighter.Outbox.PostgreSql/PostgreSqlTrippedTopicStore.cs` (the `CASE` rules), `src/Paramore.Brighter.Outbox.Sqlite/SqliteOutboxBuilder.cs` (`GetDDL` pattern), `tests/Paramore.Brighter.Sqlite.Tests/test-configuration.json`.
 
-- [ ] **TEST + IMPLEMENT: T3.23 - A Sqlite trip store call with CancellationToken.None does not block its caller**
+- [x] **TEST + IMPLEMENT: T3.23 - A Sqlite trip store call with CancellationToken.None does not block its caller**
   - **USE COMMAND**: `/tdd:test-first when a sqlite trip store call is made with CancellationToken.None while the database is write locked should return an incomplete task without blocking the calling thread, and a read should run off the calling thread`
   - Test location: "tests/Paramore.Brighter.Sqlite.Tests/CircuitBreaker"
   - Test file: `When_a_sqlite_trip_store_call_has_an_uncancellable_token_should_not_block_its_caller.cs`
