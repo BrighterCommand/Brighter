@@ -2177,7 +2177,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
 
 ### Phase 3b - Sqlite
 
-- [ ] **PROJECT: T3.20 - Check that the SQLite native library supports UPSERT with RETURNING on every target**
+- [x] **PROJECT: T3.20 - Check that the SQLite native library supports UPSERT with RETURNING on every target**
   - The ADR says Microsoft.Data.Sqlite 10.0.12 ships SQLite 3.35 or later through SQLitePCLRaw 2.1, but that is unverified (*Why the Sqlite upsert needs no probe*). Check it before T3.22 relies on it:
     - Run `SELECT sqlite_version()` from `tests/Paramore.Brighter.Sqlite.Tests` on each test target framework.
     - Run one `INSERT ... ON CONFLICT (Topic) DO UPDATE SET ... RETURNING ...` against a temporary file.
