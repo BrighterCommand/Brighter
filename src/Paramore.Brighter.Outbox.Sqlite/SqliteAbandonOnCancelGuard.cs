@@ -31,15 +31,15 @@ namespace Paramore.Brighter.Outbox.Sqlite;
 // step that is blocked on a lock synchronously, so the token cannot interrupt it. The call keeps its thread until it
 // ends. While an abandoned call has not ended, a later call with a token that can be cancelled waits for it first,
 // and ends with OperationCanceledException without running if its own token is cancelled first. A token that cannot
-// be cancelled runs the call inline.
-internal sealed class SqliteAbandonOnCancelGuard
+// be cancelled runs the call inline, unless the guard offloads uncancellable calls too.
+internal sealed class SqliteAbandonOnCancelGuard(bool offloadUncancellableCalls = false)
 {
     private readonly object _abandonedLock = new();
     private Task _abandoned = Task.CompletedTask;
 
     public async Task<T> RunAsync<T>(Func<Task<T>> call, bool continueOnCapturedContext, CancellationToken cancellationToken)
     {
-        if (!cancellationToken.CanBeCanceled)
+        if (!cancellationToken.CanBeCanceled && !offloadUncancellableCalls)
         {
             return await call().ConfigureAwait(continueOnCapturedContext);
         }

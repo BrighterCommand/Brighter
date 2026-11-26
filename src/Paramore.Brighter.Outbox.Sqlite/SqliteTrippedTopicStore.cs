@@ -44,7 +44,7 @@ public class SqliteTrippedTopicStore : RelationDatabaseTrippedTopicStore
 {
     private const string DEFAULT_TABLE_NAME = "BrighterTrippedTopics";
 
-    private readonly SqliteAbandonOnCancelGuard _abandonOnCancelGuard = new();
+    private readonly SqliteAbandonOnCancelGuard _abandonOnCancelGuard = new(offloadUncancellableCalls: true);
 
     /// <summary>
     /// Creates a store over the trip table.
