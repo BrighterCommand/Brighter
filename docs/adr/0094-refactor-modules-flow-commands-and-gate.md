@@ -60,7 +60,7 @@ These words have the meanings that [requirements § Definitions](../../specs/003
 - **Leftover-marker row**: the gate row, numbered 5a, that stops when `requirements` is approved but `requirements.md` is absent. *The gate ladder* states it.
 - **Stale-record row**: the gate row, numbered 5b, that stops when the digest on `evaluation.md`'s `**Record**` line differs from the SHA-256 of `baseline.json`. *The gate ladder* states it.
 - **Working record**: the measurement record that survey or suggest writes into the working directory, `.work/modules/`, under a file name of its own. *The measurement run* states the paths.
-- **Predecessor ADR**: an ADR that a re-opened design replaces. *The design ladder* states the rule that finds it.
+- **Predecessor ADR**: an ADR that a re-opened design replaces. **Replacement**: the ADR written in a predecessor's place, once its frontmatter is stamped; before that it is a **draft**. The requirements' *replacement* covers both. **Finish**: the idempotent procedure that completes a re-open. *Re-open: replace all* states the rules that find each, and the procedure.
 
 ### Where this ADR sits
 
@@ -96,7 +96,7 @@ The mechanism behind all three is the slip: each command asks the resolver where
 ### The forces
 
 - **No existing command changes.** NFR-4 allows five edited files, and none is a `/spec:*` command file.
-- **Routing comes from the resolver.** Commands never read markers themselves (0089). Every state test uses `steps[].approved` and `steps[].artefacts_present`.
+- **Routing comes from the resolver.** Commands never read markers themselves (0089). Every state test uses `steps[].approved` and `steps[].artefacts_present`, except that design's D3 and D6 and its Finish procedure also test `.adr-list` and the ADR files directly.
 - **The canonical texts are pinned.** `spec_text_tests.cs` compares each marked copy with the README block, pins the five gate-ladder rows, and fails a copied templates block that holds an unexpected template.
 - **R4 reads the real command directory.** `CommandCatalogue.Resolves` checks `.claude/commands/{family}/{name}.md` from the working directory (`resolve_route.cs:359-368`), so fixtures naming the flow's commands fail until the files exist.
 - **The gate contract's row 5 accepts `requirements` approved with `requirements.md` absent.** A partial re-open reaches that state, and design would then have nothing to link to.
@@ -277,10 +277,10 @@ When an Accept reshape writes `evaluation.md` and its verdict is again `RESHAPE`
 | --- | --- | --- |
 | D1 | `steps[design].precondition.holds` is false | print `precondition.message` (AC-4) |
 | D2 | the leftover-marker block's condition holds | the leftover-marker message (AC-73) |
-| D3 | an ADR in `.adr-list` has a line `Supersedes [{id}]({id}.md).` whose target is not `Superseded` | complete that supersession with `write_adr_metadata … supersede --by`, regenerate the index, back-fill the sibling maps among `.adr-list`'s ADRs, give `/spec:design`'s Step 7 item 8 release-notes recommendation when any of them records a break, and continue |
+| D3 | a draft or replacement exists, every predecessor is the `{p}` of one, and a Finish item other than the index is pending (*Re-open: replace all*) | run Finish, which ends with the closing instructions and stops. D4's message is not printed, and the argument is not used. When a draft or replacement exists and the index is the only pending item, D3 does not fire: design regenerates the index by Step 7 item 5's command, prints nothing for it and gives no release-notes advice, and goes on to D4 |
 | D4 | `steps[design].artefacts_present`, and the argument is empty or its slug is the focus of an ADR in `.adr-list` | FR-22's already-has-ADRs stop |
 | D5 | `steps[design].artefacts_present` and the focus is distinct | add one ADR by `/spec:design`'s procedure (AC-55, AC-71) |
-| D6 | `.adr-list` absent and the predecessor set is non-empty | ask `Replace all` or `Cancel`, then replace every predecessor ADR (*Re-open: replace all*, AC-74) |
+| D6 | `.adr-list` absent and a predecessor is the `{p}` of no draft or replacement | ask `Replace all` or `Cancel`, then replace each such predecessor and run Finish (*Re-open: replace all*, AC-74) |
 | D7 | otherwise | the first ADR, with the focus from the argument, or asked as `/spec:design` asks |
 
 `/refactor:modules-tasks`, after L1 to L4:
@@ -373,20 +373,53 @@ The survey writes the same text to `.work/modules/survey.md`. It makes no other 
 
 #### Re-open: replace all
 
-D6 finds the spec's ADRs by the `Parent Requirement` link. **Linked ADRs** are the files under `docs/adr/` whose `**Parent Requirement**` line contains `specs/{dir}/requirements.md`. A linked ADR is **live** when its frontmatter `status` is not `Superseded`. The predecessor set is every live linked ADR, except one that carries `Supersedes [{p}]({p}.md).` where `{p}` is itself a live linked ADR. Such an ADR is a replacement written by an interrupted run.
+D3 and D6 find the spec's ADRs by the `Parent Requirement` link. **Linked ADRs** are the files under `docs/adr/` whose `**Parent Requirement**` line contains `specs/{dir}/requirements.md`. A linked ADR is **live** when its frontmatter `status` is not `Superseded`. A linked ADR whose `## Status` carries the line `Supersedes [{p}]({p}.md).`, where `{p}` is a linked ADR, **belongs to the re-open** when `{p}` is live or `.adr-list` names the ADR itself, and `{p}` is then the `{p}` of that ADR. Such an ADR is a **draft** while it has no frontmatter, that is while its first non-empty line, `awk 'NF{print; exit}'`, is not `---`, and a **replacement** once `write_adr_metadata … init` has stamped it. A draft is not yet a replacement. The **predecessor set** is every live linked ADR that neither belongs to the re-open nor is named in `.adr-list`, and "predecessor" means a member of that set. An ADR that D5 adds after a re-open is named in `.adr-list`, so it is not a predecessor. A later re-open replaces an earlier one's replacements and D5 additions alike: with `.adr-list` removed and their own `{p}` `Superseded`, they neither belong to a re-open nor are listed, so they are predecessors.
 
-1. Ask `Replace all` or `Cancel`, listing the predecessors. `Cancel` writes nothing.
-2. For each predecessor `{p}`, in id order, that has no replacement yet, draft and write one replacement. Only these parts of `/spec:design` apply while drafting it:
+D6 runs three steps:
+
+1. Ask `Replace all` or `Cancel`, listing every predecessor, which, with `.adr-list` absent, is every linked ADR not already `Superseded` outside the re-open, as FR-22 requires. A predecessor that is already the `{p}` of a draft or replacement is marked `already drafted, will be superseded`. `Cancel` writes nothing.
+2. For each predecessor `{p}` that is the `{p}` of no draft or replacement, in id order, write one draft, which becomes its replacement when Step 7 item 4 stamps it. Only these parts of `/spec:design` apply while drafting it:
    - Step 3, items 1, 2 and 4: the number is the next free number under `docs/adr/`, and the file name is `{NNNN}-{focus}.md` with the focus fixed to `{p}`'s (its file name without the number). Item 3 does not apply, so no focus is asked.
-   - Steps 4 to 6: prior art, inputs and the `Plan` sub-agent's draft, with `{p}`'s text as an extra input. In Steps 5 and 6, the siblings are the replacements already written in this run or an earlier interrupted run, passed as text, and, for each predecessor still without a replacement, its one-line decision. The draft's map names no predecessor.
+   - Steps 4 to 6: prior art, inputs and the `Plan` sub-agent's draft, with `{p}`'s text as an extra input. In Steps 5 and 6, the siblings are the replacements and drafts already written in this run or an earlier interrupted run, passed as text, and, for each predecessor still without either, its one-line decision. The draft's `### Where this ADR sits` map has a row for each replacement or draft already written and none for one not yet written, and has no row for any predecessor. Finish adds the missing rows.
    - Step 7, item 1 (validate, including its re-check of the number against `docs/adr/` just before writing), item 2 (write) and item 3 (the mechanical checks), and item 4 only as `write_adr_metadata … init`.
 
-   The replacement's `## Status` holds `Proposed`, then the line `Supersedes [{p}]({p}.md).` Step 7 item 4's `supersede`, item 5 (the index), item 6 (the `.adr-list` append) and item 7 (the sibling back-fill) do not run here. They are deferred to steps 3 to 5, so no `.adr-list` exists until every replacement is written. Step 7 item 8, the release-notes recommendation, runs once, in step 5.
-3. Write `.adr-list`, naming only the replacements.
-4. For each predecessor, run `write_adr_metadata docs/adr/{p}.md supersede --by {replacement}`.
-5. Regenerate `docs/adr/index.md`. Back-fill every replacement's `### Where this ADR sits` map so that it lists every other replacement, and remove any row that names a predecessor. Then give Step 7 item 8's release-notes recommendation when any replacement records a break.
+   The draft's `## Status` holds `Proposed`, then the line `Supersedes [{p}]({p}.md).` Its `## References` names no other ADR after "Supersedes". Step 7 item 4's `supersede`, item 5 (the index), item 6 (the `.adr-list` append), item 7 (the sibling back-fill) and item 8 (the release-notes recommendation) do not run here. Finish runs each of them once, after every draft is written, so no `.adr-list` exists until then.
+3. Run Finish.
 
-An interruption before step 3 leaves `.adr-list` absent. The rule above then excludes the replacements already written, and step 2 skips the predecessors they cover. A replacement already written keeps its number, and only a missing replacement takes a new one. The number is an ordering hint, not an identity, so a gap left by an interrupted run is acceptable. Step 2's id order keeps the replacements in their predecessors' order, so FR-23's highest-numbered-card rule is unaffected. An interruption after step 3 leaves `.adr-list` present, and on the next run D3 completes each pending supersession, regenerates the index, back-fills the sibling maps among `.adr-list`'s ADRs and gives the release-notes recommendation, which together are what steps 4 and 5 would have done. In both cases every ADR in the final `.adr-list` is `Proposed` or `Accepted`, as `/spec:implement` requires (AC-70).
+**Finish** completes a re-open. Each of its steps is safe to repeat, so D6 runs it at the end of every run, and D3 runs it on a later run that finds one of its items pending:
+
+1. For each draft, run Step 7 item 3's mechanical checks. When they pass, run `write_adr_metadata … init` with a summary and one to four tags that the main agent takes from the draft's text, under Step 7 item 1's summary-and-tags check. When they fail, redraft it for its `{p}` by step 2's parts other than Step 3 and other than Step 7 item 1's number re-check. The redraft overwrites its own file, so it keeps its number, and is then stamped there.
+2. Write `.adr-list` in a single Write. When it is absent, the file names exactly the replacements, in id order. When it is present, the file holds its existing lines unchanged, then each replacement they do not name, so that an ADR that D5 added since stays listed. A partly written list therefore cannot occur.
+3. For each replacement whose `{p}` is not yet `Superseded`, run `write_adr_metadata docs/adr/{p}.md supersede --by {replacement}`.
+4. Regenerate `docs/adr/index.md` by Step 7 item 5's command.
+5. Back-fill every replacement's `### Where this ADR sits` map so that it has a row for every other replacement and none for the `{p}` of any replacement: add each missing row, and remove each row for such a `{p}`. A row is found by the map-row test below, which also decides what is missing. No other row is removed, so a D5 ADR's row stays. Each file's own row stays bolded and marked *(this one)*.
+6. Give Step 7 item 8's release-notes recommendation when any replacement records a break. The recommendation is advisory, and a run interrupted after step 5 does not repeat it, because nothing is then pending.
+7. Run the closing instructions, which print the next-step line, then stop.
+
+D3 fires only when Finish would change a file other than the index, so that a re-open that finished normally leaves a later run with no argument to D4's already-has-ADRs stop, as FR-22 says. Each item is tested mechanically:
+
+| Finish item | Pending when |
+| --- | --- |
+| a draft | the first non-empty line of an ADR that belongs to the re-open is not `---` |
+| `.adr-list` | `test -f "specs/{dir}/.adr-list"` fails, or no line of it names some replacement by the ADR selection rule's step 1 (trimmed, a leading `docs/adr/` removed), tested by the list test below |
+| a supersession | `grep -q '^status: Superseded$'` fails on the `{p}` of some replacement |
+| a sibling map | by the map-row test below, a replacement's map has no row for some other replacement, or has a row for the `{p}` of some replacement |
+| the index | the regenerated index differs from `docs/adr/index.md`, by the index test below. This item alone never makes D3 fire |
+
+The tests, with `{NNNN}` an ADR's four-digit number, `{file}` the replacement's path and `{name}` a replacement's file name:
+
+```bash
+# map-row test: the map of {file} has a row for the ADR numbered {NNNN}; the row's first cell holds the number, bolded or not
+awk '/^### Where this ADR sits/{f=1;next} /^#/{f=0} f' {file} | grep -Eq '^\| (\*\*)?{NNNN}(\*\*)? '
+# list test: .adr-list names {name}
+grep -Eqx '[[:space:]]*(docs/adr/)?{name}[[:space:]]*' "specs/{dir}/.adr-list"
+# index test: exits non-zero when the index is stale
+awk -f .claude/commands/adr/generate_adr_index.awk docs/adr/[0-9]*.md | git diff --no-index --quiet -- docs/adr/index.md -
+```
+
+Map rows hold the number, not the id. A replacement or D5 ADR takes the next free number, so no other ADR in the map shares its number. A spec with no ADR that belongs to a re-open never reaches the items.
+
+An interrupted run leaves either a predecessor that is the `{p}` of no draft or replacement, so that D6 asks again and drafts only those (AC-74), or every predecessor covered, so that D3 completes the rest without asking again. A replacement or draft already written keeps its number, and only a missing one takes a new number. The number is an ordering hint, not an identity, so a gap left by an interrupted run is acceptable. Step 2's id order keeps the replacements in their predecessors' order, so FR-23's highest-numbered-card rule is unaffected. Every ADR in the final `.adr-list` is `Proposed` or `Accepted`, as `/spec:implement` requires (AC-70).
 
 ### Where the pieces live
 
@@ -459,7 +492,7 @@ Dependencies point from the commands to the resolver, the script and the texts t
 | Starts a spec | `/refactor:modules-suggest` (`modules-suggest.md`) | Validates one suggestion, creates the spec, installs the slip, post-checks, and offers to delete the working directory | doing, deciding | the resolver, the script, `gh` |
 | Produces the evaluation | `/refactor:modules-evaluate` (`modules-evaluate.md`) | Guards re-runs, measures the baseline once, writes `evaluation.md` through a sub-agent | doing, deciding | the script, a `Plan` sub-agent |
 | Gates the move | `/refactor:modules-approve` (`modules-approve.md`) | Applies rows 5a and 5b and the gate run contract, warns on a verdict that is not `GO`, writes and approves `requirements.md` | deciding, doing | the resolver, a `Plan` sub-agent |
-| Produces the design | `/refactor:modules-design` (`modules-design.md`) | Writes ADRs by `/spec:design`'s procedure, and replaces them on a re-open | doing | `design.md`, `write_adr_metadata`, a `Plan` sub-agent |
+| Produces the design | `/refactor:modules-design` (`modules-design.md`) | Writes ADRs by `/spec:design`'s procedure, and replaces them on a re-open, finishing an interrupted one | doing | `design.md`, `write_adr_metadata`, a `Plan` sub-agent |
 | Produces the tasks | `/refactor:modules-tasks` (`modules-tasks.md`) | Writes `tasks.md` by `/spec:tasks`' procedure, with FR-23's coverage and ordering | doing | `tasks.md`, a `Plan` sub-agent |
 | Re-measures | `/refactor:modules-check` (`modules-check.md`) | Here: resolves the route and checks its preconditions. Otherwise ADR 0096's | deciding | the resolver |
 | Holds the flow's texts | six canonical blocks (`.claude/commands/refactor/README.md`) | Holds the flow check, the leftover-marker row and the measurement run with its working-directory preparation, and ADR 0095's evaluation forms, card form and target form, once | knowing | `spec_text_tests.cs` |
@@ -540,7 +573,7 @@ Design's front matter copies `/spec:design`'s `allowed-tools`, with `argument-hi
 
 | Member | Input | Output | Error conditions |
 | --- | --- | --- | --- |
-| `/refactor:modules-design [focus]` | `requirements.md`, `evaluation.md`, `.adr-list` | one ADR by `/spec:design`'s Steps 3 to 7 read from `design.md` at run time, or the replacements by the parts of them that *Re-open: replace all* names, with FR-22's five H4 subsections added to the template, and each card under `#### Module cards` in ADR 0095's card form under an H5 heading | L1 to L4, D1, D2, D4. The validation finds each card by its module-name heading text under `#### Module cards`, never by heading level. It also fails when `#### Type forwards` differs from `## Moves`' forwarded set, `#### Measurement targets` differs from `## Targets`, or a card's Allowed dependencies differ from those of the evaluation's card for the same module |
+| `/refactor:modules-design [focus]` | `requirements.md`, `evaluation.md`, `.adr-list` | one ADR by `/spec:design`'s Steps 3 to 7 read from `design.md` at run time, or the replacements and Finish's writes by the parts of them that *Re-open: replace all* names, with FR-22's five H4 subsections added to the template, and each card under `#### Module cards` in ADR 0095's card form under an H5 heading | L1 to L4, D1, D2, D4. The validation finds each card by its module-name heading text under `#### Module cards`, never by heading level. It also fails when `#### Type forwards` differs from `## Moves`' forwarded set, `#### Measurement targets` differs from `## Targets`, or a card's Allowed dependencies differ from those of the evaluation's card for the same module |
 | `/refactor:modules-tasks` | `requirements.md`, the ADRs, `evaluation.md` | `tasks.md` by `/spec:tasks`' Steps 2 and 3 read from `tasks.md` at run time, plus FR-23's rules | L1 to L4, T1, T2. The validation also fails when a pinned path appears in zero tasks or in more than one, a retargeting task follows the task that narrows visibility, or a task introduces a double of a type that no card lists as a port. A module's card is FR-23's: the one under `#### Module cards` in the highest-numbered ADR in `.adr-list` that carries a card for the module, otherwise the one under `evaluation.md`'s `## Module cards`. Either is found by its module-name heading text, whatever its heading level |
 
 Both carry the route instructions, the flow check, the closing instructions, and a templates block of Next-step line, Not on the route and Another producer. Design also carries the leftover-marker block and ADR 0095's three blocks. Tasks also carries ADR 0095's `modules-evaluation-forms` and `modules-card-form`.
@@ -632,7 +665,7 @@ The first is ADR 0093's entry, unchanged. It covers every command's output path,
 | `.claude/flows/refactor-modules.flow` | whole file | **new** |
 | `.claude/flows/approvals.md` | last row | `\| evaluation \| (empty) \|` added |
 | `.claude/commands/refactor/modules-{survey,suggest,evaluate,approve,design,tasks,check}.md` | whole files | **new**, front matter per NFR-6 |
-| `.claude/commands/refactor/README.md` | new section `## The modules flow` | the flow diagram, the command table, the slip, the model-policy table (NFR-5), the six canonical blocks (three from this ADR, three from ADR 0095), the U1 to U4 statement, ADR 0093's measurement-script and known-limitations text, and ADR 0096's paragraph on the API diff script and its known limitations |
+| `.claude/commands/refactor/README.md` | new section `## The modules flow` | the flow diagram, the command table, the slip, the model-policy table (NFR-5), the six canonical blocks (three from this ADR, three from ADR 0095), the U1 to U4 statement, ADR 0093's measurement-script and known-limitations text, ADR 0096's paragraph on the API diff script and its known limitations, and, in the flow description, the sentence `After an interrupted re-open of the design, run /refactor:modules-design again before following the route: it finishes the re-open.` |
 | `.claude/commands/README.md` | `## Available Skills` | a catalogue entry, `### 5. Modules refactoring`, plus a line under *Development Workflow Skills* |
 | `.claude/commands/spec/spec_text_tests.cs` | `registry`, `templateRegistry`, `toolingFaultFiles` | the registrations above, six of them for the canonical blocks; no entry removed |
 | `.claude/settings.json` | `permissions.allow` | the three entries above: the first two from this ADR, the third from ADR 0096 |
@@ -687,7 +720,7 @@ Numbered in commit order. Each behavioural step is test-first: the fixture, expe
 6. **Behavioural.** Write the measurement-run block with its working-directory preparation, and survey with it. From a checkout with no `.work/`, verify AC-7, AC-20, AC-22, AC-52 and AC-75's survey part. Write suggest's S1 to S12, and verify AC-23 to AC-28, AC-51 and AC-75's suggest part.
 7. **Behavioural.** Write evaluate's EV1 to EV7 and the reshape writes, in the order *The other commands' ladders* gives. Verify AC-29, AC-36 and AC-49. The analysis content follows ADR 0095's Implementation Approach, steps 4 to 6.
 8. **Behavioural.** Write approve: C10, rows 5a and 5b, the contract copy as it applies here (`README.md:1083-1102`), the summary and warning, the drafting prompt and V1 to V9. Verify AC-34, AC-35, AC-37's gate part, AC-38, AC-39, AC-56, AC-72 on a spec in the `mod-leftover-marker` state, and AC-77 on a spec whose `baseline.json` was re-measured after its `evaluation.md` was written.
-9. **Behavioural.** Write design's D1 to D7 against `design.md:56-422`, and tasks' T1 to T4 against `tasks.md:44-211`. Verify AC-42, AC-43, AC-44, AC-50, AC-53, AC-55, AC-70, AC-71's last item, AC-73 on a spec in the `mod-leftover-marker` state, and AC-74.
+9. **Behavioural.** Write design's D1 to D7 against `design.md:56-422`, and tasks' T1 to T4 against `tasks.md:44-211`. Verify AC-42, AC-43, AC-44, AC-50, AC-53, AC-55, AC-70, AC-71's last item, AC-73 on a spec in the `mod-leftover-marker` state, and AC-74. The resolver fixtures hold no re-open state, so verify Finish by hand on a re-opened copy with two predecessors, interrupted at each of these points and then run again with no argument: after one replacement and before `.adr-list` (D6 asks and drafts only the missing one, AC-74); after a draft is written and before its `init` (D3 stamps it); after `.adr-list` and before the supersessions; after the supersessions and before the back-fill. Each run ends with both original ADRs `Superseded`, `.adr-list` naming the two replacements, an unchanged regenerated index, and each map with a row for the other replacement and none for either original ADR. A further run with no argument then prints FR-22's already-has-ADRs stop. Then add an ADR for a new focus (D5): a run with no argument still prints the stop, and the replacements' maps keep the new ADR's row. Last, make only the index stale: a run with no argument regenerates it and prints the stop.
 10. **Structural.** Add the first two entries above to `.claude/settings.json` after `:42`; ADR 0096 adds the third. Run each command once and confirm that no permission prompt appears for the script or the `rm` (AC-59).
 11. **Documentation.** Complete the README section with the model-policy table (*The model-policy table*), and add the catalogue entry. Verify AC-58 by reading evaluate, approve, design and tasks against the table's rows.
 12. **Verification, by hand.** Run `resolve_route_tests.cs`, `spec_text_tests.cs` and `modules_measure_tests.cs`. Confirm `git diff --name-status $(git merge-base HEAD master) -- .claude` against AC-57, and confirm that `-- src tests Brighter.slnx` is empty (AC-63).
@@ -702,7 +735,7 @@ Numbered in commit order. Each behavioural step is test-first: the fixture, expe
 - A partial re-open cannot leave design with nothing to link to (row 5a).
 - Every copy of a routing text, including the flow's own six, fails a test when it drifts (FR-27, AC-6).
 - An evaluation that no longer describes `baseline.json` cannot be approved, because row 5b stops before any question (FR-20, AC-77).
-- A re-open's ADR replacement is resumable after an interruption, and every ADR in the final `.adr-list` is live (FR-22, AC-70).
+- A re-open's ADR replacement is resumable after an interruption at any point, because one idempotent Finish procedure completes it, and every ADR in the final `.adr-list` is live (FR-22, AC-70).
 - Survey's and suggest's records, survey's report and check's API candidates can be read during and after a run, never appear in `git status`, and need no edit to the root `.gitignore`. One exact rule removes them without a prompt when the user chooses to (FR-3, NFR-6).
 
 ### Negative
@@ -712,6 +745,8 @@ Numbered in commit order. Each behavioural step is test-first: the fixture, expe
 - `/spec:status` still names `/refactor:modules-design` in the row-5a state. Design then stops with the leftover-marker message, so the user sees the fix one command later.
 - The approve command file is long. It carries nine marked blocks and a templates block of eleven templates.
 - Design and tasks depend on step headings in two files that this flow may not edit.
+- After a re-open interrupted once `.adr-list` exists, the route names `/spec:review design` and `/spec:approve design`, not `/refactor:modules-design`, so Finish runs only if the user re-runs design. *Risks* states what the approval catches and what it does not.
+- D3 tests five items on every run of design for a spec that has had a re-open, including one regeneration of the index to compare. When only the index is stale, design regenerates it silently, so a run that ends in D4's stop can still have rewritten that derived cache.
 - The `rm` rule is not a script entry. AC-59 admits it as one exact rule scoped to `.work/modules`.
 - Within one checkout, two concurrent runs of the same command write the same file, so one may read the other's record. The script's atomic replace means each read sees a complete record. A `Delete` at the end of suggest also removes the files of a survey or a check running at that moment. Another checkout has its own `.work/`.
 - Working files stay until the user chooses `Delete` at the end of a suggest run, or removes `.work/modules` by hand. A user who always keeps them keeps the last record of each command.
@@ -725,7 +760,8 @@ Numbered in commit order. Each behavioural step is test-first: the fixture, expe
 - **Risk: a definition edited with a lone CR crashes the resolver** in `SlipSyntax.StepMarkers` (`resolve_route.cs:230`). Mitigation: suggest treats a crash as a tooling fault and creates nothing, so C1 still holds. Installed slips are CR-free by the installation steps.
 - **Risk: a summary line over 650 characters, or `--all` output over 24,000 characters, as modules specs accumulate under `specs/`.** Mitigation: the `mod-` names keep the fixtures short, and step 4 runs the size checks. The repository total is a shared limit that 0089 already names as a later decision.
 - **Risk: ADR 0095's sections do not give the gate a findable list of the findings that ruled out `GO`, the `## Moves` rows, or the retargeting groups.** Mitigation: this ADR names exactly what the gate and the producers read, and ADR 0095 gives each one a form the main agent can locate without judgement.
-- **Risk: a re-open supersedes ADRs that the user wanted to keep.** Mitigation: D6 lists the predecessors and asks before any write, and `Cancel` writes nothing.
+- **Risk: a re-open supersedes ADRs that the user wanted to keep.** Mitigation: D6 lists every predecessor not already `Superseded`, marking those already drafted, and asks before any write, and `Cancel` writes nothing.
+- **Risk: a re-open is interrupted after Finish writes `.adr-list`, and the user follows the route, which then names `/spec:review design`, not `/refactor:modules-design`.** Until `.adr-list` exists, the route still names design, so D6 or D3 runs. After that, `/spec:approve design`'s sub-flow catches two of Finish's items: `/adr:retire-superseded` supersedes the live `{p}` of each replacement without a question, because each replacement names exactly one ADR after "Supersedes", and `/adr:regenerate-index` regenerates the index. No draft can be in `.adr-list`, because Finish stamps every draft first. That sub-flow reads `## References` as well as `## Status`, so a drafted `## References` that named a further ADR after "Supersedes" would become an extra target or a question; D6's step 2 rules this out, because a replacement's `## References` names no other ADR after "Supersedes". Nothing on the route back-fills the sibling maps or gives the release-notes recommendation. Mitigation: the README's flow section tells the user to re-run `/refactor:modules-design` after an interrupted re-open, and any later run of design still finds the pending map items and completes them.
 
 ## Alternatives Considered
 

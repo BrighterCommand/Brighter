@@ -866,8 +866,12 @@ nothing. On `Replace all` it writes exactly one replacement per such ADR, with t
 It writes a new `.adr-list` naming only the replacements, and supersedes each replaced ADR through
 `/spec:design`'s supersede step. The `Supersedes` line makes an interrupted replacement resumable: a
 re-run treats an ADR that carries it as a replacement, not as an ADR to replace, writes replacements only
-for the ADRs that have none, and completes any supersession still pending. Every ADR in the list is
-therefore `Proposed` or `Accepted`.
+for the ADRs that have none, and completes whatever the interrupted run left pending: frontmatter, the
+`.adr-list` entries, the supersessions, the index and the sibling maps. When every replaced ADR already has
+a replacement, the re-run asks no question, completes what is pending, prints the next-step line and stops,
+whatever its argument; the second-invocation rule above applies only once nothing but a stale index is
+pending, and the command regenerates that index first. Every ADR in the list is therefore `Proposed` or
+`Accepted`.
 `/spec:approve design` flips each to `Accepted` unchanged, and `/spec:implement` accepts only `Accepted`.
 
 **FR-23 — `/refactor:modules-tasks` produces a `tasks.md` in `/spec:tasks` form that schedules test retargeting before or with the moves.**
@@ -1009,6 +1013,7 @@ complete, no MS-1…MS-8 finding fires.
 | `/refactor:modules-approve` | `.requirements-approved` present, `requirements.md` present, `.evaluation-approved` absent | Contract row 5: asks the first question and approves `evaluation`. It never touches `requirements.md`. |
 | `/refactor:modules-approve` | both markers present, `requirements.md` present | Contract row 5: runs the closing instructions (the next-step line) and writes nothing. |
 | `/refactor:modules-design` | `.requirements-approved` present, `requirements.md` absent | After FR-1's route-report precondition, stops with the same message as approve's leftover-marker row, `Spec {dir} has .requirements-approved but no requirements.md, so /refactor:modules-design would have no requirements to link to. Remove .requirements-approved, then run /refactor:modules-approve again to write requirements.md. Nothing was written.`, and changes nothing. This check runs before the design rows below. |
+| `/refactor:modules-design` | an interrupted re-open: every ADR it replaces has a replacement, and a frontmatter, `.adr-list` entry, supersession or sibling-map row is still pending | Asks no question, completes what is pending, including the index, prints the next-step line and stops (FR-22). A stale index alone does not count: the command regenerates it and goes on to the rows below. This check runs before the two design rows below. |
 | `/refactor:modules-design` | ADRs in `.adr-list` | Adds an ADR for the given distinct focus (FR-22). It never overwrites an ADR named in `.adr-list`. |
 | `/refactor:modules-design` | `.adr-list` absent, ADRs link to this spec's `requirements.md` | Asks `Replace all` or `Cancel`, and writes nothing on `Cancel`. On `Replace all`, writes one replacement per ADR that is not already `Superseded` and has no replacement yet, each with the line `Supersedes [{id}]({id}.md).` in its `## Status`, writes a new `.adr-list` naming only the replacements, and supersedes each replaced ADR (FR-22). |
 | `/refactor:modules-tasks` | `tasks.md` present, `.tasks-approved` present | Stops with `Spec {dir}'s tasks.md is approved; it will not be regenerated.` |
@@ -1699,8 +1704,8 @@ both ADRs are `Superseded`, each has exactly one replacement, and the new `.adr-
   not list it
 - the `candidates` fixture's `N` and `N.V2` pair, whose differing lines are known: the `duplicated-module` evidence
   holds the expected differing-line count
-- `/refactor:modules-design` with `.adr-list` present: with no argument, or a focus already used, it prints the
-  stop message and changes nothing; with an unused focus it adds one ADR and leaves the existing ADRs untouched
+- `/refactor:modules-design` with `.adr-list` present and no interrupted re-open pending: with no argument, or a focus already used, it prints the
+  stop message and changes nothing apart from regenerating a stale `docs/adr/index.md` (FR-22); with an unused focus it adds one ADR and leaves the existing ADRs untouched
 
 **AC-72** *(FR-26, FR-20)* **Given** a modules spec with `.requirements-approved` and no `requirements.md`,
 with or without `.evaluation-approved`, **when** `/refactor:modules-approve` runs, **then** it prints
