@@ -2187,7 +2187,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.16
   - References: `Directory.Packages.props:88-89`, `src/Paramore.Brighter.Outbox.Sqlite/Paramore.Brighter.Outbox.Sqlite.csproj`, `src/Directory.Build.props:42`.
 
-- [ ] **STRUCTURAL: T3.21 - Move SqliteOutbox's abandon-on-cancel guard into an internal type**
+- [x] **STRUCTURAL: T3.21 - Move SqliteOutbox's abandon-on-cancel guard into an internal type**
   - **USE COMMAND**: `/refactor:tidy-first extract the abandoned-reads guard of SqliteOutbox into an internal type in Paramore.Brighter.Outbox.Sqlite, with SqliteOutbox's behaviour unchanged`
   - Change:
     - Move `AbandonedReads`, `Abandon` and `EndsBeforeCancellationAsync`, and the offload-or-inline decision in `ReadFromStoreAsync` (`SqliteOutbox.cs:113-171`), into one internal type in `src/Paramore.Brighter.Outbox.Sqlite/`. Suggested name: `SqliteAbandonOnCancelGuard`. It runs a call on the thread pool, stops waiting when the token is cancelled, observes the abandoned task, and makes a later call wait for an abandoned one.
