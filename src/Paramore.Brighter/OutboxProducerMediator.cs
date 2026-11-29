@@ -1499,6 +1499,9 @@ namespace Paramore.Brighter
         }
 
         private bool ExecuteWithResiliencePipeline(Action action, RequestContext? requestContext)
+            => TryExecuteWithResiliencePipeline(action, requestContext) is null;
+
+        private Exception? TryExecuteWithResiliencePipeline(Action action, RequestContext? requestContext)
         {
             var resiliencePipeline = _resiliencePipelineRegistry.GetPipeline(CommandProcessor.OutboxProducer);
 
@@ -1513,17 +1516,25 @@ namespace Paramore.Brighter
                     resiliencePipeline.Execute(action);
                 }
                 
-                return true;
+                return null;
             }
             catch (Exception ex)
             {
                 Log.ExceptionWhilstTryingToPublishMessage(s_logger, ex);
                 CheckOutstandingMessages(requestContext);
-                return false;
+                return ex;
             }
         }
 
         private async Task<bool> ExecuteWithResiliencePipelineAsync(
+            Func<CancellationToken, Task> send,
+            RequestContext? requestContext,
+            bool continueOnCapturedContext = true,
+            CancellationToken cancellationToken = default)
+            => await TryExecuteWithResiliencePipelineAsync(send, requestContext, continueOnCapturedContext, cancellationToken)
+                .ConfigureAwait(continueOnCapturedContext) is null;
+
+        private async Task<Exception?> TryExecuteWithResiliencePipelineAsync(
             Func<CancellationToken, Task> send,
             RequestContext? requestContext,
             bool continueOnCapturedContext = true,
@@ -1555,13 +1566,13 @@ namespace Paramore.Brighter
                     }
                 }
                 
-                return true;
+                return null;
             }
             catch (Exception ex)
             {
                 Log.ExceptionWhilstTryingToPublishMessage(s_logger, ex);
                 CheckOutstandingMessages(requestContext);
-                return false;
+                return ex;
             }
         }
 
