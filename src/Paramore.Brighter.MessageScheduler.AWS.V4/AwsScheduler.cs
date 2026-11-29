@@ -1,5 +1,4 @@
-﻿using System.Collections.Concurrent;
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 using Amazon;
 using Amazon.Scheduler;
@@ -31,9 +30,20 @@ public class AwsScheduler(
     SchedulerGroup schedulerGroup) : IAmAMessageSchedulerAsync, IAmAMessageSchedulerSync, IAmARequestSchedulerAsyncWithContext,
     IAmARequestSchedulerSyncWithContext
 {
-    private static readonly ConcurrentDictionary<string, bool> s_checkedGroup = new();
-    private static readonly ConcurrentDictionary<string, string?> s_queueUrl = new();
-    private static readonly ConcurrentDictionary<string, string?> s_topic = new();
+    private readonly AwsSchedulerLookups _lookups = new();
+
+    internal AwsScheduler(
+        AWSClientFactory factory,
+        TimeProvider timeProvider,
+        Func<Message, string> getOrCreateMessageSchedulerId,
+        Func<IRequest, string> getOrCreateRequestSchedulerId,
+        Scheduler scheduler,
+        SchedulerGroup schedulerGroup,
+        AwsSchedulerLookups lookups)
+        : this(factory, timeProvider, getOrCreateMessageSchedulerId, getOrCreateRequestSchedulerId, scheduler, schedulerGroup)
+    {
+        _lookups = lookups;
+    }
 
     /// <inheritdoc />
     public async Task<string> ScheduleAsync(Message message, DateTimeOffset at,
@@ -192,7 +202,7 @@ public class AwsScheduler(
     private ValueTask EnsureGroupExistsAsync(CancellationToken cancellationToken)
     {
         if (schedulerGroup.MakeSchedulerGroup == OnMissingSchedulerGroup.Assume ||
-            s_checkedGroup.ContainsKey(schedulerGroup.Name))
+            _lookups.HasCheckedGroup(schedulerGroup.Name))
         {
             return new ValueTask();
         }
@@ -222,7 +232,7 @@ public class AwsScheduler(
             }
         }
 
-        s_checkedGroup.TryAdd(schedulerGroup.Name, true);
+        _lookups.CheckedGroup(schedulerGroup.Name);
     }
 
     private async Task<Target> CreateTargetAsync(string id, Message message, bool async)
@@ -300,7 +310,7 @@ public class AwsScheduler(
 
     private ValueTask<string?> GetTopicAsync(Message message)
     {
-        if (s_topic.TryGetValue(message.Header.Topic.Value, out var topicArn))
+        if (_lookups.TryGetTopicArn(message.Header.Topic.Value, timeProvider.GetUtcNow(), out var topicArn))
         {
             return new ValueTask<string?>(topicArn);
         }
@@ -312,20 +322,32 @@ public class AwsScheduler(
         {
             if (Arn.IsArn(topicName))
             {
-                s_topic.TryAdd(topicName, topicName);
+                _lookups.FoundTopic(topicName, topicName);
                 return topicName;
             }
 
             using var client = factory.CreateSnsClient();
             var topic = await client.FindTopicAsync(topicName);
-            s_topic.TryAdd(topicName, topic?.TopicArn);
+            RememberTopicLookup(topicName, topic?.TopicArn);
             return topic?.TopicArn;
+        }
+    }
+
+    private void RememberTopicLookup(string topicName, string? topicArn)
+    {
+        if (topicArn is null)
+        {
+            _lookups.FoundNoTopic(topicName, timeProvider.GetUtcNow());
+        }
+        else
+        {
+            _lookups.FoundTopic(topicName, topicArn);
         }
     }
 
     private ValueTask<string?> GetQueueAsync(Message message)
     {
-        if (s_queueUrl.TryGetValue(message.Header.Topic.Value, out var queueUrl))
+        if (_lookups.TryGetQueueUrl(message.Header.Topic.Value, out var queueUrl))
         {
             return new ValueTask<string?>(queueUrl);
         }
@@ -336,7 +358,7 @@ public class AwsScheduler(
         {
             if (Uri.TryCreate(queueName, UriKind.Absolute, out _))
             {
-                s_queueUrl.TryAdd(queueName, queueName);
+                _lookups.FoundQueue(queueName, queueName);
                 return queueName;
             }
 
@@ -344,12 +366,11 @@ public class AwsScheduler(
             try
             {
                 var queue = await client.GetQueueUrlAsync(queueName);
-                s_queueUrl.TryAdd(queueName, queue.QueueUrl);
+                _lookups.FoundQueue(queueName, queue.QueueUrl);
                 return queue.QueueUrl;
             }
-            catch
+            catch (Amazon.SQS.Model.QueueDoesNotExistException)
             {
-                s_queueUrl.TryAdd(queueName, null);
                 return null;
             }
         }

@@ -71,6 +71,8 @@ public class AwsSchedulerFactory(AWSMessagingGatewayConnection connection, strin
     /// </summary>
     public OnMissingRole MakeRole { get; set; }
 
+    private readonly AwsSchedulerLookups _lookups = new();
+
     private AwsScheduler CreateAwsScheduler()
     {
         var factory = new AWSClientFactory(connection);
@@ -91,7 +93,8 @@ public class AwsSchedulerFactory(AWSMessagingGatewayConnection connection, strin
                 UseMessageTopicAsTarget = UseMessageTopicAsTarget,
                 FlexibleTimeWindowMinutes = FlexibleTimeWindowMinutes
             },
-            Group);
+            Group,
+            _lookups);
     }
 
     private async Task<string> GetOrCreateRoleArnAsync(AWSClientFactory factory, string role)
