@@ -7,19 +7,21 @@
 - Dependencies come first. Each STRUCTURAL task comes before the slice that needs it, and the three STRUCTURAL tasks come before all behaviour, as the ADR's Implementation Approach asks.
 - The registry comes before the mediator, and the mediator's raise sites come before the channel's delivery rules.
 - The max age on the sweep comes before the stores. The stores come before the archiver, and the archiver before DI. Documentation comes last.
+- Task 29 runs before task 28, because task 28 writes the CI index from the query task 29 builds. Task 28 alone may wait for PR #4790, as it says.
 
 **What a task is.**
 - Each TEST + IMPLEMENT task is one slice of behaviour. Most slices hold more than one test.
 - Each test in a slice is written and seen failing one at a time, through its own `/tdd:test-first`. Only then is the production code for that test written.
 - The test files of a slice are listed in the order they are written. Each one fails before its own production code exists.
 - No slice test is known in advance to be green on arrival. A test that the code already written will make pass belongs to its phase's CHARACTERISE task. Tasks 7, 17, 20, 21 and 31 name the slice tests that may still turn out green on arrival. Each such test leaves its slice and moves to its phase's CHARACTERISE task with the RED mutation its task names. Its file is deleted before the slice's commit, and the CHARACTERISE task writes it again as its last item, or as its last items in slice order. The item counts below leave these fallback items out. If any other slice test turns out green on arrival, it has no named RED mutation, so stop and ask, as `.agent_instructions/testing.md` says.
-- Generated store tests are the other exception. A template cannot be written through `/tdd:test-first`. Its generated tests are seen failing on every store in the GENERATE task, and each store slice then makes them pass. Until a store's new generated max-age tests pass, every full-suite run leaves them out, because they are known to fail. The run filters them by name, with `--filter "FullyQualifiedName!~It_Should_Exclude_Expired_Messages&FullyQualifiedName!~It_Should_Return_Only_A_Topics_Expired_Messages"` on the projects of the stores not yet done. `Paramore.Brighter.Gcp.Tests` holds Spanner and Firestore, so once Spanner is done and until Firestore is, it runs with `--filter "(FullyQualifiedName!~It_Should_Exclude_Expired_Messages|FullyQualifiedName!~Outbox.Firestore)&(FullyQualifiedName!~It_Should_Return_Only_A_Topics_Expired_Messages|FullyQualifiedName!~Outbox.Firestore)"`. Task 25 counts each of its four dialects as done once that dialect's tests pass. Every other test must pass.
+- Generated store tests are the other exception. A template cannot be written through `/tdd:test-first`. Its generated tests are seen failing on every store in the GENERATE task, and each store slice then makes them pass. Until a store's new generated max-age tests pass, every full-suite run leaves them out, because they are known to fail. The run filters them by name, with `--filter "FullyQualifiedName!~It_Should_Exclude_Expired_Messages&FullyQualifiedName!~It_Should_Return_Only_A_Topics_Expired_Messages"` on the projects of the stores not yet done. `Paramore.Brighter.Gcp.Tests` holds Spanner and Firestore, so once Spanner is done and until Firestore is, it runs with `--filter "(FullyQualifiedName!~It_Should_Exclude_Expired_Messages|FullyQualifiedName!~Outbox.Firestore)&(FullyQualifiedName!~It_Should_Return_Only_A_Topics_Expired_Messages|FullyQualifiedName!~Outbox.Firestore)"`. Task 25 counts each of its four dialects as done once that dialect's tests pass. Task 29 counts Firestore as done once its tests pass against the Firestore emulator, and the filter ends there. In a full-suite run, `Paramore.Brighter.Gcp.Tests` runs only its outbox suites, with `FullyQualifiedName~Paramore.Brighter.Gcp.Tests.Outbox` as its filter, joined with `&` to a filter above while one still applies. It runs against the Spanner and Firestore emulators, with `GOOGLE_CLOUD_PROJECT=brighter-tests`. Any task that runs those suites starts the Spanner emulator (`docker compose -f docker-compose-spanner.yaml up -d --wait`, with `SPANNER_EMULATOR_HOST=localhost:9010`) and the Firestore emulator (as in task 23) first, and stops both afterwards. Its other tests need the GCP project the CI uses: spec 0038 saw the Firestore inbox tests fail with `Unauthenticated` against the emulator, because only `CreateOutbox()` points at it. Every other test must pass.
 
 **Points this list follows from ADR 0093-outbox-failure-channel.** Q-6 and Q-8 are still marked Open there. The list follows the ADR's reading of both.
 - Only three failure kinds raise: `SendFailed`, `ConfirmationFailed` and `MarkDispatchedFailed` (Q-6). `Expired` comes only from the archiver.
 - A `Call`'s confirmation notifies like any other (Q-8).
 - A replayed causation message keeps its `MessageHeader.TimeStamp`.
 - No `ValidatePipelines()` finding is added. An invalid option fails at construction.
+- The ADR's testing strategy runs the Firestore store queries against the GCP project the CI uses. A fork cannot reach it, so this list proves their logic on the Firestore emulator and the index on the first `gcp-ci` run on master after the merge.
 
 **Standing obligations.**
 - Test only public exports. No `InternalsVisibleTo`.
@@ -44,14 +46,14 @@ An item that lists several test files runs these steps once per file: one `/tdd:
 
 When every test in the task has been through these steps, commit the task once, with `test:` only.
 
-A CHARACTERISE test is never rewritten to fail, and never marked "already complete". If a test fails on its first run, it has found a gap: write the production code for it, as in a slice.
+A CHARACTERISE test is never rewritten to fail, and is never returned as `ALREADY_COMPLETE`. Its checkbox is ticked in the `docs:` commit after its `test:`, like any task. If a test fails on its first run, it has found a gap: write the production code for it, as in a slice.
 
 **Task labels.**
 - `TEST + IMPLEMENT`: a slice of behaviour.
 - `STRUCTURAL`: a `refactor:` change with no change of behaviour, kept green by the existing suite.
 - `CHARACTERISE`: the born-green tests of a phase, committed together as one `test:`.
 - `GENERATE`: generator templates plus the regenerated tests.
-- `PROJECT`: work outside the code that a later task needs.
+- `PROJECT`: work outside the code that a later task needs. It commits as `ci:` when it changes a workflow.
 - `DOC`: documentation.
 
 **Left to code review.** These ADR points have no test of their own:
@@ -774,7 +776,9 @@ ADR: steps 11, 12 and 13; Key Component `IRelationalDatabaseOutboxExpiryQueries`
   - This is the first task that touches a real backend:
     - every store suite runs against its real backend in Docker, through the repository's compose files (`docker-compose-mssql.yaml`, `-mysql`, `-postgres`, `-mongodb`, `-dynamodb`, `-spanner`);
     - Sqlite runs on a local file;
-    - Firestore runs against the GCP project the CI uses.
+    - Firestore runs against the Firestore emulator, through `FIRESTORE_EMULATOR_HOST`. `gcp-ci` skips pull requests from forks, `gcp-emulator-ci` does not run the Firestore tests, and the author has no credentials for the GCP project the CI uses. The emulator needs no composite index, so it proves the query logic and not the index.
+  - Before the templates, merge `origin/master` into this branch with the default merge message, then run the full suite. On a conflict, stop and ask. Master has since changed the generated-tree audit (`CanonicalSuitePresence`), the OutstandingCount template and the Firestore test configuration, and this task regenerates and audits.
+  - This task departs from the GENERATE prompt of `/spec:implement`, which asks whether the generated tests pass. Here they are committed failing. Do not run it under `/spec:ralph-implement`.
   - Template location: `tools/Paramore.Brighter.Test.Generator/Templates/Outbox/Sync` and `Async`, beside `When_Retrieving_Outstanding_Messages_It_Should_Filter_By_Age`
   - Template files (they follow the generator's existing naming):
     - `When_Retrieving_Outstanding_Messages_It_Should_Exclude_Expired_Messages.cs.liquid` and `_Async.cs.liquid` (FR-18, AC-56)
@@ -791,9 +795,10 @@ ADR: steps 11, 12 and 13; Key Component `IRelationalDatabaseOutboxExpiryQueries`
     - Build the generator and regenerate from each test-project directory, or run `./generate-test.sh`.
     - Check the base classes in `tests/Paramore.Brighter.Base.Test/Outbox/OutboxTest.cs` and `OutboxAsyncTest.cs`.
     - Keep the generated-tree audit green.
+    - For Firestore, start the emulator from the `gcr.io/google.com/cloudsdktool/cloud-sdk:emulators` image, as spec 0038 did (`docker run --rm -d --name firestore-emulator -p 8080:8080 gcr.io/google.com/cloudsdktool/cloud-sdk:emulators gcloud emulators firestore start --host-port=0.0.0.0:8080`), and set `FIRESTORE_EMULATOR_HOST=localhost:8080` and `GOOGLE_CLOUD_PROJECT=brighter-tests` in the shell that runs `dotnet test`. Run the Gcp project with `-f net10.0`, the framework `gcp-ci` uses. If the emulator rejects the database `brighter-firestore-database`, stop and ask. For the Spanner suites, start `docker compose -f docker-compose-spanner.yaml up -d --wait` and set `SPANNER_EMULATOR_HOST=localhost:9010`. Stop both afterwards with `docker stop firestore-emulator` and `docker compose -f docker-compose-spanner.yaml down`.
     - Run each store suite. Every new generated test fails because no store reads the keys yet. Each template holds one test method that asserts all its cases together, as the existing Sync and Async outbox templates do, so the huge-age case of the exclude template cannot pass alone.
     - Commit the templates and the regenerated files as `test:`.
-  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once the generated tests are seen failing, before committing them** *(fires in the `review-before` gear, which is the default)*
 
 - [ ] **TEST + IMPLEMENT: 24 — Relational outboxes compose the expiry role, and Sqlite applies it**
   - Depends on: 23
@@ -858,25 +863,24 @@ ADR: steps 11, 12 and 13; Key Component `IRelationalDatabaseOutboxExpiryQueries`
   - Implementation should: read both keys beside the `"Topic"` read in `OutstandingMessages` and `OutstandingMessagesAsync` of `MongoDbOutbox`, add the bound to the server-side filter, and throw `ArgumentException` when `OnlyExpiredArgsKey` holds more than one topic.
 
 - [ ] **PROJECT: 28 — The gcp-ci job creates the Firestore composite index**
-  - Depends on: 23, and PR #4790, the separate `ci:` pull request that adds the step "Create the Firestore indexes the tests need" to `gcp-ci`
-  - Needed by: 29
+  - Depends on: 29, and PR #4790, the separate `ci:` pull request that adds the step "Create the Firestore indexes the tests need" to `gcp-ci`
   - Brighter has no box provisioning for Firestore, so the index is created by the CI job that runs the Firestore tests.
-  - In that step of `.github/workflows/ci.yml`, add a `create_index` call for collection group `outbox` in database `brighter-firestore-database`, with the fields `IsDispatched` ascending, `Topic` ascending and `TimeStamp` descending, matching the store's existing order by `TimeStamp`. If the query of task 29 comes out different, task 29 corrects the call.
-  - Once that pull request has merged, merge master into this branch before this task starts.
+  - In that step of `.github/workflows/ci.yml`, add a `create_index` call for collection group `outbox` in database `brighter-firestore-database`, with the fields of the query task 29 built. The expected fields are `IsDispatched` ascending, `Topic` ascending and `TimeStamp` descending, matching the store's existing order by `TimeStamp`.
+  - While that pull request is open, skip this task and go on with task 30. Come back when it has merged, and merge `origin/master` into this branch before this task starts.
   - Commit it as `ci:`.
-  - If the `ci:` pull request is declined, this task does not wait for it. It asks the maintainer to create the index by hand in the GCP project the CI uses, with the same fields, and commits nothing.
+  - If the `ci:` pull request is declined, or is still open when task 36 is done, this task does not wait for it. It asks the maintainer to create the index by hand in the GCP project the CI uses, with the same fields, and commits nothing. Its box is then ticked in a `docs:` commit, with a note that the index was requested by hand. If PR #4790 merges later, add the call in this PR while it is open, or else in a follow-up `ci:` pull request, and say so on this PR.
   - Mitigates: the only-expired query failing in CI for a missing index, and not for a defect.
 
 - [ ] **TEST + IMPLEMENT: 29 — Firestore applies both bounds**
-  - Depends on: 23, 28
-  - Runs against: the GCP project the CI uses. `gcp-ci` skips pull requests from forks, and `gcp-emulator-ci` does not run the Firestore tests, so the generated tests are first seen passing in the first `gcp-ci` run on master after the merge. That run is the evidence for this task.
+  - Depends on: 23
+  - Needed by: 28
+  - Runs against: the Firestore emulator, started as in task 23. This task is done when the generated tests pass there, and the header's filter for Firestore ends. `gcp-ci` skips pull requests from forks and the emulator needs no composite index, so the index is proven by the first `gcp-ci` run on master after the merge, which task 37's PR checklist tracks. It is not this task's done criterion.
   - Test files: the generated files from task 23 in `tests/Paramore.Brighter.Gcp.Tests/Outbox/Firestore` (AC-50, AC-56). GENERATED — no `/tdd:test-first`; RED was seen in task 23.
   - Test should verify: every generated test passes.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - In `FirestoreOutbox.OutstandingMessagesAsync`, query by topic and stamp for `OnlyExpiredArgsKey`, and throw `ArgumentException` when it holds more than one topic.
     - For `ExcludeExpiredArgsKey`, filter the page in memory and read further pages until it is full or the store is exhausted (P-7 as changed).
-    - If the query's fields differ from task 28's index, update the `create_index` call in `.github/workflows/ci.yml` in a `ci:` commit. Under task 28's fallback, ask the maintainer to change the index instead.
 
 ## Phase 8: The archiver moves expired messages and raises `Expired`
 ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback channel"; test group "Archiver"; further tests 9 and 10
@@ -917,16 +921,16 @@ ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback cha
        - **USE COMMAND**: `/tdd:test-first when an expired message's key has no publication should raise on the publication with the applied age`
     5. `When_an_unattached_registry_drops_expired_notifications_should_still_warn.cs` (ADR: drop warnings use `TimeProvider.System` before `Attach`; join the log collection; the async archiver over a registry that no mediator has attached, capacity 1, two expired messages. With no clock on the channel, the drop delegate faults inside `Raise`, whose catch logs the exception type only, so this test is RED on the drop warning)
        - **USE COMMAND**: `/tdd:test-first when an unattached registry drops expired notifications should still warn`
-    6. `When_the_archivers_producer_registry_has_no_publication_for_an_expired_message_should_raise_nothing.cs` (ADR: with another producer registry, step 2 finds no channel; the notification registry built from a producer registry whose only publication is on `payments`, the archiver given another whose only publication on `orders` sets the age; the test reads every channel from `Keys`)
+    6. `When_the_archivers_producer_registry_has_no_publication_for_an_expired_message_should_raise_nothing.cs` (ADR: with another producer registry, step 2 finds no channel; the notification registry built from a producer registry whose only publication is on `payments`, the archiver given another whose only publication on `orders` sets the age; the test first asserts that the archiver run completes without an exception, then reads every channel from `Keys`)
        - **USE COMMAND**: `/tdd:test-first when the archiver's producer registry has no publication for an expired message should raise nothing`
   - Test 3 is RED if the code of tests 1 and 2 looks the channel up by topic alone. Test 3 drives the lookup by (`Message.ProducerLookupTopic()`, `MessageHeader.Type`). If it is green on arrival, take it out of this slice and run it, with any fallback of test 6, as the last items of CHARACTERISE 33, in slice order, with the RED mutation "look the channel up with an empty type, the key `orders:`, and raise nothing when that key has no publication".
-  - Test 6 is RED if test 4's code looks the fallback's key up with `LookupBy`, which throws for a key it lacks. Test 6 drives raising nothing when neither step finds a channel. If it is green on arrival, take it out of this slice and run it, after any fallback of test 3, as the last items of CHARACTERISE 33, in slice order, with the RED mutation "when neither step finds a channel, raise on the channel of the registry's first key".
+  - Test 6 is RED if test 4's code looks the fallback's key up with `LookupBy`, which throws for a key it lacks. The archiver rethrows that, so the RED is the test's assertion that the run completes without an exception. Test 6 drives raising nothing when neither step finds a channel. If it is green on arrival, take it out of this slice and run it, after any fallback of test 3, as the last items of CHARACTERISE 33, in slice order, with the RED mutation "when neither step finds a channel, raise on the channel of the registry's first key".
   - Test should verify:
     - The only notification is (`m1`, `orders`, `Expired`, null, 12:30:00), from the archiver's `TimeProvider`.
     - A typed message reaches `A`'s channel.
     - A message whose key matches no publication reaches the first publication, in ordinal `topic:type` order, on its stored topic whose own age equals the applied age.
     - With an unattached registry, the second `Expired` drops the first, and one drop `Warning` names the key and a dropped count of 1.
-    - With another producer registry, `m1` is moved and no notification is raised on any channel.
+    - With another producer registry, the archiver run completes, `m1` is moved and no notification is raised on any channel.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Add the optional `OutboxNotificationRegistry? notifications` parameter between `producerRegistry` and `timeProvider`, as the ADR's constructor orders them, and store it.
@@ -1132,7 +1136,7 @@ ADR: steps 15 and 16; Key Component `UseOutboxNotifications` and the `OutboxNoti
 ADR: step 17; NFR-11; AC-40
 
 - [ ] **DOC: 37 — XML documentation, release notes and the documentation points**
-  - Depends on: 1-36
+  - Depends on: 1-36, with task 28 done or under its fallback
   - XML documentation, following `.agent_instructions/documentation.md`, on every new public type and member:
     - `OutboxNotification`, `OutboxNotificationKind` and its members, `OutboxNotificationOptions`;
     - `IAmAnOutboxNotificationChannel`, `OutboxNotificationChannel`, `IAmAnOutboxNotificationRegistry`, `OutboxNotificationRegistry`;
@@ -1148,7 +1152,8 @@ ADR: step 17; NFR-11; AC-40
       - behaviour: once a max age is set, a third-party relational dialect without `IRelationalDatabaseOutboxExpiryQueries` makes every sweep throw `NotSupportedException`, and every archiver run fail in its expired pass, after the dispatched pass;
       - behaviour: a third-party outbox that ignores `ExcludeExpiredArgsKey` keeps sending expired messages from sweeps;
       - behaviour: a replayed causation message older than its max age is left out of sweeps and archived as expired.
-    - Name the Firestore composite index (IsDispatched, Topic, TimeStamp).
+    - Name the Firestore composite index: on the application's own outbox collection, query scope collection, with `IsDispatched` ascending, `Topic` ascending and `TimeStamp` descending.
+  - In the PR description, add a checklist item for after the merge: check the first `gcp-ci` run on master. If the Firestore tests fail there for the index, open a follow-up `ci:` or fix pull request and say so on this PR.
   - The documentation points for the BrighterCommand/Docs page: write each NFR-11 bullet as a checklist in the PR description, for the Docs PR to cover. Each covers one point:
     - turning the feature on, and a publication's own channel, capacity and dropped count;
     - the meaning of each kind;
@@ -1156,7 +1161,7 @@ ADR: step 17; NFR-11; AC-40
     - removing duplicates by id;
     - a clear on every notification repeating without end;
     - what is lost;
-    - the Firestore index;
+    - the Firestore index, on the application's own outbox collection: `IsDispatched` ascending, `Topic` ascending, `TimeStamp` descending;
     - passing the stopping token;
     - an exception escaping a `BackgroundService` reader stopping the host;
     - what FR-4 leaves out;
