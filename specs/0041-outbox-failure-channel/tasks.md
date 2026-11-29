@@ -9,10 +9,10 @@
 - The max age on the sweep comes before the stores. The stores come before the archiver, and the archiver before DI. Documentation comes last.
 
 **What a task is.**
-- Each TEST + IMPLEMENT task is one slice of behaviour, and each slice holds more than one test.
+- Each TEST + IMPLEMENT task is one slice of behaviour. Most slices hold more than one test.
 - Each test in a slice is written and seen failing one at a time, through its own `/tdd:test-first`. Only then is the production code for that test written.
 - The test files of a slice are listed in the order they are written. Each one fails before its own production code exists.
-- A few slice tests may be green on arrival, because an earlier test's code in the same slice already covers them. Each such test is named in its slice (tasks 5, 7, 17, 19, 20, 21 and 31), is pinned by a named RED mutation as in the CHARACTERISE rules below, and is committed with its slice. `.agent_instructions/testing.md` gives a `test:`-only commit to a test that earlier work already makes green, and this list reads "alone" there as "without production code", as in the CHARACTERISE tasks. A slice test is made green by code of the same slice, so it goes in that slice's commit, whose message names the test's mutation.
+- No slice test is known in advance to be green on arrival. A test that the code already written will make pass belongs to its phase's CHARACTERISE task. Tasks 7, 17, 20, 21 and 31 name the slice tests that may still turn out green on arrival. Each such test leaves its slice and moves to its phase's CHARACTERISE task with the RED mutation its task names. Its file is deleted before the slice's commit, and the CHARACTERISE task writes it again as its last item, or as its last items in slice order. The item counts below leave these fallback items out. If any other slice test turns out green on arrival, it has no named RED mutation, so stop and ask, as `.agent_instructions/testing.md` says.
 - Generated store tests are the other exception. A template cannot be written through `/tdd:test-first`. Its generated tests are seen failing on every store in the GENERATE task, and each store slice then makes them pass. Until a store's new generated max-age tests pass, every full-suite run leaves them out, because they are known to fail. The run filters them by name, with `--filter "FullyQualifiedName!~It_Should_Exclude_Expired_Messages&FullyQualifiedName!~It_Should_Return_Only_A_Topics_Expired_Messages"` on the projects of the stores not yet done. `Paramore.Brighter.Gcp.Tests` holds Spanner and Firestore, so once Spanner is done and until Firestore is, it runs with `--filter "(FullyQualifiedName!~It_Should_Exclude_Expired_Messages|FullyQualifiedName!~Outbox.Firestore)&(FullyQualifiedName!~It_Should_Return_Only_A_Topics_Expired_Messages|FullyQualifiedName!~Outbox.Firestore)"`. Task 25 counts each of its four dialects as done once that dialect's tests pass. Every other test must pass.
 
 **Points this list follows from ADR 0093-outbox-failure-channel.** Q-6 and Q-8 are still marked Open there. The list follows the ADR's reading of both.
@@ -34,7 +34,7 @@
 - A reader in a test always waits with a bounded timeout (5 seconds unless a criterion sets another).
 - No generated file is written or edited by hand (`.agent_instructions/generated_tests.md`).
 
-**CHARACTERISE rules.** Each phase that has born-green tests ends in one CHARACTERISE task that holds them, except the slice tests named under "What a task is", numbered `N.1`, `N.2` and so on. Each of those tests is known in advance to pass on its first run. For each test, in order:
+**CHARACTERISE rules.** Each phase that has born-green tests ends in one CHARACTERISE task that holds them, numbered `N.1`, `N.2` and so on. Each of those tests is known in advance to pass on its first run, apart from a fallback item, which is known to have passed on arrival in its slice. For each test, in order:
 1. Write the test through its own `/tdd:test-first` and run it. It passes.
 2. Apply the named temporary RED mutation to production code. Confirm the test fails on the assertion the test names.
 3. Revert the mutation, and stop at the test's own approval gate.
@@ -120,27 +120,24 @@ ADR: step 4; Key Components `OutboxNotificationKind`, `OutboxNotification`, `Out
   - Test files, in order:
     1. `When_a_registry_is_built_should_list_one_key_per_publication.cs` (FR-14)
        - **USE COMMAND**: `/tdd:test-first when a registry is built should list one key per publication`
-    2. `When_two_typed_publications_share_a_topic_should_give_each_its_own_key_and_channel.cs` (FR-14, AC-58)
-       - **USE COMMAND**: `/tdd:test-first when two typed publications share a topic should give each its own key and channel`
-    3. `When_a_registry_keyed_by_routing_key_holds_a_typed_publication_should_list_its_key_with_an_empty_type.cs` (FR-14)
+    2. `When_a_registry_keyed_by_routing_key_holds_a_typed_publication_should_list_its_key_with_an_empty_type.cs` (FR-14)
        - **USE COMMAND**: `/tdd:test-first when a registry keyed by routing key holds a typed publication should list its key with an empty type`
-    4. `When_a_producer_registry_cannot_find_its_own_producer_should_throw_from_the_constructor.cs` (FR-14; new double `ForgetfulProducerRegistry`)
+    3. `When_a_producer_registry_cannot_find_its_own_producer_should_throw_from_the_constructor.cs` (FR-14; new double `ForgetfulProducerRegistry`)
        - **USE COMMAND**: `/tdd:test-first when a producer registry cannot find its own producer should throw from the constructor`
-    5. `When_looking_up_an_unknown_key_should_throw_a_configuration_exception_naming_topic_and_type.cs` (ADR further test 1, first part)
+    4. `When_looking_up_an_unknown_key_should_throw_a_configuration_exception_naming_topic_and_type.cs` (ADR further test 1, first part)
        - **USE COMMAND**: `/tdd:test-first when looking up an unknown key should throw a configuration exception naming topic and type`
-    6. `When_an_unattached_registry_is_disposed_should_end_a_waiting_read.cs` (ADR further test 4)
+    5. `When_an_unattached_registry_is_disposed_should_end_a_waiting_read.cs` (ADR further test 4)
        - **USE COMMAND**: `/tdd:test-first when an unattached registry is disposed should end a waiting read`
-  - Test 2 is expected green on arrival if test 1's code keys each channel by publication. If it is, treat it as a characterisation: pin it with the RED mutation "key the channels by topic alone" and confirm test 2 fails on the two keys sharing one channel, then revert it and stop at the gate.
   - Test should verify:
     - `Keys` holds one `ProducerKey` per producer, and each key's channel has that key and `Capacity`.
-    - Typed publications on one topic give distinct channels. A `Dictionary<RoutingKey, …>` `ProducerRegistry` yields `CloudEventsType.Empty` in the key.
+    - A `Dictionary<RoutingKey, …>` `ProducerRegistry` yields `CloudEventsType.Empty` in the key.
     - A third-party registry that returns no producer for both probes makes the constructor throw.
     - `LookupBy` with an unknown key throws `ConfigurationException`.
     - A `ReadAllAsync` waiting on an unattached registry ends after `Dispose`, without throwing.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Add `IAmAnOutboxNotificationRegistry` (`Keys`, `LookupBy(RoutingKey, CloudEventsType? = null)`) and `IAmAnOutboxNotificationChannel` (`Key`, `DroppedCount`, `ReadAllAsync(CancellationToken)`).
-    - Add `OutboxNotificationChannel` with public `Capacity` and an internal constructor and `Close`. Its `ReadAllAsync` delegates to the buffer's reader, which is enough for test 6. Task 15 replaces it with its own iterator. It holds a `Channel.CreateBounded` buffer with `AllowSynchronousContinuations = false` and `SingleReader`/`SingleWriter` false.
+    - Add `OutboxNotificationChannel` with public `Capacity` and an internal constructor and `Close`. Its `ReadAllAsync` delegates to the buffer's reader, which is enough for test 5. Task 15 replaces it with its own iterator. It holds a `Channel.CreateBounded` buffer with `AllowSynchronousContinuations = false` and `SingleReader`/`SingleWriter` false.
     - Add the registry's constructor:
       - probe each producer by (topic, type), then by topic alone, comparing by reference;
       - throw when neither probe finds the producer;
@@ -150,13 +147,20 @@ ADR: step 4; Key Components `OutboxNotificationKind`, `OutboxNotification`, `Out
 
 - [ ] **CHARACTERISE: 6 — Born-green tests for the options and registry**
   - Depends on: 5
-  - 1 test. It goes through its own `/tdd:test-first`, its own RED mutation and its own approval gate, as the CHARACTERISE rules in the header say. The task ends in one `test:` commit.
+  - 2 items, in order. Each item goes through its own `/tdd:test-first`, its own RED mutation and its own approval gate, as the CHARACTERISE rules in the header say. The task ends in one `test:` commit.
   - **6.1 — A capacity of 1 is accepted**
     - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxNotifications"
     - Test file: `When_notification_options_have_a_capacity_of_one_should_build_the_registry.cs` (AC-3, second part)
     - **USE COMMAND**: `/tdd:test-first when notification options have a capacity of one should build the registry`
     - Test should verify: the registry constructs, and each channel's `Capacity` is 1.
     - 🔁 Characterisation — green on first run: task 4 rejects only values below 1. RED mutation: change the lower-bound check in `OutboxNotificationOptions.Validate` to `Capacity <= 1`. Confirm the test fails on construction throwing `ConfigurationException`.
+    - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
+  - **6.2 — Typed publications on one topic each get their own key and channel**
+    - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxNotifications"
+    - Test file: `When_two_typed_publications_share_a_topic_should_give_each_its_own_key_and_channel.cs` (FR-14, AC-58)
+    - **USE COMMAND**: `/tdd:test-first when two typed publications share a topic should give each its own key and channel`
+    - Test should verify: typed publications on one topic give distinct channels.
+    - 🔁 Characterisation — green on first run: task 5 keys each channel by publication. RED mutation: key the channels by topic alone. Confirm the test fails on the two keys sharing one channel.
     - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
 
 ## Phase 3: The mediator raises at each failure site
@@ -170,14 +174,14 @@ ADR: steps 5 and 6; raise-site table (13 rows); test groups "Each site raises on
        - **USE COMMAND**: `/tdd:test-first when an async send fails should notify once with the failure`
     2. `When_an_async_send_fails_on_one_of_two_publications_should_notify_only_on_that_publications_channel.cs` (FR-14)
        - **USE COMMAND**: `/tdd:test-first when an async send fails on one of two publications should notify only on that publication's channel`
-  - Test 2 is expected green on arrival, because test 1's code already raises on the channel of the failing producer, through `ChannelFor`. Pin it with the RED mutation "give every producer the first channel" and confirm test 2 fails on the `orders` channel receiving the `invoices` failure, then revert it and stop at the gate.
+  - Write test 1's code to raise on the registry's first channel, the least it needs, so test 2 is RED. Test 2 drives `ChannelFor`. If it is green on arrival, take it out of this slice and run it as the last item of CHARACTERISE 13, with the RED mutation "give every producer the first channel".
   - Test should verify:
     - With `FakeTimeProvider` at 12:00:00, `ClearOutboxAsync(["m1"])` returns. There is exactly one notification: (`m1`, `orders`, `SendFailed`, `E`, 12:00:00).
     - With publications on `orders` and `invoices`, a failure on `invoices` reaches only that channel.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Add the trailing optional `OutboxNotificationRegistry? notifications = null` after `outboxMeter` on the mediator's constructor, and a field beside `_outboxMeter`.
-    - Add the registry's internal `ChannelFor`, keyed by a reference-equality comparer of its own, because netstandard2.0 lacks `ReferenceEqualityComparer`, and find the failing producer's channel through it.
+    - Add the registry's internal `ChannelFor`, keyed by a reference-equality comparer of its own, because netstandard2.0 lacks `ReferenceEqualityComparer`, and find the failing producer's channel through it, which test 2 needs.
     - Add the internal `OutboxNotificationChannel.Raise`.
     - At the `DispatchAsync` send site, raise from the exception that `TryExecuteWithResiliencePipelineAsync` returns. The raise goes directly after the helper returns, and before the untrack and `TripTopic` (raise-site row 4). The site first checks that it has a channel.
     - In `BuildOutBoxProducerMediator`, pass `null` for `notifications` after `OutboxMeter(serviceProvider)`. `Activator.CreateInstance` applies no constructor default, so without it every DI resolve of the mediator finds no constructor. Task 34 replaces the `null` with the container's registry. The existing suites of `Paramore.Brighter.Extensions.AspNetCore.Tests` and `Paramore.Brighter.Extensions.Tests`, which this task's full-suite run includes, pin it.
@@ -503,7 +507,7 @@ ADR: steps 5 (close) and 7; sections "How the drop warning stays limited" and "H
        - **USE COMMAND**: `/tdd:test-first when a batch throws while its ids are read should log only the exception type and return`
     5. `When_a_second_mediator_with_another_clock_is_rejected_should_keep_warning_on_the_first_clock.cs` (ADR: `Attach` is atomic; two `FakeTimeProvider`s, capacity 1)
        - **USE COMMAND**: `/tdd:test-first when a second mediator with another clock is rejected should keep warning on the first clock`
-  - Test 5 is RED if test 1's code stores the clock before the checks of task 8. If it is green on arrival, pin it with the RED mutation "store the clock before the checks" and confirm test 5 fails on the drop after the second clock advances, then revert it and stop at the gate.
+  - Test 5 is RED if test 1's code stores the clock before the checks of task 8. If it is green on arrival, take it out of this slice and run it as the last item of CHARACTERISE 18, with the RED mutation "store the clock before the checks".
   - Test should verify:
     - Exactly two `Warning` entries, at T and T + 60 s, each naming the key and the dropped count at that time. No such entry when nothing drops.
     - Each clear returns as with the feature off, and a later notification is read.
@@ -519,7 +523,7 @@ ADR: steps 5 (close) and 7; sections "How the drop warning stays limited" and "H
     - Wrap the batch-raise method that task 9 added in its own guard, which catches every exception and logs the exception type only.
 
 - [ ] **CHARACTERISE: 18 — Born-green tests for delivery, the full buffer and shutdown**
-  - Depends on: 11, 15, 16
+  - Depends on: 11, 15, 16, 17
   - 13 items, in order. Each item, and each file of an item that lists several, goes through its own `/tdd:test-first`, its own RED mutation and its own approval gate, as the CHARACTERISE rules in the header say. The task ends in one `test:` commit.
   - **18.1 — A confirmation raised while producers are disposed is delivered**
     - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxNotifications"
@@ -631,13 +635,9 @@ ADR: steps 8, 9 and 10; Key Components `Publication.MaxAge` and `OutboxMaxAges`;
        - **USE COMMAND**: `/tdd:test-first when two publications on a topic set max ages should take the smallest`
     2. `When_max_ages_are_null_zero_or_negative_should_be_empty.cs` (FR-17)
        - **USE COMMAND**: `/tdd:test-first when max ages are null zero or negative should be empty`
-    3. `When_max_ages_are_built_from_null_publications_should_throw.cs`
-       - **USE COMMAND**: `/tdd:test-first when max ages are built from null publications should throw`
-  - Test 3 is expected green on arrival, because the grouping modelled on `BuildTopicAges` starts with a LINQ `Where`, which already throws `ArgumentNullException` for a null source. Pin it with the RED mutation "skip a null publications argument and return an empty `OutboxMaxAges`" and confirm test 3 fails on nothing being thrown, then revert it and stop at the gate.
   - Test should verify:
     - `OutboxMaxAges.From` gives one entry per `Publication.Topic`, with the smallest positive age.
     - Null, zero and negative ages give `IsEmpty`.
-    - Null publications throw `ArgumentNullException`.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Add `TimeSpan? MaxAge` beside `StaleMessageAge` in `Publication`.
@@ -656,8 +656,8 @@ ADR: steps 8, 9 and 10; Key Components `Publication.MaxAge` and `OutboxMaxAges`;
        - **USE COMMAND**: `/tdd:test-first when a message is written late with an old stamp should expire by its stamp`
     3. `When_a_sweep_runs_without_a_registry_after_a_messages_max_age_should_not_send_it.cs` (FR-17, with the feature off)
        - **USE COMMAND**: `/tdd:test-first when a sweep runs without a registry after a message's max age should not send it`
-  - Test 2 is expected green on arrival, because test 1's code already filters on `MessageHeader.TimeStamp`. Pin it with the RED mutation "filter on the time the outbox wrote the entry" and confirm test 2 fails on `m1` being sent, then revert it and stop at the gate.
-  - Test 3 is RED if test 1's code reads the ages only when a registry is given. If it is green on arrival, pin it with the RED mutation "read the ages only when a registry is given" and confirm test 3 fails on `m1` being sent, then revert it and stop at the gate.
+  - Test 2 is RED if test 1's code filters on the time the outbox wrote the entry. Test 2 drives the filter on `MessageHeader.TimeStamp`. If it is green on arrival, take it out of this slice and run it with any other fallback from tasks 20 and 21 as the last items of CHARACTERISE 22, in slice order, with the RED mutation "filter on the time the outbox wrote the entry".
+  - Test 3 is RED if test 1's code reads the ages only when a registry is given. If it is green on arrival, take it out of this slice and run it with any other fallback from tasks 20 and 21 as the last items of CHARACTERISE 22, in slice order, with the RED mutation "read the ages only when a registry is given".
   - Test should verify:
     - `m1` is not sent, is still undispatched, and raises no notification.
     - The 12:10:06 sweep again does not send it, and the outbox's outstanding count still includes it.
@@ -667,7 +667,7 @@ ADR: steps 8, 9 and 10; Key Components `Publication.MaxAge` and `OutboxMaxAges`;
   - Implementation should:
     - Have the mediator read `OutboxMaxAges.From` once, at construction, whether or not a registry is given, which test 3 needs.
     - In `BackgroundDispatchUsingAsync`, when the ages are not empty, copy `args` and add `ExcludeExpiredArgsKey` before the `OutstandingMessagesAsync` fetch.
-    - In `InMemoryOutbox.OutstandingMessages`, read the key and filter on `MessageHeader.TimeStamp < now − age`, strictly. The async method keeps delegating to the sync one.
+    - In `InMemoryOutbox.OutstandingMessages`, read the key and filter on `MessageHeader.TimeStamp < now − age`, strictly, and not on the time of the write, which test 2 needs. The async method keeps delegating to the sync one.
 
 - [ ] **TEST + IMPLEMENT: 21 — `InMemoryOutbox` returns only one topic's expired messages on request**
   - Depends on: 20
@@ -681,7 +681,7 @@ ADR: steps 8, 9 and 10; Key Components `Publication.MaxAge` and `OutboxMaxAges`;
        - **USE COMMAND**: `/tdd:test-first when in memory outbox is asked for only expired messages with a huge age should return an empty page`
     4. `When_in_memory_outbox_excludes_expired_messages_with_a_huge_age_should_add_no_bound_and_not_throw.cs`
        - **USE COMMAND**: `/tdd:test-first when in memory outbox excludes expired messages with a huge age should add no bound and not throw`
-  - Test 4 is expected green on arrival, because the cutoff guard from test 3 is shared. Pin it with the RED mutation "drop the guard from the exclude path only" and confirm test 4 fails on the exception, then revert it and stop at the gate.
+  - Test 4 is RED if test 3's code guards only the only-expired path. Test 4 drives the guard on the exclude path. If it is green on arrival, take it out of this slice and run it with any other fallback from tasks 20 and 21 as the last items of CHARACTERISE 22, in slice order, with the RED mutation "drop the guard from the exclude path only".
   - Test should verify:
     - Only expired messages of the named topic come back.
     - More than one topic under `OnlyExpiredArgsKey` throws `ArgumentException`.
@@ -689,11 +689,11 @@ ADR: steps 8, 9 and 10; Key Components `Publication.MaxAge` and `OutboxMaxAges`;
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Read `OnlyExpiredArgsKey` beside the exclude key in `InMemoryOutbox.OutstandingMessages`.
-    - Compute the cutoff with a guard against underflow.
+    - Compute the cutoff with a guard against underflow. The guard covers both keys, which test 4 needs.
 
 - [ ] **CHARACTERISE: 22 — Born-green tests for max age on the sweep and in `InMemoryOutbox`**
-  - Depends on: 1, 14, 20
-  - 9 items, in order. Each item, and each file of an item that lists several, goes through its own `/tdd:test-first`, its own RED mutation and its own approval gate, as the CHARACTERISE rules in the header say. The task ends in one `test:` commit.
+  - Depends on: 1, 14, 19, 20, 21
+  - 10 items, in order. Each item, and each file of an item that lists several, goes through its own `/tdd:test-first`, its own RED mutation and its own approval gate, as the CHARACTERISE rules in the header say. The task ends in one `test:` commit.
   - **22.1 — A message exactly at its max age is still sent**
     - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxMaxAge"
     - Test file: `When_a_sweep_runs_exactly_at_a_messages_max_age_should_send_it.cs` (AC-46, first part)
@@ -756,6 +756,13 @@ ADR: steps 8, 9 and 10; Key Components `Publication.MaxAge` and `OutboxMaxAges`;
     - **USE COMMAND**: `/tdd:test-first when a max age of zero is set should make identical breaker and meter calls`
     - Test should verify: the breaker and meter comparison of task 14.5, with a zero age on `orders`. The five runs of 14.5 that can be swept (async send, batch, confirmation, mark and success) run as sweeps with a `minimumAge` of zero: the batch run as a bulk sweep, the others as non-bulk sweeps. The failed sync send stays an explicit `ClearOutbox`, because there is no sync sweep and a max age never applies to an explicit clear (22.6). The outbox is an `InMemoryOutbox` on the same `FakeTimeProvider` as the mediator, and each message carries an explicit `MessageHeader.TimeStamp` one second before its now, because the header defaults to `UtcNow`.
     - 🔁 Characterisation — green on first run: only positive ages count. RED mutation: count any age with `HasValue`. The sweeps then skip the stamped messages as expired. Confirm the test fails on the breaker and meter calls of the zero-age run differing from those of a run with no max age.
+    - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
+  - **22.10 — Max ages built from null publications throw**
+    - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxMaxAge"
+    - Test file: `When_max_ages_are_built_from_null_publications_should_throw.cs`
+    - **USE COMMAND**: `/tdd:test-first when max ages are built from null publications should throw`
+    - Test should verify: null publications throw `ArgumentNullException`.
+    - 🔁 Characterisation — green on first run: the grouping of task 19, modelled on `BuildTopicAges`, starts with a LINQ `Where`, which already throws `ArgumentNullException` for a null source. RED mutation: skip a null publications argument and return an empty `OutboxMaxAges`. Confirm the test fails on nothing being thrown.
     - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
 
 ## Phase 7: Store queries
@@ -850,21 +857,26 @@ ADR: steps 11, 12 and 13; Key Component `IRelationalDatabaseOutboxExpiryQueries`
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should: read both keys beside the `"Topic"` read in `OutstandingMessages` and `OutstandingMessagesAsync` of `MongoDbOutbox`, add the bound to the server-side filter, and throw `ArgumentException` when `OnlyExpiredArgsKey` holds more than one topic.
 
-- [ ] **PROJECT: 28 — Create the Firestore composite index in the CI's GCP project**
-  - Depends on: 23
+- [ ] **PROJECT: 28 — The gcp-ci job creates the Firestore composite index**
+  - Depends on: 23, and PR #4790, the separate `ci:` pull request that adds the step "Create the Firestore indexes the tests need" to `gcp-ci`
   - Needed by: 29
-  - Ask the maintainer to create the composite index (IsDispatched, Topic, TimeStamp) on the outbox collection in the GCP project the CI uses. Record in the PR description that it exists.
+  - Brighter has no box provisioning for Firestore, so the index is created by the CI job that runs the Firestore tests.
+  - In that step of `.github/workflows/ci.yml`, add a `create_index` call for collection group `outbox` in database `brighter-firestore-database`, with the fields `IsDispatched` ascending, `Topic` ascending and `TimeStamp` descending, matching the store's existing order by `TimeStamp`. If the query of task 29 comes out different, task 29 corrects the call.
+  - Once that pull request has merged, merge master into this branch before this task starts.
+  - Commit it as `ci:`.
+  - If the `ci:` pull request is declined, this task does not wait for it. It asks the maintainer to create the index by hand in the GCP project the CI uses, with the same fields, and commits nothing.
   - Mitigates: the only-expired query failing in CI for a missing index, and not for a defect.
 
 - [ ] **TEST + IMPLEMENT: 29 — Firestore applies both bounds**
   - Depends on: 23, 28
-  - Runs against: the GCP project the CI uses.
+  - Runs against: the GCP project the CI uses. `gcp-ci` skips pull requests from forks, and `gcp-emulator-ci` does not run the Firestore tests, so the generated tests are first seen passing in the first `gcp-ci` run on master after the merge. That run is the evidence for this task.
   - Test files: the generated files from task 23 in `tests/Paramore.Brighter.Gcp.Tests/Outbox/Firestore` (AC-50, AC-56). GENERATED — no `/tdd:test-first`; RED was seen in task 23.
   - Test should verify: every generated test passes.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - In `FirestoreOutbox.OutstandingMessagesAsync`, query by topic and stamp for `OnlyExpiredArgsKey`, and throw `ArgumentException` when it holds more than one topic.
     - For `ExcludeExpiredArgsKey`, filter the page in memory and read further pages until it is full or the store is exhausted (P-7 as changed).
+    - If the query's fields differ from task 28's index, update the `create_index` call in `.github/workflows/ci.yml` in a `ci:` commit. Under task 28's fallback, ask the maintainer to change the index instead.
 
 ## Phase 8: The archiver moves expired messages and raises `Expired`
 ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback channel"; test group "Archiver"; further tests 9 and 10
@@ -907,8 +919,8 @@ ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback cha
        - **USE COMMAND**: `/tdd:test-first when an unattached registry drops expired notifications should still warn`
     6. `When_the_archivers_producer_registry_has_no_publication_for_an_expired_message_should_raise_nothing.cs` (ADR: with another producer registry, step 2 finds no channel; the notification registry built from a producer registry whose only publication is on `payments`, the archiver given another whose only publication on `orders` sets the age; the test reads every channel from `Keys`)
        - **USE COMMAND**: `/tdd:test-first when the archiver's producer registry has no publication for an expired message should raise nothing`
-  - Test 3 may be green on arrival, because test 1's code looks the channel up by topic and type. Pin it with the RED mutation "look the channel up with an empty type, the key `orders:`, and raise nothing when that key has no publication" and confirm test 3 fails on `A`'s channel receiving nothing, then revert it and stop at the gate.
-  - Test 6 may be green on arrival, because test 4's code already raises nothing when the fallback finds no channel. Pin it with the RED mutation "when neither step finds a channel, raise on the channel of the registry's first key" and confirm test 6 fails on the count, then revert it and stop at the gate.
+  - Test 3 is RED if the code of tests 1 and 2 looks the channel up by topic alone. Test 3 drives the lookup by (`Message.ProducerLookupTopic()`, `MessageHeader.Type`). If it is green on arrival, take it out of this slice and run it, with any fallback of test 6, as the last items of CHARACTERISE 33, in slice order, with the RED mutation "look the channel up with an empty type, the key `orders:`, and raise nothing when that key has no publication".
+  - Test 6 is RED if test 4's code looks the fallback's key up with `LookupBy`, which throws for a key it lacks. Test 6 drives raising nothing when neither step finds a channel. If it is green on arrival, take it out of this slice and run it, after any fallback of test 3, as the last items of CHARACTERISE 33, in slice order, with the RED mutation "when neither step finds a channel, raise on the channel of the registry's first key".
   - Test should verify:
     - The only notification is (`m1`, `orders`, `Expired`, null, 12:30:00), from the archiver's `TimeProvider`.
     - A typed message reaches `A`'s channel.
@@ -919,7 +931,7 @@ ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback cha
   - Implementation should:
     - Add the optional `OutboxNotificationRegistry? notifications` parameter between `producerRegistry` and `timeProvider`, as the ADR's constructor orders them, and store it.
     - Raise after each message the provider accepts.
-    - Route by (`Message.ProducerLookupTopic()`, `MessageHeader.Type`) first, then by the fallback, which test 4 needs. When neither finds a channel, raise nothing.
+    - Route by (`Message.ProducerLookupTopic()`, `MessageHeader.Type`) first, which test 3 needs, then by the fallback, which test 4 needs. When neither finds a channel, raise nothing, which test 6 needs.
     - Start each channel with `TimeProvider.System`, which `Attach` replaces. Test 5 needs it.
 
 - [ ] **TEST + IMPLEMENT: 32 — The archiver bounds each run and rotates its starting topic**
@@ -1195,7 +1207,7 @@ ADR: step 17; NFR-11; AC-40
 | FR-11 | 16, 18.7, 18.8, 18.9, 18.13, 34 |
 | FR-12 | 18.9, 18.10 |
 | FR-13 | 15, 18.1, 16 |
-| FR-14 | 5, 7, 8, 13.6, 13.7, 13.9, 13.11, 14.8, 18.4, 31, 35 |
+| FR-14 | 5, 6.2, 7, 8, 13.6, 13.7, 13.9, 13.11, 14.8, 18.4, 31, 35 |
 | FR-15 | 34, 35, 36.2, 36.3 |
 | FR-16 | Withdrawn |
 | FR-17 | 19, 20, 22.4, 22.5, 33.1, 33.2 |
@@ -1251,7 +1263,7 @@ ADR: step 17; NFR-11; AC-40
 | AC-24 | 17 | AC-55 | 4, 33.7, 33.8 |
 | AC-25 | 18.6 | AC-56 | 22.3, 23-29 |
 | AC-26 | 18.7 | AC-57 | 18.4, 13.6 |
-| AC-27 | 18.8 | AC-58 | 13.7, 31 |
+| AC-27 | 18.8 | AC-58 | 6.2, 13.7, 31 |
 | AC-28 | 18.9 | AC-59 | 36.5 |
 | AC-29 | 18.10 | | |
 | AC-30 | 15 | | |
@@ -1269,7 +1281,7 @@ ADR: step 17; NFR-11; AC-40
 | 5 Mediator parameter, `Attach` before `ConfigureCallbacks`, captured channels, `Close` in `finally` | 7, 8, 11, 15, 17 |
 | 6 Raise at send, mark and confirmation sites | 7, 9, 10, 11, 12 |
 | 7 `itemDropped` count and rate-limited warning | 16, 17, 31 |
-| 8 `Publication.MaxAge` and `OutboxMaxAges` | 19 |
+| 8 `Publication.MaxAge` and `OutboxMaxAges` | 19, 22.10 |
 | 9 Sweep copies `args` and adds the exclude key | 20, 22.7 |
 | 10 `InMemoryOutbox` reads both keys on `TimeStamp` | 20, 21 |
 | 11 Generated templates | 23 |
@@ -1316,7 +1328,7 @@ Reading notes:
 | Behaviour unchanged | 14.5, 14.6, 22.9 |
 | Delivery, order, full buffer | 16, 18.3, 17, 18.5, 18.6, 18.7, 18.8, 18.12, 18.13 |
 | Never blocks, shutdown | 15, 18.1, 16, 18.9, 18.10 |
-| Scope and routing | 13.6, 13.7, 13.9, 13.11, 14.8, 18.4, 18.11, 31 |
+| Scope and routing | 6.2, 13.6, 13.7, 13.9, 13.11, 14.8, 18.4, 18.11, 31 |
 | Success raises nothing | 14.7, 36.6 |
 | Hosted | 34, 35, 36.2 |
 | Max age on the sweep | 20, 22.1, 22.2, 22.3, 22.4, 22.5, 22.6, 33.1 |
@@ -1346,10 +1358,10 @@ Reading notes:
 | --- | --- |
 | `OutboxNotificationKind`, `OutboxNotificationOptions` | 4, 6.1, 11, 18.2, 33.8 |
 | `OutboxNotification` | 5, 7, 18.3 |
-| `IAmAnOutboxNotificationRegistry`, `OutboxNotificationRegistry` | 5, 7, 8, 13.9, 13.10, 15, 17, 31 |
+| `IAmAnOutboxNotificationRegistry`, `OutboxNotificationRegistry` | 5, 6.2, 7, 8, 13.9, 13.10, 15, 17, 31 |
 | `IAmAnOutboxNotificationChannel`, `OutboxNotificationChannel` | 5, 15, 16, 17 |
 | `UseOutboxNotifications`, `OutboxNotifications(IServiceProvider)` | 34, 36.4 |
-| `Publication.MaxAge`, `OutboxMaxAges` | 19, 20, 21, 23-27, 29 |
+| `Publication.MaxAge`, `OutboxMaxAges` | 19, 20, 21, 22.10, 23-27, 29 |
 | `IRelationalDatabaseOutboxExpiryQueries` | 24, 25 |
 | `Message.ExpiredAtHeaderName` | 30 |
 
@@ -1373,8 +1385,8 @@ These tasks go beyond the criteria, each as risk mitigation:
 - 36.7, disposal order: pins `TryComplete` against a double close between the mediator and the container.
 - 36.8, NFR-8 baseline: NFR-8 maps to no AC. This makes C-2's ban on interface members executable.
 - 22.8, causation replay keeps its stamp: pins the release-notes behaviour line on `InMemoryOutbox`, which implements causation tracking.
-- 28, PROJECT for the Firestore index: needs the maintainer, as C-4 notes.
-- 5 (constructor probe, test 4), 11 (kind filter, test 3), 13.11 (shared producer), 17 (atomic clock, test 5), 18.13 (competing readers), 20 (stamp not write time; no registry, test 3), 21 (four query edge cases), 23 (several topics throw; a max age shorter than the minimum age), 24 (`NotSupportedException`), 26 (an empty page without a query), 31 (another producer registry, test 6), 33.4 (Expired not chosen, second file): each pins an ADR decision with no AC of its own.
+- 28, CI step for the Firestore index: the query of task 29 needs the index in the GCP project the CI uses (C-4).
+- 5 (constructor probe, test 3), 11 (kind filter, test 3), 13.11 (shared producer), 17 (atomic clock, test 5), 18.13 (competing readers), 20 (stamp not write time, test 2; no registry, test 3), 21 (four query edge cases), 23 (several topics throw; a max age shorter than the minimum age), 24 (`NotSupportedException`), 26 (an empty page without a query), 31 (another producer registry, test 6), 33.4 (Expired not chosen, second file): each pins an ADR decision with no AC of its own.
 
 No other ADR amendment is needed. Every decision maps to a task.
 
@@ -1384,7 +1396,7 @@ No other ADR amendment is needed. Every decision maps to a task.
 
 The rest of the list:
 - 3 STRUCTURAL;
-- 7 CHARACTERISE, one per phase that has born-green tests (6, 13, 14, 18, 22, 33 and 36), holding 58 items. Nine more tests that may be green on arrival (task 5 test 2, task 7 test 2, task 17 test 5, task 19 test 3, task 20 tests 2 and 3, task 21 test 4, and task 31 tests 3 and 6) stay in their slices;
+- 7 CHARACTERISE, one per phase that has born-green tests (6, 13, 14, 18, 22, 33 and 36), holding 60 items. Seven slice tests, task 7 test 2, task 17 test 5, task 20 tests 2 and 3, task 21 test 4 and task 31 tests 3 and 6, are expected RED, with a fallback to their phase's CHARACTERISE task if they are green on arrival;
 - 1 GENERATE;
 - 1 PROJECT;
 - 1 DOC.
