@@ -74,7 +74,7 @@ The rule that `Attach` is atomic is tested in tasks 8 and 17. The rule that an u
 ## Phase 1: Structural preparation
 ADR: Implementation Approach steps 1-3
 
-- [ ] **STRUCTURAL: 1 — Move the producer lookup topic onto the message**
+- [x] **STRUCTURAL: 1 — Move the producer lookup topic onto the message**
   - Depends on: none
   - Needed by: 31 (archiver routing of `Expired`)
   - Move the private static `GetProducerLookupTopic` in `OutboxProducerMediator<TMessage, TTransaction>` to an internal `Message.ProducerLookupTopic()`. Every call site in the mediator then calls the message's method.
