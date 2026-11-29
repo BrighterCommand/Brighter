@@ -267,7 +267,13 @@ public class AwsScheduler(
             };
         }
 
-        var messageSchedulerTopicArn = await GetTopicAsync(message);
+        if (RoutingKey.IsNullOrEmpty(schedulerMessage.Header.Topic))
+        {
+            throw new ConfigurationException(
+                "The message has to be sent through FireAwsScheduler, but no SchedulerTopicOrQueue is set on the AwsSchedulerFactory");
+        }
+
+        var messageSchedulerTopicArn = await GetTopicAsync(schedulerMessage);
         if (!string.IsNullOrEmpty(messageSchedulerTopicArn))
         {
             return new Target
@@ -279,7 +285,7 @@ public class AwsScheduler(
             };
         }
 
-        var messageSchedulerQueueUrl = await GetQueueAsync(message);
+        var messageSchedulerQueueUrl = await GetQueueAsync(schedulerMessage);
         if (!string.IsNullOrWhiteSpace(messageSchedulerQueueUrl))
         {
             return new Target
