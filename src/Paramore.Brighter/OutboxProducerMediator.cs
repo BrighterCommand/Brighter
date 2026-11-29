@@ -1090,30 +1090,6 @@ namespace Paramore.Brighter
             return false;
         }
 
-        private static RoutingKey GetProducerLookupTopic(Message message)
-        {
-            // Reply messages set the ProducerTopic bag entry so the dispatcher can locate
-            // the registered producer even though Header.Topic has been rewritten to the
-            // dynamic reply address. Normal publications don't carry the bag entry, so we
-            // fall back to Header.Topic — and a null/empty Header.Topic remains a lookup
-            // failure, matching pre-fix behaviour.
-            //
-            // The `is string` cast is safe across persistent outboxes (SQL family,
-            // Mongo, DynamoDB) because Brighter's bag round-trip uses
-            // JsonSerialisationOptions.Options, which registers DictionaryStringObjectJsonConverter
-            // + ObjectToInferredTypesConverter — together they preserve the string runtime
-            // type through serialise/deserialise rather than handing back JsonElement.
-            // See When_Bag_String_Values_Round_Trip_Through_Brighter_Json_Options for
-            // a regression pin on that contract.
-            if (message.Header.Bag.TryGetValue(Message.ProducerTopicHeaderName, out var producerTopic)
-                && producerTopic is string topic)
-            {
-                return new RoutingKey(topic);
-            }
-
-            return message.Header.Topic;
-        }
-
         private void Dispatch(IEnumerable<Message> posts, RequestContext requestContext, OutboxClearSource clearSource, Dictionary<string, object>? args = null)
         {
             var parentSpan = requestContext.Span;
@@ -1124,11 +1100,11 @@ namespace Paramore.Brighter
                 foreach (var message in posts)
                 {
                     // Log the wire topic (Header.Topic) — where the message is going. Producer
-                    // lookup uses GetProducerLookupTopic, which may differ from Header.Topic when
+                    // lookup uses Message.ProducerLookupTopic, which may differ from Header.Topic when
                     // a mapper overrode it (e.g. Reply messages routed to a dynamic reply address).
                     Log.DecoupledInvocationOfMessage(s_logger, message.Header.Topic.Value, message.Id.Value);
 
-                    var producer = _producerRegistry.LookupBy(GetProducerLookupTopic(message), message.Header.Type, requestContext);
+                    var producer = _producerRegistry.LookupBy(message.ProducerLookupTopic(), message.Header.Type, requestContext);
                     var span = _tracer?.CreateProducerSpan(producer.Publication, message, requestContext.Span,
                         _instrumentationOptions);
                     producer.Span = span;
@@ -1198,7 +1174,7 @@ namespace Paramore.Brighter
                 // Group by (wire topic, producer-lookup topic) so a batch is guaranteed to
                 // resolve to a single producer — messages with the same wire topic but
                 // different ProducerTopic bag values land in separate batches.
-                var messagesByTopic = posts.GroupBy(m => (WireTopic: m.Header.Topic, LookupTopic: GetProducerLookupTopic(m)));
+                var messagesByTopic = posts.GroupBy(m => (WireTopic: m.Header.Topic, LookupTopic: m.ProducerLookupTopic()));
 
                 foreach (var topicBatch in messagesByTopic)
                 {
@@ -1314,11 +1290,11 @@ namespace Paramore.Brighter
                 foreach (var message in posts)
                 {
                     // Log the wire topic (Header.Topic) — where the message is going. Producer
-                    // lookup uses GetProducerLookupTopic, which may differ from Header.Topic when
+                    // lookup uses Message.ProducerLookupTopic, which may differ from Header.Topic when
                     // a mapper overrode it (e.g. Reply messages routed to a dynamic reply address).
                     Log.DecoupledInvocationOfMessage(s_logger, message.Header.Topic.Value, message.Id.Value);
 
-                    var producer = _producerRegistry.LookupBy(GetProducerLookupTopic(message), message.Header.Type, requestContext);
+                    var producer = _producerRegistry.LookupBy(message.ProducerLookupTopic(), message.Header.Type, requestContext);
                     var span = _tracer?.CreateProducerSpan(producer.Publication, message, parentSpan,
                         _instrumentationOptions);
                     producer.Span = span;
