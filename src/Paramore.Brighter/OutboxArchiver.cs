@@ -106,22 +106,8 @@ namespace Paramore.Brighter
             {
                 if (_outBox is null) throw new ArgumentException(NoSyncOutboxError);
                 if (_archiveProvider is null) throw new ArgumentException(NoArchiveProviderError);
-                var messages = _outBox
-                    .DispatchedMessages(dispatchedSince, requestContext, _archiveBatchSize)
-                    .ToArray();
 
-                Log.FoundMessagesToArchive(s_logger, messages.Length, _archiveBatchSize);
-
-                if (messages.Length <= 0) return;
-
-                foreach (var message in messages)
-                {
-                    _archiveProvider.ArchiveMessage(message);
-                }
-
-                _outBox.Delete(messages.Select(e => e.Id).ToArray(), requestContext);
-
-                Log.SuccessfullyArchivedMessages(s_logger, messages.Length, _archiveBatchSize);
+                ArchiveDispatched(_outBox, dispatchedSince, requestContext);
             }
             catch (Exception e)
             {
@@ -156,25 +142,8 @@ namespace Paramore.Brighter
             {
                 if (_asyncOutbox is null) throw new ArgumentException(NoAsyncOutboxError);
                 if (_archiveProvider is null) throw new ArgumentException(NoArchiveProviderError);
-                var messages = (await _asyncOutbox.DispatchedMessagesAsync(
-                    dispatchedSince, requestContext, pageSize: _archiveBatchSize,
-                    cancellationToken: cancellationToken
-                )).ToArray();
 
-                if (messages.Length <= 0)
-                {
-                }
-                else
-                {
-                    foreach (var message in messages)
-                    {
-                        await _archiveProvider.ArchiveMessageAsync(message, cancellationToken);
-                    }
-
-                    await _asyncOutbox.DeleteAsync(messages.Select(e => e.Id).ToArray(), requestContext,
-                        cancellationToken: cancellationToken
-                    );
-                }
+                await ArchiveDispatchedAsync(_asyncOutbox, dispatchedSince, requestContext, cancellationToken);
             }
             catch (Exception e)
             {
@@ -186,6 +155,56 @@ namespace Paramore.Brighter
             {
                 _tracer?.EndSpan(span);
                 requestContext.Span = parentSpan;
+            }
+        }
+
+        private void ArchiveDispatched(
+            IAmAnOutboxSync<TMessage, TTransaction> outbox,
+            TimeSpan dispatchedSince,
+            RequestContext requestContext)
+        {
+            var messages = outbox
+                .DispatchedMessages(dispatchedSince, requestContext, _archiveBatchSize)
+                .ToArray();
+
+            Log.FoundMessagesToArchive(s_logger, messages.Length, _archiveBatchSize);
+
+            if (messages.Length <= 0) return;
+
+            foreach (var message in messages)
+            {
+                _archiveProvider.ArchiveMessage(message);
+            }
+
+            outbox.Delete(messages.Select(e => e.Id).ToArray(), requestContext);
+
+            Log.SuccessfullyArchivedMessages(s_logger, messages.Length, _archiveBatchSize);
+        }
+
+        private async Task ArchiveDispatchedAsync(
+            IAmAnOutboxAsync<TMessage, TTransaction> outbox,
+            TimeSpan dispatchedSince,
+            RequestContext requestContext,
+            CancellationToken cancellationToken)
+        {
+            var messages = (await outbox.DispatchedMessagesAsync(
+                dispatchedSince, requestContext, pageSize: _archiveBatchSize,
+                cancellationToken: cancellationToken
+            )).ToArray();
+
+            if (messages.Length <= 0)
+            {
+            }
+            else
+            {
+                foreach (var message in messages)
+                {
+                    await _archiveProvider.ArchiveMessageAsync(message, cancellationToken);
+                }
+
+                await outbox.DeleteAsync(messages.Select(e => e.Id).ToArray(), requestContext,
+                    cancellationToken: cancellationToken
+                );
             }
         }
 
