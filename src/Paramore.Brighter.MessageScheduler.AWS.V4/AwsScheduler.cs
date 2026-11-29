@@ -1,8 +1,10 @@
 ﻿using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text.Json;
 using Amazon;
 using Amazon.Scheduler;
 using Amazon.Scheduler.Model;
+using Paramore.Brighter.Extensions;
 using Paramore.Brighter.JsonConverters;
 using Paramore.Brighter.MessagingGateway.AWSSQS.V4;
 using Paramore.Brighter.Scheduler;
@@ -359,7 +361,7 @@ public class AwsScheduler(
             [HeaderNames.Id] = new { StringValue = message.Header.MessageId.Value, DataType = "String" },
             [HeaderNames.Topic] = new { StringValue = topicArn, DataType = "String" },
             [HeaderNames.ContentType] = new { StringValue = message.Header.ContentType.ToString(), DataType = "String" },
-            [HeaderNames.HandledCount] = new { StringValue = Convert.ToString(message.Header.HandledCount), DataType = "String" },
+            [HeaderNames.CloudEventHeaders] = new { StringValue = ToCloudEventHeadersJson(message), DataType = "String" },
 #pragma warning disable CS0618 // Preserve the legacy message type for transport compatibility.
             [HeaderNames.MessageType] = new { StringValue = message.Header.MessageType.ToString(), DataType = "String" },
 #pragma warning restore CS0618
@@ -372,8 +374,7 @@ public class AwsScheduler(
             messageAttributes.Add(HeaderNames.ReplyTo, new { StringValue = Convert.ToString(message.Header.ReplyTo.Value), DataType = "String" });
         }
 
-        var bagJson = JsonSerializer.Serialize(message.Header.Bag, JsonSerialisationOptions.Options);
-        messageAttributes[HeaderNames.Bag] = new { StringValue = Convert.ToString(bagJson), DataType = "String" };
+        messageAttributes[HeaderNames.Bag] = new { StringValue = ToBagJson(message), DataType = "String" };
 
         var request = new Dictionary<string, object?>
         {
@@ -396,6 +397,41 @@ public class AwsScheduler(
         return request;
     }
 
+    private static string ToBagJson(Message message)
+    {
+        var bag = message.Header.BagWithoutLocalHeaders();
+        bag[HeaderNames.HandledCount] = message.Header.HandledCount.ToString(CultureInfo.InvariantCulture);
+        return JsonSerializer.Serialize(bag, JsonSerialisationOptions.Options);
+    }
+
+    private static string ToCloudEventHeadersJson(Message message)
+    {
+        var cloudEventHeaders = new Dictionary<string, string>
+        {
+            [HeaderNames.DataContentType] = message.Header.ContentType.ToString(),
+            [HeaderNames.SpecVersion] = message.Header.SpecVersion,
+            [HeaderNames.Type] = message.Header.Type.Value,
+            [HeaderNames.Source] = message.Header.Source.OriginalString,
+            [HeaderNames.Time] = message.Header.TimeStamp.ToRfc3339(),
+            [HeaderNames.Baggage] = message.Header.Baggage.ToString()
+        };
+
+        AddWhenPresent(cloudEventHeaders, HeaderNames.Subject, message.Header.Subject);
+        AddWhenPresent(cloudEventHeaders, HeaderNames.DataSchema, message.Header.DataSchema?.OriginalString);
+        AddWhenPresent(cloudEventHeaders, HeaderNames.DataRef, message.Header.DataRef);
+        AddWhenPresent(cloudEventHeaders, HeaderNames.TraceParent, message.Header.TraceParent?.Value);
+        AddWhenPresent(cloudEventHeaders, HeaderNames.TraceState, message.Header.TraceState?.Value);
+        return JsonSerializer.Serialize(cloudEventHeaders, JsonSerialisationOptions.Options);
+    }
+
+    private static void AddWhenPresent(Dictionary<string, string> headers, string name, string? value)
+    {
+        if (!string.IsNullOrEmpty(value))
+        {
+            headers[name] = value!;
+        }
+    }
+
     private static Dictionary<string, object?> ToSendMessageRequest(string queueUrl, Message message)
     {
         var messageAttributes = new Dictionary<string, object>
@@ -403,7 +439,7 @@ public class AwsScheduler(
             [HeaderNames.Id] = new { StringValue = message.Header.MessageId.Value, DataType = "String" },
             [HeaderNames.Topic] = new { StringValue = queueUrl, DataType = "String" },
             [HeaderNames.ContentType] = new { StringValue = message.Header.ContentType.ToString(), DataType = "String" },
-            [HeaderNames.HandledCount] = new { StringValue = Convert.ToString(message.Header.HandledCount), DataType = "String" },
+            [HeaderNames.CloudEventHeaders] = new { StringValue = ToCloudEventHeadersJson(message), DataType = "String" },
 #pragma warning disable CS0618 // Preserve the legacy message type for transport compatibility.
             [HeaderNames.MessageType] = new { StringValue = message.Header.MessageType.ToString(), DataType = "String" },
 #pragma warning restore CS0618
@@ -425,9 +461,7 @@ public class AwsScheduler(
             messageAttributes.Add(HeaderNames.CorrelationId, new { StringValue = message.Header.CorrelationId.Value, DataType = "String" });
         }
 
-        // we can set up to 10 attributes; we have set 6 above, so use a single JSON object as the bag
-        var bagJson = JsonSerializer.Serialize(message.Header.Bag, JsonSerialisationOptions.Options);
-        messageAttributes[HeaderNames.Bag] = new { StringValue = bagJson, DataType = "String" };
+        messageAttributes[HeaderNames.Bag] = new { StringValue = ToBagJson(message), DataType = "String" };
 
         var request = new Dictionary<string, object?>
         {
