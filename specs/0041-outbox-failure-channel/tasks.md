@@ -88,7 +88,7 @@ ADR: Implementation Approach steps 1-3
   - The `GetPipeline` lookup stays outside the helper's `try`, as it is today.
   - No new test. Commit as `refactor:`.
 
-- [ ] **STRUCTURAL: 3 — Extract the archiver's dispatched pass**
+- [x] **STRUCTURAL: 3 — Extract the archiver's dispatched pass**
   - Depends on: none
   - Needed by: 30
   - In `OutboxArchiver<TMessage, TTransaction>`, extract the dispatched pass of `Archive` and `ArchiveAsync` into private methods. The early `return` on an empty page in `Archive` then ends only that pass.
