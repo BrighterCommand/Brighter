@@ -80,7 +80,7 @@ ADR: Implementation Approach steps 1-3
   - Move the private static `GetProducerLookupTopic` in `OutboxProducerMediator<TMessage, TTransaction>` to an internal `Message.ProducerLookupTopic()`. Every call site in the mediator then calls the message's method.
   - No new test. The existing dispatch tests stay green. Commit as `refactor:`.
 
-- [ ] **STRUCTURAL: 2 — Let the resilience helpers return the exception they caught**
+- [x] **STRUCTURAL: 2 — Let the resilience helpers return the exception they caught**
   - Depends on: none
   - Needed by: 7 and every raise-site slice
   - Move the bodies of `ExecuteWithResiliencePipeline` and `ExecuteWithResiliencePipelineAsync` into new private `TryExecuteWithResiliencePipeline` and `TryExecuteWithResiliencePipelineAsync`. Each returns `Exception?`: null on success, the caught exception on failure.
