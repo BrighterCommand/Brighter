@@ -238,7 +238,7 @@ public class AwsScheduler(
     private async Task<Target> CreateTargetAsync(string id, Message message, bool async)
     {
         var roleArn = scheduler.RoleArn;
-        if (scheduler.UseMessageTopicAsTarget)
+        if (scheduler.UseMessageTopicAsTarget && !RoutingKey.IsNullOrEmpty(message.Header.Topic))
         {
             var topicArn = await GetTopicAsync(message);
             if (!string.IsNullOrEmpty(topicArn))
