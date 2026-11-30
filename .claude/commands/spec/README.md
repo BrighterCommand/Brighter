@@ -606,6 +606,7 @@ task's leading label case-insensitively and treats synonyms as one shape:
 | Documentation | `DOC`, `DOCUMENT` | `docs:` |
 | Scaffolding | `SETUP` | `chore:` |
 | Checkpoint | `VERIFY`, `VALIDATION` | bookkeeping tick only |
+| Project | `PROJECT` | bookkeeping tick only for a verification or check; `chore:` for setup; skipped `- [!]` if a check fails or needs a source change |
 
 Anything else it marks `- [!]` and skips rather than improvising. The labels come from the ~750
 tasks currently in `specs/`; an unlisted label is skipped for a human to decide, never mapped to the
