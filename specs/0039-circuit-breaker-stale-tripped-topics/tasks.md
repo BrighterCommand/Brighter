@@ -2266,7 +2266,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.22
   - References: `src/Paramore.Brighter/CircuitBreaker/RelationDatabaseTrippedTopicStore.cs:151-172`, `tests/Paramore.Brighter.MSSQL.Tests/CircuitBreaker/When_the_mssql_trip_store_fails_for_a_reason_other_than_a_deadlock_should_throw_without_retrying.cs`.
 
-- [ ] **CHARACTERISE: T3.25 - A Sqlite trip store write behind a held write lock ends at the command timeout without a retry**
+- [x] **CHARACTERISE: T3.25 - A Sqlite trip store write behind a held write lock ends at the command timeout without a retry**
   - **USE COMMAND**: `/tdd:test-first when a sqlite trip store write waits behind another connection's write lock should fail at its command timeout with SQLITE_BUSY and make one attempt`
   - Test location: "tests/Paramore.Brighter.Sqlite.Tests/CircuitBreaker"
   - Test file: `When_a_sqlite_write_lock_is_held_past_the_command_timeout_should_fail_without_a_retry.cs`
