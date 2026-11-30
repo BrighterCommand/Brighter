@@ -2391,14 +2391,14 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.16
   - References: `setup-spanner-emulator.sh`, `tests/Paramore.Brighter.Gcp.Tests/Spanner/SpannerTestHelper.cs`.
 
-- [ ] **PROJECT: T3.34 - Check that a SpannerParameter accepts the base's DbType.String topic parameter**
+- [x] **PROJECT: T3.34 - Check that a SpannerParameter accepts the base's DbType.String topic parameter**
   - Against the emulator, create a `SpannerCommand` through `connection.CreateCommand()`, and add a parameter as `RelationDatabaseTrippedTopicStore.AddParameter` does (`:193`, `DbType.String`, `:211`). Confirm that it binds to a `STRING(255)` column in `WHERE` and in `VALUES`.
   - If it binds, record that in the commit message (`chore:`) and skip T3.34a. If it does not, T3.34a runs.
   - Covers: NFR-11. ADR 0093 step 11, *Where each type is touched* (the `RelationDatabaseTrippedTopicStore` exception).
   - Depends on: T3.33
   - References: `src/Paramore.Brighter/CircuitBreaker/RelationDatabaseTrippedTopicStore.cs:193-211`.
 
-- [ ] **TEST + IMPLEMENT: T3.34a - Only if T3.34 finds a quirk: the base lets a dialect bind its own topic parameter, with no change on MsSql, PostgreSql and MySql**
+- [!] **TEST + IMPLEMENT: T3.34a - Only if T3.34 finds a quirk: the base lets a dialect bind its own topic parameter, with no change on MsSql, PostgreSql and MySql** <!-- RALPH-SKIPPED: T3.34 found no quirk, the DbType.String topic binds in WHERE and VALUES -->
   - **USE COMMAND**: `/tdd:test-first when a relational trip store dialect overrides how the topic parameter is bound should bind the topic its way while the existing stores bind it as before`
   - Test location: "tests/Paramore.Brighter.Gcp.Tests/Spanner/CircuitBreaker"
   - Test file: `When_a_relational_trip_store_dialect_binds_a_spanner_topic_should_match_the_string_column.cs`
