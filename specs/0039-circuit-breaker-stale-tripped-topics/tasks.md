@@ -2358,7 +2358,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.22
   - References: `src/Paramore.Brighter.BoxProvisioning.Sqlite/SqliteBoxProvisioningExtensions.cs:48`, `src/Paramore.Brighter.BoxProvisioning.MsSql/MsSqlBoxProvisioningExtensions.cs:154-171`, `src/Paramore.Brighter.BoxProvisioning.MsSql/MsSqlTrippedTopicsMigrationCatalog.cs`, `tests/Paramore.Brighter.Sqlite.Tests/BoxProvisioning/When_sqlite_outbox_provisioner_runs_on_fresh_database_it_should_create_outbox_table.cs`.
 
-- [ ] **TEST + IMPLEMENT: T3.31 - A Sqlite trip table created by hand is bootstrapped through the TripTime discriminator**
+- [x] **TEST + IMPLEMENT: T3.31 - A Sqlite trip table created by hand is bootstrapped through the TripTime discriminator**
   - **USE COMMAND**: `/tdd:test-first when the sqlite trip table provisioner finds a trip table created by hand without history should detect it by its TripTime column and record version 1`
   - Test location: "tests/Paramore.Brighter.Sqlite.Tests/BoxProvisioning"
   - Test file: `When_sqlite_tripped_topics_provisioner_finds_existing_table_without_history_it_should_bootstrap.cs`
