@@ -29,6 +29,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Paramore.Brighter.CircuitBreaker;
+using Paramore.Brighter.Sqlite;
 
 namespace Paramore.Brighter.Outbox.Sqlite;
 
@@ -61,6 +62,22 @@ public class SqliteTrippedTopicStore : RelationDatabaseTrippedTopicStore
         string tableName = DEFAULT_TABLE_NAME,
         TimeSpan? commandTimeout = null)
         : base(connectionProvider, QualifiedTable(tableName), commandTimeout)
+    {
+    }
+
+    /// <summary>
+    /// Creates a store over the trip table in the database a relational database configuration names.
+    /// </summary>
+    /// <param name="configuration">The configuration whose connection string names the database that holds the trip table.</param>
+    /// <param name="tableName">The name of the trip table.</param>
+    /// <param name="commandTimeout">
+    /// How long a command may run, rounded up to whole seconds with a minimum of one. Null means 2 seconds, the default store timeout.
+    /// </param>
+    public SqliteTrippedTopicStore(
+        IAmARelationalDatabaseConfiguration configuration,
+        string tableName = DEFAULT_TABLE_NAME,
+        TimeSpan? commandTimeout = null)
+        : this(new SqliteConnectionProvider(configuration), tableName, commandTimeout)
     {
     }
 
