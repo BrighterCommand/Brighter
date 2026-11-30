@@ -2235,7 +2235,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - References: `src/Paramore.Brighter.Outbox.Sqlite/SqliteOutbox.cs:118-122` (the inline path the store must not take), `src/Paramore.Brighter/CircuitBreaker/IAmATrippedTopicStore.cs`.
 
 
-- [ ] **CHARACTERISE: T3.23a - A Sqlite trip store call after an abandoned one waits for it to finish**
+- [x] **CHARACTERISE: T3.23a - A Sqlite trip store call after an abandoned one waits for it to finish**
   - **USE COMMAND**: `/tdd:test-first when a sqlite trip store call was abandoned on cancellation and another call starts should wait for the abandoned call to finish before running`
   - Test location: "tests/Paramore.Brighter.Sqlite.Tests/CircuitBreaker"
   - Test file: `When_a_sqlite_trip_store_call_follows_an_abandoned_one_should_wait_for_it.cs`
