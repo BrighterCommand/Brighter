@@ -2381,7 +2381,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
 
 ### Phase 3c - Spanner
 
-- [ ] **PROJECT: T3.33 - Check the Spanner emulator's THEN RETURN and GoogleSQL's reading of the old row in SET**
+- [x] **PROJECT: T3.33 - Check the Spanner emulator's THEN RETURN and GoogleSQL's reading of the old row in SET**
   - Against the local Spanner emulator (`./setup-spanner-emulator.sh`), in a scratch test that is not committed:
     - Run `UPDATE ... SET ... WHERE Topic = @t THEN RETURN Topic, PriorTripTime, TripTime, EndedAt`.
     - Run `INSERT ... THEN RETURN ...`.
