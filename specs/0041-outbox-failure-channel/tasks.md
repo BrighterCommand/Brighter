@@ -57,7 +57,7 @@ A CHARACTERISE test is never rewritten to fail, and is never returned as `ALREAD
 - `DOC`: documentation.
 
 **Left to code review.** These ADR points have no test of their own:
-- the `ArgumentNullException` of the registry constructor and of the DI step for a null argument, which are one-line guard clauses;
+- the `ArgumentNullException` of the DI step for a null argument, which is a one-line guard clause;
 - the NULL-safe expiry fragment of each relational dialect. A message header always carries a topic and a timestamp, so only a row written outside Brighter can hold a null, and the generated suites write rows only through the outbox's `Add`;
 - a container without `IServiceProviderIsService`, which counts as having no archiver. Microsoft's container always provides the service, and the DI tests use only that container.
 
@@ -116,7 +116,7 @@ ADR: step 4; Key Components `OutboxNotificationKind`, `OutboxNotification`, `Out
       - `Validate()`, which throws `ConfigurationException` naming the setting and value.
     - Add the `OutboxNotificationRegistry` public constructor, which calls `Validate()` before anything else.
 
-- [ ] **TEST + IMPLEMENT: 5 — The registry keys one channel per publication and finds it by topic and type**
+- [x] **TEST + IMPLEMENT: 5 — The registry keys one channel per publication and finds it by topic and type**
   - Depends on: 4
   - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxNotifications"
   - Test files, in order:
@@ -130,19 +130,23 @@ ADR: step 4; Key Components `OutboxNotificationKind`, `OutboxNotification`, `Out
        - **USE COMMAND**: `/tdd:test-first when looking up an unknown key should throw a configuration exception naming topic and type`
     5. `When_an_unattached_registry_is_disposed_should_end_a_waiting_read.cs` (ADR further test 4)
        - **USE COMMAND**: `/tdd:test-first when an unattached registry is disposed should end a waiting read`
+    6. `When_a_producer_registry_is_null_should_throw_an_argument_null_exception.cs` (ADR constructor row; added after review)
+       - **USE COMMAND**: `/tdd:test-first when a producer registry is null should throw an argument null exception`
   - Test should verify:
     - `Keys` holds one `ProducerKey` per producer, and each key's channel has that key and `Capacity`.
     - A `Dictionary<RoutingKey, …>` `ProducerRegistry` yields `CloudEventsType.Empty` in the key.
     - A third-party registry that returns no producer for both probes makes the constructor throw.
     - `LookupBy` with an unknown key throws `ConfigurationException`.
     - A `ReadAllAsync` waiting on an unattached registry ends after `Dispose`, without throwing.
+    - A null producer registry makes the constructor throw `ArgumentNullException` naming `producerRegistry`.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
-    - Add `IAmAnOutboxNotificationRegistry` (`Keys`, `LookupBy(RoutingKey, CloudEventsType? = null)`) and `IAmAnOutboxNotificationChannel` (`Key`, `DroppedCount`, `ReadAllAsync(CancellationToken)`).
+    - Add `IAmAnOutboxNotificationRegistry` (`Keys`, `LookupBy(RoutingKey, CloudEventsType? = null)`) and `IAmAnOutboxNotificationChannel` (`Key`, `ReadAllAsync(CancellationToken)`; `DroppedCount` comes with the test of task 11).
     - Add `OutboxNotificationChannel` with public `Capacity` and an internal constructor and `Close`. Its `ReadAllAsync` delegates to the buffer's reader, which is enough for test 5. Task 15 replaces it with its own iterator. It holds a `Channel.CreateBounded` buffer with `AllowSynchronousContinuations = false` and `SingleReader`/`SingleWriter` false.
     - Add the registry's constructor:
       - probe each producer by (topic, type), then by topic alone, comparing by reference;
       - throw when neither probe finds the producer;
+      - throw `ArgumentNullException` for a null producer registry, after `Validate`;
       - keep the keys in a dictionary, so lookups do not depend on the producer registry later.
     - Add `Dispose`, which closes every channel.
     - Add `OutboxNotification` as `(Id, Topic, Kind, Exception, OccurredAt)`.
@@ -1349,6 +1353,7 @@ Reading notes:
 | Second mediator throws, adds no handler | 8 |
 | Registry from another producer registry makes `Attach` throw | 8 |
 | `Dispose` on an unattached registry ends a waiting read | 5 |
+| Null producer registry makes the registry constructor throw | 5 |
 | Cancelled after first read of a full buffer | 15 |
 | Own `IAmProducersConfiguration` | 36.3 |
 | Two containers, two registries | 36.4 |
