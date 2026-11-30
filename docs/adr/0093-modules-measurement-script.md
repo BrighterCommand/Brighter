@@ -5,7 +5,7 @@ status: Accepted
 author:
   - "Ian Cooper"
 created: 2026-11-23
-summary: "Every number in the refactor-modules flow comes from one dependency-free C# file-based app, .claude/commands/refactor/modules_measure.cs (--root, --out; exit 0 success, 2 usage error, 3 no modules, 70 internal fault), which lexes each counted source file once, computes FR-4 to FR-13's quantities and candidates by stated lexical rules, and atomically writes one deterministic, line-per-entry JSON record into a spec directory, the flow's working directory .work/modules/, or the temporary directory. Its sibling test script modules_measure_tests.cs materialises tracked fixture trees from .claude/test-fixtures/modules/ into a temporary directory before measuring them, and one path-scoped allow-list entry covers the commands' calls of the script."
+summary: "Every number in the refactor-modules flow comes from one dependency-free C# file-based app, .claude/commands/refactor/modules_measure.cs (--root, --out; exit 0 success, 2 usage error, 3 no modules, 70 internal fault), which lexes each counted source file once, computes FR-4 to FR-13's quantities and candidates by stated lexical rules, and atomically writes one deterministic, line-per-entry JSON record into a spec directory or the flow's working directory .work/modules/. Its sibling test script modules_measure_tests.cs materialises tracked fixture trees from .claude/test-fixtures/modules/ under the repository's .work/tests/ before measuring them, and one path-scoped allow-list entry covers the commands' calls of the script."
 tags:
   - "meta"
   - "testing"
@@ -63,7 +63,7 @@ These words have the meanings that [requirements § Definitions](../../specs/003
 - **Declaration start**: a token position where a type or member declaration may begin. *The declaration scanner* states the rule.
 - **File facts**: what the scanner extracts from one counted source file. Every measured quantity is computed from file facts and project files, never from raw text, except FR-4's line count and FR-13's differing-line count.
 - **Use rules U1–U4**: the lexical rule for `spurious-reference` evidence. *The candidate rules* states it.
-- **Materialised fixture**: a copy of a tracked fixture tree, made in a temporary directory by the test script, that the measurement script runs over. *The test script and its fixtures* states why.
+- **Materialised fixture**: a copy of a tracked fixture tree, made by the test script in a fresh, uniquely named directory under `.work/tests/` at the repository root, that the measurement script runs over. *The test script and its fixtures* states why.
 
 ### Where this ADR sits
 
@@ -112,7 +112,7 @@ The mechanism that produces these failures is the line: a line search sees chara
 
 **One dependency-free C# file-based app lexes every counted source file once into code tokens, derives every quantity FR-4 to FR-13 define from those tokens and from the project files' XML by the rules stated here, and writes one deterministic JSON record, one entry per line, atomically to a confined output path.**
 
-The script is a pipeline with no state between runs: arguments, discovery, project files, lexing, scanning, aggregation, candidate rules, serialisation, write. The lexer knows C# literals and comments but nothing about declarations. The scanner knows declarations but applies no threshold. Only the rule-holding roles decide anything, and they decide from recorded, rounded values. A sibling test script materialises tracked fixture trees into a temporary directory and asserts on record fields. One allow-list entry permits the commands' invocations, and the script itself refuses to write anywhere except a spec directory, the working directory `.work/modules/` or the temporary directory.
+The script is a pipeline with no state between runs: arguments, discovery, project files, lexing, scanning, aggregation, candidate rules, serialisation, write. The lexer knows C# literals and comments but nothing about declarations. The scanner knows declarations but applies no threshold. Only the rule-holding roles decide anything, and they decide from recorded, rounded values. A sibling test script materialises tracked fixture trees under `.work/tests/` and asserts on record fields. One allow-list entry permits the commands' invocations, and the script itself refuses to write anywhere except a spec directory or the working directory `.work/modules/`.
 
 ### The mechanism, end to end
 
@@ -153,8 +153,8 @@ flowchart LR
     subgraph FIX[".claude/test-fixtures/modules/"]
         FX["fixture trees<br/>new"]
     end
-    subgraph TMP["OS temporary directory"]
-        MAT["materialised fixtures"]
+    subgraph TESTS[".work/tests/, ignored"]
+        MAT["materialised fixtures<br/>and their records"]
     end
     subgraph WORK[".work/modules/, ignored"]
         TR["working records<br/>survey, suggest"]
@@ -174,7 +174,7 @@ flowchart LR
     MT -->|copies| FX
     MT -->|writes| MAT
     MT -->|invokes| MS
-    MS -->|reads| MAT
+    MS -->|"reads, writes records"| MAT
 ```
 
 Dependencies point from the caller to what it reads or runs. The measurement script reads no command file and no fixture definition. The test script reads the fixtures and runs the measurement script as a child process, and it never reads the script's source.
@@ -202,7 +202,7 @@ All the roles below except the last three are types inside `modules_measure.cs`.
 | Judges use | `UseEvidence` | Decides whether module A uses module B, by U1–U4 | deciding | `FileFacts`, `TypeCatalogue` |
 | Applies the candidate rules | `CandidateRules` | Applies FR-13's six rules to recorded values | deciding | `DependencyGraph`, `TypeCatalogue`, `SeamFinder`, `ConstructionIndex`, `UseEvidence` |
 | Writes the record | `RecordWriter` | Builds the record in fixed field order, sorts every list, writes it atomically | doing | — |
-| Builds a fixture root | `FixtureMaterialiser` | Copies a tracked fixture into a temporary root, strips `.fixture` suffixes, generates the files git cannot keep | doing | — |
+| Builds a fixture root | `FixtureMaterialiser` | Copies a tracked fixture into a fresh root under `.work/tests/`, strips `.fixture` suffixes, generates the files git cannot keep | doing | — |
 | Runs the script | `MeasureRun` | Runs the measurement script as a child; captures exit status, standard error and the record | doing | — |
 | Checks a record | `Check` rows | Decide each assertion; print a `FAIL` line for each failure | deciding | `MeasureRun` |
 
@@ -220,7 +220,7 @@ The `--` after the script's path is load-bearing. ADR 0072 measured that, withou
 | --- | --- | --- | --- |
 | `Invocation.Parse(args)` | the script's arguments: `--root {dir}` and `--out {file}`, each exactly once, in either order | an `Invocation` with both paths made absolute against the current directory | usage error when an option is missing, repeated or unknown, or has no value |
 | root check | `--root` | — | usage error when the root is not an existing directory |
-| output check | `--out` | — | usage error when the path does not end in `.json`, its parent directory does not exist, it names an existing directory, or it is outside all of `{root}/specs/`, `{root}/.work/modules/` and the directory `Path.GetTempPath()` returns |
+| output check | `--out` | — | usage error when the path does not end in `.json`, its parent directory does not exist, it names an existing directory, or it is outside both `{root}/specs/` and `{root}/.work/modules/` |
 | module glob | `{root}/src/*/*.csproj` | the module list | no modules when the glob matches nothing |
 
 | Outcome | Exit status | Writes | Standard error |
@@ -233,7 +233,7 @@ The `--` after the script's path is load-bearing. ADR 0072 measured that, withou
 
 The script writes nothing to standard output, because the toolchain writes compiler warnings there on a recompile (ADR 0072). ADR 0094 maps the outcomes onto FR-3's messages: `3` is the no-modules message, and every status other than `0` and `3` is the tooling-fault message, naming `usage error` for `2`, `internal fault` for `70`, and `exited {n}` otherwise.
 
-Two of FR-3's usage errors exist to scope the allow-list entry. A repeated option is a usage error, so `--root . --out x.json --root /elsewhere` cannot widen what the entry permits. An output path outside a spec directory, the working directory and the temporary directory is a usage error, so the entry cannot overwrite a source file. The temporary directory stays permitted because the test script writes the records of materialised fixtures there. The output check's other three refusals go beyond FR-3's list: a path that does not end in `.json`, a path whose parent directory does not exist, and a path that names an existing directory.
+Two of FR-3's usage errors exist to scope the allow-list entry. A repeated option is a usage error, so `--root . --out x.json --root /elsewhere` cannot widen what the entry permits. An output path outside both a spec directory and the working directory is a usage error, so the entry cannot overwrite a source file. The operating system's temporary directory is not a permitted place: the test script writes each materialised fixture's record under that fixture's own `{root}/.work/modules/`, which the check already accepts. The output check's other three refusals go beyond FR-3's list: a path that does not end in `.json`, a path whose parent directory does not exist, and a path that names an existing directory.
 
 #### The record
 
@@ -448,10 +448,12 @@ dotnet run .claude/commands/refactor/modules_measure_tests.cs
 | Member | Input | Output | Error conditions |
 | --- | --- | --- | --- |
 | the test script | none; the current directory is the repository root | one `FAIL {row}: {message}` line per failed assertion, `INFO` and `WARN` lines, then a summary | exits `1` on any failed assertion, on a missing fixture root, or when the measurement script does not run at all; otherwise `0` |
-| `FixtureMaterialiser` | a fixture name | a root under `Directory.CreateTempSubdirectory()`, deleted in a `finally` | a missing fixture directory is a `FAIL` |
+| `FixtureMaterialiser` | a fixture name | a fresh, uniquely named root `.work/tests/{random}` under the repository root, which it locates from the script's own location, creating `.work/` and `.work/tests/` as needed and `.work/.gitignore` holding `*` when it is absent; the root is deleted in a `finally` | a missing fixture directory is a `FAIL` |
 | `MeasureRun` | a root, an output path and an optional working directory and culture | exit status, standard error, and the record's raw text and `JsonDocument` | a record that does not parse as one JSON object is a `FAIL` |
 
 The fixtures are tracked under `.claude/test-fixtures/modules/`, one directory per tree, each with a `README.md` stating its purpose. A tracked file whose name ends in `.fixture` is copied with that suffix removed. Every `.csproj` and `Directory.Build.props` in a fixture is therefore tracked as `{name}.csproj.fixture` or `Directory.Build.props.fixture`. No tracked file under `.claude/` is an MSBuild file, so `Brighter.slnx`, CI's build and CI's solution check cannot reach a fixture. The script never runs against the tracked tree itself, only against a materialised copy.
+
+The test script does not use the operating system's temporary directory, and ADR 0096's API diff test script follows the same rule. Every copy lives under `.work/tests/`, which `.work/.gitignore` ignores, following ADR 0094's rule for creating that file: write it holding `*` when it is absent, and never rewrite an existing one. `.work/tests/` is deliberately not `.work/modules/`, so suggest's `rm -rf .work/modules` cannot remove a materialised copy or a scratch repository in progress; only the repository row's kept record, `{repository}/.work/modules/repository-row.json`, lies where that removal reaches. Each row writes its record to `{root}/.work/modules/` inside its own materialised root, creating that directory first. The module glob and the test-project glob never reach `.work/`, so a record there is never measured.
 
 | Fixture tree | Holds | Asserted |
 | --- | --- | --- |
@@ -478,8 +480,8 @@ The test script generates the files that git cannot keep, and the files too regu
 The script also runs these rows, which use no tree of their own. NFR-7's table names a `determinism` fixture. The Determinism row below discharges it, over the `candidates` tree, because a determinism check needs only a tree to re-measure, not a tree of its own, and `candidates` exercises every candidate kind as well as the graph and type counts they rest on. There is therefore no `determinism` directory, and NFR-7 stands as written.
 
 - **Usage.** Each FR-3 usage error, including a repeated `--root` and an output outside every permitted place, and each of the output check's three further refusals, gives `2` and writes nothing (AC-8).
-- **Determinism.** The `candidates` fixture is materialised twice, the second time with its files created in reverse order. The second run starts from another working directory with `LANG` and `LC_ALL` set to `tr_TR.UTF-8`. Both records must be byte-identical, and neither may contain the temporary root's path (AC-19). The run also asserts that the raw text holds a literal backtick identity and a literal `->`, which would fail if the writer fell back to the default encoder.
-- **Repository.** The script runs over the repository root. The row asserts only what holds for any tree: outcome `0`, CT equal to twice the edge count, every edge endpoint a module, and a byte-identical second run. It prints AC-9's, AC-14's, AC-16's, AC-17's and AC-18's figures as `INFO` lines and the run time as a `WARN` line when it exceeds 60 seconds (NFR-9). The figures themselves are checked by hand at acceptance, because asserting them would fail on every unrelated change to the tree.
+- **Determinism.** The `candidates` fixture is materialised twice, the second time with its files created in reverse order. The second run starts from another working directory, itself under `.work/tests/`, with `LANG` and `LC_ALL` set to `tr_TR.UTF-8`. Both records must be byte-identical, and neither may contain its materialised root's path (AC-19). The run also asserts that the raw text holds a literal backtick identity and a literal `->`, which would fail if the writer fell back to the default encoder.
+- **Repository.** The script runs over the repository root and writes its record to `{repository}/.work/modules/repository-row.json`, creating `.work/modules/` and, when absent, `.work/.gitignore` first. The file is kept after the row, so that acceptance can search it, and each run overwrites it. The row asserts only what holds for any tree: outcome `0`, CT equal to twice the edge count, every edge endpoint a module, and a byte-identical second run. It prints AC-9's, AC-14's, AC-16's, AC-17's and AC-18's figures as `INFO` lines and the run time as a `WARN` line when it exceeds 60 seconds (NFR-9). The figures themselves are checked by hand at acceptance, because asserting them would fail on every unrelated change to the tree.
 
 #### Where each type is touched
 
@@ -514,7 +516,7 @@ A tracked fixture `.csproj` fails CI's solution check, and a tracked `bin/`, `ob
 
 #### Why one allow-list entry, and why the script confines its output
 
-The commands' four invocations differ only in the output path: `.work/modules/survey-record.json` for survey, `.work/modules/suggest-record.json` for suggest, `baseline.json` for evaluate and `after.json` for check. One entry, fixed up to `--out`, covers all four, so the script needs no second entry. The script's own refusals do the scoping instead: an output outside a spec directory, the working directory `.work/modules/` or the temporary directory, or a repeated option, is a usage error. The temporary directory is permitted for the test script's materialised fixtures, not for the commands. The flow's other entries do not run this script: an exact `rm` rule for `.work/modules`, which removes working files and which ADR 0094 decides, and the API diff script's entry, which ADR 0096 decides. The test script needs no entry, because a person runs it, as with `show_me_facts_tests.cs` (ADR 0072).
+The commands' four invocations differ only in the output path: `.work/modules/survey-record.json` for survey, `.work/modules/suggest-record.json` for suggest, `baseline.json` for evaluate and `after.json` for check. One entry, fixed up to `--out`, covers all four, so the script needs no second entry. The script's own refusals do the scoping instead: an output outside both a spec directory and the working directory `.work/modules/`, or a repeated option, is a usage error. The flow's other entries do not run this script: an exact `rm` rule for `.work/modules`, which removes working files and which ADR 0094 decides, and the API diff script's entry, which ADR 0096 decides. The test script needs no entry, because a person runs it, as with `show_me_facts_tests.cs` (ADR 0072).
 
 #### Why one entry per line
 
@@ -566,7 +568,8 @@ Numbered in commit order. Each behavioural step is test-first: the fixture and i
 - A lone CR, a BOM, invalid UTF-8 or an unterminated literal produces a warning, never a crash.
 - The record is searchable one entry at a time, which suits an agent's `Grep`.
 - No fixture can reach `Brighter.slnx` or a CI build, and the solution check stays green (NFR-7, NFR-11).
-- One allow-list entry for the script, which permits nothing but this script writing a record into a spec directory, the working directory or the temporary directory (NFR-6, AC-59).
+- One allow-list entry for the script, which permits nothing but this script writing a record into a spec directory or the working directory (NFR-6, AC-59).
+- No test run writes outside the repository, and suggest's `rm -rf .work/modules` cannot remove a materialised copy or a scratch repository.
 
 ### Negative
 
@@ -577,8 +580,8 @@ Numbered in commit order. Each behavioural step is test-first: the fixture and i
 - The `candidates` fixture's hub modules and pinning test files are generated, so a reader sees their arithmetic in a README, not their files.
 - The acceptance figures are not a regression test. After acceptance, nothing fails when the lexer drifts on the real tree in a way no fixture covers.
 - ADR 0096's API diff script carries a copy of `CSharpLexer`, so a lexer fix must be made in both files.
-- The output-path refusals mean a person who wants a record elsewhere must write it to the working directory or the temporary directory and copy it.
-- Behaviour on Windows is untested. In particular, whether the confinement check accepts the test script's temporary paths and `{root}/.work/modules/` with `\` separators has not been checked there.
+- The output-path refusals mean a person who wants a record elsewhere must write it to the working directory and copy it.
+- Behaviour on Windows is untested. In particular, whether the confinement check accepts `{root}/specs/` and `{root}/.work/modules/` with `\` separators has not been checked there.
 
 ### Risks and Mitigations
 

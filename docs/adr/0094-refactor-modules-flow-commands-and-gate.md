@@ -346,7 +346,7 @@ When `{out}` lies under `.work/modules/`, the block prepares the working directo
 1. `mkdir -p .work/modules`
 2. If `test -f .work/.gitignore` fails, write `.work/.gitignore` holding the single line `*`. An existing `.work/.gitignore` is left as it is.
 
-The pattern `*` matches every path under `.work/`, including `.work/.gitignore` itself, so the working directory is ignored with no edit to the root `.gitignore`, and `git status --porcelain` never shows it. `.work/` is a repository-level scratch area that other flows may share later. This flow owns only `.work/modules/`, and never removes `.work/.gitignore`.
+The pattern `*` matches every path under `.work/`, including `.work/.gitignore` itself, so the working directory is ignored with no edit to the root `.gitignore`, and `git status --porcelain` never shows it. `.work/` is a repository-level scratch area that other flows may share later. This flow owns `.work/modules/`, where its commands write, and `.work/tests/`, where its two test scripts build their fixture copies and scratch repositories (ADR 0093, ADR 0096). The test scripts create `.work/.gitignore` by the same rule. S12's removal names `.work/modules` only, so it never touches a test run, and the flow never removes `.work/.gitignore`.
 
 The invocation is `dotnet run .claude/commands/refactor/modules_measure.cs -- --root . --out {out}`, from the repository root. Its outcomes map as follows:
 

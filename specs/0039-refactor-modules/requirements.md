@@ -275,16 +275,17 @@ tampered, it prints the report's violations, or the tamper case when there are n
 **FR-3 — Every measured value comes from one shipped measurement script, run over a stated root, with defined outcomes.**
 The measurement script is a single file beside the commands. It runs as a .NET file-based app
 (`dotnet run <path> -- <args>`) with no project file, no package reference and no explicit build or
-restore step. It takes a **root** directory: the repository root, or a temporary copy of a fixture tree
-that the test script materialises from `.claude/test-fixtures/modules/` (NFR-7), and an output path.
-The output path must lie under `{root}/specs/`, under `{root}/.work/modules/`, or in the operating
-system's temporary directory. It emits exactly one measurement record. A command that only reads the
+restore step. It takes a **root** directory: the repository root, or a copy of a fixture tree that
+the test script materialises from `.claude/test-fixtures/modules/` under `.work/tests/` (NFR-7), and an
+output path. The output path must lie under `{root}/specs/` or under `{root}/.work/modules/`. It emits
+exactly one measurement record. A command that only reads the
 record (survey, suggest's candidate check) writes it into the **working directory**, `.work/modules/` at
 the repository root, under a file name of its own, `survey-record.json` or `suggest-record.json`, which a
 re-run of that command overwrites, so that the user can inspect it during and after a run. When a command
 first needs `.work/`, it creates `.work/.gitignore` holding `*` if that file is absent, so that everything
 under `.work/`, that file included, is ignored with no edit to the root `.gitignore`. `.work/` is a
-repository-level scratch area, and this flow owns only `.work/modules/`. Survey never removes its files.
+repository-level scratch area. This flow owns `.work/modules/`, where its commands write, and
+`.work/tests/`, where its test scripts build their copies (NFR-7). Survey never removes its files.
 `/refactor:modules-suggest` asks at its end whether to keep or delete `.work/modules/` (FR-14). The
 record is JSON, written by the commands as `baseline.json` and `after.json`. Its field names and structure
 are fixed by the ADR. It contains everything FR-4
@@ -296,8 +297,7 @@ the ADR sets:
 
 - **success**: a record is emitted, including when graph faults exist
 - **usage error**: missing, unrecognised or repeated arguments, a root that does not exist, or an
-  output path outside `{root}/specs/`, `{root}/.work/modules/` and the operating system's temporary
-  directory
+  output path outside both `{root}/specs/` and `{root}/.work/modules/`
 - **no modules**: `{root}/src/*/*.csproj` matches nothing
 
 On usage error and no modules it writes no record and no file. Commands that invoke it map the
@@ -1153,10 +1153,14 @@ The resolver reports the modules slip as valid and not tampered at every step, a
 **NFR-7 — The measurement script has a sibling test script, run against tracked fixtures.**
 A test script beside the measurement script, with no test framework and no project, invokes it
 against fixture trees tracked under `.claude/test-fixtures/modules/`. Fixture project files are tracked
-under a name that is not `*.csproj`, and the test script copies each tree into the operating system's
-temporary directory, restoring the project-file names and generating the cases git cannot keep (`bin/`,
-`obj/`, CRLF, BOM), before it measures the copy. It asserts on fields of the records,
-prints each failed assertion, and exits non-zero if any assertion fails. The fixtures must not be
+under a name that is not `*.csproj`, and the test script copies each tree into a fresh, uniquely named
+directory under `.work/tests/` at the repository root, restoring the project-file names and generating
+the cases git cannot keep (`bin/`, `obj/`, CRLF, BOM), before it measures the copy, and deletes the copy
+afterwards. Neither this test script nor the API diff script's test script (FR-25) uses the operating
+system's temporary directory: each builds every copy and scratch repository under `.work/tests/`, and
+creates `.work/.gitignore` holding `*` when it is absent (FR-3). `.work/tests/` is separate from
+`.work/modules/`, so suggest's removal of the working directory never touches a materialised copy or scratch repository. The test
+script asserts on fields of the records, prints each failed assertion, and exits non-zero if any assertion fails. The fixtures must not be
 reachable from `Brighter.slnx` or from any CI build. The ADR names the fixtures. At minimum they exercise these behaviours, and the flow's resolver fixtures (FR-27) are separate:
 
 | Fixture | Asserted |
