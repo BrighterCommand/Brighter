@@ -132,17 +132,8 @@ public class GatewaySkipConventionAuditTests
 
         try
         {
-            // A conforming marker, so the scan has something legitimate to count alongside the canaries
-            File.WriteAllText(
-                Path.Combine(templateDir, "conforming.cs.liquid"),
-                "[Fact(Skip = \"Deferred: #4240 — not yet conformant\")]\n");
-
-            // Three canaries: a bare reason, the un-reconciled placeholder, and the silent empty skip
-            File.WriteAllText(
-                Path.Combine(generatedDir, "When_a_canary_is_planted.cs"),
-                "[Fact(Skip = \"flaky\")]\n" +
-                "[Fact(Skip = \"Deferred: #NNNN — placeholder\")]\n" +
-                "[Fact(Skip=\"\")]\n");
+            PlantConformingMarker(templateDir);
+            PlantBareReasonPlaceholderAndEmptySkips(generatedDir);
 
             // Act
             var result = GatewaySkipConventionAudit.ScanTree(repoRoot);
@@ -161,6 +152,18 @@ public class GatewaySkipConventionAuditTests
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    private static void PlantConformingMarker(string templateDir) =>
+        File.WriteAllText(
+            Path.Combine(templateDir, "conforming.cs.liquid"),
+            "[Fact(Skip = \"Deferred: #4240 — not yet conformant\")]\n");
+
+    private static void PlantBareReasonPlaceholderAndEmptySkips(string generatedDir) =>
+        File.WriteAllText(
+            Path.Combine(generatedDir, "When_a_canary_is_planted.cs"),
+            "[Fact(Skip = \"flaky\")]\n" +
+            "[Fact(Skip = \"Deferred: #NNNN — placeholder\")]\n" +
+            "[Fact(Skip=\"\")]\n");
 
     private static string? FindRepoRoot(string startDir)
     {

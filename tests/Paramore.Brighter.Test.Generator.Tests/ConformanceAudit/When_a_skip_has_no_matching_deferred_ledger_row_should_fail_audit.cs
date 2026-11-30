@@ -190,15 +190,21 @@ public class LedgerSkipCrossCheckAuditTests
         var repoRoot = Path.Combine(
             Path.GetTempPath(), $"ledger-crosscheck-canary-{Guid.NewGuid():N}");
 
-        // Ledger file
+        WriteLedger(repoRoot, ledgerCells);
+        WriteGeneratedSkips(repoRoot, skipValues);
+        CreateEmptyTemplateRoot(repoRoot);
+
+        return repoRoot;
+    }
+
+    // ConformanceLedger recognises the matrix by its FR-2 + FR-4 column pair, so FR-4 is present,
+    // with Pass cells that contribute nothing to the Deferred sweep.
+    private static void WriteLedger(string repoRoot, IReadOnlyList<string> ledgerCells)
+    {
         var specDir = Path.Combine(repoRoot, "specs",
             "0036-universal-transport-conformance-tests");
         Directory.CreateDirectory(specDir);
 
-        // The FR-4 column is present because ConformanceLedger recognises the conformance matrix
-        // by its FR-2 + FR-4 column pair, and it is the single parser both the generator and this
-        // audit read through.
-        // Its cells are Pass so they contribute nothing to the Deferred sweep under test.
         var dataRows = string.Join(
             "\n", ledgerCells.Select(c => $"| Canary / Config | {c} | Pass |"));
         File.WriteAllText(
@@ -207,8 +213,10 @@ public class LedgerSkipCrossCheckAuditTests
             "| Configuration | FR-2 | FR-4 |\n" +
             "|---|---|---|\n" +
             dataRows + "\n");
+    }
 
-        // Generated directory and file (created only when Skip values are supplied)
+    private static void WriteGeneratedSkips(string repoRoot, IReadOnlyList<string> skipValues)
+    {
         var generatedDir = Path.Combine(
             repoRoot, "tests", "Paramore.Brighter.Canary.Tests",
             "MessagingGateway", "Generated", "Reactor");
@@ -220,14 +228,13 @@ public class LedgerSkipCrossCheckAuditTests
                 Path.Combine(generatedDir, "When_a_canary_skip.cs"),
                 string.Join("\n", skipValues.Select(v => $"[Fact(Skip = \"{v}\")]")) + "\n");
         }
+    }
 
-        // Empty template directory so the scan doesn't mis-count missing roots
+    // The scan must find its template root, so that a missing root is never miscounted.
+    private static void CreateEmptyTemplateRoot(string repoRoot) =>
         Directory.CreateDirectory(Path.Combine(
             repoRoot, "tools", "Paramore.Brighter.Test.Generator",
             "Templates", "MessagingGateway"));
-
-        return repoRoot;
-    }
 
     private static string SyntheticLedgerPath(string repoRoot) =>
         Path.Combine(repoRoot, "specs",

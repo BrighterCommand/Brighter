@@ -64,17 +64,21 @@ public class LedgerCrossCheckUnreadableLedgerTests
 
         Directory.CreateDirectory(Path.GetDirectoryName(LedgerPath(repoRoot))!);
         File.WriteAllText(LedgerPath(repoRoot), ledgerContent);
+        CreateScanRoots(repoRoot);
 
-        // The tree side of the cross-check is irrelevant here, but the roots must exist so that a
-        // missing directory is never what makes the test pass.
+        return repoRoot;
+    }
+
+    // The tree side of the cross-check is irrelevant here, but its roots must exist so that a
+    // missing directory is never what makes the test pass.
+    private static void CreateScanRoots(string repoRoot)
+    {
         Directory.CreateDirectory(Path.Combine(
             repoRoot, "tests", "Paramore.Brighter.Canary.Tests",
             "MessagingGateway", "Generated", "Reactor"));
         Directory.CreateDirectory(Path.Combine(
             repoRoot, "tools", "Paramore.Brighter.Test.Generator",
             "Templates", "MessagingGateway"));
-
-        return repoRoot;
     }
 
     private static string LedgerPath(string repoRoot) => Path.Combine(
