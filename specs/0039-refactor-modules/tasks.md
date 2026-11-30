@@ -110,7 +110,7 @@ None. Two items were ruled before this list was approved:
 
 *Dependencies: none.*
 
-- [ ] **PROJECT: T0.1 — Record baselines before any change**
+- [x] **PROJECT: T0.1 — Record baselines before any change**
   - Do:
     - Record `BASE=$(git merge-base HEAD master)` in the untracked `specs/0039-refactor-modules/baselines.md` (S3, S6).
     - Confirm that `dotnet --version` is 10.x (C-10), and that `git config core.ignorecase` is recorded.
