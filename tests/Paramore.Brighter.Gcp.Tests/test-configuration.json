@@ -68,6 +68,14 @@
       "CollectionName": "Spanner"
     }
   },
+  "TrippedTopicStores": {
+    "Spanner": {
+      "StoreType": "Paramore.Brighter.Outbox.Spanner.SpannerTrippedTopicStore",
+      "StoreProvider": "Paramore.Brighter.Gcp.Tests.Spanner.CircuitBreaker.SpannerTrippedTopicStoreProvider",
+      "Category": "Spanner",
+      "CollectionName": "Spanner"
+    }
+  },
   "GatewayConformance": {
     "SubscriptionType": "Paramore.Brighter.MessagingGateway.GcpPubSub.GcpPubSubSubscription"
   }
