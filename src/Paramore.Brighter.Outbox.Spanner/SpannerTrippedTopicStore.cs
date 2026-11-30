@@ -29,6 +29,7 @@ using System.Data.Common;
 using System.Threading;
 using System.Threading.Tasks;
 using Google.Cloud.Spanner.Data;
+using Grpc.Core;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Spanner;
 
@@ -105,6 +106,15 @@ public class SpannerTrippedTopicStore : RelationDatabaseTrippedTopicStore
     /// <returns>The CREATE INDEX statement, safe to run more than once.</returns>
     public static string GetIndexDDL(string tableName) =>
         $"CREATE INDEX IF NOT EXISTS `idx_{tableName}_EndedAt_TripTime` ON {QualifiedTable(tableName)} (`EndedAt`, `TripTime`)";
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Spanner aborts a read-write transaction that conflicts with another and asks the caller to run it again, so an
+    /// <c>ABORTED</c> status, raised by the client as a <see cref="SpannerException"/> or by the transport as an
+    /// <see cref="RpcException"/>, is retried.
+    /// </remarks>
+    protected override bool IsDeadlock(Exception exception) =>
+        exception is SpannerException { ErrorCode: ErrorCode.Aborted } or RpcException { StatusCode: StatusCode.Aborted };
 
     /// <inheritdoc />
     protected override void AddStampParameter(DbCommand command, string name, DateTimeOffset stamp) =>
