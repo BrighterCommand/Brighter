@@ -95,17 +95,12 @@ public sealed record LedgerResolutionResult(
 /// </list>
 ///
 /// The build deliberately does <em>not</em> query the live issue tracker — issue-open state and
-/// sign-off provenance are the maintainer-review gate's responsibility (ADR 0067, step 7).
-///
-/// Scanned artifact paths (in-tree only):
-/// <list type="bullet">
-///   <item><c>tools/Paramore.Brighter.Test.Generator/Templates/MessagingGateway/**/*.cs.liquid</c></item>
-///   <item><c>tests/Paramore.Brighter.*.Tests/**/Generated/**/*.cs</c></item>
-/// </list>
+/// sign-off provenance are the maintainer-review gate's responsibility (ADR 0067,
+/// <em>Implementation Approach</em> step 7). The artifacts scanned are those
+/// <see cref="GatewaySkipConventionAudit.EnumerateGatewayArtifacts"/> yields.
 /// </summary>
 public static class LedgerSkipCrossCheckAudit
 {
-    // #<digits> — present in both Deferred ledger cells and conforming Skip values
     private static readonly Regex ISSUE_LINK_PATTERN =
         new(@"#(\d+)", RegexOptions.Compiled);
 
@@ -116,13 +111,11 @@ public static class LedgerSkipCrossCheckAudit
     private static readonly Regex SIGN_OFF_PATTERN =
         new(@"sign-off:\s*@(?<handle>[A-Za-z0-9](?:-?[A-Za-z0-9]){1,38})\b", RegexOptions.Compiled);
 
-    // The bare token, with no constraint on what follows it. Only used to tell "there is no
-    // sign-off here at all" from "there is one, but its handle names nobody" when reporting.
+    // Tells "no sign-off at all" from "a sign-off whose handle names nobody" when reporting.
     private static readonly Regex SIGN_OFF_TOKEN_PATTERN =
         new(@"sign-off:", RegexOptions.Compiled);
 
-    // Handles that satisfy the shape above while naming nobody. A deferral signed by one of these
-    // has no accountable owner, which is the whole point of requiring a sign-off.
+    // Handles that satisfy the shape above while naming nobody, leaving the deferral with no owner.
     private static readonly HashSet<string> PLACEHOLDER_HANDLES =
         new(System.StringComparer.OrdinalIgnoreCase)
         {
@@ -131,7 +124,6 @@ public static class LedgerSkipCrossCheckAudit
             "placeholder", "example", "xxx", "yyy", "zzz", "foo", "bar"
         };
 
-    // Deferred: #<digits> — the only valid Skip prefix; captures the issue number
     private static readonly Regex SKIP_DEFERRED_PREFIX =
         new(@"^Deferred:\s*#(\d+)", RegexOptions.Compiled);
 
@@ -145,14 +137,7 @@ public static class LedgerSkipCrossCheckAudit
         && ISSUE_LINK_PATTERN.IsMatch(cellValue)
         && HasAccountableSignOff(cellValue);
 
-    /// <summary>
-    /// Returns <c>true</c> when <paramref name="cellValue"/> carries a sign-off whose handle both
-    /// looks like a GitHub handle and is not a placeholder standing in for one.
-    /// </summary>
-    /// <remarks>
-    /// A cell may carry more than one sign-off; one accountable handle is enough, so this reports
-    /// whether <em>any</em> of them names a person rather than demanding that all of them do.
-    /// </remarks>
+    // One accountable handle is enough when a cell carries several sign-offs.
     private static bool HasAccountableSignOff(string cellValue) =>
         SIGN_OFF_PATTERN.Matches(cellValue)
             .Any(m => !PLACEHOLDER_HANDLES.Contains(m.Groups["handle"].Value));
@@ -172,47 +157,11 @@ public static class LedgerSkipCrossCheckAudit
     {
         var violations = new List<LedgerCrossCheckViolation>();
 
-        // ── Read the conformance ledger ───────────────────────────────────────
-        // Through ConformanceLedger, which is the generator's own parser: one reader, so the
-        // audit cannot disagree with the generator about what the ledger says.
         var (dataRowsFound, deferredCells, ledgerIssueNumbers) = ReadLedger(ledgerPath);
+        violations.AddRange(CheckLedgerToTrail(deferredCells));
 
-        // ── Direction 2: Ledger → Trail ───────────────────────────────────────
-        // Every Deferred cell must carry a real issue link AND a sign-off token.
-        foreach (var cell in deferredCells)
-        {
-            if (IsValidDeferredCell(cell))
-                continue;
-
-            var hasIssue   = ISSUE_LINK_PATTERN.IsMatch(cell);
-            var hasSignOff = HasAccountableSignOff(cell);
-
-            // A cell that carries a sign-off token but no usable handle is a different fault from
-            // one that carries no sign-off at all, and it needs a different fix — say which.
-            var signOffFault = SIGN_OFF_TOKEN_PATTERN.IsMatch(cell)
-                ? "an accountable sign-off: the handle given is a placeholder or too short to name anyone"
-                : "sign-off (sign-off: @<handle>)";
-
-            var missing    = (!hasIssue && !hasSignOff) ? $"issue link and {signOffFault}"
-                           : !hasIssue                  ? "issue link (#<digits>)"
-                                                        : signOffFault;
-            violations.Add(new LedgerCrossCheckViolation(
-                "LedgerMissingField",
-                $"Deferred ledger cell is missing {missing}: \"{cell}\""));
-        }
-
-        // ── Scan in-tree artifacts for Deferred Skip issue numbers ────────────
         var skipIssueNumbers = ScanTreeForDeferredIssueNumbers(repoRoot);
-
-        // ── Direction 1: Skip → Ledger ────────────────────────────────────────
-        // Every distinct issue number from a Skip must appear in at least one Deferred ledger cell.
-        foreach (var number in skipIssueNumbers.OrderBy(n => n))
-        {
-            if (!ledgerIssueNumbers.Contains(number))
-                violations.Add(new LedgerCrossCheckViolation(
-                    "SkipWithoutLedgerRow",
-                    $"Skip marker references issue #{number} but no Deferred ledger cell carries '#{number}'"));
-        }
+        violations.AddRange(CheckSkipToLedger(skipIssueNumbers, ledgerIssueNumbers));
 
         return new CrossCheckResult(
             dataRowsFound,
@@ -221,20 +170,47 @@ public static class LedgerSkipCrossCheckAudit
             violations);
     }
 
-    // ── Private helpers ───────────────────────────────────────────────────────
+    private static IEnumerable<LedgerCrossCheckViolation> CheckLedgerToTrail(IEnumerable<string> deferredCells)
+    {
+        foreach (var cell in deferredCells)
+        {
+            if (IsValidDeferredCell(cell))
+                continue;
 
-    /// <summary>
-    /// Reads the conformance matrix through <see cref="ConformanceLedger"/> - the generator's own
-    /// parser - and returns the row count, the Deferred cell values, and the issue numbers those
-    /// cells cite.
-    /// </summary>
-    /// <remarks>
-    /// The audit used to carry its own markdown parser, keyed on a <c>"| Configuration |"</c>
-    /// header where the generator keys on the conformance ledger's FR-2 + FR-4 column pair. Two
-/// parsers means two
-    /// answers to "what does the ledger say", and the audit's job is to check the generator
-    /// against the ledger - which it cannot do from a different reading of the same file.
-    /// </remarks>
+            var hasIssue   = ISSUE_LINK_PATTERN.IsMatch(cell);
+            var hasSignOff = HasAccountableSignOff(cell);
+            var signOffFault = SignOffFault(cell);
+
+            var missing    = (!hasIssue && !hasSignOff) ? $"issue link and {signOffFault}"
+                           : !hasIssue                  ? "issue link (#<digits>)"
+                                                        : signOffFault;
+            yield return new LedgerCrossCheckViolation(
+                "LedgerMissingField",
+                $"Deferred ledger cell is missing {missing}: \"{cell}\"");
+        }
+    }
+
+    // A sign-off token with no usable handle is a different fault from no sign-off at all, and needs
+    // a different fix — say which.
+    private static string SignOffFault(string cell) =>
+        SIGN_OFF_TOKEN_PATTERN.IsMatch(cell)
+            ? "an accountable sign-off: the handle given is a placeholder or too short to name anyone"
+            : "sign-off (sign-off: @<handle>)";
+
+    private static IEnumerable<LedgerCrossCheckViolation> CheckSkipToLedger(
+        IEnumerable<string> skipIssueNumbers, HashSet<string> ledgerIssueNumbers)
+    {
+        foreach (var number in skipIssueNumbers.OrderBy(n => n))
+        {
+            if (!ledgerIssueNumbers.Contains(number))
+                yield return new LedgerCrossCheckViolation(
+                    "SkipWithoutLedgerRow",
+                    $"Skip marker references issue #{number} but no Deferred ledger cell carries '#{number}'");
+        }
+    }
+
+    // Through ConformanceLedger, the generator's own parser: one reader, so the audit cannot
+    // disagree with the generator about what the ledger says.
     private static (int dataRowsFound, List<string> deferredCells, HashSet<string> ledgerIssueNumbers)
         ReadLedger(string ledgerPath)
     {
@@ -257,11 +233,7 @@ public static class LedgerSkipCrossCheckAudit
         return (ledger.RowCount, deferredCells, ledgerIssueNumbers);
     }
 
-    /// <summary>
-    /// Returns the distinct issue numbers extracted from conforming <c>Deferred: #&lt;n&gt;</c> Skip
-    /// markers. The artifact set and the Skip extraction are borrowed from
-    /// <see cref="GatewaySkipConventionAudit"/> so both audits provably scan the same files.
-    /// </summary>
+    // Borrows GatewaySkipConventionAudit's artifact set and Skip extraction, so both audits scan the same files.
     private static HashSet<string> ScanTreeForDeferredIssueNumbers(string repoRoot)
     {
         var numbers = new HashSet<string>();
@@ -284,12 +256,12 @@ public static class LedgerSkipCrossCheckAudit
     /// (LedgerKey × FR column) intersection — in both directions: a cell that defers must have a
     /// Skip, a cell that passes must not, and a Skip that exists must be character-for-character
     /// what the generator would emit for that cell.
-    ///
-    /// The expected value comes from <see cref="ConformanceLedger.GetSkip"/> — the generator's own
-    /// emitter — so this cannot drift from what generation produces. It makes the audit a
-    /// regeneration-drift detector for Skip attributes: a cell flipped without re-running
-    /// ./generate-test.sh fails here.
     /// </summary>
+    /// <remarks>
+    /// The expected value comes from <see cref="ConformanceLedger.GetSkip"/>, the generator's own
+    /// emitter, so this detects regeneration drift: a cell flipped without re-running
+    /// <c>./generate-test.sh</c> fails here.
+    /// </remarks>
     public static CellAgreementResult CheckCellAgreement(string repoRoot, string ledgerPath)
     {
         var violations         = new List<CellAgreementViolation>();
@@ -307,23 +279,11 @@ public static class LedgerSkipCrossCheckAudit
             {
                 var frColumn = CanonicalBehaviours.FrColumnFor(Path.GetFileNameWithoutExtension(file));
                 if (frColumn == null)
-                    continue; // not a canonical behaviour — never ledger-gated
+                    continue;
 
                 var expected = ledger.GetSkip(ledgerKey, frColumn, CanonicalBehaviours.BehaviourFor(frColumn));
 
-                // A generated file carries the same Skip on every fact it declares (Reactor files
-                // declare two). Collapse to the distinct values so a file whose facts disagree with
-                // each other — one skipped, one not — is reported rather than judged on its first.
-                var distinctSkips = GatewaySkipConventionAudit.ExtractSkipValues(file)
-                                                              .Select(s => s.Value)
-                                                              .Distinct()
-                                                              .ToArray();
-                var actual = distinctSkips.Length switch
-                {
-                    0 => string.Empty,
-                    1 => distinctSkips[0],
-                    _ => string.Join(" / ", distinctSkips)
-                };
+                var actual = ActualSkipOf(file);
 
                 filesChecked++;
                 if (expected.Length == 0) expectedNoSkip++; else expectedSkip++;
@@ -335,6 +295,22 @@ public static class LedgerSkipCrossCheckAudit
 
         return new CellAgreementResult(
             ledgerKeysResolved, filesChecked, expectedSkip, expectedNoSkip, violations);
+    }
+
+    // A generated file carries the same Skip on every fact it declares (Reactor files declare two).
+    // Collapsing to distinct values reports a file whose facts disagree rather than judging it on its first.
+    private static string ActualSkipOf(string file)
+    {
+        var distinctSkips = GatewaySkipConventionAudit.ExtractSkipValues(file)
+                                                      .Select(s => s.Value)
+                                                      .Distinct()
+                                                      .ToArray();
+        return distinctSkips.Length switch
+        {
+            0 => string.Empty,
+            1 => distinctSkips[0],
+            _ => string.Join(" / ", distinctSkips)
+        };
     }
 
     /// <summary>

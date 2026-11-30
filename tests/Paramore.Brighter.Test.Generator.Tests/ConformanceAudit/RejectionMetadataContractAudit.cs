@@ -12,8 +12,7 @@ namespace Paramore.Brighter.Test.Generator.Tests.ConformanceAudit;
 /// <param name="Kind">
 /// <c>"MixedRejectionKeys"</c> — a provider filled some rejection keys and left others empty; or
 /// <c>"UndeclaredRoutingOnly"</c> — a provider stamps no metadata yet the conformance ledger's
-/// rejection-metadata column (FR-8) claims
-/// conformance, without being a declared relaxation; or
+/// rejection-metadata column (FR-8) claims conformance, without being a declared relaxation; or
 /// <c>"StaleRoutingOnlyDeclaration"</c> — a declared relaxation whose provider now stamps metadata,
 /// so the declaration and the ledger prose that goes with it are out of date.
 /// </param>
@@ -33,42 +32,22 @@ public sealed record RejectionContractResult(
     IReadOnlyList<RejectionKeysViolation> Violations);
 
 /// <summary>
-/// Read-only, network-free audit of the rejection-metadata contract (ADR 0067).
-///
-/// <para>The contract asserts that rejection metadata is stamped onto a rejected message. A transport that
-/// dead-letters through a native broker mechanism routes the untouched original and stamps nothing,
-/// and declares that by returning <c>string.Empty</c> for every key in
-/// <c>RejectionMetadataKeys</c>. The generated metadata test then skips its metadata block,
-/// leaving it asserting only arrival at the dead-letter destination — which is what the
-/// delivery-error behaviour already asserts. For those transports the two conformance-ledger
-/// columns, rejection metadata (FR-8) and delivery error to the dead-letter queue (FR-4), claim
-/// the same thing, by maintainer-approved relaxation.</para>
-///
-/// <para>Two things follow, and this audit enforces both. The key set has to be all-empty or
-/// all-filled, because the generated code decides whether to assert metadata by reading a single
-/// key and would look up an empty Bag key for any other combination. And a transport that stamps
-/// nothing while claiming rejection-metadata conformance (FR-8) has to be one of the declared
-/// relaxations, or a conformance claim
-/// nothing checks can arrive unnoticed.</para>
-///
-/// <para>Reads provider source as text rather than reflecting over it: the audit lives in the
-/// generator's test project, which does not reference the transport test projects, and a text scan
-/// keeps it that way.</para>
+/// Read-only, network-free audit of the rejection-metadata contract: a provider's
+/// <c>RejectionMetadataKeys</c> are all empty or all filled, and a provider that stamps nothing while
+/// its rejection-metadata cell (FR-8) claims conformance is one of the declared relaxations.
 /// </summary>
+/// <remarks>
+/// <para>A transport that dead-letters natively conforms on routing alone, and says so by returning
+/// <c>string.Empty</c> for every key (ADR 0066, <em>Architecture Overview</em>). The generated code
+/// decides whether to assert metadata by reading a single key, so a mixed set looks up an empty Bag
+/// key, and an undeclared routing-only claim would arrive with nothing checking it.</para>
+/// <para>Reads provider source as text rather than reflecting over it: the generator's test project
+/// does not reference the transport test projects.</para>
+/// </remarks>
 public static class RejectionMetadataContractAudit
 {
-    /// <summary>
-    /// Configurations whose gateway dead-letters natively, stamps no Brighter metadata, and is
-    /// allowed to claim the conformance ledger's rejection-metadata behaviour (FR-8) on routing alone.
-    /// </summary>
-    /// <remarks>
-    /// <para>Each entry has prose in <c>conformance-status.md</c> saying so. This set is the
-    /// executable half of that prose: add a transport here only alongside the ledger note, and the
-    /// audit reports a stale entry if its provider later starts stamping metadata.</para>
-    /// <para>A configuration that stamps nothing and leaves its rejection-metadata column (FR-8)
-/// <c>Deferred</c> does not belong
-    /// here — it is claiming nothing, so there is nothing to relax.</para>
-    /// </remarks>
+    // The executable half of the ledger prose recording each relaxation: add one only with that prose.
+    // A configuration that stamps nothing and leaves FR-8 Deferred claims nothing, so has no place here.
     private static readonly HashSet<string> DECLARED_ROUTING_ONLY_RELAXATIONS =
         new(System.StringComparer.Ordinal)
         {
@@ -81,13 +60,10 @@ public static class RejectionMetadataContractAudit
             "AzureServiceBus / AzureServiceBusMessagingGateway"
         };
 
-    // The arguments of `new RejectionMetadataKeys( … )`, up to the closing parenthesis. Non-greedy
-    // so a file holding more than one construction yields them separately rather than as one blob.
+    // Stops at the first ')', so each construction in a file matches separately.
     private static readonly Regex REJECTION_KEYS_CONSTRUCTION =
         new(@"new\s+RejectionMetadataKeys\s*\((?<args>[^)]*)\)", RegexOptions.Compiled | RegexOptions.Singleline);
 
-    // Conformance-ledger cell values that assert rejection-metadata conformance (FR-8).
-    // "Deferred" and "Unknown" claim nothing.
     private static readonly HashSet<string> CLAIMING_CELL_PREFIXES =
         new(System.StringComparer.Ordinal) { "Pass", "Fixed" };
 
@@ -159,31 +135,16 @@ public static class RejectionMetadataContractAudit
         return new RejectionContractResult(scanned, routingOnly, violations);
     }
 
-    /// <summary>
-    /// Whether the configuration's rejection-metadata cell (FR-8) in the conformance ledger
-    /// asserts conformance rather than deferring it.
-    /// </summary>
     private static bool ClaimsFr8(ConformanceLedger ledger, string ledgerKey) =>
         ledger.TryGetCell(ledgerKey, FR8_COLUMN, out var cellValue)
         && CLAIMING_CELL_PREFIXES.Any(
             prefix => cellValue.TrimStart().StartsWith(prefix, System.StringComparison.Ordinal));
 
-    /// <summary>
-    /// Whether a constructor argument is an empty-string literal in either of the two spellings
-    /// the providers use.
-    /// </summary>
     private static bool IsEmptyKeyLiteral(string argument) =>
         argument is "string.Empty" or "\"\"";
 
-    /// <summary>
-    /// Yields each configured gateway's ledger key paired with the rejection-key arguments its
-    /// provider passes to <c>RejectionMetadataKeys</c>.
-    /// </summary>
-    /// <remarks>
-    /// A gateway with no LedgerKey, or whose provider file or key construction cannot be found, is
-    /// skipped: those are other audits' findings, and the live-tree fact asserts a non-zero scan
-    /// count so a discovery path that silently matches nothing fails there.
-    /// </remarks>
+    // Skips a gateway with no LedgerKey, provider file or key construction: other audits report
+    // those, and the live-tree fact asserts a non-zero scan count.
     private static IEnumerable<(string LedgerKey, IReadOnlyList<string> Keys)>
         EnumerateProviderKeys(string repoRoot)
     {
@@ -199,10 +160,7 @@ public static class RejectionMetadataContractAudit
         }
     }
 
-    /// <summary>
-    /// Reads the arguments of the first <c>new RejectionMetadataKeys(…)</c> in the provider's
-    /// source file, or <c>null</c> when the file or the construction is not found.
-    /// </summary>
+    // The first new RejectionMetadataKeys(…) in the provider's file; null when either is missing.
     private static IReadOnlyList<string>? ReadRejectionKeys(string projectDir, string providerTypeName)
     {
         var simpleName = providerTypeName[(providerTypeName.LastIndexOf('.') + 1)..];
