@@ -27,6 +27,7 @@ using System.Data;
 using System.Data.Common;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Data.Sqlite;
 using Paramore.Brighter.CircuitBreaker;
 
 namespace Paramore.Brighter.Outbox.Sqlite;
@@ -43,6 +44,7 @@ namespace Paramore.Brighter.Outbox.Sqlite;
 public class SqliteTrippedTopicStore : RelationDatabaseTrippedTopicStore
 {
     private const string DEFAULT_TABLE_NAME = "BrighterTrippedTopics";
+    private const int SQLITE_BUSY_SNAPSHOT = 517;
 
     private readonly SqliteAbandonOnCancelGuard _abandonOnCancelGuard = new(offloadUncancellableCalls: true);
 
@@ -81,6 +83,14 @@ public class SqliteTrippedTopicStore : RelationDatabaseTrippedTopicStore
                 CREATE INDEX IF NOT EXISTS idx_{tableName}_EndedAt_TripTime ON {qualifiedTable} (EndedAt, TripTime);
                 """;
     }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Only a stale WAL snapshot, <c>SQLITE_BUSY_SNAPSHOT</c>, is retried. A plain <c>SQLITE_BUSY</c> is not, because
+    /// Microsoft.Data.Sqlite already retried it until the command timeout.
+    /// </remarks>
+    protected override bool IsDeadlock(Exception exception) =>
+        exception is SqliteException { SqliteExtendedErrorCode: SQLITE_BUSY_SNAPSHOT };
 
     /// <inheritdoc />
     protected override void AddStampParameter(DbCommand command, string name, DateTimeOffset stamp) =>
