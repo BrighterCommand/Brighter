@@ -2372,7 +2372,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.30
   - References: `src/Paramore.Brighter.BoxProvisioning.Sqlite/SqliteBoxDetectionHelper.cs:191-196`, `tests/Paramore.Brighter.Sqlite.Tests/BoxProvisioning/When_sqlite_outbox_provisioner_finds_existing_table_without_history_it_should_bootstrap.cs`.
 
-- [!] **PROJECT: T3.32 - Phase 3b verification: Sqlite** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT), needs /spec:implement -->
+- [x] **PROJECT: T3.32 - Phase 3b verification: Sqlite**
   - Regenerate. Run `tests/Paramore.Brighter.Sqlite.Tests` on every test target framework, and the generator tests including both tree audits. Build `Paramore.Brighter.Outbox.Sqlite` and `Paramore.Brighter.BoxProvisioning.Sqlite` for every target, `netstandard2.0` included.
   - Confirm that every new test has `Category` `Sqlite`, so it runs in the CI job that already runs the Sqlite tests. Confirm that no gap mark is set, or that each one names a tracked issue.
   - Covers: NFR-12, AC-47 (Sqlite), FR-10.2 (no new package). ADR 0093 phase B.
