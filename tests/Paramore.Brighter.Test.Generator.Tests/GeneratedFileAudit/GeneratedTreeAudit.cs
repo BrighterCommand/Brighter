@@ -161,12 +161,7 @@ public sealed class GeneratedTreeAudit
                 continue;
             }
 
-            // generate-test.sh runs the generator from the project folder, so the folder the
-            // generator would default its destination to is that project's folder. Loaded through
-            // the generator's own loader, so that the audit cannot read a configuration by
-            // different rules from the run it is auditing.
-            var configuration = TestConfigurationLoader.Load(
-                configurationFile, defaultDestinationFolder: projectFolder);
+            var configuration = LoadAsGenerateTestWould(configurationFile, projectFolder);
             if (configuration == null)
             {
                 continue;
@@ -181,6 +176,12 @@ public sealed class GeneratedTreeAudit
 
         return expected;
     }
+
+    // generate-test.sh runs the generator from the project folder, so that is the default
+    // destination; the generator's own loader means the audit cannot read a configuration by
+    // different rules from the run it is auditing.
+    private static TestConfiguration? LoadAsGenerateTestWould(string configurationFile, string projectFolder) =>
+        TestConfigurationLoader.Load(configurationFile, defaultDestinationFolder: projectFolder);
 
     // Scans the whole tree, not only the projects that carry a configuration, so that the output a
     // deleted configuration leaves behind is reported.
@@ -213,10 +214,14 @@ public sealed class GeneratedTreeAudit
             return;
         }
 
-        // Every file, not only *.cs: the expected set admits whatever extension a template
-        // produces, and the first *.json.liquid or *.sql.liquid template would otherwise be
-        // reported missing for ever - including immediately after a successful regeneration,
-        // with a message telling the reader to run the thing they just ran.
+        AddEveryFile(directory, onDisk);
+    }
+
+    // Every file, not only *.cs: the expected set admits whatever extension a template produces,
+    // and a *.json.liquid or *.sql.liquid template's output would otherwise be reported missing for
+    // ever, even straight after a regeneration.
+    private static void AddEveryFile(DirectoryInfo directory, ISet<string> onDisk)
+    {
         foreach (var file in directory.EnumerateFiles())
         {
             onDisk.Add(Path.GetFullPath(file.FullName));
