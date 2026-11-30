@@ -37,6 +37,7 @@ using Xunit;
 
 namespace Paramore.Brighter.Sqlite.Tests.BoxProvisioning;
 
+[Trait("Category", "Sqlite")]
 public class SqliteTrippedTopicsProvisionerTests : IAsyncLifetime
 {
     private const int TRIP_TABLE_VERSION = 1;

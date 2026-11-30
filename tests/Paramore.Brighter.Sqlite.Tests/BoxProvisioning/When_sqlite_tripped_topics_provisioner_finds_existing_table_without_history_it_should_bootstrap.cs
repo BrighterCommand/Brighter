@@ -36,6 +36,7 @@ using Xunit;
 
 namespace Paramore.Brighter.Sqlite.Tests.BoxProvisioning;
 
+[Trait("Category", "Sqlite")]
 public class SqliteTrippedTopicsProvisionerBootstrapTests : IAsyncLifetime
 {
     private readonly string _tableName = $"test_trips_{Guid.NewGuid():N}";

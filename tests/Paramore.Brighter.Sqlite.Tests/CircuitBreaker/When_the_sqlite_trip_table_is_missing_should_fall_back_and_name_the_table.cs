@@ -38,6 +38,7 @@ using Xunit;
 
 namespace Paramore.Brighter.Sqlite.Tests.CircuitBreaker;
 
+[Trait("Category", "Sqlite")]
 public class SqliteMissingTripTableTests
 {
     private static readonly TimeSpan s_bound = TimeSpan.FromSeconds(5);

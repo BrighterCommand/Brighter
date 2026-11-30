@@ -27,6 +27,7 @@ using Xunit;
 
 namespace Paramore.Brighter.Sqlite.Tests.CircuitBreaker;
 
+[Trait("Category", "Sqlite")]
 public class SqliteTrippedTopicStoreIdentifierTests
 {
     private const string UNSAFE_NAME = "trips; DROP TABLE x";
