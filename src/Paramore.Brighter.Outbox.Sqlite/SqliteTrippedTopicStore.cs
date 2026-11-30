@@ -101,6 +101,14 @@ public class SqliteTrippedTopicStore : RelationDatabaseTrippedTopicStore
                 """;
     }
 
+    /// <summary>
+    /// Gets the SQL that deletes the rows marked ended before a cutoff. Bind <c>@EndedBefore</c> as UTC ticks.
+    /// </summary>
+    /// <param name="tableName">The name of the trip table.</param>
+    /// <returns>The parameterised DELETE.</returns>
+    public static string GetPurgeSql(string tableName) =>
+        $"DELETE FROM {QualifiedTable(tableName)} WHERE EndedAt IS NOT NULL AND EndedAt < @EndedBefore;";
+
     /// <inheritdoc />
     /// <remarks>
     /// Only a stale WAL snapshot, <c>SQLITE_BUSY_SNAPSHOT</c>, is retried. A plain <c>SQLITE_BUSY</c> is not, because
