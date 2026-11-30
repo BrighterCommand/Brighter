@@ -856,7 +856,41 @@ jobs:
         uses: google-github-actions/setup-gcloud@v3
         with:
           version: '>= 363.0.0'
-      
+
+      # A Firestore query that combines an equality filter on one field with a range filter or an order
+      # on another needs a composite index, and Firestore does not create one by itself. Each index is
+      # created here if it is missing, and the step waits until none is still building.
+      - name: Create the Firestore indexes the tests need
+        timeout-minutes: 10
+        run: |
+          database=brighter-firestore-database
+          create_index() {
+            local collection="$1"
+            shift
+            local output
+            if output=$(gcloud firestore indexes composite create --database="$database" \
+                --collection-group="$collection" --query-scope=collection --async "$@" 2>&1); then
+              echo "$output"
+            elif echo "$output" | grep -qi "already exists"; then
+              echo "The index on $collection already exists."
+            else
+              echo "$output"
+              return 1
+            fi
+          }
+          create_index outbox_outstanding_count \
+            --field-config=field-path=IsDispatched,order=ascending \
+            --field-config=field-path=TimeStamp,order=descending
+          while true; do
+            building=$(gcloud firestore indexes composite list --database="$database" \
+              --filter="state=CREATING" --format="value(name)")
+            if [ -z "$building" ]; then
+              break
+            fi
+            echo "Waiting for the Firestore indexes to finish building..."
+            sleep 15
+          done
+
       - name: Setup dotnet
         uses: actions/setup-dotnet@v6
         with:
