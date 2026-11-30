@@ -1,7 +1,7 @@
 ---
 id: 0093-encrypt-message-body-with-pluggable-key-store
 title: "Encrypt the message body with a transform and a pluggable key store"
-status: Proposed
+status: Accepted
 author:
   - "Furkan Tasci"
 created: 2026-11-23
@@ -18,7 +18,7 @@ Date: 2026-11-23
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 
@@ -44,11 +44,11 @@ In scope:
 
 Out of scope, each for a later ADR:
 
-- Field-level encryption.
-- A key per data subject chosen from the request (crypto-shredding).
-- Key stores for AWS KMS, Azure Key Vault, GCP KMS and HashiCorp Vault.
-- Caching of data keys.
-- Tokenisation, format-preserving encryption and searching encrypted fields.
+- Field-level encryption ([#4793](https://github.com/BrighterCommand/Brighter/issues/4793)).
+- A key per data subject chosen from the request, for crypto-shredding ([#4794](https://github.com/BrighterCommand/Brighter/issues/4794)).
+- Key stores for AWS KMS, Azure Key Vault, GCP KMS and HashiCorp Vault ([#4795](https://github.com/BrighterCommand/Brighter/issues/4795)).
+- Caching of data keys ([#4796](https://github.com/BrighterCommand/Brighter/issues/4796)).
+- Tokenisation, format-preserving encryption and searching encrypted fields ([#4797](https://github.com/BrighterCommand/Brighter/issues/4797)).
 
 ### The forces
 
@@ -128,6 +128,12 @@ The transform writes to the header bag, as the compression transform does for th
 
 The body becomes `nonce || ciphertext || authentication tag` with content type `application/octet-stream`. The key id, key version and algorithm are passed as additional authenticated data, so a message whose headers were swapped fails authentication. The message id is not included, because a transport may assign a new one.
 
+The `encryption_algorithm` entry in the bag is what marks a body as encrypted. A message without it is treated as plaintext.
+
+### CloudEvents
+
+CloudEvents assumes the data is encrypted out of band, so the headers stay in the bag and get no extension attributes. In binary mode nothing changes, because only the body is encrypted and the headers travel as they are. In structured mode the encrypted body is carried as binary data, with the content type `application/octet-stream`.
+
 ### Algorithms
 
 | Name | Cipher | Targets |
@@ -144,13 +150,17 @@ The names are the JOSE content encryption names from RFC 7518. On `netstandard2.
 | Wrap: the key store fails or is unreachable | The exception propagates and the send fails. Nothing is sent in plaintext. |
 | Unwrap: the message has no encryption headers | The message passes through unchanged, as `[Decompress]` does for an uncompressed body. This lets a consumer deploy `[Decrypt]` before its producers deploy `[Encrypt]`. |
 | Unwrap: the key or key version does not exist, or the authentication tag does not verify | Permanent. The message is rejected. |
-| Unwrap: the key store is unreachable | Temporary. The message should be deferred, not rejected. |
+| Unwrap: the key store is unreachable | Retried in place by the key store resilience pipeline. If it still fails, the message goes through the pump's existing flow: it is rejected and, where one is configured, moved to the dead-letter queue. |
 
-Today the pumps turn any exception from the unwrap pipeline into a `MessageMappingException` and reject the message as unacceptable. That is right for the permanent failures. It is wrong for an unreachable key store, where rejecting would dead-letter messages that are fine. The implementation has to let a transform signal a temporary failure through the mapping step. How to do that is the main open question below.
+The transform does not use `DeferMessageAction` for a key store outage. Deferring can copy the message to a scheduler, which would put a message the user wanted encrypted somewhere else. Instead, calls to the key store run through a named resilience pipeline, `EncryptPayloadTransformer.KeyStorePipeline`, which the transformer takes from the `ResiliencePipelineRegistry`. `AddBrighterDefault` registers it with `TryAddBuilder` and a small number of retries, so a user can replace it by registering their own pipeline under the same name. The retries block the pump while they run, which is acceptable for a transient key store fault.
+
+A failure that outlasts the retries is handled like any other unwrap failure. A user who configures a dead-letter queue for these messages knows it may hold sensitive data, and a dead-letter queue always implies some way to manage it.
+
+A key store reports a missing key or key version with its own exception type, which the default pipeline does not retry.
 
 ### Ordering with the other transforms
 
-On wrap: compress, then encrypt, then claim check. On unwrap: the reverse. Compressing ciphertext gains nothing, and a claim check after encryption stores ciphertext in the luggage store. This ADR documents the order. It does not add a check that warns about a wrong order.
+On wrap: compress, then encrypt, then claim check. On unwrap: the reverse. Compressing ciphertext gains nothing, and a claim check after encryption stores ciphertext in the luggage store. This ADR documents the order. A `ValidatePipelines` check that warns about a wrong order is tracked in [#4798](https://github.com/BrighterCommand/Brighter/issues/4798).
 
 ### Where the pieces live
 
@@ -166,8 +176,8 @@ The cryptography comes from `System.Security.Cryptography` only. The core assemb
 
 ### Implementation approach
 
-1. This ADR, as a draft pull request, to agree the shape.
-2. The contract, the in-memory store and the transformer in core, with tests for round trip, tampering, a missing key, rotation across versions and both algorithms.
+1. This ADR, agreed in review on the draft pull request.
+2. The contract, the in-memory store, the transformer and the default key store pipeline in core, with tests for round trip, tampering, a missing key, rotation across versions, both algorithms and retry of a transient key store fault.
 3. One cloud key store, in its own package and its own ADR. AWS KMS is the likely first, because the repository already runs LocalStack for tests.
 
 ## Consequences
@@ -184,12 +194,13 @@ The cryptography comes from `System.Security.Cryptography` only. The core assemb
 - With the whole body encrypted, nothing downstream can inspect or route on the content without the key.
 - Each message carries a wrapped key and four more headers.
 - Until data keys are cached, each message costs one key store call on send and one on receive.
+- While the key store pipeline retries, the pump is blocked.
 - `netstandard2.0` consumers cannot read `A256GCM` messages.
 
 ### Risks and mitigations
 
 - **Plaintext elsewhere.** Encrypting the body does not stop a handler, a log scope or a span attribute from recording the plaintext. The transform records no body content itself. Wider redaction is a separate concern.
-- **Unencrypted pass-through.** A message without headers is accepted, so a misconfigured producer can send plaintext unnoticed. A later option could make `[Decrypt]` reject such a message.
+- **Unencrypted pass-through.** A message without headers is accepted, so a misconfigured producer can send plaintext unnoticed. This follows Postel's law and is deliberate: `[Decrypt]` has no option to reject such a message.
 - **The in-memory store used in production.** Keys in process memory are lost on restart and shared with nothing. The type's documentation says so.
 - **Nonce reuse.** Each message gets a new DEK and a random nonce, so a nonce is never reused under one key.
 
@@ -201,12 +212,12 @@ The cryptography comes from `System.Security.Cryptography` only. The core assemb
 - **A separate package for the transform.** It would keep cryptography out of core, but the claim-check and compression transforms live in core and this one adds no dependency.
 - **Encrypt at the transport or the broker.** It protects the wire and the broker's disk, but not the Outbox, the dead-letter queue's readers or the claim-check store.
 
-## Open questions
+## Questions resolved in review
 
-1. How should a transform signal a temporary failure during unwrap, so the pump defers and does not reject? Options: let `DeferMessageAction` pass through the mapping step, or add a specific exception the pumps recognise.
-2. Do the encryption headers need a mapping to CloudEvents extension attributes in binary mode, and how should they travel in structured mode?
-3. Should `[Decrypt]` have an option to reject messages that arrive unencrypted?
-4. Are `[Encrypt]` / `[Decrypt]` the right names, or does the project prefer `[ProtectPII]` / `[UnprotectPII]`?
+1. **Temporary failures on unwrap.** Retry through a named resilience pipeline, then fall back to the pump's existing flow. Not `DeferMessageAction`. See Failure semantics.
+2. **CloudEvents.** No extension attributes; the algorithm travels in the bag. See CloudEvents.
+3. **Rejecting unencrypted messages.** No. A message without the algorithm entry is accepted as plaintext.
+4. **Names.** `[Encrypt]` / `[Decrypt]`, and the header names above.
 
 ## References
 
