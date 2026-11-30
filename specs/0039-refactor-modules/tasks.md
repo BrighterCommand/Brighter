@@ -124,7 +124,7 @@ None. Two items were ruled before this list was approved:
 
 *ADR 0093 steps 1–2. Depends on T0.1.*
 
-- [ ] **STRUCTURAL: T1.1 — Add the `graph`, `faults` and `no-src` fixture trees**
+- [x] **STRUCTURAL: T1.1 — Add the `graph`, `faults` and `no-src` fixture trees**
   - Do:
     - Under `.claude/test-fixtures/modules/`, add one directory per tree, each with a `README.md` stating its purpose and its hand-computed expectations. Every project file is tracked as `{name}.csproj.fixture`.
     - `graph`:
