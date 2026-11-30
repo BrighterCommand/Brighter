@@ -2412,7 +2412,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.34 (only when it finds the quirk)
   - References: `src/Paramore.Brighter/CircuitBreaker/RelationDatabaseTrippedTopicStore.cs:207-226`.
 
-- [ ] **TEST + IMPLEMENT: T3.35 - The Spanner trip store passes the generated trip store suite on the emulator**
+- [x] **TEST + IMPLEMENT: T3.35 - The Spanner trip store passes the generated trip store suite on the emulator**
   - **USE COMMAND**: `/tdd:test-first when the spanner trip store runs the generated trip store suite on the spanner emulator should pass every contract case`
   - Test location: "tests/Paramore.Brighter.Gcp.Tests/CircuitBreaker/Spanner/Generated/TrippedTopics" (generated), with the provider in "tests/Paramore.Brighter.Gcp.Tests/Spanner/CircuitBreaker"
   - Test files: the seven generated cases, rendered from a new `TrippedTopicStores` section in `tests/Paramore.Brighter.Gcp.Tests/test-configuration.json` with one named entry `Spanner`: `"StoreType": "Paramore.Brighter.Outbox.Spanner.SpannerTrippedTopicStore"`, `"Category": "Spanner"`. One entry serves both `SpannerBinary` and `SpannerText`. Add the hand-written `SpannerTrippedTopicStoreProvider`:
