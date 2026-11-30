@@ -98,7 +98,7 @@ The mechanism behind all three is the slip: each command asks the resolver where
 - **No existing command changes.** NFR-4 allows five edited files, and none is a `/spec:*` command file.
 - **Routing comes from the resolver.** Commands never read markers themselves (0089). Every state test uses `steps[].approved` and `steps[].artefacts_present`, except that design's D3 and D6 and its Finish procedure also test `.adr-list` and the ADR files directly.
 - **The canonical texts are pinned.** `spec_text_tests.cs` compares each marked copy with the README block, pins the five gate-ladder rows, and fails a copied templates block that holds an unexpected template.
-- **R4 reads the real command directory.** `CommandCatalogue.Resolves` checks `.claude/commands/{family}/{name}.md` from the working directory (`resolve_route.cs:359-368`), so fixtures naming the flow's commands fail until the files exist.
+- **R4 and R15 read the real command directory.** `CommandCatalogue.Resolves` checks `.claude/commands/{family}/{name}.md` from the working directory (`resolve_route.cs:359-368`), for the step commands (R4) and the detour command (R15, `resolve_route.cs:495-518`), so fixtures naming the flow's commands fail until the files exist.
 - **The gate contract's row 5 accepts `requirements` approved with `requirements.md` absent.** A partial re-open reaches that state, and design would then have nothing to link to.
 - **A record that is deleted cannot be read.** Survey's report and record are what the user chooses a candidate from, and suggest's record is the evidence for its candidate check. A record removed when its command ends cannot be inspected during a run, and survey's is gone before suggest starts.
 - **The root `.gitignore` is not an allowed edit.** NFR-4 names the five existing files the flow edits, and `.gitignore` is not one of them. Anything the commands keep in the work tree must therefore ignore itself.
@@ -523,7 +523,7 @@ detour: /refactor:modules-check @ hand-off -> hand-off
 
 | Member | Input | Output | Error conditions |
 | --- | --- | --- | --- |
-| `--definition refactor-modules` | the definition and `approvals.md` | `valid` true, no violations, `stop` `null` | R4 until the five command files the definition names exist; R12 (a) without the `evaluation` row |
+| `--definition refactor-modules` | the definition and `approvals.md` | `valid` true, no violations, `stop` `null` | until the five command files the definition names exist: R4 once for each step cell naming a missing command (six, as `/refactor:modules-approve` fills three cells), and R15 for the missing detour command; R12 (a) without the `evaluation` row |
 | R9, R10 | the gate pair | valid: `/refactor:modules-approve` approves `evaluation` and produces the adjacent `requirements`, and approves what it produces | — |
 | `next`, unapproved `evaluation` | `suggestion.md` only | `/refactor:modules-evaluate` | — |
 | `next`, evaluation artefacts present | — | `/refactor:modules-approve` (flow-specific kind, so no review) | — |
@@ -710,8 +710,8 @@ A copy of the definition in a fixture `flows/` directory would test the copy. Th
 
 Numbered in commit order. Each behavioural step is test-first: the fixture, expectation or registration lands first and fails, and then the command text makes it pass.
 
-1. **Structural.** Add `.claude/flows/refactor-modules.flow` as shown, LF only and with no CR. Append `| evaluation | (empty) |` after `approvals.md:7`. `--definition refactor-modules` now reports R4 for each missing command (`resolve_route.cs:359-368`). That is the red state the next steps turn green.
-2. **Test.** Add the definition expectation, `expect/definition-refactor-modules.json`, and the ten `mod-*` cases, with no `"flows"` key. Produce each `.flow` and `.flow.record` by running the installation steps from the README (`README.md:956-964`) against the shipped definition. `CheckCreationRecords` (`resolve_route_tests.cs:636-672`) then verifies each record. The cases fail on R4.
+1. **Structural.** Add `.claude/flows/refactor-modules.flow` as shown, LF only and with no CR. Append `| evaluation | (empty) |` after `approvals.md:7`. `--definition refactor-modules` now reports R4 for each step cell naming a missing command (`resolve_route.cs:359-368`) and R15 for the missing detour command (`resolve_route.cs:495-518`). That is the red state the next steps turn green.
+2. **Test.** Add the definition expectation, `expect/definition-refactor-modules.json`, and the ten `mod-*` cases, with no `"flows"` key. Produce each `.flow` and `.flow.record` by running the installation steps from the README (`README.md:956-964`) against the shipped definition. `CheckCreationRecords` (`resolve_route_tests.cs:636-672`) then verifies each record. The cases fail on R4 and R15.
 3. **Test, then Behavioural, in two commits.**
     1. **Test.** Add the registrations to `spec_text_tests.cs:14-31`, `:47-61` and `:63-77`. The script now fails for each missing canonical block (ADR 0095's step 1 for its three).
     2. **Behavioural.** Add the six canonical blocks to the refactor README's new section, with ADR 0095 giving the content of its three (its step 2). The script now fails for each missing copy.
