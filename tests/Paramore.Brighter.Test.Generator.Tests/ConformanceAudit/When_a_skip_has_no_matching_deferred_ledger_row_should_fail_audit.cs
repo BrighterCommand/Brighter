@@ -7,25 +7,15 @@ using Xunit;
 namespace Paramore.Brighter.Test.Generator.Tests.ConformanceAudit;
 
 /// <summary>
-/// Audit tests enforcing the two-direction cross-check between in-tree Deferred Skip markers
-/// and conformance-ledger rows (ADR 0067).
-///
-/// Direction 1 — Skip → Ledger: every distinct issue number in a generated/template
-/// <c>Skip = "Deferred: #&lt;n&gt; …"</c> must appear in at least one ledger cell as
-/// <c>Deferred -> #&lt;n&gt;</c>. A Skip whose number has no such cell is a violation.
-///
-/// Direction 2 — Ledger → Trail: every ledger cell whose value starts with "Deferred" must carry
-/// both a real issue link (<c>#&lt;digits&gt;</c>) and a sign-off token
-/// (<c>sign-off: @&lt;handle&gt;</c>) naming an accountable maintainer. A Deferred cell missing
-/// either is a violation, and so is one whose handle is a placeholder (<c>@maintainer</c>,
-/// <c>@m</c>) - that has the shape of a sign-off while naming nobody.
-///
-/// The audit reads only <c>conformance-status.md</c> and the in-tree test artifacts —
-/// no network calls, no subprocess, no tracker queries.
+/// Audit tests enforcing the two-direction cross-check between Deferred Skip markers and ledger
+/// cells (ADR 0067, <em>Implementation Approach</em> step 7).
 /// </summary>
+/// <remarks>
+/// Every Skip's issue number must have a Deferred ledger cell, and every Deferred cell must carry an
+/// issue link and a sign-off. See <see cref="LedgerSkipCrossCheckAudit"/>.
+/// </remarks>
 public class LedgerSkipCrossCheckAuditTests
 {
-    // ── 1. Pure predicate tests on IsValidDeferredCell ────────────────────────
 
     [Fact]
     public void When_deferred_cell_has_both_issue_link_and_sign_off_should_be_valid()
@@ -43,7 +33,7 @@ public class LedgerSkipCrossCheckAuditTests
     [Fact]
     public void When_deferred_cell_has_no_issue_link_should_be_invalid()
     {
-        // Arrange — sign-off present but no #<digits>
+        // Arrange
         const string cell = "Deferred (sign-off: @iancooper)";
 
         // Act
@@ -57,7 +47,7 @@ public class LedgerSkipCrossCheckAuditTests
     [Fact]
     public void When_deferred_cell_has_no_sign_off_should_be_invalid()
     {
-        // Arrange — issue link present but no sign-off token
+        // Arrange
         const string cell = "Deferred -> #4240";
 
         // Act
@@ -68,14 +58,11 @@ public class LedgerSkipCrossCheckAuditTests
             $"Expected '{cell}' (no sign-off) to fail the Deferred cell validation.");
     }
 
-    // ── 2. Synthetic-tree canaries ────────────────────────────────────────────
-    // Each canary builds a minimal temporary repo, asserts the audit REPORTS the target
-    // violation, then cleans up — permanent in-CI proof that the scan is not vacuous.
 
     [Fact]
     public void When_skip_has_no_matching_deferred_ledger_row_should_fail_audit()
     {
-        // Arrange — synthetic repo: Skip references issue #9999; ledger only contains #4240
+        // Arrange
         var repoRoot = BuildSyntheticRepo(
             ledgerCells: ["Deferred -> #4240 (sign-off: @iancooper)"],
             skipValues:  ["Deferred: #9999 — no matching ledger row for this number"]);
@@ -87,7 +74,7 @@ public class LedgerSkipCrossCheckAuditTests
             // Act
             var result = LedgerSkipCrossCheckAudit.CrossCheck(repoRoot, ledgerPath);
 
-            // Assert — exactly the Direction-1 violation for issue #9999
+            // Assert
             Assert.True(
                 result.Violations.Any(v => v.Kind == "SkipWithoutLedgerRow"),
                 $"Expected a SkipWithoutLedgerRow violation for #9999 but got:\n" +
@@ -102,7 +89,7 @@ public class LedgerSkipCrossCheckAuditTests
     [Fact]
     public void When_deferred_ledger_cell_has_no_issue_link_should_fail_audit()
     {
-        // Arrange — synthetic repo: Deferred cell carries a sign-off but no #<digits>
+        // Arrange
         var repoRoot = BuildSyntheticRepo(
             ledgerCells: ["Deferred (sign-off: @iancooper)"],
             skipValues:  []);
@@ -114,7 +101,7 @@ public class LedgerSkipCrossCheckAuditTests
             // Act
             var result = LedgerSkipCrossCheckAudit.CrossCheck(repoRoot, ledgerPath);
 
-            // Assert — exactly the Direction-2 violation for a missing issue link
+            // Assert
             Assert.True(
                 result.Violations.Any(v => v.Kind == "LedgerMissingField"),
                 $"Expected a LedgerMissingField violation for a Deferred cell without an issue link but got:\n" +
@@ -129,7 +116,7 @@ public class LedgerSkipCrossCheckAuditTests
     [Fact]
     public void When_deferred_ledger_cell_has_no_sign_off_should_fail_audit()
     {
-        // Arrange — synthetic repo: Deferred cell has an issue link but no sign-off token
+        // Arrange
         var repoRoot = BuildSyntheticRepo(
             ledgerCells: ["Deferred -> #4240"],
             skipValues:  []);
@@ -141,7 +128,7 @@ public class LedgerSkipCrossCheckAuditTests
             // Act
             var result = LedgerSkipCrossCheckAudit.CrossCheck(repoRoot, ledgerPath);
 
-            // Assert — exactly the Direction-2 violation for a missing sign-off
+            // Assert
             Assert.True(
                 result.Violations.Any(v => v.Kind == "LedgerMissingField"),
                 $"Expected a LedgerMissingField violation for a Deferred cell without a sign-off but got:\n" +
@@ -153,7 +140,6 @@ public class LedgerSkipCrossCheckAuditTests
         }
     }
 
-    // ── 3. Live-tree fact ─────────────────────────────────────────────────────
 
     [Fact]
     public void When_cross_checking_live_tree_against_ledger_every_skip_should_have_a_matching_ledger_row()
@@ -173,7 +159,7 @@ public class LedgerSkipCrossCheckAuditTests
         // Act
         var result = LedgerSkipCrossCheckAudit.CrossCheck(repoRoot, ledgerPath);
 
-        // Assert — non-vacuity: the parser must have found matrix rows and Deferred cells
+        // Assert
         Assert.True(result.LedgerDataRowsFound > 0,
             $"The ledger parser found no matrix data rows — either the parser is broken " +
             $"or the '| Configuration |' header row has moved. Ledger: {ledgerPath}");
@@ -188,7 +174,6 @@ public class LedgerSkipCrossCheckAuditTests
             $"or template artifacts. Either the scan paths are wrong or all deferred tests have " +
             $"been promoted — in which case this assertion should be updated.");
 
-        // Assert — both directions produce zero violations
         Assert.True(result.Violations.Count == 0,
             $"{result.Violations.Count} cross-check violation(s) found " +
             $"(ADR 0067: every Skip must have a matching Deferred ledger row; every Deferred " +
@@ -198,10 +183,6 @@ public class LedgerSkipCrossCheckAuditTests
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    /// <summary>
-    /// Builds a minimal synthetic repo shaped like the two paths the audit walks, seeding the
-    /// ledger with the given cells and (if any) a generated file with the given Skip values.
-    /// </summary>
     private static string BuildSyntheticRepo(
         IReadOnlyList<string> ledgerCells,
         IReadOnlyList<string> skipValues)
@@ -257,10 +238,6 @@ public class LedgerSkipCrossCheckAuditTests
             ? "  (none)"
             : string.Join("\n", violations.Select(v => $"  [{v.Kind}] {v.Detail}"));
 
-    /// <summary>
-    /// Walks up from <paramref name="startDir"/> until it finds the directory that contains
-    /// <c>tests/Paramore.Brighter.Kafka.Tests</c> — a reliable marker for the repo root.
-    /// </summary>
     private static string? FindRepoRoot(string startDir)
     {
         var dir = new DirectoryInfo(startDir);

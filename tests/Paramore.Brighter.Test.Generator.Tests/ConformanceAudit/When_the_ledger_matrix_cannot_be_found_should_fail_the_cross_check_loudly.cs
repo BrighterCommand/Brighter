@@ -5,20 +5,19 @@ using Xunit;
 namespace Paramore.Brighter.Test.Generator.Tests.ConformanceAudit;
 
 /// <summary>
-/// The cross-check reads the ledger through <see cref="ConformanceLedger"/>, the generator's own
-/// parser, so that the audit cannot disagree with the generator about what the ledger says.
-///
-/// That shared parser refuses to return an empty matrix, and the audit inherits the refusal rather
-/// than softening it. An unreadable ledger is the one case where silence is the most misleading
-/// answer available: every cell would resolve to "no Skip", so every deferred behaviour would be
-/// reported as running, and a cross-check reporting zero violations would agree.
+/// Audit tests enforcing that the cross-check throws on a ledger whose matrix cannot be read, rather
+/// than reporting zero violations.
 /// </summary>
+/// <remarks>
+/// Every cell of an unreadable ledger would resolve to "no Skip". See
+/// <see cref="LedgerSkipCrossCheckAudit.CrossCheck"/>.
+/// </remarks>
 public class LedgerCrossCheckUnreadableLedgerTests
 {
     [Fact]
     public void When_the_ledger_matrix_cannot_be_found_should_fail_the_cross_check_loudly()
     {
-        // Arrange — a ledger with prose but no matrix header at all
+        // Arrange
         var repoRoot = BuildRepoWithLedger("# Conformance status\n\nNo matrix here.\n");
 
         try
@@ -38,7 +37,7 @@ public class LedgerCrossCheckUnreadableLedgerTests
     [Fact]
     public void When_the_ledger_matrix_has_no_data_rows_should_fail_the_cross_check_loudly()
     {
-        // Arrange — the header is present and well formed, but nothing follows it
+        // Arrange
         var repoRoot = BuildRepoWithLedger(
             "# Conformance status\n\n| Configuration | FR-2 | FR-4 |\n|---|---|---|\n\nProse.\n");
 
