@@ -142,7 +142,7 @@ None. Two items were ruled before this list was approved:
   - Acceptance: S7 and S8 hold. Nothing reads the trees yet.
   - Traces to: ADR 0093 step 1, *The test script and its fixtures*; FR-5 example; NFR-7. Depends on: T0.1.
 
-- [ ] **TEST + IMPLEMENT: T1.2 — The test script fails with "the measurement script did not run" when the script cannot run, and the script exists and runs**
+- [x] **TEST + IMPLEMENT: T1.2 — The test script fails with "the measurement script did not run" when the script cannot run, and the script exists and runs**
   - **USE COMMAND**: `/tdd:test-first when modules_measure_tests runs and the measurement script is missing or does not run it should print FAIL the measurement script did not run, skip every row and exit 1`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (new; pre-check row `measure-runs`)
