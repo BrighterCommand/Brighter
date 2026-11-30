@@ -2251,7 +2251,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.23
   - References: `src/Paramore.Brighter.Outbox.Sqlite/SqliteOutbox.cs:124-127` (the wait before a call starts).
 
-- [ ] **TEST + IMPLEMENT: T3.24 - The Sqlite trip store retries SQLITE_BUSY_SNAPSHOT once and does not retry a plain SQLITE_BUSY**
+- [x] **TEST + IMPLEMENT: T3.24 - The Sqlite trip store retries SQLITE_BUSY_SNAPSHOT once and does not retry a plain SQLITE_BUSY**
   - **USE COMMAND**: `/tdd:test-first when a sqlite trip store call fails with SQLITE_BUSY_SNAPSHOT should retry it once and succeed, and when it fails with plain SQLITE_BUSY should throw without retrying`
   - Test location: "tests/Paramore.Brighter.Sqlite.Tests/CircuitBreaker"
   - Test file: `When_the_sqlite_trip_store_meets_a_stale_wal_snapshot_should_retry_once_and_succeed.cs`
