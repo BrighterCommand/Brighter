@@ -2281,7 +2281,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.24
   - References: `src/Paramore.Brighter/CircuitBreaker/RelationDatabaseTrippedTopicStore.cs` (command timeout rounding).
 
-- [ ] **TEST + IMPLEMENT: T3.26 - A Sqlite trip store built from a relational database configuration shares its file with another store**
+- [x] **TEST + IMPLEMENT: T3.26 - A Sqlite trip store built from a relational database configuration shares its file with another store**
   - **USE COMMAND**: `/tdd:test-first when a sqlite trip store is built from a relational database configuration over a file should share trips with another store over that file and serialise their writes`
   - Test location: "tests/Paramore.Brighter.Sqlite.Tests/CircuitBreaker"
   - Test file: `When_a_sqlite_trip_store_is_built_from_a_configuration_should_share_trips_with_another_store_over_the_file.cs`
