@@ -97,7 +97,7 @@ ADR: Implementation Approach steps 1-3
 ## Phase 2: Options and registry
 ADR: step 4; Key Components `OutboxNotificationKind`, `OutboxNotification`, `OutboxNotificationOptions`, `IAmAnOutboxNotificationRegistry`, `OutboxNotificationRegistry`, `IAmAnOutboxNotificationChannel`, `OutboxNotificationChannel`
 
-- [ ] **TEST + IMPLEMENT: 4 — Notification options reject an out-of-range capacity and an empty or undefined set of kinds**
+- [x] **TEST + IMPLEMENT: 4 — Notification options reject an out-of-range capacity and an empty or undefined set of kinds**
   - Depends on: none
   - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxNotifications"
   - Test files, in order:
