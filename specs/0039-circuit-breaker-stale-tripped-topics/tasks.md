@@ -2435,7 +2435,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.34 (and T3.34a if it ran), T3.16
   - References: `src/Paramore.Brighter.Outbox.Spanner/SpannerOutboxBuilder.cs` (`GetDDL`, `GetCausationIndexDDL`), `src/Paramore.Brighter.Outbox.MsSql/MsSqlTrippedTopicStore.cs` (the `CASE` rules), `tests/Paramore.Brighter.Gcp.Tests/test-configuration.json`, `tests/Paramore.Brighter.Gcp.Tests/Spanner/SpannerTestHelper.cs`.
 
-- [ ] **TEST + IMPLEMENT: T3.36 - The Spanner trip store retries ABORTED once**
+- [x] **TEST + IMPLEMENT: T3.36 - The Spanner trip store retries ABORTED once**
   - **USE COMMAND**: `/tdd:test-first when a spanner trip store write is aborted should retry it once and succeed, a second abort should reach the caller, and a failure that is not an abort should reach the caller with no retry`
   - Test location: "tests/Paramore.Brighter.Gcp.Tests/Spanner/CircuitBreaker"
   - Test file: `When_the_spanner_trip_store_is_aborted_should_retry_once_and_succeed.cs`
