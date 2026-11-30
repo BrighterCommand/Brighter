@@ -29,10 +29,6 @@ using Paramore.Brighter.Test.Generator.Configuration;
 
 namespace Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates;
 
-/// <summary>
-/// The Arrange the canonical template tests share: a ledger that passes one cell, the gateway
-/// configuration they generate from, and where each variant's generated file lands.
-/// </summary>
 internal static class CanonicalTemplateSetup
 {
     public const string REACTOR = "Reactor";

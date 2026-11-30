@@ -25,8 +25,4 @@ THE SOFTWARE. */
 
 namespace Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates;
 
-/// <summary>
-/// A message a generated test hands to the producer, and whether it was built with an id and a body
-/// of its own rather than the builder's defaults.
-/// </summary>
 internal sealed record SentMessage(string Name, bool HasOwnId, bool HasOwnBody);

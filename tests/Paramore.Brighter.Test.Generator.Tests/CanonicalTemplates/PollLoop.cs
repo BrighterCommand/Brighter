@@ -27,8 +27,4 @@ using System;
 
 namespace Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates;
 
-/// <summary>
-/// How a generated test waits for an arrival: it reads again every <paramref name="Interval"/>
-/// until the message turns up or <paramref name="Ceiling"/> has passed.
-/// </summary>
 internal sealed record PollLoop(TimeSpan Ceiling, TimeSpan Interval);

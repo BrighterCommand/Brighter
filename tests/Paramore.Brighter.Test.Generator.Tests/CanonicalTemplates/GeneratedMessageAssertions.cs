@@ -31,17 +31,13 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates;
 
-/// <summary>
-/// Finds each <c>_messageAssertion.Assert(sent, received)</c> call in a generated test and lists the
-/// HandledCount steps that come before it in the same block, so a test can check the order of the
-/// steps without pinning their text or the names of the two messages.
-/// </summary>
 internal static class GeneratedMessageAssertions
 {
     public const string CHECK_COUNT_AT_LEAST_SENT = "check received HandledCount >= sent";
     public const string COPY_SENT_COUNT = "copy sent HandledCount onto received";
     public const string MESSAGE_ASSERTION = "message assertion";
 
+    // Which message is sent and which received comes from the Assert call's arguments, not their names.
     public static IReadOnlyList<IReadOnlyList<string>> StepsIn(string generatedSource)
     {
         var root = CSharpSyntaxTree.ParseText(generatedSource).GetRoot();
@@ -89,7 +85,6 @@ internal static class GeneratedMessageAssertions
         && IsHandledCountOf(assignment.Left, received)
         && IsHandledCountOf(assignment.Right, sent);
 
-    // message.Header.HandledCount
     private static bool IsHandledCountOf(ExpressionSyntax expression, string messageName) =>
         expression is MemberAccessExpressionSyntax
         {

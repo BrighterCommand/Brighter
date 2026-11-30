@@ -32,16 +32,13 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates;
 
-/// <summary>
-/// Finds the poll loops in a generated test, so a test can check how long it waits and how often it
-/// reads, not how the loop is written.
-/// </summary>
 internal static class GeneratedPollLoops
 {
-    // ADR 0066: arrivals are read every 500 ms, up to 30 s on a channel and 60 s on a rejection destination
     public static readonly PollLoop ChannelArrival = new(TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(500));
     public static readonly PollLoop RejectionArrival = new(TimeSpan.FromSeconds(60), TimeSpan.FromMilliseconds(500));
 
+    // Only while loops held under a TimeSpan ceiling count: a loop without one, like the send retry,
+    // is not waiting for an arrival.
     public static IReadOnlyList<PollLoop> In(string generatedSource)
     {
         var root = CSharpSyntaxTree.ParseText(generatedSource).GetRoot();
@@ -50,7 +47,6 @@ internal static class GeneratedPollLoops
         foreach (var loop in root.DescendantNodes().OfType<WhileStatementSyntax>())
         {
             var ceiling = CeilingOf(loop.Condition);
-            // a loop with no time ceiling is not waiting for an arrival, e.g. the send retry
             if (ceiling is null) continue;
 
             pollLoops.Add(new PollLoop(ceiling.Value, IntervalOf(loop.Statement)));
@@ -59,9 +55,9 @@ internal static class GeneratedPollLoops
         return pollLoops;
     }
 
+    // Matches stopwatch.Elapsed < TimeSpan.FromSeconds(30), on its own or joined with && to another condition.
     private static TimeSpan? CeilingOf(ExpressionSyntax condition)
     {
-        // stopwatch.Elapsed < TimeSpan.FromSeconds(30), alone or joined with && to another condition
         foreach (var comparison in condition.DescendantNodesAndSelf().OfType<BinaryExpressionSyntax>())
         {
             if (!comparison.IsKind(SyntaxKind.LessThanExpression)) continue;
@@ -73,9 +69,10 @@ internal static class GeneratedPollLoops
         return null;
     }
 
+    // The first wait in the loop: the receive timeout, or the Thread.Sleep / Task.Delay between reads
+    // that do not wait themselves.
     private static TimeSpan IntervalOf(StatementSyntax loopBody)
     {
-        // the first wait in the body: Receive(TimeSpan.FromMilliseconds(500)), or Thread.Sleep(500) / Task.Delay(500)
         foreach (var call in loopBody.DescendantNodes().OfType<InvocationExpressionSyntax>())
         {
             var firstArgument = call.ArgumentList.Arguments.FirstOrDefault()?.Expression;

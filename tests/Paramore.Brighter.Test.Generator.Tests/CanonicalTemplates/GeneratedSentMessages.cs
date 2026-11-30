@@ -31,10 +31,6 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates;
 
-/// <summary>
-/// Finds the messages a generated test sends, so a test can check each one gets its own id and body
-/// without counting how many times the builder call is written.
-/// </summary>
 internal static class GeneratedSentMessages
 {
     public static IReadOnlyList<SentMessage> In(string generatedSource)
@@ -60,9 +56,9 @@ internal static class GeneratedSentMessages
     private static bool IsSend(InvocationExpressionSyntax call) =>
         call.Expression is MemberAccessExpressionSyntax { Name.Identifier.Text: "Send" or "SendAsync" };
 
+    // The builder chain the message was declared with, looked up only in the test method that sends it.
     private static SyntaxNode? HowBuilt(SyntaxNode send, string messageName)
     {
-        // the builder chain the message variable was declared with, in the same test method
         var test = send.Ancestors().OfType<MethodDeclarationSyntax>().FirstOrDefault();
         return test?.DescendantNodes().OfType<VariableDeclaratorSyntax>()
             .FirstOrDefault(v => v.Identifier.Text == messageName)?.Initializer?.Value;

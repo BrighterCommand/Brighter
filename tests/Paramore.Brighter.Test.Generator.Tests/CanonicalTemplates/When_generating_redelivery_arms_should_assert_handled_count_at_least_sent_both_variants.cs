@@ -201,7 +201,6 @@ public class WhenGeneratingRedeliveryArmsShouldAssertHandledCountAtLeastSentBoth
 
     private static void AssertFirstReceiveIntact(string content, string label)
     {
-        // the first receive is checked with plain equality, nothing done to HandledCount before it
         var arms = GeneratedMessageAssertions.StepsIn(content);
 
         Assert.True(arms.Count > 0, $"{label}: expected a message assertion on the first received message");
