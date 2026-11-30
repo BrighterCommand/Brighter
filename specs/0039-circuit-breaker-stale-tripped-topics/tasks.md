@@ -2341,7 +2341,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - AC-54's "the sweep and the publish continue" and FR-10A.5's investigate check are store-independent, and the Phase 2 Core tests hold them for any failing store: `Sweeping/When_the_trip_store_cannot_be_read_during_a_sweep_should_use_the_fallback_view_and_complete.cs` (the sweep completes), `CircuitBreaker/Distributed/When_a_request_only_instance_cannot_write_a_trip_should_log_a_warning_and_keep_the_message.cs` (the publish continues) and `Sweeping/When_the_shared_breaker_is_using_its_fallback_view_should_report_store_unavailable.cs` (`tripped_topics_store_unavailable`). This task and its copies (T3.39, T3.57, T3.69, T3.72) add the real-backend part: the named error reaches the fallback.
   - References: `tests/Paramore.Brighter.Core.Tests/Sweeping/When_the_trip_store_cannot_be_read_during_a_sweep_should_use_the_fallback_view_and_complete.cs`, ADR 0089 amendment of 2026-11-16 (Warning once per failure type).
 
-- [ ] **TEST + IMPLEMENT: T3.30 - AddSqliteTrippedTopics creates the trip table on a fresh database, is idempotent, and matches GetDDL run by hand**
+- [x] **TEST + IMPLEMENT: T3.30 - AddSqliteTrippedTopics creates the trip table on a fresh database, is idempotent, and matches GetDDL run by hand**
   - **USE COMMAND**: `/tdd:test-first when the sqlite trip table provisioner runs on a fresh database should create the table GetDDL declares, change nothing on a re-run, and match a table created by hand from GetDDL`
   - Test location: "tests/Paramore.Brighter.Sqlite.Tests/BoxProvisioning"
   - Test file: `When_sqlite_tripped_topics_provisioner_runs_on_fresh_database_it_should_create_the_trip_table.cs`
