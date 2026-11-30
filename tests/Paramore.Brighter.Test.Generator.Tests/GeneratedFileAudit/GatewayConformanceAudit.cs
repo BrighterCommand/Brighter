@@ -55,7 +55,8 @@ public sealed record GatewayConfigurationEntry(
 
 /// <summary>
 /// Finds the gateways a set of <c>GatewayConformance</c> configurations names zero times, or more
-/// than once - the thirteenth-gateway audit (ADR 0073 step 5). A gateway named zero times ships with
+/// than once - the thirteenth-gateway audit (ADR 0073, <em>A thirteenth gateway cannot be
+/// forgotten</em>). A gateway named zero times ships with
 /// no conformance sweep at all; one named twice has two configurations disagreeing about which type
 /// declares it.
 /// </summary>
@@ -132,9 +133,8 @@ public sealed class GatewayConformanceAudit
     /// <c>test-configuration.json</c> under <paramref name="testsRoot"/>.
     /// </summary>
     /// <remarks>
-    /// The thin loader: it only turns the repository tree into the names <see cref="Of"/> takes, by
-    /// the same <see cref="TestConfigurationLoader"/> the generator and <see cref="GeneratedTreeAudit"/>
-    /// already read a configuration by, and states nothing of its own about what "named" means.
+    /// Only turns the repository tree into the names <see cref="Of"/> takes, reading each
+    /// configuration through the generator's <see cref="TestConfigurationLoader"/>.
     /// </remarks>
     /// <param name="testsRoot">
     /// The repository's <c>tests</c> folder - see <see cref="GeneratedTreeAudit.LocateTestsRoot"/>.
