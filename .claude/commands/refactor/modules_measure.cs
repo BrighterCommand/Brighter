@@ -71,7 +71,7 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
         ("types", TypeElements(catalogue)),
         ("seams", SeamElements(catalogue)),
         ("test_constructions", ConstructionElements(catalogue)),
-        ("internals_visible_to", "[]"),
+        ("internals_visible_to", InternalsVisibleToElements(catalogue)),
         ("candidates", "[]"),
     ]);
 
@@ -105,11 +105,16 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
             ConstructionIndex.Of(catalogue),
             entry => $"{{\"identity\":{RecordWriter.Text(entry.Identity)},\"modules\":[{string.Join(",", entry.Modules.Select(RecordWriter.Text))}],\"count\":{entry.Files.Count},\"files\":[{string.Join(",", entry.Files.Select(RecordWriter.Text))}]}}");
 
+    static string InternalsVisibleToElements(ProjectCatalogue catalogue) =>
+        Elements(
+            catalogue.InternalsVisibleTo(),
+            occurrence => $"{{\"path\":{RecordWriter.Text(occurrence.Path)},\"line\":{occurrence.Line},\"form\":{RecordWriter.Text(occurrence.Form)}}}");
+
     static string Flag(IEnumerable<(string Module, string Path, DeclaredType Declaration)> entries, Func<DeclaredType, bool> flag) =>
         entries.Any(entry => flag(entry.Declaration)) ? "true" : "false";
 
     static string Totals(ProjectCatalogue catalogue, DependencyGraph graph, IReadOnlyList<GraphFault> faults) =>
-        $"{{\"modules\":{catalogue.Modules.Count},\"test_projects\":{catalogue.TestProjects.Count},\"edges\":{graph.Edges.Count},\"ct\":{graph.TotalCoupling},\"cycles\":{faults.Count(fault => fault.Kind == GraphFault.CYCLE)},\"internals_visible_to\":0,\"graph_faults\":{faults.Count}}}";
+        $"{{\"modules\":{catalogue.Modules.Count},\"test_projects\":{catalogue.TestProjects.Count},\"edges\":{graph.Edges.Count},\"ct\":{graph.TotalCoupling},\"cycles\":{faults.Count(fault => fault.Kind == GraphFault.CYCLE)},\"internals_visible_to\":{catalogue.InternalsVisibleTo().Count},\"graph_faults\":{faults.Count}}}";
 
     static string EdgeElements(DependencyGraph graph) =>
         Elements(graph.Edges, edge =>
@@ -246,6 +251,38 @@ static class ConstructionScanner
         index < tokens.Count && tokens[index].Text is "(" or "<";
 }
 
+static class InternalsVisibleToScanner
+{
+    static readonly HashSet<string> Names = new(StringComparer.Ordinal) { "InternalsVisibleTo", "InternalsVisibleToAttribute" };
+
+    public static IReadOnlyList<int> Scan(IReadOnlyList<Token> tokens)
+    {
+        var lines = new List<int>();
+        for (var index = 0; index + 2 < tokens.Count; index++)
+        {
+            if (tokens[index].Text == "[" && tokens[index + 1].Text == "assembly" && tokens[index + 2].Text == ":")
+            {
+                lines.AddRange(NameLines(tokens, index + 3));
+            }
+        }
+
+        return lines;
+    }
+
+    static IEnumerable<int> NameLines(IReadOnlyList<Token> tokens, int start)
+    {
+        var depth = 1;
+        for (var index = start; index < tokens.Count && depth > 0; index++)
+        {
+            depth += tokens[index].Text == "[" ? 1 : tokens[index].Text == "]" ? -1 : 0;
+            if (Names.Contains(tokens[index].Text))
+            {
+                yield return tokens[index].Line;
+            }
+        }
+    }
+}
+
 static class ConstructionIndex
 {
     public static IReadOnlyList<ConstructionEntry> Of(ProjectCatalogue catalogue)
@@ -297,11 +334,13 @@ sealed record PathWarning(string Path, int Line, string Text);
 
 sealed record Construction(string Name, int Arity);
 
-sealed record FileFacts(string Path, IReadOnlyList<DeclaredType> Types, IReadOnlyList<Warning> Warnings, IReadOnlySet<Construction> Constructions);
+sealed record FileFacts(string Path, IReadOnlyList<DeclaredType> Types, IReadOnlyList<Warning> Warnings, IReadOnlySet<Construction> Constructions, IReadOnlyList<int> InternalsVisibleToLines);
 
 sealed record CountedFile(string Path, int Lines, FileFacts Facts);
 
-sealed record ProjectEntry(string Name, string Path, IReadOnlyList<ResolvedReference> References, IReadOnlyList<GraphFault> Faults, IReadOnlyList<CountedFile> SourceFiles);
+sealed record InternalsVisibleToOccurrence(string Path, int Line, string Form);
+
+sealed record ProjectEntry(string Name, string Path, IReadOnlyList<ResolvedReference> References, IReadOnlyList<GraphFault> Faults, IReadOnlyList<CountedFile> SourceFiles, IReadOnlyList<int> InternalsVisibleToItemLines);
 
 sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyList<ProjectEntry> TestProjects)
 {
@@ -315,6 +354,15 @@ sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyLis
             .ThenBy(fault => fault.Project, StringComparer.Ordinal)
             .ThenBy(fault => fault.Line)
             .ThenBy(fault => fault.Include, StringComparer.Ordinal)
+            .ToList();
+
+    public IReadOnlyList<InternalsVisibleToOccurrence> InternalsVisibleTo() =>
+        Modules.Concat(TestProjects)
+            .SelectMany(project => project.SourceFiles
+                .SelectMany(file => file.Facts.InternalsVisibleToLines.Select(line => new InternalsVisibleToOccurrence(file.Path, line, "attribute")))
+                .Concat(project.InternalsVisibleToItemLines.Select(line => new InternalsVisibleToOccurrence(project.Path, line, "msbuild-item"))))
+            .OrderBy(occurrence => occurrence.Path, StringComparer.Ordinal)
+            .ThenBy(occurrence => occurrence.Line)
             .ToList();
 
     public IReadOnlyList<PathWarning> Warnings() =>
@@ -351,6 +399,7 @@ sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyLis
         return project with
         {
             SourceFiles = sourceFiles[project.Path].Select(path => DeclarationScan.Of(root, path)).ToList(),
+            InternalsVisibleToItemLines = file.InternalsVisibleToLines,
             References = resolutions
                 .Where(resolved => resolved.target != null)
                 .Select(resolved => new ResolvedReference(resolved.reference.Line, resolved.reference.Include, resolved.target!.Kind, resolved.target.Target))
@@ -384,6 +433,7 @@ sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyLis
             .Select(file => new ProjectEntry(
                 System.IO.Path.GetFileNameWithoutExtension(file),
                 System.IO.Path.GetRelativePath(root, file).Replace(System.IO.Path.DirectorySeparatorChar, '/'),
+                [],
                 [],
                 [],
                 []))
@@ -1051,7 +1101,7 @@ static class DeclarationScanner
             }
         }
 
-        return new FileFacts(path, types, warnings, ConstructionScanner.Scan(tokens));
+        return new FileFacts(path, types, warnings, ConstructionScanner.Scan(tokens), InternalsVisibleToScanner.Scan(tokens));
     }
 
     static bool IsHook(IReadOnlyList<string> modifiers) =>
@@ -1259,7 +1309,7 @@ static class DeclarationScanner
 
 sealed record ProjectReferenceElement(int Line, string Include);
 
-sealed record ProjectFile(IReadOnlyList<ProjectReferenceElement> References, int? UnparseableLine);
+sealed record ProjectFile(IReadOnlyList<ProjectReferenceElement> References, IReadOnlyList<int> InternalsVisibleToLines, int? UnparseableLine);
 
 static class ProjectFileReader
 {
@@ -1267,18 +1317,22 @@ static class ProjectFileReader
     {
         try
         {
-            var references = XDocument.Load(projectFile, LoadOptions.SetLineInfo)
-                .Descendants()
+            var elements = XDocument.Load(projectFile, LoadOptions.SetLineInfo).Descendants().ToList();
+            var references = elements
                 .Where(element => element.Name.LocalName == "ProjectReference")
                 .Select(element => (element, include: element.Attribute("Include")?.Value))
                 .Where(pair => pair.include != null)
                 .Select(pair => new ProjectReferenceElement(((IXmlLineInfo)pair.element).LineNumber, pair.include!))
                 .ToList();
-            return new ProjectFile(references, null);
+            var internalsVisibleTo = elements
+                .Where(element => element.Name.LocalName == "InternalsVisibleTo")
+                .Select(element => ((IXmlLineInfo)element).LineNumber)
+                .ToList();
+            return new ProjectFile(references, internalsVisibleTo, null);
         }
         catch (XmlException exception)
         {
-            return new ProjectFile([], exception.LineNumber);
+            return new ProjectFile([], [], exception.LineNumber);
         }
     }
 }

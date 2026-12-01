@@ -89,6 +89,7 @@ void RunRows()
     Row("tests-counted", TestsCountedFailures);
     Row("tests-not-counted", TestsNotCountedFailures);
     Row("tests-entries", TestsEntriesFailures);
+    Row("ivt", IvtFailures);
     Row("internal-fault", InternalFaultFailures);
 }
 
@@ -1226,6 +1227,54 @@ IEnumerable<string> TestsEntriesFailures()
     if (!constructions.SequenceEqual(expected))
     {
         yield return $"expected constructions {string.Join(", ", expected)}, got {string.Join(", ", constructions)}";
+    }
+}
+
+IEnumerable<string> IvtFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "ivt");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var occurrences = (record["internals_visible_to"]?.AsArray() ?? [])
+        .Select(entry => entry?.ToJsonString())
+        .ToArray();
+    string[] expected =
+    [
+        "{\"path\":\"src/M/AssemblyInfo.cs\",\"line\":3,\"form\":\"attribute\"}",
+        "{\"path\":\"src/M/M.csproj\",\"line\":3,\"form\":\"msbuild-item\"}",
+    ];
+    if (!occurrences.SequenceEqual(expected))
+    {
+        yield return $"expected internals_visible_to {string.Join(", ", expected)}, got {string.Join(", ", occurrences)}";
+    }
+
+    var total = record["totals"]?["internals_visible_to"]?.ToJsonString();
+    if (total != "2")
+    {
+        yield return $"expected totals.internals_visible_to 2, got {total}";
     }
 }
 
