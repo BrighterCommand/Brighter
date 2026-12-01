@@ -107,6 +107,15 @@ public class SpannerTrippedTopicStore : RelationDatabaseTrippedTopicStore
     public static string GetIndexDDL(string tableName) =>
         $"CREATE INDEX IF NOT EXISTS `idx_{tableName}_EndedAt_TripTime` ON {QualifiedTable(tableName)} (`EndedAt`, `TripTime`)";
 
+    /// <summary>
+    /// Gets the SQL that deletes the rows marked ended before a cutoff.
+    /// </summary>
+    /// <remarks>Bind <c>@EndedBefore</c> as a timestamp (<see cref="DbType.DateTime"/>, UTC) and run it in a read-write transaction.</remarks>
+    /// <param name="tableName">The name of the trip table.</param>
+    /// <returns>The parameterised DELETE.</returns>
+    public static string GetPurgeSql(string tableName) =>
+        $"DELETE FROM {QualifiedTable(tableName)} WHERE `EndedAt` IS NOT NULL AND `EndedAt` < @EndedBefore";
+
     /// <inheritdoc />
     /// <remarks>
     /// Spanner aborts a read-write transaction that conflicts with another and asks the caller to run it again, so an

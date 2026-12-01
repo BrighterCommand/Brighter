@@ -34,6 +34,7 @@ using Xunit;
 namespace Paramore.Brighter.Gcp.Tests.Spanner.CircuitBreaker;
 
 [Trait("Category", "Spanner")]
+[Collection("Spanner")]
 public class SpannerTrippedTopicStoreAbortRetryTests : IAsyncLifetime
 {
     private static readonly DateTimeOffset s_stamp = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
