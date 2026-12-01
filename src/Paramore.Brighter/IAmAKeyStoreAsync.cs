@@ -49,5 +49,6 @@ public interface IAmAKeyStoreAsync
     /// <param name="wrappedKey">The wrapped data key, as a <see cref="byte"/> array.</param>
     /// <param name="cancellationToken">A <see cref="CancellationToken"/> to cancel the call. Optional.</param>
     /// <returns>The plaintext data key, as a <see cref="byte"/> array.</returns>
+    /// <exception cref="EncryptionKeyNotFoundException">The store holds no key <paramref name="keyId"/> at <paramref name="keyVersion"/>.</exception>
     Task<byte[]> UnwrapDataKeyAsync(string keyId, string keyVersion, byte[] wrappedKey, CancellationToken cancellationToken = default);
 }

@@ -44,5 +44,6 @@ public interface IAmAKeyStore
     /// <param name="keyVersion">The <see cref="string"/> version of the key encryption key that wrapped the data key.</param>
     /// <param name="wrappedKey">The wrapped data key, as a <see cref="byte"/> array.</param>
     /// <returns>The plaintext data key, as a <see cref="byte"/> array.</returns>
+    /// <exception cref="EncryptionKeyNotFoundException">The store holds no key <paramref name="keyId"/> at <paramref name="keyVersion"/>.</exception>
     byte[] UnwrapDataKey(string keyId, string keyVersion, byte[] wrappedKey);
 }

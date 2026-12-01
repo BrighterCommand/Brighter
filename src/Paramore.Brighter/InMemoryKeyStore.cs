@@ -75,6 +75,7 @@ public class InMemoryKeyStore : IAmAKeyStore, IAmAKeyStoreAsync
     /// <param name="keyVersion">The <see cref="string"/> version of the key encryption key that wrapped the data key.</param>
     /// <param name="wrappedKey">The wrapped data key, as a <see cref="byte"/> array.</param>
     /// <returns>The plaintext data key, as a <see cref="byte"/> array.</returns>
+    /// <exception cref="EncryptionKeyNotFoundException">The store holds no key <paramref name="keyId"/> at <paramref name="keyVersion"/>.</exception>
     public byte[] UnwrapDataKey(string keyId, string keyVersion, byte[] wrappedKey)
         => Unwrap(KeyEncryptionKey(keyId, keyVersion), wrappedKey);
 
@@ -86,6 +87,7 @@ public class InMemoryKeyStore : IAmAKeyStore, IAmAKeyStoreAsync
     /// <param name="wrappedKey">The wrapped data key, as a <see cref="byte"/> array.</param>
     /// <param name="cancellationToken">A <see cref="CancellationToken"/>; not used.</param>
     /// <returns>The plaintext data key, as a <see cref="byte"/> array.</returns>
+    /// <exception cref="EncryptionKeyNotFoundException">The store holds no key <paramref name="keyId"/> at <paramref name="keyVersion"/>.</exception>
     public Task<byte[]> UnwrapDataKeyAsync(string keyId, string keyVersion, byte[] wrappedKey, CancellationToken cancellationToken = default)
         => Task.FromResult(UnwrapDataKey(keyId, keyVersion, wrappedKey));
 
@@ -131,8 +133,15 @@ public class InMemoryKeyStore : IAmAKeyStore, IAmAKeyStoreAsync
     {
         lock (_lock)
         {
-            return _keyEncryptionKeys[keyId][int.Parse(keyVersion, CultureInfo.InvariantCulture) - 1];
+            if (_keyEncryptionKeys.TryGetValue(keyId, out var versions)
+                && int.TryParse(keyVersion, NumberStyles.None, CultureInfo.InvariantCulture, out var version)
+                && version >= 1 && version <= versions.Count)
+            {
+                return versions[version - 1];
+            }
         }
+
+        throw new EncryptionKeyNotFoundException(keyId, keyVersion);
     }
 
     private static byte[] Wrap(byte[] keyEncryptionKey, byte[] plaintextKey)
