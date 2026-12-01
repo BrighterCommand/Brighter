@@ -251,7 +251,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
   - **⛔ APPROVAL GATE**
   - Covers: FR-12.2, AC-11. Depends on: T24.
 
-- [ ] **CHARACTERISE: T26 - A container with no key store still builds**
+- [x] **CHARACTERISE: T26 - A container with no key store still builds**
   - **USE COMMAND**: `/tdd:test-first when brighter is added without a key store should build with validate on build`
   - Test location: `tests/Paramore.Brighter.Extensions.Tests`
   - Test file: `When_brighter_is_added_without_a_key_store_should_build_with_validate_on_build.cs`
