@@ -195,7 +195,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
   - Implementation should: the default retry's `ShouldHandle` excludes `EncryptionKeyNotFoundException`, `CryptographicException` and `OperationCanceledException`.
   - Covers: FR-8, FR-10.1, AC-7. Depends on: T18.
 
-- [ ] **CHARACTERISE: T20 - A user pipeline under the same name replaces the default**
+- [x] **CHARACTERISE: T20 - A user pipeline under the same name replaces the default**
   - **USE COMMAND**: `/tdd:test-first when the user registers a key store pipeline should use it instead of the default`
   - Test file: `When_the_user_registers_a_key_store_pipeline_should_use_it.cs`
   - Test should verify: a registry where the user adds an empty pipeline under `EncryptPayloadTransformer.KeyStorePipeline` before calling `AddBrighterDefault`, with a `FlakyKeyStore` that fails once on unwrap, makes unwrap throw `TimeoutException`.
