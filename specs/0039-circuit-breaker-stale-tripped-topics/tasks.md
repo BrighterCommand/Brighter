@@ -2735,7 +2735,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.45
   - References: ADR 0093 *`MongoDbTrippedTopicStore`*, last paragraph.
 
-- [ ] **CHARACTERISE: T3.56 - The MongoDb purge with no TTL deletes only old ended rows and keeps a row revived before it runs**
+- [x] **CHARACTERISE: T3.56 - The MongoDb purge with no TTL deletes only old ended rows and keeps a row revived before it runs**
   - **USE COMMAND**: `/tdd:test-first when the documented mongodb purge runs with no ttl and a cutoff a day old should delete only rows marked ended before it and keep a row revived before it runs`
   - Test location: "tests/Paramore.Brighter.MongoDb.Tests/CircuitBreaker"
   - Test file: `When_the_mongodb_purge_runs_should_delete_only_marked_rows_older_than_the_cutoff.cs`
