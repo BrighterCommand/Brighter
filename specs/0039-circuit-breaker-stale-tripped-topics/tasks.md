@@ -2465,7 +2465,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.35
   - References: `tests/Paramore.Brighter.MSSQL.Tests/CircuitBreaker/When_the_mssql_purge_runs_should_delete_only_marked_rows_older_than_the_cutoff.cs`.
 
-- [ ] **TEST + IMPLEMENT: T3.38 - The Spanner trip store and its scripts reject an unsafe table name**
+- [x] **TEST + IMPLEMENT: T3.38 - The Spanner trip store and its scripts reject an unsafe table name**
   - **USE COMMAND**: `/tdd:test-first when the spanner trip store or its ddl, index ddl or purge script is given an unsafe table name should throw a configuration exception`
   - Test location: "tests/Paramore.Brighter.Gcp.Tests/Spanner/CircuitBreaker"
   - Test file: `When_the_spanner_trip_store_is_given_an_unsafe_name_should_throw.cs`
