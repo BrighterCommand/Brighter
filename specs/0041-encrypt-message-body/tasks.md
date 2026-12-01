@@ -221,7 +221,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
   - Implementation should: `EncryptAttribute(int step, string keyId, EncryptionAlgorithm algorithm = EncryptionAlgorithm.A256GCM)` and `DecryptAttribute(int step)` in `Transforms/Attributes`, following `CompressAttribute` / `DecompressAttribute`, and the transformer's `InitializeWrapFromAttributeParams`.
   - Covers: FR-11, AC-10. Depends on: T21.
 
-- [ ] **CHARACTERISE: T23 - An encrypted body survives structured CloudEvents**
+- [x] **CHARACTERISE: T23 - An encrypted body survives structured CloudEvents**
   - **USE COMMAND**: `/tdd:test-first when an encrypted message is sent as a structured cloud event should round trip`
   - Test file: `When_an_encrypted_message_is_sent_as_a_structured_cloud_event_should_round_trip.cs`
   - Test should verify: a mapper with `[Encrypt]` then `[CloudEvents]` in structured (JSON) format on wrap, and `[ReadFromCloudEvents]` then `[Decrypt]` on unwrap, returns the original request, and the five encryption entries are in the bag between the pipelines.
