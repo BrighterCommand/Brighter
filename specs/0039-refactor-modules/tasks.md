@@ -685,7 +685,7 @@ None. Two items were ruled before this list was approved:
 
 *ADR 0093 step 9. Depends on Phase 4.*
 
-- [ ] **STRUCTURAL: T5.1 — Add the tracked part of the `candidates` fixture and its README with every hand count**
+- [x] **STRUCTURAL: T5.1 — Add the tracked part of the `candidates` fixture and its README with every hand count**
   - Do:
     - Add the projects and sources that the hub, seam, by-necessity, spurious and duplicate cases need. Each project file is tracked as `.csproj.fixture`.
     - Write the README. It states:
