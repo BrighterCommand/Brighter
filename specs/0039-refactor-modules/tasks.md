@@ -794,7 +794,7 @@ None. Two items were ruled before this list was approved:
 
 *ADR 0093 steps 10, 11 and 13 (items 1, 2 and 4). Depends on Phase 5.*
 
-- [ ] **TEST + IMPLEMENT: T6.1 — Two runs over byte-identical trees give byte-identical records, whatever the creation order, the current directory or the locale**
+- [!] **TEST + IMPLEMENT: T6.1 — Two runs over byte-identical trees give byte-identical records, whatever the creation order, the current directory or the locale** <!-- RALPH-FAILED: row determinism was red only because the candidates fixture held no generic type (no backtick identity); with a tracked Box<T> added to src/K01 it passes with no production change. Bytes were already equal across creation order, cwd and tr_TR. No named mutation. Row, fixture file and README note saved untracked as specs/0039-refactor-modules/ralph-T6.1-row.patch -->
   - **USE COMMAND**: `/tdd:test-first when the candidates fixture is materialised twice the second in reverse creation order and measured from another directory under .work/tests under tr_TR.UTF-8 the two records should be byte-identical and contain no materialised root path but a literal backtick and arrow`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `determinism`); fixture `candidates`
