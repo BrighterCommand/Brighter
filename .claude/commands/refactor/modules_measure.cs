@@ -199,8 +199,35 @@ static class CandidateRules
     const int HUB_MIN_CA = 10;
     const decimal HUB_MIN_PERCENT_PUBLIC = 80.0m;
 
+    static readonly string[] NecessityPhrases = ["internal use only", "not intended for direct application use"];
+
     public static IReadOnlyList<Candidate> Apply(ProjectCatalogue catalogue, DependencyGraph graph) =>
-        HubModules(catalogue, graph);
+        [.. HubModules(catalogue, graph), .. PublicByNecessity(catalogue)];
+
+    static List<Candidate> PublicByNecessity(ProjectCatalogue catalogue) =>
+        catalogue.Modules
+            .SelectMany(module => module.SourceFiles
+                .SelectMany(file => file.Facts.Types.Select(declaration => (Module: module.Name, file.Path, Declaration: declaration))))
+            .GroupBy(entry => (entry.Module, entry.Declaration.Identity))
+            .Where(group => group.Any(entry => entry.Declaration.IsPublic))
+            .Select(group => (group.Key, Comments: NecessityComments(group.OrderBy(entry => entry.Path, StringComparer.Ordinal).ThenBy(entry => entry.Declaration.Line))))
+            .Where(entry => entry.Comments.Count > 0)
+            .OrderBy(entry => entry.Key.Identity, StringComparer.Ordinal)
+            .ThenBy(entry => entry.Key.Module, StringComparer.Ordinal)
+            .Select(entry => new Candidate(
+                "public-by-necessity",
+                entry.Key.Identity,
+                $"{{\"module\":{RecordWriter.Text(entry.Key.Module)},\"comments\":[{string.Join(",", entry.Comments)}]}}"))
+            .ToList();
+
+    static List<string> NecessityComments(IEnumerable<(string Module, string Path, DeclaredType Declaration)> declarations) =>
+        declarations
+            .SelectMany(entry => (entry.Declaration.Docs ?? [])
+                .OrderBy(block => block.Line)
+                .SelectMany(block => NecessityPhrases
+                    .Where(phrase => DocText.Normalise(block.Text).Contains(phrase, StringComparison.Ordinal))
+                    .Select(phrase => $"{{\"path\":{RecordWriter.Text(entry.Path)},\"line\":{block.Line},\"phrase\":{RecordWriter.Text(phrase)}}}")))
+            .ToList();
 
     static List<Candidate> HubModules(ProjectCatalogue catalogue, DependencyGraph graph) =>
         catalogue.Modules
@@ -212,6 +239,38 @@ static class CandidateRules
                 entry.Module.Name,
                 $"{{\"ca\":{graph.Ca(entry.Module.Name)},\"ce\":{graph.Ce(entry.Module.Name)},\"percent_public\":{TypeCatalogue.FormatPercent(entry.Percent)},\"lines\":{entry.Module.SourceFiles.Sum(file => file.Lines)}}}"))
             .ToList();
+}
+
+static class DocAttribution
+{
+    public static IReadOnlyList<DeclaredType> Attribute(IReadOnlyList<DeclaredType> types, IReadOnlyList<DocBlock> blocks) =>
+        types.Select(type => type with { Docs = blocks.Where(block => OwnerOf(types, block) == type).ToList() }).ToList();
+
+    static DeclaredType? OwnerOf(IReadOnlyList<DeclaredType> types, DocBlock block) =>
+        types.FirstOrDefault(type => type.Line <= block.Line && block.EndLine <= type.EndLine)
+        ?? types.Where(type => type.Line > block.EndLine).MinBy(type => type.Line);
+}
+
+static class DocText
+{
+    static readonly Regex Tag = new("<[^>]*>", RegexOptions.None);
+    static readonly Regex Whitespace = new("\\s+", RegexOptions.None);
+
+    public static string Normalise(string block) =>
+        Whitespace.Replace(Tag.Replace(string.Join("\n", block.Split('\n').Select(StripPrefix)), ""), " ").Trim().ToLowerInvariant();
+
+    static string StripPrefix(string line)
+    {
+        var trimmed = line.Trim();
+        if (trimmed.StartsWith("///", StringComparison.Ordinal))
+        {
+            return trimmed[3..];
+        }
+
+        trimmed = trimmed.StartsWith("/**", StringComparison.Ordinal) ? trimmed[3..] : trimmed;
+        trimmed = trimmed.EndsWith("*/", StringComparison.Ordinal) ? trimmed[..^2] : trimmed;
+        return trimmed.StartsWith('*') ? trimmed[1..] : trimmed;
+    }
 }
 
 sealed record Seam(string Identity, string Module, int Hooks, IReadOnlyList<string> DerivingModules);
@@ -367,7 +426,7 @@ sealed record GraphFault(string Kind, string Project, int Line, string? Include,
     public static GraphFault Cycle(IReadOnlyList<string> modules) => new(CYCLE, modules[0], 0, null, modules);
 }
 
-sealed record DeclaredType(string Name, string Kind, int Line, string Namespace, bool IsPublic, int Arity, bool IsAbstract, bool IsSealed, bool IsStatic, IReadOnlyList<string> BaseList, bool IsMarked, int Hooks = 0)
+sealed record DeclaredType(string Name, string Kind, int Line, string Namespace, bool IsPublic, int Arity, bool IsAbstract, bool IsSealed, bool IsStatic, IReadOnlyList<string> BaseList, bool IsMarked, int Hooks = 0, int EndLine = 0, IReadOnlyList<DocBlock>? Docs = null)
 {
     public string Identity => (Namespace.Length == 0 ? Name : $"{Namespace}.{Name}") + (Arity == 0 ? "" : $"`{Arity}");
 }
@@ -1099,7 +1158,7 @@ static class DeclarationScanner
 
                 if (scopes.Peek() != ScopeKind.Type)
                 {
-                    types.Add(new DeclaredType(header.Name, header.Kind, tokens[first].Line, string.Join(".", namespaces.Reverse()), modifiers.Contains("public"), header.Arity, modifiers.Contains("abstract"), modifiers.Contains("sealed"), modifiers.Contains("static"), header.BaseList, EditorBrowsableMarker.IsOn(tokens.Skip(index).Take(first - index))));
+                    types.Add(new DeclaredType(header.Name, header.Kind, tokens[first].Line, string.Join(".", namespaces.Reverse()), modifiers.Contains("public"), header.Arity, modifiers.Contains("abstract"), modifiers.Contains("sealed"), modifiers.Contains("static"), header.BaseList, EditorBrowsableMarker.IsOn(tokens.Skip(index).Take(first - index)), 0, header.End < tokens.Count ? tokens[header.End].Line : tokens[^1].Line));
                 }
 
                 index = header.End;
@@ -1125,9 +1184,9 @@ static class DeclarationScanner
                 {
                     warnings.Add(new Warning(tokens[index - 1].Line, "closing brace with no open scope"));
                 }
-                else if (scopes.Pop() == ScopeKind.Namespace)
+                else
                 {
-                    namespaces.Pop();
+                    CloseScope(scopes, namespaces, types, tokens[index - 1].Line);
                 }
 
                 atStart = HoldsDeclarations(scopes.Peek());
@@ -1155,7 +1214,20 @@ static class DeclarationScanner
             }
         }
 
-        return new FileFacts(path, types, warnings, ConstructionScanner.Scan(tokens), InternalsVisibleToScanner.Scan(tokens));
+        return new FileFacts(path, DocAttribution.Attribute(types, lexed.DocBlocks), warnings, ConstructionScanner.Scan(tokens), InternalsVisibleToScanner.Scan(tokens));
+    }
+
+    static void CloseScope(Stack<ScopeKind> scopes, Stack<string> namespaces, List<DeclaredType> types, int line)
+    {
+        var closed = scopes.Pop();
+        if (closed == ScopeKind.Namespace)
+        {
+            namespaces.Pop();
+        }
+        else if (closed == ScopeKind.Type && !scopes.Contains(ScopeKind.Type) && types.Count > 0)
+        {
+            types[^1] = types[^1] with { EndLine = line };
+        }
     }
 
     static bool IsHook(IReadOnlyList<string> modifiers) =>

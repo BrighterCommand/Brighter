@@ -95,6 +95,7 @@ void RunRows()
     Row("ivt-props-unparseable", IvtPropsUnparseableFailures);
     Row("internal-fault", InternalFaultFailures);
     Row("candidates-hub", CandidatesHubFailures);
+    Row("candidates-by-necessity", CandidatesByNecessityFailures);
 }
 
 void Row(string name, Func<IEnumerable<string>> assertions)
@@ -1194,6 +1195,64 @@ IEnumerable<string> CandidatesHubFailures()
     else if (evidence["ca"]?.ToJsonString() != "10" || evidence["ce"]?.ToJsonString() != "0" || evidence["percent_public"]?.ToJsonString() != "80.0" || evidence["lines"]?.ToJsonString() != "408")
     {
         yield return $"expected H1 evidence ca 10, ce 0, percent_public 80.0, lines 408, got {evidence.ToJsonString()}";
+    }
+}
+
+IEnumerable<string> CandidatesByNecessityFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "candidates");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var necessities = (record["candidates"]?.AsArray() ?? [])
+        .Where(entry => entry?["kind"]?.GetValue<string>() == "public-by-necessity")
+        .ToArray();
+    var ids = necessities.Select(entry => entry?["id"]?.GetValue<string>()).ToArray();
+    string[] expectedIds = ["public-by-necessity:Acme.Candidates.Necessity.MemberDocumented", "public-by-necessity:Acme.Candidates.Necessity.TypeDocumented"];
+    if (!ids.SequenceEqual(expectedIds))
+    {
+        yield return $"expected public-by-necessity candidates {string.Join(", ", expectedIds)}, got {string.Join(", ", ids)}";
+    }
+
+    var expectedComments = new Dictionary<string, string>
+    {
+        ["MemberDocumented"] = "{\"path\":\"src/Necessity/Types.cs\",\"line\":10,\"phrase\":\"not intended for direct application use\"}",
+        ["TypeDocumented"] = "{\"path\":\"src/Necessity/Types.cs\",\"line\":3,\"phrase\":\"internal use only\"}",
+    };
+    foreach (var (name, expectedComment) in expectedComments)
+    {
+        var candidate = necessities.FirstOrDefault(entry => entry?["subject"]?.GetValue<string>() == $"Acme.Candidates.Necessity.{name}");
+        var evidence = candidate?["evidence"]?.AsObject();
+        if (evidence == null || !evidence.Select(member => member.Key).SequenceEqual(["module", "comments"]))
+        {
+            yield return $"expected {name} evidence module, comments, got {evidence?.ToJsonString()}";
+        }
+        else if (evidence["module"]?.GetValue<string>() != "Necessity" || evidence["comments"]?.AsArray().Select(comment => comment?.ToJsonString()).SequenceEqual([expectedComment]) != true)
+        {
+            yield return $"expected {name} evidence module Necessity and comments [{expectedComment}], got {evidence.ToJsonString()}";
+        }
     }
 }
 
