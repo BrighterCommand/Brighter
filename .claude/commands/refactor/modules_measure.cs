@@ -31,24 +31,44 @@ sealed record Invocation(string Root, string Out)
 
     public static Invocation Parse(string[] arguments)
     {
-        var root = ValueOf(arguments, ROOT_OPTION);
-        var output = ValueOf(arguments, OUT_OPTION);
-        return new Invocation(Path.GetFullPath(root), Path.GetFullPath(output));
-    }
-
-    static string ValueOf(string[] arguments, string option)
-    {
-        var position = Array.IndexOf(arguments, option);
-        if (position < 0)
+        var values = new Dictionary<string, string>();
+        for (var position = 0; position < arguments.Length; position += 2)
         {
-            throw new UsageException($"{option} is required");
+            var option = arguments[position];
+            RejectUnknown(option);
+            RejectRepeated(values, option);
+            values[option] = ValueAfter(arguments, position);
         }
 
+        return new Invocation(Path.GetFullPath(Required(values, ROOT_OPTION)), Path.GetFullPath(Required(values, OUT_OPTION)));
+    }
+
+    static void RejectUnknown(string option)
+    {
+        if (option != ROOT_OPTION && option != OUT_OPTION)
+        {
+            throw new UsageException($"unknown option {option}");
+        }
+    }
+
+    static void RejectRepeated(Dictionary<string, string> values, string option)
+    {
+        if (values.ContainsKey(option))
+        {
+            throw new UsageException($"{option} given more than once");
+        }
+    }
+
+    static string ValueAfter(string[] arguments, int position)
+    {
         if (position + 1 >= arguments.Length)
         {
-            throw new UsageException($"{option} needs a value");
+            throw new UsageException($"{arguments[position]} needs a value");
         }
 
         return arguments[position + 1];
     }
+
+    static string Required(Dictionary<string, string> values, string option) =>
+        values.TryGetValue(option, out var value) ? value : throw new UsageException($"{option} is required");
 }

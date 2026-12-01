@@ -41,6 +41,12 @@ void RunRows()
     Row("usage-missing-root", () => UsageRefusalFailures(fixture => ["--out", fixture.OutPath]));
     Row("usage-missing-out", () => UsageRefusalFailures(fixture => ["--root", fixture.Root]));
     Row("usage-no-value", () => UsageRefusalFailures(fixture => ["--root", fixture.Root, "--out"]));
+    Row("usage-unknown-option", () => UsageRefusalFailures(fixture => ["--root", fixture.Root, "--out", fixture.OutPath, "--bogus", "x"]));
+    Row("usage-repeated-root", () => UsageRefusalFailures(fixture =>
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+        return ["--root", fixture.Root, "--out", fixture.OutPath, "--root", "/elsewhere"];
+    }));
 }
 
 void Row(string name, Func<IEnumerable<string>> assertions)
