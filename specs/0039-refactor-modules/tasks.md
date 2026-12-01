@@ -260,7 +260,7 @@ None. Two items were ruled before this list was approved:
 
 *ADR 0093 step 3. Depends on Phase 1.*
 
-- [ ] **TEST + IMPLEMENT: T2.1 — The record lists every module and test project, by name and root-relative path, sorted ordinally**
+- [x] **TEST + IMPLEMENT: T2.1 — The record lists every module and test project, by name and root-relative path, sorted ordinally**
   - **USE COMMAND**: `/tdd:test-first when the graph fixture is measured modules should list A B C D and test_projects A.Tests with root-relative slash paths sorted by name and tools X should be neither`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `graph-projects`); fixture `graph`
