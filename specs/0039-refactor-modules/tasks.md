@@ -616,7 +616,7 @@ None. Two items were ruled before this list was approved:
     - Add `ConstructionIndex`, which counts each test-project file once per (simple name, arity).
   - Traces to: FR-11; AC-17 (fixture). Depends on: T4.4.
 
-- [ ] **TEST + IMPLEMENT: T4.6 — A near-miss name, a comment, a literal, target-typed `new(`, a qualified `new` and an initializer-only `new` are not counted**
+- [x] **TEST + IMPLEMENT: T4.6 — A near-miss name, a comment, a literal, target-typed `new(`, a qualified `new` and an initializer-only `new` are not counted**
   - **USE COMMAND**: `/tdd:test-first when test files contain new CommandProcessorBuilder( a commented new CommandProcessor( a string holding it new() new N.Foo( and new Foo { } none should count toward CommandProcessor or Foo`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `tests-not-counted`); fixture `tests`
