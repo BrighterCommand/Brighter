@@ -232,7 +232,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
 
 ## Container
 
-- [ ] **TEST + IMPLEMENT: T24 - The transformer is resolved from the service collection and round-trips**
+- [x] **TEST + IMPLEMENT: T24 - The transformer is resolved from the service collection and round-trips**
   - **USE COMMAND**: `/tdd:test-first when brighter is added with a key store should resolve an encrypt transformer that round trips`
   - Test location: `tests/Paramore.Brighter.Extensions.Tests`
   - Test file: `When_brighter_is_added_with_a_key_store_should_resolve_an_encrypt_transformer.cs`
