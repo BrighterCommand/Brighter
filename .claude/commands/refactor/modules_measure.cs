@@ -69,7 +69,7 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
         ("edges", EdgeElements(graph)),
         ("graph_faults", FaultElements(faults)),
         ("types", TypeElements(catalogue)),
-        ("seams", "[]"),
+        ("seams", SeamElements(catalogue)),
         ("test_constructions", "[]"),
         ("internals_visible_to", "[]"),
         ("candidates", "[]"),
@@ -94,6 +94,11 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
                     .Select(entry => $"{{\"path\":{RecordWriter.Text(entry.Path)},\"line\":{entry.Declaration.Line}}}");
                 return $"{{\"identity\":{RecordWriter.Text(group.Key.Identity)},\"module\":{RecordWriter.Text(group.Key.Module)},\"namespace\":{RecordWriter.Text(ordered[0].Declaration.Namespace)},\"name\":{RecordWriter.Text(ordered[0].Declaration.Name)},\"arity\":{ordered[0].Declaration.Arity},\"kind\":{RecordWriter.Text(ordered[0].Declaration.Kind)},\"visibility\":{RecordWriter.Text(TypeCatalogue.Visibility(ordered.Select(entry => entry.Declaration)))},\"marked\":{Flag(ordered, declaration => declaration.IsMarked)},\"abstract\":{Flag(ordered, declaration => declaration.IsAbstract)},\"sealed\":{Flag(ordered, declaration => declaration.IsSealed)},\"static\":{Flag(ordered, declaration => declaration.IsStatic)},\"base_list\":[{string.Join(",", ordered[0].Declaration.BaseList.Select(RecordWriter.Text))}],\"declarations\":[{string.Join(",", declarations)}]}}";
             });
+
+    static string SeamElements(ProjectCatalogue catalogue) =>
+        Elements(
+            SeamFinder.Find(catalogue),
+            seam => $"{{\"identity\":{RecordWriter.Text(seam.Identity)},\"module\":{RecordWriter.Text(seam.Module)},\"hooks\":{seam.Hooks},\"deriving_modules\":[]}}");
 
     static string Flag(IEnumerable<(string Module, string Path, DeclaredType Declaration)> entries, Func<DeclaredType, bool> flag) =>
         entries.Any(entry => flag(entry.Declaration)) ? "true" : "false";
@@ -155,6 +160,23 @@ static class TypeCatalogue
             : Math.Round(100m * publicCount / (publicCount + internalCount), 1, MidpointRounding.AwayFromZero).ToString("0.0", CultureInfo.InvariantCulture);
 }
 
+sealed record Seam(string Identity, string Module, int Hooks);
+
+static class SeamFinder
+{
+    public static IReadOnlyList<Seam> Find(ProjectCatalogue catalogue) =>
+        catalogue.Modules
+            .SelectMany(module => module.SourceFiles
+                .SelectMany(file => file.Facts.Types.Select(declaration => (Module: module.Name, Declaration: declaration))))
+            .GroupBy(entry => (entry.Module, entry.Declaration.Identity))
+            .Where(group => group.Any(entry => entry.Declaration.IsPublic) && group.All(entry => !entry.Declaration.IsSealed) && group.All(entry => entry.Declaration.Kind == "class"))
+            .Select(group => new Seam(group.Key.Identity, group.Key.Module, group.Sum(entry => entry.Declaration.Hooks)))
+            .Where(seam => seam.Hooks >= 1)
+            .OrderBy(seam => seam.Identity, StringComparer.Ordinal)
+            .ThenBy(seam => seam.Module, StringComparer.Ordinal)
+            .ToList();
+}
+
 sealed record ResolvedTarget(string Kind, string Target);
 
 sealed record ResolvedReference(int Line, string Include, string Kind, string Target);
@@ -166,7 +188,7 @@ sealed record GraphFault(string Kind, string Project, int Line, string? Include,
     public static GraphFault Cycle(IReadOnlyList<string> modules) => new(CYCLE, modules[0], 0, null, modules);
 }
 
-sealed record DeclaredType(string Name, string Kind, int Line, string Namespace, bool IsPublic, int Arity, bool IsAbstract, bool IsSealed, bool IsStatic, IReadOnlyList<string> BaseList, bool IsMarked)
+sealed record DeclaredType(string Name, string Kind, int Line, string Namespace, bool IsPublic, int Arity, bool IsAbstract, bool IsSealed, bool IsStatic, IReadOnlyList<string> BaseList, bool IsMarked, int Hooks = 0)
 {
     public string Identity => (Namespace.Length == 0 ? Name : $"{Namespace}.{Name}") + (Arity == 0 ? "" : $"`{Arity}");
 }
@@ -854,6 +876,11 @@ static class DeclarationScanner
                 var header = keyword < tokens.Count ? ReadTypeHeader(tokens, keyword) : null;
                 if (header == null)
                 {
+                    if (IsHook(modifiers) && scopes.Peek() == ScopeKind.Type && scopes.Count(scope => scope == ScopeKind.Type) == 1 && types.Count > 0 && types[^1].Kind == "class")
+                    {
+                        types[^1] = types[^1] with { Hooks = types[^1].Hooks + 1 };
+                    }
+
                     index = first;
                     continue;
                 }
@@ -918,6 +945,9 @@ static class DeclarationScanner
 
         return new FileFacts(path, types, warnings);
     }
+
+    static bool IsHook(IReadOnlyList<string> modifiers) =>
+        modifiers.Contains("protected") && !modifiers.Contains("private") && (modifiers.Contains("virtual") || modifiers.Contains("abstract"));
 
     static bool HoldsDeclarations(ScopeKind scope) => scope != ScopeKind.Other;
 
