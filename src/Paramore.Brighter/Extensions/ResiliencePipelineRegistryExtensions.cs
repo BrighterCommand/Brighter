@@ -23,6 +23,7 @@ THE SOFTWARE. */
 #endregion
 
 using System;
+using System.Security.Cryptography;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly;
 using Polly.Registry;
@@ -56,7 +57,9 @@ public static class ResiliencePipelineRegistryExtensions
     /// {
     ///    Delay = TimeSpan.FromMilliseconds(50),
     ///    MaxRetryAttempts = 3,
-    ///    BackoffType = DelayBackoffType.Linear
+    ///    BackoffType = DelayBackoffType.Linear,
+    ///    ShouldHandle = every exception except EncryptionKeyNotFoundException, CryptographicException
+    ///                   and OperationCanceledException, which are permanent or deliberate
     /// })
     /// 
     /// </summary>
@@ -91,7 +94,9 @@ public static class ResiliencePipelineRegistryExtensions
                     {
                         Delay = TimeSpan.FromMilliseconds(50),
                         MaxRetryAttempts = 3,
-                        BackoffType = DelayBackoffType.Linear
+                        BackoffType = DelayBackoffType.Linear,
+                        ShouldHandle = new PredicateBuilder().Handle<Exception>(exception =>
+                            exception is not (EncryptionKeyNotFoundException or CryptographicException or OperationCanceledException))
                     }));
         return registry;
     }
