@@ -26,6 +26,9 @@ Project files are tracked as `*.csproj.fixture`; the test script materialises th
 | `src/K/Kinds.cs` | K | in K's directory; declares thirteen top-level types of every kind |
 | `src/L/Literals.cs` | L | in L's directory; every literal form holds type keywords and braces, none declares anything, and `After` follows them |
 | `src/M/Comments.cs` | M | in M's directory; every commented-out type is invisible and `AfterBlock` follows a block comment on its line |
+| `src/S/Block.cs` | S | in S's directory; `namespace Acme.Outer { namespace Inner { public class T1 } }` |
+| `src/S/FileScoped.cs` | S | in S's directory; `namespace Acme.File;` covers the rest of the file, declaring `T2` |
+| `src/S/Global.cs` | S | in S's directory; `T3` is in the global namespace |
 | `src/Stray.cs` | none | no project file in `src` or above |
 | `tests/A.Tests/Unterminated.cs` | A.Tests | in the test project's directory; its last line has no newline, so it adds one |
 | `tests/A.Tests/Empty.cs` | A.Tests | zero bytes, so it adds 0 lines |
@@ -41,6 +44,7 @@ Project files are tracked as `*.csproj.fixture`; the test script materialises th
 | L | 1 |
 | M | 1 |
 | P | 1 |
+| S | 3 |
 | A.Tests | 2 |
 
 ## Hand-computed line counts
@@ -59,6 +63,9 @@ terminating LF.
 | `src/L/Literals.cs` | 19 | no | 19 |
 | `src/M/Comments.cs` | 10 | no | 10 |
 | `src/P/Declarations.cs` | 483 | no | 483 |
+| `src/S/Block.cs` | 7 | no | 7 |
+| `src/S/FileScoped.cs` | 2 | no | 2 |
+| `src/S/Global.cs` | 1 | no | 1 |
 | `tests/A.Tests/Unterminated.cs` | 3 | yes | 4 |
 | `tests/A.Tests/Empty.cs` | 0 | no (empty) | 0 |
 
@@ -71,9 +78,10 @@ terminating LF.
 | L | 19 |
 | M | 10 |
 | P | 483 |
+| S | 10 |
 | A.Tests | 4 |
 
-`types[]` holds, outside modules K, L, M and P, exactly `Baz`, `Explicit`, `FileScoped`, `Foo`, `Line6`, `NoModifier` (module A) and `Only` (module B), in that order of identity.
+`types[]` holds, outside modules K, L, M, P and S, exactly `Baz`, `Explicit`, `FileScoped`, `Foo`, `Line6`, `NoModifier` (module A) and `Only` (module B), in that order of identity.
 
 ## Type kinds (module K)
 
@@ -124,3 +132,15 @@ including a `file` type and a type with no modifier.
 | A | 3 (`Baz`, `Foo`, `Line6`) | 3 (`Explicit`, `FileScoped`, `NoModifier`) | `50.0` |
 | B2 | 0 | 0 | `null`, a module with no types |
 | P (generated) | 450 | 33 | `93.2`, because 450 / (450 + 33) = 93.17... rounds away from zero to one decimal |
+
+## Namespaces (module S)
+
+A type's identity is `{namespace}.{name}`, or the bare name in the global namespace. Nested namespace
+blocks join their names with `.`, and a file-scoped `namespace X;` sets the namespace for the rest of
+its file.
+
+| File | Type | Identity | `namespace` |
+| --- | --- | --- | --- |
+| `src/S/Block.cs` | `T1` | `Acme.Outer.Inner.T1` | `Acme.Outer.Inner` |
+| `src/S/FileScoped.cs` | `T2` | `Acme.File.T2` | `Acme.File` |
+| `src/S/Global.cs` | `T3` | `T3` | empty |

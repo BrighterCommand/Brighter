@@ -75,8 +75,8 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
             catalogue.Modules
                 .SelectMany(module => module.SourceFiles
                     .SelectMany(file => file.Facts.Types.Select(declaration => (Module: module.Name, file.Path, Declaration: declaration))))
-                .GroupBy(entry => (entry.Module, entry.Declaration.Name))
-                .OrderBy(group => group.Key.Name, StringComparer.Ordinal)
+                .GroupBy(entry => (entry.Module, entry.Declaration.Identity))
+                .OrderBy(group => group.Key.Identity, StringComparer.Ordinal)
                 .ThenBy(group => group.Key.Module, StringComparer.Ordinal)
                 .ToList(),
             group =>
@@ -87,7 +87,7 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
                     .ToList();
                 var declarations = ordered
                     .Select(entry => $"{{\"path\":{RecordWriter.Text(entry.Path)},\"line\":{entry.Declaration.Line}}}");
-                return $"{{\"identity\":{RecordWriter.Text(group.Key.Name)},\"module\":{RecordWriter.Text(group.Key.Module)},\"namespace\":{RecordWriter.Text(ordered[0].Declaration.Namespace)},\"name\":{RecordWriter.Text(group.Key.Name)},\"arity\":0,\"kind\":{RecordWriter.Text(ordered[0].Declaration.Kind)},\"visibility\":{RecordWriter.Text(TypeCatalogue.Visibility(ordered.Select(entry => entry.Declaration)))},\"marked\":false,\"abstract\":false,\"sealed\":false,\"static\":false,\"base_list\":[],\"declarations\":[{string.Join(",", declarations)}]}}";
+                return $"{{\"identity\":{RecordWriter.Text(group.Key.Identity)},\"module\":{RecordWriter.Text(group.Key.Module)},\"namespace\":{RecordWriter.Text(ordered[0].Declaration.Namespace)},\"name\":{RecordWriter.Text(ordered[0].Declaration.Name)},\"arity\":0,\"kind\":{RecordWriter.Text(ordered[0].Declaration.Kind)},\"visibility\":{RecordWriter.Text(TypeCatalogue.Visibility(ordered.Select(entry => entry.Declaration)))},\"marked\":false,\"abstract\":false,\"sealed\":false,\"static\":false,\"base_list\":[],\"declarations\":[{string.Join(",", declarations)}]}}";
             });
 
     static string Totals(ProjectCatalogue catalogue, DependencyGraph graph, IReadOnlyList<GraphFault> faults) =>
@@ -133,7 +133,7 @@ static class TypeCatalogue
     {
         var identities = module.SourceFiles
             .SelectMany(file => file.Facts.Types)
-            .GroupBy(declaration => declaration.Name)
+            .GroupBy(declaration => declaration.Identity)
             .Select(group => IsPublic(group))
             .ToList();
         var publicCount = identities.Count(isPublic => isPublic);
@@ -158,7 +158,10 @@ sealed record GraphFault(string Kind, string Project, int Line, string? Include,
     public static GraphFault Cycle(IReadOnlyList<string> modules) => new(CYCLE, modules[0], 0, null, modules);
 }
 
-sealed record DeclaredType(string Name, string Kind, int Line, string Namespace, bool IsPublic);
+sealed record DeclaredType(string Name, string Kind, int Line, string Namespace, bool IsPublic)
+{
+    public string Identity => Namespace.Length == 0 ? Name : $"{Namespace}.{Name}";
+}
 
 sealed record FileFacts(string Path, IReadOnlyList<DeclaredType> Types);
 
@@ -728,6 +731,10 @@ static class DeclarationScanner
                 if (index < tokens.Count && tokens[index].Text == "{")
                 {
                     scopes.Push(ScopeKind.Namespace);
+                    namespaces.Push(string.Concat(tokens.Skip(nameStart).Take(index - nameStart).Select(token => token.Text)));
+                }
+                else if (index < tokens.Count && scopes.Peek() == ScopeKind.File)
+                {
                     namespaces.Push(string.Concat(tokens.Skip(nameStart).Take(index - nameStart).Select(token => token.Text)));
                 }
 
