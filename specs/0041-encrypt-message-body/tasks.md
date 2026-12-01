@@ -161,7 +161,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
   - **⛔ APPROVAL GATE**
   - Covers: FR-13.4. Depends on: T14.
 
-- [ ] **CHARACTERISE: T16 - An empty body and a missing content type round-trip**
+- [x] **CHARACTERISE: T16 - An empty body and a missing content type round-trip**
   - **USE COMMAND**: `/tdd:test-first when a message with an empty body or no content type is encrypted should round trip`
   - Test file: `When_a_message_with_an_empty_body_or_no_content_type_is_encrypted_should_round_trip.cs`
   - Test should verify: a message with an empty body round-trips to an empty body; a message with no content type is recorded as `text/plain; charset=utf-8` in `encryption_original_content_type` and unwraps with that content type.
