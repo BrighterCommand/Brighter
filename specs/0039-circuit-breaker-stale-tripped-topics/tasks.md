@@ -2545,7 +2545,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.42
   - References: `src/Paramore.Brighter.MongoDb/BaseMongoDb.cs:79-129`.
 
-- [ ] **TEST + IMPLEMENT: T3.44 - BaseMongoDb resolves a collection asynchronously by the same rules**
+- [x] **TEST + IMPLEMENT: T3.44 - BaseMongoDb resolves a collection asynchronously by the same rules**
   - **USE COMMAND**: `/tdd:test-first when a mongodb collection is resolved asynchronously should apply the Assume, Validate and CreateIfNotExists rules and the ttl index without blocking before the first await`
   - Test location: "tests/Paramore.Brighter.MongoDb.Tests/Outbox"
   - Test file: `When_a_collection_is_resolved_asynchronously_should_apply_the_configured_rule.cs`, with a test subclass of `BaseMongoDb<T>` in the project's `TestDoubles`
