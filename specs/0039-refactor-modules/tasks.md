@@ -397,7 +397,7 @@ None. Two items were ruled before this list was approved:
     - Generate the `bin/` and `obj/` files in the materialiser (S7).
   - Traces to: FR-7; ADR 0093 *detection rules* (counted source files), generated-files table; AC-12. Depends on: T2.9.
 
-- [ ] **TEST + IMPLEMENT: T3.2 — `lines` counts LF bytes, plus one for a final unterminated line, summed over counted files**
+- [x] **TEST + IMPLEMENT: T3.2 — `lines` counts LF bytes, plus one for a final unterminated line, summed over counted files**
   - **USE COMMAND**: `/tdd:test-first when a module's counted files have known LF counts and one ends without a newline lines should equal the README's sum including one for the unterminated line and 0 for an empty file`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `types-lines`); fixture `types`
