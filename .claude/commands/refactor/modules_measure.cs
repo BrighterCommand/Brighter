@@ -206,7 +206,17 @@ static class CandidateRules
     static readonly string[] NecessityPhrases = ["internal use only", "not intended for direct application use"];
 
     public static IReadOnlyList<Candidate> Apply(ProjectCatalogue catalogue, DependencyGraph graph) =>
-        [.. HubModules(catalogue, graph), .. PublicByNecessity(catalogue), .. InheritanceSeams(catalogue), .. TestPinning(catalogue)];
+        [.. HubModules(catalogue, graph), .. PublicByNecessity(catalogue), .. InheritanceSeams(catalogue), .. TestPinning(catalogue), .. SpuriousReferences(catalogue, graph)];
+
+    static List<Candidate> SpuriousReferences(ProjectCatalogue catalogue, DependencyGraph graph) =>
+        graph.Edges
+            .Select(edge => (Edge: edge, From: catalogue.Modules.First(module => module.Name == edge.From), To: catalogue.Modules.First(module => module.Name == edge.To)))
+            .Where(entry => !UseEvidence.Uses(entry.From, entry.To))
+            .Select(entry => new Candidate(
+                "spurious-reference",
+                $"{entry.Edge.From}->{entry.Edge.To}",
+                $"{{\"from\":{RecordWriter.Text(entry.Edge.From)},\"to\":{RecordWriter.Text(entry.Edge.To)},\"references\":[{string.Join(",", entry.From.References.Where(reference => reference.Kind == "module" && reference.Target == entry.Edge.To).Select(reference => $"{{\"path\":{RecordWriter.Text(entry.From.Path)},\"line\":{reference.Line}}}"))}]}}"))
+            .ToList();
 
     static List<Candidate> TestPinning(ProjectCatalogue catalogue) =>
         catalogue.Modules
@@ -271,6 +281,31 @@ static class CandidateRules
                 entry.Module.Name,
                 $"{{\"ca\":{graph.Ca(entry.Module.Name)},\"ce\":{graph.Ce(entry.Module.Name)},\"percent_public\":{TypeCatalogue.FormatPercent(entry.Percent)},\"lines\":{entry.Module.SourceFiles.Sum(file => file.Lines)}}}"))
             .ToList();
+}
+
+static class UseEvidence
+{
+    const string ATTRIBUTE_SUFFIX = "Attribute";
+
+    public static bool Uses(ProjectEntry user, ProjectEntry used)
+    {
+        var declared = used.SourceFiles.SelectMany(file => file.Facts.Names.DeclaredNamespaces).ToHashSet(StringComparer.Ordinal);
+        var typeNames = PublicTypeNames(used);
+        return user.SourceFiles.Any(file =>
+            file.Facts.Names.UsingNames.Overlaps(declared)
+            || file.Facts.Names.QualifiedPrefixes.Overlaps(declared)
+            || file.Facts.Names.Identifiers.Overlaps(typeNames)
+            || file.Facts.Names.DeclaredNamespaces.Overlaps(declared));
+    }
+
+    static HashSet<string> PublicTypeNames(ProjectEntry module) =>
+        module.SourceFiles
+            .SelectMany(file => file.Facts.Types)
+            .Where(declaration => declaration.IsPublic)
+            .SelectMany(declaration => declaration.Name.EndsWith(ATTRIBUTE_SUFFIX, StringComparison.Ordinal) && declaration.Name.Length > ATTRIBUTE_SUFFIX.Length
+                ? new[] { declaration.Name, declaration.Name[..^ATTRIBUTE_SUFFIX.Length] }
+                : [declaration.Name])
+            .ToHashSet(StringComparer.Ordinal);
 }
 
 static class DocAttribution
@@ -480,7 +515,9 @@ sealed record PathWarning(string Path, int Line, string Text);
 
 sealed record Construction(string Name, int Arity);
 
-sealed record FileFacts(string Path, IReadOnlyList<DeclaredType> Types, IReadOnlyList<Warning> Warnings, IReadOnlySet<Construction> Constructions, IReadOnlyList<int> InternalsVisibleToLines);
+sealed record FileFacts(string Path, IReadOnlyList<DeclaredType> Types, IReadOnlyList<Warning> Warnings, IReadOnlySet<Construction> Constructions, IReadOnlyList<int> InternalsVisibleToLines, NameFacts Names);
+
+sealed record NameFacts(IReadOnlySet<string> DeclaredNamespaces, IReadOnlySet<string> UsingNames, IReadOnlySet<string> QualifiedPrefixes, IReadOnlySet<string> Identifiers);
 
 sealed record CountedFile(string Path, int Lines, FileFacts Facts);
 
@@ -1121,6 +1158,155 @@ static partial class EditorBrowsableMarker
     }
 }
 
+static class NameScanner
+{
+    public static NameFacts Scan(IReadOnlyList<Token> tokens, IReadOnlySet<string> declaredNamespaces)
+    {
+        var code = CodeTokens(tokens);
+        var usingNames = new HashSet<string>(StringComparer.Ordinal);
+        var prefixes = new HashSet<string>(StringComparer.Ordinal);
+        var identifiers = new HashSet<string>(StringComparer.Ordinal);
+        var index = 0;
+        while (index < code.Count)
+        {
+            if (code[index].Text == "namespace")
+            {
+                index = SkipNamespaceHeader(code, index);
+            }
+            else if (code[index].Text == "using" && UsingName(code, index + 1) is { } directive)
+            {
+                usingNames.Add(directive.Name);
+                identifiers.UnionWith(directive.Name.Split('.'));
+                index = directive.End;
+            }
+            else if (code[index].IsIdentifier)
+            {
+                var chain = DottedName(code, index);
+                identifiers.UnionWith(chain.Segments);
+                prefixes.UnionWith(index > 0 && code[index - 1].Text == "." ? [] : ProperPrefixes(chain.Segments));
+                index = chain.End;
+            }
+            else
+            {
+                index++;
+            }
+        }
+
+        return new NameFacts(declaredNamespaces, usingNames, prefixes, identifiers);
+    }
+
+    static IReadOnlyList<Token> CodeTokens(IReadOnlyList<Token> tokens) =>
+        tokens.SelectMany(CodeTokensOf).ToList();
+
+    static IEnumerable<Token> CodeTokensOf(Token token) =>
+        IsLiteral(token.Text)
+            ? InterpolationHoles(token.Text).SelectMany(hole => CSharpLexer.Lex(hole).Tokens.Select(inner => inner with { Line = token.Line }))
+            : [token];
+
+    static bool IsLiteral(string text) => text.Length > 1 && (text[0] == '\'' || text.Contains('"'));
+
+    static bool IsInterpolated(string text) => text[0] != '\'' && text.TakeWhile(character => character != '"').Contains('$');
+
+    static IEnumerable<string> InterpolationHoles(string text)
+    {
+        if (!IsInterpolated(text))
+        {
+            yield break;
+        }
+
+        var dollars = text.TakeWhile(character => character != '"').Count(character => character == '$');
+        var raw = text.AsSpan(text.IndexOf('"')).StartsWith("\"\"\"");
+        var position = text.IndexOf('"');
+        while (position < text.Length)
+        {
+            if (text[position] != '{')
+            {
+                position++;
+                continue;
+            }
+
+            var run = 0;
+            while (position + run < text.Length && text[position + run] == '{')
+            {
+                run++;
+            }
+
+            if (run < dollars || (!raw && run % 2 == 0))
+            {
+                position += run;
+                continue;
+            }
+
+            var start = position + run;
+            var end = HoleEnd(text, start);
+            yield return text[start..end];
+            position = end;
+        }
+    }
+
+    static int HoleEnd(string text, int start)
+    {
+        var depth = 1;
+        var end = start;
+        while (end < text.Length && depth > 0)
+        {
+            depth += text[end] == '{' ? 1 : text[end] == '}' ? -1 : 0;
+            end++;
+        }
+
+        return depth == 0 ? end - 1 : end;
+    }
+
+    static int SkipNamespaceHeader(IReadOnlyList<Token> tokens, int index)
+    {
+        var end = index + 1;
+        while (end < tokens.Count && tokens[end].Text is not ("{" or ";"))
+        {
+            end++;
+        }
+
+        return end;
+    }
+
+    static (string Name, int End)? UsingName(IReadOnlyList<Token> tokens, int index)
+    {
+        index += index < tokens.Count && tokens[index].Text == "static" ? 1 : 0;
+        if (index >= tokens.Count || !tokens[index].IsIdentifier)
+        {
+            return null;
+        }
+
+        var alias = index + 1 < tokens.Count && tokens[index + 1].Text == "=";
+        var chain = DottedName(tokens, alias ? index + 2 : index);
+        var terminated = chain.End < tokens.Count && tokens[chain.End].Text == ";";
+        return chain.Segments.Count > 0 && (alias || terminated) ? (string.Join(".", chain.Segments), chain.End) : null;
+    }
+
+    static (IReadOnlyList<string> Segments, int End) DottedName(IReadOnlyList<Token> tokens, int index)
+    {
+        index += index + 2 < tokens.Count && tokens[index].Text == "global" && tokens[index + 1].Text == ":" && tokens[index + 2].Text == ":" ? 3 : 0;
+        var segments = new List<string>();
+        while (index < tokens.Count && tokens[index].IsIdentifier)
+        {
+            segments.Add(tokens[index].Text);
+            index++;
+            if (index + 1 < tokens.Count && tokens[index].Text == "." && tokens[index + 1].IsIdentifier)
+            {
+                index++;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        return (segments, index);
+    }
+
+    static IEnumerable<string> ProperPrefixes(IReadOnlyList<string> segments) =>
+        Enumerable.Range(1, Math.Max(segments.Count - 1, 0)).Select(count => string.Join(".", segments.Take(count)));
+}
+
 static class DeclarationScanner
 {
     static readonly HashSet<string> Modifiers = new(StringComparer.Ordinal)
@@ -1140,6 +1326,7 @@ static class DeclarationScanner
         var scopes = new Stack<ScopeKind>();
         scopes.Push(ScopeKind.File);
         var namespaces = new Stack<string>();
+        var declaredNamespaces = new HashSet<string>(StringComparer.Ordinal);
         var types = new List<DeclaredType>();
         var warnings = new List<Warning>(lexed.Warnings);
         var atStart = true;
@@ -1246,10 +1433,12 @@ static class DeclarationScanner
                 {
                     scopes.Push(ScopeKind.Namespace);
                     namespaces.Push(string.Concat(tokens.Skip(nameStart).Take(index - nameStart).Select(token => token.Text)));
+                    declaredNamespaces.Add(string.Join(".", namespaces.Reverse()));
                 }
                 else if (index < tokens.Count && scopes.Peek() == ScopeKind.File)
                 {
                     namespaces.Push(string.Concat(tokens.Skip(nameStart).Take(index - nameStart).Select(token => token.Text)));
+                    declaredNamespaces.Add(string.Join(".", namespaces.Reverse()));
                 }
 
                 index++;
@@ -1257,7 +1446,7 @@ static class DeclarationScanner
             }
         }
 
-        return new FileFacts(path, DocAttribution.Attribute(types, lexed.DocBlocks), warnings, ConstructionScanner.Scan(tokens), InternalsVisibleToScanner.Scan(tokens));
+        return new FileFacts(path, DocAttribution.Attribute(types, lexed.DocBlocks), warnings, ConstructionScanner.Scan(tokens), InternalsVisibleToScanner.Scan(tokens), NameScanner.Scan(tokens, declaredNamespaces));
     }
 
     static void CloseScope(Stack<ScopeKind> scopes, Stack<string> namespaces, List<DeclaredType> types, int line)

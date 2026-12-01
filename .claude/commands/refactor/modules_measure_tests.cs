@@ -98,6 +98,7 @@ void RunRows()
     Row("candidates-by-necessity", CandidatesByNecessityFailures);
     Row("candidates-seam", CandidatesSeamFailures);
     Row("candidates-pinning", CandidatesPinningFailures);
+    Row("candidates-spurious", CandidatesSpuriousFailures);
 }
 
 void Row(string name, Func<IEnumerable<string>> assertions)
@@ -1351,6 +1352,58 @@ IEnumerable<string> CandidatesPinningFailures()
     else if (evidence["module"]?.GetValue<string>() != "Pinning" || evidence["count"]?.ToJsonString() != "20" || evidence["test_projects"]?.ToJsonString() != "[\"Pin.Tests.A\",\"Pin.Tests.B\"]")
     {
         yield return $"expected Pinned20 evidence module Pinning, count 20, test_projects [\"Pin.Tests.A\",\"Pin.Tests.B\"], got {evidence.ToJsonString()}";
+    }
+}
+
+IEnumerable<string> CandidatesSpuriousFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "candidates");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var mention = (record["candidates"]?.AsArray() ?? [])
+        .FirstOrDefault(entry => entry?["id"]?.GetValue<string>() == "spurious-reference:S->Target");
+    if (mention == null)
+    {
+        yield return "expected a spurious-reference:S->Target candidate, got none";
+        yield break;
+    }
+
+    if (mention["kind"]?.GetValue<string>() != "spurious-reference" || mention["subject"]?.GetValue<string>() != "S->Target")
+    {
+        yield return $"expected kind spurious-reference and subject S->Target, got {mention.ToJsonString()}";
+    }
+
+    var evidence = mention["evidence"]?.AsObject();
+    if (evidence == null || !evidence.Select(member => member.Key).SequenceEqual(["from", "to", "references"]))
+    {
+        yield return $"expected S->Target evidence from, to, references, got {evidence?.ToJsonString()}";
+    }
+    else if (evidence["from"]?.GetValue<string>() != "S" || evidence["to"]?.GetValue<string>() != "Target" || evidence["references"]?.ToJsonString() != "[{\"path\":\"src/S/S.csproj\",\"line\":6}]")
+    {
+        yield return $"expected S->Target evidence from S, to Target, references [{{\"path\":\"src/S/S.csproj\",\"line\":6}}], got {evidence.ToJsonString()}";
     }
 }
 
