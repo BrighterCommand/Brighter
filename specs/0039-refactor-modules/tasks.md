@@ -640,7 +640,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: treat kind `class` or `record` that is not abstract and not static as concrete. List every declaring module, and sort by identity.
   - Traces to: FR-11; ADR 0093 *Risks* (shared identity); AC-17. Depends on: T4.6.
 
-- [ ] **TEST + IMPLEMENT: T4.8 — `InternalsVisibleTo` is counted as an attribute and as an MSBuild item, and a doc-comment mention is not counted**
+- [x] **TEST + IMPLEMENT: T4.8 — `InternalsVisibleTo` is counted as an attribute and as an MSBuild item, and a doc-comment mention is not counted**
   - **USE COMMAND**: `/tdd:test-first when the ivt fixture holds the assembly attribute an InternalsVisibleTo item in a project file and a doc-comment mention exactly two occurrences should be recorded with path line and form`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `ivt`); fixture `ivt` (new)
