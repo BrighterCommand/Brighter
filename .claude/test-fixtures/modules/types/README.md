@@ -27,6 +27,7 @@ Project files are tracked as `*.csproj.fixture`; the test script materialises th
 | `src/G/Split.A.cs` | G | in G's directory; `public partial class Split`, declared on line 2 |
 | `src/G/Split.B.cs` | G | in G's directory; `public abstract partial class Split`, declared on line 3 |
 | `src/H/Headers.cs` | H | in H's directory; a primary constructor over three lines, base-constructor arguments, a generic delegate, a `where` clause and an attribute on its own line |
+| `src/I/Groups.cs` | I | in I's directory; an `#if` group whose branches each close one brace, then `AfterGroup`, then `Modern` and `Legacy` in the two branches of a second group |
 | `src/K/Kinds.cs` | K | in K's directory; declares thirteen top-level types of every kind |
 | `src/L/Literals.cs` | L | in L's directory; every literal form holds type keywords and braces, none declares anything, and `After` follows them |
 | `src/M/Comments.cs` | M | in M's directory; every commented-out type is invisible and `AfterBlock` follows a block comment on its line |
@@ -46,6 +47,7 @@ Project files are tracked as `*.csproj.fixture`; the test script materialises th
 | B2 | 0 |
 | G | 3 |
 | H | 1 |
+| I | 1 |
 | K | 1 |
 | L | 1 |
 | M | 1 |
@@ -69,6 +71,7 @@ terminating LF.
 | `src/G/Split.A.cs` | 2 | no | 2 |
 | `src/G/Split.B.cs` | 3 | no | 3 |
 | `src/H/Headers.cs` | 17 | no | 17 |
+| `src/I/Groups.cs` | 21 | no | 21 |
 | `src/K/Kinds.cs` | 17 | no | 17 |
 | `src/L/Literals.cs` | 19 | no | 19 |
 | `src/M/Comments.cs` | 10 | no | 10 |
@@ -86,6 +89,7 @@ terminating LF.
 | B2 | 0 |
 | G | 9 |
 | H | 17 |
+| I | 21 |
 | K | 17 |
 | L | 19 |
 | M | 10 |
@@ -93,7 +97,7 @@ terminating LF.
 | S | 10 |
 | A.Tests | 4 |
 
-`types[]` holds, outside modules G, H, K, L, M, P and S, exactly `Baz`, `Explicit`, `FileScoped`, `Foo`, `Line6`, `NoModifier` (module A) and `Only` (module B), in that order of identity.
+`types[]` holds, outside modules G, H, I, K, L, M, P and S, exactly `Baz`, `Explicit`, `FileScoped`, `Foo`, `Line6`, `NoModifier` (module A) and `Only` (module B), in that order of identity.
 
 ## Type kinds (module K)
 
@@ -176,3 +180,11 @@ abstract when any declaration says so.
 `B(a), IAmAnX<T1, T2>`), the delegate `Callback<T>`, `Constrained<T>` (base list `Base<T>, IFoo` and
 a `where` clause on its own line) and `AfterWhere`, which follows an attribute on its own line.
 `types[]` holds them with `base_list` `["B","IAmAnX<T1,T2>"]`, `[]`, `["Base<T>","IFoo"]` and `[]`.
+
+## `#if` groups (module I)
+
+`src/I/Groups.cs` declares `Table`, whose array initialiser is closed by one `}` in each branch of an
+`#if` group, so a scanner that read both branches' braces would close `Table` and the namespace early.
+`AfterGroup` follows the group and is top-level in `Acme.Gates`. `Modern` and `Legacy` are declared in
+the first and second branches of a second group at namespace level. `types[]` holds `AfterGroup`,
+`Legacy`, `Modern` and `Table`, all in `Acme.Gates`, and the run prints nothing on standard error.

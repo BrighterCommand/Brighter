@@ -410,6 +410,22 @@ static class CSharpLexer
                     docBlocks.Add(new DocBlock(text[start..position], startLine, line));
                 }
             }
+            else if (character == '#' && StartsLine(text, position))
+            {
+                var end = position;
+                while (end < text.Length && text[end] != '\n')
+                {
+                    end++;
+                }
+
+                var directive = DirectiveName(text[(position + 1)..end]);
+                if (directive != null)
+                {
+                    tokens.Add(new Token("#" + directive, line));
+                }
+
+                position = end;
+            }
             else if (literalEnd >= 0)
             {
                 tokens.Add(new Token(text[position..literalEnd], line));
@@ -435,6 +451,30 @@ static class CSharpLexer
         }
 
         return new LexedFile(tokens, docBlocks);
+    }
+
+    static bool StartsLine(string text, int position)
+    {
+        var start = position - 1;
+        while (start >= 0 && text[start] != '\n' && (char.IsWhiteSpace(text[start]) || text[start] == '\uFEFF'))
+        {
+            start--;
+        }
+
+        return start < 0 || text[start] == '\n';
+    }
+
+    static string? DirectiveName(string directiveLine)
+    {
+        var body = directiveLine.TrimStart();
+        var end = 0;
+        while (end < body.Length && char.IsLetter(body[end]))
+        {
+            end++;
+        }
+
+        var name = body[..end];
+        return name is "if" or "elif" or "else" or "endif" ? name : null;
     }
 
     static int LiteralEnd(string text, int start)
@@ -653,6 +693,21 @@ enum ScopeKind
     Other,
 }
 
+sealed record ScanState(Stack<ScopeKind> Scopes, Stack<string> Namespaces, bool AtStart)
+{
+    public static ScanState Capture(Stack<ScopeKind> scopes, Stack<string> namespaces, bool atStart) =>
+        new(new Stack<ScopeKind>(scopes.Reverse()), new Stack<string>(namespaces.Reverse()), atStart);
+
+    public ScanState Copy() => Capture(Scopes, Namespaces, AtStart);
+}
+
+sealed class DirectiveGroup(ScanState atIf)
+{
+    public ScanState AtIf { get; } = atIf;
+
+    public ScanState? EndOfFirstBranch { get; set; }
+}
+
 sealed record TypeHeader(string Name, string Kind, int End, int Arity, IReadOnlyList<string> BaseList);
 
 static class DeclarationScanner
@@ -676,9 +731,44 @@ static class DeclarationScanner
         var namespaces = new Stack<string>();
         var types = new List<DeclaredType>();
         var atStart = true;
+        var groups = new Stack<DirectiveGroup>();
         var index = 0;
         while (index < tokens.Count)
         {
+            var directive = tokens[index].Text;
+            if (directive is "#if" or "#elif" or "#else" or "#endif")
+            {
+                index++;
+                if (directive == "#if")
+                {
+                    groups.Push(new DirectiveGroup(ScanState.Capture(scopes, namespaces, atStart)));
+                }
+                else if (groups.Count > 0)
+                {
+                    var group = groups.Peek();
+                    if (directive == "#endif")
+                    {
+                        groups.Pop();
+                    }
+
+                    var restored = directive == "#endif" ? group.EndOfFirstBranch : group.AtIf;
+                    if (directive != "#endif")
+                    {
+                        group.EndOfFirstBranch ??= ScanState.Capture(scopes, namespaces, atStart);
+                    }
+
+                    if (restored != null)
+                    {
+                        var copy = restored.Copy();
+                        scopes = copy.Scopes;
+                        namespaces = copy.Namespaces;
+                        atStart = copy.AtStart;
+                    }
+                }
+
+                continue;
+            }
+
             if (atStart && HoldsDeclarations(scopes.Peek()))
             {
                 atStart = false;
