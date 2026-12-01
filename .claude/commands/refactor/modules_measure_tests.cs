@@ -99,6 +99,7 @@ void RunRows()
     Row("candidates-seam", CandidatesSeamFailures);
     Row("candidates-pinning", CandidatesPinningFailures);
     Row("candidates-spurious", CandidatesSpuriousFailures);
+    Row("candidates-duplicated", CandidatesDuplicatedFailures);
 }
 
 void Row(string name, Func<IEnumerable<string>> assertions)
@@ -1404,6 +1405,71 @@ IEnumerable<string> CandidatesSpuriousFailures()
     else if (evidence["from"]?.GetValue<string>() != "S" || evidence["to"]?.GetValue<string>() != "Target" || evidence["references"]?.ToJsonString() != "[{\"path\":\"src/S/S.csproj\",\"line\":6}]")
     {
         yield return $"expected S->Target evidence from S, to Target, references [{{\"path\":\"src/S/S.csproj\",\"line\":6}}], got {evidence.ToJsonString()}";
+    }
+}
+
+IEnumerable<string> CandidatesDuplicatedFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "candidates");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var duplicates = (record["candidates"]?.AsArray() ?? [])
+        .Where(entry => entry?["kind"]?.GetValue<string>() == "duplicated-module")
+        .ToList();
+    if (duplicates.Select(entry => entry?["id"]?.GetValue<string>()).SequenceEqual(["duplicated-module:N+N.V2"]) == false)
+    {
+        yield return $"expected exactly duplicated-module:N+N.V2, got {string.Join(", ", duplicates.Select(entry => entry?["id"]?.GetValue<string>()))}";
+        yield break;
+    }
+
+    var evidence = duplicates[0]?["evidence"]?.AsObject();
+    if (evidence == null || !evidence.Select(member => member.Key).SequenceEqual(["modules", "lines", "differing_lines"]))
+    {
+        yield return $"expected N+N.V2 evidence modules, lines, differing_lines, got {evidence?.ToJsonString()}";
+        yield break;
+    }
+
+    if (evidence["modules"]?.ToJsonString() != "[\"N\",\"N.V2\"]")
+    {
+        yield return $"expected modules [\"N\",\"N.V2\"], got {evidence["modules"]?.ToJsonString()}";
+    }
+
+    var expectedLines = (record["modules"]?.AsArray() ?? [])
+        .Where(entry => entry?["name"]?.GetValue<string>() is "N" or "N.V2")
+        .OrderBy(entry => entry?["name"]?.GetValue<string>(), StringComparer.Ordinal)
+        .Select(entry => entry?["lines"]?.ToJsonString())
+        .ToArray();
+    if (evidence["lines"]?.ToJsonString() != $"[{string.Join(",", expectedLines)}]")
+    {
+        yield return $"expected lines [{string.Join(",", expectedLines)}], got {evidence["lines"]?.ToJsonString()}";
+    }
+
+    if (evidence["differing_lines"]?.ToJsonString() != "23")
+    {
+        yield return $"expected differing_lines 23, got {evidence["differing_lines"]?.ToJsonString()}";
     }
 }
 

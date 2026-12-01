@@ -206,7 +206,25 @@ static class CandidateRules
     static readonly string[] NecessityPhrases = ["internal use only", "not intended for direct application use"];
 
     public static IReadOnlyList<Candidate> Apply(ProjectCatalogue catalogue, DependencyGraph graph) =>
-        [.. HubModules(catalogue, graph), .. PublicByNecessity(catalogue), .. InheritanceSeams(catalogue), .. TestPinning(catalogue), .. SpuriousReferences(catalogue, graph)];
+        [.. HubModules(catalogue, graph), .. PublicByNecessity(catalogue), .. InheritanceSeams(catalogue), .. TestPinning(catalogue), .. SpuriousReferences(catalogue, graph), .. DuplicatedModules(catalogue)];
+
+    static List<Candidate> DuplicatedModules(ProjectCatalogue catalogue) =>
+        catalogue.Modules
+            .SelectMany(original => catalogue.Modules
+                .Where(copy => IsVersionedCopy(original.Name, copy.Name))
+                .Select(copy => (Original: original, Copy: copy)))
+            .OrderBy(pair => pair.Original.Name, StringComparer.Ordinal)
+            .ThenBy(pair => pair.Copy.Name, StringComparer.Ordinal)
+            .Select(pair => new Candidate(
+                "duplicated-module",
+                $"{pair.Original.Name}+{pair.Copy.Name}",
+                $"{{\"modules\":[{RecordWriter.Text(pair.Original.Name)},{RecordWriter.Text(pair.Copy.Name)}],\"lines\":[{pair.Original.SourceFiles.Sum(file => file.Lines)},{pair.Copy.SourceFiles.Sum(file => file.Lines)}],\"differing_lines\":{DifferingLines.Count(catalogue.Root, pair.Original, pair.Copy)}}}"))
+            .ToList();
+
+    static bool IsVersionedCopy(string original, string candidate) =>
+        candidate.StartsWith(original + ".V", StringComparison.Ordinal)
+        && candidate.Length > original.Length + 2
+        && candidate[(original.Length + 2)..].All(char.IsAsciiDigit);
 
     static List<Candidate> SpuriousReferences(ProjectCatalogue catalogue, DependencyGraph graph) =>
         graph.Edges
@@ -281,6 +299,39 @@ static class CandidateRules
                 entry.Module.Name,
                 $"{{\"ca\":{graph.Ca(entry.Module.Name)},\"ce\":{graph.Ce(entry.Module.Name)},\"percent_public\":{TypeCatalogue.FormatPercent(entry.Percent)},\"lines\":{entry.Module.SourceFiles.Sum(file => file.Lines)}}}"))
             .ToList();
+}
+
+static class DifferingLines
+{
+    public static int Count(string root, ProjectEntry original, ProjectEntry copy)
+    {
+        var originalFiles = LinesByRelativePath(root, original);
+        var copyFiles = LinesByRelativePath(root, copy);
+        return originalFiles.Keys.Union(copyFiles.Keys, StringComparer.Ordinal)
+            .Sum(path => SymmetricDifference(
+                originalFiles.GetValueOrDefault(path) ?? [],
+                copyFiles.GetValueOrDefault(path) ?? []));
+    }
+
+    static Dictionary<string, List<string>> LinesByRelativePath(string root, ProjectEntry module)
+    {
+        var directory = module.Path.Contains('/') ? module.Path[..module.Path.LastIndexOf('/')] : "";
+        return module.SourceFiles.ToDictionary(
+            file => file.Path[(directory.Length + 1)..],
+            file => File.ReadAllText(System.IO.Path.Combine(root, file.Path)).Split('\n').Select(line => line.TrimEnd()).Where(line => line.Length > 0).ToList(),
+            StringComparer.Ordinal);
+    }
+
+    static int SymmetricDifference(List<string> left, List<string> right)
+    {
+        var counts = left.GroupBy(line => line, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+        foreach (var line in right)
+        {
+            counts[line] = counts.GetValueOrDefault(line) - 1;
+        }
+
+        return counts.Values.Sum(Math.Abs);
+    }
 }
 
 static class UseEvidence
@@ -525,7 +576,7 @@ sealed record InternalsVisibleToOccurrence(string Path, int Line, string Form);
 
 sealed record ProjectEntry(string Name, string Path, IReadOnlyList<ResolvedReference> References, IReadOnlyList<GraphFault> Faults, IReadOnlyList<CountedFile> SourceFiles, IReadOnlyList<int> InternalsVisibleToItemLines);
 
-sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyList<ProjectEntry> TestProjects, IReadOnlyList<InternalsVisibleToOccurrence> PropsInternalsVisibleTo, IReadOnlyList<GraphFault> PropsFaults)
+sealed record ProjectCatalogue(string Root, IReadOnlyList<ProjectEntry> Modules, IReadOnlyList<ProjectEntry> TestProjects, IReadOnlyList<InternalsVisibleToOccurrence> PropsInternalsVisibleTo, IReadOnlyList<GraphFault> PropsFaults)
 {
     static readonly string[] PropsFiles = ["Directory.Build.props", "src/Directory.Build.props", "tests/Directory.Build.props"];
 
@@ -571,6 +622,7 @@ sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyLis
             .Select(path => (path, file: ProjectFileReader.Read(System.IO.Path.Combine(root, path))))
             .ToList();
         return new ProjectCatalogue(
+            root,
             modules.Select(module => WithReferences(root, module, resolver, sourceFiles)).ToList(),
             testProjects.Select(testProject => WithReferences(root, testProject, resolver, sourceFiles)).ToList(),
             props.SelectMany(entry => entry.file.InternalsVisibleToLines.Select(line => new InternalsVisibleToOccurrence(entry.path, line, "msbuild-item"))).ToList(),
