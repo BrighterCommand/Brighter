@@ -156,7 +156,7 @@ None. Two items were ruled before this list was approved:
     - Create `.claude/commands/refactor/modules_measure.cs` with the exit constants `0`, `2`, `3` and `70`, not `resolve_route.cs:9-11`'s shared `1`, and with an `Invocation` that returns `2` for an empty argument list.
   - Traces to: ADR 0093 step 2, *The test script* member table; NFR-7. Depends on: T1.1.
 
-- [ ] **TEST + IMPLEMENT: T1.3 — `FixtureMaterialiser` copies a tracked tree into a fresh root under `.work/tests/` with every `.fixture` suffix removed, and deletes it afterwards**
+- [x] **TEST + IMPLEMENT: T1.3 — `FixtureMaterialiser` copies a tracked tree into a fresh root under `.work/tests/` with every `.fixture` suffix removed, and deletes it afterwards**
   - **USE COMMAND**: `/tdd:test-first when a fixture tree is materialised it should contain src/A/A.csproj and no file ending .fixture, lie under the repository's .work/tests directory, and be gone after the row`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `materialise-graph`); fixture `graph`
