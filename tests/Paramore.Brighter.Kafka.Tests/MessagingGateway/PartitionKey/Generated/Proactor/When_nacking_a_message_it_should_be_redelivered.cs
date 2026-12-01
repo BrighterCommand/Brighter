@@ -77,16 +77,8 @@ public class WhenNackingAMessageItShouldBeRedeliveredAsync : IAsyncLifetime
         await _channel.NackAsync(received);
 
         // Assert
-        var redelivered = new Message();
-        var stopwatch = Stopwatch.StartNew();
-        while (stopwatch.Elapsed < TimeSpan.FromSeconds(30))
-        {
-            redelivered = await _channel.ReceiveAsync(TimeSpan.FromMilliseconds(500));
-            if (redelivered.Header.MessageType != MessageType.MT_NONE)
-            {
-                break;
-            }
-        }
+        var redelivered = await ConformancePolling.ReceiveUntilArrivedAsync(
+            () => _channel.ReceiveAsync(TimeSpan.FromMilliseconds(500)), TimeSpan.FromSeconds(30), TimeSpan.Zero);
 
         Assert.NotEqual(MessageType.MT_NONE, redelivered.Header.MessageType);
         AssertIsRedeliveryOf(message, redelivered);

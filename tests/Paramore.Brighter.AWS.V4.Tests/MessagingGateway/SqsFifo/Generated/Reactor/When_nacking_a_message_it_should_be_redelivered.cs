@@ -71,16 +71,8 @@ public class WhenNackingAMessageItShouldBeRedelivered : IDisposable
         _channel.Nack(received);
 
         // Assert
-        var redelivered = new Message();
-        var stopwatch = Stopwatch.StartNew();
-        while (stopwatch.Elapsed < TimeSpan.FromSeconds(30))
-        {
-            redelivered = _channel.Receive(TimeSpan.FromMilliseconds(500));
-            if (redelivered.Header.MessageType != MessageType.MT_NONE)
-            {
-                break;
-            }
-        }
+        var redelivered = ConformancePolling.ReceiveUntilArrived(
+            () => _channel.Receive(TimeSpan.FromMilliseconds(500)), TimeSpan.FromSeconds(30), TimeSpan.Zero);
 
         Assert.NotEqual(MessageType.MT_NONE, redelivered.Header.MessageType);
         AssertIsRedeliveryOf(message, redelivered);
