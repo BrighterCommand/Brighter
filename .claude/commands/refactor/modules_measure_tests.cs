@@ -69,6 +69,7 @@ void RunRows()
     Row("faults-unevaluated", FaultsUnevaluatedFailures);
     Row("faults-unparseable", FaultsUnparseableFailures);
     Row("faults-cycle", FaultsCycleFailures);
+    Row("types-counted-files", TypesCountedFilesFailures);
     Row("internal-fault", InternalFaultFailures);
 }
 
@@ -767,6 +768,53 @@ string[] ReferenceSummaries(System.Text.Json.Nodes.JsonObject record, string mod
 string[] NamePathPairs(System.Text.Json.Nodes.JsonNode? array) =>
     array?.AsArray().Select(element => $"{element?["name"]}={element?["path"]}").ToArray() ?? [];
 
+IEnumerable<string> TypesCountedFilesFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "types");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var counts = (record["modules"]?.AsArray() ?? [])
+        .Select(module => $"{module?["name"]?.GetValue<string>()}={module?["source_files"]?.GetValue<int>()}")
+        .ToArray();
+    string[] expectedCounts = ["A=3", "B=1", "B2=0"];
+    if (!counts.SequenceEqual(expectedCounts))
+    {
+        yield return $"expected source_files {string.Join(", ", expectedCounts)}, got {string.Join(", ", counts)}";
+    }
+
+    var types = (record["types"]?.AsArray() ?? [])
+        .Select(type => $"{type?["module"]?.GetValue<string>()}:{type?["name"]?.GetValue<string>()}")
+        .ToArray();
+    string[] expectedTypes = ["A:Baz", "A:Foo", "A:Line6", "B:Only"];
+    if (!types.SequenceEqual(expectedTypes))
+    {
+        yield return $"expected types {string.Join(", ", expectedTypes)}, got {string.Join(", ", types)}";
+    }
+}
+
 System.Text.Json.Nodes.JsonObject? TryParseRecord(string text)
 {
     try
@@ -1026,6 +1074,7 @@ sealed class FixtureMaterialiser : IDisposable
         try
         {
             CopyWithoutFixtureSuffix(source, root);
+            GenerateUntrackedFiles(fixtureName, root);
         }
         catch
         {
@@ -1042,6 +1091,24 @@ sealed class FixtureMaterialiser : IDisposable
         {
             Directory.Delete(Root, true);
         }
+    }
+
+    static void GenerateUntrackedFiles(string fixtureName, string root)
+    {
+        if (fixtureName != "types")
+        {
+            return;
+        }
+
+        WriteFile(root, "src/A/bin/Debug/Hidden.cs", "public class Hidden\n{\n}\n");
+        WriteFile(root, "src/A/obj/Debug/A.AssemblyInfo.cs", "public class AssemblyInfo\n{\n}\n");
+    }
+
+    static void WriteFile(string root, string relativePath, string content)
+    {
+        var path = Path.Combine(root, relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, content);
     }
 
     static void EnsureIgnored(string workDirectory)

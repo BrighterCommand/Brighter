@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 
@@ -62,12 +63,30 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
         ("test_projects", TestProjectElements(catalogue.TestProjects)),
         ("edges", EdgeElements(graph)),
         ("graph_faults", FaultElements(faults)),
-        ("types", "[]"),
+        ("types", TypeElements(catalogue)),
         ("seams", "[]"),
         ("test_constructions", "[]"),
         ("internals_visible_to", "[]"),
         ("candidates", "[]"),
     ]);
+
+    static string TypeElements(ProjectCatalogue catalogue) =>
+        Elements(
+            catalogue.Modules
+                .SelectMany(module => module.SourceFiles
+                    .SelectMany(file => file.Declarations.Select(declaration => (Module: module.Name, file.Path, Declaration: declaration))))
+                .GroupBy(entry => (entry.Module, entry.Declaration.Name))
+                .OrderBy(group => group.Key.Name, StringComparer.Ordinal)
+                .ThenBy(group => group.Key.Module, StringComparer.Ordinal)
+                .ToList(),
+            group =>
+            {
+                var declarations = group
+                    .OrderBy(entry => entry.Path, StringComparer.Ordinal)
+                    .ThenBy(entry => entry.Declaration.Line)
+                    .Select(entry => $"{{\"path\":{RecordWriter.Text(entry.Path)},\"line\":{entry.Declaration.Line}}}");
+                return $"{{\"identity\":{RecordWriter.Text(group.Key.Name)},\"module\":{RecordWriter.Text(group.Key.Module)},\"namespace\":\"\",\"name\":{RecordWriter.Text(group.Key.Name)},\"arity\":0,\"kind\":\"class\",\"visibility\":\"public\",\"marked\":false,\"abstract\":false,\"sealed\":false,\"static\":false,\"base_list\":[],\"declarations\":[{string.Join(",", declarations)}]}}";
+            });
 
     static string Totals(ProjectCatalogue catalogue, DependencyGraph graph, IReadOnlyList<GraphFault> faults) =>
         $"{{\"modules\":{catalogue.Modules.Count},\"test_projects\":{catalogue.TestProjects.Count},\"edges\":{graph.Edges.Count},\"ct\":{graph.TotalCoupling},\"cycles\":{faults.Count(fault => fault.Kind == GraphFault.CYCLE)},\"internals_visible_to\":0,\"graph_faults\":{faults.Count}}}";
@@ -91,10 +110,10 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
                 $"{{\"line\":{reference.Line},\"include\":{RecordWriter.Text(reference.Include)},\"kind\":{RecordWriter.Text(reference.Kind)},\"target\":{RecordWriter.Text(reference.Target)}}}")) + "]";
 
     static string ModuleElements(ProjectCatalogue catalogue, DependencyGraph graph) => Elements(catalogue.Modules, module =>
-        $"{{\"name\":{RecordWriter.Text(module.Name)},\"path\":{RecordWriter.Text(module.Path)},\"source_files\":0,\"lines\":0,\"ce\":{graph.Ce(module.Name)},\"ca\":{graph.Ca(module.Name)},\"ca_tests\":{catalogue.CaTests(module.Name)},\"i\":{graph.Instability(module.Name)},\"public\":0,\"internal\":0,\"percent_public\":null,\"references\":{References(module)}}}");
+        $"{{\"name\":{RecordWriter.Text(module.Name)},\"path\":{RecordWriter.Text(module.Path)},\"source_files\":{module.SourceFiles.Count},\"lines\":0,\"ce\":{graph.Ce(module.Name)},\"ca\":{graph.Ca(module.Name)},\"ca_tests\":{catalogue.CaTests(module.Name)},\"i\":{graph.Instability(module.Name)},\"public\":0,\"internal\":0,\"percent_public\":null,\"references\":{References(module)}}}");
 
     static string TestProjectElements(IReadOnlyList<ProjectEntry> testProjects) => Elements(testProjects, testProject =>
-        $"{{\"name\":{RecordWriter.Text(testProject.Name)},\"path\":{RecordWriter.Text(testProject.Path)},\"source_files\":0,\"lines\":0,\"src_modules\":{ProjectCatalogue.ModuleTargets(testProject).Count()},\"references\":{References(testProject)}}}");
+        $"{{\"name\":{RecordWriter.Text(testProject.Name)},\"path\":{RecordWriter.Text(testProject.Path)},\"source_files\":{testProject.SourceFiles.Count},\"lines\":0,\"src_modules\":{ProjectCatalogue.ModuleTargets(testProject).Count()},\"references\":{References(testProject)}}}");
 
     static string Elements<T>(IReadOnlyList<T> items, Func<T, string> element) =>
         items.Count == 0
@@ -113,7 +132,11 @@ sealed record GraphFault(string Kind, string Project, int Line, string? Include,
     public static GraphFault Cycle(IReadOnlyList<string> modules) => new(CYCLE, modules[0], 0, null, modules);
 }
 
-sealed record ProjectEntry(string Name, string Path, IReadOnlyList<ResolvedReference> References, IReadOnlyList<GraphFault> Faults);
+sealed record DeclaredType(string Name, int Line);
+
+sealed record CountedFile(string Path, IReadOnlyList<DeclaredType> Declarations);
+
+sealed record ProjectEntry(string Name, string Path, IReadOnlyList<ResolvedReference> References, IReadOnlyList<GraphFault> Faults, IReadOnlyList<CountedFile> SourceFiles);
 
 sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyList<ProjectEntry> TestProjects)
 {
@@ -134,9 +157,10 @@ sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyLis
         var modules = Find(root, "src");
         var testProjects = Find(root, "tests");
         var resolver = new ReferenceResolver(root, modules);
+        var sourceFiles = SourceFileFilter.Attribute(root, modules.Concat(testProjects).ToList());
         return new ProjectCatalogue(
-            modules.Select(module => WithReferences(root, module, resolver)).ToList(),
-            testProjects.Select(testProject => WithReferences(root, testProject, resolver)).ToList());
+            modules.Select(module => WithReferences(root, module, resolver, sourceFiles)).ToList(),
+            testProjects.Select(testProject => WithReferences(root, testProject, resolver, sourceFiles)).ToList());
     }
 
     public static IEnumerable<string> ModuleTargets(ProjectEntry project) =>
@@ -145,7 +169,7 @@ sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyLis
     public int CaTests(string module) =>
         TestProjects.Count(testProject => ModuleTargets(testProject).Contains(module));
 
-    static ProjectEntry WithReferences(string root, ProjectEntry project, ReferenceResolver resolver)
+    static ProjectEntry WithReferences(string root, ProjectEntry project, ReferenceResolver resolver, IReadOnlyDictionary<string, List<string>> sourceFiles)
     {
         var file = ProjectFileReader.Read(System.IO.Path.Combine(root, project.Path));
         var resolutions = file.References
@@ -153,6 +177,7 @@ sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyLis
             .ToList();
         return project with
         {
+            SourceFiles = sourceFiles[project.Path].Select(path => DeclarationScan.Of(root, path)).ToList(),
             References = resolutions
                 .Where(resolved => resolved.target != null)
                 .Select(resolved => new ResolvedReference(resolved.reference.Line, resolved.reference.Include, resolved.target!.Kind, resolved.target.Target))
@@ -187,11 +212,104 @@ sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyLis
                 System.IO.Path.GetFileNameWithoutExtension(file),
                 System.IO.Path.GetRelativePath(root, file).Replace(System.IO.Path.DirectorySeparatorChar, '/'),
                 [],
+                [],
                 []))
             .OrderBy(entry => entry.Name, StringComparer.Ordinal)
             .ThenBy(entry => entry.Path, StringComparer.Ordinal)
             .ToList();
     }
+}
+
+static class SourceFileFilter
+{
+    static readonly string[] GeneratedSuffixes = [".g.cs", ".g.i.cs", ".designer.cs", ".generated.cs"];
+
+    public static IReadOnlyDictionary<string, List<string>> Attribute(string root, IReadOnlyList<ProjectEntry> projects)
+    {
+        var attributed = projects.ToDictionary(project => project.Path, _ => new List<string>(), StringComparer.Ordinal);
+        var owners = projects
+            .GroupBy(project => DirectoryOf(project.Path), StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.OrderBy(project => System.IO.Path.GetFileName(project.Path), StringComparer.Ordinal).First().Path, StringComparer.Ordinal);
+        foreach (var top in new[] { "src", "tests" })
+        {
+            foreach (var file in CountedFiles(root, top).OrderBy(file => file, StringComparer.Ordinal))
+            {
+                if (OwnerOf(file, owners) is { } owner)
+                {
+                    attributed[owner].Add(file);
+                }
+            }
+        }
+
+        return attributed;
+    }
+
+    static string DirectoryOf(string path) => path.Contains('/') ? path[..path.LastIndexOf('/')] : "";
+
+    static string? OwnerOf(string file, Dictionary<string, string> owners)
+    {
+        for (var directory = DirectoryOf(file); directory.Length > 0; directory = DirectoryOf(directory))
+        {
+            if (owners.TryGetValue(directory, out var owner))
+            {
+                return owner;
+            }
+        }
+
+        return null;
+    }
+
+    static IEnumerable<string> CountedFiles(string root, string relativeDirectory)
+    {
+        var directory = System.IO.Path.Combine(root, relativeDirectory);
+        if (!Directory.Exists(directory))
+        {
+            yield break;
+        }
+
+        foreach (var file in Directory.EnumerateFiles(directory, "*.cs").Where(file => IsCounted(file)))
+        {
+            yield return relativeDirectory + "/" + System.IO.Path.GetFileName(file);
+        }
+
+        foreach (var child in Directory.EnumerateDirectories(directory).Where(IsEnterable))
+        {
+            foreach (var file in CountedFiles(root, relativeDirectory + "/" + System.IO.Path.GetFileName(child)))
+            {
+                yield return file;
+            }
+        }
+    }
+
+    static bool IsEnterable(string directory)
+    {
+        var name = System.IO.Path.GetFileName(directory);
+        return name != "bin" && name != "obj" && !IsReparsePoint(directory);
+    }
+
+    static bool IsCounted(string file) =>
+        !IsReparsePoint(file) && !HasGeneratedName(file) && !HasGeneratedHeader(file);
+
+    static bool IsReparsePoint(string path) => File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint);
+
+    static bool HasGeneratedName(string file) =>
+        GeneratedSuffixes.Any(suffix => file.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
+
+    static bool HasGeneratedHeader(string file) =>
+        File.ReadAllText(file).Split('\n').Take(5).Any(line => line.Contains("<auto-generated", StringComparison.OrdinalIgnoreCase));
+}
+
+static class DeclarationScan
+{
+    static readonly Regex PublicClass = new(@"^public class ([A-Za-z_][A-Za-z0-9_]*)", RegexOptions.CultureInvariant);
+
+    public static CountedFile Of(string root, string path) => new(
+        path,
+        File.ReadAllText(System.IO.Path.Combine(root, path)).Split('\n')
+            .Select((line, index) => (Match: PublicClass.Match(line), Line: index + 1))
+            .Where(candidate => candidate.Match.Success)
+            .Select(candidate => new DeclaredType(candidate.Match.Groups[1].Value, candidate.Line))
+            .ToList());
 }
 
 sealed record ProjectReferenceElement(int Line, string Include);
