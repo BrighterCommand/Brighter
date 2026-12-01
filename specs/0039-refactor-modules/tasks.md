@@ -317,7 +317,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: compute I as a `decimal` with `MidpointRounding.AwayFromZero`, formatted `0.00` with the invariant culture, and CT as twice the edge count.
   - Traces to: FR-4 (`src_modules`), FR-6; NFR-1; AC-10. Depends on: T2.3.
 
-- [ ] **TEST + IMPLEMENT: T2.5 — A reference to a missing path is an `unresolved` fault, with its project, line and include, and makes no edge**
+- [x] **TEST + IMPLEMENT: T2.5 — A reference to a missing path is an `unresolved` fault, with its project, line and include, and makes no edge**
   - **USE COMMAND**: `/tdd:test-first when B references ..\Gone\Gone.csproj it should record an unresolved graph fault naming src/B/B.csproj its line and the include and still exit 0`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `faults-unresolved`); fixture `faults`, extended with a case-mismatched include (`..\a\A.csproj`) and an include that leaves the root
