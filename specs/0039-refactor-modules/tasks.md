@@ -709,7 +709,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: add `CandidateRules`, which applies its rules to the rounded values as recorded, after serialisation-ready rounding (ADR 0093 invariants).
   - Traces to: FR-13 (rule and "as recorded"); ADR 0093 *The candidate rules*; AC-21, AC-68. Depends on: T5.1.
 
-- [ ] **TEST + IMPLEMENT: T5.3 — `public-by-necessity` fires on a public type whose doc comment holds a listed phrase once tags are removed, whitespace is collapsed and case is ignored**
+- [x] **TEST + IMPLEMENT: T5.3 — `public-by-necessity` fires on a public type whose doc comment holds a listed phrase once tags are removed, whitespace is collapsed and case is ignored**
   - **USE COMMAND**: `/tdd:test-first when a public type's doc comment or a member's says Internal <b>use</b>   only or not intended for direct application use it should be a public-by-necessity candidate with path line and phrase, and an internal type or a plain comment should not`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `candidates-by-necessity`); fixture `candidates`
