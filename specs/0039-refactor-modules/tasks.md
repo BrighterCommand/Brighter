@@ -653,7 +653,7 @@ None. Two items were ruled before this list was approved:
     - Read the XML element of that local name in project files.
   - Traces to: FR-12; AC-18. Depends on: T4.7.
 
-- [ ] **TEST + IMPLEMENT: T4.9 — Items in the three `Directory.Build.props` files are counted, and XML-commented items and string literals are not**
+- [x] **TEST + IMPLEMENT: T4.9 — Items in the three `Directory.Build.props` files are counted, and XML-commented items and string literals are not**
   - **USE COMMAND**: `/tdd:test-first when the ivt-props fixture has an item in the root props an XML-commented item in tests props and the word in a string literal exactly one occurrence should be recorded`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `ivt-props`); fixture `ivt-props` (new, props files tracked as `Directory.Build.props.fixture`)
