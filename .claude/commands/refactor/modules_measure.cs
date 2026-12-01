@@ -233,7 +233,7 @@ static class ConstructionScanner
         var constructions = new HashSet<Construction>();
         for (var index = 0; index + 1 < tokens.Count; index++)
         {
-            if (tokens[index].Text == "new" && tokens[index + 1].IsIdentifier)
+            if (tokens[index].Text == "new" && tokens[index + 1].IsIdentifier && OpensArguments(tokens, index + 2))
             {
                 constructions.Add(new Construction(tokens[index + 1].Text, DeclarationScanner.ArityAfter(tokens, index + 2)));
             }
@@ -241,6 +241,9 @@ static class ConstructionScanner
 
         return constructions;
     }
+
+    static bool OpensArguments(IReadOnlyList<Token> tokens, int index) =>
+        index < tokens.Count && tokens[index].Text is "(" or "<";
 }
 
 static class ConstructionIndex
