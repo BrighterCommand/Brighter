@@ -2518,7 +2518,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
 
 ### Phase 3d - MongoDb
 
-- [ ] **TEST + IMPLEMENT: T3.42 - The MongoDb configuration names a trip collection beside the outbox's**
+- [x] **TEST + IMPLEMENT: T3.42 - The MongoDb configuration names a trip collection beside the outbox's**
   - **USE COMMAND**: `/tdd:test-first when a mongodb configuration is built should hold an optional trip collection configuration beside the outbox, inbox and locking collections`
   - Test location: "tests/Paramore.Brighter.MongoDb.Tests/CircuitBreaker"
   - Test file: `When_a_mongodb_configuration_names_a_trip_collection_should_hold_it_beside_the_outbox.cs`
