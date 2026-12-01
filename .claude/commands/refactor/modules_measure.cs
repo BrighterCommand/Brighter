@@ -4,6 +4,8 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Xml;
+using System.Xml.Linq;
 
 const string USAGE_LINE = "usage: dotnet run .claude/commands/refactor/modules_measure.cs -- --root {dir} --out {file}";
 
@@ -49,7 +51,7 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
         ("candidate_rules", CANDIDATE_RULES),
         ("modules", ModuleElements(catalogue.Modules)),
         ("test_projects", TestProjectElements(catalogue.TestProjects)),
-        ("edges", "[]"),
+        ("edges", EdgeElements(catalogue)),
         ("graph_faults", "[]"),
         ("types", "[]"),
         ("seams", "[]"),
@@ -61,23 +63,55 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
     static string Totals(ProjectCatalogue catalogue) =>
         $"{{\"modules\":{catalogue.Modules.Count},\"test_projects\":{catalogue.TestProjects.Count},\"edges\":0,\"ct\":0,\"cycles\":0,\"internals_visible_to\":0,\"graph_faults\":0}}";
 
+    static string EdgeElements(ProjectCatalogue catalogue) =>
+        Elements(DependencyGraph.From(catalogue.Modules).Edges, edge =>
+            $"{{\"from\":{RecordWriter.Text(edge.From)},\"to\":{RecordWriter.Text(edge.To)}}}");
+
+    static string References(ProjectEntry project) =>
+        project.References.Count == 0
+            ? "[]"
+            : "[" + string.Join(",", project.References.Select(reference =>
+                $"{{\"line\":{reference.Line},\"include\":{RecordWriter.Text(reference.Include)},\"kind\":\"module\",\"target\":{RecordWriter.Text(reference.Target)}}}")) + "]";
+
     static string ModuleElements(IReadOnlyList<ProjectEntry> modules) => Elements(modules, module =>
-        $"{{\"name\":{RecordWriter.Text(module.Name)},\"path\":{RecordWriter.Text(module.Path)},\"source_files\":0,\"lines\":0,\"ce\":0,\"ca\":0,\"ca_tests\":0,\"i\":null,\"public\":0,\"internal\":0,\"percent_public\":null,\"references\":[]}}");
+        $"{{\"name\":{RecordWriter.Text(module.Name)},\"path\":{RecordWriter.Text(module.Path)},\"source_files\":0,\"lines\":0,\"ce\":0,\"ca\":0,\"ca_tests\":0,\"i\":null,\"public\":0,\"internal\":0,\"percent_public\":null,\"references\":{References(module)}}}");
 
     static string TestProjectElements(IReadOnlyList<ProjectEntry> testProjects) => Elements(testProjects, testProject =>
-        $"{{\"name\":{RecordWriter.Text(testProject.Name)},\"path\":{RecordWriter.Text(testProject.Path)},\"source_files\":0,\"lines\":0,\"src_modules\":0,\"references\":[]}}");
+        $"{{\"name\":{RecordWriter.Text(testProject.Name)},\"path\":{RecordWriter.Text(testProject.Path)},\"source_files\":0,\"lines\":0,\"src_modules\":0,\"references\":{References(testProject)}}}");
 
-    static string Elements(IReadOnlyList<ProjectEntry> projects, Func<ProjectEntry, string> element) =>
-        projects.Count == 0
+    static string Elements<T>(IReadOnlyList<T> items, Func<T, string> element) =>
+        items.Count == 0
             ? "[]"
-            : "[\n" + string.Join(",\n", projects.Select(project => "    " + element(project))) + "\n  ]";
+            : "[\n" + string.Join(",\n", items.Select(item => "    " + element(item))) + "\n  ]";
 }
 
-sealed record ProjectEntry(string Name, string Path);
+sealed record ResolvedReference(int Line, string Include, string Target);
+
+sealed record ProjectEntry(string Name, string Path, IReadOnlyList<ResolvedReference> References);
 
 sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyList<ProjectEntry> TestProjects)
 {
-    public static ProjectCatalogue Scan(string root) => new(Find(root, "src"), Find(root, "tests"));
+    public static ProjectCatalogue Scan(string root)
+    {
+        var modules = Find(root, "src");
+        var testProjects = Find(root, "tests");
+        var resolver = new ReferenceResolver(modules);
+        return new ProjectCatalogue(
+            modules.Select(module => WithReferences(root, module, resolver)).ToList(),
+            testProjects.Select(testProject => WithReferences(root, testProject, resolver)).ToList());
+    }
+
+    static ProjectEntry WithReferences(string root, ProjectEntry project, ReferenceResolver resolver) =>
+        project with
+        {
+            References = ProjectFileReader.Read(System.IO.Path.Combine(root, project.Path))
+                .Select(reference => (reference, target: resolver.Resolve(project.Path, reference.Include)))
+                .Where(resolved => resolved.target != null)
+                .Select(resolved => new ResolvedReference(resolved.reference.Line, resolved.reference.Include, resolved.target!))
+                .OrderBy(reference => reference.Line)
+                .ThenBy(reference => reference.Include, StringComparer.Ordinal)
+                .ToList(),
+        };
 
     static List<ProjectEntry> Find(string root, string top)
     {
@@ -91,11 +125,68 @@ sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyLis
             .SelectMany(directory => Directory.EnumerateFiles(directory, "*.csproj"))
             .Select(file => new ProjectEntry(
                 System.IO.Path.GetFileNameWithoutExtension(file),
-                System.IO.Path.GetRelativePath(root, file).Replace(System.IO.Path.DirectorySeparatorChar, '/')))
+                System.IO.Path.GetRelativePath(root, file).Replace(System.IO.Path.DirectorySeparatorChar, '/'),
+                []))
             .OrderBy(entry => entry.Name, StringComparer.Ordinal)
             .ThenBy(entry => entry.Path, StringComparer.Ordinal)
             .ToList();
     }
+}
+
+sealed record ProjectReferenceElement(int Line, string Include);
+
+static class ProjectFileReader
+{
+    public static IReadOnlyList<ProjectReferenceElement> Read(string projectFile) =>
+        XDocument.Load(projectFile, LoadOptions.SetLineInfo)
+            .Descendants()
+            .Where(element => element.Name.LocalName == "ProjectReference")
+            .Select(element => (element, include: element.Attribute("Include")?.Value))
+            .Where(pair => pair.include != null)
+            .Select(pair => new ProjectReferenceElement(((IXmlLineInfo)pair.element).LineNumber, pair.include!))
+            .ToList();
+}
+
+sealed class ReferenceResolver(IReadOnlyList<ProjectEntry> modules)
+{
+    readonly Dictionary<string, string> _moduleByPath = modules.ToDictionary(module => module.Path, module => module.Name, StringComparer.Ordinal);
+
+    public string? Resolve(string projectPath, string include)
+    {
+        var segments = new List<string>();
+        var directory = projectPath.Split('/')[..^1];
+        foreach (var segment in directory.Concat(include.Replace('\\', '/').Split('/')))
+        {
+            if (segment == "..")
+            {
+                if (segments.Count == 0)
+                {
+                    return null;
+                }
+
+                segments.RemoveAt(segments.Count - 1);
+            }
+            else if (segment != "." && segment.Length > 0)
+            {
+                segments.Add(segment);
+            }
+        }
+
+        return _moduleByPath.GetValueOrDefault(string.Join("/", segments));
+    }
+}
+
+sealed record Edge(string From, string To);
+
+sealed record DependencyGraph(IReadOnlyList<Edge> Edges)
+{
+    public static DependencyGraph From(IReadOnlyList<ProjectEntry> modules) => new(
+        modules
+            .SelectMany(module => module.References.Select(reference => new Edge(module.Name, reference.Target)))
+            .Distinct()
+            .OrderBy(edge => edge.From, StringComparer.Ordinal)
+            .ThenBy(edge => edge.To, StringComparer.Ordinal)
+            .ToList());
 }
 
 static class RecordWriter

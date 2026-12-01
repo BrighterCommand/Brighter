@@ -62,6 +62,7 @@ void RunRows()
     Row("no-src", NoSrcFailures);
     Row("record-layout", RecordLayoutFailures);
     Row("graph-projects", GraphProjectsFailures);
+    Row("graph-references", GraphReferencesFailures);
 }
 
 void Row(string name, Func<IEnumerable<string>> assertions)
@@ -405,6 +406,64 @@ IEnumerable<string> GraphProjectsFailures()
     if (record["totals"]?["modules"]?.GetValue<int>() != 4 || record["totals"]?["test_projects"]?.GetValue<int>() != 1)
     {
         yield return $"expected totals.modules 4 and totals.test_projects 1, got {record["totals"]?.ToJsonString()}";
+    }
+}
+
+IEnumerable<string> GraphReferencesFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "graph");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var moduleA = record["modules"]?.AsArray().FirstOrDefault(element => element?["name"]?.GetValue<string>() == "A");
+    string[] expectedToB = ["6|..\\B\\B.csproj|module|B", "7|../B/B.csproj|module|B"];
+    var toB = (moduleA?["references"]?.AsArray() ?? [])
+        .Where(reference => reference?["target"]?.GetValue<string>() == "B")
+        .Select(reference => $"{reference?["line"]}|{reference?["include"]?.GetValue<string>()}|{reference?["kind"]?.GetValue<string>()}|{reference?["target"]?.GetValue<string>()}")
+        .ToArray();
+    if (!toB.SequenceEqual(expectedToB))
+    {
+        yield return $"expected A's references to B {string.Join(", ", expectedToB)}, got {string.Join(", ", toB)}";
+    }
+
+    var referenceKeys = (moduleA?["references"]?.AsArray() ?? [])
+        .Select(reference => (Line: reference?["line"]?.GetValue<int>() ?? 0, Include: reference?["include"]?.GetValue<string>() ?? ""))
+        .ToArray();
+    var sortedKeys = referenceKeys.OrderBy(key => key.Line).ThenBy(key => key.Include, StringComparer.Ordinal).ToArray();
+    if (!referenceKeys.SequenceEqual(sortedKeys))
+    {
+        yield return "expected A's references sorted by line, then include";
+    }
+
+    var edges = (record["edges"]?.AsArray() ?? [])
+        .Select(edge => $"{edge?["from"]?.GetValue<string>()}->{edge?["to"]?.GetValue<string>()}")
+        .ToArray();
+    if (edges.Count(edge => edge == "A->B") != 1)
+    {
+        yield return $"expected exactly one edge A->B, got {string.Join(", ", edges)}";
+    }
+
+    var sortedEdges = edges.OrderBy(edge => edge.Split("->")[0], StringComparer.Ordinal).ThenBy(edge => edge.Split("->")[1], StringComparer.Ordinal).ToArray();
+    if (!edges.SequenceEqual(sortedEdges))
+    {
+        yield return $"expected edges sorted by from, then to, got {string.Join(", ", edges)}";
     }
 }
 
