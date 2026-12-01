@@ -79,6 +79,7 @@ void RunRows()
     Row("types-identity", TypesIdentityFailures);
     Row("types-headers", TypesHeadersFailures);
     Row("types-if-groups", TypesIfGroupsFailures);
+    Row("types-defensive-text", TypesDefensiveTextFailures);
     Row("internal-fault", InternalFaultFailures);
 }
 
@@ -808,14 +809,14 @@ IEnumerable<string> TypesCountedFilesFailures()
     var counts = (record["modules"]?.AsArray() ?? [])
         .Select(module => $"{module?["name"]?.GetValue<string>()}={module?["source_files"]?.GetValue<int>()}")
         .ToArray();
-    string[] expectedCounts = ["A=4", "B=1", "B2=0", "G=3", "H=1", "I=1", "K=1", "L=1", "M=1", "P=1", "S=3"];
+    string[] expectedCounts = ["A=4", "B=1", "B2=0", "G=3", "H=1", "I=1", "K=1", "L=1", "M=1", "P=1", "S=3", "X=7"];
     if (!counts.SequenceEqual(expectedCounts))
     {
         yield return $"expected source_files {string.Join(", ", expectedCounts)}, got {string.Join(", ", counts)}";
     }
 
     var types = (record["types"]?.AsArray() ?? [])
-        .Where(type => type?["module"]?.GetValue<string>() is not ("G" or "H" or "I" or "K" or "L" or "M" or "P" or "S"))
+        .Where(type => type?["module"]?.GetValue<string>() is not ("G" or "H" or "I" or "K" or "L" or "M" or "P" or "S" or "X"))
         .Select(type => $"{type?["module"]?.GetValue<string>()}:{type?["name"]?.GetValue<string>()}")
         .ToArray();
     string[] expectedTypes = ["A:Baz", "A:Explicit", "A:FileScoped", "A:Foo", "A:Line6", "A:NoModifier", "B:Only"];
@@ -849,7 +850,7 @@ IEnumerable<string> TypesLinesFailures()
     }
 
     var moduleLines = LineCounts(record["modules"]);
-    string[] expectedModuleLines = ["A=18", "B=3", "B2=0", "G=9", "H=17", "I=21", "K=17", "L=19", "M=10", "P=483", "S=10"];
+    string[] expectedModuleLines = ["A=18", "B=3", "B2=0", "G=9", "H=17", "I=21", "K=17", "L=19", "M=10", "P=483", "S=10", "X=56"];
     if (!moduleLines.SequenceEqual(expectedModuleLines))
     {
         yield return $"expected module lines {string.Join(", ", expectedModuleLines)}, got {string.Join(", ", moduleLines)}";
@@ -1172,9 +1173,9 @@ IEnumerable<string> TypesIfGroupsFailures()
         yield return $"expected exit status 0, got {run.ExitCode}";
     }
 
-    if (run.Stderr.Length > 0)
+    if (run.Stderr.Contains("src/I/", StringComparison.Ordinal))
     {
-        yield return $"expected empty standard error, got '{run.Stderr.Trim()}'";
+        yield return $"expected no standard error for module I, got '{run.Stderr.Trim()}'";
     }
 
     var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
@@ -1198,6 +1199,70 @@ IEnumerable<string> TypesIfGroupsFailures()
     if (!groups.SequenceEqual(expectedGroups))
     {
         yield return $"expected {string.Join(", ", expectedGroups)}, got {string.Join(", ", groups)}";
+    }
+}
+
+IEnumerable<string> TypesDefensiveTextFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "types");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    var warnings = run.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.TrimEnd('\r')).ToArray();
+    string[] expectedWarnings =
+    [
+        "modules-measure: warning src/X/Open.cs:7: unterminated block comment",
+        "modules-measure: warning src/X/StrayBrace.cs:7: closing brace with no open scope",
+    ];
+    if (!warnings.SequenceEqual(expectedWarnings))
+    {
+        yield return $"expected standard error {string.Join(" | ", expectedWarnings)}, got {string.Join(" | ", warnings)}";
+    }
+
+    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var declared = (record["types"]?.AsArray() ?? [])
+        .Where(type => type?["module"]?.GetValue<string>() == "X")
+        .Select(type => $"{type?["identity"]?.GetValue<string>()}|{string.Join(";", (type?["declarations"]?.AsArray() ?? []).Select(declaration => $"{declaration?["path"]?.GetValue<string>()}:{declaration?["line"]?.GetValue<int>()}"))}")
+        .ToArray();
+    string[] expectedDeclared =
+    [
+        "Acme.Text.Bad.Alpha|src/X/BadByte.cs:4",
+        "Acme.Text.Bad.Beta|src/X/BadByte.cs:7",
+        "Acme.Text.Bom.Alpha|src/X/Bom.cs:4",
+        "Acme.Text.Bom.Beta|src/X/Bom.cs:7",
+        "Acme.Text.Brace.Closed|src/X/StrayBrace.cs:3",
+        "Acme.Text.Cr.Alpha|src/X/LoneCr.cs:1",
+        "Acme.Text.Cr.Beta|src/X/LoneCr.cs:1",
+        "Acme.Text.Crlf.Alpha|src/X/Crlf.cs:4",
+        "Acme.Text.Crlf.Beta|src/X/Crlf.cs:7",
+        "Acme.Text.Lf.Alpha|src/X/Lf.cs:4",
+        "Acme.Text.Lf.Beta|src/X/Lf.cs:7",
+        "Acme.Text.Open.Fine|src/X/Open.cs:3",
+    ];
+    if (!declared.SequenceEqual(expectedDeclared))
+    {
+        yield return $"expected {string.Join(", ", expectedDeclared)}, got {string.Join(", ", declared)}";
     }
 }
 
@@ -1493,6 +1558,29 @@ sealed class FixtureMaterialiser : IDisposable
         WriteFile(root, "src/A/obj/Debug/A.AssemblyInfo.cs", "public class AssemblyInfo\n{\n}\n");
         WriteFile(root, "src/P/P.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net10.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n");
         WriteFile(root, "src/P/Declarations.cs", PublicAndInternalDeclarations(450, 33));
+        GenerateTextVariants(root);
+    }
+
+    static void GenerateTextVariants(string root)
+    {
+        var original = File.ReadAllText(Path.Combine(root, "src/X/Lf.cs"));
+        WriteVariant(root, "Crlf", original.Replace("\n", "\r\n"), []);
+        WriteVariant(root, "Bom", original, [0xEF, 0xBB, 0xBF]);
+        WriteVariant(root, "LoneCr", original.Replace("\n", "\r"), [], "Cr");
+        WriteVariant(root, "BadByte", original.Replace("a note", "a note\u0001"), [], "Bad");
+    }
+
+    static void WriteVariant(string root, string fileName, string text, byte[] prefix, string? suffix = null)
+    {
+        var renamed = text.Replace("Acme.Text.Lf", $"Acme.Text.{suffix ?? fileName}");
+        var bytes = prefix.Concat(new System.Text.UTF8Encoding(false).GetBytes(renamed)).ToArray();
+        if (fileName == "BadByte")
+        {
+            bytes = bytes.Select(value => value == 0x01 ? (byte)0xFF : value).ToArray();
+        }
+
+        var path = Path.Combine(root, "src/X", fileName + ".cs");
+        File.WriteAllBytes(path, bytes);
     }
 
     static string PublicAndInternalDeclarations(int publicCount, int internalCount) =>

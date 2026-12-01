@@ -4,7 +4,9 @@ Project files are tracked as `*.csproj.fixture`; the test script materialises th
 `.work/tests/` with the suffix removed. It also generates `src/A/bin/Debug/Hidden.cs` and
 `src/A/obj/Debug/A.AssemblyInfo.cs`, each declaring a public type, because `.gitignore` keeps
 `bin/` and `obj/` out of git. It also generates module `P` (`src/P/P.csproj` and
-`src/P/Declarations.cs`), whose 483 one-line declarations are arithmetic, not reading matter.
+`src/P/Declarations.cs`), whose 483 one-line declarations are arithmetic, not reading matter. It
+also generates four copies of `src/X/Lf.cs` (`Crlf.cs`, `Bom.cs`, `LoneCr.cs`, `BadByte.cs`), because
+`.gitattributes` keeps tracked `.cs` files LF.
 
 ## Counted source files
 
@@ -34,6 +36,13 @@ Project files are tracked as `*.csproj.fixture`; the test script materialises th
 | `src/S/Block.cs` | S | in S's directory; `namespace Acme.Outer { namespace Inner { public class T1 } }` |
 | `src/S/FileScoped.cs` | S | in S's directory; `namespace Acme.File;` covers the rest of the file, declaring `T2` |
 | `src/S/Global.cs` | S | in S's directory; `T3` is in the global namespace |
+| `src/X/Lf.cs` | X | in X's directory; `Alpha` and `Beta` in `Acme.Text.Lf`, after a line comment |
+| `src/X/Crlf.cs` (generated) | X | `Lf.cs` with every LF as CRLF, namespace `Acme.Text.Crlf` |
+| `src/X/Bom.cs` (generated) | X | `Lf.cs` behind a UTF-8 BOM, namespace `Acme.Text.Bom` |
+| `src/X/LoneCr.cs` (generated) | X | `Lf.cs` with every LF as a lone CR, so one line to LF counting; namespace `Acme.Text.Cr` |
+| `src/X/BadByte.cs` (generated) | X | `Lf.cs` with byte `0xFF`, invalid UTF-8, after `a note`; namespace `Acme.Text.Bad` |
+| `src/X/Open.cs` | X | `Fine` in `Acme.Text.Open`, then `/* never closed` on line 7 to end of file |
+| `src/X/StrayBrace.cs` | X | `Closed` in `Acme.Text.Brace`, then a stray `}` on line 7 |
 | `src/Stray.cs` | none | no project file in `src` or above |
 | `tests/A.Tests/Unterminated.cs` | A.Tests | in the test project's directory; its last line has no newline, so it adds one |
 | `tests/A.Tests/Empty.cs` | A.Tests | zero bytes, so it adds 0 lines |
@@ -53,6 +62,7 @@ Project files are tracked as `*.csproj.fixture`; the test script materialises th
 | M | 1 |
 | P | 1 |
 | S | 3 |
+| X | 7 |
 | A.Tests | 2 |
 
 ## Hand-computed line counts
@@ -79,6 +89,13 @@ terminating LF.
 | `src/S/Block.cs` | 7 | no | 7 |
 | `src/S/FileScoped.cs` | 2 | no | 2 |
 | `src/S/Global.cs` | 1 | no | 1 |
+| `src/X/Lf.cs` | 10 | no | 10 |
+| `src/X/Crlf.cs` (generated) | 10 | no | 10 |
+| `src/X/Bom.cs` (generated) | 10 | no | 10 |
+| `src/X/LoneCr.cs` (generated) | 0 | yes | 1 |
+| `src/X/BadByte.cs` (generated) | 10 | no | 10 |
+| `src/X/Open.cs` | 8 | no | 8 |
+| `src/X/StrayBrace.cs` | 7 | no | 7 |
 | `tests/A.Tests/Unterminated.cs` | 3 | yes | 4 |
 | `tests/A.Tests/Empty.cs` | 0 | no (empty) | 0 |
 
@@ -95,9 +112,10 @@ terminating LF.
 | M | 10 |
 | P | 483 |
 | S | 10 |
+| X | 56 |
 | A.Tests | 4 |
 
-`types[]` holds, outside modules G, H, I, K, L, M, P and S, exactly `Baz`, `Explicit`, `FileScoped`, `Foo`, `Line6`, `NoModifier` (module A) and `Only` (module B), in that order of identity.
+`types[]` holds, outside modules G, H, I, K, L, M, P, S and X, exactly `Baz`, `Explicit`, `FileScoped`, `Foo`, `Line6`, `NoModifier` (module A) and `Only` (module B), in that order of identity.
 
 ## Type kinds (module K)
 
@@ -188,3 +206,11 @@ a `where` clause on its own line) and `AfterWhere`, which follows an attribute o
 `AfterGroup` follows the group and is top-level in `Acme.Gates`. `Modern` and `Legacy` are declared in
 the first and second branches of a second group at namespace level. `types[]` holds `AfterGroup`,
 `Legacy`, `Modern` and `Table`, all in `Acme.Gates`, and the run prints nothing on standard error.
+
+## Defensive text (module X)
+
+Every copy of `Lf.cs` gives `Alpha` and `Beta` in its own namespace, at lines 4 and 7, except the lone-CR
+copy, where both are on line 1 because lines count LF only. `Open.cs` ends inside a block comment, so
+`Hidden` is not declared and the run prints `modules-measure: warning src/X/Open.cs:7: unterminated block comment`.
+`StrayBrace.cs` prints `modules-measure: warning src/X/StrayBrace.cs:7: closing brace with no open scope`.
+Those two lines are the only standard error, in path order, and the exit status is 0.

@@ -17,6 +17,11 @@ try
     {
         var catalogue = ProjectCatalogue.Scan(invocation.Root);
         RecordWriter.Write(invocation.Out, RecordWriter.Serialise(MeasuredRecord.From(catalogue)));
+        foreach (var warning in catalogue.Warnings())
+        {
+            Console.Error.WriteLine($"modules-measure: warning {warning.Path}:{warning.Line}: {warning.Text}");
+        }
+
         return ExitStatus.Success;
     }
 
@@ -166,7 +171,11 @@ sealed record DeclaredType(string Name, string Kind, int Line, string Namespace,
     public string Identity => (Namespace.Length == 0 ? Name : $"{Namespace}.{Name}") + (Arity == 0 ? "" : $"`{Arity}");
 }
 
-sealed record FileFacts(string Path, IReadOnlyList<DeclaredType> Types);
+sealed record Warning(int Line, string Text);
+
+sealed record PathWarning(string Path, int Line, string Text);
+
+sealed record FileFacts(string Path, IReadOnlyList<DeclaredType> Types, IReadOnlyList<Warning> Warnings);
 
 sealed record CountedFile(string Path, int Lines, FileFacts Facts);
 
@@ -184,6 +193,14 @@ sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyLis
             .ThenBy(fault => fault.Project, StringComparer.Ordinal)
             .ThenBy(fault => fault.Line)
             .ThenBy(fault => fault.Include, StringComparer.Ordinal)
+            .ToList();
+
+    public IReadOnlyList<PathWarning> Warnings() =>
+        Modules.Concat(TestProjects)
+            .SelectMany(project => project.SourceFiles)
+            .SelectMany(file => file.Facts.Warnings.Select(warning => new PathWarning(file.Path, warning.Line, warning.Text)))
+            .OrderBy(warning => warning.Path, StringComparer.Ordinal)
+            .ThenBy(warning => warning.Line)
             .ToList();
 
     public static ProjectCatalogue Scan(string root)
@@ -338,8 +355,14 @@ static class DeclarationScan
     public static CountedFile Of(string root, string path)
     {
         var bytes = File.ReadAllBytes(System.IO.Path.Combine(root, path));
-        var lexed = CSharpLexer.Lex(System.Text.Encoding.UTF8.GetString(bytes));
+        var lexed = CSharpLexer.Lex(Decode(bytes));
         return new CountedFile(path, LineCount(bytes), DeclarationScanner.Scan(path, lexed));
+    }
+
+    static string Decode(byte[] bytes)
+    {
+        var bomLength = bytes.AsSpan().StartsWith(System.Text.Encoding.UTF8.Preamble) ? System.Text.Encoding.UTF8.Preamble.Length : 0;
+        return System.Text.Encoding.UTF8.GetString(bytes, bomLength, bytes.Length - bomLength);
     }
 
     static int LineCount(byte[] bytes) =>
@@ -353,7 +376,7 @@ sealed record Token(string Text, int Line)
 
 sealed record DocBlock(string Text, int Line, int EndLine);
 
-sealed record LexedFile(IReadOnlyList<Token> Tokens, IReadOnlyList<DocBlock> DocBlocks);
+sealed record LexedFile(IReadOnlyList<Token> Tokens, IReadOnlyList<DocBlock> DocBlocks, IReadOnlyList<Warning> Warnings);
 
 static class CSharpLexer
 {
@@ -361,6 +384,7 @@ static class CSharpLexer
     {
         var tokens = new List<Token>();
         var docBlocks = new List<DocBlock>();
+        var warnings = new List<Warning>();
         var line = 1;
         var position = 0;
         while (position < text.Length)
@@ -379,7 +403,7 @@ static class CSharpLexer
             else if (character == '/' && position + 1 < text.Length && text[position + 1] == '/')
             {
                 var start = position;
-                while (position < text.Length && text[position] != '\n')
+                while (position < text.Length && !IsNewLine(text[position]))
                 {
                     position++;
                 }
@@ -404,6 +428,11 @@ static class CSharpLexer
                     position++;
                 }
 
+                if (position >= text.Length)
+                {
+                    warnings.Add(new Warning(startLine, "unterminated block comment"));
+                }
+
                 position = Math.Min(position + 2, text.Length);
                 if (IsDocBlockStart(text, start))
                 {
@@ -413,7 +442,7 @@ static class CSharpLexer
             else if (character == '#' && StartsLine(text, position))
             {
                 var end = position;
-                while (end < text.Length && text[end] != '\n')
+                while (end < text.Length && !IsNewLine(text[end]))
                 {
                     end++;
                 }
@@ -450,18 +479,20 @@ static class CSharpLexer
             }
         }
 
-        return new LexedFile(tokens, docBlocks);
+        return new LexedFile(tokens, docBlocks, warnings);
     }
+
+    static bool IsNewLine(char character) => character is '\n' or '\r' or '\u0085' or '\u2028' or '\u2029';
 
     static bool StartsLine(string text, int position)
     {
         var start = position - 1;
-        while (start >= 0 && text[start] != '\n' && (char.IsWhiteSpace(text[start]) || text[start] == '\uFEFF'))
+        while (start >= 0 && !IsNewLine(text[start]) && (char.IsWhiteSpace(text[start]) || text[start] == '\uFEFF'))
         {
             start--;
         }
 
-        return start < 0 || text[start] == '\n';
+        return start < 0 || IsNewLine(text[start]);
     }
 
     static string? DirectiveName(string directiveLine)
@@ -526,7 +557,7 @@ static class CSharpLexer
 
     static int QuotedEnd(string text, int position, char closing)
     {
-        while (position < text.Length && text[position] != '\n')
+        while (position < text.Length && !IsNewLine(text[position]))
         {
             if (text[position] == closing)
             {
@@ -730,6 +761,7 @@ static class DeclarationScanner
         scopes.Push(ScopeKind.File);
         var namespaces = new Stack<string>();
         var types = new List<DeclaredType>();
+        var warnings = new List<Warning>(lexed.Warnings);
         var atStart = true;
         var groups = new Stack<DirectiveGroup>();
         var index = 0;
@@ -806,7 +838,11 @@ static class DeclarationScanner
             }
             else if (text == "}")
             {
-                if (scopes.Count > 1 && scopes.Pop() == ScopeKind.Namespace)
+                if (scopes.Count == 1)
+                {
+                    warnings.Add(new Warning(tokens[index - 1].Line, "closing brace with no open scope"));
+                }
+                else if (scopes.Pop() == ScopeKind.Namespace)
                 {
                     namespaces.Pop();
                 }
@@ -836,7 +872,7 @@ static class DeclarationScanner
             }
         }
 
-        return new FileFacts(path, types);
+        return new FileFacts(path, types, warnings);
     }
 
     static bool HoldsDeclarations(ScopeKind scope) => scope != ScopeKind.Other;
