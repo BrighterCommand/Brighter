@@ -22,8 +22,10 @@ THE SOFTWARE. */
 #endregion
 
 using System;
+using System.IO;
 using System.Net.Mime;
 using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -36,11 +38,13 @@ namespace Paramore.Brighter.Transforms.Transformers;
 /// </summary>
 public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransformAsync
 {
+    private const string ALGORITHM_HEADER = "encryption_algorithm";
     private const string KEY_ID_HEADER = "encryption_key_id";
     private const string KEY_VERSION_HEADER = "encryption_key_version";
     private const string WRAPPED_KEY_HEADER = "encryption_wrapped_key";
     private const string ORIGINAL_CONTENT_TYPE_HEADER = "encryption_original_content_type";
 
+    private const string A256GCM = "A256GCM";
     private const int A256GCM_KEY_SIZE_IN_BYTES = 32;
     private const int A256GCM_NONCE_SIZE_IN_BYTES = 12;
     private const int A256GCM_TAG_SIZE_IN_BYTES = 16;
@@ -144,31 +148,55 @@ public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransf
 
     private Message Encrypt(Message message, DataKey dataKey)
     {
-        var ciphertext = EncryptWithA256Gcm(dataKey.PlaintextKey, message.Body.Memory.Span);
+        var additionalData = AdditionalData(A256GCM, _keyId, dataKey.KeyVersion);
+        var ciphertext = EncryptWithA256Gcm(dataKey.PlaintextKey, message.Body.Memory.Span, additionalData);
         var originalContentType = message.Header.ContentType
                                   ?? new ContentType(MediaTypeNames.Text.Plain) { CharSet = "utf-8" };
+        var contentType = new ContentType(MediaTypeNames.Application.Octet);
 
+        message.Header.Bag[ALGORITHM_HEADER] = A256GCM;
         message.Header.Bag[KEY_ID_HEADER] = _keyId;
         message.Header.Bag[KEY_VERSION_HEADER] = dataKey.KeyVersion;
         message.Header.Bag[WRAPPED_KEY_HEADER] = Convert.ToBase64String(dataKey.WrappedKey);
         message.Header.Bag[ORIGINAL_CONTENT_TYPE_HEADER] = originalContentType.ToString();
-        message.Body = new MessageBody(ciphertext, message.Body.ContentType, CharacterEncoding.Raw);
+        message.Header.ContentType = contentType;
+        message.Body = new MessageBody(ciphertext, contentType, CharacterEncoding.Raw);
 
         return message;
     }
 
     private static Message Decrypt(Message message, EncryptionHeaders headers, byte[] dataKey)
     {
-        var plaintext = DecryptWithA256Gcm(dataKey, message.Body.Memory.Span);
+        var additionalData = AdditionalData(headers.Algorithm, headers.KeyId, headers.KeyVersion);
+        var plaintext = DecryptWithA256Gcm(dataKey, message.Body.Memory.Span, additionalData);
 
         message.Header.ContentType = new ContentType(headers.OriginalContentType);
         message.Body = new MessageBody(plaintext, new ContentType(headers.OriginalContentType));
+        EncryptionHeaders.Remove(message);
 
         return message;
     }
 
-    private sealed class EncryptionHeaders(string keyId, string keyVersion, byte[] wrappedKey, string originalContentType)
+    // Each value is written as a 4-byte big-endian length then its UTF-8 bytes, so "orders" + "12" differs from "orders1" + "2"
+    private static byte[] AdditionalData(params string[] values)
     {
+        using var additionalData = new MemoryStream();
+        foreach (var value in values)
+        {
+            var bytes = Encoding.UTF8.GetBytes(value);
+            additionalData.WriteByte((byte)(bytes.Length >> 24));
+            additionalData.WriteByte((byte)(bytes.Length >> 16));
+            additionalData.WriteByte((byte)(bytes.Length >> 8));
+            additionalData.WriteByte((byte)bytes.Length);
+            additionalData.Write(bytes, 0, bytes.Length);
+        }
+
+        return additionalData.ToArray();
+    }
+
+    private sealed class EncryptionHeaders(string algorithm, string keyId, string keyVersion, byte[] wrappedKey, string originalContentType)
+    {
+        public string Algorithm { get; } = algorithm;
         public string KeyId { get; } = keyId;
         public string KeyVersion { get; } = keyVersion;
         public byte[] WrappedKey { get; } = wrappedKey;
@@ -178,25 +206,36 @@ public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransf
         {
             var bag = message.Header.Bag;
             return new EncryptionHeaders(
+                (string)bag[ALGORITHM_HEADER],
                 (string)bag[KEY_ID_HEADER],
                 (string)bag[KEY_VERSION_HEADER],
                 Convert.FromBase64String((string)bag[WRAPPED_KEY_HEADER]),
                 (string)bag[ORIGINAL_CONTENT_TYPE_HEADER]);
+        }
+
+        public static void Remove(Message message)
+        {
+            var bag = message.Header.Bag;
+            bag.Remove(ALGORITHM_HEADER);
+            bag.Remove(KEY_ID_HEADER);
+            bag.Remove(KEY_VERSION_HEADER);
+            bag.Remove(WRAPPED_KEY_HEADER);
+            bag.Remove(ORIGINAL_CONTENT_TYPE_HEADER);
         }
     }
 
 #if NETSTANDARD2_0
     private static void EnsureA256GcmIsSupported() => throw new PlatformNotSupportedException(A256GCM_NOT_SUPPORTED);
 
-    private static byte[] EncryptWithA256Gcm(byte[] key, ReadOnlySpan<byte> plaintext)
+    private static byte[] EncryptWithA256Gcm(byte[] key, ReadOnlySpan<byte> plaintext, byte[] additionalData)
         => throw new PlatformNotSupportedException(A256GCM_NOT_SUPPORTED);
 
-    private static byte[] DecryptWithA256Gcm(byte[] key, ReadOnlySpan<byte> body)
+    private static byte[] DecryptWithA256Gcm(byte[] key, ReadOnlySpan<byte> body, byte[] additionalData)
         => throw new PlatformNotSupportedException(A256GCM_NOT_SUPPORTED);
 #else
     private static void EnsureA256GcmIsSupported() { }
 
-    private static byte[] EncryptWithA256Gcm(byte[] key, ReadOnlySpan<byte> plaintext)
+    private static byte[] EncryptWithA256Gcm(byte[] key, ReadOnlySpan<byte> plaintext, byte[] additionalData)
     {
         var body = new byte[A256GCM_NONCE_SIZE_IN_BYTES + plaintext.Length + A256GCM_TAG_SIZE_IN_BYTES];
         var nonce = body.AsSpan(0, A256GCM_NONCE_SIZE_IN_BYTES);
@@ -205,11 +244,11 @@ public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransf
         RandomNumberGenerator.Fill(nonce);
 
         using var aesGcm = new AesGcm(key, A256GCM_TAG_SIZE_IN_BYTES);
-        aesGcm.Encrypt(nonce, plaintext, ciphertext, tag);
+        aesGcm.Encrypt(nonce, plaintext, ciphertext, tag, additionalData);
         return body;
     }
 
-    private static byte[] DecryptWithA256Gcm(byte[] key, ReadOnlySpan<byte> body)
+    private static byte[] DecryptWithA256Gcm(byte[] key, ReadOnlySpan<byte> body, byte[] additionalData)
     {
         var ciphertextLength = body.Length - A256GCM_NONCE_SIZE_IN_BYTES - A256GCM_TAG_SIZE_IN_BYTES;
         var nonce = body.Slice(0, A256GCM_NONCE_SIZE_IN_BYTES);
@@ -218,7 +257,7 @@ public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransf
         var plaintext = new byte[ciphertextLength];
 
         using var aesGcm = new AesGcm(key, A256GCM_TAG_SIZE_IN_BYTES);
-        aesGcm.Decrypt(nonce, ciphertext, tag, plaintext);
+        aesGcm.Decrypt(nonce, ciphertext, tag, plaintext, additionalData);
         return plaintext;
     }
 #endif
