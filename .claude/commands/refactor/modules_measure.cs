@@ -40,7 +40,17 @@ sealed record Invocation(string Root, string Out)
             values[option] = ValueAfter(arguments, position);
         }
 
-        return new Invocation(Path.GetFullPath(Required(values, ROOT_OPTION)), Path.GetFullPath(Required(values, OUT_OPTION)));
+        var root = Path.GetFullPath(Required(values, ROOT_OPTION));
+        RejectMissingDirectory(root);
+        return new Invocation(root, Path.GetFullPath(Required(values, OUT_OPTION)));
+    }
+
+    static void RejectMissingDirectory(string root)
+    {
+        if (!Directory.Exists(root))
+        {
+            throw new UsageException($"{ROOT_OPTION} {root} is not an existing directory");
+        }
     }
 
     static void RejectUnknown(string option)

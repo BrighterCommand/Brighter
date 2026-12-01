@@ -47,6 +47,12 @@ void RunRows()
         Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
         return ["--root", fixture.Root, "--out", fixture.OutPath, "--root", "/elsewhere"];
     }));
+    Row("usage-root-missing", () => UsageRefusalFailures(
+        fixture => ["--root", fixture.MissingRoot, "--out", fixture.OutPath],
+        fixture => fixture.MissingRoot));
+    Row("usage-root-file", () => UsageRefusalFailures(
+        fixture => ["--root", fixture.RootFile, "--out", fixture.OutPath],
+        fixture => fixture.RootFile));
 }
 
 void Row(string name, Func<IEnumerable<string>> assertions)
@@ -158,7 +164,7 @@ IEnumerable<string> MaterialiseMissingFailures()
     }
 }
 
-IEnumerable<string> UsageRefusalFailures(Func<MeasuredFixture, string[]> arguments)
+IEnumerable<string> UsageRefusalFailures(Func<MeasuredFixture, string[]> arguments, Func<MeasuredFixture, string>? reasonNames = null)
 {
     //Arrange
     using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "graph");
@@ -177,6 +183,11 @@ IEnumerable<string> UsageRefusalFailures(Func<MeasuredFixture, string[]> argumen
     if (stderrLines.Length == 0 || !stderrLines[0].StartsWith("modules-measure: usage: ", StringComparison.Ordinal))
     {
         yield return $"expected stderr to start with 'modules-measure: usage: ', got '{run.Stderr.Trim()}'";
+    }
+
+    if (reasonNames != null && (stderrLines.Length == 0 || !stderrLines[0].Contains(reasonNames(fixture))))
+    {
+        yield return $"expected the usage reason to name {reasonNames(fixture)}";
     }
 
     if (stderrLines.Length < 2 || !stderrLines[1].Contains("--root") || !stderrLines[1].Contains("--out"))
@@ -211,6 +222,10 @@ IEnumerable<string> PreCheckFailures(MeasureRun run)
 sealed record MeasuredFixture(string Root)
 {
     public string OutPath => Path.Combine(Root, ".work", "modules", "r.json");
+
+    public string MissingRoot => Path.Combine(Root, "no-such-directory");
+
+    public string RootFile => Path.Combine(Root, "src", "A", "A.csproj");
 }
 
 sealed record MeasureRun(int ExitCode, string Stdout, string Stderr)
