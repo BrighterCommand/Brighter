@@ -2704,7 +2704,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.45
   - References: ADR 0093 the MongoDb row of *How each store meets the first three properties*.
 
-- [ ] **CHARACTERISE: T3.54 - A MongoDb revive between the claim's two commands yields exactly one Reset and one Trip**
+- [x] **CHARACTERISE: T3.54 - A MongoDb revive between the claim's two commands yields exactly one Reset and one Trip**
   - **USE COMMAND**: `/tdd:test-first when a mongodb trip is revived between end expired's update and find should return the stamp the marking call marked, and announce exactly one reset from that call and one trip from the reviving write`
   - Test location: "tests/Paramore.Brighter.MongoDb.Tests/CircuitBreaker"
   - Test files: `When_a_mongodb_trip_is_revived_between_the_claim_commands_should_return_the_marked_stamp.cs` (store level), `When_a_mongodb_trip_is_revived_between_the_claim_commands_should_announce_one_reset_and_one_trip.cs` (breaker level)
