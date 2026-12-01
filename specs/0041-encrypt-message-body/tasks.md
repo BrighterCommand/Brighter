@@ -95,7 +95,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
   - **⛔ APPROVAL GATE**
   - Covers: FR-6.1, AC-5. Depends on: T3.
 
-- [ ] **CHARACTERISE: T8 - Replacing the key id or key version fails unwrap**
+- [x] **CHARACTERISE: T8 - Replacing the key id or key version fails unwrap**
   - **USE COMMAND**: `/tdd:test-first when the key id or key version header has been replaced should fail to decrypt`
   - Test file: `When_the_key_id_or_version_header_has_been_replaced_should_fail_to_decrypt.cs`
   - Test should verify, with a `SharedKeyKeyStore` double that ignores the key id and version entirely (one KEK for every id and version, and its own wrap binds no additional authenticated data, so only the transformer's additional authenticated data can tell a swap apart): a message wrapped with `orders` v1 throws `CryptographicException` on unwrap after `encryption_key_version` is set to `2`, and after `encryption_key_id` is set to `invoices`.
