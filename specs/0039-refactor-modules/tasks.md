@@ -339,7 +339,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: test for `$(` before any resolution.
   - Traces to: FR-5; AC-11. Depends on: T2.5.
 
-- [ ] **TEST + IMPLEMENT: T2.7 — A project file that is not XML is an `unparseable` fault, and its project is still listed with no references**
+- [x] **TEST + IMPLEMENT: T2.7 — A project file that is not XML is an `unparseable` fault, and its project is still listed with no references**
   - **USE COMMAND**: `/tdd:test-first when src/D/D.csproj is malformed it should record an unparseable fault with the project and the exception line, list D as a module with no references, and exit 0`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `faults-unparseable`); fixture `faults`
