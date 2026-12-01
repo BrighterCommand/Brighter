@@ -2478,7 +2478,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.37
   - References: `tests/Paramore.Brighter.MSSQL.Tests/CircuitBreaker/When_the_mssql_trip_store_is_given_an_unsafe_name_should_throw.cs`.
 
-- [ ] **CHARACTERISE: T3.39 - A read over a missing Spanner trip table falls back through the breaker with one read-failure Warning naming the table**
+- [x] **CHARACTERISE: T3.39 - A read over a missing Spanner trip table falls back through the breaker with one read-failure Warning naming the table**
   - **USE COMMAND**: `/tdd:test-first when a distributed breaker reads through a spanner trip store whose table does not exist should fall back, log one read failure warning naming the table and report the failure in store status`
   - Test location: "tests/Paramore.Brighter.Gcp.Tests/Spanner/CircuitBreaker"
   - Test file: `When_the_spanner_trip_table_is_missing_should_fall_back_and_name_the_table.cs`
