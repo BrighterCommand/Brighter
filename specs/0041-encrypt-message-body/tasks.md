@@ -72,7 +72,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
   - **⛔ APPROVAL GATE**
   - Covers: FR-3.1, AC-3. Depends on: T3.
 
-- [ ] **CHARACTERISE: T5 - Each message gets a fresh data key**
+- [x] **CHARACTERISE: T5 - Each message gets a fresh data key**
   - **USE COMMAND**: `/tdd:test-first when two messages are encrypted should ask the key store for a data key for each`
   - Test file: `When_two_messages_are_encrypted_should_ask_for_a_data_key_for_each.cs`
   - Test should verify: with a `CountingKeyStore` double around an `InMemoryKeyStore`, wrapping two messages calls `GenerateDataKey` twice, each with `keySizeInBytes` = 32, and the two `encryption_wrapped_key` values differ.
