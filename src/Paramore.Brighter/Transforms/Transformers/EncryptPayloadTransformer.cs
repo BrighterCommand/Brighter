@@ -22,6 +22,7 @@ THE SOFTWARE. */
 #endregion
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net.Mime;
 using System.Security.Cryptography;
@@ -137,6 +138,8 @@ public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransf
     /// <param name="message">The message whose body we want to decrypt</param>
     /// <returns>The message, with a decrypted body and its original content type</returns>
     /// <exception cref="NotSupportedException">The encryption_algorithm entry names an algorithm this transformer does not know.</exception>
+    /// <exception cref="InvalidOperationException">The message has an encryption_algorithm entry but lacks another encryption entry.</exception>
+    /// <exception cref="FormatException">The encryption_wrapped_key entry is not base64.</exception>
     public Message Unwrap(Message message)
     {
         if (!IsEncrypted(message))
@@ -157,6 +160,8 @@ public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransf
     /// <param name="cancellationToken">A <see cref="CancellationToken"/> to cancel the call to the key store. Optional.</param>
     /// <returns>The message, with a decrypted body and its original content type</returns>
     /// <exception cref="NotSupportedException">The encryption_algorithm entry names an algorithm this transformer does not know.</exception>
+    /// <exception cref="InvalidOperationException">The message has an encryption_algorithm entry but lacks another encryption entry.</exception>
+    /// <exception cref="FormatException">The encryption_wrapped_key entry is not base64.</exception>
     public async Task<Message> UnwrapAsync(Message message, CancellationToken cancellationToken = default)
     {
         if (!IsEncrypted(message))
@@ -243,11 +248,16 @@ public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransf
             var bag = message.Header.Bag;
             return new EncryptionHeaders(
                 SupportedAlgorithm((string)bag[ALGORITHM_HEADER]),
-                (string)bag[KEY_ID_HEADER],
-                (string)bag[KEY_VERSION_HEADER],
-                Convert.FromBase64String((string)bag[WRAPPED_KEY_HEADER]),
-                (string)bag[ORIGINAL_CONTENT_TYPE_HEADER]);
+                RequiredEntry(bag, KEY_ID_HEADER),
+                RequiredEntry(bag, KEY_VERSION_HEADER),
+                Convert.FromBase64String(RequiredEntry(bag, WRAPPED_KEY_HEADER)),
+                RequiredEntry(bag, ORIGINAL_CONTENT_TYPE_HEADER));
         }
+
+        private static string RequiredEntry(Dictionary<string, object> bag, string name)
+            => bag.TryGetValue(name, out var value)
+                ? (string)value
+                : throw new InvalidOperationException($"The encrypted message has no '{name}' entry in its header bag");
 
         private static string SupportedAlgorithm(string algorithm)
         {
