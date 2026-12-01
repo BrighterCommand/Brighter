@@ -92,7 +92,7 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
                     .ToList();
                 var declarations = ordered
                     .Select(entry => $"{{\"path\":{RecordWriter.Text(entry.Path)},\"line\":{entry.Declaration.Line}}}");
-                return $"{{\"identity\":{RecordWriter.Text(group.Key.Identity)},\"module\":{RecordWriter.Text(group.Key.Module)},\"namespace\":{RecordWriter.Text(ordered[0].Declaration.Namespace)},\"name\":{RecordWriter.Text(ordered[0].Declaration.Name)},\"arity\":{ordered[0].Declaration.Arity},\"kind\":{RecordWriter.Text(ordered[0].Declaration.Kind)},\"visibility\":{RecordWriter.Text(TypeCatalogue.Visibility(ordered.Select(entry => entry.Declaration)))},\"marked\":false,\"abstract\":{Flag(ordered, declaration => declaration.IsAbstract)},\"sealed\":{Flag(ordered, declaration => declaration.IsSealed)},\"static\":{Flag(ordered, declaration => declaration.IsStatic)},\"base_list\":[{string.Join(",", ordered[0].Declaration.BaseList.Select(RecordWriter.Text))}],\"declarations\":[{string.Join(",", declarations)}]}}";
+                return $"{{\"identity\":{RecordWriter.Text(group.Key.Identity)},\"module\":{RecordWriter.Text(group.Key.Module)},\"namespace\":{RecordWriter.Text(ordered[0].Declaration.Namespace)},\"name\":{RecordWriter.Text(ordered[0].Declaration.Name)},\"arity\":{ordered[0].Declaration.Arity},\"kind\":{RecordWriter.Text(ordered[0].Declaration.Kind)},\"visibility\":{RecordWriter.Text(TypeCatalogue.Visibility(ordered.Select(entry => entry.Declaration)))},\"marked\":{Flag(ordered, declaration => declaration.IsMarked)},\"abstract\":{Flag(ordered, declaration => declaration.IsAbstract)},\"sealed\":{Flag(ordered, declaration => declaration.IsSealed)},\"static\":{Flag(ordered, declaration => declaration.IsStatic)},\"base_list\":[{string.Join(",", ordered[0].Declaration.BaseList.Select(RecordWriter.Text))}],\"declarations\":[{string.Join(",", declarations)}]}}";
             });
 
     static string Flag(IEnumerable<(string Module, string Path, DeclaredType Declaration)> entries, Func<DeclaredType, bool> flag) =>
@@ -166,7 +166,7 @@ sealed record GraphFault(string Kind, string Project, int Line, string? Include,
     public static GraphFault Cycle(IReadOnlyList<string> modules) => new(CYCLE, modules[0], 0, null, modules);
 }
 
-sealed record DeclaredType(string Name, string Kind, int Line, string Namespace, bool IsPublic, int Arity, bool IsAbstract, bool IsSealed, bool IsStatic, IReadOnlyList<string> BaseList)
+sealed record DeclaredType(string Name, string Kind, int Line, string Namespace, bool IsPublic, int Arity, bool IsAbstract, bool IsSealed, bool IsStatic, IReadOnlyList<string> BaseList, bool IsMarked)
 {
     public string Identity => (Namespace.Length == 0 ? Name : $"{Namespace}.{Name}") + (Arity == 0 ? "" : $"`{Arity}");
 }
@@ -741,6 +741,50 @@ sealed class DirectiveGroup(ScanState atIf)
 
 sealed record TypeHeader(string Name, string Kind, int End, int Arity, IReadOnlyList<string> BaseList);
 
+static partial class EditorBrowsableMarker
+{
+    [GeneratedRegex(@"^(global::)?([A-Za-z_]\w*\.)*EditorBrowsable(Attribute)?\((global::)?(System\.ComponentModel\.)?EditorBrowsableState\.Never[,)]")]
+    private static partial Regex Pattern();
+
+    public static bool IsOn(IEnumerable<Token> attributeLists)
+    {
+        var attributes = new List<StringBuilder>();
+        var depth = 0;
+        var parentheses = 0;
+        foreach (var text in attributeLists.Select(token => token.Text))
+        {
+            if (text == "[")
+            {
+                depth++;
+                if (depth == 1)
+                {
+                    attributes.Add(new StringBuilder());
+                    continue;
+                }
+            }
+            else if (text == "]")
+            {
+                depth--;
+                if (depth == 0)
+                {
+                    continue;
+                }
+            }
+
+            parentheses += text == "(" ? 1 : text == ")" ? -1 : 0;
+            if (text == "," && depth == 1 && parentheses == 0)
+            {
+                attributes.Add(new StringBuilder());
+                continue;
+            }
+
+            attributes[^1].Append(text);
+        }
+
+        return attributes.Any(attribute => Pattern().IsMatch(attribute.ToString()));
+    }
+}
+
 static class DeclarationScanner
 {
     static readonly HashSet<string> Modifiers = new(StringComparer.Ordinal)
@@ -816,7 +860,7 @@ static class DeclarationScanner
 
                 if (scopes.Peek() != ScopeKind.Type)
                 {
-                    types.Add(new DeclaredType(header.Name, header.Kind, tokens[first].Line, string.Join(".", namespaces.Reverse()), modifiers.Contains("public"), header.Arity, modifiers.Contains("abstract"), modifiers.Contains("sealed"), modifiers.Contains("static"), header.BaseList));
+                    types.Add(new DeclaredType(header.Name, header.Kind, tokens[first].Line, string.Join(".", namespaces.Reverse()), modifiers.Contains("public"), header.Arity, modifiers.Contains("abstract"), modifiers.Contains("sealed"), modifiers.Contains("static"), header.BaseList, EditorBrowsableMarker.IsOn(tokens.Skip(index).Take(first - index))));
                 }
 
                 index = header.End;
