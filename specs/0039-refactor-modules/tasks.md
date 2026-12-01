@@ -459,7 +459,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: treat a type declaration at type scope as nested, and pop the scope at its closing `}`.
   - Traces to: FR-8; Definitions (top-level type); NFR-2. Depends on: T3.5.
 
-- [ ] **TEST + IMPLEMENT: T3.7 — Visibility follows the `public` modifier, and each module records public and internal counts and `% public` to one decimal, or `null`**
+- [x] **TEST + IMPLEMENT: T3.7 — Visibility follows the `public` modifier, and each module records public and internal counts and `% public` to one decimal, or `null`**
   - **USE COMMAND**: `/tdd:test-first when types are public internal file and unmodified the last three should be internal, the counts and percent_public should match the README, a module with no types should be null, and 450 public with 33 internal should write 93.2`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `types-visibility`); fixture `types`, plus a generated module `P` (450 public and 33 internal one-line declarations; its README states the arithmetic)
