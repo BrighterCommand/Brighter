@@ -87,7 +87,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
   - **⛔ APPROVAL GATE**
   - Covers: FR-5, AC-4. ADR *Failure semantics*, review decision 3. Depends on: T3.
 
-- [ ] **CHARACTERISE: T7 - A changed ciphertext byte fails unwrap**
+- [x] **CHARACTERISE: T7 - A changed ciphertext byte fails unwrap**
   - **USE COMMAND**: `/tdd:test-first when an A256GCM body has been tampered with should fail to decrypt`
   - Test file: `When_an_A256GCM_body_has_been_tampered_with_should_fail_to_decrypt.cs`
   - Test should verify: flipping one byte in the ciphertext part of a wrapped body makes `Unwrap` throw `CryptographicException`.
