@@ -548,7 +548,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: when a literal's end search reaches end of file without its closing delimiter, add the warning in `CSharpLexer.Lex`, as the unterminated block comment does. A regular or character literal ended by a newline before end of file stays silent.
   - Traces to: NFR-2; ADR 0093 *Interfaces* (`Lex`: "An unterminated comment or literal at end of file ends the file and adds a warning"), *Text handling is defensive*. Depends on: T3.12.
 
-- [ ] **TEST + IMPLEMENT: T3.14 — A partial type's `base_list` joins every declaration's entries in path-then-line order, each entry once**
+- [x] **TEST + IMPLEMENT: T3.14 — A partial type's `base_list` joins every declaration's entries in path-then-line order, each entry once**
   - **USE COMMAND**: `/tdd:test-first when a partial class names IAmAPair in its first file and IDisposable and IAmAPair in its second its base_list should be IAmAPair then IDisposable`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `types-partial-base-list`); fixture `types`, with a new two-file partial (`public partial class Pair : IAmAPair` in the first file by path, `partial class Pair : IDisposable, IAmAPair` in the second) and its README rows
