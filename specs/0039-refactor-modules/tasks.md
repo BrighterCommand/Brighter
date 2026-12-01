@@ -181,7 +181,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: make `Invocation.Parse` require `--root` and `--out` exactly once, in either order, and make both paths absolute against the current directory (ADR 0093 *The command line and its outcomes*).
   - Traces to: FR-3; ADR 0093 member table; AC-8. Depends on: T1.3.
 
-- [ ] **TEST + IMPLEMENT: T1.5 — An unknown option, or a repeated option, is a usage error**
+- [x] **TEST + IMPLEMENT: T1.5 — An unknown option, or a repeated option, is a usage error**
   - **USE COMMAND**: `/tdd:test-first when the measurement script gets an unknown option or --root twice it should exit 2 and write nothing`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (rows `usage-unknown-option`, `usage-repeated-root`); fixture `graph`
