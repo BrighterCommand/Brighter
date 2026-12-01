@@ -53,7 +53,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
   - Implementation should: the async transform methods, calling `IAmAKeyStoreAsync`.
   - Covers: FR-1 (async), AC-1. Depends on: T1.
 
-- [ ] **TEST + IMPLEMENT: T3 - The A256GCM wire format is the one the ADR defines**
+- [x] **TEST + IMPLEMENT: T3 - The A256GCM wire format is the one the ADR defines**
   - **USE COMMAND**: `/tdd:test-first when a message is encrypted with A256GCM should write the wire format the ADR defines`
   - Test file: `When_a_message_is_encrypted_with_A256GCM_should_write_the_ADR_wire_format.cs`
   - Test should verify, with a `FixedDataKeyStore` test double that returns a known 32-byte data key at version `7`:
