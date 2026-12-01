@@ -273,7 +273,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: add `ProjectCatalogue` for `src/*/*.csproj` and `tests/*/*.csproj`, with each name taken from the file name.
   - Traces to: FR-4; Definitions (module, test project); ADR 0093 *detection rules* (modules). Depends on: T1.10.
 
-- [ ] **TEST + IMPLEMENT: T2.2 — References are resolved with either separator and normalised, and two references to the same module make one edge**
+- [x] **TEST + IMPLEMENT: T2.2 — References are resolved with either separator and normalised, and two references to the same module make one edge**
   - **USE COMMAND**: `/tdd:test-first when A references B as ..\B\B.csproj and ../B/B.csproj it should record both references with their lines and include text and exactly one edge A to B`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `graph-references`); fixture `graph`
