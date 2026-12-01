@@ -121,7 +121,7 @@ public abstract class BaseMongoDb<TCollection>
 
         if (CollectionConfiguration.MakeCollection == OnResolvingACollection.Validate)
         {
-            throw new InvalidOperationException("collection not exits");
+            throw new InvalidOperationException($"MongoDb collection '{CollectionConfiguration.Name}' does not exist and the configuration requires it to be validated, not created");
         }
         try
         {
