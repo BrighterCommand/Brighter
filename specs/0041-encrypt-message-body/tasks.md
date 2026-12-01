@@ -270,6 +270,6 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
   - XML docs on every public type; `InMemoryKeyStore`'s say it keeps keys in process memory, loses them on restart and is for tests and samples only (NFR-5). Add the feature to `release_notes.md`.
   - Covers: NFR-5. Depends on: T27.
 
-- [ ] **DOC: T29 - ADR implementation notes**
+- [x] **DOC: T29 - ADR implementation notes**
   - Record in ADR 0093 any detail the implementation settled that the ADR does not state.
   - Depends on: T28.
