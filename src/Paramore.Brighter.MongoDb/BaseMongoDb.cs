@@ -1,3 +1,5 @@
+using System.Threading;
+using System.Threading.Tasks;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Serializers;
 using MongoDB.Driver;
@@ -74,8 +76,38 @@ public abstract class BaseMongoDb<TCollection>
     /// </summary>
     protected IMongoCollection<TCollection> Collection => _collection ??= CreateCollection();
 
+    /// <summary>
+    /// Resolves the <see cref="IMongoCollection{TCollection}"/> asynchronously by the same rules as <see cref="Collection"/>,
+    /// using the driver's asynchronous calls so that a first resolution does not block the calling thread.
+    /// Failures, including a missing collection under <see cref="OnResolvingACollection.Validate"/>, are carried by the returned task.
+    /// A successful resolution is cached and reused by later calls.
+    /// </summary>
+    /// <param name="cancellationToken">A token to cancel the resolution.</param>
+    /// <returns>A task that completes with the resolved collection.</returns>
+    protected async Task<IMongoCollection<TCollection>> GetCollectionAsync(CancellationToken cancellationToken = default)
+    {
+        if (_collection != null)
+        {
+            return _collection;
+        }
+
+        if (CollectionConfiguration.MakeCollection != OnResolvingACollection.Assume)
+        {
+            await EnsureCollectionExistsAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        var collection = _database.GetCollection<TCollection>(CollectionConfiguration.Name, CollectionConfiguration.Settings);
+        if (CollectionConfiguration.TimeToLive != null)
+        {
+            await collection.Indexes.CreateOneAsync(CreateTtlIndexModel(collection), cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        return _collection = collection;
+    }
+
     private const int NamespaceExists = 48;
-    
+
     private IMongoCollection<TCollection> CreateCollection()
     {
         if (CollectionConfiguration.MakeCollection != OnResolvingACollection.Assume)
@@ -86,17 +118,25 @@ public abstract class BaseMongoDb<TCollection>
         var collection = _database.GetCollection<TCollection>(CollectionConfiguration.Name, CollectionConfiguration.Settings);
         if (CollectionConfiguration.TimeToLive != null)
         {
-            collection.Indexes.CreateOne(
-                new CreateIndexModel<TCollection>(CreateTtlIndexKeys(collection),
-                    new CreateIndexOptions
-                    {
-                        Name = $"brighter_ttl_{CollectionConfiguration.Name}",
-                        ExpireAfter = CollectionConfiguration.TimeToLive
-                    }));
+            collection.Indexes.CreateOne(CreateTtlIndexModel(collection));
         }
 
         return collection;
     }
+
+    private CreateIndexModel<TCollection> CreateTtlIndexModel(IMongoCollection<TCollection> collection)
+        => new(CreateTtlIndexKeys(collection),
+            new CreateIndexOptions
+            {
+                Name = $"brighter_ttl_{CollectionConfiguration.Name}",
+                ExpireAfter = CollectionConfiguration.TimeToLive
+            });
+
+    private ListCollectionNamesOptions CreateCollectionNamesOptions()
+        => new() { Filter = new BsonDocument("name", CollectionConfiguration.Name) };
+
+    private InvalidOperationException CreateMissingCollectionException()
+        => new($"MongoDb collection '{CollectionConfiguration.Name}' does not exist and the configuration requires it to be validated, not created");
 
     private static IndexKeysDefinition<TCollection> CreateTtlIndexKeys(IMongoCollection<TCollection> collection)
     {
@@ -110,10 +150,7 @@ public abstract class BaseMongoDb<TCollection>
 
     private void EnsureCollectionExists()
     {
-        var filter = new BsonDocument("name", CollectionConfiguration.Name);
-        var options = new ListCollectionNamesOptions { Filter = filter };
-
-        using var collections = _database.ListCollectionNames(options);
+        using var collections = _database.ListCollectionNames(CreateCollectionNamesOptions());
         if (collections.Any())
         {
             return;
@@ -121,12 +158,36 @@ public abstract class BaseMongoDb<TCollection>
 
         if (CollectionConfiguration.MakeCollection == OnResolvingACollection.Validate)
         {
-            throw new InvalidOperationException($"MongoDb collection '{CollectionConfiguration.Name}' does not exist and the configuration requires it to be validated, not created");
+            throw CreateMissingCollectionException();
         }
         try
         {
             using var session = _client.StartSession();
             _database.CreateCollection(session, CollectionConfiguration.Name, CollectionConfiguration.CreateCollectionOptions);
+        }
+        catch(MongoCommandException ex) when(ex.Code == NamespaceExists)
+        {
+        }
+    }
+
+    private async Task EnsureCollectionExistsAsync(CancellationToken cancellationToken)
+    {
+        using var collections = await _database.ListCollectionNamesAsync(CreateCollectionNamesOptions(), cancellationToken)
+            .ConfigureAwait(false);
+        if (await collections.AnyAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        if (CollectionConfiguration.MakeCollection == OnResolvingACollection.Validate)
+        {
+            throw CreateMissingCollectionException();
+        }
+        try
+        {
+            using var session = await _client.StartSessionAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+            await _database.CreateCollectionAsync(session, CollectionConfiguration.Name, CollectionConfiguration.CreateCollectionOptions, cancellationToken)
+                .ConfigureAwait(false);
         }
         catch(MongoCommandException ex) when(ex.Code == NamespaceExists)
         {
