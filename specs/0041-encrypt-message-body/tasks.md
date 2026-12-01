@@ -169,7 +169,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
   - **⛔ APPROVAL GATE**
   - Covers: FR-13.1, FR-13.2. Depends on: T3.
 
-- [ ] **CHARACTERISE: T17 - Wrap fails closed when the key store fails**
+- [x] **CHARACTERISE: T17 - Wrap fails closed when the key store fails**
   - **USE COMMAND**: `/tdd:test-first when the key store fails during encryption should throw and not return a plaintext message`
   - Test file: `When_the_key_store_fails_during_encryption_should_throw.cs`
   - Test should verify: with a `FailingKeyStore` double that always throws `InvalidOperationException`, `Wrap` and `WrapAsync` throw that exception.
