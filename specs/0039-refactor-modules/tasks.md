@@ -559,7 +559,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: read only the type declaration's own attribute lists.
   - Traces to: FR-9; C-7; AC-15. Depends on: T4.1.
 
-- [ ] **TEST + IMPLEMENT: T4.3 — Hook counts sum the `protected` `virtual` or `abstract` members of a public, non-sealed class, in any modifier order**
+- [x] **TEST + IMPLEMENT: T4.3 — Hook counts sum the `protected` `virtual` or `abstract` members of a public, non-sealed class, in any modifier order**
   - **USE COMMAND**: `/tdd:test-first when a public class declares protected virtual, virtual protected, protected abstract, abstract protected and protected internal virtual members it should count each as a hook, and not private protected virtual, protected override or public virtual`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `seams-hooks`); fixture `seams` (new)
