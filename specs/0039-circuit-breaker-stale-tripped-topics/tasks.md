@@ -2657,7 +2657,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.49
   - References: ADR 0093 rule 2.
 
-- [ ] **CHARACTERISE: T3.51 - A losing MongoDb write and EndExpiredAsync leave TimeStamp as it was**
+- [x] **CHARACTERISE: T3.51 - A losing MongoDb write and EndExpiredAsync leave TimeStamp as it was**
   - **USE COMMAND**: `/tdd:test-first when a mongodb write loses to the stored stamp or expired trips are ended should leave TimeStamp unchanged`
   - Test location: "tests/Paramore.Brighter.MongoDb.Tests/CircuitBreaker"
   - Test files: `When_a_mongodb_write_loses_to_the_stored_stamp_should_leave_its_expiry.cs`, `When_mongodb_expired_trips_are_ended_should_leave_their_expiry.cs`
