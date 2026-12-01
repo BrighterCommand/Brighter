@@ -213,7 +213,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
 
 ## Attributes
 
-- [ ] **TEST + IMPLEMENT: T22 - [Encrypt] and [Decrypt] on a mapper round-trip a request**
+- [x] **TEST + IMPLEMENT: T22 - [Encrypt] and [Decrypt] on a mapper round-trip a request**
   - **USE COMMAND**: `/tdd:test-first when a mapper uses encrypt and decrypt attributes should round trip the request`
   - Test file: `When_a_mapper_uses_encrypt_and_decrypt_attributes_should_round_trip_the_request.cs`
   - Test should verify: a test mapper with `[Encrypt(step: 1, keyId: "orders")]` on `MapToMessage` and `[Decrypt(step: 1)]` on `MapToRequest`, run through `TransformPipelineBuilder` with a `SimpleMessageTransformerFactory`, and through `TransformPipelineBuilderAsync` with a `SimpleMessageTransformerFactoryAsync`, returns a request equal to the one sent, and the message between the pipelines has content type `application/octet-stream`.
