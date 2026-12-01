@@ -77,6 +77,7 @@ void RunRows()
     Row("types-visibility", TypesVisibilityFailures);
     Row("types-namespaces", TypesNamespacesFailures);
     Row("types-identity", TypesIdentityFailures);
+    Row("types-headers", TypesHeadersFailures);
     Row("internal-fault", InternalFaultFailures);
 }
 
@@ -806,14 +807,14 @@ IEnumerable<string> TypesCountedFilesFailures()
     var counts = (record["modules"]?.AsArray() ?? [])
         .Select(module => $"{module?["name"]?.GetValue<string>()}={module?["source_files"]?.GetValue<int>()}")
         .ToArray();
-    string[] expectedCounts = ["A=4", "B=1", "B2=0", "G=3", "K=1", "L=1", "M=1", "P=1", "S=3"];
+    string[] expectedCounts = ["A=4", "B=1", "B2=0", "G=3", "H=1", "K=1", "L=1", "M=1", "P=1", "S=3"];
     if (!counts.SequenceEqual(expectedCounts))
     {
         yield return $"expected source_files {string.Join(", ", expectedCounts)}, got {string.Join(", ", counts)}";
     }
 
     var types = (record["types"]?.AsArray() ?? [])
-        .Where(type => type?["module"]?.GetValue<string>() is not ("G" or "K" or "L" or "M" or "P" or "S"))
+        .Where(type => type?["module"]?.GetValue<string>() is not ("G" or "H" or "K" or "L" or "M" or "P" or "S"))
         .Select(type => $"{type?["module"]?.GetValue<string>()}:{type?["name"]?.GetValue<string>()}")
         .ToArray();
     string[] expectedTypes = ["A:Baz", "A:Explicit", "A:FileScoped", "A:Foo", "A:Line6", "A:NoModifier", "B:Only"];
@@ -847,7 +848,7 @@ IEnumerable<string> TypesLinesFailures()
     }
 
     var moduleLines = LineCounts(record["modules"]);
-    string[] expectedModuleLines = ["A=18", "B=3", "B2=0", "G=9", "K=17", "L=19", "M=10", "P=483", "S=10"];
+    string[] expectedModuleLines = ["A=18", "B=3", "B2=0", "G=9", "H=17", "K=17", "L=19", "M=10", "P=483", "S=10"];
     if (!moduleLines.SequenceEqual(expectedModuleLines))
     {
         yield return $"expected module lines {string.Join(", ", expectedModuleLines)}, got {string.Join(", ", moduleLines)}";
@@ -1106,6 +1107,51 @@ IEnumerable<string> TypesIdentityFailures()
     if (!generics.SequenceEqual(expectedGenerics))
     {
         yield return $"expected {string.Join(", ", expectedGenerics)}, got {string.Join(", ", generics)}";
+    }
+}
+
+IEnumerable<string> TypesHeadersFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "types");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var headers = (record["types"]?.AsArray() ?? [])
+        .Where(type => type?["module"]?.GetValue<string>() == "H")
+        .Select(type => $"{type?["identity"]?.GetValue<string>()}|{type?["kind"]?.GetValue<string>()}|[{string.Join(",", (type?["base_list"]?.AsArray() ?? []).Select(entry => $"\"{entry?.GetValue<string>()}\""))}]|{string.Join(";", (type?["declarations"]?.AsArray() ?? []).Select(declaration => $"{declaration?["path"]?.GetValue<string>()}:{declaration?["line"]?.GetValue<int>()}"))}")
+        .ToArray();
+    string[] expectedHeaders =
+    [
+        "Acme.AfterWhere|class|[]|src/H/Headers.cs:14",
+        "Acme.Callback`1|delegate|[]|src/H/Headers.cs:8",
+        "Acme.Constrained`1|class|[\"Base<T>\",\"IFoo\"]|src/H/Headers.cs:9",
+        "Acme.R|class|[\"B\",\"IAmAnX<T1,T2>\"]|src/H/Headers.cs:3",
+    ];
+    if (!headers.SequenceEqual(expectedHeaders))
+    {
+        yield return $"expected {string.Join(", ", expectedHeaders)}, got {string.Join(", ", headers)}";
     }
 }
 

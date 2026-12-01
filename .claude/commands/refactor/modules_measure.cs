@@ -87,7 +87,7 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
                     .ToList();
                 var declarations = ordered
                     .Select(entry => $"{{\"path\":{RecordWriter.Text(entry.Path)},\"line\":{entry.Declaration.Line}}}");
-                return $"{{\"identity\":{RecordWriter.Text(group.Key.Identity)},\"module\":{RecordWriter.Text(group.Key.Module)},\"namespace\":{RecordWriter.Text(ordered[0].Declaration.Namespace)},\"name\":{RecordWriter.Text(ordered[0].Declaration.Name)},\"arity\":{ordered[0].Declaration.Arity},\"kind\":{RecordWriter.Text(ordered[0].Declaration.Kind)},\"visibility\":{RecordWriter.Text(TypeCatalogue.Visibility(ordered.Select(entry => entry.Declaration)))},\"marked\":false,\"abstract\":{Flag(ordered, declaration => declaration.IsAbstract)},\"sealed\":{Flag(ordered, declaration => declaration.IsSealed)},\"static\":{Flag(ordered, declaration => declaration.IsStatic)},\"base_list\":[],\"declarations\":[{string.Join(",", declarations)}]}}";
+                return $"{{\"identity\":{RecordWriter.Text(group.Key.Identity)},\"module\":{RecordWriter.Text(group.Key.Module)},\"namespace\":{RecordWriter.Text(ordered[0].Declaration.Namespace)},\"name\":{RecordWriter.Text(ordered[0].Declaration.Name)},\"arity\":{ordered[0].Declaration.Arity},\"kind\":{RecordWriter.Text(ordered[0].Declaration.Kind)},\"visibility\":{RecordWriter.Text(TypeCatalogue.Visibility(ordered.Select(entry => entry.Declaration)))},\"marked\":false,\"abstract\":{Flag(ordered, declaration => declaration.IsAbstract)},\"sealed\":{Flag(ordered, declaration => declaration.IsSealed)},\"static\":{Flag(ordered, declaration => declaration.IsStatic)},\"base_list\":[{string.Join(",", ordered[0].Declaration.BaseList.Select(RecordWriter.Text))}],\"declarations\":[{string.Join(",", declarations)}]}}";
             });
 
     static string Flag(IEnumerable<(string Module, string Path, DeclaredType Declaration)> entries, Func<DeclaredType, bool> flag) =>
@@ -161,7 +161,7 @@ sealed record GraphFault(string Kind, string Project, int Line, string? Include,
     public static GraphFault Cycle(IReadOnlyList<string> modules) => new(CYCLE, modules[0], 0, null, modules);
 }
 
-sealed record DeclaredType(string Name, string Kind, int Line, string Namespace, bool IsPublic, int Arity, bool IsAbstract, bool IsSealed, bool IsStatic)
+sealed record DeclaredType(string Name, string Kind, int Line, string Namespace, bool IsPublic, int Arity, bool IsAbstract, bool IsSealed, bool IsStatic, IReadOnlyList<string> BaseList)
 {
     public string Identity => (Namespace.Length == 0 ? Name : $"{Namespace}.{Name}") + (Arity == 0 ? "" : $"`{Arity}");
 }
@@ -653,7 +653,7 @@ enum ScopeKind
     Other,
 }
 
-sealed record TypeHeader(string Name, string Kind, int End, int Arity);
+sealed record TypeHeader(string Name, string Kind, int End, int Arity, IReadOnlyList<string> BaseList);
 
 static class DeclarationScanner
 {
@@ -694,7 +694,7 @@ static class DeclarationScanner
 
                 if (scopes.Peek() != ScopeKind.Type)
                 {
-                    types.Add(new DeclaredType(header.Name, header.Kind, tokens[first].Line, string.Join(".", namespaces.Reverse()), modifiers.Contains("public"), header.Arity, modifiers.Contains("abstract"), modifiers.Contains("sealed"), modifiers.Contains("static")));
+                    types.Add(new DeclaredType(header.Name, header.Kind, tokens[first].Line, string.Join(".", namespaces.Reverse()), modifiers.Contains("public"), header.Arity, modifiers.Contains("abstract"), modifiers.Contains("sealed"), modifiers.Contains("static"), header.BaseList));
                 }
 
                 index = header.End;
@@ -790,7 +790,7 @@ static class DeclarationScanner
         if (text == "delegate")
         {
             var name = DelegateName(tokens, keyword + 1);
-            return name == null ? null : new TypeHeader(name.Value.Name, "delegate", EndOfHeader(tokens, keyword + 1), name.Value.Arity);
+            return name == null ? null : new TypeHeader(name.Value.Name, "delegate", EndOfHeader(tokens, keyword + 1), name.Value.Arity, []);
         }
 
         var kind = text;
@@ -809,8 +809,63 @@ static class DeclarationScanner
         }
 
         return nameIndex < tokens.Count && tokens[nameIndex].IsIdentifier
-            ? new TypeHeader(tokens[nameIndex].Text, kind, EndOfHeader(tokens, nameIndex + 1), ArityAfter(tokens, nameIndex + 1))
+            ? new TypeHeader(tokens[nameIndex].Text, kind, EndOfHeader(tokens, nameIndex + 1), ArityAfter(tokens, nameIndex + 1), BaseListOf(tokens, nameIndex + 1))
             : null;
+    }
+
+    static IReadOnlyList<string> BaseListOf(IReadOnlyList<Token> tokens, int index)
+    {
+        var end = EndOfHeader(tokens, index);
+        var colon = index;
+        var depth = 0;
+        for (; colon < end; colon++)
+        {
+            var text = tokens[colon].Text;
+            depth += text is "(" or "<" ? 1 : text is ")" or ">" ? -1 : text == ">>" ? -2 : 0;
+            if (depth == 0 && text == ":")
+            {
+                break;
+            }
+        }
+
+        var entries = new List<string>();
+        var entry = new StringBuilder();
+        var angles = 0;
+        var parentheses = 0;
+        for (var position = colon + 1; position < end; position++)
+        {
+            var text = tokens[position].Text;
+            if (angles == 0 && parentheses == 0 && text == "where")
+            {
+                break;
+            }
+
+            if (angles == 0 && text == "(")
+            {
+                parentheses++;
+            }
+            else if (angles == 0 && parentheses > 0)
+            {
+                parentheses += text == ")" ? -1 : 0;
+            }
+            else if (angles == 0 && text == ",")
+            {
+                entries.Add(entry.ToString());
+                entry.Clear();
+            }
+            else
+            {
+                angles += text == "<" ? 1 : text == ">" ? -1 : text == ">>" ? -2 : 0;
+                entry.Append(text);
+            }
+        }
+
+        if (entry.Length > 0)
+        {
+            entries.Add(entry.ToString());
+        }
+
+        return entries;
     }
 
     static (string Name, int Arity)? DelegateName(IReadOnlyList<Token> tokens, int index)

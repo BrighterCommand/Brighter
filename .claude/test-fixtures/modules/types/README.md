@@ -26,6 +26,7 @@ Project files are tracked as `*.csproj.fixture`; the test script materialises th
 | `src/G/Generics.cs` | G | in G's directory; `Foo`, `Foo<T>` and `Pair<T, U>` in `Acme` |
 | `src/G/Split.A.cs` | G | in G's directory; `public partial class Split`, declared on line 2 |
 | `src/G/Split.B.cs` | G | in G's directory; `public abstract partial class Split`, declared on line 3 |
+| `src/H/Headers.cs` | H | in H's directory; a primary constructor over three lines, base-constructor arguments, a generic delegate, a `where` clause and an attribute on its own line |
 | `src/K/Kinds.cs` | K | in K's directory; declares thirteen top-level types of every kind |
 | `src/L/Literals.cs` | L | in L's directory; every literal form holds type keywords and braces, none declares anything, and `After` follows them |
 | `src/M/Comments.cs` | M | in M's directory; every commented-out type is invisible and `AfterBlock` follows a block comment on its line |
@@ -44,6 +45,7 @@ Project files are tracked as `*.csproj.fixture`; the test script materialises th
 | B | 1 |
 | B2 | 0 |
 | G | 3 |
+| H | 1 |
 | K | 1 |
 | L | 1 |
 | M | 1 |
@@ -66,6 +68,7 @@ terminating LF.
 | `src/G/Generics.cs` | 4 | no | 4 |
 | `src/G/Split.A.cs` | 2 | no | 2 |
 | `src/G/Split.B.cs` | 3 | no | 3 |
+| `src/H/Headers.cs` | 17 | no | 17 |
 | `src/K/Kinds.cs` | 17 | no | 17 |
 | `src/L/Literals.cs` | 19 | no | 19 |
 | `src/M/Comments.cs` | 10 | no | 10 |
@@ -82,6 +85,7 @@ terminating LF.
 | B | 3 |
 | B2 | 0 |
 | G | 9 |
+| H | 17 |
 | K | 17 |
 | L | 19 |
 | M | 10 |
@@ -89,7 +93,7 @@ terminating LF.
 | S | 10 |
 | A.Tests | 4 |
 
-`types[]` holds, outside modules G, K, L, M, P and S, exactly `Baz`, `Explicit`, `FileScoped`, `Foo`, `Line6`, `NoModifier` (module A) and `Only` (module B), in that order of identity.
+`types[]` holds, outside modules G, H, K, L, M, P and S, exactly `Baz`, `Explicit`, `FileScoped`, `Foo`, `Line6`, `NoModifier` (module A) and `Only` (module B), in that order of identity.
 
 ## Type kinds (module K)
 
@@ -165,3 +169,10 @@ abstract when any declaration says so.
 | ``Acme.Foo`1`` | 1 | false | `src/G/Generics.cs:3` |
 | ``Acme.Pair`2`` | 2 | false | `src/G/Generics.cs:4` |
 | `Acme.Split` | 0 | true, only `Split.B.cs` says so | `src/G/Split.A.cs:2`, `src/G/Split.B.cs:3` |
+
+## Type headers (module H)
+
+`src/H/Headers.cs` declares `R` (`public abstract partial class R(` over three lines, with base list
+`B(a), IAmAnX<T1, T2>`), the delegate `Callback<T>`, `Constrained<T>` (base list `Base<T>, IFoo` and
+a `where` clause on its own line) and `AfterWhere`, which follows an attribute on its own line.
+`types[]` holds them with `base_list` `["B","IAmAnX<T1,T2>"]`, `[]`, `["Base<T>","IFoo"]` and `[]`.
