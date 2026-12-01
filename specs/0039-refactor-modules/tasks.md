@@ -730,7 +730,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: apply the rule `hooks >= 10` and at least one deriving module.
   - Traces to: FR-13; AC-21. Depends on: T5.3.
 
-- [ ] **TEST + IMPLEMENT: T5.5 — `test-pinning` fires on a public concrete class constructed in 20 or more test files whose base list names an `IAmA` or `IAmAn` interface**
+- [x] **TEST + IMPLEMENT: T5.5 — `test-pinning` fires on a public concrete class constructed in 20 or more test files whose base list names an `IAmA` or `IAmAn` interface**
   - **USE COMMAND**: `/tdd:test-first when one IAmA-implementing class is constructed in 20 generated test files another in 19 and a third in 20 with no IAmA base only the first should be a test-pinning candidate with count and test projects`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `candidates-pinning`); fixture `candidates`, with 20 and 19 generated test files
