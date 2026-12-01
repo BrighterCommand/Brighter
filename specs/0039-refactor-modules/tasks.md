@@ -508,7 +508,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: read each header to its `{` or `;`, holding the name, the type parameters, the primary-constructor list, the base list and the constraints.
   - Traces to: FR-8; NFR-2 (primary constructors, generics, attributes); ADR 0093 step 6 note. Depends on: T3.9.
 
-- [ ] **TEST + IMPLEMENT: T3.11 — `#if` groups keep every branch's tokens, and the brace structure after them follows the first branch**
+- [x] **TEST + IMPLEMENT: T3.11 — `#if` groups keep every branch's tokens, and the brace structure after them follows the first branch**
   - **USE COMMAND**: `/tdd:test-first when an if-directive group whose branches each close one brace precedes a top-level type that type should be top-level in its namespace and a type declared only in the else branch should be recorded`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `types-if-groups`); fixture `types`, holding the `DbMeter.cs:72-76` shape
