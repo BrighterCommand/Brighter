@@ -179,7 +179,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
 
 ## Key store pipeline
 
-- [ ] **TEST + IMPLEMENT: T18 - The default pipeline retries a transient key store fault**
+- [x] **TEST + IMPLEMENT: T18 - The default pipeline retries a transient key store fault**
   - **USE COMMAND**: `/tdd:test-first when the key store fails transiently should retry and succeed`
   - Test file: `When_the_key_store_fails_transiently_should_retry_and_succeed.cs`
   - Test should verify: with a `FlakyKeyStore` double that throws `TimeoutException` on the first two calls of each method and then delegates to an `InMemoryKeyStore`, and a `ResiliencePipelineRegistry<string>` from `AddBrighterDefault`, wrap and unwrap both succeed, sync and async.
