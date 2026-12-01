@@ -40,13 +40,15 @@ namespace Paramore.Brighter.Outbox.MongoDb;
 /// </remarks>
 public class MongoDbTrippedTopicStore : BaseMongoDb<TrippedTopicDocument>, IAmATrippedTopicStore
 {
+    private static readonly TimeSpan s_minimumTimeToLive = TimeSpan.FromDays(7);
+
     /// <summary>
     /// Creates a store over the trip collection a configuration names.
     /// </summary>
     /// <param name="connectionProvider">The MongoDB connection provider, supplying the client.</param>
     /// <param name="configuration">The configuration whose <see cref="IAmAMongoDbConfiguration.TrippedTopics"/> names the trip collection.</param>
     /// <exception cref="ArgumentException">The configuration names no trip collection.</exception>
-    /// <exception cref="ConfigurationException">The trip collection's name is not a safe identifier.</exception>
+    /// <exception cref="ConfigurationException">The trip collection's name is not a safe identifier, or its time to live is under 7 days.</exception>
     public MongoDbTrippedTopicStore(IAmAMongoDbConnectionProvider connectionProvider, IAmAMongoDbConfiguration configuration)
         : base(connectionProvider, configuration, TripCollectionOf(configuration))
     {
@@ -57,7 +59,7 @@ public class MongoDbTrippedTopicStore : BaseMongoDb<TrippedTopicDocument>, IAmAT
     /// </summary>
     /// <param name="configuration">The configuration whose <see cref="IAmAMongoDbConfiguration.TrippedTopics"/> names the trip collection.</param>
     /// <exception cref="ArgumentException">The configuration names no trip collection.</exception>
-    /// <exception cref="ConfigurationException">The trip collection's name is not a safe identifier.</exception>
+    /// <exception cref="ConfigurationException">The trip collection's name is not a safe identifier, or its time to live is under 7 days.</exception>
     public MongoDbTrippedTopicStore(IAmAMongoDbConfiguration configuration)
         : this(new MongoDbConnectionProvider(configuration), configuration)
     {
@@ -67,6 +69,8 @@ public class MongoDbTrippedTopicStore : BaseMongoDb<TrippedTopicDocument>, IAmAT
     {
         var tripped = configuration.TrippedTopics ?? throw new ArgumentException("TrippedTopics can't be null");
         Identifiers.AssertSafe(tripped.Name, nameof(IAmAMongoDbConfiguration.TrippedTopics));
+        if (tripped.TimeToLive < s_minimumTimeToLive)
+            throw new ConfigurationException($"The trip collection's time to live must be at least {s_minimumTimeToLive.TotalDays} days, but is {tripped.TimeToLive}");
         return tripped;
     }
 
