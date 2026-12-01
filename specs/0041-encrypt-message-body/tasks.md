@@ -111,7 +111,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
   - Implementation should: `InMemoryKeyStore.Rotate(string keyId)`, which adds a new current version and keeps the old ones.
   - Covers: FR-7, AC-6. Depends on: T3.
 
-- [ ] **TEST + IMPLEMENT: T10 - A missing key id or version throws key not found**
+- [x] **TEST + IMPLEMENT: T10 - A missing key id or version throws key not found**
   - **USE COMMAND**: `/tdd:test-first when the key version is not in the store should throw key not found`
   - Test file: `When_the_key_version_is_not_in_the_store_should_throw_key_not_found.cs`
   - Test should verify: unwrap of a message whose `encryption_key_version` is `99`, and of one whose `encryption_key_id` is `unknown`, throws `EncryptionKeyNotFoundException` naming the key id and version.
