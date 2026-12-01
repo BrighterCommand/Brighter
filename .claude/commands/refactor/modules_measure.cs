@@ -71,7 +71,10 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
 
     static string FaultElements(ProjectCatalogue catalogue) =>
         Elements(catalogue.Faults, fault =>
-            $"{{\"kind\":{RecordWriter.Text(fault.Kind)},\"project\":{RecordWriter.Text(fault.Project)},\"line\":{fault.Line},\"include\":{RecordWriter.Text(fault.Include)}}}");
+            $"{{\"kind\":{RecordWriter.Text(fault.Kind)},\"project\":{RecordWriter.Text(fault.Project)},\"line\":{fault.Line}{IncludeMember(fault)}}}");
+
+    static string IncludeMember(GraphFault fault) =>
+        fault.Include == null ? "" : $",\"include\":{RecordWriter.Text(fault.Include)}";
 
     static string References(ProjectEntry project) =>
         project.References.Count == 0
@@ -95,7 +98,7 @@ sealed record ResolvedTarget(string Kind, string Target);
 
 sealed record ResolvedReference(int Line, string Include, string Kind, string Target);
 
-sealed record GraphFault(string Kind, string Project, int Line, string Include);
+sealed record GraphFault(string Kind, string Project, int Line, string? Include);
 
 sealed record ProjectEntry(string Name, string Path, IReadOnlyList<ResolvedReference> References, IReadOnlyList<GraphFault> Faults);
 
@@ -130,7 +133,8 @@ sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyLis
 
     static ProjectEntry WithReferences(string root, ProjectEntry project, ReferenceResolver resolver)
     {
-        var resolutions = ProjectFileReader.Read(System.IO.Path.Combine(root, project.Path))
+        var file = ProjectFileReader.Read(System.IO.Path.Combine(root, project.Path));
+        var resolutions = file.References
             .Select(reference => (reference, target: IsUnevaluated(reference.Include) ? null : resolver.Resolve(project.Path, reference.Include)))
             .ToList();
         return project with
@@ -148,6 +152,7 @@ sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyLis
                     project.Path,
                     resolved.reference.Line,
                     resolved.reference.Include))
+                .Concat(file.UnparseableLine is { } line ? [new GraphFault("unparseable", project.Path, line, null)] : [])
                 .ToList(),
         };
     }
@@ -177,23 +182,26 @@ sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyLis
 
 sealed record ProjectReferenceElement(int Line, string Include);
 
+sealed record ProjectFile(IReadOnlyList<ProjectReferenceElement> References, int? UnparseableLine);
+
 static class ProjectFileReader
 {
-    public static IReadOnlyList<ProjectReferenceElement> Read(string projectFile)
+    public static ProjectFile Read(string projectFile)
     {
         try
         {
-            return XDocument.Load(projectFile, LoadOptions.SetLineInfo)
+            var references = XDocument.Load(projectFile, LoadOptions.SetLineInfo)
                 .Descendants()
                 .Where(element => element.Name.LocalName == "ProjectReference")
                 .Select(element => (element, include: element.Attribute("Include")?.Value))
                 .Where(pair => pair.include != null)
                 .Select(pair => new ProjectReferenceElement(((IXmlLineInfo)pair.element).LineNumber, pair.include!))
                 .ToList();
+            return new ProjectFile(references, null);
         }
-        catch (XmlException)
+        catch (XmlException exception)
         {
-            return [];
+            return new ProjectFile([], exception.LineNumber);
         }
     }
 }

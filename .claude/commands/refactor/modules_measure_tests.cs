@@ -67,6 +67,7 @@ void RunRows()
     Row("graph-coupling", GraphCouplingFailures);
     Row("faults-unresolved", FaultsUnresolvedFailures);
     Row("faults-unevaluated", FaultsUnevaluatedFailures);
+    Row("faults-unparseable", FaultsUnparseableFailures);
 }
 
 void Row(string name, Func<IEnumerable<string>> assertions)
@@ -658,6 +659,47 @@ IEnumerable<string> FaultsUnevaluatedFailures()
     if (ReferenceSummaries(record, "C").Length != 0)
     {
         yield return $"expected C to hold no resolved reference, got {string.Join(", ", ReferenceSummaries(record, "C"))}";
+    }
+}
+
+IEnumerable<string> FaultsUnparseableFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "faults");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var faults = FaultsOfKind(record, "unparseable");
+    string[] expectedFaults = ["{\"kind\":\"unparseable\",\"project\":\"src/D/D.csproj\",\"line\":3}"];
+    if (!faults.SequenceEqual(expectedFaults))
+    {
+        yield return $"expected graph_faults {string.Join(", ", expectedFaults)}, got {string.Join(", ", faults)}";
+    }
+
+    var module = (record["modules"]?.AsArray() ?? []).FirstOrDefault(element => element?["name"]?.GetValue<string>() == "D");
+    if (module == null)
+    {
+        yield return "expected D to be listed in modules";
+    }
+    else if ((module["references"]?.AsArray().Count ?? -1) != 0)
+    {
+        yield return $"expected D to hold no references, got {module["references"]?.ToJsonString()}";
     }
 }
 
