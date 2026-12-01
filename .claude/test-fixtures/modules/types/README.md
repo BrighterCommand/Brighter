@@ -21,6 +21,7 @@ Project files are tracked as `*.csproj.fixture`; the test script materialises th
 | `src/A/obj/Debug/A.AssemblyInfo.cs` (generated) | none | `obj` is pruned |
 | `src/B/Only.cs` | B | `src/B` holds `B.csproj` and `B2.csproj`; the ordinally first takes the files |
 | `src/K/Kinds.cs` | K | in K's directory; declares thirteen top-level types of every kind |
+| `src/M/Comments.cs` | M | in M's directory; every commented-out type is invisible and `AfterBlock` follows a block comment on its line |
 | `src/Stray.cs` | none | no project file in `src` or above |
 | `tests/A.Tests/Unterminated.cs` | A.Tests | in the test project's directory; its last line has no newline, so it adds one |
 | `tests/A.Tests/Empty.cs` | A.Tests | zero bytes, so it adds 0 lines |
@@ -33,6 +34,7 @@ Project files are tracked as `*.csproj.fixture`; the test script materialises th
 | B | 1 |
 | B2 | 0 |
 | K | 1 |
+| M | 1 |
 | A.Tests | 2 |
 
 ## Hand-computed line counts
@@ -47,6 +49,7 @@ terminating LF.
 | `src/A/Line6.cs` | 9 | no | 9 |
 | `src/B/Only.cs` | 3 | no | 3 |
 | `src/K/Kinds.cs` | 17 | no | 17 |
+| `src/M/Comments.cs` | 10 | no | 10 |
 | `tests/A.Tests/Unterminated.cs` | 3 | yes | 4 |
 | `tests/A.Tests/Empty.cs` | 0 | no (empty) | 0 |
 
@@ -56,6 +59,7 @@ terminating LF.
 | B | 3 |
 | B2 | 0 |
 | K | 17 |
+| M | 10 |
 | A.Tests | 4 |
 
 `types[]` holds exactly `Foo`, `Baz`, `Line6` (module A) and `Only` (module B), in that order of identity: `Baz`, `Foo`, `Line6`, `Only`.
@@ -81,3 +85,10 @@ field initialiser, declare nothing.
 | `KReadonly` | `readonly public struct` | `struct` |
 | `KRef` | `public ref struct` | `struct` |
 | `KHolder` | `public class` with a `where` constraint | `class` |
+
+## Comments (module M)
+
+`src/M/Comments.cs` holds `LineComment` in a `//` line, `BlockComment` in a `/* */` comment,
+`TripleSlash` inside a two-line-plus `///` doc block, `StarStar` in a `/** */` comment and
+`FourSlash` in a `////` line. None is a declaration. `types[]` holds exactly `AfterBlock` for module
+M, declared on the same line directly after a block comment.

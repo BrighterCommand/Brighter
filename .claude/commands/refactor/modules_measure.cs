@@ -321,13 +321,16 @@ sealed record Token(string Text, int Line)
     public bool IsIdentifier => Text.Length > 0 && (char.IsLetter(Text[0]) || Text[0] == '_');
 }
 
-sealed record LexedFile(IReadOnlyList<Token> Tokens);
+sealed record DocBlock(string Text, int Line, int EndLine);
+
+sealed record LexedFile(IReadOnlyList<Token> Tokens, IReadOnlyList<DocBlock> DocBlocks);
 
 static class CSharpLexer
 {
     public static LexedFile Lex(string text)
     {
         var tokens = new List<Token>();
+        var docBlocks = new List<DocBlock>();
         var line = 1;
         var position = 0;
         while (position < text.Length)
@@ -344,9 +347,36 @@ static class CSharpLexer
             }
             else if (character == '/' && position + 1 < text.Length && text[position + 1] == '/')
             {
+                var start = position;
                 while (position < text.Length && text[position] != '\n')
                 {
                     position++;
+                }
+
+                if (IsDocLine(text, start))
+                {
+                    AddDocLine(docBlocks, tokens, text[start..position], line);
+                }
+            }
+            else if (character == '/' && position + 1 < text.Length && text[position + 1] == '*')
+            {
+                var start = position;
+                var startLine = line;
+                position += 2;
+                while (position < text.Length && !(text[position] == '*' && position + 1 < text.Length && text[position + 1] == '/'))
+                {
+                    if (text[position] == '\n')
+                    {
+                        line++;
+                    }
+
+                    position++;
+                }
+
+                position = Math.Min(position + 2, text.Length);
+                if (IsDocBlockStart(text, start))
+                {
+                    docBlocks.Add(new DocBlock(text[start..position], startLine, line));
                 }
             }
             else if (char.IsLetterOrDigit(character) || character == '_')
@@ -367,7 +397,28 @@ static class CSharpLexer
             }
         }
 
-        return new LexedFile(tokens);
+        return new LexedFile(tokens, docBlocks);
+    }
+
+    static bool IsDocLine(string text, int start) =>
+        start + 2 < text.Length && text[start + 2] == '/' && !(start + 3 < text.Length && text[start + 3] == '/');
+
+    static bool IsDocBlockStart(string text, int start) =>
+        start + 3 < text.Length && text[start + 2] == '*' && text[start + 3] != '/';
+
+    static void AddDocLine(List<DocBlock> docBlocks, List<Token> tokens, string lineText, int line)
+    {
+        var continues = docBlocks.Count > 0 && docBlocks[^1].EndLine == line - 1 && docBlocks[^1].Text.StartsWith("///", StringComparison.Ordinal)
+            && (tokens.Count == 0 || tokens[^1].Line != line);
+        if (continues)
+        {
+            var last = docBlocks[^1];
+            docBlocks[^1] = last with { Text = last.Text + "\n" + lineText, EndLine = line };
+        }
+        else
+        {
+            docBlocks.Add(new DocBlock(lineText, line, line));
+        }
     }
 }
 
