@@ -2562,7 +2562,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.43
   - References: `src/Paramore.Brighter.MongoDb/BaseMongoDb.cs:75-129`, `tests/Paramore.Brighter.MongoDb.Tests/When_resolving_an_existing_collection_with_ttl_should_ensure_the_index.cs`.
 
-- [ ] **TEST + IMPLEMENT: T3.45 - The MongoDb trip store passes the generated trip store suite**
+- [x] **TEST + IMPLEMENT: T3.45 - The MongoDb trip store passes the generated trip store suite**
   - **USE COMMAND**: `/tdd:test-first when the mongodb trip store runs the generated trip store suite against mongodb should pass every contract case`
   - Test location: "tests/Paramore.Brighter.MongoDb.Tests/CircuitBreaker/Generated/TrippedTopics" (generated), with the provider in "tests/Paramore.Brighter.MongoDb.Tests/CircuitBreaker"
   - Test files: the seven generated cases, from a new `TrippedTopicStore` entry in `tests/Paramore.Brighter.MongoDb.Tests/test-configuration.json` (`"StoreType": "Paramore.Brighter.Outbox.MongoDb.MongoDbTrippedTopicStore"`, `"Category": "MongoDB"`). Add the hand-written `MongoDbTrippedTopicStoreProvider`:
