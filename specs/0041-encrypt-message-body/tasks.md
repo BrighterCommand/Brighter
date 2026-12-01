@@ -45,7 +45,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
     - `InMemoryKeyStore` may wrap data keys with any construction that compiles on every target; T11 replaces it with the transformer's `A256CBC-HS512` code.
   - Covers: FR-1 (sync), AC-1. ADR *Key store abstraction*, *Algorithms*, *Where the pieces live*.
 
-- [ ] **TEST + IMPLEMENT: T2 - The async path round-trips**
+- [x] **TEST + IMPLEMENT: T2 - The async path round-trips**
   - **USE COMMAND**: `/tdd:test-first when a message is encrypted then decrypted asynchronously should restore the original body and content type`
   - Test file: `When_a_message_is_encrypted_then_decrypted_async_should_restore_the_original_body.cs`
   - Test should verify: as T1, through `WrapAsync` / `UnwrapAsync`.
