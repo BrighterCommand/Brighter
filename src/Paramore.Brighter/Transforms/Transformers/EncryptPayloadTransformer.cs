@@ -24,6 +24,8 @@ THE SOFTWARE. */
 using System;
 using System.Net.Mime;
 using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Paramore.Brighter.Transforms.Transformers;
 
@@ -32,7 +34,7 @@ namespace Paramore.Brighter.Transforms.Transformers;
 /// and writes the key id, key version, wrapped data key and original content type to the header bag. On unwrap it
 /// asks the key store to unwrap the data key, decrypts the body and restores the original content type.
 /// </summary>
-public class EncryptPayloadTransformer : IAmAMessageTransform
+public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransformAsync
 {
     private const string KEY_ID_HEADER = "encryption_key_id";
     private const string KEY_VERSION_HEADER = "encryption_key_version";
@@ -99,6 +101,49 @@ public class EncryptPayloadTransformer : IAmAMessageTransform
     public Message Wrap(Message message, Publication publication)
     {
         var dataKey = _keyStore.GenerateDataKey(_keyId, A256GCM_KEY_SIZE_IN_BYTES);
+        return Encrypt(message, dataKey);
+    }
+
+    /// <summary>
+    /// Encrypts the body of the message with a new data key from the key store
+    /// </summary>
+    /// <param name="message">The message whose body we want to encrypt</param>
+    /// <param name="publication">The publication for the channel that the message is being published to; useful for metadata</param>
+    /// <param name="cancellationToken">A <see cref="CancellationToken"/> to cancel the call to the key store. Optional.</param>
+    /// <returns>The message, with an encrypted body and the encryption headers in its bag</returns>
+    public async Task<Message> WrapAsync(Message message, Publication publication, CancellationToken cancellationToken = default)
+    {
+        var dataKey = await _keyStoreAsync.GenerateDataKeyAsync(_keyId, A256GCM_KEY_SIZE_IN_BYTES, cancellationToken);
+        return Encrypt(message, dataKey);
+    }
+
+    /// <summary>
+    /// Decrypts the body of the message with the data key named by the encryption headers in its bag
+    /// </summary>
+    /// <param name="message">The message whose body we want to decrypt</param>
+    /// <returns>The message, with a decrypted body and its original content type</returns>
+    public Message Unwrap(Message message)
+    {
+        var headers = EncryptionHeaders.Read(message);
+        var dataKey = _keyStore.UnwrapDataKey(headers.KeyId, headers.KeyVersion, headers.WrappedKey);
+        return Decrypt(message, headers, dataKey);
+    }
+
+    /// <summary>
+    /// Decrypts the body of the message with the data key named by the encryption headers in its bag
+    /// </summary>
+    /// <param name="message">The message whose body we want to decrypt</param>
+    /// <param name="cancellationToken">A <see cref="CancellationToken"/> to cancel the call to the key store. Optional.</param>
+    /// <returns>The message, with a decrypted body and its original content type</returns>
+    public async Task<Message> UnwrapAsync(Message message, CancellationToken cancellationToken = default)
+    {
+        var headers = EncryptionHeaders.Read(message);
+        var dataKey = await _keyStoreAsync.UnwrapDataKeyAsync(headers.KeyId, headers.KeyVersion, headers.WrappedKey, cancellationToken);
+        return Decrypt(message, headers, dataKey);
+    }
+
+    private Message Encrypt(Message message, DataKey dataKey)
+    {
         var ciphertext = EncryptWithA256Gcm(dataKey.PlaintextKey, message.Body.Memory.Span);
         var originalContentType = message.Header.ContentType
                                   ?? new ContentType(MediaTypeNames.Text.Plain) { CharSet = "utf-8" };
@@ -112,26 +157,32 @@ public class EncryptPayloadTransformer : IAmAMessageTransform
         return message;
     }
 
-    /// <summary>
-    /// Decrypts the body of the message with the data key named by the encryption headers in its bag
-    /// </summary>
-    /// <param name="message">The message whose body we want to decrypt</param>
-    /// <returns>The message, with a decrypted body and its original content type</returns>
-    public Message Unwrap(Message message)
+    private static Message Decrypt(Message message, EncryptionHeaders headers, byte[] dataKey)
     {
-        var bag = message.Header.Bag;
-        var keyId = (string)bag[KEY_ID_HEADER];
-        var keyVersion = (string)bag[KEY_VERSION_HEADER];
-        var wrappedKey = Convert.FromBase64String((string)bag[WRAPPED_KEY_HEADER]);
-        var originalContentType = (string)bag[ORIGINAL_CONTENT_TYPE_HEADER];
-
-        var dataKey = _keyStore.UnwrapDataKey(keyId, keyVersion, wrappedKey);
         var plaintext = DecryptWithA256Gcm(dataKey, message.Body.Memory.Span);
 
-        message.Header.ContentType = new ContentType(originalContentType);
-        message.Body = new MessageBody(plaintext, new ContentType(originalContentType));
+        message.Header.ContentType = new ContentType(headers.OriginalContentType);
+        message.Body = new MessageBody(plaintext, new ContentType(headers.OriginalContentType));
 
         return message;
+    }
+
+    private sealed class EncryptionHeaders(string keyId, string keyVersion, byte[] wrappedKey, string originalContentType)
+    {
+        public string KeyId { get; } = keyId;
+        public string KeyVersion { get; } = keyVersion;
+        public byte[] WrappedKey { get; } = wrappedKey;
+        public string OriginalContentType { get; } = originalContentType;
+
+        public static EncryptionHeaders Read(Message message)
+        {
+            var bag = message.Header.Bag;
+            return new EncryptionHeaders(
+                (string)bag[KEY_ID_HEADER],
+                (string)bag[KEY_VERSION_HEADER],
+                Convert.FromBase64String((string)bag[WRAPPED_KEY_HEADER]),
+                (string)bag[ORIGINAL_CONTENT_TYPE_HEADER]);
+        }
     }
 
 #if NETSTANDARD2_0
