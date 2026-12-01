@@ -21,12 +21,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE. */
 #endregion
 
-using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
+using Paramore.Brighter.Transforms.Transformers;
 
 namespace Paramore.Brighter;
 
@@ -36,9 +36,9 @@ namespace Paramore.Brighter;
 /// </summary>
 public class InMemoryKeyStore : IAmAKeyStore, IAmAKeyStoreAsync
 {
-    private const int KEY_ENCRYPTION_KEY_SIZE_IN_BYTES = 64;
-    private const int AES_KEY_SIZE_IN_BYTES = 32;
-    private const int AES_BLOCK_SIZE_IN_BYTES = 16;
+    private const int KEY_ENCRYPTION_KEY_SIZE_IN_BYTES = A256CbcHs512.KEY_SIZE_IN_BYTES;
+
+    private static readonly byte[] s_noAdditionalData = [];
 
     private readonly Dictionary<string, List<byte[]>> _keyEncryptionKeys = new();
     private readonly object _lock = new();
@@ -145,39 +145,10 @@ public class InMemoryKeyStore : IAmAKeyStore, IAmAKeyStoreAsync
     }
 
     private static byte[] Wrap(byte[] keyEncryptionKey, byte[] plaintextKey)
-    {
-        using var aes = CreateAes(keyEncryptionKey);
-        aes.GenerateIV();
-        using var encryptor = aes.CreateEncryptor();
-        var ciphertext = encryptor.TransformFinalBlock(plaintextKey, 0, plaintextKey.Length);
-
-        var wrappedKey = new byte[AES_BLOCK_SIZE_IN_BYTES + ciphertext.Length];
-        Buffer.BlockCopy(aes.IV, 0, wrappedKey, 0, AES_BLOCK_SIZE_IN_BYTES);
-        Buffer.BlockCopy(ciphertext, 0, wrappedKey, AES_BLOCK_SIZE_IN_BYTES, ciphertext.Length);
-        return wrappedKey;
-    }
+        => A256CbcHs512.Encrypt(keyEncryptionKey, plaintextKey, s_noAdditionalData);
 
     private static byte[] Unwrap(byte[] keyEncryptionKey, byte[] wrappedKey)
-    {
-        using var aes = CreateAes(keyEncryptionKey);
-        var iv = new byte[AES_BLOCK_SIZE_IN_BYTES];
-        Buffer.BlockCopy(wrappedKey, 0, iv, 0, AES_BLOCK_SIZE_IN_BYTES);
-        aes.IV = iv;
-        using var decryptor = aes.CreateDecryptor();
-        return decryptor.TransformFinalBlock(wrappedKey, AES_BLOCK_SIZE_IN_BYTES, wrappedKey.Length - AES_BLOCK_SIZE_IN_BYTES);
-    }
-
-    private static Aes CreateAes(byte[] keyEncryptionKey)
-    {
-        var aesKey = new byte[AES_KEY_SIZE_IN_BYTES];
-        Buffer.BlockCopy(keyEncryptionKey, KEY_ENCRYPTION_KEY_SIZE_IN_BYTES - AES_KEY_SIZE_IN_BYTES, aesKey, 0, AES_KEY_SIZE_IN_BYTES);
-
-        var aes = Aes.Create();
-        aes.Mode = CipherMode.CBC;
-        aes.Padding = PaddingMode.PKCS7;
-        aes.Key = aesKey;
-        return aes;
-    }
+        => A256CbcHs512.Decrypt(keyEncryptionKey, wrappedKey, s_noAdditionalData);
 
     private static byte[] RandomBytes(int count)
     {

@@ -53,6 +53,7 @@ public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransf
     private readonly IAmAKeyStore _keyStore;
     private readonly IAmAKeyStoreAsync _keyStoreAsync;
     private string _keyId = string.Empty;
+    private EncryptionAlgorithm _algorithm = EncryptionAlgorithm.A256GCM;
 
     /// <summary>
     /// Gets or sets the context. Usually the context is given to you by the pipeline and you do not need to set this
@@ -80,13 +81,21 @@ public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransf
     /// Initializes from the <see cref="TransformAttribute"/> wrap attribute parameters.
     /// We assume that the initializer list contains
     /// [0] - the <see cref="string"/> id of the key encryption key that wraps each data key
+    /// [1] - optional, the <see cref="EncryptionAlgorithm"/> that encrypts the body; defaults to <see cref="EncryptionAlgorithm.A256GCM"/>
     /// </summary>
     /// <param name="initializerList">The initialization for the encryption</param>
-    /// <exception cref="PlatformNotSupportedException">On netstandard2.0, which has no AES-GCM.</exception>
+    /// <exception cref="PlatformNotSupportedException">On netstandard2.0, which has no AES-GCM, when the algorithm is <see cref="EncryptionAlgorithm.A256GCM"/>.</exception>
     public void InitializeWrapFromAttributeParams(params object?[] initializerList)
     {
         _keyId = (string)initializerList[0]!;
-        EnsureA256GcmIsSupported();
+        _algorithm = initializerList.Length > 1 && initializerList[1] is EncryptionAlgorithm algorithm
+            ? algorithm
+            : EncryptionAlgorithm.A256GCM;
+
+        if (_algorithm == EncryptionAlgorithm.A256GCM)
+        {
+            EnsureA256GcmIsSupported();
+        }
     }
 
     /// <summary>
@@ -104,7 +113,7 @@ public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransf
     /// <returns>The message, with an encrypted body and the encryption headers in its bag</returns>
     public Message Wrap(Message message, Publication publication)
     {
-        var dataKey = _keyStore.GenerateDataKey(_keyId, A256GCM_KEY_SIZE_IN_BYTES);
+        var dataKey = _keyStore.GenerateDataKey(_keyId, DataKeySizeInBytes());
         return Encrypt(message, dataKey);
     }
 
@@ -117,7 +126,7 @@ public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransf
     /// <returns>The message, with an encrypted body and the encryption headers in its bag</returns>
     public async Task<Message> WrapAsync(Message message, Publication publication, CancellationToken cancellationToken = default)
     {
-        var dataKey = await _keyStoreAsync.GenerateDataKeyAsync(_keyId, A256GCM_KEY_SIZE_IN_BYTES, cancellationToken);
+        var dataKey = await _keyStoreAsync.GenerateDataKeyAsync(_keyId, DataKeySizeInBytes(), cancellationToken);
         return Encrypt(message, dataKey);
     }
 
@@ -160,15 +169,24 @@ public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransf
 
     private static bool IsEncrypted(Message message) => message.Header.Bag.ContainsKey(ALGORITHM_HEADER);
 
+    private int DataKeySizeInBytes() => _algorithm == EncryptionAlgorithm.A256CBC_HS512
+        ? A256CbcHs512.KEY_SIZE_IN_BYTES
+        : A256GCM_KEY_SIZE_IN_BYTES;
+
+    private string AlgorithmName() => _algorithm == EncryptionAlgorithm.A256CBC_HS512 ? A256CbcHs512.NAME : A256GCM;
+
     private Message Encrypt(Message message, DataKey dataKey)
     {
-        var additionalData = AdditionalData(A256GCM, _keyId, dataKey.KeyVersion);
-        var ciphertext = EncryptWithA256Gcm(dataKey.PlaintextKey, message.Body.Memory.Span, additionalData);
+        var algorithmName = AlgorithmName();
+        var additionalData = AdditionalData(algorithmName, _keyId, dataKey.KeyVersion);
+        var ciphertext = _algorithm == EncryptionAlgorithm.A256CBC_HS512
+            ? A256CbcHs512.Encrypt(dataKey.PlaintextKey, message.Body.Memory.ToArray(), additionalData)
+            : EncryptWithA256Gcm(dataKey.PlaintextKey, message.Body.Memory.Span, additionalData);
         var originalContentType = message.Header.ContentType
                                   ?? new ContentType(MediaTypeNames.Text.Plain) { CharSet = "utf-8" };
         var contentType = new ContentType(MediaTypeNames.Application.Octet);
 
-        message.Header.Bag[ALGORITHM_HEADER] = A256GCM;
+        message.Header.Bag[ALGORITHM_HEADER] = algorithmName;
         message.Header.Bag[KEY_ID_HEADER] = _keyId;
         message.Header.Bag[KEY_VERSION_HEADER] = dataKey.KeyVersion;
         message.Header.Bag[WRAPPED_KEY_HEADER] = Convert.ToBase64String(dataKey.WrappedKey);
@@ -182,7 +200,9 @@ public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransf
     private static Message Decrypt(Message message, EncryptionHeaders headers, byte[] dataKey)
     {
         var additionalData = AdditionalData(headers.Algorithm, headers.KeyId, headers.KeyVersion);
-        var plaintext = DecryptWithA256Gcm(dataKey, message.Body.Memory.Span, additionalData);
+        var plaintext = headers.Algorithm == A256CbcHs512.NAME
+            ? A256CbcHs512.Decrypt(dataKey, message.Body.Memory.ToArray(), additionalData)
+            : DecryptWithA256Gcm(dataKey, message.Body.Memory.Span, additionalData);
 
         message.Header.ContentType = new ContentType(headers.OriginalContentType);
         message.Body = new MessageBody(plaintext, new ContentType(headers.OriginalContentType));
