@@ -540,7 +540,7 @@ None. Two items were ruled before this list was approved:
 
 *ADR 0093 steps 5–8. Depends on Phase 3.*
 
-- [ ] **TEST + IMPLEMENT: T4.1 — Each accepted form of `[EditorBrowsable(EditorBrowsableState.Never)]` marks its type**
+- [x] **TEST + IMPLEMENT: T4.1 — Each accepted form of `[EditorBrowsable(EditorBrowsableState.Never)]` marks its type**
   - **USE COMMAND**: `/tdd:test-first when a type carries EditorBrowsable Never in plain qualified Attribute-suffixed global-qualified combined-list or second-partial form it should be marked true`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `marker-forms`); fixture `marker` (new)
