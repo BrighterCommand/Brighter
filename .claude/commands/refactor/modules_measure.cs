@@ -5,7 +5,13 @@ const string USAGE_LINE = "usage: dotnet run .claude/commands/refactor/modules_m
 try
 {
     var invocation = Invocation.Parse(args);
-    return invocation.HasModules() ? ExitStatus.Success : ExitStatus.NoModules;
+    if (invocation.HasModules())
+    {
+        return ExitStatus.Success;
+    }
+
+    Console.Error.WriteLine($"modules-measure: no modules: {invocation.RootAsGiven}/src/*/*.csproj matched nothing.");
+    return ExitStatus.NoModules;
 }
 catch (UsageException exception)
 {
@@ -24,7 +30,7 @@ static class ExitStatus
 
 sealed class UsageException(string reason) : Exception(reason);
 
-sealed record Invocation(string Root, string Out)
+sealed record Invocation(string Root, string Out, string RootAsGiven)
 {
     const string ROOT_OPTION = "--root";
     const string OUT_OPTION = "--out";
@@ -40,12 +46,13 @@ sealed record Invocation(string Root, string Out)
             values[option] = ValueAfter(arguments, position);
         }
 
-        var root = Path.GetFullPath(Required(values, ROOT_OPTION));
+        var rootAsGiven = Required(values, ROOT_OPTION);
+        var root = Path.GetFullPath(rootAsGiven);
         RejectMissingDirectory(root);
         var output = Path.GetFullPath(Required(values, OUT_OPTION));
         RejectOutsideAllowedPlaces(root, output);
         RejectUnusableOutput(output);
-        return new Invocation(root, output);
+        return new Invocation(root, output, rootAsGiven);
     }
 
     public bool HasModules() =>

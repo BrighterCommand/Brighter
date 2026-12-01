@@ -59,6 +59,7 @@ void RunRows()
     Row("usage-out-directory", () => OutputRefusalFailures("d.json", createAsDirectory: true));
     Row("out-accepted-specs", () => AcceptedFailures(fixture => Path.Combine(fixture.Root, "specs", "s", "r.json")));
     Row("out-accepted-work-modules", () => AcceptedFailures(fixture => fixture.OutPath));
+    Row("no-src", NoSrcFailures);
 }
 
 void Row(string name, Func<IEnumerable<string>> assertions)
@@ -245,6 +246,40 @@ IEnumerable<string> AcceptedFailures(Func<MeasuredFixture, string> outPath)
     }
 
     if (File.Exists(output))
+    {
+        yield return "expected no file at the output path";
+    }
+}
+
+IEnumerable<string> NoSrcFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "no-src");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 3)
+    {
+        yield return $"expected exit status 3, got {run.ExitCode}";
+    }
+
+    var stderrLines = run.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+    var expected = $"modules-measure: no modules: {fixture.Root}/src/*/*.csproj matched nothing.";
+    if (stderrLines.Length != 1 || stderrLines[0].TrimEnd('\r') != expected)
+    {
+        yield return $"expected exactly one stderr line '{expected}', got '{run.Stderr.Trim()}'";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    if (File.Exists(fixture.OutPath))
     {
         yield return "expected no file at the output path";
     }
