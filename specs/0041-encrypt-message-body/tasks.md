@@ -203,7 +203,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
   - **⛔ APPROVAL GATE**
   - Covers: FR-10.2, AC-9. Depends on: T19.
 
-- [ ] **CHARACTERISE: T21 - The last exception propagates when retries are exhausted**
+- [x] **CHARACTERISE: T21 - The last exception propagates when retries are exhausted**
   - **USE COMMAND**: `/tdd:test-first when the key store keeps failing should throw the last exception after the retries`
   - Test file: `When_the_key_store_keeps_failing_should_throw_after_the_retries.cs`
   - Test should verify: with a store double that always throws `TimeoutException` from `UnwrapDataKey` and the default registry, unwrap throws `TimeoutException` and the store saw exactly 4 calls.
