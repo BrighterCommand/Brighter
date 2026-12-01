@@ -20,6 +20,7 @@ Project files are tracked as `*.csproj.fixture`; the test script materialises th
 | `src/A/bin/Debug/Hidden.cs` (generated) | none | `bin` is pruned |
 | `src/A/obj/Debug/A.AssemblyInfo.cs` (generated) | none | `obj` is pruned |
 | `src/B/Only.cs` | B | `src/B` holds `B.csproj` and `B2.csproj`; the ordinally first takes the files |
+| `src/K/Kinds.cs` | K | in K's directory; declares thirteen top-level types of every kind |
 | `src/Stray.cs` | none | no project file in `src` or above |
 | `tests/A.Tests/Unterminated.cs` | A.Tests | in the test project's directory; its last line has no newline, so it adds one |
 | `tests/A.Tests/Empty.cs` | A.Tests | zero bytes, so it adds 0 lines |
@@ -31,6 +32,7 @@ Project files are tracked as `*.csproj.fixture`; the test script materialises th
 | A | 3 |
 | B | 1 |
 | B2 | 0 |
+| K | 1 |
 | A.Tests | 2 |
 
 ## Hand-computed line counts
@@ -44,6 +46,7 @@ terminating LF.
 | `src/A/Sub/Baz.cs` | 3 | no | 3 |
 | `src/A/Line6.cs` | 9 | no | 9 |
 | `src/B/Only.cs` | 3 | no | 3 |
+| `src/K/Kinds.cs` | 17 | no | 17 |
 | `tests/A.Tests/Unterminated.cs` | 3 | yes | 4 |
 | `tests/A.Tests/Empty.cs` | 0 | no (empty) | 0 |
 
@@ -52,6 +55,29 @@ terminating LF.
 | A | 15 |
 | B | 3 |
 | B2 | 0 |
+| K | 17 |
 | A.Tests | 4 |
 
 `types[]` holds exactly `Foo`, `Baz`, `Line6` (module A) and `Only` (module B), in that order of identity: `Baz`, `Foo`, `Line6`, `Only`.
+
+## Type kinds (module K)
+
+`src/K/Kinds.cs` declares exactly these top-level types, which `types[]` holds with the kind shown.
+`where T : class` on `KHolder` and on its method, and the anonymous `delegate (int x) { }` in its
+field initialiser, declare nothing.
+
+| Type | Declaration | Kind |
+| --- | --- | --- |
+| `KClass` | `public class` | `class` |
+| `KStruct` | `public struct` | `struct` |
+| `IKInterface` | `public interface` | `interface` |
+| `KEnum` | `public enum` | `enum` |
+| `KDelegate` | `public delegate void` | `delegate` |
+| `KRecord` | `public record` | `record` |
+| `KRecordClass` | `public record class` | `record` |
+| `KRecordStruct` | `public record struct` | `record struct` |
+| `KSealedPartial` | `sealed partial public class` | `class` |
+| `KStatic` | `static public class` | `class` |
+| `KReadonly` | `readonly public struct` | `struct` |
+| `KRef` | `public ref struct` | `struct` |
+| `KHolder` | `public class` with a `where` constraint | `class` |

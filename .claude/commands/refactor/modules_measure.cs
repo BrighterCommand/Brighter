@@ -74,18 +74,20 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
         Elements(
             catalogue.Modules
                 .SelectMany(module => module.SourceFiles
-                    .SelectMany(file => file.Declarations.Select(declaration => (Module: module.Name, file.Path, Declaration: declaration))))
+                    .SelectMany(file => file.Facts.Types.Select(declaration => (Module: module.Name, file.Path, Declaration: declaration))))
                 .GroupBy(entry => (entry.Module, entry.Declaration.Name))
                 .OrderBy(group => group.Key.Name, StringComparer.Ordinal)
                 .ThenBy(group => group.Key.Module, StringComparer.Ordinal)
                 .ToList(),
             group =>
             {
-                var declarations = group
+                var ordered = group
                     .OrderBy(entry => entry.Path, StringComparer.Ordinal)
                     .ThenBy(entry => entry.Declaration.Line)
+                    .ToList();
+                var declarations = ordered
                     .Select(entry => $"{{\"path\":{RecordWriter.Text(entry.Path)},\"line\":{entry.Declaration.Line}}}");
-                return $"{{\"identity\":{RecordWriter.Text(group.Key.Name)},\"module\":{RecordWriter.Text(group.Key.Module)},\"namespace\":\"\",\"name\":{RecordWriter.Text(group.Key.Name)},\"arity\":0,\"kind\":\"class\",\"visibility\":\"public\",\"marked\":false,\"abstract\":false,\"sealed\":false,\"static\":false,\"base_list\":[],\"declarations\":[{string.Join(",", declarations)}]}}";
+                return $"{{\"identity\":{RecordWriter.Text(group.Key.Name)},\"module\":{RecordWriter.Text(group.Key.Module)},\"namespace\":\"\",\"name\":{RecordWriter.Text(group.Key.Name)},\"arity\":0,\"kind\":{RecordWriter.Text(ordered[0].Declaration.Kind)},\"visibility\":\"public\",\"marked\":false,\"abstract\":false,\"sealed\":false,\"static\":false,\"base_list\":[],\"declarations\":[{string.Join(",", declarations)}]}}";
             });
 
     static string Totals(ProjectCatalogue catalogue, DependencyGraph graph, IReadOnlyList<GraphFault> faults) =>
@@ -132,9 +134,11 @@ sealed record GraphFault(string Kind, string Project, int Line, string? Include,
     public static GraphFault Cycle(IReadOnlyList<string> modules) => new(CYCLE, modules[0], 0, null, modules);
 }
 
-sealed record DeclaredType(string Name, int Line);
+sealed record DeclaredType(string Name, string Kind, int Line);
 
-sealed record CountedFile(string Path, int Lines, IReadOnlyList<DeclaredType> Declarations);
+sealed record FileFacts(string Path, IReadOnlyList<DeclaredType> Types);
+
+sealed record CountedFile(string Path, int Lines, FileFacts Facts);
 
 sealed record ProjectEntry(string Name, string Path, IReadOnlyList<ResolvedReference> References, IReadOnlyList<GraphFault> Faults, IReadOnlyList<CountedFile> SourceFiles);
 
@@ -301,23 +305,283 @@ static class SourceFileFilter
 
 static class DeclarationScan
 {
-    static readonly Regex PublicClass = new(@"^public class ([A-Za-z_][A-Za-z0-9_]*)", RegexOptions.CultureInvariant);
-
     public static CountedFile Of(string root, string path)
     {
         var bytes = File.ReadAllBytes(System.IO.Path.Combine(root, path));
-        return new CountedFile(
-            path,
-            LineCount(bytes),
-            System.Text.Encoding.UTF8.GetString(bytes).Split('\n')
-                .Select((line, index) => (Match: PublicClass.Match(line), Line: index + 1))
-                .Where(candidate => candidate.Match.Success)
-                .Select(candidate => new DeclaredType(candidate.Match.Groups[1].Value, candidate.Line))
-                .ToList());
+        var lexed = CSharpLexer.Lex(System.Text.Encoding.UTF8.GetString(bytes));
+        return new CountedFile(path, LineCount(bytes), DeclarationScanner.Scan(path, lexed));
     }
 
     static int LineCount(byte[] bytes) =>
         bytes.Count(value => value == (byte)'\n') + (bytes.Length > 0 && bytes[^1] != (byte)'\n' ? 1 : 0);
+}
+
+sealed record Token(string Text, int Line)
+{
+    public bool IsIdentifier => Text.Length > 0 && (char.IsLetter(Text[0]) || Text[0] == '_');
+}
+
+sealed record LexedFile(IReadOnlyList<Token> Tokens);
+
+static class CSharpLexer
+{
+    public static LexedFile Lex(string text)
+    {
+        var tokens = new List<Token>();
+        var line = 1;
+        var position = 0;
+        while (position < text.Length)
+        {
+            var character = text[position];
+            if (character == '\n')
+            {
+                line++;
+                position++;
+            }
+            else if (char.IsWhiteSpace(character) || character == '\uFEFF')
+            {
+                position++;
+            }
+            else if (character == '/' && position + 1 < text.Length && text[position + 1] == '/')
+            {
+                while (position < text.Length && text[position] != '\n')
+                {
+                    position++;
+                }
+            }
+            else if (char.IsLetterOrDigit(character) || character == '_')
+            {
+                var end = position;
+                while (end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] == '_'))
+                {
+                    end++;
+                }
+
+                tokens.Add(new Token(text[position..end], line));
+                position = end;
+            }
+            else
+            {
+                tokens.Add(new Token(character.ToString(), line));
+                position++;
+            }
+        }
+
+        return new LexedFile(tokens);
+    }
+}
+
+enum ScopeKind
+{
+    File,
+    Namespace,
+    Type,
+    Other,
+}
+
+sealed record TypeHeader(string Name, string Kind, int End);
+
+static class DeclarationScanner
+{
+    static readonly HashSet<string> Modifiers = new(StringComparer.Ordinal)
+    {
+        "public", "internal", "private", "protected", "file", "static", "sealed", "abstract", "partial", "readonly", "ref",
+        "unsafe", "new", "extern", "virtual", "override", "async", "volatile", "required", "const", "fixed",
+    };
+
+    static readonly HashSet<string> TypeKeywords = new(StringComparer.Ordinal)
+    {
+        "class", "struct", "interface", "enum", "delegate", "record",
+    };
+
+    public static FileFacts Scan(string path, LexedFile lexed)
+    {
+        var tokens = lexed.Tokens;
+        var scopes = new Stack<ScopeKind>();
+        scopes.Push(ScopeKind.File);
+        var types = new List<DeclaredType>();
+        var atStart = true;
+        var index = 0;
+        while (index < tokens.Count)
+        {
+            if (atStart && HoldsDeclarations(scopes.Peek()))
+            {
+                atStart = false;
+                var first = SkipAttributeLists(tokens, index);
+                var keyword = SkipModifiers(tokens, first);
+                var header = keyword < tokens.Count ? ReadTypeHeader(tokens, keyword) : null;
+                if (header == null)
+                {
+                    index = first;
+                    continue;
+                }
+
+                if (scopes.Peek() != ScopeKind.Type)
+                {
+                    types.Add(new DeclaredType(header.Name, header.Kind, tokens[first].Line));
+                }
+
+                index = header.End;
+                if (index < tokens.Count && tokens[index].Text == "{")
+                {
+                    scopes.Push(ScopeKind.Type);
+                }
+
+                index++;
+                atStart = true;
+                continue;
+            }
+
+            var text = tokens[index].Text;
+            index++;
+            if (text == "{")
+            {
+                scopes.Push(ScopeKind.Other);
+            }
+            else if (text == "}")
+            {
+                if (scopes.Count > 1)
+                {
+                    scopes.Pop();
+                }
+
+                atStart = HoldsDeclarations(scopes.Peek());
+            }
+            else if (text == ";")
+            {
+                atStart = HoldsDeclarations(scopes.Peek());
+            }
+            else if (text == "namespace" && HoldsNamespaces(scopes.Peek()))
+            {
+                index = EndOfHeader(tokens, index);
+                if (index < tokens.Count && tokens[index].Text == "{")
+                {
+                    scopes.Push(ScopeKind.Namespace);
+                }
+
+                index++;
+                atStart = true;
+            }
+        }
+
+        return new FileFacts(path, types);
+    }
+
+    static bool HoldsDeclarations(ScopeKind scope) => scope != ScopeKind.Other;
+
+    static bool HoldsNamespaces(ScopeKind scope) => scope is ScopeKind.File or ScopeKind.Namespace;
+
+    static int SkipAttributeLists(IReadOnlyList<Token> tokens, int index)
+    {
+        while (index < tokens.Count && tokens[index].Text == "[")
+        {
+            var depth = 0;
+            do
+            {
+                depth += tokens[index].Text == "[" ? 1 : tokens[index].Text == "]" ? -1 : 0;
+                index++;
+            }
+            while (index < tokens.Count && depth > 0);
+        }
+
+        return index;
+    }
+
+    static int SkipModifiers(IReadOnlyList<Token> tokens, int index)
+    {
+        while (index < tokens.Count && Modifiers.Contains(tokens[index].Text))
+        {
+            index++;
+        }
+
+        return index;
+    }
+
+    static TypeHeader? ReadTypeHeader(IReadOnlyList<Token> tokens, int keyword)
+    {
+        var text = tokens[keyword].Text;
+        if (!TypeKeywords.Contains(text))
+        {
+            return null;
+        }
+
+        if (text == "delegate")
+        {
+            var name = DelegateName(tokens, keyword + 1);
+            return name == null ? null : new TypeHeader(name, "delegate", EndOfHeader(tokens, keyword + 1));
+        }
+
+        var kind = text;
+        var nameIndex = keyword + 1;
+        if (text == "record")
+        {
+            if (nameIndex < tokens.Count && tokens[nameIndex].Text == "struct")
+            {
+                kind = "record struct";
+                nameIndex++;
+            }
+            else if (nameIndex < tokens.Count && tokens[nameIndex].Text == "class")
+            {
+                nameIndex++;
+            }
+        }
+
+        return nameIndex < tokens.Count && tokens[nameIndex].IsIdentifier
+            ? new TypeHeader(tokens[nameIndex].Text, kind, EndOfHeader(tokens, nameIndex + 1))
+            : null;
+    }
+
+    static string? DelegateName(IReadOnlyList<Token> tokens, int index)
+    {
+        for (; index < tokens.Count; index++)
+        {
+            var text = tokens[index].Text;
+            if (text is ";" or "{" or "=" or "}")
+            {
+                return null;
+            }
+
+            if (text == "(")
+            {
+                return NameBeforeParameters(tokens, index);
+            }
+        }
+
+        return null;
+    }
+
+    static string? NameBeforeParameters(IReadOnlyList<Token> tokens, int parenthesis)
+    {
+        var index = parenthesis - 1;
+        if (index >= 0 && tokens[index].Text == ">")
+        {
+            var depth = 0;
+            do
+            {
+                depth += tokens[index].Text == ">" ? 1 : tokens[index].Text == "<" ? -1 : 0;
+                index--;
+            }
+            while (index >= 0 && depth > 0);
+        }
+
+        return index >= 0 && tokens[index].IsIdentifier && !TypeKeywords.Contains(tokens[index].Text) ? tokens[index].Text : null;
+    }
+
+    static int EndOfHeader(IReadOnlyList<Token> tokens, int index)
+    {
+        var depth = 0;
+        for (; index < tokens.Count; index++)
+        {
+            var text = tokens[index].Text;
+            depth += text == "(" ? 1 : text == ")" ? -1 : 0;
+            if (depth <= 0 && text is "{" or ";")
+            {
+                break;
+            }
+        }
+
+        return index;
+    }
 }
 
 sealed record ProjectReferenceElement(int Line, string Include);

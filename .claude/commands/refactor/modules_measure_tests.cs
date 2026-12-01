@@ -71,6 +71,7 @@ void RunRows()
     Row("faults-cycle", FaultsCycleFailures);
     Row("types-counted-files", TypesCountedFilesFailures);
     Row("types-lines", TypesLinesFailures);
+    Row("types-kinds", TypesKindsFailures);
     Row("internal-fault", InternalFaultFailures);
 }
 
@@ -800,13 +801,14 @@ IEnumerable<string> TypesCountedFilesFailures()
     var counts = (record["modules"]?.AsArray() ?? [])
         .Select(module => $"{module?["name"]?.GetValue<string>()}={module?["source_files"]?.GetValue<int>()}")
         .ToArray();
-    string[] expectedCounts = ["A=3", "B=1", "B2=0"];
+    string[] expectedCounts = ["A=3", "B=1", "B2=0", "K=1"];
     if (!counts.SequenceEqual(expectedCounts))
     {
         yield return $"expected source_files {string.Join(", ", expectedCounts)}, got {string.Join(", ", counts)}";
     }
 
     var types = (record["types"]?.AsArray() ?? [])
+        .Where(type => type?["module"]?.GetValue<string>() != "K")
         .Select(type => $"{type?["module"]?.GetValue<string>()}:{type?["name"]?.GetValue<string>()}")
         .ToArray();
     string[] expectedTypes = ["A:Baz", "A:Foo", "A:Line6", "B:Only"];
@@ -840,7 +842,7 @@ IEnumerable<string> TypesLinesFailures()
     }
 
     var moduleLines = LineCounts(record["modules"]);
-    string[] expectedModuleLines = ["A=15", "B=3", "B2=0"];
+    string[] expectedModuleLines = ["A=15", "B=3", "B2=0", "K=17"];
     if (!moduleLines.SequenceEqual(expectedModuleLines))
     {
         yield return $"expected module lines {string.Join(", ", expectedModuleLines)}, got {string.Join(", ", moduleLines)}";
@@ -851,6 +853,45 @@ IEnumerable<string> TypesLinesFailures()
     if (!testProjectLines.SequenceEqual(expectedTestProjectLines))
     {
         yield return $"expected test project lines {string.Join(", ", expectedTestProjectLines)}, got {string.Join(", ", testProjectLines)}";
+    }
+}
+
+IEnumerable<string> TypesKindsFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "types");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var kinds = (record["types"]?.AsArray() ?? [])
+        .Where(type => type?["module"]?.GetValue<string>() == "K")
+        .Select(type => $"{type?["name"]?.GetValue<string>()}={type?["kind"]?.GetValue<string>()}")
+        .ToArray();
+    string[] expectedKinds =
+    [
+        "IKInterface=interface", "KClass=class", "KDelegate=delegate", "KEnum=enum", "KHolder=class", "KReadonly=struct",
+        "KRecord=record", "KRecordClass=record", "KRecordStruct=record struct", "KRef=struct", "KSealedPartial=class",
+        "KStatic=class", "KStruct=struct",
+    ];
+    if (!kinds.SequenceEqual(expectedKinds))
+    {
+        yield return $"expected kinds {string.Join(", ", expectedKinds)}, got {string.Join(", ", kinds)}";
     }
 }
 
