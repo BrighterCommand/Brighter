@@ -421,7 +421,7 @@ None. Two items were ruled before this list was approved:
     - Add `FileFacts`.
   - Traces to: FR-8; NFR-2; ADR 0093 *The declaration scanner*. Depends on: T3.2.
 
-- [ ] **TEST + IMPLEMENT: T3.4 — Comments of every kind never yield a declaration**
+- [x] **TEST + IMPLEMENT: T3.4 — Comments of every kind never yield a declaration**
   - **USE COMMAND**: `/tdd:test-first when a public class appears inside a line comment a block comment a triple-slash doc comment a slash-star-star comment and a four-slash line it should not be recorded`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `types-comments`); fixture `types`
