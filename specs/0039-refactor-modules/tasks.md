@@ -571,7 +571,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: add hook counting at type scope directly inside a top-level class body. Add `SeamFinder`: a public, non-sealed class with hooks ≥ 1.
   - Traces to: FR-10; Definitions (inheritance seam); AC-16 (fixture half). Depends on: T4.2.
 
-- [ ] **TEST + IMPLEMENT: T4.4 — Deriving modules are the other modules whose top-level class names the seam first in its base list**
+- [x] **TEST + IMPLEMENT: T4.4 — Deriving modules are the other modules whose top-level class names the seam first in its base list**
   - **USE COMMAND**: `/tdd:test-first when classes in other modules name the seam first second and in the same module deriving_modules should list only the other modules naming it first sorted`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `seams-deriving`); fixture `seams`
