@@ -483,7 +483,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: push a namespace scope for each block, joining nested names with `.`, and set the rest of the file's namespace for the file-scoped form.
   - Traces to: FR-8; NFR-2. Depends on: T3.7.
 
-- [ ] **TEST + IMPLEMENT: T3.9 — Identity carries the generic arity, `Foo` and `Foo<T>` are two types, and partial declarations in one module merge into one type**
+- [x] **TEST + IMPLEMENT: T3.9 — Identity carries the generic arity, `Foo` and `Foo<T>` are two types, and partial declarations in one module merge into one type**
   - **USE COMMAND**: `/tdd:test-first when Foo and Foo<T> and a two-file partial are declared the record should hold Foo and Foo backtick 1 and the partial once with both declarations sorted and its state from any declaration`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `types-identity`); fixture `types`
