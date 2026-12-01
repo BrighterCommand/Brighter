@@ -330,7 +330,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: add the fault kinds to the graph, sorted by kind order, then project, line and include.
   - Traces to: FR-5; ADR 0093 *detection rules* (resolution); AC-11. Depends on: T2.4.
 
-- [ ] **TEST + IMPLEMENT: T2.6 — An `Include` holding `$(` is an `unevaluated-property` fault and is never resolved**
+- [x] **TEST + IMPLEMENT: T2.6 — An `Include` holding `$(` is an `unevaluated-property` fault and is never resolved**
   - **USE COMMAND**: `/tdd:test-first when C references $(Foo)\X.csproj it should record an unevaluated-property fault with project line and include and no edge`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `faults-unevaluated`); fixture `faults`
