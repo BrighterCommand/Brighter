@@ -28,6 +28,8 @@ also generates four copies of `src/X/Lf.cs` (`Crlf.cs`, `Bom.cs`, `LoneCr.cs`, `
 | `src/G/Generics.cs` | G | in G's directory; `Foo`, `Foo<T>` and `Pair<T, U>` in `Acme` |
 | `src/G/Split.A.cs` | G | in G's directory; `public partial class Split`, declared on line 2 |
 | `src/G/Split.B.cs` | G | in G's directory; `public abstract partial class Split`, declared on line 3 |
+| `src/G/Pair.A.cs` | G | in G's directory; `public partial class Pair : IAmAPair`, declared on line 2 |
+| `src/G/Pair.B.cs` | G | in G's directory; `partial class Pair : IDisposable, IAmAPair`, declared on line 2 |
 | `src/H/Headers.cs` | H | in H's directory; a primary constructor over three lines, base-constructor arguments, a generic delegate, a `where` clause and an attribute on its own line |
 | `src/I/Groups.cs` | I | in I's directory; an `#if` group whose branches each close one brace, then `AfterGroup`, then `Modern` and `Legacy` in the two branches of a second group |
 | `src/K/Kinds.cs` | K | in K's directory; declares thirteen top-level types of every kind |
@@ -54,7 +56,7 @@ also generates four copies of `src/X/Lf.cs` (`Crlf.cs`, `Bom.cs`, `LoneCr.cs`, `
 | A | 4 |
 | B | 1 |
 | B2 | 0 |
-| G | 3 |
+| G | 5 |
 | H | 1 |
 | I | 1 |
 | K | 1 |
@@ -80,6 +82,8 @@ terminating LF.
 | `src/G/Generics.cs` | 4 | no | 4 |
 | `src/G/Split.A.cs` | 2 | no | 2 |
 | `src/G/Split.B.cs` | 3 | no | 3 |
+| `src/G/Pair.A.cs` | 2 | no | 2 |
+| `src/G/Pair.B.cs` | 2 | no | 2 |
 | `src/H/Headers.cs` | 17 | no | 17 |
 | `src/I/Groups.cs` | 21 | no | 21 |
 | `src/K/Kinds.cs` | 17 | no | 17 |
@@ -104,7 +108,7 @@ terminating LF.
 | A | 18 |
 | B | 3 |
 | B2 | 0 |
-| G | 9 |
+| G | 13 |
 | H | 17 |
 | I | 21 |
 | K | 17 |
@@ -190,7 +194,12 @@ abstract when any declaration says so.
 | `Acme.Foo` | 0 | false | `src/G/Generics.cs:2` |
 | ``Acme.Foo`1`` | 1 | false | `src/G/Generics.cs:3` |
 | ``Acme.Pair`2`` | 2 | false | `src/G/Generics.cs:4` |
+| `Acme.Pair` | 0 | false | `src/G/Pair.A.cs:2`, `src/G/Pair.B.cs:2` |
 | `Acme.Split` | 0 | true, only `Split.B.cs` says so | `src/G/Split.A.cs:2`, `src/G/Split.B.cs:3` |
+
+A partial type's `base_list` joins every declaration's entries in path-then-line order, each entry
+once: `Acme.Pair` holds `["IAmAPair","IDisposable"]`, because the second file repeats `IAmAPair`.
+`Acme.Split` names no base and holds `[]`.
 
 ## Type headers (module H)
 

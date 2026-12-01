@@ -81,6 +81,7 @@ void RunRows()
     Row("types-if-groups", TypesIfGroupsFailures);
     Row("types-defensive-text", TypesDefensiveTextFailures);
     Row("types-unterminated-literal", TypesUnterminatedLiteralFailures);
+    Row("types-partial-base-list", TypesPartialBaseListFailures);
     Row("marker-forms", MarkerFormsFailures);
     Row("marker-non-forms", MarkerNonFormsFailures);
     Row("seams-hooks", SeamsHooksFailures);
@@ -815,7 +816,7 @@ IEnumerable<string> TypesCountedFilesFailures()
     var counts = (record["modules"]?.AsArray() ?? [])
         .Select(module => $"{module?["name"]?.GetValue<string>()}={module?["source_files"]?.GetValue<int>()}")
         .ToArray();
-    string[] expectedCounts = ["A=4", "B=1", "B2=0", "G=3", "H=1", "I=1", "K=1", "L=1", "M=1", "P=1", "S=3", "X=7"];
+    string[] expectedCounts = ["A=4", "B=1", "B2=0", "G=5", "H=1", "I=1", "K=1", "L=1", "M=1", "P=1", "S=3", "X=7"];
     if (!counts.SequenceEqual(expectedCounts))
     {
         yield return $"expected source_files {string.Join(", ", expectedCounts)}, got {string.Join(", ", counts)}";
@@ -856,7 +857,7 @@ IEnumerable<string> TypesLinesFailures()
     }
 
     var moduleLines = LineCounts(record["modules"]);
-    string[] expectedModuleLines = ["A=18", "B=3", "B2=0", "G=9", "H=17", "I=21", "K=17", "L=19", "M=10", "P=483", "S=10", "X=56"];
+    string[] expectedModuleLines = ["A=18", "B=3", "B2=0", "G=13", "H=17", "I=21", "K=17", "L=19", "M=10", "P=483", "S=10", "X=56"];
     if (!moduleLines.SequenceEqual(expectedModuleLines))
     {
         yield return $"expected module lines {string.Join(", ", expectedModuleLines)}, got {string.Join(", ", moduleLines)}";
@@ -1312,6 +1313,7 @@ IEnumerable<string> TypesIdentityFailures()
     [
         "Acme.Foo|Foo|0|class|Acme|abstract=False|src/G/Generics.cs:2",
         "Acme.Foo`1|Foo|1|class|Acme|abstract=False|src/G/Generics.cs:3",
+        "Acme.Pair|Pair|0|class|Acme|abstract=False|src/G/Pair.A.cs:2;src/G/Pair.B.cs:2",
         "Acme.Pair`2|Pair|2|class|Acme|abstract=False|src/G/Generics.cs:4",
         "Acme.Split|Split|0|class|Acme|abstract=True|src/G/Split.A.cs:2;src/G/Split.B.cs:3",
     ];
@@ -1472,6 +1474,57 @@ IEnumerable<string> TypesDefensiveTextFailures()
     if (!declared.SequenceEqual(expectedDeclared))
     {
         yield return $"expected {string.Join(", ", expectedDeclared)}, got {string.Join(", ", declared)}";
+    }
+}
+
+IEnumerable<string> TypesPartialBaseListFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "types");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var pairs = (record["types"]?.AsArray() ?? [])
+        .Where(type => type?["module"]?.GetValue<string>() == "G" && type?["identity"]?.GetValue<string>() == "Acme.Pair")
+        .Select(type => $"{type?["name"]?.GetValue<string>()}|{type?["arity"]?.GetValue<int>()}|{type?["kind"]?.GetValue<string>()}|{type?["namespace"]?.GetValue<string>()}|{type?["visibility"]?.GetValue<string>()}|abstract={type?["abstract"]?.GetValue<bool>()}|{type?["base_list"]?.ToJsonString()}|{string.Join(";", (type?["declarations"]?.AsArray() ?? []).Select(declaration => $"{declaration?["path"]?.GetValue<string>()}:{declaration?["line"]?.GetValue<int>()}"))}")
+        .ToArray();
+    string[] expectedPairs =
+    [
+        "Pair|0|class|Acme|public|abstract=False|[\"IAmAPair\",\"IDisposable\"]|src/G/Pair.A.cs:2;src/G/Pair.B.cs:2",
+    ];
+    if (!pairs.SequenceEqual(expectedPairs))
+    {
+        yield return $"expected {string.Join(", ", expectedPairs)}, got {string.Join(", ", pairs)}";
+    }
+
+    var split = (record["types"]?.AsArray() ?? [])
+        .Where(type => type?["identity"]?.GetValue<string>() == "Acme.Split")
+        .Select(type => type?["base_list"]?.ToJsonString())
+        .ToArray();
+    if (!split.SequenceEqual(["[]"]))
+    {
+        yield return $"expected Acme.Split base_list [], got {string.Join(", ", split)}";
     }
 }
 
