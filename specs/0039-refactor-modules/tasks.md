@@ -536,6 +536,29 @@ None. Two items were ruled before this list was approved:
     - Read one character at a time, and never split on a separator and index the parts.
   - Traces to: NFR-2; ADR 0093 *Text handling is defensive*, *Risks* (new syntax); outcome table (warnings). Depends on: T3.11.
 
+- [ ] **TEST + IMPLEMENT: T3.13 — A literal of any form left open at end of file ends the file with a warning, and never a crash**
+  - **USE COMMAND**: `/tdd:test-first when generated files end inside an unterminated verbatim string a raw string an interpolated string and a regular string each should print an unterminated literal warning at the literal's line and the outcome should be 0`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `types-unterminated-literal`); fixture `types`, with the open-literal files generated into the materialised tree, never tracked
+  - Test should verify:
+    - Each generated file prints one `modules-measure: warning {path}:{line}: unterminated literal`, at the line where the literal opens, in path and line order.
+    - A top-level type declared before the open literal in the same file is still recorded.
+    - The exit is `0`, and T3.12's warnings are unchanged.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: when a literal's end search reaches end of file without its closing delimiter, add the warning in `CSharpLexer.Lex`, as the unterminated block comment does. A regular or character literal ended by a newline before end of file stays silent.
+  - Traces to: NFR-2; ADR 0093 *Interfaces* (`Lex`: "An unterminated comment or literal at end of file ends the file and adds a warning"), *Text handling is defensive*. Depends on: T3.12.
+
+- [ ] **TEST + IMPLEMENT: T3.14 — A partial type's `base_list` joins every declaration's entries in path-then-line order, each entry once**
+  - **USE COMMAND**: `/tdd:test-first when a partial class names IAmAPair in its first file and IDisposable and IAmAPair in its second its base_list should be IAmAPair then IDisposable`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `types-partial-base-list`); fixture `types`, with a new two-file partial (`public partial class Pair : IAmAPair` in the first file by path, `partial class Pair : IDisposable, IAmAPair` in the second) and its README rows
+  - Test should verify:
+    - `"base_list":["IAmAPair","IDisposable"]` on the one `Pair` entry.
+    - The type's other fields still come from the first declaration, and the existing two-file partial's entry is unchanged.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: in `MeasuredRecord.TypeElements`, build `base_list` from every declaration in path-then-line order, de-duplicated ordinally, instead of from the first declaration alone.
+  - Traces to: FR-8; ADR 0093 *detection rules* (top-level types: `base_list`). Depends on: T3.13.
+
 ## Phase 4 — Markers, seams, constructions and InternalsVisibleTo
 
 *ADR 0093 steps 5–8. Depends on Phase 3.*
@@ -646,6 +669,16 @@ None. Two items were ruled before this list was approved:
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should: route props parsing through `ProjectFileReader`'s fault path.
   - Traces to: ADR 0093 *detection rules* note ("An unparseable props file …"); FR-5. Depends on: T4.9.
+
+- [ ] **TEST + IMPLEMENT: T4.11 — `seams[]` is sorted by identity, then module**
+  - **USE COMMAND**: `/tdd:test-first when the seams fixture gains a seam whose identity sorts first and a second Acme.Seams.Base in another module seams should be ordered by identity then module`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `seams-order`); fixture `seams`, with two files generated into the materialised tree, never tracked: `src/S/Adapter.cs` (a public `Acme.Seams.Adapter` class with one hook) and `src/D2/Base.cs` (a public `Acme.Seams.Base` class with one hook)
+  - Test should verify: the `identity|module` sequence of `seams[]` is exactly `Acme.Seams.Adapter|S`, `Acme.Seams.Base|D2`, `Acme.Seams.Base|S`. `seams-deriving` and the tracked fixture are unchanged.
+  - **Characterise**: green on arrival, since `SeamFinder.Find` already sorts (T4.3, T4.4). Named mutations, one at a time, each reverted: remove `OrderBy(seam => seam.Identity, …)`; replace `ThenBy(seam => seam.Module, …)` with `ThenByDescending`. The row must fail under each.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add nothing to `modules_measure.cs`. Commit the row as a `test:` naming both mutations (S2).
+  - Traces to: FR-10; AC-16; T4.4's *Test should verify* (the ordering clause its row did not assert). Depends on: T4.10.
 
 ## Phase 5 — Candidate suggestions
 
@@ -1500,7 +1533,7 @@ None. Two items were ruled before this list was approved:
 
 ## Phase 16 — API diff harness and command line
 
-*ADR 0096 steps 1–2. Depends on T3.12 (the lexer, as ADR 0096 step 4 requires) and on T15.1, for the order of the settings entries.*
+*ADR 0096 steps 1–2. Depends on T3.13 (the lexer, as ADR 0096 step 4 requires) and on T15.1, for the order of the settings entries.*
 
 - [ ] **STRUCTURAL: T16.1 — Add the three AC-47 fixture cases for the API diff script**
   - Do: under `.claude/test-fixtures/modules-api-diff/`, add `interface-member-removed`, `abstract-member-added` and `multiline-signature`. Each has `base/src/…`, `head/src/…`, a hand-written `baseline.json` holding only `schema`, `schema_version` and the needed `types[]` entries, and a `README.md` stating the expected candidates. Add no project file.
