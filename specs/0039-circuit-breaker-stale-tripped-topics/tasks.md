@@ -2451,7 +2451,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.35
   - References: `src/Paramore.Brighter/CircuitBreaker/RelationDatabaseTrippedTopicStore.cs:151-172`.
 
-- [ ] **TEST + IMPLEMENT: T3.37 - The Spanner purge deletes only rows marked ended before the cutoff**
+- [x] **TEST + IMPLEMENT: T3.37 - The Spanner purge deletes only rows marked ended before the cutoff**
   - **USE COMMAND**: `/tdd:test-first when the spanner purge runs with a timestamp cutoff should delete only rows marked ended before it and keep unmarked and revived rows`
   - Test location: "tests/Paramore.Brighter.Gcp.Tests/Spanner/CircuitBreaker"
   - Test file: `When_the_spanner_purge_runs_should_delete_only_marked_rows_older_than_the_cutoff.cs`
