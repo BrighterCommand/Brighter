@@ -169,7 +169,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: add `FixtureMaterialiser`, which resolves `.work/tests/` from the repository root (the script's own location), creates `.work/` and `.work/tests/` as needed, writes `.work/.gitignore` holding `*` only when it is absent, creates a fresh, uniquely named subdirectory `.work/tests/{random}` (not `Directory.CreateTempSubdirectory()`), and deletes it in a `finally`. Every later row over a materialised root writes its record under that root's own `.work/modules/`, creating it first, which the output check accepts (ADR 0093 *The test script and its fixtures*).
   - Traces to: ADR 0093 *The test script and its fixtures*, *Why fixtures are materialised*; ADR 0094 (the `.work/.gitignore` rule); NFR-7. Depends on: T1.2.
 
-- [ ] **TEST + IMPLEMENT: T1.4 — A missing option, or an option with no value, is a usage error that writes nothing**
+- [x] **TEST + IMPLEMENT: T1.4 — A missing option, or an option with no value, is a usage error that writes nothing**
   - **USE COMMAND**: `/tdd:test-first when the measurement script is run without --root or --out or with an option lacking its value it should exit 2 print modules-measure usage then the usage line and write nothing`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (rows `usage-missing-root`, `usage-missing-out`, `usage-no-value`); fixture `graph`
