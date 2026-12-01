@@ -2532,7 +2532,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.16
   - References: `src/Paramore.Brighter.MongoDb/IAmAMongoDbConfiguration.cs:49-73`, `src/Paramore.Brighter.MongoDb/MongoDbConfiguration.cs:56-66`.
 
-- [ ] **TEST + IMPLEMENT: T3.43 - A MongoDb collection missing under Validate fails naming the collection**
+- [x] **TEST + IMPLEMENT: T3.43 - A MongoDb collection missing under Validate fails naming the collection**
   - **USE COMMAND**: `/tdd:test-first when a mongodb collection is resolved under Validate and does not exist should throw an error that names the collection`
   - Test location: "tests/Paramore.Brighter.MongoDb.Tests/Outbox"
   - Test file: `When_a_collection_is_missing_under_validate_should_name_it.cs`
