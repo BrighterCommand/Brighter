@@ -28,6 +28,11 @@ catch (UsageException exception)
     Console.Error.WriteLine(USAGE_LINE);
     return ExitStatus.Usage;
 }
+catch (Exception exception)
+{
+    Console.Error.WriteLine($"modules-measure: fault: {exception.GetType().Name}: {exception.Message}");
+    return ExitStatus.InternalFault;
+}
 
 static class ExitStatus
 {

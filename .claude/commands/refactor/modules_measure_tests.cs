@@ -69,6 +69,7 @@ void RunRows()
     Row("faults-unevaluated", FaultsUnevaluatedFailures);
     Row("faults-unparseable", FaultsUnparseableFailures);
     Row("faults-cycle", FaultsCycleFailures);
+    Row("internal-fault", InternalFaultFailures);
 }
 
 void Row(string name, Func<IEnumerable<string>> assertions)
@@ -799,6 +800,69 @@ IEnumerable<string> ArrayLayoutFailures(string[] bodyLines)
         {
             yield return $"expected a top-level key line, got {line}";
         }
+    }
+}
+
+IEnumerable<string> InternalFaultFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "graph");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+    var previous = "previous record\n"u8.ToArray();
+    File.WriteAllBytes(fixture.OutPath, previous);
+    var unreadable = Path.Combine(fixture.Root, "src", "B", "B.csproj");
+    File.SetUnixFileMode(unreadable, UnixFileMode.None);
+    try
+    {
+        if (CanRead(unreadable))
+        {
+            Console.WriteLine("INFO internal-fault: skipped, the process can still read a file with mode 000");
+            yield break;
+        }
+
+        //Act
+        var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+        //Assert
+        if (run.ExitCode != 70)
+        {
+            yield return $"expected exit status 70, got {run.ExitCode}";
+        }
+
+        var stderrLines = run.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        if (stderrLines.Length != 1 || !stderrLines[0].StartsWith("modules-measure: fault: ", StringComparison.Ordinal)
+            || !stderrLines[0].Contains("UnauthorizedAccessException"))
+        {
+            yield return $"expected one stderr line 'modules-measure: fault: UnauthorizedAccessException: ...', got '{run.Stderr.Trim()}'";
+        }
+
+        if (run.Stdout.Length > 0)
+        {
+            yield return "expected empty standard output";
+        }
+
+        if (!File.ReadAllBytes(fixture.OutPath).SequenceEqual(previous))
+        {
+            yield return "expected the previous record at the output path to be byte-identical";
+        }
+    }
+    finally
+    {
+        File.SetUnixFileMode(unreadable, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+    }
+}
+
+bool CanRead(string path)
+{
+    try
+    {
+        File.ReadAllBytes(path);
+        return true;
+    }
+    catch (UnauthorizedAccessException)
+    {
+        return false;
     }
 }
 
