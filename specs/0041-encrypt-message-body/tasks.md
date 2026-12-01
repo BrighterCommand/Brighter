@@ -154,7 +154,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
   - **⛔ APPROVAL GATE**
   - Covers: FR-13.3. Depends on: T11.
 
-- [ ] **TEST + IMPLEMENT: T15 - Malformed encryption headers fail unwrap with a named error**
+- [x] **TEST + IMPLEMENT: T15 - Malformed encryption headers fail unwrap with a named error**
   - **USE COMMAND**: `/tdd:test-first when an encryption header is missing or malformed should fail to decrypt`
   - Test file: `When_an_encryption_header_is_missing_or_malformed_should_fail_to_decrypt.cs`
   - Test should verify: with `encryption_algorithm` present, removing any one of the other four entries throws `InvalidOperationException` whose message names that entry; an `encryption_wrapped_key` that is not base64 throws `FormatException`.
