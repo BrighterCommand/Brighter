@@ -8,7 +8,7 @@ An `[Encrypt]` / `[Decrypt]` transform pair that envelope-encrypts the whole mes
 
 ## Status
 
-- [ ] Requirements (`/spec:requirements`)
-- [ ] Design / ADR (`/spec:design`)
-- [ ] Task breakdown (`/spec:tasks`)
-- [ ] Implementation (`/spec:implement`)
+- [x] Requirements (`/spec:requirements`)
+- [x] Design / ADR (`/spec:design`)
+- [x] Task breakdown (`/spec:tasks`)
+- [x] Implementation (`/spec:implement`)
