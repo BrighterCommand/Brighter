@@ -64,7 +64,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
   - Implementation should: add the additional authenticated data and remove the bag entries on unwrap.
   - Covers: FR-2, FR-6.2 (groundwork), AC-2. ADR *Headers*. Depends on: T2.
 
-- [ ] **CHARACTERISE: T4 - Each message gets a fresh nonce**
+- [x] **CHARACTERISE: T4 - Each message gets a fresh nonce**
   - **USE COMMAND**: `/tdd:test-first when two identical messages are encrypted with the same data key should produce different ciphertext`
   - Test file: `When_two_identical_messages_are_encrypted_with_the_same_data_key_should_differ.cs`
   - Test should verify: with `FixedDataKeyStore` (the same data key for every call), two messages with identical bodies produce different bodies.
