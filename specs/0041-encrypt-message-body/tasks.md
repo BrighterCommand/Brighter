@@ -121,7 +121,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
 
 ## A256CBC-HS512
 
-- [ ] **TEST + IMPLEMENT: T11 - A message encrypted with A256CBC-HS512 round-trips**
+- [x] **TEST + IMPLEMENT: T11 - A message encrypted with A256CBC-HS512 round-trips**
   - **USE COMMAND**: `/tdd:test-first when a message is encrypted with A256CBC-HS512 should restore the original body`
   - Test file: `When_a_message_is_encrypted_with_A256CBC_HS512_should_restore_the_original_body.cs`
   - Test should verify: with the transformer initialised for `EncryptionAlgorithm.A256CBC_HS512`, the T1 message round-trips through `Wrap` / `Unwrap` and through `WrapAsync` / `UnwrapAsync`, and the bag says `A256CBC-HS512`.
