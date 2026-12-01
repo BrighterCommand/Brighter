@@ -262,7 +262,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
 
 ## Verification and documentation
 
-- [ ] **PROJECT: T27 - Build every target and run the suites**
+- [x] **PROJECT: T27 - Build every target and run the suites**
   - Build `src/Paramore.Brighter` and `src/Paramore.Brighter.Extensions.DependencyInjection` for every target in `BrighterTargetFrameworks`. Check that `Paramore.Brighter.csproj` has no new package reference (NFR-1), that the `netstandard2.0` build contains the `PlatformNotSupportedException` branches for `A256GCM` (NFR-2, a build-and-read check: no test runs on `netstandard2.0`), and that `EncryptPayloadTransformer` and `InMemoryKeyStore` take no `ILogger` (NFR-3). Run the full core and extensions suites on `net9.0` and `net10.0` (NFR-4).
   - Covers: NFR-1 to NFR-4. Depends on: T26.
 
