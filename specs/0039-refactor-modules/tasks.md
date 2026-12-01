@@ -766,7 +766,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: implement U3 and U4.
   - Traces to: FR-13; ADR 0093 U3, U4; AC-21. Depends on: T5.7.
 
-- [ ] **TEST + IMPLEMENT: T5.9 — `duplicated-module` pairs `N` with `N.V{digits}`, with a differing-line count equal to the README's hand count**
+- [x] **TEST + IMPLEMENT: T5.9 — `duplicated-module` pairs `N` with `N.V{digits}`, with a differing-line count equal to the README's hand count**
   - **USE COMMAND**: `/tdd:test-first when modules N and N.V2 exist with paired and unpaired files and N.Vx also exists one duplicated-module candidate N+N.V2 should carry modules lines and differing_lines equal to the README count`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `candidates-duplicated`); fixture `candidates`
