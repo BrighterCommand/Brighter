@@ -61,6 +61,7 @@ void RunRows()
     Row("out-accepted-work-modules", () => AcceptedFailures(fixture => fixture.OutPath));
     Row("no-src", NoSrcFailures);
     Row("record-layout", RecordLayoutFailures);
+    Row("graph-projects", GraphProjectsFailures);
 }
 
 void Row(string name, Func<IEnumerable<string>> assertions)
@@ -353,6 +354,62 @@ IEnumerable<string> RecordLayoutFailures()
         yield return "expected no .tmp file to remain";
     }
 }
+
+IEnumerable<string> GraphProjectsFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "graph");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var modules = NamePathPairs(record["modules"]);
+    string[] expectedModules = ["A=src/A/A.csproj", "B=src/B/B.csproj", "C=src/C/C.csproj", "D=src/D/D.csproj"];
+    if (!modules.SequenceEqual(expectedModules))
+    {
+        yield return $"expected modules {string.Join(", ", expectedModules)}, got {string.Join(", ", modules)}";
+    }
+
+    var testProjects = NamePathPairs(record["test_projects"]);
+    string[] expectedTestProjects = ["A.Tests=tests/A.Tests/A.Tests.csproj"];
+    if (!testProjects.SequenceEqual(expectedTestProjects))
+    {
+        yield return $"expected test_projects {string.Join(", ", expectedTestProjects)}, got {string.Join(", ", testProjects)}";
+    }
+
+    if (modules.Concat(testProjects).Any(pair => pair.Contains("tools/X")))
+    {
+        yield return "expected tools/X in neither list";
+    }
+
+    if (record["totals"]?["modules"]?.GetValue<int>() != 4 || record["totals"]?["test_projects"]?.GetValue<int>() != 1)
+    {
+        yield return $"expected totals.modules 4 and totals.test_projects 1, got {record["totals"]?.ToJsonString()}";
+    }
+}
+
+string[] NamePathPairs(System.Text.Json.Nodes.JsonNode? array) =>
+    array?.AsArray().Select(element => $"{element?["name"]}={element?["path"]}").ToArray() ?? [];
 
 System.Text.Json.Nodes.JsonObject? TryParseRecord(string text)
 {

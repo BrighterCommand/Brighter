@@ -12,7 +12,8 @@ try
     var invocation = Invocation.Parse(args);
     if (invocation.HasModules())
     {
-        RecordWriter.Write(invocation.Out, RecordWriter.Serialise(MeasuredRecord.Empty));
+        var catalogue = ProjectCatalogue.Scan(invocation.Root);
+        RecordWriter.Write(invocation.Out, RecordWriter.Serialise(MeasuredRecord.From(catalogue)));
         return ExitStatus.Success;
     }
 
@@ -38,17 +39,16 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
 {
     const string SCHEMA = "refactor-modules-record";
     const int SCHEMA_VERSION = 1;
-    const string ZERO_TOTALS = "{\"modules\":0,\"test_projects\":0,\"edges\":0,\"ct\":0,\"cycles\":0,\"internals_visible_to\":0,\"graph_faults\":0}";
     const string CANDIDATE_RULES = "{\"hub_module\":{\"min_ca\":10,\"min_percent_public\":80.0},\"public_by_necessity\":{\"phrases\":[\"internal use only\",\"not intended for direct application use\"]},\"inheritance_seam\":{\"min_hooks\":10},\"test_pinning\":{\"min_files\":20,\"base_prefixes\":[\"IAmA\",\"IAmAn\"]}}";
 
-    public static MeasuredRecord Empty { get; } = new(
+    public static MeasuredRecord From(ProjectCatalogue catalogue) => new(
     [
         ("schema", RecordWriter.Text(SCHEMA)),
         ("schema_version", SCHEMA_VERSION.ToString(CultureInfo.InvariantCulture)),
-        ("totals", ZERO_TOTALS),
+        ("totals", Totals(catalogue)),
         ("candidate_rules", CANDIDATE_RULES),
-        ("modules", "[]"),
-        ("test_projects", "[]"),
+        ("modules", ModuleElements(catalogue.Modules)),
+        ("test_projects", TestProjectElements(catalogue.TestProjects)),
         ("edges", "[]"),
         ("graph_faults", "[]"),
         ("types", "[]"),
@@ -57,6 +57,45 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
         ("internals_visible_to", "[]"),
         ("candidates", "[]"),
     ]);
+
+    static string Totals(ProjectCatalogue catalogue) =>
+        $"{{\"modules\":{catalogue.Modules.Count},\"test_projects\":{catalogue.TestProjects.Count},\"edges\":0,\"ct\":0,\"cycles\":0,\"internals_visible_to\":0,\"graph_faults\":0}}";
+
+    static string ModuleElements(IReadOnlyList<ProjectEntry> modules) => Elements(modules, module =>
+        $"{{\"name\":{RecordWriter.Text(module.Name)},\"path\":{RecordWriter.Text(module.Path)},\"source_files\":0,\"lines\":0,\"ce\":0,\"ca\":0,\"ca_tests\":0,\"i\":null,\"public\":0,\"internal\":0,\"percent_public\":null,\"references\":[]}}");
+
+    static string TestProjectElements(IReadOnlyList<ProjectEntry> testProjects) => Elements(testProjects, testProject =>
+        $"{{\"name\":{RecordWriter.Text(testProject.Name)},\"path\":{RecordWriter.Text(testProject.Path)},\"source_files\":0,\"lines\":0,\"src_modules\":0,\"references\":[]}}");
+
+    static string Elements(IReadOnlyList<ProjectEntry> projects, Func<ProjectEntry, string> element) =>
+        projects.Count == 0
+            ? "[]"
+            : "[\n" + string.Join(",\n", projects.Select(project => "    " + element(project))) + "\n  ]";
+}
+
+sealed record ProjectEntry(string Name, string Path);
+
+sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyList<ProjectEntry> TestProjects)
+{
+    public static ProjectCatalogue Scan(string root) => new(Find(root, "src"), Find(root, "tests"));
+
+    static List<ProjectEntry> Find(string root, string top)
+    {
+        var topDirectory = System.IO.Path.Combine(root, top);
+        if (!Directory.Exists(topDirectory))
+        {
+            return [];
+        }
+
+        return Directory.EnumerateDirectories(topDirectory)
+            .SelectMany(directory => Directory.EnumerateFiles(directory, "*.csproj"))
+            .Select(file => new ProjectEntry(
+                System.IO.Path.GetFileNameWithoutExtension(file),
+                System.IO.Path.GetRelativePath(root, file).Replace(System.IO.Path.DirectorySeparatorChar, '/')))
+            .OrderBy(entry => entry.Name, StringComparer.Ordinal)
+            .ThenBy(entry => entry.Path, StringComparer.Ordinal)
+            .ToList();
+    }
 }
 
 static class RecordWriter
