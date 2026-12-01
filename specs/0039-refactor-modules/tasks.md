@@ -362,7 +362,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: add Tarjan's strongly connected components over `edges` (ADR 0093 *Cycles*).
   - Traces to: FR-5; ADR 0093 step 3; AC-11. Depends on: T2.7.
 
-- [ ] **TEST + IMPLEMENT: T2.9 — An exception after the glob exits 70 with one `fault` line, and a previous record is left unchanged**
+- [x] **TEST + IMPLEMENT: T2.9 — An exception after the glob exits 70 with one `fault` line, and a previous record is left unchanged**
   - **USE COMMAND**: `/tdd:test-first when a materialised project file is unreadable it should exit 70 print modules-measure fault with the exception type and leave the previous record at --out byte-identical`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `internal-fault`); fixture `graph`, with `src/B/B.csproj` set to mode `000` after materialising
