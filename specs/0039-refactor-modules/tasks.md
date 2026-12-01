@@ -450,7 +450,7 @@ None. Two items were ruled before this list was approved:
     - Open a raw string with three or more quotes, and close it with the same count.
   - Traces to: FR-8; NFR-2; ADR 0093 *The lexer*; AC-12. Depends on: T3.4.
 
-- [!] **TEST + IMPLEMENT: T3.6 — A nested type is never counted, at any depth, and the scope after it returns to the outer level** <!-- RALPH-FAILED: unexpectedly green on arrival: the T3.3 DeclarationScanner already skips type headers at type scope and pops at each closing brace; the task names no mutation, so the types-nested row (module N: Outer > Inner > Deep > Deepest, then AfterOuter) was discarded uncommitted. Needs a ruling: add a named mutation or accept as characterised -->
+- [x] **TEST + IMPLEMENT: T3.6 — A nested type is never counted, at any depth, and the scope after it returns to the outer level**
   - **USE COMMAND**: `/tdd:test-first when a public type is nested in an internal type and another is nested three deep neither should be recorded and a type declared after the outer closes should be top-level`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `types-nested`); fixture `types`
