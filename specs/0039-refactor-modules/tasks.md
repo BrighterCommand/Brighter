@@ -202,7 +202,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: add the root check after parsing.
   - Traces to: FR-3; AC-8. Depends on: T1.5.
 
-- [ ] **TEST + IMPLEMENT: T1.7 — An output path outside `{root}/specs/` and `{root}/.work/modules/` is a usage error, and the two places are accepted**
+- [x] **TEST + IMPLEMENT: T1.7 — An output path outside `{root}/specs/` and `{root}/.work/modules/` is a usage error, and the two places are accepted**
   - **USE COMMAND**: `/tdd:test-first when --out lies outside both the root's specs directory and the root's .work/modules directory, including in the OS temp directory, it should exit 2 and write nothing, and inside each of the two it should pass the output check`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (rows `usage-out-outside`, `out-accepted-*`); fixture `no-src` (so an accepted path reaches the glob and exits `3`, not `2`)
