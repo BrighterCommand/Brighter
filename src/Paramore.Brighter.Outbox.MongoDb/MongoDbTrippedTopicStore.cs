@@ -23,6 +23,7 @@ THE SOFTWARE. */
 
 using MongoDB.Bson;
 using MongoDB.Driver;
+using Paramore.Brighter.BoxProvisioning;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.MongoDb;
 
@@ -45,8 +46,9 @@ public class MongoDbTrippedTopicStore : BaseMongoDb<TrippedTopicDocument>, IAmAT
     /// <param name="connectionProvider">The MongoDB connection provider, supplying the client.</param>
     /// <param name="configuration">The configuration whose <see cref="IAmAMongoDbConfiguration.TrippedTopics"/> names the trip collection.</param>
     /// <exception cref="ArgumentException">The configuration names no trip collection.</exception>
+    /// <exception cref="ConfigurationException">The trip collection's name is not a safe identifier.</exception>
     public MongoDbTrippedTopicStore(IAmAMongoDbConnectionProvider connectionProvider, IAmAMongoDbConfiguration configuration)
-        : base(connectionProvider, configuration, configuration.TrippedTopics ?? throw new ArgumentException("TrippedTopics can't be null"))
+        : base(connectionProvider, configuration, TripCollectionOf(configuration))
     {
     }
 
@@ -55,9 +57,17 @@ public class MongoDbTrippedTopicStore : BaseMongoDb<TrippedTopicDocument>, IAmAT
     /// </summary>
     /// <param name="configuration">The configuration whose <see cref="IAmAMongoDbConfiguration.TrippedTopics"/> names the trip collection.</param>
     /// <exception cref="ArgumentException">The configuration names no trip collection.</exception>
+    /// <exception cref="ConfigurationException">The trip collection's name is not a safe identifier.</exception>
     public MongoDbTrippedTopicStore(IAmAMongoDbConfiguration configuration)
         : this(new MongoDbConnectionProvider(configuration), configuration)
     {
+    }
+
+    private static MongoDbCollectionConfiguration TripCollectionOf(IAmAMongoDbConfiguration configuration)
+    {
+        var tripped = configuration.TrippedTopics ?? throw new ArgumentException("TrippedTopics can't be null");
+        Identifiers.AssertSafe(tripped.Name, nameof(IAmAMongoDbConfiguration.TrippedTopics));
+        return tripped;
     }
 
     /// <inheritdoc />
