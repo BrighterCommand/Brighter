@@ -635,6 +635,7 @@ None. Two items were ruled before this list was approved:
     - An unconstructed class has `"count":0,"files":[]`.
     - Abstract and static classes, and structs, have no entry.
     - Two `Acme.Dup` classes declared in modules M1 and M2 have one entry with `"modules":["M1","M2"]`, or two equal-count entries, as the README states (AC-17 second clause).
+  - **Characterise**: likely green from T4.5, whose `ConstructionIndex` already gives every concrete class an entry, internal and count 0 included, with one entry per identity listing every declaring module. Named mutations, one at a time, each reverted, in `ConstructionIndex.Of` and `IsConcrete`: keep only identities with a public declaration; drop entries whose `files` is empty; remove the `!IsAbstract && !IsStatic` test (or accept any kind, for the struct clause); list only the first declaring module. The row must fail under each.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should: treat kind `class` or `record` that is not abstract and not static as concrete. List every declaring module, and sort by identity.
   - Traces to: FR-11; ADR 0093 *Risks* (shared identity); AC-17. Depends on: T4.6.
