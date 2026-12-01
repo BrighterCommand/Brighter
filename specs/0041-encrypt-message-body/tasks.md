@@ -80,7 +80,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
   - **⛔ APPROVAL GATE**
   - Covers: FR-3.2, AC-3. Depends on: T3.
 
-- [ ] **TEST + IMPLEMENT: T6 - A message without the algorithm entry passes through unchanged**
+- [x] **TEST + IMPLEMENT: T6 - A message without the algorithm entry passes through unchanged**
   - **USE COMMAND**: `/tdd:test-first when a message without encryption headers is decrypted should return it unchanged`
   - Test file: `When_a_message_without_encryption_headers_is_decrypted_should_return_it_unchanged.cs`
   - Test should verify: a plaintext message with no `encryption_algorithm` entry comes back from `Unwrap` and `UnwrapAsync` with the same body bytes and content type, and the key store is not called.
