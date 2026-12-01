@@ -406,7 +406,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: count raw bytes, not decoded lines.
   - Traces to: FR-4; ADR 0093 *detection rules* (lines). Depends on: T3.1.
 
-- [ ] **TEST + IMPLEMENT: T3.3 — Every type kind is recognised as a top-level declaration, whatever the order of its modifiers, and a type keyword elsewhere declares nothing**
+- [x] **TEST + IMPLEMENT: T3.3 — Every type kind is recognised as a top-level declaration, whatever the order of its modifiers, and a type keyword elsewhere declares nothing**
   - **USE COMMAND**: `/tdd:test-first when the types fixture declares class struct interface enum delegate record record class and record struct with modifiers in any order each should be one top-level type of the right kind and where T class or an anonymous delegate should declare nothing`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `types-kinds`); fixture `types`
