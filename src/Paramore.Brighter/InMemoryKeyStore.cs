@@ -89,18 +89,42 @@ public class InMemoryKeyStore : IAmAKeyStore, IAmAKeyStoreAsync
     public Task<byte[]> UnwrapDataKeyAsync(string keyId, string keyVersion, byte[] wrappedKey, CancellationToken cancellationToken = default)
         => Task.FromResult(UnwrapDataKey(keyId, keyVersion, wrappedKey));
 
+    /// <summary>
+    /// Adds a new version of the key encryption key <paramref name="keyId"/> and makes it the current version.
+    /// The store keeps the older versions, so data keys they wrapped still unwrap.
+    /// </summary>
+    /// <param name="keyId">The <see cref="string"/> id of the key encryption key to rotate.</param>
+    public void Rotate(string keyId)
+    {
+        lock (_lock)
+        {
+            Versions(keyId).Add(RandomBytes(KEY_ENCRYPTION_KEY_SIZE_IN_BYTES));
+        }
+    }
+
     private (string keyVersion, byte[] keyEncryptionKey) CurrentKeyEncryptionKey(string keyId)
     {
         lock (_lock)
         {
-            if (!_keyEncryptionKeys.TryGetValue(keyId, out var versions))
+            var versions = Versions(keyId);
+            if (versions.Count == 0)
             {
-                versions = new List<byte[]> { RandomBytes(KEY_ENCRYPTION_KEY_SIZE_IN_BYTES) };
-                _keyEncryptionKeys.Add(keyId, versions);
+                versions.Add(RandomBytes(KEY_ENCRYPTION_KEY_SIZE_IN_BYTES));
             }
 
             return (versions.Count.ToString(CultureInfo.InvariantCulture), versions[versions.Count - 1]);
         }
+    }
+
+    private List<byte[]> Versions(string keyId)
+    {
+        if (!_keyEncryptionKeys.TryGetValue(keyId, out var versions))
+        {
+            versions = new List<byte[]>();
+            _keyEncryptionKeys.Add(keyId, versions);
+        }
+
+        return versions;
     }
 
     private byte[] KeyEncryptionKey(string keyId, string keyVersion)
