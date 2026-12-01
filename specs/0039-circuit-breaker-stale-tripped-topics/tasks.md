@@ -2629,7 +2629,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.47
   - References: `src/Paramore.Brighter.MongoDb/BaseMongoDb.cs:86-104`, `tests/Paramore.Brighter.MongoDb.Tests/When_resolving_an_existing_collection_with_ttl_should_ensure_the_index.cs`.
 
-- [ ] **TEST + IMPLEMENT: T3.49 - A first MongoDb trip sets TimeStamp to its stamp**
+- [x] **TEST + IMPLEMENT: T3.49 - A first MongoDb trip sets TimeStamp to its stamp**
   - **USE COMMAND**: `/tdd:test-first when a topic is first tripped through the mongodb trip store should set the document's TimeStamp to the stamp as a bson date, with or without a ttl`
   - Test location: "tests/Paramore.Brighter.MongoDb.Tests/CircuitBreaker"
   - Test file: `When_a_mongodb_trip_is_first_written_should_set_its_expiry_from_the_stamp.cs`
