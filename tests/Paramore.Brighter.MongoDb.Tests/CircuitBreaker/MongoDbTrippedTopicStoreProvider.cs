@@ -47,6 +47,15 @@ public sealed class MongoDbTrippedTopicStoreProvider : IAmATrippedTopicStoreProv
     public IAmATrippedTopicStore CreateStoreOverTheSameTable() =>
         new MongoDbTrippedTopicStore(ConfigurationFor(Const.Client));
 
+    public IAmATrippedTopicStore CreateStoreOverItsOwnClient(Action<CommandStartedEvent>? onCommandStarted = null)
+    {
+        var settings = MongoClientSettings.FromConnectionString(Const.ConnectionString);
+        if (onCommandStarted is not null)
+            settings.ClusterConfigurator = builder => builder.Subscribe(onCommandStarted);
+
+        return new MongoDbTrippedTopicStore(ConfigurationFor(new MongoClient(settings)));
+    }
+
     public Task<IAmATrippedTopicStore> CreateCountingStoreAsync(TrippedTopicStoreOperationCounter counter) =>
         Task.FromResult<IAmATrippedTopicStore>(new MongoDbTrippedTopicStore(ConfigurationFor(CreateCountingClient(counter))));
 
