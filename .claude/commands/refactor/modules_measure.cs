@@ -44,6 +44,7 @@ sealed record Invocation(string Root, string Out)
         RejectMissingDirectory(root);
         var output = Path.GetFullPath(Required(values, OUT_OPTION));
         RejectOutsideAllowedPlaces(root, output);
+        RejectUnusableOutput(output);
         return new Invocation(root, output);
     }
 
@@ -58,6 +59,24 @@ sealed record Invocation(string Root, string Out)
         if (!allowed.Any(place => output.StartsWith(place + Path.DirectorySeparatorChar, StringComparison.Ordinal)))
         {
             throw new UsageException($"{OUT_OPTION} {output} is outside {allowed[0]} and {allowed[1]}");
+        }
+    }
+
+    static void RejectUnusableOutput(string output)
+    {
+        if (!output.EndsWith(".json", StringComparison.Ordinal))
+        {
+            throw new UsageException($"{OUT_OPTION} {output} does not end in .json");
+        }
+
+        if (!Directory.Exists(Path.GetDirectoryName(output)))
+        {
+            throw new UsageException($"{OUT_OPTION} {output} has no existing parent directory");
+        }
+
+        if (Directory.Exists(output))
+        {
+            throw new UsageException($"{OUT_OPTION} {output} is an existing directory");
         }
     }
 

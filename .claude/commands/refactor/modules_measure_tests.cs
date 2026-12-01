@@ -54,6 +54,9 @@ void RunRows()
         fixture => ["--root", fixture.RootFile, "--out", fixture.OutPath],
         fixture => fixture.RootFile));
     Row("usage-out-outside", OutsideFailures);
+    Row("usage-out-not-json", () => OutputRefusalFailures("r.txt", createAsDirectory: false));
+    Row("usage-out-no-parent", () => OutputRefusalFailures(Path.Combine("missing", "r.json"), createAsDirectory: false));
+    Row("usage-out-directory", () => OutputRefusalFailures("d.json", createAsDirectory: true));
     Row("out-accepted-specs", () => AcceptedFailures(fixture => Path.Combine(fixture.Root, "specs", "s", "r.json")));
     Row("out-accepted-work-modules", () => AcceptedFailures(fixture => fixture.OutPath));
 }
@@ -195,6 +198,30 @@ IEnumerable<string> OutsideFailures()
     }
 }
 
+IEnumerable<string> OutputRefusalFailures(string relativeToModules, bool createAsDirectory)
+{
+    string OutputOf(MeasuredFixture fixture) => Path.Combine(fixture.Root, ".work", "modules", relativeToModules);
+
+    IEnumerable<string> DirectoryUnchanged(MeasuredFixture fixture)
+    {
+        if (createAsDirectory && (!Directory.Exists(OutputOf(fixture)) || Directory.EnumerateFileSystemEntries(OutputOf(fixture)).Any()))
+        {
+            yield return "expected the existing directory to be unchanged";
+        }
+    }
+
+    return UsageRefusalFailures(
+        fixture =>
+        {
+            Directory.CreateDirectory(createAsDirectory ? OutputOf(fixture) : Path.Combine(fixture.Root, ".work", "modules"));
+            return ["--root", fixture.Root, "--out", OutputOf(fixture)];
+        },
+        OutputOf,
+        "no-src",
+        OutputOf,
+        DirectoryUnchanged);
+}
+
 IEnumerable<string> AcceptedFailures(Func<MeasuredFixture, string> outPath)
 {
     //Arrange
@@ -227,7 +254,8 @@ IEnumerable<string> UsageRefusalFailures(
     Func<MeasuredFixture, string[]> arguments,
     Func<MeasuredFixture, string>? reasonNames = null,
     string fixtureName = "graph",
-    Func<MeasuredFixture, string>? written = null)
+    Func<MeasuredFixture, string>? written = null,
+    Func<MeasuredFixture, IEnumerable<string>>? further = null)
 {
     //Arrange
     using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, fixtureName);
@@ -266,6 +294,11 @@ IEnumerable<string> UsageRefusalFailures(
     if (File.Exists(written?.Invoke(fixture) ?? fixture.OutPath))
     {
         yield return "expected no file at the output path";
+    }
+
+    foreach (var failure in further?.Invoke(fixture) ?? [])
+    {
+        yield return failure;
     }
 }
 
