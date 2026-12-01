@@ -342,8 +342,10 @@ sealed record InternalsVisibleToOccurrence(string Path, int Line, string Form);
 
 sealed record ProjectEntry(string Name, string Path, IReadOnlyList<ResolvedReference> References, IReadOnlyList<GraphFault> Faults, IReadOnlyList<CountedFile> SourceFiles, IReadOnlyList<int> InternalsVisibleToItemLines);
 
-sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyList<ProjectEntry> TestProjects)
+sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyList<ProjectEntry> TestProjects, IReadOnlyList<InternalsVisibleToOccurrence> PropsInternalsVisibleTo)
 {
+    static readonly string[] PropsFiles = ["Directory.Build.props", "src/Directory.Build.props", "tests/Directory.Build.props"];
+
     static readonly string[] FaultKindOrder = ["cycle", "unresolved", "unevaluated-property", "unparseable"];
 
     public IReadOnlyList<GraphFault> Faults(DependencyGraph graph) =>
@@ -361,6 +363,7 @@ sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyLis
             .SelectMany(project => project.SourceFiles
                 .SelectMany(file => file.Facts.InternalsVisibleToLines.Select(line => new InternalsVisibleToOccurrence(file.Path, line, "attribute")))
                 .Concat(project.InternalsVisibleToItemLines.Select(line => new InternalsVisibleToOccurrence(project.Path, line, "msbuild-item"))))
+            .Concat(PropsInternalsVisibleTo)
             .OrderBy(occurrence => occurrence.Path, StringComparer.Ordinal)
             .ThenBy(occurrence => occurrence.Line)
             .ToList();
@@ -381,8 +384,16 @@ sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyLis
         var sourceFiles = SourceFileFilter.Attribute(root, modules.Concat(testProjects).ToList());
         return new ProjectCatalogue(
             modules.Select(module => WithReferences(root, module, resolver, sourceFiles)).ToList(),
-            testProjects.Select(testProject => WithReferences(root, testProject, resolver, sourceFiles)).ToList());
+            testProjects.Select(testProject => WithReferences(root, testProject, resolver, sourceFiles)).ToList(),
+            PropsOccurrences(root));
     }
+
+    static List<InternalsVisibleToOccurrence> PropsOccurrences(string root) =>
+        PropsFiles
+            .Where(path => File.Exists(System.IO.Path.Combine(root, path)))
+            .SelectMany(path => ProjectFileReader.Read(System.IO.Path.Combine(root, path)).InternalsVisibleToLines
+                .Select(line => new InternalsVisibleToOccurrence(path, line, "msbuild-item")))
+            .ToList();
 
     public static IEnumerable<string> ModuleTargets(ProjectEntry project) =>
         project.References.Where(reference => reference.Kind == "module").Select(reference => reference.Target).Distinct();

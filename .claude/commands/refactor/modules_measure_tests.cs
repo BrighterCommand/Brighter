@@ -90,6 +90,7 @@ void RunRows()
     Row("tests-not-counted", TestsNotCountedFailures);
     Row("tests-entries", TestsEntriesFailures);
     Row("ivt", IvtFailures);
+    Row("ivt-props", IvtPropsFailures);
     Row("internal-fault", InternalFaultFailures);
 }
 
@@ -1275,6 +1276,53 @@ IEnumerable<string> IvtFailures()
     if (total != "2")
     {
         yield return $"expected totals.internals_visible_to 2, got {total}";
+    }
+}
+
+IEnumerable<string> IvtPropsFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "ivt-props");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var occurrences = (record["internals_visible_to"]?.AsArray() ?? [])
+        .Select(entry => entry?.ToJsonString())
+        .ToArray();
+    string[] expected =
+    [
+        "{\"path\":\"Directory.Build.props\",\"line\":3,\"form\":\"msbuild-item\"}",
+    ];
+    if (!occurrences.SequenceEqual(expected))
+    {
+        yield return $"expected internals_visible_to {string.Join(", ", expected)}, got {string.Join(", ", occurrences)}";
+    }
+
+    var total = record["totals"]?["internals_visible_to"]?.ToJsonString();
+    if (total != "1")
+    {
+        yield return $"expected totals.internals_visible_to 1, got {total}";
     }
 }
 
