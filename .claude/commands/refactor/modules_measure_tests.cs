@@ -68,6 +68,7 @@ void RunRows()
     Row("faults-unresolved", FaultsUnresolvedFailures);
     Row("faults-unevaluated", FaultsUnevaluatedFailures);
     Row("faults-unparseable", FaultsUnparseableFailures);
+    Row("faults-cycle", FaultsCycleFailures);
 }
 
 void Row(string name, Func<IEnumerable<string>> assertions)
@@ -700,6 +701,54 @@ IEnumerable<string> FaultsUnparseableFailures()
     else if ((module["references"]?.AsArray().Count ?? -1) != 0)
     {
         yield return $"expected D to hold no references, got {module["references"]?.ToJsonString()}";
+    }
+}
+
+IEnumerable<string> FaultsCycleFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "faults");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var faults = FaultsOfKind(record, "cycle");
+    string[] expectedFaults = ["{\"kind\":\"cycle\",\"modules\":[\"A\",\"B\"]}"];
+    if (!faults.SequenceEqual(expectedFaults))
+    {
+        yield return $"expected graph_faults {string.Join(", ", expectedFaults)}, got {string.Join(", ", faults)}";
+    }
+
+    var all = record["graph_faults"]?.AsArray() ?? [];
+    if (all.FirstOrDefault()?["kind"]?.GetValue<string>() != "cycle")
+    {
+        yield return $"expected the cycle fault listed first, got {all.FirstOrDefault()?.ToJsonString()}";
+    }
+
+    var totals = record["totals"];
+    if (totals?["cycles"]?.GetValue<int>() != 1)
+    {
+        yield return $"expected totals.cycles 1, got {totals?["cycles"]?.ToJsonString()}";
+    }
+
+    if (totals?["graph_faults"]?.GetValue<int>() != all.Count)
+    {
+        yield return $"expected totals.graph_faults {all.Count}, got {totals?["graph_faults"]?.ToJsonString()}";
     }
 }
 

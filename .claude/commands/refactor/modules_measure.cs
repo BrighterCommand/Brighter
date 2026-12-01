@@ -45,16 +45,18 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
 
     public static MeasuredRecord From(ProjectCatalogue catalogue) => From(catalogue, DependencyGraph.From(catalogue.Modules));
 
-    static MeasuredRecord From(ProjectCatalogue catalogue, DependencyGraph graph) => new(
+    static MeasuredRecord From(ProjectCatalogue catalogue, DependencyGraph graph) => From(catalogue, graph, catalogue.Faults(graph));
+
+    static MeasuredRecord From(ProjectCatalogue catalogue, DependencyGraph graph, IReadOnlyList<GraphFault> faults) => new(
     [
         ("schema", RecordWriter.Text(SCHEMA)),
         ("schema_version", SCHEMA_VERSION.ToString(CultureInfo.InvariantCulture)),
-        ("totals", Totals(catalogue, graph)),
+        ("totals", Totals(catalogue, graph, faults)),
         ("candidate_rules", CANDIDATE_RULES),
         ("modules", ModuleElements(catalogue, graph)),
         ("test_projects", TestProjectElements(catalogue.TestProjects)),
         ("edges", EdgeElements(graph)),
-        ("graph_faults", FaultElements(catalogue)),
+        ("graph_faults", FaultElements(faults)),
         ("types", "[]"),
         ("seams", "[]"),
         ("test_constructions", "[]"),
@@ -62,16 +64,17 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
         ("candidates", "[]"),
     ]);
 
-    static string Totals(ProjectCatalogue catalogue, DependencyGraph graph) =>
-        $"{{\"modules\":{catalogue.Modules.Count},\"test_projects\":{catalogue.TestProjects.Count},\"edges\":{graph.Edges.Count},\"ct\":{graph.TotalCoupling},\"cycles\":0,\"internals_visible_to\":0,\"graph_faults\":{catalogue.Faults.Count}}}";
+    static string Totals(ProjectCatalogue catalogue, DependencyGraph graph, IReadOnlyList<GraphFault> faults) =>
+        $"{{\"modules\":{catalogue.Modules.Count},\"test_projects\":{catalogue.TestProjects.Count},\"edges\":{graph.Edges.Count},\"ct\":{graph.TotalCoupling},\"cycles\":{faults.Count(fault => fault.Kind == GraphFault.CYCLE)},\"internals_visible_to\":0,\"graph_faults\":{faults.Count}}}";
 
     static string EdgeElements(DependencyGraph graph) =>
         Elements(graph.Edges, edge =>
             $"{{\"from\":{RecordWriter.Text(edge.From)},\"to\":{RecordWriter.Text(edge.To)}}}");
 
-    static string FaultElements(ProjectCatalogue catalogue) =>
-        Elements(catalogue.Faults, fault =>
-            $"{{\"kind\":{RecordWriter.Text(fault.Kind)},\"project\":{RecordWriter.Text(fault.Project)},\"line\":{fault.Line}{IncludeMember(fault)}}}");
+    static string FaultElements(IReadOnlyList<GraphFault> faults) =>
+        Elements(faults, fault => fault.Modules is { } modules
+            ? $"{{\"kind\":{RecordWriter.Text(fault.Kind)},\"modules\":[{string.Join(",", modules.Select(RecordWriter.Text))}]}}"
+            : $"{{\"kind\":{RecordWriter.Text(fault.Kind)},\"project\":{RecordWriter.Text(fault.Project)},\"line\":{fault.Line}{IncludeMember(fault)}}}");
 
     static string IncludeMember(GraphFault fault) =>
         fault.Include == null ? "" : $",\"include\":{RecordWriter.Text(fault.Include)}";
@@ -98,7 +101,12 @@ sealed record ResolvedTarget(string Kind, string Target);
 
 sealed record ResolvedReference(int Line, string Include, string Kind, string Target);
 
-sealed record GraphFault(string Kind, string Project, int Line, string? Include);
+sealed record GraphFault(string Kind, string Project, int Line, string? Include, IReadOnlyList<string>? Modules = null)
+{
+    public const string CYCLE = "cycle";
+
+    public static GraphFault Cycle(IReadOnlyList<string> modules) => new(CYCLE, modules[0], 0, null, modules);
+}
 
 sealed record ProjectEntry(string Name, string Path, IReadOnlyList<ResolvedReference> References, IReadOnlyList<GraphFault> Faults);
 
@@ -106,9 +114,10 @@ sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyLis
 {
     static readonly string[] FaultKindOrder = ["cycle", "unresolved", "unevaluated-property", "unparseable"];
 
-    public IReadOnlyList<GraphFault> Faults =>
+    public IReadOnlyList<GraphFault> Faults(DependencyGraph graph) =>
         Modules.Concat(TestProjects)
             .SelectMany(project => project.Faults)
+            .Concat(graph.Cycles.Select(GraphFault.Cycle))
             .OrderBy(fault => Array.IndexOf(FaultKindOrder, fault.Kind))
             .ThenBy(fault => fault.Project, StringComparer.Ordinal)
             .ThenBy(fault => fault.Line)
@@ -280,6 +289,8 @@ sealed record DependencyGraph(IReadOnlyList<Edge> Edges)
 
     public int TotalCoupling => Edges.Count * 2;
 
+    public IEnumerable<IReadOnlyList<string>> Cycles => StronglyConnectedComponents.Of(Edges).Where(component => component.Count >= 2);
+
     public int Ce(string module) => Edges.Count(edge => edge.From == module);
 
     public int Ca(string module) => Edges.Count(edge => edge.To == module);
@@ -291,6 +302,78 @@ sealed record DependencyGraph(IReadOnlyList<Edge> Edges)
         return total == 0
             ? "null"
             : Math.Round((decimal)ce / total, 2, MidpointRounding.AwayFromZero).ToString("0.00", CultureInfo.InvariantCulture);
+    }
+}
+
+sealed class StronglyConnectedComponents
+{
+    readonly Dictionary<string, List<string>> _successors;
+    readonly Dictionary<string, int> _index = new(StringComparer.Ordinal);
+    readonly Dictionary<string, int> _lowLink = new(StringComparer.Ordinal);
+    readonly Stack<string> _stack = new();
+    readonly HashSet<string> _onStack = new(StringComparer.Ordinal);
+    readonly List<IReadOnlyList<string>> _components = [];
+
+    StronglyConnectedComponents(IReadOnlyList<Edge> edges) =>
+        _successors = edges
+            .SelectMany(edge => new[] { edge.From, edge.To })
+            .Distinct(StringComparer.Ordinal)
+            .ToDictionary(node => node, node => edges.Where(edge => edge.From == node).Select(edge => edge.To).Order(StringComparer.Ordinal).ToList(), StringComparer.Ordinal);
+
+    public static IReadOnlyList<IReadOnlyList<string>> Of(IReadOnlyList<Edge> edges)
+    {
+        var finder = new StronglyConnectedComponents(edges);
+        foreach (var node in finder._successors.Keys.Order(StringComparer.Ordinal))
+        {
+            if (!finder._index.ContainsKey(node))
+            {
+                finder.Visit(node);
+            }
+        }
+
+        return finder._components
+            .OrderBy(component => component[0], StringComparer.Ordinal)
+            .ToList();
+    }
+
+    void Visit(string node)
+    {
+        _index[node] = _lowLink[node] = _index.Count;
+        _stack.Push(node);
+        _onStack.Add(node);
+        foreach (var successor in _successors[node])
+        {
+            if (!_index.ContainsKey(successor))
+            {
+                Visit(successor);
+                _lowLink[node] = Math.Min(_lowLink[node], _lowLink[successor]);
+            }
+            else if (_onStack.Contains(successor))
+            {
+                _lowLink[node] = Math.Min(_lowLink[node], _index[successor]);
+            }
+        }
+
+        if (_lowLink[node] == _index[node])
+        {
+            _components.Add(PopComponent(node));
+        }
+    }
+
+    List<string> PopComponent(string root)
+    {
+        var component = new List<string>();
+        string member;
+        do
+        {
+            member = _stack.Pop();
+            _onStack.Remove(member);
+            component.Add(member);
+        }
+        while (member != root);
+
+        component.Sort(StringComparer.Ordinal);
+        return component;
     }
 }
 
