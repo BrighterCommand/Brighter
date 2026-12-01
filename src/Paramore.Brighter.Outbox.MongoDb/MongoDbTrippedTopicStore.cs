@@ -35,13 +35,15 @@ namespace Paramore.Brighter.Outbox.MongoDb;
 /// <remarks>
 /// The store keeps one document per topic, keeps the later of the stored and written stamps, and marks a document ended
 /// rather than deleting it. Stamps are stored as UTC ticks in 64-bit integers, because a BSON date holds only milliseconds.
-/// Each topic is written by one atomic pipeline upsert. Ending expired trips marks them with a claim token in one command
+/// Each topic is written by one atomic pipeline upsert, retried once on a duplicate-key error, as a relational store retries a
+/// deadlock; the server retries a racing first upsert itself from MongoDb 4.2, so the retry covers only the older race. Ending expired trips marks them with a claim token in one command
 /// and reads back the documents that carry the token in a second.
 /// </remarks>
 public class MongoDbTrippedTopicStore : BaseMongoDb<TrippedTopicDocument>, IAmATrippedTopicStore
 {
     private const long UnixEpochTicks = 621355968000000000;
     private const int TicksPerMillisecond = 10000;
+    private const int DuplicateKeyCode = 11000;
     private static readonly TimeSpan s_minimumTimeToLive = TimeSpan.FromDays(7);
 
     /// <summary>
@@ -131,11 +133,7 @@ public class MongoDbTrippedTopicStore : BaseMongoDb<TrippedTopicDocument>, IAmAT
         var results = new List<TripWriteResult>(inOrdinalTopicOrder.Count);
         foreach (var trip in inOrdinalTopicOrder)
         {
-            var stored = await collection.FindOneAndUpdateAsync(
-                Builders<TrippedTopicDocument>.Filter.Eq(document => document.Topic, trip.Topic.Value),
-                UpsertPipeline(trip.TripTime.UtcTicks),
-                new FindOneAndUpdateOptions<TrippedTopicDocument> { IsUpsert = true, ReturnDocument = ReturnDocument.After },
-                cancellationToken).ConfigureAwait(false);
+            var stored = await UpsertOnceMoreOnDuplicateKeyAsync(collection, trip, cancellationToken).ConfigureAwait(false);
 
             results.Add(new TripWriteResult(
                 trip.Topic,
@@ -146,6 +144,34 @@ public class MongoDbTrippedTopicStore : BaseMongoDb<TrippedTopicDocument>, IAmAT
 
         return results;
     }
+
+    private static async Task<TrippedTopicDocument> UpsertOnceMoreOnDuplicateKeyAsync(
+        IMongoCollection<TrippedTopicDocument> collection, TopicTrip trip, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await UpsertAsync(collection, trip, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (IsDuplicateKey(exception))
+        {
+            return await UpsertAsync(collection, trip, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static Task<TrippedTopicDocument> UpsertAsync(
+        IMongoCollection<TrippedTopicDocument> collection, TopicTrip trip, CancellationToken cancellationToken) =>
+        collection.FindOneAndUpdateAsync(
+            Builders<TrippedTopicDocument>.Filter.Eq(document => document.Topic, trip.Topic.Value),
+            UpsertPipeline(trip.TripTime.UtcTicks),
+            new FindOneAndUpdateOptions<TrippedTopicDocument> { IsUpsert = true, ReturnDocument = ReturnDocument.After },
+            cancellationToken);
+
+    private static bool IsDuplicateKey(Exception exception) => exception switch
+    {
+        MongoCommandException command => command.Code == DuplicateKeyCode,
+        MongoWriteException write => write.WriteError?.Category == ServerErrorCategory.DuplicateKey,
+        _ => false
+    };
 
     private static List<TopicTrip> InOrdinalTopicOrder(IReadOnlyList<TopicTrip> trips)
     {
