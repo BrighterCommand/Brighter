@@ -198,11 +198,21 @@ static class CandidateRules
 {
     const int HUB_MIN_CA = 10;
     const decimal HUB_MIN_PERCENT_PUBLIC = 80.0m;
+    const int SEAM_MIN_HOOKS = 10;
 
     static readonly string[] NecessityPhrases = ["internal use only", "not intended for direct application use"];
 
     public static IReadOnlyList<Candidate> Apply(ProjectCatalogue catalogue, DependencyGraph graph) =>
-        [.. HubModules(catalogue, graph), .. PublicByNecessity(catalogue)];
+        [.. HubModules(catalogue, graph), .. PublicByNecessity(catalogue), .. InheritanceSeams(catalogue)];
+
+    static List<Candidate> InheritanceSeams(ProjectCatalogue catalogue) =>
+        SeamFinder.Find(catalogue)
+            .Where(seam => seam.Hooks >= SEAM_MIN_HOOKS && seam.DerivingModules.Count > 0)
+            .Select(seam => new Candidate(
+                "inheritance-seam",
+                seam.Identity,
+                $"{{\"module\":{RecordWriter.Text(seam.Module)},\"hooks\":{seam.Hooks},\"deriving_modules\":[{string.Join(",", seam.DerivingModules.Select(RecordWriter.Text))}]}}"))
+            .ToList();
 
     static List<Candidate> PublicByNecessity(ProjectCatalogue catalogue) =>
         catalogue.Modules

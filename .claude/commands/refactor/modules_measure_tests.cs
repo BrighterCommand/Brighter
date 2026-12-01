@@ -96,6 +96,7 @@ void RunRows()
     Row("internal-fault", InternalFaultFailures);
     Row("candidates-hub", CandidatesHubFailures);
     Row("candidates-by-necessity", CandidatesByNecessityFailures);
+    Row("candidates-seam", CandidatesSeamFailures);
 }
 
 void Row(string name, Func<IEnumerable<string>> assertions)
@@ -1253,6 +1254,54 @@ IEnumerable<string> CandidatesByNecessityFailures()
         {
             yield return $"expected {name} evidence module Necessity and comments [{expectedComment}], got {evidence.ToJsonString()}";
         }
+    }
+}
+
+IEnumerable<string> CandidatesSeamFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "candidates");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var seams = (record["candidates"]?.AsArray() ?? [])
+        .Where(entry => entry?["kind"]?.GetValue<string>() == "inheritance-seam")
+        .ToArray();
+    var ids = seams.Select(entry => entry?["id"]?.GetValue<string>()).ToArray();
+    if (!ids.SequenceEqual(["inheritance-seam:Acme.Candidates.Seam.Wide"]))
+    {
+        yield return $"expected inheritance-seam candidates inheritance-seam:Acme.Candidates.Seam.Wide only, got {string.Join(", ", ids)}";
+    }
+
+    var evidence = seams.FirstOrDefault()?["evidence"]?.AsObject();
+    if (evidence == null || !evidence.Select(member => member.Key).SequenceEqual(["module", "hooks", "deriving_modules"]))
+    {
+        yield return $"expected Wide evidence module, hooks, deriving_modules, got {evidence?.ToJsonString()}";
+    }
+    else if (evidence["module"]?.GetValue<string>() != "Seam" || evidence["hooks"]?.ToJsonString() != "10" || evidence["deriving_modules"]?.ToJsonString() != "[\"Deriver\"]")
+    {
+        yield return $"expected Wide evidence module Seam, hooks 10, deriving_modules [\"Deriver\"], got {evidence.ToJsonString()}";
     }
 }
 
