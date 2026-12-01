@@ -88,6 +88,7 @@ void RunRows()
     Row("seams-deriving", SeamsDerivingFailures);
     Row("tests-counted", TestsCountedFailures);
     Row("tests-not-counted", TestsNotCountedFailures);
+    Row("tests-entries", TestsEntriesFailures);
     Row("internal-fault", InternalFaultFailures);
 }
 
@@ -1177,6 +1178,50 @@ IEnumerable<string> TestsNotCountedFailures()
         "Acme.CommandProcessor|3|[\"tests/Core.Tests/PlainTests.cs\",\"tests/Core.Tests/RepeatedTests.cs\",\"tests/Core.Tests/SpacedTests.cs\"]",
         "Acme.CommandProcessorBuilder|1|[\"tests/Core.Tests/NearMissTests.cs\"]",
         "Acme.Foo|0|[]",
+    ];
+    if (!constructions.SequenceEqual(expected))
+    {
+        yield return $"expected constructions {string.Join(", ", expected)}, got {string.Join(", ", constructions)}";
+    }
+}
+
+IEnumerable<string> TestsEntriesFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "tests");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var constructions = (record["test_constructions"]?.AsArray() ?? [])
+        .Where(entry => entry?["identity"]?.GetValue<string>() is "Acme.InternalWidget" or "Acme.Foo" or "Acme.Dup" or "Acme.AbstractShape" or "Acme.StaticHelper" or "Acme.Point")
+        .Select(entry => $"{entry?["identity"]?.GetValue<string>()}|{entry?["count"]?.ToJsonString()}|{entry?["files"]?.ToJsonString()}|{entry?["modules"]?.ToJsonString()}")
+        .ToArray();
+    string[] expected =
+    [
+        "Acme.Dup|0|[]|[\"M1\",\"M2\"]",
+        "Acme.Foo|0|[]|[\"Core\"]",
+        "Acme.InternalWidget|1|[\"tests/Core.Tests/EntriesTests.cs\"]|[\"Core\"]",
     ];
     if (!constructions.SequenceEqual(expected))
     {
