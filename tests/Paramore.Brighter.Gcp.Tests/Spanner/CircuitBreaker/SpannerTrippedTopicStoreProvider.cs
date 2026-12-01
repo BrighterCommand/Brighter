@@ -63,7 +63,7 @@ public sealed class SpannerTrippedTopicStoreProvider : IAmATrippedTopicStoreProv
 
     /// <summary>
     /// Reports the backend as not held: held-backend cancellation on Spanner is not tested, because the emulator aborts a
-    /// concurrent read-write transaction instead of blocking it; tracked issue to be opened by the owner.
+    /// concurrent read-write transaction instead of blocking it; tracked in issue #4801.
     /// </summary>
     /// <param name="holdFor">How long a held backend would stay held; unused because the backend is not held.</param>
     public async Task<TrippedTopicStoreCancellationSetup> PrepareCancellationAsync(TimeSpan holdFor)
