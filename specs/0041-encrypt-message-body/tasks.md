@@ -129,7 +129,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
   - Implementation should: an `EncryptionAlgorithm` enum (`A256GCM`, `A256CBC_HS512`) with the JOSE names on the wire; the RFC 7518 construction exactly as ADR *Algorithms* gives it, using only APIs present on `netstandard2.0` (`Aes.Create()`, `HMACSHA512`, `RandomNumberGenerator.Create()`) and a hand-written constant-time compare, in one code path for every target. Request a 64-byte data key. Move `InMemoryKeyStore`'s wrapping to this code if T1 used `A256GCM`.
   - Covers: FR-4, AC-1. ADR *Algorithms*. Depends on: T8.
 
-- [ ] **CHARACTERISE: T12 - The A256CBC-HS512 wire format is the one RFC 7518 defines**
+- [x] **CHARACTERISE: T12 - The A256CBC-HS512 wire format is the one RFC 7518 defines**
   - **USE COMMAND**: `/tdd:test-first when a message is encrypted with A256CBC-HS512 should write the RFC 7518 wire format`
   - Test file: `When_a_message_is_encrypted_with_A256CBC_HS512_should_write_the_RFC_7518_wire_format.cs`
   - Test should verify, with `FixedDataKeyStore` returning a known 64-byte key: the test splits the body into 16-byte IV, ciphertext and 32-byte tag; recomputes the tag in the test with `HMACSHA512` over AAD ‖ IV ‖ ciphertext ‖ AL using the first 32 key bytes; checks it equals the body's tag; and decrypts with `Aes` (CBC, PKCS7) and the last 32 key bytes to the plaintext.
