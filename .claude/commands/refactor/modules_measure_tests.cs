@@ -86,6 +86,7 @@ void RunRows()
     Row("marker-non-forms", MarkerNonFormsFailures);
     Row("seams-hooks", SeamsHooksFailures);
     Row("seams-deriving", SeamsDerivingFailures);
+    Row("seams-order", SeamsOrderFailures);
     Row("tests-counted", TestsCountedFailures);
     Row("tests-not-counted", TestsNotCountedFailures);
     Row("tests-entries", TestsEntriesFailures);
@@ -1095,6 +1096,50 @@ IEnumerable<string> SeamsDerivingFailures()
         .Select(seam => $"{seam?["identity"]?.GetValue<string>()}|{seam?["module"]?.GetValue<string>()}|{seam?["deriving_modules"]?.ToJsonString()}")
         .ToArray();
     string[] expectedSeams = ["Acme.Seams.Base|S|[\"D1\",\"D3\"]"];
+    if (!seams.SequenceEqual(expectedSeams))
+    {
+        yield return $"expected seams {string.Join(", ", expectedSeams)}, got {string.Join(", ", seams)}";
+    }
+}
+
+IEnumerable<string> SeamsOrderFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "seams");
+    File.WriteAllText(
+        Path.Combine(materialised.Root, "src/S/Adapter.cs"),
+        "namespace Acme.Seams;\n\npublic class Adapter\n{\n    protected virtual void Hook() { }\n}\n");
+    File.WriteAllText(
+        Path.Combine(materialised.Root, "src/D2/Base.cs"),
+        "namespace Acme.Seams;\n\npublic class Base\n{\n    protected virtual void Hook() { }\n}\n");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var seams = (record["seams"]?.AsArray() ?? [])
+        .Select(seam => $"{seam?["identity"]?.GetValue<string>()}|{seam?["module"]?.GetValue<string>()}")
+        .ToArray();
+    string[] expectedSeams = ["Acme.Seams.Adapter|S", "Acme.Seams.Base|D2", "Acme.Seams.Base|S"];
     if (!seams.SequenceEqual(expectedSeams))
     {
         yield return $"expected seams {string.Join(", ", expectedSeams)}, got {string.Join(", ", seams)}";
