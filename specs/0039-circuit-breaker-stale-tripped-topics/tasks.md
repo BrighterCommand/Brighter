@@ -2492,7 +2492,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.35
   - References: T3.29.
 
-- [ ] **TEST + IMPLEMENT: T3.40 - AddSpannerTrippedTopics creates the trip table and index on a fresh database, is idempotent, and matches GetDDL run by hand**
+- [x] **TEST + IMPLEMENT: T3.40 - AddSpannerTrippedTopics creates the trip table and index on a fresh database, is idempotent, and matches GetDDL run by hand**
   - **USE COMMAND**: `/tdd:test-first when the spanner trip table provisioner runs on a fresh emulator database should create the table and index and stamp version 1, change nothing on a re-run, and match the table created by hand from GetDDL`
   - Test location: "tests/Paramore.Brighter.Gcp.Tests/Spanner/BoxProvisioning"
   - Test file: `When_spanner_tripped_topics_provisioner_runs_on_fresh_database_it_should_create_the_trip_table.cs`
