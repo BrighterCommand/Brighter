@@ -199,11 +199,33 @@ static class CandidateRules
     const int HUB_MIN_CA = 10;
     const decimal HUB_MIN_PERCENT_PUBLIC = 80.0m;
     const int SEAM_MIN_HOOKS = 10;
+    const int PINNING_MIN_FILES = 20;
+
+    static readonly string[] PinningBasePrefixes = ["IAmA", "IAmAn"];
 
     static readonly string[] NecessityPhrases = ["internal use only", "not intended for direct application use"];
 
     public static IReadOnlyList<Candidate> Apply(ProjectCatalogue catalogue, DependencyGraph graph) =>
-        [.. HubModules(catalogue, graph), .. PublicByNecessity(catalogue), .. InheritanceSeams(catalogue)];
+        [.. HubModules(catalogue, graph), .. PublicByNecessity(catalogue), .. InheritanceSeams(catalogue), .. TestPinning(catalogue)];
+
+    static List<Candidate> TestPinning(ProjectCatalogue catalogue) =>
+        catalogue.Modules
+            .SelectMany(module => module.SourceFiles
+                .SelectMany(file => file.Facts.Types.Select(declaration => (Module: module.Name, Declaration: declaration))))
+            .GroupBy(entry => (entry.Module, entry.Declaration.Identity))
+            .Where(group => group.Any(entry => entry.Declaration.IsPublic) && ConstructionIndex.IsConcrete(group.Select(entry => entry.Declaration).ToList()) && group.Any(entry => NamesPinningBase(entry.Declaration)))
+            .Select(group => (group.Key, Files: ConstructionIndex.FilesConstructing(catalogue, group.First().Declaration)))
+            .Where(entry => entry.Files.Count >= PINNING_MIN_FILES)
+            .OrderBy(entry => entry.Key.Identity, StringComparer.Ordinal)
+            .ThenBy(entry => entry.Key.Module, StringComparer.Ordinal)
+            .Select(entry => new Candidate(
+                "test-pinning",
+                entry.Key.Identity,
+                $"{{\"module\":{RecordWriter.Text(entry.Key.Module)},\"count\":{entry.Files.Count},\"test_projects\":[{string.Join(",", entry.Files.Select(file => file.Project).Distinct(StringComparer.Ordinal).OrderBy(project => project, StringComparer.Ordinal).Select(RecordWriter.Text))}]}}"))
+            .ToList();
+
+    static bool NamesPinningBase(DeclaredType declaration) =>
+        declaration.BaseList.Any(entry => PinningBasePrefixes.Any(prefix => SeamFinder.SimpleName(entry).StartsWith(prefix, StringComparison.Ordinal)));
 
     static List<Candidate> InheritanceSeams(ProjectCatalogue catalogue) =>
         SeamFinder.Find(catalogue)
@@ -315,7 +337,7 @@ static class SeamFinder
     static bool NamesFirst(DeclaredType candidate, DeclaredType seam) =>
         candidate.BaseList.Count > 0 && SimpleName(candidate.BaseList[0]) == seam.Name && ArityOf(candidate.BaseList[0]) == seam.Arity;
 
-    static string SimpleName(string entry)
+    public static string SimpleName(string entry)
     {
         var generic = entry.IndexOf('<');
         var name = generic < 0 ? entry : entry[..generic];
@@ -421,7 +443,18 @@ static class ConstructionIndex
             .ToList();
     }
 
-    static bool IsConcrete(IReadOnlyList<DeclaredType> declarations) =>
+    public static IReadOnlyList<(string Project, string Path)> FilesConstructing(ProjectCatalogue catalogue, DeclaredType declaration)
+    {
+        var construction = new Construction(declaration.Name, declaration.Arity);
+        return catalogue.TestProjects
+            .SelectMany(testProject => testProject.SourceFiles
+                .Where(file => file.Facts.Constructions.Contains(construction))
+                .Select(file => (Project: testProject.Name, file.Path)))
+            .DistinctBy(entry => entry.Path)
+            .ToList();
+    }
+
+    public static bool IsConcrete(IReadOnlyList<DeclaredType> declarations) =>
         declarations[0].Kind is "class" or "record" && declarations.All(declaration => !declaration.IsAbstract && !declaration.IsStatic);
 }
 

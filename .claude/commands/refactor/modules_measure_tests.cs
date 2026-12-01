@@ -97,6 +97,7 @@ void RunRows()
     Row("candidates-hub", CandidatesHubFailures);
     Row("candidates-by-necessity", CandidatesByNecessityFailures);
     Row("candidates-seam", CandidatesSeamFailures);
+    Row("candidates-pinning", CandidatesPinningFailures);
 }
 
 void Row(string name, Func<IEnumerable<string>> assertions)
@@ -1305,6 +1306,54 @@ IEnumerable<string> CandidatesSeamFailures()
     }
 }
 
+IEnumerable<string> CandidatesPinningFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "candidates");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var pinned = (record["candidates"]?.AsArray() ?? [])
+        .Where(entry => entry?["kind"]?.GetValue<string>() == "test-pinning")
+        .ToArray();
+    var ids = pinned.Select(entry => entry?["id"]?.GetValue<string>()).ToArray();
+    if (!ids.SequenceEqual(["test-pinning:Acme.Candidates.Pinning.Pinned20"]))
+    {
+        yield return $"expected test-pinning candidates test-pinning:Acme.Candidates.Pinning.Pinned20 only, got {string.Join(", ", ids)}";
+    }
+
+    var evidence = pinned.FirstOrDefault()?["evidence"]?.AsObject();
+    if (evidence == null || !evidence.Select(member => member.Key).SequenceEqual(["module", "count", "test_projects"]))
+    {
+        yield return $"expected Pinned20 evidence module, count, test_projects, got {evidence?.ToJsonString()}";
+    }
+    else if (evidence["module"]?.GetValue<string>() != "Pinning" || evidence["count"]?.ToJsonString() != "20" || evidence["test_projects"]?.ToJsonString() != "[\"Pin.Tests.A\",\"Pin.Tests.B\"]")
+    {
+        yield return $"expected Pinned20 evidence module Pinning, count 20, test_projects [\"Pin.Tests.A\",\"Pin.Tests.B\"], got {evidence.ToJsonString()}";
+    }
+}
+
 IEnumerable<string> TestsCountedFailures()
 {
     //Arrange
@@ -2291,6 +2340,20 @@ static class CandidatesGenerator
     {
         GenerateHub(root, "H1", 323, 81);
         GenerateHub(root, "H2", 318, 80);
+        GeneratePinningTests(root);
+    }
+
+    static void GeneratePinningTests(string root)
+    {
+        foreach (var number in Enumerable.Range(1, 20))
+        {
+            var project = number <= 10 ? "Pin.Tests.A" : "Pin.Tests.B";
+            var pinned19 = number <= 19 ? "        _ = new Pinned19();\n" : "";
+            var text = $"using Acme.Candidates.Pinning;\n\nnamespace Pin.Tests;\n\npublic class PinTests{number:00}\n{{\n    public void Construct()\n    {{\n        _ = new Pinned20();\n{pinned19}        _ = new Unpinned20();\n    }}\n}}\n";
+            var directory = Path.Combine(root, "tests", project);
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(Path.Combine(directory, $"PinTests{number:00}.cs"), text);
+        }
     }
 
     static void GenerateHub(string root, string module, int publicCount, int internalCount)
