@@ -53,6 +53,9 @@ void RunRows()
     Row("usage-root-file", () => UsageRefusalFailures(
         fixture => ["--root", fixture.RootFile, "--out", fixture.OutPath],
         fixture => fixture.RootFile));
+    Row("usage-out-outside", OutsideFailures);
+    Row("out-accepted-specs", () => AcceptedFailures(fixture => Path.Combine(fixture.Root, "specs", "s", "r.json")));
+    Row("out-accepted-work-modules", () => AcceptedFailures(fixture => fixture.OutPath));
 }
 
 void Row(string name, Func<IEnumerable<string>> assertions)
@@ -164,10 +167,70 @@ IEnumerable<string> MaterialiseMissingFailures()
     }
 }
 
-IEnumerable<string> UsageRefusalFailures(Func<MeasuredFixture, string[]> arguments, Func<MeasuredFixture, string>? reasonNames = null)
+IEnumerable<string> OutsideFailures()
+{
+    var unique = $"{Guid.NewGuid():N}.json";
+    var cases = new (string Name, Func<MeasuredFixture, string> OutPath)[]
+    {
+        ("root", fixture => Path.Combine(fixture.Root, "out.json")),
+        ("src", fixture => Path.Combine(fixture.Root, "src", "x.json")),
+        ("temp", _ => Path.Combine(Path.GetTempPath(), unique)),
+    };
+
+    foreach (var (name, outPath) in cases)
+    {
+        var failures = UsageRefusalFailures(
+            fixture =>
+            {
+                Directory.CreateDirectory(Path.Combine(fixture.Root, "src"));
+                return ["--root", fixture.Root, "--out", outPath(fixture)];
+            },
+            fixture => outPath(fixture),
+            "no-src",
+            outPath);
+        foreach (var failure in failures)
+        {
+            yield return $"{name}: {failure}";
+        }
+    }
+}
+
+IEnumerable<string> AcceptedFailures(Func<MeasuredFixture, string> outPath)
 {
     //Arrange
-    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "graph");
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "no-src");
+    var fixture = new MeasuredFixture(materialised.Root);
+    var output = outPath(fixture);
+    Directory.CreateDirectory(Path.GetDirectoryName(output)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", output]);
+
+    //Assert
+    if (run.ExitCode != 3)
+    {
+        yield return $"expected exit status 3, got {run.ExitCode}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    if (File.Exists(output))
+    {
+        yield return "expected no file at the output path";
+    }
+}
+
+IEnumerable<string> UsageRefusalFailures(
+    Func<MeasuredFixture, string[]> arguments,
+    Func<MeasuredFixture, string>? reasonNames = null,
+    string fixtureName = "graph",
+    Func<MeasuredFixture, string>? written = null)
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, fixtureName);
     var fixture = new MeasuredFixture(materialised.Root);
 
     //Act
@@ -200,7 +263,7 @@ IEnumerable<string> UsageRefusalFailures(Func<MeasuredFixture, string[]> argumen
         yield return "expected empty standard output";
     }
 
-    if (File.Exists(fixture.OutPath))
+    if (File.Exists(written?.Invoke(fixture) ?? fixture.OutPath))
     {
         yield return "expected no file at the output path";
     }

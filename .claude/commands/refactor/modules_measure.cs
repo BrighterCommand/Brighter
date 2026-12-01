@@ -4,8 +4,8 @@ const string USAGE_LINE = "usage: dotnet run .claude/commands/refactor/modules_m
 
 try
 {
-    Invocation.Parse(args);
-    return ExitStatus.Success;
+    var invocation = Invocation.Parse(args);
+    return invocation.HasModules() ? ExitStatus.Success : ExitStatus.NoModules;
 }
 catch (UsageException exception)
 {
@@ -42,7 +42,23 @@ sealed record Invocation(string Root, string Out)
 
         var root = Path.GetFullPath(Required(values, ROOT_OPTION));
         RejectMissingDirectory(root);
-        return new Invocation(root, Path.GetFullPath(Required(values, OUT_OPTION)));
+        var output = Path.GetFullPath(Required(values, OUT_OPTION));
+        RejectOutsideAllowedPlaces(root, output);
+        return new Invocation(root, output);
+    }
+
+    public bool HasModules() =>
+        Directory.Exists(Path.Combine(Root, "src"))
+        && Directory.EnumerateDirectories(Path.Combine(Root, "src"))
+            .Any(directory => Directory.EnumerateFiles(directory, "*.csproj").Any());
+
+    static void RejectOutsideAllowedPlaces(string root, string output)
+    {
+        var allowed = new[] { Path.Combine(root, "specs"), Path.Combine(root, ".work", "modules") };
+        if (!allowed.Any(place => output.StartsWith(place + Path.DirectorySeparatorChar, StringComparison.Ordinal)))
+        {
+            throw new UsageException($"{OUT_OPTION} {output} is outside {allowed[0]} and {allowed[1]}");
+        }
     }
 
     static void RejectMissingDirectory(string root)
