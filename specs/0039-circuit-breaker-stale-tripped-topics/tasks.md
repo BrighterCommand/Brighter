@@ -2721,7 +2721,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.53
   - References: `tests/Paramore.Brighter.MSSQL.Tests/CircuitBreaker/When_two_breakers_share_a_trip_table_should_share_end_and_survive_restart.cs` (breaker-level pattern).
 
-- [ ] **TEST + IMPLEMENT: T3.55 - Two racing first MongoDb writes of one topic both succeed, and a duplicate key is retried once**
+- [x] **TEST + IMPLEMENT: T3.55 - Two racing first MongoDb writes of one topic both succeed, and a duplicate key is retried once**
   - **USE COMMAND**: `/tdd:test-first when two first writes of one topic race against mongodb should both succeed with one stored row, and a duplicate key error should be retried once`
   - Test location: "tests/Paramore.Brighter.MongoDb.Tests/CircuitBreaker"
   - Test file: `When_two_first_mongodb_writes_of_a_topic_race_should_both_succeed.cs`
