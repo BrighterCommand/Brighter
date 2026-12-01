@@ -350,7 +350,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: catch `XmlException` only, and record its `LineNumber`.
   - Traces to: FR-5; ADR 0093 *detection rules* (unparseable); AC-11. Depends on: T2.6.
 
-- [ ] **TEST + IMPLEMENT: T2.8 — Each strongly connected component of two or more modules is a `cycle` fault, its modules sorted, and faults never change the outcome**
+- [x] **TEST + IMPLEMENT: T2.8 — Each strongly connected component of two or more modules is a `cycle` fault, its modules sorted, and faults never change the outcome**
   - **USE COMMAND**: `/tdd:test-first when A and B reference each other it should record one cycle fault with modules A B, count it in totals cycles and graph_faults, and still exit 0`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `faults-cycle`); fixture `faults`
