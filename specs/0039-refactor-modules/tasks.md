@@ -778,7 +778,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: read the raw text for this count only.
   - Traces to: FR-13 (differing-line count); ADR 0093 *The candidate rules*; AC-21, AC-71. Depends on: T5.8.
 
-- [ ] **TEST + IMPLEMENT: T5.10 — Candidates are ordered by kind, then subject, carry `{kind}:{subject}` ids, and the record carries the rules it applied**
+- [!] **TEST + IMPLEMENT: T5.10 — Candidates are ordered by kind, then subject, carry `{kind}:{subject}` ids, and the record carries the rules it applied** <!-- RALPH-FAILED: row candidates-order-rules passes on arrival (T5.1–T5.9 delivered the order, ids and the candidate_rules line); no named mutation. Also: candidate_rules is still a raw const on MeasuredRecord, duplicating CandidateRules' thresholds (a structural tidy the row cannot see). Row saved untracked as specs/0039-refactor-modules/ralph-T5.10-row.patch -->
   - **USE COMMAND**: `/tdd:test-first when the candidates fixture is measured candidates should run hub by-necessity seam pinning spurious duplicated each sorted by subject with ids kind colon subject and candidate_rules should hold the ADR thresholds phrases and prefixes`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `candidates-order-rules`); fixture `candidates`
