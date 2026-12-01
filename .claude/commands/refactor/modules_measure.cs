@@ -71,7 +71,7 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
         project.References.Count == 0
             ? "[]"
             : "[" + string.Join(",", project.References.Select(reference =>
-                $"{{\"line\":{reference.Line},\"include\":{RecordWriter.Text(reference.Include)},\"kind\":\"module\",\"target\":{RecordWriter.Text(reference.Target)}}}")) + "]";
+                $"{{\"line\":{reference.Line},\"include\":{RecordWriter.Text(reference.Include)},\"kind\":{RecordWriter.Text(reference.Kind)},\"target\":{RecordWriter.Text(reference.Target)}}}")) + "]";
 
     static string ModuleElements(IReadOnlyList<ProjectEntry> modules) => Elements(modules, module =>
         $"{{\"name\":{RecordWriter.Text(module.Name)},\"path\":{RecordWriter.Text(module.Path)},\"source_files\":0,\"lines\":0,\"ce\":0,\"ca\":0,\"ca_tests\":0,\"i\":null,\"public\":0,\"internal\":0,\"percent_public\":null,\"references\":{References(module)}}}");
@@ -85,7 +85,9 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
             : "[\n" + string.Join(",\n", items.Select(item => "    " + element(item))) + "\n  ]";
 }
 
-sealed record ResolvedReference(int Line, string Include, string Target);
+sealed record ResolvedTarget(string Kind, string Target);
+
+sealed record ResolvedReference(int Line, string Include, string Kind, string Target);
 
 sealed record ProjectEntry(string Name, string Path, IReadOnlyList<ResolvedReference> References);
 
@@ -95,7 +97,7 @@ sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyLis
     {
         var modules = Find(root, "src");
         var testProjects = Find(root, "tests");
-        var resolver = new ReferenceResolver(modules);
+        var resolver = new ReferenceResolver(root, modules);
         return new ProjectCatalogue(
             modules.Select(module => WithReferences(root, module, resolver)).ToList(),
             testProjects.Select(testProject => WithReferences(root, testProject, resolver)).ToList());
@@ -107,7 +109,7 @@ sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyLis
             References = ProjectFileReader.Read(System.IO.Path.Combine(root, project.Path))
                 .Select(reference => (reference, target: resolver.Resolve(project.Path, reference.Include)))
                 .Where(resolved => resolved.target != null)
-                .Select(resolved => new ResolvedReference(resolved.reference.Line, resolved.reference.Include, resolved.target!))
+                .Select(resolved => new ResolvedReference(resolved.reference.Line, resolved.reference.Include, resolved.target!.Kind, resolved.target.Target))
                 .OrderBy(reference => reference.Line)
                 .ThenBy(reference => reference.Include, StringComparer.Ordinal)
                 .ToList(),
@@ -147,11 +149,14 @@ static class ProjectFileReader
             .ToList();
 }
 
-sealed class ReferenceResolver(IReadOnlyList<ProjectEntry> modules)
+sealed class ReferenceResolver(string root, IReadOnlyList<ProjectEntry> modules)
 {
+    const string MODULE = "module";
+    const string EXTERNAL = "external";
+
     readonly Dictionary<string, string> _moduleByPath = modules.ToDictionary(module => module.Path, module => module.Name, StringComparer.Ordinal);
 
-    public string? Resolve(string projectPath, string include)
+    public ResolvedTarget? Resolve(string projectPath, string include)
     {
         var segments = new List<string>();
         var directory = projectPath.Split('/')[..^1];
@@ -172,7 +177,33 @@ sealed class ReferenceResolver(IReadOnlyList<ProjectEntry> modules)
             }
         }
 
-        return _moduleByPath.GetValueOrDefault(string.Join("/", segments));
+        var path = string.Join("/", segments);
+        if (_moduleByPath.TryGetValue(path, out var module))
+        {
+            return new ResolvedTarget(MODULE, module);
+        }
+
+        return FileExists(segments) ? new ResolvedTarget(EXTERNAL, path) : null;
+    }
+
+    bool FileExists(IReadOnlyList<string> segments)
+    {
+        var directory = root;
+        for (var position = 0; position < segments.Count; position++)
+        {
+            var isLast = position == segments.Count - 1;
+            var entry = Directory.Exists(directory)
+                ? Directory.EnumerateFileSystemEntries(directory).FirstOrDefault(candidate => string.Equals(Path.GetFileName(candidate), segments[position], StringComparison.Ordinal))
+                : null;
+            if (entry == null || (isLast ? !File.Exists(entry) : !Directory.Exists(entry)))
+            {
+                return false;
+            }
+
+            directory = entry;
+        }
+
+        return segments.Count > 0;
     }
 }
 
@@ -182,7 +213,9 @@ sealed record DependencyGraph(IReadOnlyList<Edge> Edges)
 {
     public static DependencyGraph From(IReadOnlyList<ProjectEntry> modules) => new(
         modules
-            .SelectMany(module => module.References.Select(reference => new Edge(module.Name, reference.Target)))
+            .SelectMany(module => module.References
+                .Where(reference => reference.Kind == "module" && reference.Target != module.Name)
+                .Select(reference => new Edge(module.Name, reference.Target)))
             .Distinct()
             .OrderBy(edge => edge.From, StringComparer.Ordinal)
             .ThenBy(edge => edge.To, StringComparer.Ordinal)

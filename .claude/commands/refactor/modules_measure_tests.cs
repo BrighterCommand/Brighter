@@ -63,6 +63,7 @@ void RunRows()
     Row("record-layout", RecordLayoutFailures);
     Row("graph-projects", GraphProjectsFailures);
     Row("graph-references", GraphReferencesFailures);
+    Row("graph-condition-external", GraphConditionExternalFailures);
 }
 
 void Row(string name, Func<IEnumerable<string>> assertions)
@@ -466,6 +467,63 @@ IEnumerable<string> GraphReferencesFailures()
         yield return $"expected edges sorted by from, then to, got {string.Join(", ", edges)}";
     }
 }
+
+IEnumerable<string> GraphConditionExternalFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "graph");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var edges = (record["edges"]?.AsArray() ?? [])
+        .Select(edge => $"{edge?["from"]?.GetValue<string>()}->{edge?["to"]?.GetValue<string>()}")
+        .ToArray();
+    if (!edges.Contains("A->C"))
+    {
+        yield return $"expected the Conditioned reference to make edge A->C, got {string.Join(", ", edges)}";
+    }
+
+    string[] expectedEdges = ["A->B", "A->C", "B->C"];
+    if (!edges.SequenceEqual(expectedEdges))
+    {
+        yield return $"expected only module edges {string.Join(", ", expectedEdges)}, got {string.Join(", ", edges)}";
+    }
+
+    var toTestProject = ReferenceSummaries(record, "B").Where(summary => summary.Contains("A.Tests")).ToArray();
+    string[] expectedToTestProject = ["7|..\\..\\tests\\A.Tests\\A.Tests.csproj|external|tests/A.Tests/A.Tests.csproj"];
+    if (!toTestProject.SequenceEqual(expectedToTestProject))
+    {
+        yield return $"expected B's test-project reference {string.Join(", ", expectedToTestProject)}, got {string.Join(", ", toTestProject)}";
+    }
+
+    var toTools = ReferenceSummaries(record, "C").Where(summary => summary.Contains("tools")).ToArray();
+    string[] expectedToTools = ["6|..\\..\\tools\\X\\X.csproj|external|tools/X/X.csproj"];
+    if (!toTools.SequenceEqual(expectedToTools))
+    {
+        yield return $"expected C's tools reference {string.Join(", ", expectedToTools)}, got {string.Join(", ", toTools)}";
+    }
+}
+
+string[] ReferenceSummaries(System.Text.Json.Nodes.JsonObject record, string moduleName) =>
+    (record["modules"]?.AsArray().FirstOrDefault(element => element?["name"]?.GetValue<string>() == moduleName)?["references"]?.AsArray() ?? [])
+        .Select(reference => $"{reference?["line"]}|{reference?["include"]?.GetValue<string>()}|{reference?["kind"]?.GetValue<string>()}|{reference?["target"]?.GetValue<string>()}")
+        .ToArray();
 
 string[] NamePathPairs(System.Text.Json.Nodes.JsonNode? array) =>
     array?.AsArray().Select(element => $"{element?["name"]}={element?["path"]}").ToArray() ?? [];
