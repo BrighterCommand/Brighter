@@ -122,29 +122,43 @@ public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransf
     }
 
     /// <summary>
-    /// Decrypts the body of the message with the data key named by the encryption headers in its bag
+    /// Decrypts the body of the message with the data key named by the encryption headers in its bag.
+    /// A message without the encryption_algorithm entry in its bag is treated as plaintext and returned unchanged
     /// </summary>
     /// <param name="message">The message whose body we want to decrypt</param>
     /// <returns>The message, with a decrypted body and its original content type</returns>
     public Message Unwrap(Message message)
     {
+        if (!IsEncrypted(message))
+        {
+            return message;
+        }
+
         var headers = EncryptionHeaders.Read(message);
         var dataKey = _keyStore.UnwrapDataKey(headers.KeyId, headers.KeyVersion, headers.WrappedKey);
         return Decrypt(message, headers, dataKey);
     }
 
     /// <summary>
-    /// Decrypts the body of the message with the data key named by the encryption headers in its bag
+    /// Decrypts the body of the message with the data key named by the encryption headers in its bag.
+    /// A message without the encryption_algorithm entry in its bag is treated as plaintext and returned unchanged
     /// </summary>
     /// <param name="message">The message whose body we want to decrypt</param>
     /// <param name="cancellationToken">A <see cref="CancellationToken"/> to cancel the call to the key store. Optional.</param>
     /// <returns>The message, with a decrypted body and its original content type</returns>
     public async Task<Message> UnwrapAsync(Message message, CancellationToken cancellationToken = default)
     {
+        if (!IsEncrypted(message))
+        {
+            return message;
+        }
+
         var headers = EncryptionHeaders.Read(message);
         var dataKey = await _keyStoreAsync.UnwrapDataKeyAsync(headers.KeyId, headers.KeyVersion, headers.WrappedKey, cancellationToken);
         return Decrypt(message, headers, dataKey);
     }
+
+    private static bool IsEncrypted(Message message) => message.Header.Bag.ContainsKey(ALGORITHM_HEADER);
 
     private Message Encrypt(Message message, DataKey dataKey)
     {

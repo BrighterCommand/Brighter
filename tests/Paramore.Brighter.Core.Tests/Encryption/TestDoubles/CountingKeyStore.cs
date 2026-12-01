@@ -31,6 +31,8 @@ public class CountingKeyStore(InMemoryKeyStore inner) : IAmAKeyStore, IAmAKeySto
 {
     public List<int> GeneratedKeySizes { get; } = new();
 
+    public int UnwrapDataKeyCalls { get; private set; }
+
     public DataKey GenerateDataKey(string keyId, int keySizeInBytes)
     {
         GeneratedKeySizes.Add(keySizeInBytes);
@@ -38,7 +40,10 @@ public class CountingKeyStore(InMemoryKeyStore inner) : IAmAKeyStore, IAmAKeySto
     }
 
     public byte[] UnwrapDataKey(string keyId, string keyVersion, byte[] wrappedKey)
-        => inner.UnwrapDataKey(keyId, keyVersion, wrappedKey);
+    {
+        UnwrapDataKeyCalls++;
+        return inner.UnwrapDataKey(keyId, keyVersion, wrappedKey);
+    }
 
     public Task<DataKey> GenerateDataKeyAsync(string keyId, int keySizeInBytes, CancellationToken cancellationToken = default)
     {
@@ -47,5 +52,8 @@ public class CountingKeyStore(InMemoryKeyStore inner) : IAmAKeyStore, IAmAKeySto
     }
 
     public Task<byte[]> UnwrapDataKeyAsync(string keyId, string keyVersion, byte[] wrappedKey, CancellationToken cancellationToken = default)
-        => inner.UnwrapDataKeyAsync(keyId, keyVersion, wrappedKey, cancellationToken);
+    {
+        UnwrapDataKeyCalls++;
+        return inner.UnwrapDataKeyAsync(keyId, keyVersion, wrappedKey, cancellationToken);
+    }
 }
