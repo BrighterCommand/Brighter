@@ -239,7 +239,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: print the stated line before exiting `3`. The glob itself (only the `.csproj` files directly inside each directory of `{root}/src`, ordinal names) is T1.7's.
   - Traces to: FR-3; ADR 0093 outcome table; NFR-7 `no-src`; AC-7. Depends on: T1.8.
 
-- [ ] **TEST + IMPLEMENT: T1.10 — On success the script writes one deterministic JSON record atomically, in the fixed layout and field order**
+- [x] **TEST + IMPLEMENT: T1.10 — On success the script writes one deterministic JSON record atomically, in the fixed layout and field order**
   - **USE COMMAND**: `/tdd:test-first when the graph fixture is measured it should exit 0 and write one UTF-8 LF JSON object with schema refactor-modules-record and schema_version 1 in the fixed top-level order, one array element per line, replacing any previous file atomically`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `record-layout`); fixture `graph`
