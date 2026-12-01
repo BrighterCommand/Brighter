@@ -217,7 +217,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: add the confinement test against `{root}/specs/` and `{root}/.work/modules/` only, after making both paths absolute and normalised. No `Path.GetTempPath()` clause. For the accepted rows to reach exit `3`, also add the minimal no-modules path: a glob of `{root}/src/*/*.csproj` that exits `3` when it matches nothing. T1.9 pins that path's stderr line.
   - Traces to: FR-3; ADR 0093 *output check*, *Why one allow-list entry, and why the script confines its output*, *The test script and its fixtures* (copies under `.work/tests/`); NFR-6, NFR-7; AC-59 (support). Depends on: T1.6.
 
-- [ ] **TEST + IMPLEMENT: T1.8 — The output check refuses a path not ending in `.json`, a missing parent directory, and an existing directory**
+- [x] **TEST + IMPLEMENT: T1.8 — The output check refuses a path not ending in `.json`, a missing parent directory, and an existing directory**
   - **USE COMMAND**: `/tdd:test-first when --out does not end in .json or its parent does not exist or it names an existing directory it should exit 2 and write nothing`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (rows `usage-out-not-json`, `usage-out-no-parent`, `usage-out-directory`)
