@@ -288,7 +288,7 @@ None. Two items were ruled before this list was approved:
     - Add `DependencyGraph`, which holds distinct ordered pairs.
   - Traces to: FR-5; ADR 0093 *detection rules* (references, resolution); AC-10. Depends on: T2.1.
 
-- [ ] **TEST + IMPLEMENT: T2.3 — A `Condition`ed reference counts, and a reference to a test project or to another existing project file is external**
+- [x] **TEST + IMPLEMENT: T2.3 — A `Condition`ed reference counts, and a reference to a test project or to another existing project file is external**
   - **USE COMMAND**: `/tdd:test-first when a reference sits under a Conditioned ItemGroup it should make an edge, and a reference to a test project or to an existing project outside src and tests should be recorded external with no edge`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `graph-condition-external`); fixture `graph`
