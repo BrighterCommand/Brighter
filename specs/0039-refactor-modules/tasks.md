@@ -748,7 +748,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: add `UseEvidence` over code tokens only, and record using directives, dotted-name prefixes and identifier sets in `FileFacts`.
   - Traces to: FR-13; ADR 0093 *The candidate rules* (U1–U4 preamble); AC-21. Depends on: T5.5.
 
-- [ ] **TEST + IMPLEMENT: T5.7 — A using directive (U1) or a qualified name (U2) of a namespace that B declares makes the reference used**
+- [!] **TEST + IMPLEMENT: T5.7 — A using directive (U1) or a qualified name (U2) of a namespace that B declares makes the reference used** <!-- RALPH-FAILED: row candidates-u1-u2 passes on arrival because T5.6 delivered U1 and U2 in UseEvidence; the task names no mutation. Owner: choose a mutation or accept as already complete. The row is saved untracked as specs/0039-refactor-modules/ralph-T5.7-row.patch -->
   - **USE COMMAND**: `/tdd:test-first when A has using B.Ns or global using or using static or an alias of it or writes global::B.Ns.Type in code the edge A->B should not be a spurious-reference candidate`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `candidates-u1-u2`); fixture `candidates`
