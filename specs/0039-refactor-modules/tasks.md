@@ -519,7 +519,7 @@ None. Two items were ruled before this list was approved:
     - In the scanner, save the state at `#if`, restore it at the first `#elif` or `#else`, and restore the state at the end of the first branch at `#endif`, keeping the saved states on a stack.
   - Traces to: FR-8; C-9; ADR 0093 *`#if` groups*, *Why the brace structure follows the first branch*. Depends on: T3.10.
 
-- [ ] **TEST + IMPLEMENT: T3.12 — CRLF, a BOM, a lone CR, invalid UTF-8 and unterminated constructs give the same facts or a warning, and never a crash**
+- [x] **TEST + IMPLEMENT: T3.12 — CRLF, a BOM, a lone CR, invalid UTF-8 and unterminated constructs give the same facts or a warning, and never a crash**
   - **USE COMMAND**: `/tdd:test-first when generated CRLF BOM lone-CR and invalid UTF-8 copies of a file and a file with an unterminated comment are measured the types should match the LF original, the unterminated file should give a warning line, and the outcome should be 0`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `types-defensive-text`); fixture `types`, with generated copies (`.gitattributes` keeps tracked `.cs` files LF)
