@@ -662,7 +662,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: read `{root}/Directory.Build.props`, `src/Directory.Build.props` and `tests/Directory.Build.props` when present.
   - Traces to: FR-12; ADR 0093 `ivt-props`. Depends on: T4.8.
 
-- [ ] **TEST + IMPLEMENT: T4.10 — An unparseable props file is recorded as an `unparseable` fault and never hides an occurrence silently**
+- [x] **TEST + IMPLEMENT: T4.10 — An unparseable props file is recorded as an `unparseable` fault and never hides an occurrence silently**
   - **USE COMMAND**: `/tdd:test-first when src/Directory.Build.props is malformed it should record an unparseable fault with its path and contribute no occurrence`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `ivt-props-unparseable`); fixture `ivt-props`, plus a generated malformed `src/Directory.Build.props`
