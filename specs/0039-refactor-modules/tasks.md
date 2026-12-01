@@ -430,7 +430,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: lex `//`, `/* */`, `///` and `/** */`, treating four or more slashes as an ordinary comment, and keep consecutive `///` lines as one doc block.
   - Traces to: FR-8; NFR-2; AC-12. Depends on: T3.3.
 
-- [ ] **TEST + IMPLEMENT: T3.5 — String and character literals of every form never yield a declaration, and never disturb nesting**
+- [x] **TEST + IMPLEMENT: T3.5 — String and character literals of every form never yield a declaration, and never disturb nesting**
   - **USE COMMAND**: `/tdd:test-first when type keywords and braces appear in regular verbatim raw interpolated raw-interpolated and character literals no type should be recorded from them and the type after them should still be top-level`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `types-literals`); fixture `types`
