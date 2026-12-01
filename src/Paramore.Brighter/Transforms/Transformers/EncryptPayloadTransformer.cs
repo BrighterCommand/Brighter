@@ -39,6 +39,11 @@ namespace Paramore.Brighter.Transforms.Transformers;
 /// and writes the key id, key version, wrapped data key and original content type to the header bag. On unwrap it
 /// asks the key store to unwrap the data key, decrypts the body and restores the original content type.
 /// </summary>
+/// <remarks>
+/// The registry given to the constructor must contain the <see cref="KeyStorePipeline"/>; call
+/// <see cref="Extensions.ResiliencePipelineRegistryExtensions.AddBrighterDefault"/> to register it. Otherwise the
+/// constructor throws a <see cref="KeyNotFoundException"/>.
+/// </remarks>
 public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransformAsync
 {
     /// <summary>

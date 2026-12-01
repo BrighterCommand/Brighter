@@ -34,6 +34,11 @@ namespace Paramore.Brighter;
 /// A key store that keeps its key encryption keys in process memory. It creates a key encryption key for a key id
 /// the first time it is asked for a data key under that id.
 /// </summary>
+/// <remarks>
+/// The keys live in process memory and are lost when the process restarts, so messages encrypted before a restart
+/// cannot be decrypted. Use this store for tests and samples only, not in production; implement
+/// <see cref="IAmAKeyStore"/> and <see cref="IAmAKeyStoreAsync"/> over a durable key management service instead.
+/// </remarks>
 public class InMemoryKeyStore : IAmAKeyStore, IAmAKeyStoreAsync
 {
     private const int KEY_ENCRYPTION_KEY_SIZE_IN_BYTES = A256CbcHs512.KEY_SIZE_IN_BYTES;
