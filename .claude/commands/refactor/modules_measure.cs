@@ -576,6 +576,12 @@ static class CSharpLexer
             }
             else if (literalEnd >= 0)
             {
+                if (literalEnd > text.Length)
+                {
+                    warnings.Add(new Warning(line, "unterminated literal"));
+                    literalEnd = text.Length;
+                }
+
                 tokens.Add(new Token(text[position..literalEnd], line));
                 line += text[position..literalEnd].Count(value => value == '\n');
                 position = literalEnd;
@@ -674,6 +680,8 @@ static class CSharpLexer
         return end - start;
     }
 
+    static int OpenEnd(string text) => text.Length + 1;
+
     static int QuotedEnd(string text, int position, char closing)
     {
         while (position < text.Length && !IsNewLine(text[position]))
@@ -686,7 +694,7 @@ static class CSharpLexer
             position += text[position] == '\\' ? 2 : 1;
         }
 
-        return Math.Min(position, text.Length);
+        return position < text.Length ? position : OpenEnd(text);
     }
 
     static int VerbatimEnd(string text, int position)
@@ -707,7 +715,7 @@ static class CSharpLexer
             position++;
         }
 
-        return text.Length;
+        return OpenEnd(text);
     }
 
     static int InterpolatedEnd(string text, int position, bool verbatim)
@@ -745,7 +753,7 @@ static class CSharpLexer
             }
         }
 
-        return text.Length;
+        return OpenEnd(text);
     }
 
     static int RawEnd(string text, int position, int quotes, int braces, bool interpolated)
@@ -777,7 +785,7 @@ static class CSharpLexer
             }
         }
 
-        return text.Length;
+        return OpenEnd(text);
     }
 
     static int HoleEnd(string text, int position, int braces)
@@ -810,7 +818,7 @@ static class CSharpLexer
             }
         }
 
-        return text.Length;
+        return OpenEnd(text);
     }
 
     static bool IsDocLine(string text, int start) =>

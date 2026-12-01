@@ -80,6 +80,7 @@ void RunRows()
     Row("types-headers", TypesHeadersFailures);
     Row("types-if-groups", TypesIfGroupsFailures);
     Row("types-defensive-text", TypesDefensiveTextFailures);
+    Row("types-unterminated-literal", TypesUnterminatedLiteralFailures);
     Row("marker-forms", MarkerFormsFailures);
     Row("marker-non-forms", MarkerNonFormsFailures);
     Row("seams-hooks", SeamsHooksFailures);
@@ -1474,6 +1475,67 @@ IEnumerable<string> TypesDefensiveTextFailures()
     }
 }
 
+IEnumerable<string> TypesUnterminatedLiteralFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "types");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+    OpenLiteralFiles.Write(materialised.Root);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    var warnings = run.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.TrimEnd('\r')).ToArray();
+    string[] expectedWarnings =
+    [
+        "modules-measure: warning src/X/Open.cs:7: unterminated block comment",
+        "modules-measure: warning src/X/OpenInterpolated.cs:7: unterminated literal",
+        "modules-measure: warning src/X/OpenRaw.cs:7: unterminated literal",
+        "modules-measure: warning src/X/OpenRegular.cs:7: unterminated literal",
+        "modules-measure: warning src/X/OpenVerbatim.cs:7: unterminated literal",
+        "modules-measure: warning src/X/StrayBrace.cs:7: closing brace with no open scope",
+    ];
+    if (!warnings.SequenceEqual(expectedWarnings))
+    {
+        yield return $"expected standard error {string.Join(" | ", expectedWarnings)}, got {string.Join(" | ", warnings)}";
+    }
+
+    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var declared = (record["types"]?.AsArray() ?? [])
+        .Select(type => $"{type?["identity"]?.GetValue<string>()}|{string.Join(";", (type?["declarations"]?.AsArray() ?? []).Select(declaration => $"{declaration?["path"]?.GetValue<string>()}:{declaration?["line"]?.GetValue<int>()}"))}")
+        .Where(entry => entry.StartsWith("Acme.Open.", StringComparison.Ordinal))
+        .ToArray();
+    string[] expectedDeclared =
+    [
+        "Acme.Open.Interpolated|src/X/OpenInterpolated.cs:3",
+        "Acme.Open.Raw|src/X/OpenRaw.cs:3",
+        "Acme.Open.Regular|src/X/OpenRegular.cs:3",
+        "Acme.Open.Verbatim|src/X/OpenVerbatim.cs:3",
+    ];
+    if (!declared.SequenceEqual(expectedDeclared))
+    {
+        yield return $"expected {string.Join(", ", expectedDeclared)}, got {string.Join(", ", declared)}";
+    }
+}
+
 string[] LineCounts(System.Text.Json.Nodes.JsonNode? array) =>
     array?.AsArray().Select(element => $"{element?["name"]?.GetValue<string>()}={element?["lines"]?.GetValue<int>()}").ToArray() ?? [];
 
@@ -1709,6 +1771,23 @@ sealed record MeasureRun(int ExitCode, string Stdout, string Stderr)
         var stderrTask = process.StandardError.ReadToEndAsync();
         process.WaitForExit();
         return new MeasureRun(process.ExitCode, stdoutTask.Result, stderrTask.Result);
+    }
+}
+
+static class OpenLiteralFiles
+{
+    public static void Write(string root)
+    {
+        Write(root, "Verbatim", "var text = @\"never closed\n");
+        Write(root, "Raw", "var text = \"\"\"\nnever closed\n");
+        Write(root, "Interpolated", "var text = $@\"never closed {value}\n");
+        Write(root, "Regular", "var text = \"never closed");
+    }
+
+    static void Write(string root, string name, string openLiteral)
+    {
+        var text = $"namespace Acme.Open;\n\npublic class {name}\n{{\n}}\n\n{openLiteral}";
+        File.WriteAllText(Path.Combine(root, "src/X", $"Open{name}.cs"), text);
     }
 }
 
