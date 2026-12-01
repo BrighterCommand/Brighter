@@ -40,6 +40,8 @@ namespace Paramore.Brighter.Outbox.MongoDb;
 /// </remarks>
 public class MongoDbTrippedTopicStore : BaseMongoDb<TrippedTopicDocument>, IAmATrippedTopicStore
 {
+    private const long UnixEpochTicks = 621355968000000000;
+    private const int TicksPerMillisecond = 10000;
     private static readonly TimeSpan s_minimumTimeToLive = TimeSpan.FromDays(7);
 
     /// <summary>
@@ -182,12 +184,18 @@ public class MongoDbTrippedTopicStore : BaseMongoDb<TrippedTopicDocument>, IAmAT
             BsonNull.Value
         });
         var tripTime = new BsonDocument("$max", new BsonArray { storedTripTime, written });
+        var timeStamp = new BsonDocument("$toDate", new BsonDocument("$divide", new BsonArray
+        {
+            new BsonDocument("$subtract", new BsonArray { tripTime, UnixEpochTicks }),
+            TicksPerMillisecond
+        }));
 
         return Pipeline(new BsonDocument("$set", new BsonDocument
         {
             { nameof(TrippedTopicDocument.PriorTripTime), priorTripTime },
             { nameof(TrippedTopicDocument.EndedAt), endedAt },
-            { nameof(TrippedTopicDocument.TripTime), tripTime }
+            { nameof(TrippedTopicDocument.TripTime), tripTime },
+            { nameof(TrippedTopicDocument.TimeStamp), timeStamp }
         }));
     }
 
