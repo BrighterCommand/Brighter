@@ -193,7 +193,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: reject unknown and repeated options in `Invocation.Parse`. This is the refusal that scopes the allow-list entry (ADR 0093 *Why one allow-list entry*).
   - Traces to: FR-3; NFR-6; AC-8, AC-59 (support). Depends on: T1.4.
 
-- [ ] **TEST + IMPLEMENT: T1.6 — A root that is not an existing directory is a usage error**
+- [x] **TEST + IMPLEMENT: T1.6 — A root that is not an existing directory is a usage error**
   - **USE COMMAND**: `/tdd:test-first when --root names a missing path or a file it should exit 2 and write nothing`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (rows `usage-root-missing`, `usage-root-file`)
