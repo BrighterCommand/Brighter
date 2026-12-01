@@ -2584,7 +2584,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.44, T3.16
   - References: `src/Paramore.Brighter.Outbox.MongoDb/MongoDbOutbox.cs`, `src/Paramore.Brighter.Outbox.MongoDb/OutboxMessage.cs` (`IMongoDbCollectionTTL`), `tests/Paramore.Brighter.MongoDb.Tests/Outbox/MongoDbOutboxProvider.cs`, `tests/Paramore.Brighter.MongoDb.Tests/test-configuration.json`.
 
-- [ ] **TEST + IMPLEMENT: T3.46 - The MongoDb trip store rejects a configuration with no trip collection or an unsafe name**
+- [x] **TEST + IMPLEMENT: T3.46 - The MongoDb trip store rejects a configuration with no trip collection or an unsafe name**
   - **USE COMMAND**: `/tdd:test-first when the mongodb trip store is built with no trip collection or an unsafe collection name should reject it at construction`
   - Test location: "tests/Paramore.Brighter.MongoDb.Tests/CircuitBreaker"
   - Test file: `When_the_mongodb_trip_store_has_no_trip_collection_or_an_unsafe_name_should_throw.cs`
