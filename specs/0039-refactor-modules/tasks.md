@@ -580,7 +580,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: match the first base-list entry by simple name and arity.
   - Traces to: FR-10; ADR 0093 *detection rules* (seams); AC-16. Depends on: T4.3.
 
-- [ ] **TEST + IMPLEMENT: T4.5 — Test files that construct a class are counted for its identity, including generic and spaced forms**
+- [x] **TEST + IMPLEMENT: T4.5 — Test files that construct a class are counted for its identity, including generic and spaced forms**
   - **USE COMMAND**: `/tdd:test-first when test files contain new CommandProcessor( new CommandProcessor ( and new OutboxProducerMediator<A, B>( the matching identities should list those files sorted with count equal to their number`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `tests-counted`); fixture `tests` (new)
