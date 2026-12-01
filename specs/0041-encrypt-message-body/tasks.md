@@ -242,7 +242,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
   - Implementation should: in `Paramore.Brighter.Extensions.DependencyInjection`, register `EncryptPayloadTransformer` with a factory (`TryAddTransient`) before the transforms are scanned, taking the key stores from the container and the registry from `BrighterResiliencePipelineRegistry.Registry`.
   - Covers: FR-12.1, AC-11. Depends on: T23.
 
-- [ ] **CHARACTERISE: T25 - A registry the host registered does not replace Brighter's**
+- [x] **CHARACTERISE: T25 - A registry the host registered does not replace Brighter's**
   - **USE COMMAND**: `/tdd:test-first when the host has registered its own resilience pipeline registry should still resolve the key store pipeline`
   - Test location: `tests/Paramore.Brighter.Extensions.Tests`
   - Test file: `When_the_host_registers_its_own_resilience_registry_should_still_resolve_the_key_store_pipeline.cs`
