@@ -2612,7 +2612,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.46
   - References: ADR 0093 rule 3.
 
-- [ ] **CHARACTERISE: T3.48 - Resolving the MongoDb trip collection with a TTL creates brighter_ttl_{name}, under every rule**
+- [x] **CHARACTERISE: T3.48 - Resolving the MongoDb trip collection with a TTL creates brighter_ttl_{name}, under every rule**
   - **USE COMMAND**: `/tdd:test-first when the mongodb trip collection is resolved with a time to live should create the brighter_ttl index on TimeStamp with that expiry under Assume, Validate and CreateIfNotExists, and create no index without one`
   - Test location: "tests/Paramore.Brighter.MongoDb.Tests/CircuitBreaker"
   - Test file: `When_the_mongodb_trip_collection_has_a_ttl_should_create_the_ttl_index.cs`
