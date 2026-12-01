@@ -64,6 +64,7 @@ void RunRows()
     Row("graph-projects", GraphProjectsFailures);
     Row("graph-references", GraphReferencesFailures);
     Row("graph-condition-external", GraphConditionExternalFailures);
+    Row("graph-coupling", GraphCouplingFailures);
 }
 
 void Row(string name, Func<IEnumerable<string>> assertions)
@@ -517,6 +518,52 @@ IEnumerable<string> GraphConditionExternalFailures()
     if (!toTools.SequenceEqual(expectedToTools))
     {
         yield return $"expected C's tools reference {string.Join(", ", expectedToTools)}, got {string.Join(", ", toTools)}";
+    }
+}
+
+IEnumerable<string> GraphCouplingFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "graph");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    var lines = File.Exists(fixture.OutPath) ? File.ReadAllLines(fixture.OutPath) : [];
+    var expectations = new (string Name, string Coupling)[]
+    {
+        ("A", "\"ce\":2,\"ca\":0,\"ca_tests\":1,\"i\":1.00"),
+        ("B", "\"i\":0.50"),
+        ("C", "\"i\":0.00"),
+        ("D", "\"i\":null"),
+    };
+    foreach (var (name, coupling) in expectations)
+    {
+        var line = lines.FirstOrDefault(candidate => candidate.Contains($"\"name\":\"{name}\",\"path\":\"src/"));
+        if (line == null || !line.Contains(coupling, StringComparison.Ordinal))
+        {
+            yield return $"expected module {name}'s record line to hold {coupling}, got {line ?? "no line"}";
+        }
+    }
+
+    var totals = lines.FirstOrDefault(candidate => candidate.StartsWith("  \"totals\":", StringComparison.Ordinal));
+    if (totals == null || !totals.Contains("\"edges\":3,\"ct\":6", StringComparison.Ordinal))
+    {
+        yield return $"expected totals to hold \"edges\":3,\"ct\":6, got {totals ?? "no totals line"}";
+    }
+
+    var testProject = lines.FirstOrDefault(candidate => candidate.Contains("\"name\":\"A.Tests\""));
+    if (testProject == null || !testProject.Contains("\"src_modules\":1", StringComparison.Ordinal))
+    {
+        yield return $"expected A.Tests to hold \"src_modules\":1, got {testProject ?? "no line"}";
     }
 }
 

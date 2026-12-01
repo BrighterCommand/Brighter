@@ -43,15 +43,17 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
     const int SCHEMA_VERSION = 1;
     const string CANDIDATE_RULES = "{\"hub_module\":{\"min_ca\":10,\"min_percent_public\":80.0},\"public_by_necessity\":{\"phrases\":[\"internal use only\",\"not intended for direct application use\"]},\"inheritance_seam\":{\"min_hooks\":10},\"test_pinning\":{\"min_files\":20,\"base_prefixes\":[\"IAmA\",\"IAmAn\"]}}";
 
-    public static MeasuredRecord From(ProjectCatalogue catalogue) => new(
+    public static MeasuredRecord From(ProjectCatalogue catalogue) => From(catalogue, DependencyGraph.From(catalogue.Modules));
+
+    static MeasuredRecord From(ProjectCatalogue catalogue, DependencyGraph graph) => new(
     [
         ("schema", RecordWriter.Text(SCHEMA)),
         ("schema_version", SCHEMA_VERSION.ToString(CultureInfo.InvariantCulture)),
-        ("totals", Totals(catalogue)),
+        ("totals", Totals(catalogue, graph)),
         ("candidate_rules", CANDIDATE_RULES),
-        ("modules", ModuleElements(catalogue.Modules)),
+        ("modules", ModuleElements(catalogue, graph)),
         ("test_projects", TestProjectElements(catalogue.TestProjects)),
-        ("edges", EdgeElements(catalogue)),
+        ("edges", EdgeElements(graph)),
         ("graph_faults", "[]"),
         ("types", "[]"),
         ("seams", "[]"),
@@ -60,11 +62,11 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
         ("candidates", "[]"),
     ]);
 
-    static string Totals(ProjectCatalogue catalogue) =>
-        $"{{\"modules\":{catalogue.Modules.Count},\"test_projects\":{catalogue.TestProjects.Count},\"edges\":0,\"ct\":0,\"cycles\":0,\"internals_visible_to\":0,\"graph_faults\":0}}";
+    static string Totals(ProjectCatalogue catalogue, DependencyGraph graph) =>
+        $"{{\"modules\":{catalogue.Modules.Count},\"test_projects\":{catalogue.TestProjects.Count},\"edges\":{graph.Edges.Count},\"ct\":{graph.TotalCoupling},\"cycles\":0,\"internals_visible_to\":0,\"graph_faults\":0}}";
 
-    static string EdgeElements(ProjectCatalogue catalogue) =>
-        Elements(DependencyGraph.From(catalogue.Modules).Edges, edge =>
+    static string EdgeElements(DependencyGraph graph) =>
+        Elements(graph.Edges, edge =>
             $"{{\"from\":{RecordWriter.Text(edge.From)},\"to\":{RecordWriter.Text(edge.To)}}}");
 
     static string References(ProjectEntry project) =>
@@ -73,11 +75,11 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
             : "[" + string.Join(",", project.References.Select(reference =>
                 $"{{\"line\":{reference.Line},\"include\":{RecordWriter.Text(reference.Include)},\"kind\":{RecordWriter.Text(reference.Kind)},\"target\":{RecordWriter.Text(reference.Target)}}}")) + "]";
 
-    static string ModuleElements(IReadOnlyList<ProjectEntry> modules) => Elements(modules, module =>
-        $"{{\"name\":{RecordWriter.Text(module.Name)},\"path\":{RecordWriter.Text(module.Path)},\"source_files\":0,\"lines\":0,\"ce\":0,\"ca\":0,\"ca_tests\":0,\"i\":null,\"public\":0,\"internal\":0,\"percent_public\":null,\"references\":{References(module)}}}");
+    static string ModuleElements(ProjectCatalogue catalogue, DependencyGraph graph) => Elements(catalogue.Modules, module =>
+        $"{{\"name\":{RecordWriter.Text(module.Name)},\"path\":{RecordWriter.Text(module.Path)},\"source_files\":0,\"lines\":0,\"ce\":{graph.Ce(module.Name)},\"ca\":{graph.Ca(module.Name)},\"ca_tests\":{catalogue.CaTests(module.Name)},\"i\":{graph.Instability(module.Name)},\"public\":0,\"internal\":0,\"percent_public\":null,\"references\":{References(module)}}}");
 
     static string TestProjectElements(IReadOnlyList<ProjectEntry> testProjects) => Elements(testProjects, testProject =>
-        $"{{\"name\":{RecordWriter.Text(testProject.Name)},\"path\":{RecordWriter.Text(testProject.Path)},\"source_files\":0,\"lines\":0,\"src_modules\":0,\"references\":{References(testProject)}}}");
+        $"{{\"name\":{RecordWriter.Text(testProject.Name)},\"path\":{RecordWriter.Text(testProject.Path)},\"source_files\":0,\"lines\":0,\"src_modules\":{ProjectCatalogue.ModuleTargets(testProject).Count()},\"references\":{References(testProject)}}}");
 
     static string Elements<T>(IReadOnlyList<T> items, Func<T, string> element) =>
         items.Count == 0
@@ -102,6 +104,12 @@ sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyLis
             modules.Select(module => WithReferences(root, module, resolver)).ToList(),
             testProjects.Select(testProject => WithReferences(root, testProject, resolver)).ToList());
     }
+
+    public static IEnumerable<string> ModuleTargets(ProjectEntry project) =>
+        project.References.Where(reference => reference.Kind == "module").Select(reference => reference.Target).Distinct();
+
+    public int CaTests(string module) =>
+        TestProjects.Count(testProject => ModuleTargets(testProject).Contains(module));
 
     static ProjectEntry WithReferences(string root, ProjectEntry project, ReferenceResolver resolver) =>
         project with
@@ -220,6 +228,21 @@ sealed record DependencyGraph(IReadOnlyList<Edge> Edges)
             .OrderBy(edge => edge.From, StringComparer.Ordinal)
             .ThenBy(edge => edge.To, StringComparer.Ordinal)
             .ToList());
+
+    public int TotalCoupling => Edges.Count * 2;
+
+    public int Ce(string module) => Edges.Count(edge => edge.From == module);
+
+    public int Ca(string module) => Edges.Count(edge => edge.To == module);
+
+    public string Instability(string module)
+    {
+        var ce = Ce(module);
+        var total = ce + Ca(module);
+        return total == 0
+            ? "null"
+            : Math.Round((decimal)ce / total, 2, MidpointRounding.AwayFromZero).ToString("0.00", CultureInfo.InvariantCulture);
+    }
 }
 
 static class RecordWriter
