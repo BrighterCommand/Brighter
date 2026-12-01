@@ -234,3 +234,17 @@ The cryptography comes from `System.Security.Cryptography` only. The core assemb
 - [Issue 4649](https://github.com/BrighterCommand/Brighter/issues/4649)
 - [ADR 0003: Claim check](0003-use-claim-check-for-large-messages.md)
 - [RFC 7518, section 5: content encryption algorithms](https://www.rfc-editor.org/rfc/rfc7518#section-5)
+
+## Implementation Notes
+
+Details the implementation settled that the sections above do not state.
+
+- **Pipeline key.** The key store pipeline is registered under `Paramore.Brighter.Transforms.Transformers.EncryptPayloadTransformer.KeyStore` (the constant `EncryptPayloadTransformer.KeyStorePipeline`). The transformer resolves it in its constructor, so a registry without it throws `KeyNotFoundException`; `AddBrighterDefault` registers it.
+- **No resilience context.** The transformer does not pass a `ResilienceContext` to the pipeline.
+- **`InMemoryKeyStore` wrapping.** It wraps data keys with A256CBC-HS512 under its 64-byte key encryption key, with empty additional authenticated data.
+
+### Known limits left for follow-up
+
+- Plaintext data keys are not zeroed after use.
+- A body shorter than the nonce or IV plus the tag throws `ArgumentOutOfRangeException` or `OverflowException` rather than `CryptographicException`.
+- A hand-built `ServiceCollectionBrighterBuilder` that scans the `Paramore.Brighter` assembly still registers the transformer by type.
