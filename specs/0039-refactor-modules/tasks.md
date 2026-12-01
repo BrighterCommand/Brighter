@@ -739,7 +739,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: test the prefix on each base-list entry's simple name.
   - Traces to: FR-13; AC-21. Depends on: T5.4.
 
-- [ ] **TEST + IMPLEMENT: T5.6 — `spurious-reference` fires on an edge whose target A's code never uses, and a mention only in a comment or literal is not a use**
+- [x] **TEST + IMPLEMENT: T5.6 — `spurious-reference` fires on an edge whose target A's code never uses, and a mention only in a comment or literal is not a use**
   - **USE COMMAND**: `/tdd:test-first when module S references T and mentions T's namespace and types only in comments and string literals it should be a spurious-reference candidate S->T with the ProjectReference path and line`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `candidates-spurious`); fixture `candidates`
