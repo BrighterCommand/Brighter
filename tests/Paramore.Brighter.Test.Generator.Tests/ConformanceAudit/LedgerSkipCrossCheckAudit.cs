@@ -1,10 +1,9 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using Paramore.Brighter.Test.Generator;
-using Paramore.Brighter.Test.Generator.Configuration;
+using GatewayGenerator = Paramore.Brighter.Test.Generator.Generators.MessagingGatewayGenerator;
 
 namespace Paramore.Brighter.Test.Generator.Tests.ConformanceAudit;
 
@@ -335,12 +334,12 @@ public static class LedgerSkipCrossCheckAudit
         var configurationsResolved = 0;
         var cellsChecked = 0;
 
-        foreach (var (projectName, prefix, gateway) in EnumerateConfiguredGateways(repoRoot))
+        foreach (var (projectDir, prefix, gateway) in AuditConfigurations.EnumerateGateways(repoRoot))
         {
             if (string.IsNullOrEmpty(gateway.LedgerKey))
             {
                 violations.Add(new LedgerCrossCheckViolation("MissingLedgerKey",
-                    $"{projectName} gateway '{prefix}' declares no LedgerKey, so its whole canonical "
+                    $"{Path.GetFileName(projectDir)} gateway '{prefix}' declares no LedgerKey, so its whole canonical "
                     + "suite drops out of the cell-agreement audit unnoticed"));
                 continue;
             }
@@ -348,7 +347,7 @@ public static class LedgerSkipCrossCheckAudit
             if (!ledger.HasRow(gateway.LedgerKey))
             {
                 violations.Add(new LedgerCrossCheckViolation("UnresolvedLedgerKey",
-                    $"{projectName} gateway '{prefix}' declares LedgerKey '{gateway.LedgerKey}', "
+                    $"{Path.GetFileName(projectDir)} gateway '{prefix}' declares LedgerKey '{gateway.LedgerKey}', "
                     + "which matches no row in the ledger - every lookup against it returns no Skip"));
                 continue;
             }
@@ -379,88 +378,16 @@ public static class LedgerSkipCrossCheckAudit
         return new LedgerResolutionResult(configurationsResolved, cellsChecked, violations);
     }
 
-    // Wider than EnumerateGeneratedDirectories, which skips a gateway with no LedgerKey: the very
-    // case reported here.
-    private static IEnumerable<(string ProjectName, string Prefix, MessagingGatewayConfiguration Gateway)>
-        EnumerateConfiguredGateways(string repoRoot)
-    {
-        var testsRoot = Path.Combine(repoRoot, "tests");
-        if (!Directory.Exists(testsRoot))
-            yield break;
-
-        foreach (var projectDir in Directory.EnumerateDirectories(testsRoot, "Paramore.Brighter.*.Tests"))
-        {
-            var configPath = Path.Combine(projectDir, "test-configuration.json");
-            if (!File.Exists(configPath))
-                continue;
-
-            TestConfiguration? configuration;
-            try
-            {
-                configuration = JsonSerializer.Deserialize<TestConfiguration>(File.ReadAllText(configPath));
-            }
-            catch (JsonException)
-            {
-                continue; // a malformed configuration is the generator's problem to report, not ours
-            }
-
-            if (configuration == null)
-                continue;
-
-            foreach (var (prefix, gateway) in EnumerateGateways(configuration))
-                yield return (Path.GetFileName(projectDir), prefix, gateway);
-        }
-    }
-
-    // This mirrors the generator's output path, MessagingGateway/{Prefix, or the gateway's key}/Generated.
-    // The live-tree fact asserts a non-zero resolved count, so a changed convention fails loudly.
     private static IEnumerable<(string GeneratedDir, string LedgerKey)> EnumerateGeneratedDirectories(string repoRoot)
     {
-        var testsRoot = Path.Combine(repoRoot, "tests");
-        if (!Directory.Exists(testsRoot))
-            yield break;
-
-        foreach (var projectDir in Directory.EnumerateDirectories(testsRoot, "Paramore.Brighter.*.Tests"))
+        foreach (var (projectDir, prefix, gateway) in AuditConfigurations.EnumerateGateways(repoRoot))
         {
-            var configPath = Path.Combine(projectDir, "test-configuration.json");
-            if (!File.Exists(configPath))
+            if (string.IsNullOrEmpty(gateway.LedgerKey))
                 continue;
 
-            TestConfiguration? configuration;
-            try
-            {
-                configuration = JsonSerializer.Deserialize<TestConfiguration>(File.ReadAllText(configPath));
-            }
-            catch (JsonException)
-            {
-                continue; // a malformed configuration is the generator's problem to report, not ours
-            }
-
-            if (configuration == null)
-                continue;
-
-            foreach (var (prefix, gateway) in EnumerateGateways(configuration))
-            {
-                if (string.IsNullOrEmpty(gateway.LedgerKey))
-                    continue;
-
-                var generatedDir = Path.Combine(projectDir, "MessagingGateway", prefix, "Generated");
-                if (Directory.Exists(generatedDir))
-                    yield return (generatedDir, gateway.LedgerKey);
-            }
+            var generatedDir = Path.Combine(projectDir, GatewayGenerator.GetGeneratedDirectory(prefix));
+            if (Directory.Exists(generatedDir))
+                yield return (generatedDir, gateway.LedgerKey);
         }
-    }
-
-    private static IEnumerable<(string Prefix, MessagingGatewayConfiguration Gateway)> EnumerateGateways(
-        TestConfiguration configuration)
-    {
-        if (configuration.MessagingGateway != null)
-            yield return (configuration.MessagingGateway.Prefix, configuration.MessagingGateway);
-
-        if (configuration.MessagingGateways == null)
-            yield break;
-
-        foreach (var (key, gateway) in configuration.MessagingGateways)
-            yield return (string.IsNullOrEmpty(gateway.Prefix) ? key : gateway.Prefix, gateway);
     }
 }
