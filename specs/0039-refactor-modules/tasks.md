@@ -721,7 +721,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: attribute each doc block to the type it precedes or encloses. Remove the `///` or `*` prefixes, then the tags, collapse whitespace, lower-case with the invariant culture, and search ordinally. The phrase list is exactly the ADR's two phrases.
   - Traces to: FR-13; ADR 0093 *The candidate rules*; AC-21. Depends on: T5.2.
 
-- [ ] **TEST + IMPLEMENT: T5.4 — `inheritance-seam` fires on a cross-assembly seam with 10 or more hooks**
+- [x] **TEST + IMPLEMENT: T5.4 — `inheritance-seam` fires on a cross-assembly seam with 10 or more hooks**
   - **USE COMMAND**: `/tdd:test-first when one seam has 10 hooks and a deriving module another has 9 and a third has 10 hooks and no deriving module only the first should be an inheritance-seam candidate`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `candidates-seam`); fixture `candidates`
