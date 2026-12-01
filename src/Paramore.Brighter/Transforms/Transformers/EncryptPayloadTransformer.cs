@@ -29,6 +29,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Polly;
+using Polly.Registry;
 
 namespace Paramore.Brighter.Transforms.Transformers;
 
@@ -39,6 +41,12 @@ namespace Paramore.Brighter.Transforms.Transformers;
 /// </summary>
 public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransformAsync
 {
+    /// <summary>
+    /// The name of the resilience pipeline that calls to the key store run through. <see cref="Extensions.ResiliencePipelineRegistryExtensions.AddBrighterDefault"/>
+    /// registers a default under this name; register your own pipeline under this name first to replace it.
+    /// </summary>
+    public const string KeyStorePipeline = "Paramore.Brighter.Transforms.Transformers.EncryptPayloadTransformer.KeyStore";
+
     private const string ALGORITHM_HEADER = "encryption_algorithm";
     private const string KEY_ID_HEADER = "encryption_key_id";
     private const string KEY_VERSION_HEADER = "encryption_key_version";
@@ -53,6 +61,7 @@ public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransf
 
     private readonly IAmAKeyStore _keyStore;
     private readonly IAmAKeyStoreAsync _keyStoreAsync;
+    private readonly ResiliencePipeline _keyStorePipeline;
     private string _keyId = string.Empty;
     private EncryptionAlgorithm _algorithm = EncryptionAlgorithm.A256GCM;
 
@@ -67,10 +76,12 @@ public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransf
     /// </summary>
     /// <param name="keyStore">The <see cref="IAmAKeyStore"/> that generates and unwraps data keys.</param>
     /// <param name="keyStoreAsync">The <see cref="IAmAKeyStoreAsync"/> that generates and unwraps data keys asynchronously.</param>
-    public EncryptPayloadTransformer(IAmAKeyStore keyStore, IAmAKeyStoreAsync keyStoreAsync)
+    /// <param name="registry">The <see cref="ResiliencePipelineRegistry{TKey}"/> that holds the <see cref="KeyStorePipeline"/> the key store calls run through.</param>
+    public EncryptPayloadTransformer(IAmAKeyStore keyStore, IAmAKeyStoreAsync keyStoreAsync, ResiliencePipelineRegistry<string> registry)
     {
         _keyStore = keyStore;
         _keyStoreAsync = keyStoreAsync;
+        _keyStorePipeline = registry.GetPipeline(KeyStorePipeline);
     }
 
     /// <summary>
@@ -114,7 +125,7 @@ public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransf
     /// <returns>The message, with an encrypted body and the encryption headers in its bag</returns>
     public Message Wrap(Message message, Publication publication)
     {
-        var dataKey = _keyStore.GenerateDataKey(_keyId, DataKeySizeInBytes());
+        var dataKey = _keyStorePipeline.Execute(() => _keyStore.GenerateDataKey(_keyId, DataKeySizeInBytes()));
         return Encrypt(message, dataKey);
     }
 
@@ -127,7 +138,9 @@ public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransf
     /// <returns>The message, with an encrypted body and the encryption headers in its bag</returns>
     public async Task<Message> WrapAsync(Message message, Publication publication, CancellationToken cancellationToken = default)
     {
-        var dataKey = await _keyStoreAsync.GenerateDataKeyAsync(_keyId, DataKeySizeInBytes(), cancellationToken);
+        var dataKey = await _keyStorePipeline.ExecuteAsync(
+            async token => await _keyStoreAsync.GenerateDataKeyAsync(_keyId, DataKeySizeInBytes(), token),
+            cancellationToken);
         return Encrypt(message, dataKey);
     }
 
@@ -148,7 +161,7 @@ public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransf
         }
 
         var headers = EncryptionHeaders.Read(message);
-        var dataKey = _keyStore.UnwrapDataKey(headers.KeyId, headers.KeyVersion, headers.WrappedKey);
+        var dataKey = _keyStorePipeline.Execute(() => _keyStore.UnwrapDataKey(headers.KeyId, headers.KeyVersion, headers.WrappedKey));
         return Decrypt(message, headers, dataKey);
     }
 
@@ -170,7 +183,9 @@ public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransf
         }
 
         var headers = EncryptionHeaders.Read(message);
-        var dataKey = await _keyStoreAsync.UnwrapDataKeyAsync(headers.KeyId, headers.KeyVersion, headers.WrappedKey, cancellationToken);
+        var dataKey = await _keyStorePipeline.ExecuteAsync(
+            async token => await _keyStoreAsync.UnwrapDataKeyAsync(headers.KeyId, headers.KeyVersion, headers.WrappedKey, token),
+            cancellationToken);
         return Decrypt(message, headers, dataKey);
     }
 

@@ -25,7 +25,9 @@ using System;
 using System.Net.Mime;
 using System.Text;
 using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
+using Polly.Registry;
 using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
@@ -42,7 +44,8 @@ public class UnknownEncryptionAlgorithmTests
             new MessageBody(Encoding.UTF8.GetBytes("{\"name\":\"Ada\"}"), new ContentType("application/json")));
 
         var keyStore = new CountingKeyStore(new InMemoryKeyStore());
-        using var transformer = new EncryptPayloadTransformer(keyStore, keyStore);
+        using var registry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
+        using var transformer = new EncryptPayloadTransformer(keyStore, keyStore, registry);
         transformer.InitializeWrapFromAttributeParams("orders");
 
         var encrypted = transformer.Wrap(message, new Publication());

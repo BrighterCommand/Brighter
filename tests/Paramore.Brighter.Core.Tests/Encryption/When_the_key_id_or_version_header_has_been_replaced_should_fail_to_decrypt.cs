@@ -25,7 +25,9 @@ using System.Net.Mime;
 using System.Security.Cryptography;
 using System.Text;
 using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
+using Polly.Registry;
 using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
@@ -37,7 +39,8 @@ public class SwappedKeyHeaderTests
     {
         //Arrange
         var keyStore = new SharedKeyKeyStore();
-        using var transformer = new EncryptPayloadTransformer(keyStore, keyStore);
+        using var registry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
+        using var transformer = new EncryptPayloadTransformer(keyStore, keyStore, registry);
         transformer.InitializeWrapFromAttributeParams("orders");
 
         var versionSwapped = transformer.Wrap(CreateMessage(), new Publication());

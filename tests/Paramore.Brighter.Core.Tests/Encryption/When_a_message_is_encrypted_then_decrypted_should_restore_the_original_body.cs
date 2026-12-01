@@ -23,7 +23,9 @@ THE SOFTWARE. */
 
 using System.Net.Mime;
 using System.Text;
+using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
+using Polly.Registry;
 using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
@@ -42,9 +44,10 @@ public class EncryptedMessageRoundTripTests
             new MessageBody(plaintext, new ContentType(originalContentType.ToString())));
 
         var keyStore = new InMemoryKeyStore();
-        using var encryptor = new EncryptPayloadTransformer(keyStore, keyStore);
+        using var registry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
+        using var encryptor = new EncryptPayloadTransformer(keyStore, keyStore, registry);
         encryptor.InitializeWrapFromAttributeParams("orders");
-        using var decryptor = new EncryptPayloadTransformer(keyStore, keyStore);
+        using var decryptor = new EncryptPayloadTransformer(keyStore, keyStore, registry);
         decryptor.InitializeUnwrapFromAttributeParams();
 
         //Act

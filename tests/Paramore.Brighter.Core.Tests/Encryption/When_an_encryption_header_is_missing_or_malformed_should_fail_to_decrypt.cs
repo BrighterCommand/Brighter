@@ -24,7 +24,9 @@ THE SOFTWARE. */
 using System;
 using System.Net.Mime;
 using System.Text;
+using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
+using Polly.Registry;
 using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
@@ -32,6 +34,7 @@ namespace Paramore.Brighter.Core.Tests.Encryption;
 public class MalformedEncryptionHeadersTests
 {
     private readonly InMemoryKeyStore _keyStore = new();
+    private readonly ResiliencePipelineRegistry<string> _registry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
     private readonly Message _encrypted;
 
     public MalformedEncryptionHeadersTests()
@@ -41,7 +44,7 @@ public class MalformedEncryptionHeadersTests
                 contentType: new ContentType("application/json")),
             new MessageBody(Encoding.UTF8.GetBytes("{\"name\":\"Ada\"}"), new ContentType("application/json")));
 
-        using var encryptor = new EncryptPayloadTransformer(_keyStore, _keyStore);
+        using var encryptor = new EncryptPayloadTransformer(_keyStore, _keyStore, _registry);
         encryptor.InitializeWrapFromAttributeParams("orders");
         _encrypted = encryptor.Wrap(message, new Publication());
     }
@@ -55,7 +58,7 @@ public class MalformedEncryptionHeadersTests
     {
         //Arrange
         _encrypted.Header.Bag.Remove(missingHeader);
-        using var decryptor = new EncryptPayloadTransformer(_keyStore, _keyStore);
+        using var decryptor = new EncryptPayloadTransformer(_keyStore, _keyStore, _registry);
 
         //Act
         var exception = Record.Exception(() => decryptor.Unwrap(_encrypted));
@@ -70,7 +73,7 @@ public class MalformedEncryptionHeadersTests
     {
         //Arrange
         _encrypted.Header.Bag["encryption_wrapped_key"] = "not base64!";
-        using var decryptor = new EncryptPayloadTransformer(_keyStore, _keyStore);
+        using var decryptor = new EncryptPayloadTransformer(_keyStore, _keyStore, _registry);
 
         //Act
         var exception = Record.Exception(() => decryptor.Unwrap(_encrypted));

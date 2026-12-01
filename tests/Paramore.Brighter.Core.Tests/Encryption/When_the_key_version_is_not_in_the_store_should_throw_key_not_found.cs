@@ -23,7 +23,9 @@ THE SOFTWARE. */
 
 using System.Net.Mime;
 using System.Text;
+using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
+using Polly.Registry;
 using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
@@ -35,7 +37,8 @@ public class MissingKeyTests
     {
         //Arrange
         var keyStore = new InMemoryKeyStore();
-        using var transformer = new EncryptPayloadTransformer(keyStore, keyStore);
+        using var registry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
+        using var transformer = new EncryptPayloadTransformer(keyStore, keyStore, registry);
         transformer.InitializeWrapFromAttributeParams("orders");
 
         var unknownVersion = transformer.Wrap(CreateMessage(), new Publication());

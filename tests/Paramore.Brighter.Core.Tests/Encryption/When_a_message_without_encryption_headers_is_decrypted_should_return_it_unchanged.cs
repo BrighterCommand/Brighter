@@ -25,7 +25,9 @@ using System.Net.Mime;
 using System.Text;
 using System.Threading.Tasks;
 using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
+using Polly.Registry;
 using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
@@ -40,7 +42,8 @@ public class PlaintextPassThroughTests
         var contentType = new ContentType("application/json");
         var keyStore = new CountingKeyStore(new InMemoryKeyStore());
 
-        using var transformer = new EncryptPayloadTransformer(keyStore, keyStore);
+        using var registry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
+        using var transformer = new EncryptPayloadTransformer(keyStore, keyStore, registry);
         transformer.InitializeUnwrapFromAttributeParams();
 
         //Act

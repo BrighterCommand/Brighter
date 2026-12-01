@@ -24,7 +24,9 @@ THE SOFTWARE. */
 using System.Net.Mime;
 using System.Security.Cryptography;
 using System.Text;
+using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
+using Polly.Registry;
 using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
@@ -48,7 +50,8 @@ public class A256CbcHs512TamperedBodyTests
             new MessageBody(threeBlockPlaintext, new ContentType("application/json")));
 
         var keyStore = new InMemoryKeyStore();
-        using var transformer = new EncryptPayloadTransformer(keyStore, keyStore);
+        using var registry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
+        using var transformer = new EncryptPayloadTransformer(keyStore, keyStore, registry);
         transformer.InitializeWrapFromAttributeParams("orders", EncryptionAlgorithm.A256CBC_HS512);
 
         var encrypted = transformer.Wrap(message, new Publication());

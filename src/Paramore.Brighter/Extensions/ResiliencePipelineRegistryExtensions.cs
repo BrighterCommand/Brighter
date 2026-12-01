@@ -23,6 +23,7 @@ THE SOFTWARE. */
 #endregion
 
 using System;
+using Paramore.Brighter.Transforms.Transformers;
 using Polly;
 using Polly.Registry;
 using Polly.Retry;
@@ -50,6 +51,13 @@ public static class ResiliencePipelineRegistryExtensions
     ///    MaxRetryAttempts = 3,
     ///    BackoffType = DelayBackoffType.Linear
     /// }) 
+    ///
+    /// EncryptPayloadTransformer.KeyStorePipeline => new RetryStrategyOptions
+    /// {
+    ///    Delay = TimeSpan.FromMilliseconds(50),
+    ///    MaxRetryAttempts = 3,
+    ///    BackoffType = DelayBackoffType.Linear
+    /// })
     /// 
     /// </summary>
     /// <param name="registry">The resilience pipeline registry</param>
@@ -68,6 +76,16 @@ public static class ResiliencePipelineRegistryExtensions
         
         registry
             .TryAddBuilder(CommandProcessor.RequestReply,
+                (builder, _) => builder
+                    .AddRetry(new RetryStrategyOptions
+                    {
+                        Delay = TimeSpan.FromMilliseconds(50),
+                        MaxRetryAttempts = 3,
+                        BackoffType = DelayBackoffType.Linear
+                    }));
+
+        registry
+            .TryAddBuilder(EncryptPayloadTransformer.KeyStorePipeline,
                 (builder, _) => builder
                     .AddRetry(new RetryStrategyOptions
                     {
