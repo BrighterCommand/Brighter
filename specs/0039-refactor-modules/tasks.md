@@ -536,7 +536,7 @@ None. Two items were ruled before this list was approved:
     - Read one character at a time, and never split on a separator and index the parts.
   - Traces to: NFR-2; ADR 0093 *Text handling is defensive*, *Risks* (new syntax); outcome table (warnings). Depends on: T3.11.
 
-- [ ] **TEST + IMPLEMENT: T3.13 — A literal of any form left open at end of file ends the file with a warning, and never a crash**
+- [x] **TEST + IMPLEMENT: T3.13 — A literal of any form left open at end of file ends the file with a warning, and never a crash**
   - **USE COMMAND**: `/tdd:test-first when generated files end inside an unterminated verbatim string a raw string an interpolated string and a regular string each should print an unterminated literal warning at the literal's line and the outcome should be 0`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `types-unterminated-literal`); fixture `types`, with the open-literal files generated into the materialised tree, never tracked
