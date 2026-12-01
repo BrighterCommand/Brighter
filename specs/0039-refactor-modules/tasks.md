@@ -549,7 +549,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: match an attribute in the type's declaration lists whose name, after an optional `global::` and namespace qualification, is `EditorBrowsable` or `EditorBrowsableAttribute`, and whose first argument's tokens are `EditorBrowsableState.Never`, optionally qualified by `System.ComponentModel`.
   - Traces to: FR-9; ADR 0093 *detection rules* (marker); AC-15. Depends on: T3.12.
 
-- [ ] **TEST + IMPLEMENT: T4.2 — `Advanced`, a commented marker and a member-level marker leave their types unmarked**
+- [x] **TEST + IMPLEMENT: T4.2 — `Advanced`, a commented marker and a member-level marker leave their types unmarked**
   - **USE COMMAND**: `/tdd:test-first when a type carries EditorBrowsableState.Advanced or a commented marker or only a member carries the marker the type should be marked false`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `marker-non-forms`); fixture `marker`
