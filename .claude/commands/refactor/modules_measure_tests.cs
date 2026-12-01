@@ -65,6 +65,7 @@ void RunRows()
     Row("graph-references", GraphReferencesFailures);
     Row("graph-condition-external", GraphConditionExternalFailures);
     Row("graph-coupling", GraphCouplingFailures);
+    Row("faults-unresolved", FaultsUnresolvedFailures);
 }
 
 void Row(string name, Func<IEnumerable<string>> assertions)
@@ -564,6 +565,61 @@ IEnumerable<string> GraphCouplingFailures()
     if (testProject == null || !testProject.Contains("\"src_modules\":1", StringComparison.Ordinal))
     {
         yield return $"expected A.Tests to hold \"src_modules\":1, got {testProject ?? "no line"}";
+    }
+}
+
+IEnumerable<string> FaultsUnresolvedFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "faults");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var faults = (record["graph_faults"]?.AsArray() ?? []).Select(fault => fault?.ToJsonString() ?? "").ToArray();
+    string[] expectedFaults =
+    [
+        "{\"kind\":\"unresolved\",\"project\":\"src/B/B.csproj\",\"line\":7,\"include\":\"..\\\\Gone\\\\Gone.csproj\"}",
+        "{\"kind\":\"unresolved\",\"project\":\"src/B/B.csproj\",\"line\":8,\"include\":\"..\\\\a\\\\A.csproj\"}",
+        "{\"kind\":\"unresolved\",\"project\":\"src/B/B.csproj\",\"line\":9,\"include\":\"..\\\\..\\\\..\\\\Out\\\\Out.csproj\"}",
+    ];
+    if (!faults.SequenceEqual(expectedFaults))
+    {
+        yield return $"expected graph_faults {string.Join(", ", expectedFaults)}, got {string.Join(", ", faults)}";
+    }
+
+    if (record["totals"]?["graph_faults"]?.GetValue<int>() != expectedFaults.Length)
+    {
+        yield return $"expected totals.graph_faults {expectedFaults.Length}, got {record["totals"]?["graph_faults"]}";
+    }
+
+    var edges = (record["edges"]?.AsArray() ?? [])
+        .Select(edge => $"{edge?["from"]?.GetValue<string>()}->{edge?["to"]?.GetValue<string>()}")
+        .ToArray();
+    string[] expectedEdges = ["A->B", "B->A"];
+    if (!edges.SequenceEqual(expectedEdges))
+    {
+        yield return $"expected only edges {string.Join(", ", expectedEdges)}, got {string.Join(", ", edges)}";
+    }
+
+    if (ReferenceSummaries(record, "B").Length != 1)
+    {
+        yield return $"expected B to keep only its reference to A, got {string.Join(", ", ReferenceSummaries(record, "B"))}";
     }
 }
 

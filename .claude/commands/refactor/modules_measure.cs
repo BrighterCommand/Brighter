@@ -54,7 +54,7 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
         ("modules", ModuleElements(catalogue, graph)),
         ("test_projects", TestProjectElements(catalogue.TestProjects)),
         ("edges", EdgeElements(graph)),
-        ("graph_faults", "[]"),
+        ("graph_faults", FaultElements(catalogue)),
         ("types", "[]"),
         ("seams", "[]"),
         ("test_constructions", "[]"),
@@ -63,11 +63,15 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
     ]);
 
     static string Totals(ProjectCatalogue catalogue, DependencyGraph graph) =>
-        $"{{\"modules\":{catalogue.Modules.Count},\"test_projects\":{catalogue.TestProjects.Count},\"edges\":{graph.Edges.Count},\"ct\":{graph.TotalCoupling},\"cycles\":0,\"internals_visible_to\":0,\"graph_faults\":0}}";
+        $"{{\"modules\":{catalogue.Modules.Count},\"test_projects\":{catalogue.TestProjects.Count},\"edges\":{graph.Edges.Count},\"ct\":{graph.TotalCoupling},\"cycles\":0,\"internals_visible_to\":0,\"graph_faults\":{catalogue.Faults.Count}}}";
 
     static string EdgeElements(DependencyGraph graph) =>
         Elements(graph.Edges, edge =>
             $"{{\"from\":{RecordWriter.Text(edge.From)},\"to\":{RecordWriter.Text(edge.To)}}}");
+
+    static string FaultElements(ProjectCatalogue catalogue) =>
+        Elements(catalogue.Faults, fault =>
+            $"{{\"kind\":{RecordWriter.Text(fault.Kind)},\"project\":{RecordWriter.Text(fault.Project)},\"line\":{fault.Line},\"include\":{RecordWriter.Text(fault.Include)}}}");
 
     static string References(ProjectEntry project) =>
         project.References.Count == 0
@@ -91,10 +95,23 @@ sealed record ResolvedTarget(string Kind, string Target);
 
 sealed record ResolvedReference(int Line, string Include, string Kind, string Target);
 
-sealed record ProjectEntry(string Name, string Path, IReadOnlyList<ResolvedReference> References);
+sealed record GraphFault(string Kind, string Project, int Line, string Include);
+
+sealed record ProjectEntry(string Name, string Path, IReadOnlyList<ResolvedReference> References, IReadOnlyList<GraphFault> Faults);
 
 sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyList<ProjectEntry> TestProjects)
 {
+    static readonly string[] FaultKindOrder = ["cycle", "unresolved", "unevaluated-property", "unparseable"];
+
+    public IReadOnlyList<GraphFault> Faults =>
+        Modules.Concat(TestProjects)
+            .SelectMany(project => project.Faults)
+            .OrderBy(fault => Array.IndexOf(FaultKindOrder, fault.Kind))
+            .ThenBy(fault => fault.Project, StringComparer.Ordinal)
+            .ThenBy(fault => fault.Line)
+            .ThenBy(fault => fault.Include, StringComparer.Ordinal)
+            .ToList();
+
     public static ProjectCatalogue Scan(string root)
     {
         var modules = Find(root, "src");
@@ -111,17 +128,25 @@ sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyLis
     public int CaTests(string module) =>
         TestProjects.Count(testProject => ModuleTargets(testProject).Contains(module));
 
-    static ProjectEntry WithReferences(string root, ProjectEntry project, ReferenceResolver resolver) =>
-        project with
+    static ProjectEntry WithReferences(string root, ProjectEntry project, ReferenceResolver resolver)
+    {
+        var resolutions = ProjectFileReader.Read(System.IO.Path.Combine(root, project.Path))
+            .Select(reference => (reference, target: resolver.Resolve(project.Path, reference.Include)))
+            .ToList();
+        return project with
         {
-            References = ProjectFileReader.Read(System.IO.Path.Combine(root, project.Path))
-                .Select(reference => (reference, target: resolver.Resolve(project.Path, reference.Include)))
+            References = resolutions
                 .Where(resolved => resolved.target != null)
                 .Select(resolved => new ResolvedReference(resolved.reference.Line, resolved.reference.Include, resolved.target!.Kind, resolved.target.Target))
                 .OrderBy(reference => reference.Line)
                 .ThenBy(reference => reference.Include, StringComparer.Ordinal)
                 .ToList(),
+            Faults = resolutions
+                .Where(resolved => resolved.target == null && !resolved.reference.Include.Contains("$(", StringComparison.Ordinal))
+                .Select(resolved => new GraphFault("unresolved", project.Path, resolved.reference.Line, resolved.reference.Include))
+                .ToList(),
         };
+    }
 
     static List<ProjectEntry> Find(string root, string top)
     {
@@ -136,6 +161,7 @@ sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyLis
             .Select(file => new ProjectEntry(
                 System.IO.Path.GetFileNameWithoutExtension(file),
                 System.IO.Path.GetRelativePath(root, file).Replace(System.IO.Path.DirectorySeparatorChar, '/'),
+                [],
                 []))
             .OrderBy(entry => entry.Name, StringComparer.Ordinal)
             .ThenBy(entry => entry.Path, StringComparer.Ordinal)
@@ -147,14 +173,23 @@ sealed record ProjectReferenceElement(int Line, string Include);
 
 static class ProjectFileReader
 {
-    public static IReadOnlyList<ProjectReferenceElement> Read(string projectFile) =>
-        XDocument.Load(projectFile, LoadOptions.SetLineInfo)
-            .Descendants()
-            .Where(element => element.Name.LocalName == "ProjectReference")
-            .Select(element => (element, include: element.Attribute("Include")?.Value))
-            .Where(pair => pair.include != null)
-            .Select(pair => new ProjectReferenceElement(((IXmlLineInfo)pair.element).LineNumber, pair.include!))
-            .ToList();
+    public static IReadOnlyList<ProjectReferenceElement> Read(string projectFile)
+    {
+        try
+        {
+            return XDocument.Load(projectFile, LoadOptions.SetLineInfo)
+                .Descendants()
+                .Where(element => element.Name.LocalName == "ProjectReference")
+                .Select(element => (element, include: element.Attribute("Include")?.Value))
+                .Where(pair => pair.include != null)
+                .Select(pair => new ProjectReferenceElement(((IXmlLineInfo)pair.element).LineNumber, pair.include!))
+                .ToList();
+        }
+        catch (XmlException)
+        {
+            return [];
+        }
+    }
 }
 
 sealed class ReferenceResolver(string root, IReadOnlyList<ProjectEntry> modules)

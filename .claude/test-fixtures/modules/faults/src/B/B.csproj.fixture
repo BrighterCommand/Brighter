@@ -5,5 +5,7 @@
   <ItemGroup>
     <ProjectReference Include="..\A\A.csproj" />
     <ProjectReference Include="..\Gone\Gone.csproj" />
+    <ProjectReference Include="..\a\A.csproj" />
+    <ProjectReference Include="..\..\..\Out\Out.csproj" />
   </ItemGroup>
 </Project>
