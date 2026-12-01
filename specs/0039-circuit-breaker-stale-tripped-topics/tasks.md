@@ -2672,7 +2672,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.50
   - References: ADR 0093 rule 2.
 
-- [ ] **CHARACTERISE: T3.52 - A changed MongoDb TTL fails resolution, so the breaker falls back, and Brighter never drops the index**
+- [x] **CHARACTERISE: T3.52 - A changed MongoDb TTL fails resolution, so the breaker falls back, and Brighter never drops the index**
   - **USE COMMAND**: `/tdd:test-first when the mongodb trip collection already has a brighter_ttl index with a different expiry should fail every store call, let the breaker fall back and report it, and leave the old index in place`
   - Test location: "tests/Paramore.Brighter.MongoDb.Tests/CircuitBreaker"
   - Test file: `When_the_mongodb_trip_ttl_is_changed_without_dropping_the_index_should_fail_resolution.cs`
