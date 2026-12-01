@@ -72,7 +72,7 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
         ("seams", SeamElements(catalogue)),
         ("test_constructions", ConstructionElements(catalogue)),
         ("internals_visible_to", InternalsVisibleToElements(catalogue)),
-        ("candidates", "[]"),
+        ("candidates", CandidateElements(CandidateRules.Apply(catalogue, graph))),
     ]);
 
     static string TypeElements(ProjectCatalogue catalogue) =>
@@ -109,6 +109,11 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
         Elements(
             catalogue.InternalsVisibleTo(),
             occurrence => $"{{\"path\":{RecordWriter.Text(occurrence.Path)},\"line\":{occurrence.Line},\"form\":{RecordWriter.Text(occurrence.Form)}}}");
+
+    static string CandidateElements(IReadOnlyList<Candidate> candidates) =>
+        Elements(
+            candidates,
+            candidate => $"{{\"id\":{RecordWriter.Text(candidate.Id)},\"kind\":{RecordWriter.Text(candidate.Kind)},\"subject\":{RecordWriter.Text(candidate.Subject)},\"evidence\":{candidate.Evidence}}}");
 
     static string Flag(IEnumerable<(string Module, string Path, DeclaredType Declaration)> entries, Func<DeclaredType, bool> flag) =>
         entries.Any(entry => flag(entry.Declaration)) ? "true" : "false";
@@ -154,20 +159,59 @@ static class TypeCatalogue
 
     public static string Counts(ProjectEntry module)
     {
+        var (publicCount, internalCount) = Tally(module);
+        return $"\"public\":{publicCount},\"internal\":{internalCount},\"percent_public\":{FormatPercent(RoundedPercentPublic(publicCount, internalCount))}";
+    }
+
+    public static decimal? RoundedPercentPublic(ProjectEntry module)
+    {
+        var (publicCount, internalCount) = Tally(module);
+        return RoundedPercentPublic(publicCount, internalCount);
+    }
+
+    static (int Public, int Internal) Tally(ProjectEntry module)
+    {
         var identities = module.SourceFiles
             .SelectMany(file => file.Facts.Types)
             .GroupBy(declaration => declaration.Identity)
             .Select(group => IsPublic(group))
             .ToList();
         var publicCount = identities.Count(isPublic => isPublic);
-        var internalCount = identities.Count - publicCount;
-        return $"\"public\":{publicCount},\"internal\":{internalCount},\"percent_public\":{PercentPublic(publicCount, internalCount)}";
+        return (publicCount, identities.Count - publicCount);
     }
 
-    static string PercentPublic(int publicCount, int internalCount) =>
+    static decimal? RoundedPercentPublic(int publicCount, int internalCount) =>
         publicCount + internalCount == 0
-            ? "null"
-            : Math.Round(100m * publicCount / (publicCount + internalCount), 1, MidpointRounding.AwayFromZero).ToString("0.0", CultureInfo.InvariantCulture);
+            ? null
+            : Math.Round(100m * publicCount / (publicCount + internalCount), 1, MidpointRounding.AwayFromZero);
+
+    public static string FormatPercent(decimal? percent) =>
+        percent?.ToString("0.0", CultureInfo.InvariantCulture) ?? "null";
+}
+
+sealed record Candidate(string Kind, string Subject, string Evidence)
+{
+    public string Id => $"{Kind}:{Subject}";
+}
+
+static class CandidateRules
+{
+    const int HUB_MIN_CA = 10;
+    const decimal HUB_MIN_PERCENT_PUBLIC = 80.0m;
+
+    public static IReadOnlyList<Candidate> Apply(ProjectCatalogue catalogue, DependencyGraph graph) =>
+        HubModules(catalogue, graph);
+
+    static List<Candidate> HubModules(ProjectCatalogue catalogue, DependencyGraph graph) =>
+        catalogue.Modules
+            .Select(module => (Module: module, Percent: TypeCatalogue.RoundedPercentPublic(module)))
+            .Where(entry => graph.Ca(entry.Module.Name) >= HUB_MIN_CA && entry.Percent >= HUB_MIN_PERCENT_PUBLIC)
+            .OrderBy(entry => entry.Module.Name, StringComparer.Ordinal)
+            .Select(entry => new Candidate(
+                "hub-module",
+                entry.Module.Name,
+                $"{{\"ca\":{graph.Ca(entry.Module.Name)},\"ce\":{graph.Ce(entry.Module.Name)},\"percent_public\":{TypeCatalogue.FormatPercent(entry.Percent)},\"lines\":{entry.Module.SourceFiles.Sum(file => file.Lines)}}}"))
+            .ToList();
 }
 
 sealed record Seam(string Identity, string Module, int Hooks, IReadOnlyList<string> DerivingModules);

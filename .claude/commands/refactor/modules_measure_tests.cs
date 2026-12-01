@@ -94,6 +94,7 @@ void RunRows()
     Row("ivt-props", IvtPropsFailures);
     Row("ivt-props-unparseable", IvtPropsUnparseableFailures);
     Row("internal-fault", InternalFaultFailures);
+    Row("candidates-hub", CandidatesHubFailures);
 }
 
 void Row(string name, Func<IEnumerable<string>> assertions)
@@ -1146,6 +1147,56 @@ IEnumerable<string> SeamsOrderFailures()
     }
 }
 
+IEnumerable<string> CandidatesHubFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "candidates");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var hubs = (record["candidates"]?.AsArray() ?? [])
+        .Where(entry => entry?["kind"]?.GetValue<string>() == "hub-module")
+        .ToArray();
+    var ids = hubs.Select(entry => entry?["id"]?.GetValue<string>()).ToArray();
+    if (!ids.SequenceEqual(["hub-module:H1"]))
+    {
+        yield return $"expected hub-module candidates hub-module:H1 only, got {string.Join(", ", ids)}";
+    }
+
+    var h1 = hubs.FirstOrDefault(entry => entry?["subject"]?.GetValue<string>() == "H1");
+    var expectedEvidence = new[] { "ca", "ce", "percent_public", "lines" };
+    var evidence = h1?["evidence"]?.AsObject();
+    if (evidence == null || !evidence.Select(member => member.Key).SequenceEqual(expectedEvidence))
+    {
+        yield return $"expected H1 evidence {string.Join(", ", expectedEvidence)}, got {evidence?.ToJsonString()}";
+    }
+    else if (evidence["ca"]?.ToJsonString() != "10" || evidence["ce"]?.ToJsonString() != "0" || evidence["percent_public"]?.ToJsonString() != "80.0" || evidence["lines"]?.ToJsonString() != "408")
+    {
+        yield return $"expected H1 evidence ca 10, ce 0, percent_public 80.0, lines 408, got {evidence.ToJsonString()}";
+    }
+}
+
 IEnumerable<string> TestsCountedFailures()
 {
     //Arrange
@@ -2126,6 +2177,29 @@ static class OpenLiteralFiles
     }
 }
 
+static class CandidatesGenerator
+{
+    public static void Generate(string root)
+    {
+        GenerateHub(root, "H1", 323, 81);
+        GenerateHub(root, "H2", 318, 80);
+    }
+
+    static void GenerateHub(string root, string module, int publicCount, int internalCount)
+    {
+        WriteTypes(root, module, "PublicTypes", "public", "Pub", publicCount);
+        WriteTypes(root, module, "InternalTypes", "internal", "Int", internalCount);
+    }
+
+    static void WriteTypes(string root, string module, string fileName, string visibility, string prefix, int count)
+    {
+        var declarations = string.Concat(Enumerable.Range(1, count).Select(number => $"{visibility} class {prefix}{number} {{ }}\n"));
+        var directory = Path.Combine(root, "src", module);
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, fileName + ".cs"), $"namespace Acme.Candidates.{module};\n\n{declarations}");
+    }
+}
+
 sealed class FixtureMaterialiser : IDisposable
 {
     const string FIXTURE_SUFFIX = ".fixture";
@@ -2171,6 +2245,12 @@ sealed class FixtureMaterialiser : IDisposable
 
     static void GenerateUntrackedFiles(string fixtureName, string root)
     {
+        if (fixtureName == "candidates")
+        {
+            CandidatesGenerator.Generate(root);
+            return;
+        }
+
         if (fixtureName != "types")
         {
             return;
