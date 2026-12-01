@@ -474,7 +474,7 @@ None. Two items were ruled before this list was approved:
     - Compute `percent_public` as a `decimal`, rounded with `MidpointRounding.AwayFromZero` and formatted `0.0`.
   - Traces to: FR-8; Definitions (public and internal type); AC-12, AC-13. Depends on: T3.6.
 
-- [ ] **TEST + IMPLEMENT: T3.8 — Block-scoped, file-scoped and nested namespace blocks assign each type its namespace, and a type with no namespace has a bare identity**
+- [x] **TEST + IMPLEMENT: T3.8 — Block-scoped, file-scoped and nested namespace blocks assign each type its namespace, and a type with no namespace has a bare identity**
   - **USE COMMAND**: `/tdd:test-first when types sit in a block namespace a file-scoped namespace nested namespace blocks and the global namespace their identities and namespace fields should match`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `types-namespaces`); fixture `types`
