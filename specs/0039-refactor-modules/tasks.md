@@ -757,7 +757,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: implement U1 and U2, comparing against the full namespace names declared in B, never against their prefixes.
   - Traces to: FR-13; ADR 0093 U1, U2; AC-21. Depends on: T5.6.
 
-- [ ] **TEST + IMPLEMENT: T5.8 — A simple name of a public type of B (U3, including the name without `Attribute`) or a shared namespace (U4) makes the reference used**
+- [!] **TEST + IMPLEMENT: T5.8 — A simple name of a public type of B (U3, including the name without `Attribute`) or a shared namespace (U4) makes the reference used** <!-- RALPH-FAILED: row candidates-u3-u4 passes on arrival because T5.6 delivered U3 and U4 in UseEvidence; the task names no mutation. Owner: choose a mutation or accept as already complete. The row is saved untracked as specs/0039-refactor-modules/ralph-T5.8-row.patch -->
   - **USE COMMAND**: `/tdd:test-first when A names B's public type Widget or writes [Marker] for MarkerAttribute or declares a namespace B also declares the edge should not be a spurious-reference candidate`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `candidates-u3-u4`); fixture `candidates`
