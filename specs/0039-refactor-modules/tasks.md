@@ -808,7 +808,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: fix any ordering, culture or encoder defect that the row exposes. Every sort is `StringComparer.Ordinal`.
   - Traces to: NFR-1; NFR-7 `determinism` (discharged over `candidates`, ADR 0093); AC-19. Depends on: T5.10.
 
-- [ ] **TEST + IMPLEMENT: T6.2 — The repository row measures the real tree, asserts only what holds for any tree, and prints the acceptance figures and the run time**
+- [!] **TEST + IMPLEMENT: T6.2 — The repository row measures the real tree, asserts only what holds for any tree, and prints the acceptance figures and the run time** <!-- RALPH-FAILED: row repository passes on arrival (no real-tree defect; ~4 s per run; 95 modules, 149 edges, ct 298; Paramore.Brighter ce 0 ca 76; Extensions.DependencyInjection ca 16; Core.Tests src_modules 8; RelationDatabaseOutbox hooks 73, deriving 5; internals_visible_to 0, as AC-18 expects). No named mutation. Row saved untracked as specs/0039-refactor-modules/ralph-T6.2-row.patch -->
   - **USE COMMAND**: `/tdd:test-first when the measurement script runs over the repository root it should exit 0 with ct twice the edge count every edge endpoint a module and a byte-identical second run, and print INFO lines for the AC-9 AC-14 AC-16 AC-17 AC-18 figures and a WARN over 60 seconds`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `repository`)
