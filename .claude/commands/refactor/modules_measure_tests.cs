@@ -24,10 +24,130 @@ else
     passedRows++;
 }
 
+if (failedRows == 0)
+{
+    RunRows();
+}
+
 Console.WriteLine(failedRows == 0
     ? $"{passedRows} row(s) passed."
     : $"{failedRows} row(s) failed, {passedRows} passed.");
 return failedRows == 0 ? 0 : 1;
+
+void RunRows()
+{
+    Row("materialise-graph", MaterialiseGraphFailures);
+    Row("materialise-missing", MaterialiseMissingFailures);
+}
+
+void Row(string name, Func<IEnumerable<string>> assertions)
+{
+    var failures = new List<string>();
+    try
+    {
+        failures.AddRange(assertions());
+    }
+    catch (Exception exception)
+    {
+        failures.Add($"unexpected {exception.GetType().Name}: {exception.Message}");
+    }
+
+    foreach (var failure in failures)
+    {
+        Console.WriteLine($"FAIL {name}: {failure}");
+    }
+
+    if (failures.Count > 0)
+    {
+        failedRows++;
+    }
+    else
+    {
+        passedRows++;
+    }
+}
+
+IEnumerable<string> MaterialiseGraphFailures()
+{
+    //Arrange
+    var workTests = Path.Combine(repositoryRoot, ".work", "tests");
+    var gitignorePath = Path.Combine(repositoryRoot, ".work", ".gitignore");
+    var gitignoreBefore = File.Exists(gitignorePath) ? File.ReadAllText(gitignorePath) : null;
+    var failures = new List<string>();
+    string root;
+
+    //Act
+    using (var fixture = FixtureMaterialiser.Materialise(repositoryRoot, "graph"))
+    {
+        root = fixture.Root;
+
+        //Assert
+        foreach (var expected in new[] { "src/A/A.csproj", "tests/A.Tests/A.Tests.csproj" })
+        {
+            if (!File.Exists(Path.Combine(root, expected)))
+            {
+                failures.Add($"expected {expected} in the materialised root");
+            }
+        }
+
+        var leftovers = Directory.GetFiles(root, "*.fixture", SearchOption.AllDirectories);
+        if (leftovers.Length > 0)
+        {
+            failures.Add($"expected no file ending .fixture, found {leftovers.Length}");
+        }
+
+        if (!Path.GetFullPath(root).StartsWith(workTests + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        {
+            failures.Add($"expected the root under {workTests}, got {root}");
+        }
+    }
+
+    if (Directory.Exists(root))
+    {
+        failures.Add("expected the root to be deleted after the row");
+    }
+
+    if (!File.Exists(gitignorePath))
+    {
+        failures.Add("expected .work/.gitignore to exist");
+    }
+    else if (File.ReadAllText(gitignorePath) != (gitignoreBefore ?? "*"))
+    {
+        failures.Add("expected .work/.gitignore to hold * when created and to be unchanged when it existed");
+    }
+
+    return failures;
+}
+
+IEnumerable<string> MaterialiseMissingFailures()
+{
+    //Arrange
+    var workTests = Path.Combine(repositoryRoot, ".work", "tests");
+    var entriesBefore = Directory.Exists(workTests) ? Directory.GetDirectories(workTests).Length : 0;
+
+    //Act
+    var threw = false;
+    try
+    {
+        using var fixture = FixtureMaterialiser.Materialise(repositoryRoot, "no-such-fixture");
+    }
+    catch (DirectoryNotFoundException)
+    {
+        threw = true;
+    }
+
+    //Assert
+    if (!threw)
+    {
+        yield return "expected a DirectoryNotFoundException for a missing fixture";
+    }
+
+    var entriesAfter = Directory.Exists(workTests) ? Directory.GetDirectories(workTests).Length : 0;
+    if (entriesAfter != entriesBefore)
+    {
+        yield return "expected no root to be left behind for a missing fixture";
+    }
+}
 
 IEnumerable<string> PreCheckFailures(MeasureRun run)
 {
@@ -67,5 +187,77 @@ sealed record MeasureRun(int ExitCode, string Stdout, string Stderr)
         var stderrTask = process.StandardError.ReadToEndAsync();
         process.WaitForExit();
         return new MeasureRun(process.ExitCode, stdoutTask.Result, stderrTask.Result);
+    }
+}
+
+sealed class FixtureMaterialiser : IDisposable
+{
+    const string FIXTURE_SUFFIX = ".fixture";
+    const string FIXTURES_DIRECTORY = ".claude/test-fixtures/modules";
+
+    FixtureMaterialiser(string root) => Root = root;
+
+    public string Root { get; }
+
+    public static FixtureMaterialiser Materialise(string repositoryRoot, string fixtureName)
+    {
+        var source = Path.Combine(repositoryRoot, FIXTURES_DIRECTORY, fixtureName);
+        if (!Directory.Exists(source))
+        {
+            throw new DirectoryNotFoundException($"fixture {fixtureName} not found at {source}");
+        }
+
+        var workDirectory = Path.Combine(repositoryRoot, ".work");
+        EnsureIgnored(workDirectory);
+        var root = Path.Combine(workDirectory, "tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            CopyWithoutFixtureSuffix(source, root);
+        }
+        catch
+        {
+            Directory.Delete(root, true);
+            throw;
+        }
+
+        return new FixtureMaterialiser(root);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(Root))
+        {
+            Directory.Delete(Root, true);
+        }
+    }
+
+    static void EnsureIgnored(string workDirectory)
+    {
+        Directory.CreateDirectory(Path.Combine(workDirectory, "tests"));
+        var gitignore = Path.Combine(workDirectory, ".gitignore");
+        if (!File.Exists(gitignore))
+        {
+            File.WriteAllText(gitignore, "*");
+        }
+    }
+
+    static void CopyWithoutFixtureSuffix(string source, string destination)
+    {
+        foreach (var directory in Directory.GetDirectories(source, "*", SearchOption.AllDirectories))
+        {
+            Directory.CreateDirectory(Path.Combine(destination, Path.GetRelativePath(source, directory)));
+        }
+
+        foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(source, file);
+            if (relative.EndsWith(FIXTURE_SUFFIX, StringComparison.Ordinal))
+            {
+                relative = relative[..^FIXTURE_SUFFIX.Length];
+            }
+
+            File.Copy(file, Path.Combine(destination, relative));
+        }
     }
 }
