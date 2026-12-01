@@ -137,7 +137,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
   - **⛔ APPROVAL GATE**
   - Covers: FR-4, NFR-6. Depends on: T11.
 
-- [ ] **CHARACTERISE: T13 - A changed A256CBC-HS512 body byte fails unwrap before decryption**
+- [x] **CHARACTERISE: T13 - A changed A256CBC-HS512 body byte fails unwrap before decryption**
   - **USE COMMAND**: `/tdd:test-first when an A256CBC-HS512 body has been tampered with should fail to decrypt`
   - Test file: `When_an_A256CBC_HS512_body_has_been_tampered_with_should_fail_to_decrypt.cs`
   - Test should verify, with a body of at least 48 bytes (three AES blocks): flipping IV byte 0, and separately one byte in the first ciphertext block, makes `Unwrap` throw `CryptographicException`. Neither flip touches the last block, so the padding check cannot be what throws.
