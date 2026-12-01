@@ -698,7 +698,7 @@ None. Two items were ruled before this list was approved:
   - Acceptance: S7 and S8 hold. No row reads the fixture yet.
   - Traces to: ADR 0093 `candidates` fixture, generated-files table; NFR-7. Depends on: T4.10.
 
-- [ ] **TEST + IMPLEMENT: T5.2 — `hub-module` fires on recorded values at the thresholds, Ca ≥ 10 and % public ≥ 80.0, and never on `null`**
+- [x] **TEST + IMPLEMENT: T5.2 — `hub-module` fires on recorded values at the thresholds, Ca ≥ 10 and % public ≥ 80.0, and never on `null`**
   - **USE COMMAND**: `/tdd:test-first when H1 records Ca 10 and 80.0 H2 records Ca 10 and 79.9 and H3 has Ca 9 only H1 should be a hub-module candidate with evidence ca ce percent_public and lines`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `candidates-hub`); fixture `candidates`, with generated hub type files
