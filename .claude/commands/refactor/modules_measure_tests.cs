@@ -81,6 +81,7 @@ void RunRows()
     Row("types-if-groups", TypesIfGroupsFailures);
     Row("types-defensive-text", TypesDefensiveTextFailures);
     Row("marker-forms", MarkerFormsFailures);
+    Row("marker-non-forms", MarkerNonFormsFailures);
     Row("internal-fault", InternalFaultFailures);
 }
 
@@ -1007,6 +1008,48 @@ IEnumerable<string> MarkerFormsFailures()
     string[] expectedMarks =
     [
         "Combined=true", "GlobalQualified=true", "Plain=true", "Qualified=true", "Split=true", "Suffixed=true",
+    ];
+    if (!marks.SequenceEqual(expectedMarks))
+    {
+        yield return $"expected marks {string.Join(", ", expectedMarks)}, got {string.Join(", ", marks)}";
+    }
+}
+
+IEnumerable<string> MarkerNonFormsFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "marker");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var marks = (record["types"]?.AsArray() ?? [])
+        .Where(type => type?["module"]?.GetValue<string>() == "N")
+        .Select(type => $"{type?["name"]?.GetValue<string>()}={type?["marked"]?.GetValue<bool>().ToString().ToLowerInvariant()}")
+        .ToArray();
+    string[] expectedMarks =
+    [
+        "Advanced=false", "Always=false", "BlockCommented=false", "LineCommented=false", "MemberOnly=false",
     ];
     if (!marks.SequenceEqual(expectedMarks))
     {

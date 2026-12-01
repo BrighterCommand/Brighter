@@ -23,3 +23,19 @@ Every type in module `M` has `"marked":true`.
 | `GlobalQualified` | `[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]` | true |
 | `Combined` | `[Serializable, EditorBrowsable(EditorBrowsableState.Never)]` | true |
 | `Split` | marker on the second partial declaration only | true |
+
+## Non-marker cases (module `N`)
+
+| File | Counted for | Why |
+| --- | --- | --- |
+| `src/N/NonForms.cs` | N | in N's directory; declares `Advanced`, `Always`, `LineCommented`, `BlockCommented` and `MemberOnly` in `Acme.Marker.Other` |
+
+Every type in module `N` has `"marked":false`.
+
+| Type | Form | `marked` |
+| --- | --- | --- |
+| `Advanced` | `[EditorBrowsable(EditorBrowsableState.Advanced)]` | false |
+| `Always` | `[EditorBrowsable(EditorBrowsableState.Always)]` | false |
+| `LineCommented` | `// [EditorBrowsable(EditorBrowsableState.Never)]` before the type | false |
+| `BlockCommented` | `/* [EditorBrowsable(EditorBrowsableState.Never)] */` before the type | false |
+| `MemberOnly` | the marker on a method inside the type, none on the type | false |
