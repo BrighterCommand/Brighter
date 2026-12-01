@@ -671,7 +671,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: route props parsing through `ProjectFileReader`'s fault path.
   - Traces to: ADR 0093 *detection rules* note ("An unparseable props file …"); FR-5. Depends on: T4.9.
 
-- [ ] **TEST + IMPLEMENT: T4.11 — `seams[]` is sorted by identity, then module**
+- [x] **TEST + IMPLEMENT: T4.11 — `seams[]` is sorted by identity, then module**
   - **USE COMMAND**: `/tdd:test-first when the seams fixture gains a seam whose identity sorts first and a second Acme.Seams.Base in another module seams should be ordered by identity then module`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `seams-order`); fixture `seams`, with two files generated into the materialised tree, never tracked: `src/S/Adapter.cs` (a public `Acme.Seams.Adapter` class with one hook) and `src/D2/Base.cs` (a public `Acme.Seams.Base` class with one hook)
