@@ -147,7 +147,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
 
 ## Edge cases
 
-- [ ] **TEST + IMPLEMENT: T14 - An unknown algorithm fails unwrap**
+- [x] **TEST + IMPLEMENT: T14 - An unknown algorithm fails unwrap**
   - **USE COMMAND**: `/tdd:test-first when the encryption algorithm is unknown should fail to decrypt`
   - Test file: `When_the_encryption_algorithm_is_unknown_should_fail_to_decrypt.cs`
   - Test should verify: a wrapped message whose `encryption_algorithm` is set to `A128GCM` throws `NotSupportedException` whose message contains `A128GCM`, and the key store is not called.
