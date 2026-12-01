@@ -103,7 +103,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
   - **⛔ APPROVAL GATE**
   - Covers: FR-6.2, AC-5. ADR *Headers*. Depends on: T3.
 
-- [ ] **TEST + IMPLEMENT: T9 - A message wrapped before a key rotation still unwraps**
+- [x] **TEST + IMPLEMENT: T9 - A message wrapped before a key rotation still unwraps**
   - **USE COMMAND**: `/tdd:test-first when the key is rotated after a message is encrypted should still decrypt the message`
   - Test file: `When_the_key_is_rotated_after_a_message_is_encrypted_should_still_decrypt_it.cs`
   - Test should verify: wrap with `orders` at version 1, call `InMemoryKeyStore.Rotate("orders")`, and unwrap succeeds; a message wrapped after the rotation carries `encryption_key_version` = `2` and also unwraps.
