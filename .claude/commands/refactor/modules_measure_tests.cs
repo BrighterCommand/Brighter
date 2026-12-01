@@ -84,6 +84,7 @@ void RunRows()
     Row("marker-non-forms", MarkerNonFormsFailures);
     Row("seams-hooks", SeamsHooksFailures);
     Row("seams-deriving", SeamsDerivingFailures);
+    Row("tests-counted", TestsCountedFailures);
     Row("internal-fault", InternalFaultFailures);
 }
 
@@ -1090,6 +1091,49 @@ IEnumerable<string> SeamsDerivingFailures()
     if (!seams.SequenceEqual(expectedSeams))
     {
         yield return $"expected seams {string.Join(", ", expectedSeams)}, got {string.Join(", ", seams)}";
+    }
+}
+
+IEnumerable<string> TestsCountedFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "tests");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var constructions = (record["test_constructions"]?.AsArray() ?? [])
+        .Where(entry => entry?["identity"]?.GetValue<string>() is "Acme.CommandProcessor" or "Acme.OutboxProducerMediator`2")
+        .Select(entry => $"{entry?["identity"]?.GetValue<string>()}|{entry?["count"]?.ToJsonString()}|{entry?["files"]?.ToJsonString()}")
+        .ToArray();
+    string[] expected =
+    [
+        "Acme.CommandProcessor|3|[\"tests/Core.Tests/PlainTests.cs\",\"tests/Core.Tests/RepeatedTests.cs\",\"tests/Core.Tests/SpacedTests.cs\"]",
+        "Acme.OutboxProducerMediator`2|2|[\"tests/Core.Tests/RepeatedTests.cs\",\"tests/Core.Tests/SpacedTests.cs\"]",
+    ];
+    if (!constructions.SequenceEqual(expected))
+    {
+        yield return $"expected constructions {string.Join(", ", expected)}, got {string.Join(", ", constructions)}";
     }
 }
 

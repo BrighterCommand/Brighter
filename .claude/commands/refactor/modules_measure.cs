@@ -70,7 +70,7 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
         ("graph_faults", FaultElements(faults)),
         ("types", TypeElements(catalogue)),
         ("seams", SeamElements(catalogue)),
-        ("test_constructions", "[]"),
+        ("test_constructions", ConstructionElements(catalogue)),
         ("internals_visible_to", "[]"),
         ("candidates", "[]"),
     ]);
@@ -99,6 +99,11 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
         Elements(
             SeamFinder.Find(catalogue),
             seam => $"{{\"identity\":{RecordWriter.Text(seam.Identity)},\"module\":{RecordWriter.Text(seam.Module)},\"hooks\":{seam.Hooks},\"deriving_modules\":[{string.Join(",", seam.DerivingModules.Select(RecordWriter.Text))}]}}");
+
+    static string ConstructionElements(ProjectCatalogue catalogue) =>
+        Elements(
+            ConstructionIndex.Of(catalogue),
+            entry => $"{{\"identity\":{RecordWriter.Text(entry.Identity)},\"modules\":[{string.Join(",", entry.Modules.Select(RecordWriter.Text))}],\"count\":{entry.Files.Count},\"files\":[{string.Join(",", entry.Files.Select(RecordWriter.Text))}]}}");
 
     static string Flag(IEnumerable<(string Module, string Path, DeclaredType Declaration)> entries, Func<DeclaredType, bool> flag) =>
         entries.Any(entry => flag(entry.Declaration)) ? "true" : "false";
@@ -219,6 +224,54 @@ static class SeamFinder
     }
 }
 
+sealed record ConstructionEntry(string Identity, IReadOnlyList<string> Modules, IReadOnlyList<string> Files);
+
+static class ConstructionScanner
+{
+    public static IReadOnlySet<Construction> Scan(IReadOnlyList<Token> tokens)
+    {
+        var constructions = new HashSet<Construction>();
+        for (var index = 0; index + 1 < tokens.Count; index++)
+        {
+            if (tokens[index].Text == "new" && tokens[index + 1].IsIdentifier)
+            {
+                constructions.Add(new Construction(tokens[index + 1].Text, DeclarationScanner.ArityAfter(tokens, index + 2)));
+            }
+        }
+
+        return constructions;
+    }
+}
+
+static class ConstructionIndex
+{
+    public static IReadOnlyList<ConstructionEntry> Of(ProjectCatalogue catalogue)
+    {
+        var filesByConstruction = catalogue.TestProjects
+            .SelectMany(testProject => testProject.SourceFiles)
+            .SelectMany(file => file.Facts.Constructions.Select(construction => (Construction: construction, file.Path)))
+            .GroupBy(entry => entry.Construction)
+            .ToDictionary(group => group.Key, group => group.Select(entry => entry.Path).Distinct(StringComparer.Ordinal).OrderBy(path => path, StringComparer.Ordinal).ToList());
+        return catalogue.Modules
+            .SelectMany(module => module.SourceFiles
+                .SelectMany(file => file.Facts.Types.Select(declaration => (Module: module.Name, Declaration: declaration))))
+            .GroupBy(entry => (entry.Module, entry.Declaration.Identity))
+            .Where(group => IsConcrete(group.Select(entry => entry.Declaration).ToList()))
+            .GroupBy(group => group.Key.Identity)
+            .OrderBy(identities => identities.Key, StringComparer.Ordinal)
+            .Select(identities =>
+            {
+                var sample = identities.First().First().Declaration;
+                var files = filesByConstruction.TryGetValue(new Construction(sample.Name, sample.Arity), out var found) ? found : [];
+                return new ConstructionEntry(identities.Key, identities.Select(group => group.Key.Module).OrderBy(module => module, StringComparer.Ordinal).ToList(), files);
+            })
+            .ToList();
+    }
+
+    static bool IsConcrete(IReadOnlyList<DeclaredType> declarations) =>
+        declarations[0].Kind is "class" or "record" && declarations.All(declaration => !declaration.IsAbstract && !declaration.IsStatic);
+}
+
 sealed record ResolvedTarget(string Kind, string Target);
 
 sealed record ResolvedReference(int Line, string Include, string Kind, string Target);
@@ -239,7 +292,9 @@ sealed record Warning(int Line, string Text);
 
 sealed record PathWarning(string Path, int Line, string Text);
 
-sealed record FileFacts(string Path, IReadOnlyList<DeclaredType> Types, IReadOnlyList<Warning> Warnings);
+sealed record Construction(string Name, int Arity);
+
+sealed record FileFacts(string Path, IReadOnlyList<DeclaredType> Types, IReadOnlyList<Warning> Warnings, IReadOnlySet<Construction> Constructions);
 
 sealed record CountedFile(string Path, int Lines, FileFacts Facts);
 
@@ -985,7 +1040,7 @@ static class DeclarationScanner
             }
         }
 
-        return new FileFacts(path, types, warnings);
+        return new FileFacts(path, types, warnings, ConstructionScanner.Scan(tokens));
     }
 
     static bool IsHook(IReadOnlyList<string> modifiers) =>
@@ -1151,7 +1206,7 @@ static class DeclarationScanner
         return null;
     }
 
-    static int ArityAfter(IReadOnlyList<Token> tokens, int index)
+    public static int ArityAfter(IReadOnlyList<Token> tokens, int index)
     {
         if (index >= tokens.Count || tokens[index].Text != "<")
         {
