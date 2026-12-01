@@ -21,6 +21,8 @@ Project files are tracked as `*.csproj.fixture`; the test script materialises th
 | `src/A/obj/Debug/A.AssemblyInfo.cs` (generated) | none | `obj` is pruned |
 | `src/B/Only.cs` | B | `src/B` holds `B.csproj` and `B2.csproj`; the ordinally first takes the files |
 | `src/Stray.cs` | none | no project file in `src` or above |
+| `tests/A.Tests/Unterminated.cs` | A.Tests | in the test project's directory; its last line has no newline, so it adds one |
+| `tests/A.Tests/Empty.cs` | A.Tests | zero bytes, so it adds 0 lines |
 
 ## Hand-computed expectations
 
@@ -29,5 +31,27 @@ Project files are tracked as `*.csproj.fixture`; the test script materialises th
 | A | 3 |
 | B | 1 |
 | B2 | 0 |
+| A.Tests | 2 |
+
+## Hand-computed line counts
+
+`lines` is the number of LF bytes in the counted files, plus one for a file whose last line has no
+terminating LF.
+
+| File | LF bytes | Unterminated last line | Lines |
+| --- | --- | --- | --- |
+| `src/A/Foo.cs` | 3 | no | 3 |
+| `src/A/Sub/Baz.cs` | 3 | no | 3 |
+| `src/A/Line6.cs` | 9 | no | 9 |
+| `src/B/Only.cs` | 3 | no | 3 |
+| `tests/A.Tests/Unterminated.cs` | 3 | yes | 4 |
+| `tests/A.Tests/Empty.cs` | 0 | no (empty) | 0 |
+
+| Project | `lines` |
+| --- | --- |
+| A | 15 |
+| B | 3 |
+| B2 | 0 |
+| A.Tests | 4 |
 
 `types[]` holds exactly `Foo`, `Baz`, `Line6` (module A) and `Only` (module B), in that order of identity: `Baz`, `Foo`, `Line6`, `Only`.

@@ -70,6 +70,7 @@ void RunRows()
     Row("faults-unparseable", FaultsUnparseableFailures);
     Row("faults-cycle", FaultsCycleFailures);
     Row("types-counted-files", TypesCountedFilesFailures);
+    Row("types-lines", TypesLinesFailures);
     Row("internal-fault", InternalFaultFailures);
 }
 
@@ -814,6 +815,47 @@ IEnumerable<string> TypesCountedFilesFailures()
         yield return $"expected types {string.Join(", ", expectedTypes)}, got {string.Join(", ", types)}";
     }
 }
+
+IEnumerable<string> TypesLinesFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "types");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var moduleLines = LineCounts(record["modules"]);
+    string[] expectedModuleLines = ["A=15", "B=3", "B2=0"];
+    if (!moduleLines.SequenceEqual(expectedModuleLines))
+    {
+        yield return $"expected module lines {string.Join(", ", expectedModuleLines)}, got {string.Join(", ", moduleLines)}";
+    }
+
+    var testProjectLines = LineCounts(record["test_projects"]);
+    string[] expectedTestProjectLines = ["A.Tests=4"];
+    if (!testProjectLines.SequenceEqual(expectedTestProjectLines))
+    {
+        yield return $"expected test project lines {string.Join(", ", expectedTestProjectLines)}, got {string.Join(", ", testProjectLines)}";
+    }
+}
+
+string[] LineCounts(System.Text.Json.Nodes.JsonNode? array) =>
+    array?.AsArray().Select(element => $"{element?["name"]?.GetValue<string>()}={element?["lines"]?.GetValue<int>()}").ToArray() ?? [];
 
 System.Text.Json.Nodes.JsonObject? TryParseRecord(string text)
 {

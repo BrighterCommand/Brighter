@@ -110,10 +110,10 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
                 $"{{\"line\":{reference.Line},\"include\":{RecordWriter.Text(reference.Include)},\"kind\":{RecordWriter.Text(reference.Kind)},\"target\":{RecordWriter.Text(reference.Target)}}}")) + "]";
 
     static string ModuleElements(ProjectCatalogue catalogue, DependencyGraph graph) => Elements(catalogue.Modules, module =>
-        $"{{\"name\":{RecordWriter.Text(module.Name)},\"path\":{RecordWriter.Text(module.Path)},\"source_files\":{module.SourceFiles.Count},\"lines\":0,\"ce\":{graph.Ce(module.Name)},\"ca\":{graph.Ca(module.Name)},\"ca_tests\":{catalogue.CaTests(module.Name)},\"i\":{graph.Instability(module.Name)},\"public\":0,\"internal\":0,\"percent_public\":null,\"references\":{References(module)}}}");
+        $"{{\"name\":{RecordWriter.Text(module.Name)},\"path\":{RecordWriter.Text(module.Path)},\"source_files\":{module.SourceFiles.Count},\"lines\":{module.SourceFiles.Sum(file => file.Lines)},\"ce\":{graph.Ce(module.Name)},\"ca\":{graph.Ca(module.Name)},\"ca_tests\":{catalogue.CaTests(module.Name)},\"i\":{graph.Instability(module.Name)},\"public\":0,\"internal\":0,\"percent_public\":null,\"references\":{References(module)}}}");
 
     static string TestProjectElements(IReadOnlyList<ProjectEntry> testProjects) => Elements(testProjects, testProject =>
-        $"{{\"name\":{RecordWriter.Text(testProject.Name)},\"path\":{RecordWriter.Text(testProject.Path)},\"source_files\":{testProject.SourceFiles.Count},\"lines\":0,\"src_modules\":{ProjectCatalogue.ModuleTargets(testProject).Count()},\"references\":{References(testProject)}}}");
+        $"{{\"name\":{RecordWriter.Text(testProject.Name)},\"path\":{RecordWriter.Text(testProject.Path)},\"source_files\":{testProject.SourceFiles.Count},\"lines\":{testProject.SourceFiles.Sum(file => file.Lines)},\"src_modules\":{ProjectCatalogue.ModuleTargets(testProject).Count()},\"references\":{References(testProject)}}}");
 
     static string Elements<T>(IReadOnlyList<T> items, Func<T, string> element) =>
         items.Count == 0
@@ -134,7 +134,7 @@ sealed record GraphFault(string Kind, string Project, int Line, string? Include,
 
 sealed record DeclaredType(string Name, int Line);
 
-sealed record CountedFile(string Path, IReadOnlyList<DeclaredType> Declarations);
+sealed record CountedFile(string Path, int Lines, IReadOnlyList<DeclaredType> Declarations);
 
 sealed record ProjectEntry(string Name, string Path, IReadOnlyList<ResolvedReference> References, IReadOnlyList<GraphFault> Faults, IReadOnlyList<CountedFile> SourceFiles);
 
@@ -303,13 +303,21 @@ static class DeclarationScan
 {
     static readonly Regex PublicClass = new(@"^public class ([A-Za-z_][A-Za-z0-9_]*)", RegexOptions.CultureInvariant);
 
-    public static CountedFile Of(string root, string path) => new(
-        path,
-        File.ReadAllText(System.IO.Path.Combine(root, path)).Split('\n')
-            .Select((line, index) => (Match: PublicClass.Match(line), Line: index + 1))
-            .Where(candidate => candidate.Match.Success)
-            .Select(candidate => new DeclaredType(candidate.Match.Groups[1].Value, candidate.Line))
-            .ToList());
+    public static CountedFile Of(string root, string path)
+    {
+        var bytes = File.ReadAllBytes(System.IO.Path.Combine(root, path));
+        return new CountedFile(
+            path,
+            LineCount(bytes),
+            System.Text.Encoding.UTF8.GetString(bytes).Split('\n')
+                .Select((line, index) => (Match: PublicClass.Match(line), Line: index + 1))
+                .Where(candidate => candidate.Match.Success)
+                .Select(candidate => new DeclaredType(candidate.Match.Groups[1].Value, candidate.Line))
+                .ToList());
+    }
+
+    static int LineCount(byte[] bytes) =>
+        bytes.Count(value => value == (byte)'\n') + (bytes.Length > 0 && bytes[^1] != (byte)'\n' ? 1 : 0);
 }
 
 sealed record ProjectReferenceElement(int Line, string Include);
