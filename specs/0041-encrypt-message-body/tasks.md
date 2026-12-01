@@ -34,7 +34,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
 
 ## Core behaviour with A256GCM
 
-- [ ] **TEST + IMPLEMENT: T1 - An encrypted message round-trips through wrap and unwrap**
+- [x] **TEST + IMPLEMENT: T1 - An encrypted message round-trips through wrap and unwrap**
   - **USE COMMAND**: `/tdd:test-first when a message is encrypted then decrypted should restore the original body and content type`
   - Test file: `When_a_message_is_encrypted_then_decrypted_should_restore_the_original_body.cs`
   - Test should verify: a message with body `{"name":"Ada"}` and content type `application/json`, wrapped by an `EncryptPayloadTransformer` initialised for key id `orders` and unwrapped by a second instance over the same `InMemoryKeyStore`, has the original body bytes and content type, and the body between the two steps is not the plaintext.
