@@ -301,7 +301,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: count elements under any `Condition`, resolve "existing" segment by segment against ordinal directory listings, and make no edge for a self-reference.
   - Traces to: FR-5; NFR-7 `graph`; AC-10. Depends on: T2.2.
 
-- [ ] **TEST + IMPLEMENT: T2.4 — Ce, Ca, Ca_tests and I are computed per module, with I written to exactly two decimals or `null`, plus the totals**
+- [x] **TEST + IMPLEMENT: T2.4 — Ce, Ca, Ca_tests and I are computed per module, with I written to exactly two decimals or `null`, plus the totals**
   - **USE COMMAND**: `/tdd:test-first when the graph fixture is measured I should read 1.00 0.50 0.00 and null as raw text and totals should hold edges 3 and ct 6`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `graph-coupling`); fixture `graph`
