@@ -83,6 +83,7 @@ void RunRows()
     Row("marker-forms", MarkerFormsFailures);
     Row("marker-non-forms", MarkerNonFormsFailures);
     Row("seams-hooks", SeamsHooksFailures);
+    Row("seams-deriving", SeamsDerivingFailures);
     Row("internal-fault", InternalFaultFailures);
 }
 
@@ -1045,9 +1046,47 @@ IEnumerable<string> SeamsHooksFailures()
     }
 
     var seams = (record["seams"]?.AsArray() ?? [])
-        .Select(seam => $"{seam?["identity"]?.GetValue<string>()}|{seam?["module"]?.GetValue<string>()}|{seam?["hooks"]?.ToJsonString()}|{seam?["deriving_modules"]?.ToJsonString()}")
+        .Select(seam => $"{seam?["identity"]?.GetValue<string>()}|{seam?["module"]?.GetValue<string>()}|{seam?["hooks"]?.ToJsonString()}")
         .ToArray();
-    string[] expectedSeams = ["Acme.Seams.Base|S|5|[]"];
+    string[] expectedSeams = ["Acme.Seams.Base|S|5"];
+    if (!seams.SequenceEqual(expectedSeams))
+    {
+        yield return $"expected seams {string.Join(", ", expectedSeams)}, got {string.Join(", ", seams)}";
+    }
+}
+
+IEnumerable<string> SeamsDerivingFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "seams");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var seams = (record["seams"]?.AsArray() ?? [])
+        .Select(seam => $"{seam?["identity"]?.GetValue<string>()}|{seam?["module"]?.GetValue<string>()}|{seam?["deriving_modules"]?.ToJsonString()}")
+        .ToArray();
+    string[] expectedSeams = ["Acme.Seams.Base|S|[\"D1\",\"D3\"]"];
     if (!seams.SequenceEqual(expectedSeams))
     {
         yield return $"expected seams {string.Join(", ", expectedSeams)}, got {string.Join(", ", seams)}";

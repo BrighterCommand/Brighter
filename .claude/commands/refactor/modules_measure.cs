@@ -98,7 +98,7 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
     static string SeamElements(ProjectCatalogue catalogue) =>
         Elements(
             SeamFinder.Find(catalogue),
-            seam => $"{{\"identity\":{RecordWriter.Text(seam.Identity)},\"module\":{RecordWriter.Text(seam.Module)},\"hooks\":{seam.Hooks},\"deriving_modules\":[]}}");
+            seam => $"{{\"identity\":{RecordWriter.Text(seam.Identity)},\"module\":{RecordWriter.Text(seam.Module)},\"hooks\":{seam.Hooks},\"deriving_modules\":[{string.Join(",", seam.DerivingModules.Select(RecordWriter.Text))}]}}");
 
     static string Flag(IEnumerable<(string Module, string Path, DeclaredType Declaration)> entries, Func<DeclaredType, bool> flag) =>
         entries.Any(entry => flag(entry.Declaration)) ? "true" : "false";
@@ -160,21 +160,63 @@ static class TypeCatalogue
             : Math.Round(100m * publicCount / (publicCount + internalCount), 1, MidpointRounding.AwayFromZero).ToString("0.0", CultureInfo.InvariantCulture);
 }
 
-sealed record Seam(string Identity, string Module, int Hooks);
+sealed record Seam(string Identity, string Module, int Hooks, IReadOnlyList<string> DerivingModules);
 
 static class SeamFinder
 {
-    public static IReadOnlyList<Seam> Find(ProjectCatalogue catalogue) =>
-        catalogue.Modules
+    public static IReadOnlyList<Seam> Find(ProjectCatalogue catalogue)
+    {
+        var declarations = catalogue.Modules
             .SelectMany(module => module.SourceFiles
                 .SelectMany(file => file.Facts.Types.Select(declaration => (Module: module.Name, Declaration: declaration))))
+            .ToList();
+        return declarations
             .GroupBy(entry => (entry.Module, entry.Declaration.Identity))
             .Where(group => group.Any(entry => entry.Declaration.IsPublic) && group.All(entry => !entry.Declaration.IsSealed) && group.All(entry => entry.Declaration.Kind == "class"))
-            .Select(group => new Seam(group.Key.Identity, group.Key.Module, group.Sum(entry => entry.Declaration.Hooks)))
+            .Select(group => (group.Key, Hooks: group.Sum(entry => entry.Declaration.Hooks), Sample: group.First().Declaration))
             .Where(seam => seam.Hooks >= 1)
+            .Select(seam => new Seam(seam.Key.Identity, seam.Key.Module, seam.Hooks, DerivingModules(declarations, seam.Key.Module, seam.Sample)))
             .OrderBy(seam => seam.Identity, StringComparer.Ordinal)
             .ThenBy(seam => seam.Module, StringComparer.Ordinal)
             .ToList();
+    }
+
+    static IReadOnlyList<string> DerivingModules(IEnumerable<(string Module, DeclaredType Declaration)> declarations, string seamModule, DeclaredType seam) =>
+        declarations
+            .Where(entry => entry.Module != seamModule && entry.Declaration.Kind == "class" && NamesFirst(entry.Declaration, seam))
+            .Select(entry => entry.Module)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(module => module, StringComparer.Ordinal)
+            .ToList();
+
+    static bool NamesFirst(DeclaredType candidate, DeclaredType seam) =>
+        candidate.BaseList.Count > 0 && SimpleName(candidate.BaseList[0]) == seam.Name && ArityOf(candidate.BaseList[0]) == seam.Arity;
+
+    static string SimpleName(string entry)
+    {
+        var generic = entry.IndexOf('<');
+        var name = generic < 0 ? entry : entry[..generic];
+        return name[(name.LastIndexOf('.') + 1)..];
+    }
+
+    static int ArityOf(string entry)
+    {
+        var open = entry.IndexOf('<');
+        if (open < 0)
+        {
+            return 0;
+        }
+
+        var depth = 0;
+        var arity = 1;
+        foreach (var character in entry[open..])
+        {
+            depth += character switch { '<' or '(' or '[' => 1, '>' or ')' or ']' => -1, _ => 0 };
+            arity += character == ',' && depth == 1 ? 1 : 0;
+        }
+
+        return arity;
+    }
 }
 
 sealed record ResolvedTarget(string Kind, string Target);
