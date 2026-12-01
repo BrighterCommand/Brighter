@@ -76,6 +76,7 @@ void RunRows()
     Row("types-literals", TypesLiteralsFailures);
     Row("types-visibility", TypesVisibilityFailures);
     Row("types-namespaces", TypesNamespacesFailures);
+    Row("types-identity", TypesIdentityFailures);
     Row("internal-fault", InternalFaultFailures);
 }
 
@@ -805,14 +806,14 @@ IEnumerable<string> TypesCountedFilesFailures()
     var counts = (record["modules"]?.AsArray() ?? [])
         .Select(module => $"{module?["name"]?.GetValue<string>()}={module?["source_files"]?.GetValue<int>()}")
         .ToArray();
-    string[] expectedCounts = ["A=4", "B=1", "B2=0", "K=1", "L=1", "M=1", "P=1", "S=3"];
+    string[] expectedCounts = ["A=4", "B=1", "B2=0", "G=3", "K=1", "L=1", "M=1", "P=1", "S=3"];
     if (!counts.SequenceEqual(expectedCounts))
     {
         yield return $"expected source_files {string.Join(", ", expectedCounts)}, got {string.Join(", ", counts)}";
     }
 
     var types = (record["types"]?.AsArray() ?? [])
-        .Where(type => type?["module"]?.GetValue<string>() is not ("K" or "L" or "M" or "P" or "S"))
+        .Where(type => type?["module"]?.GetValue<string>() is not ("G" or "K" or "L" or "M" or "P" or "S"))
         .Select(type => $"{type?["module"]?.GetValue<string>()}:{type?["name"]?.GetValue<string>()}")
         .ToArray();
     string[] expectedTypes = ["A:Baz", "A:Explicit", "A:FileScoped", "A:Foo", "A:Line6", "A:NoModifier", "B:Only"];
@@ -846,7 +847,7 @@ IEnumerable<string> TypesLinesFailures()
     }
 
     var moduleLines = LineCounts(record["modules"]);
-    string[] expectedModuleLines = ["A=18", "B=3", "B2=0", "K=17", "L=19", "M=10", "P=483", "S=10"];
+    string[] expectedModuleLines = ["A=18", "B=3", "B2=0", "G=9", "K=17", "L=19", "M=10", "P=483", "S=10"];
     if (!moduleLines.SequenceEqual(expectedModuleLines))
     {
         yield return $"expected module lines {string.Join(", ", expectedModuleLines)}, got {string.Join(", ", moduleLines)}";
@@ -1060,6 +1061,51 @@ IEnumerable<string> TypesNamespacesFailures()
     if (!namespaced.SequenceEqual(expectedNamespaced))
     {
         yield return $"expected identities {string.Join(", ", expectedNamespaced)}, got {string.Join(", ", namespaced)}";
+    }
+}
+
+IEnumerable<string> TypesIdentityFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "types");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var generics = (record["types"]?.AsArray() ?? [])
+        .Where(type => type?["module"]?.GetValue<string>() == "G")
+        .Select(type => $"{type?["identity"]?.GetValue<string>()}|{type?["name"]?.GetValue<string>()}|{type?["arity"]?.GetValue<int>()}|{type?["kind"]?.GetValue<string>()}|{type?["namespace"]?.GetValue<string>()}|abstract={type?["abstract"]?.GetValue<bool>()}|{string.Join(";", (type?["declarations"]?.AsArray() ?? []).Select(declaration => $"{declaration?["path"]?.GetValue<string>()}:{declaration?["line"]?.GetValue<int>()}"))}")
+        .ToArray();
+    string[] expectedGenerics =
+    [
+        "Acme.Foo|Foo|0|class|Acme|abstract=False|src/G/Generics.cs:2",
+        "Acme.Foo`1|Foo|1|class|Acme|abstract=False|src/G/Generics.cs:3",
+        "Acme.Pair`2|Pair|2|class|Acme|abstract=False|src/G/Generics.cs:4",
+        "Acme.Split|Split|0|class|Acme|abstract=True|src/G/Split.A.cs:2;src/G/Split.B.cs:3",
+    ];
+    if (!generics.SequenceEqual(expectedGenerics))
+    {
+        yield return $"expected {string.Join(", ", expectedGenerics)}, got {string.Join(", ", generics)}";
     }
 }
 

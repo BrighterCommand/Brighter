@@ -87,8 +87,11 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
                     .ToList();
                 var declarations = ordered
                     .Select(entry => $"{{\"path\":{RecordWriter.Text(entry.Path)},\"line\":{entry.Declaration.Line}}}");
-                return $"{{\"identity\":{RecordWriter.Text(group.Key.Identity)},\"module\":{RecordWriter.Text(group.Key.Module)},\"namespace\":{RecordWriter.Text(ordered[0].Declaration.Namespace)},\"name\":{RecordWriter.Text(ordered[0].Declaration.Name)},\"arity\":0,\"kind\":{RecordWriter.Text(ordered[0].Declaration.Kind)},\"visibility\":{RecordWriter.Text(TypeCatalogue.Visibility(ordered.Select(entry => entry.Declaration)))},\"marked\":false,\"abstract\":false,\"sealed\":false,\"static\":false,\"base_list\":[],\"declarations\":[{string.Join(",", declarations)}]}}";
+                return $"{{\"identity\":{RecordWriter.Text(group.Key.Identity)},\"module\":{RecordWriter.Text(group.Key.Module)},\"namespace\":{RecordWriter.Text(ordered[0].Declaration.Namespace)},\"name\":{RecordWriter.Text(ordered[0].Declaration.Name)},\"arity\":{ordered[0].Declaration.Arity},\"kind\":{RecordWriter.Text(ordered[0].Declaration.Kind)},\"visibility\":{RecordWriter.Text(TypeCatalogue.Visibility(ordered.Select(entry => entry.Declaration)))},\"marked\":false,\"abstract\":{Flag(ordered, declaration => declaration.IsAbstract)},\"sealed\":{Flag(ordered, declaration => declaration.IsSealed)},\"static\":{Flag(ordered, declaration => declaration.IsStatic)},\"base_list\":[],\"declarations\":[{string.Join(",", declarations)}]}}";
             });
+
+    static string Flag(IEnumerable<(string Module, string Path, DeclaredType Declaration)> entries, Func<DeclaredType, bool> flag) =>
+        entries.Any(entry => flag(entry.Declaration)) ? "true" : "false";
 
     static string Totals(ProjectCatalogue catalogue, DependencyGraph graph, IReadOnlyList<GraphFault> faults) =>
         $"{{\"modules\":{catalogue.Modules.Count},\"test_projects\":{catalogue.TestProjects.Count},\"edges\":{graph.Edges.Count},\"ct\":{graph.TotalCoupling},\"cycles\":{faults.Count(fault => fault.Kind == GraphFault.CYCLE)},\"internals_visible_to\":0,\"graph_faults\":{faults.Count}}}";
@@ -158,9 +161,9 @@ sealed record GraphFault(string Kind, string Project, int Line, string? Include,
     public static GraphFault Cycle(IReadOnlyList<string> modules) => new(CYCLE, modules[0], 0, null, modules);
 }
 
-sealed record DeclaredType(string Name, string Kind, int Line, string Namespace, bool IsPublic)
+sealed record DeclaredType(string Name, string Kind, int Line, string Namespace, bool IsPublic, int Arity, bool IsAbstract, bool IsSealed, bool IsStatic)
 {
-    public string Identity => Namespace.Length == 0 ? Name : $"{Namespace}.{Name}";
+    public string Identity => (Namespace.Length == 0 ? Name : $"{Namespace}.{Name}") + (Arity == 0 ? "" : $"`{Arity}");
 }
 
 sealed record FileFacts(string Path, IReadOnlyList<DeclaredType> Types);
@@ -650,7 +653,7 @@ enum ScopeKind
     Other,
 }
 
-sealed record TypeHeader(string Name, string Kind, int End);
+sealed record TypeHeader(string Name, string Kind, int End, int Arity);
 
 static class DeclarationScanner
 {
@@ -681,7 +684,7 @@ static class DeclarationScanner
                 atStart = false;
                 var first = SkipAttributeLists(tokens, index);
                 var keyword = SkipModifiers(tokens, first);
-                var isPublic = tokens.Skip(first).Take(keyword - first).Any(token => token.Text == "public");
+                var modifiers = tokens.Skip(first).Take(keyword - first).Select(token => token.Text).ToList();
                 var header = keyword < tokens.Count ? ReadTypeHeader(tokens, keyword) : null;
                 if (header == null)
                 {
@@ -691,7 +694,7 @@ static class DeclarationScanner
 
                 if (scopes.Peek() != ScopeKind.Type)
                 {
-                    types.Add(new DeclaredType(header.Name, header.Kind, tokens[first].Line, string.Join(".", namespaces.Reverse()), isPublic));
+                    types.Add(new DeclaredType(header.Name, header.Kind, tokens[first].Line, string.Join(".", namespaces.Reverse()), modifiers.Contains("public"), header.Arity, modifiers.Contains("abstract"), modifiers.Contains("sealed"), modifiers.Contains("static")));
                 }
 
                 index = header.End;
@@ -787,7 +790,7 @@ static class DeclarationScanner
         if (text == "delegate")
         {
             var name = DelegateName(tokens, keyword + 1);
-            return name == null ? null : new TypeHeader(name, "delegate", EndOfHeader(tokens, keyword + 1));
+            return name == null ? null : new TypeHeader(name.Value.Name, "delegate", EndOfHeader(tokens, keyword + 1), name.Value.Arity);
         }
 
         var kind = text;
@@ -806,11 +809,11 @@ static class DeclarationScanner
         }
 
         return nameIndex < tokens.Count && tokens[nameIndex].IsIdentifier
-            ? new TypeHeader(tokens[nameIndex].Text, kind, EndOfHeader(tokens, nameIndex + 1))
+            ? new TypeHeader(tokens[nameIndex].Text, kind, EndOfHeader(tokens, nameIndex + 1), ArityAfter(tokens, nameIndex + 1))
             : null;
     }
 
-    static string? DelegateName(IReadOnlyList<Token> tokens, int index)
+    static (string Name, int Arity)? DelegateName(IReadOnlyList<Token> tokens, int index)
     {
         for (; index < tokens.Count; index++)
         {
@@ -829,7 +832,7 @@ static class DeclarationScanner
         return null;
     }
 
-    static string? NameBeforeParameters(IReadOnlyList<Token> tokens, int parenthesis)
+    static (string Name, int Arity)? NameBeforeParameters(IReadOnlyList<Token> tokens, int parenthesis)
     {
         var index = parenthesis - 1;
         if (index >= 0 && tokens[index].Text == ">")
@@ -843,7 +846,35 @@ static class DeclarationScanner
             while (index >= 0 && depth > 0);
         }
 
-        return index >= 0 && tokens[index].IsIdentifier && !TypeKeywords.Contains(tokens[index].Text) ? tokens[index].Text : null;
+        if (index >= 0 && tokens[index].IsIdentifier && !TypeKeywords.Contains(tokens[index].Text))
+        {
+            return (tokens[index].Text, ArityAfter(tokens, index + 1));
+        }
+
+        return null;
+    }
+
+    static int ArityAfter(IReadOnlyList<Token> tokens, int index)
+    {
+        if (index >= tokens.Count || tokens[index].Text != "<")
+        {
+            return 0;
+        }
+
+        var depth = 0;
+        var commas = 0;
+        for (; index < tokens.Count; index++)
+        {
+            var text = tokens[index].Text;
+            depth += text == "<" ? 1 : text == ">" ? -1 : text == ">>" ? -2 : 0;
+            commas += depth == 1 && text == "," ? 1 : 0;
+            if (depth <= 0)
+            {
+                break;
+            }
+        }
+
+        return commas + 1;
     }
 
     static int EndOfHeader(IReadOnlyList<Token> tokens, int index)

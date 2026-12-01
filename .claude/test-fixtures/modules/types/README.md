@@ -23,6 +23,9 @@ Project files are tracked as `*.csproj.fixture`; the test script materialises th
 | `src/A/obj/Debug/A.AssemblyInfo.cs` (generated) | none | `obj` is pruned |
 | `src/P/Declarations.cs` (generated) | P | in P's directory; 450 `public class` lines then 33 `internal class` lines |
 | `src/B/Only.cs` | B | `src/B` holds `B.csproj` and `B2.csproj`; the ordinally first takes the files |
+| `src/G/Generics.cs` | G | in G's directory; `Foo`, `Foo<T>` and `Pair<T, U>` in `Acme` |
+| `src/G/Split.A.cs` | G | in G's directory; `public partial class Split`, declared on line 2 |
+| `src/G/Split.B.cs` | G | in G's directory; `public abstract partial class Split`, declared on line 3 |
 | `src/K/Kinds.cs` | K | in K's directory; declares thirteen top-level types of every kind |
 | `src/L/Literals.cs` | L | in L's directory; every literal form holds type keywords and braces, none declares anything, and `After` follows them |
 | `src/M/Comments.cs` | M | in M's directory; every commented-out type is invisible and `AfterBlock` follows a block comment on its line |
@@ -40,6 +43,7 @@ Project files are tracked as `*.csproj.fixture`; the test script materialises th
 | A | 4 |
 | B | 1 |
 | B2 | 0 |
+| G | 3 |
 | K | 1 |
 | L | 1 |
 | M | 1 |
@@ -59,6 +63,9 @@ terminating LF.
 | `src/A/Visibility.cs` | 3 | no | 3 |
 | `src/A/Line6.cs` | 9 | no | 9 |
 | `src/B/Only.cs` | 3 | no | 3 |
+| `src/G/Generics.cs` | 4 | no | 4 |
+| `src/G/Split.A.cs` | 2 | no | 2 |
+| `src/G/Split.B.cs` | 3 | no | 3 |
 | `src/K/Kinds.cs` | 17 | no | 17 |
 | `src/L/Literals.cs` | 19 | no | 19 |
 | `src/M/Comments.cs` | 10 | no | 10 |
@@ -74,6 +81,7 @@ terminating LF.
 | A | 18 |
 | B | 3 |
 | B2 | 0 |
+| G | 9 |
 | K | 17 |
 | L | 19 |
 | M | 10 |
@@ -81,7 +89,7 @@ terminating LF.
 | S | 10 |
 | A.Tests | 4 |
 
-`types[]` holds, outside modules K, L, M, P and S, exactly `Baz`, `Explicit`, `FileScoped`, `Foo`, `Line6`, `NoModifier` (module A) and `Only` (module B), in that order of identity.
+`types[]` holds, outside modules G, K, L, M, P and S, exactly `Baz`, `Explicit`, `FileScoped`, `Foo`, `Line6`, `NoModifier` (module A) and `Only` (module B), in that order of identity.
 
 ## Type kinds (module K)
 
@@ -144,3 +152,16 @@ its file.
 | `src/S/Block.cs` | `T1` | `Acme.Outer.Inner.T1` | `Acme.Outer.Inner` |
 | `src/S/FileScoped.cs` | `T2` | `Acme.File.T2` | `Acme.File` |
 | `src/S/Global.cs` | `T3` | `T3` | empty |
+
+## Identity, arity and partial types (module G)
+
+A type's identity carries its generic arity as `` `N `` after the name, the count of top-level commas in
+its type-parameter list plus one. Declarations merge by identity within a module, and a type is
+abstract when any declaration says so.
+
+| Identity | `arity` | `abstract` | `declarations` |
+| --- | --- | --- | --- |
+| `Acme.Foo` | 0 | false | `src/G/Generics.cs:2` |
+| ``Acme.Foo`1`` | 1 | false | `src/G/Generics.cs:3` |
+| ``Acme.Pair`2`` | 2 | false | `src/G/Generics.cs:4` |
+| `Acme.Split` | 0 | true, only `Split.B.cs` says so | `src/G/Split.A.cs:2`, `src/G/Split.B.cs:3` |
