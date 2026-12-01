@@ -187,7 +187,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
   - Implementation should: add the `ResiliencePipelineRegistry<string>` constructor parameter, the `KeyStorePipeline` name constant, key store calls through `registry.GetPipeline(KeyStorePipeline)`, and the default registration in `AddBrighterDefault` with `TryAddBuilder`, 3 retries and a linear 50 ms delay. The `feat:` commit also updates the constructor calls in the T1-T17 tests.
   - Covers: FR-10.1, AC-9. ADR *Failure semantics*. Depends on: T17.
 
-- [ ] **TEST + IMPLEMENT: T19 - The default pipeline does not retry permanent failures**
+- [x] **TEST + IMPLEMENT: T19 - The default pipeline does not retry permanent failures**
   - **USE COMMAND**: `/tdd:test-first when the key store fails permanently should not retry`
   - Test file: `When_the_key_store_fails_permanently_should_not_retry.cs`
   - Test should verify: with a `CountingKeyStore` double and the default registry, unwrap of a message whose key version is `99` throws `EncryptionKeyNotFoundException` after exactly one `UnwrapDataKey` call; store doubles that throw `CryptographicException`, and `OperationCanceledException`, from `UnwrapDataKey` are each called exactly once.
