@@ -38,6 +38,9 @@ void RunRows()
 {
     Row("materialise-graph", MaterialiseGraphFailures);
     Row("materialise-missing", MaterialiseMissingFailures);
+    Row("usage-missing-root", () => UsageRefusalFailures(fixture => ["--out", fixture.OutPath]));
+    Row("usage-missing-out", () => UsageRefusalFailures(fixture => ["--root", fixture.Root]));
+    Row("usage-no-value", () => UsageRefusalFailures(fixture => ["--root", fixture.Root, "--out"]));
 }
 
 void Row(string name, Func<IEnumerable<string>> assertions)
@@ -149,6 +152,43 @@ IEnumerable<string> MaterialiseMissingFailures()
     }
 }
 
+IEnumerable<string> UsageRefusalFailures(Func<MeasuredFixture, string[]> arguments)
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "graph");
+    var fixture = new MeasuredFixture(materialised.Root);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, arguments(fixture));
+
+    //Assert
+    if (run.ExitCode != 2)
+    {
+        yield return $"expected exit status 2, got {run.ExitCode}";
+    }
+
+    var stderrLines = run.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+    if (stderrLines.Length == 0 || !stderrLines[0].StartsWith("modules-measure: usage: ", StringComparison.Ordinal))
+    {
+        yield return $"expected stderr to start with 'modules-measure: usage: ', got '{run.Stderr.Trim()}'";
+    }
+
+    if (stderrLines.Length < 2 || !stderrLines[1].Contains("--root") || !stderrLines[1].Contains("--out"))
+    {
+        yield return "expected the usage line, naming --root and --out, after the reason";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    if (File.Exists(fixture.OutPath))
+    {
+        yield return "expected no file at the output path";
+    }
+}
+
 IEnumerable<string> PreCheckFailures(MeasureRun run)
 {
     if (!MeasureExitStatuses.Contains(run.ExitCode))
@@ -160,6 +200,11 @@ IEnumerable<string> PreCheckFailures(MeasureRun run)
     {
         yield return "standard output is not empty";
     }
+}
+
+sealed record MeasuredFixture(string Root)
+{
+    public string OutPath => Path.Combine(Root, ".work", "modules", "r.json");
 }
 
 sealed record MeasureRun(int ExitCode, string Stdout, string Stderr)
