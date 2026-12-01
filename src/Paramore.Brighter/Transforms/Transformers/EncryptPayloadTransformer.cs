@@ -136,6 +136,7 @@ public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransf
     /// </summary>
     /// <param name="message">The message whose body we want to decrypt</param>
     /// <returns>The message, with a decrypted body and its original content type</returns>
+    /// <exception cref="NotSupportedException">The encryption_algorithm entry names an algorithm this transformer does not know.</exception>
     public Message Unwrap(Message message)
     {
         if (!IsEncrypted(message))
@@ -155,6 +156,7 @@ public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransf
     /// <param name="message">The message whose body we want to decrypt</param>
     /// <param name="cancellationToken">A <see cref="CancellationToken"/> to cancel the call to the key store. Optional.</param>
     /// <returns>The message, with a decrypted body and its original content type</returns>
+    /// <exception cref="NotSupportedException">The encryption_algorithm entry names an algorithm this transformer does not know.</exception>
     public async Task<Message> UnwrapAsync(Message message, CancellationToken cancellationToken = default)
     {
         if (!IsEncrypted(message))
@@ -240,11 +242,22 @@ public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransf
         {
             var bag = message.Header.Bag;
             return new EncryptionHeaders(
-                (string)bag[ALGORITHM_HEADER],
+                SupportedAlgorithm((string)bag[ALGORITHM_HEADER]),
                 (string)bag[KEY_ID_HEADER],
                 (string)bag[KEY_VERSION_HEADER],
                 Convert.FromBase64String((string)bag[WRAPPED_KEY_HEADER]),
                 (string)bag[ORIGINAL_CONTENT_TYPE_HEADER]);
+        }
+
+        private static string SupportedAlgorithm(string algorithm)
+        {
+            if (algorithm != A256GCM && algorithm != A256CbcHs512.NAME)
+            {
+                throw new NotSupportedException(
+                    $"The encryption algorithm '{algorithm}' is not supported; use {A256GCM} or {A256CbcHs512.NAME}");
+            }
+
+            return algorithm;
         }
 
         public static void Remove(Message message)
