@@ -2688,7 +2688,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.48
   - References: ADR 0093 *How trip rows are removed* rule 8.
 
-- [ ] **CHARACTERISE: T3.53 - MongoDb EndExpiredAsync returns only the rows its own claim token marked, in two commands**
+- [x] **CHARACTERISE: T3.53 - MongoDb EndExpiredAsync returns only the rows its own claim token marked, in two commands**
   - **USE COMMAND**: `/tdd:test-first when mongodb end expired runs after an earlier call has marked other rows should return only the rows it marked with its own claim token and make two commands`
   - Test location: "tests/Paramore.Brighter.MongoDb.Tests/CircuitBreaker"
   - Test file: `When_mongodb_expired_trips_are_ended_should_return_only_the_rows_its_claim_marked.cs`
