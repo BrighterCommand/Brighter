@@ -266,7 +266,7 @@ Close:           T27 (build and checks) -> T28 (docs) -> T29 (ADR notes)
   - Build `src/Paramore.Brighter` and `src/Paramore.Brighter.Extensions.DependencyInjection` for every target in `BrighterTargetFrameworks`. Check that `Paramore.Brighter.csproj` has no new package reference (NFR-1), that the `netstandard2.0` build contains the `PlatformNotSupportedException` branches for `A256GCM` (NFR-2, a build-and-read check: no test runs on `netstandard2.0`), and that `EncryptPayloadTransformer` and `InMemoryKeyStore` take no `ILogger` (NFR-3). Run the full core and extensions suites on `net9.0` and `net10.0` (NFR-4).
   - Covers: NFR-1 to NFR-4. Depends on: T26.
 
-- [ ] **DOC: T28 - XML documentation and release notes**
+- [x] **DOC: T28 - XML documentation and release notes**
   - XML docs on every public type; `InMemoryKeyStore`'s say it keeps keys in process memory, loses them on restart and is for tests and samples only (NFR-5). Add the feature to `release_notes.md`.
   - Covers: NFR-5. Depends on: T27.
 
