@@ -74,6 +74,7 @@ void RunRows()
     Row("types-kinds", TypesKindsFailures);
     Row("types-comments", TypesCommentsFailures);
     Row("types-literals", TypesLiteralsFailures);
+    Row("types-visibility", TypesVisibilityFailures);
     Row("internal-fault", InternalFaultFailures);
 }
 
@@ -803,17 +804,17 @@ IEnumerable<string> TypesCountedFilesFailures()
     var counts = (record["modules"]?.AsArray() ?? [])
         .Select(module => $"{module?["name"]?.GetValue<string>()}={module?["source_files"]?.GetValue<int>()}")
         .ToArray();
-    string[] expectedCounts = ["A=3", "B=1", "B2=0", "K=1", "L=1", "M=1"];
+    string[] expectedCounts = ["A=4", "B=1", "B2=0", "K=1", "L=1", "M=1", "P=1"];
     if (!counts.SequenceEqual(expectedCounts))
     {
         yield return $"expected source_files {string.Join(", ", expectedCounts)}, got {string.Join(", ", counts)}";
     }
 
     var types = (record["types"]?.AsArray() ?? [])
-        .Where(type => type?["module"]?.GetValue<string>() is not ("K" or "L" or "M"))
+        .Where(type => type?["module"]?.GetValue<string>() is not ("K" or "L" or "M" or "P"))
         .Select(type => $"{type?["module"]?.GetValue<string>()}:{type?["name"]?.GetValue<string>()}")
         .ToArray();
-    string[] expectedTypes = ["A:Baz", "A:Foo", "A:Line6", "B:Only"];
+    string[] expectedTypes = ["A:Baz", "A:Explicit", "A:FileScoped", "A:Foo", "A:Line6", "A:NoModifier", "B:Only"];
     if (!types.SequenceEqual(expectedTypes))
     {
         yield return $"expected types {string.Join(", ", expectedTypes)}, got {string.Join(", ", types)}";
@@ -844,7 +845,7 @@ IEnumerable<string> TypesLinesFailures()
     }
 
     var moduleLines = LineCounts(record["modules"]);
-    string[] expectedModuleLines = ["A=15", "B=3", "B2=0", "K=17", "L=19", "M=10"];
+    string[] expectedModuleLines = ["A=18", "B=3", "B2=0", "K=17", "L=19", "M=10", "P=483"];
     if (!moduleLines.SequenceEqual(expectedModuleLines))
     {
         yield return $"expected module lines {string.Join(", ", expectedModuleLines)}, got {string.Join(", ", moduleLines)}";
@@ -962,6 +963,63 @@ IEnumerable<string> TypesLiteralsFailures()
     if (!declared.SequenceEqual(expectedDeclared))
     {
         yield return $"expected types {string.Join(", ", expectedDeclared)}, got {string.Join(", ", declared)}";
+    }
+}
+
+IEnumerable<string> TypesVisibilityFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "types");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    var text = File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "";
+    var record = TryParseRecord(text);
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var visibilities = (record["types"]?.AsArray() ?? [])
+        .Where(type => type?["module"]?.GetValue<string>() == "A")
+        .Select(type => $"{type?["name"]?.GetValue<string>()}={type?["visibility"]?.GetValue<string>()}")
+        .ToArray();
+    string[] expectedVisibilities =
+    [
+        "Baz=public", "Explicit=internal", "FileScoped=internal", "Foo=public", "Line6=public", "NoModifier=internal",
+    ];
+    if (!visibilities.SequenceEqual(expectedVisibilities))
+    {
+        yield return $"expected visibilities {string.Join(", ", expectedVisibilities)}, got {string.Join(", ", visibilities)}";
+    }
+
+    foreach (var (module, expected) in new[]
+    {
+        ("A", "\"public\":3,\"internal\":3,\"percent_public\":50.0,"),
+        ("B2", "\"public\":0,\"internal\":0,\"percent_public\":null,"),
+        ("P", "\"public\":450,\"internal\":33,\"percent_public\":93.2,"),
+    })
+    {
+        var element = text.Split('\n').FirstOrDefault(line => line.TrimStart().StartsWith($"{{\"name\":\"{module}\",", StringComparison.Ordinal)) ?? "";
+        if (!element.Contains(expected, StringComparison.Ordinal))
+        {
+            yield return $"expected module {module} to hold {expected} as raw text, got {element.Trim()}";
+        }
     }
 }
 
@@ -1255,7 +1313,14 @@ sealed class FixtureMaterialiser : IDisposable
 
         WriteFile(root, "src/A/bin/Debug/Hidden.cs", "public class Hidden\n{\n}\n");
         WriteFile(root, "src/A/obj/Debug/A.AssemblyInfo.cs", "public class AssemblyInfo\n{\n}\n");
+        WriteFile(root, "src/P/P.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net10.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n");
+        WriteFile(root, "src/P/Declarations.cs", PublicAndInternalDeclarations(450, 33));
     }
+
+    static string PublicAndInternalDeclarations(int publicCount, int internalCount) =>
+        string.Concat(
+            Enumerable.Range(1, publicCount).Select(number => $"public class Pub{number} {{ }}\n")
+                .Concat(Enumerable.Range(1, internalCount).Select(number => $"internal class Int{number} {{ }}\n")));
 
     static void WriteFile(string root, string relativePath, string content)
     {

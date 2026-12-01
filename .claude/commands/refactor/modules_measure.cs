@@ -87,7 +87,7 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
                     .ToList();
                 var declarations = ordered
                     .Select(entry => $"{{\"path\":{RecordWriter.Text(entry.Path)},\"line\":{entry.Declaration.Line}}}");
-                return $"{{\"identity\":{RecordWriter.Text(group.Key.Name)},\"module\":{RecordWriter.Text(group.Key.Module)},\"namespace\":{RecordWriter.Text(ordered[0].Declaration.Namespace)},\"name\":{RecordWriter.Text(group.Key.Name)},\"arity\":0,\"kind\":{RecordWriter.Text(ordered[0].Declaration.Kind)},\"visibility\":\"public\",\"marked\":false,\"abstract\":false,\"sealed\":false,\"static\":false,\"base_list\":[],\"declarations\":[{string.Join(",", declarations)}]}}";
+                return $"{{\"identity\":{RecordWriter.Text(group.Key.Name)},\"module\":{RecordWriter.Text(group.Key.Module)},\"namespace\":{RecordWriter.Text(ordered[0].Declaration.Namespace)},\"name\":{RecordWriter.Text(group.Key.Name)},\"arity\":0,\"kind\":{RecordWriter.Text(ordered[0].Declaration.Kind)},\"visibility\":{RecordWriter.Text(TypeCatalogue.Visibility(ordered.Select(entry => entry.Declaration)))},\"marked\":false,\"abstract\":false,\"sealed\":false,\"static\":false,\"base_list\":[],\"declarations\":[{string.Join(",", declarations)}]}}";
             });
 
     static string Totals(ProjectCatalogue catalogue, DependencyGraph graph, IReadOnlyList<GraphFault> faults) =>
@@ -112,7 +112,7 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
                 $"{{\"line\":{reference.Line},\"include\":{RecordWriter.Text(reference.Include)},\"kind\":{RecordWriter.Text(reference.Kind)},\"target\":{RecordWriter.Text(reference.Target)}}}")) + "]";
 
     static string ModuleElements(ProjectCatalogue catalogue, DependencyGraph graph) => Elements(catalogue.Modules, module =>
-        $"{{\"name\":{RecordWriter.Text(module.Name)},\"path\":{RecordWriter.Text(module.Path)},\"source_files\":{module.SourceFiles.Count},\"lines\":{module.SourceFiles.Sum(file => file.Lines)},\"ce\":{graph.Ce(module.Name)},\"ca\":{graph.Ca(module.Name)},\"ca_tests\":{catalogue.CaTests(module.Name)},\"i\":{graph.Instability(module.Name)},\"public\":0,\"internal\":0,\"percent_public\":null,\"references\":{References(module)}}}");
+        $"{{\"name\":{RecordWriter.Text(module.Name)},\"path\":{RecordWriter.Text(module.Path)},\"source_files\":{module.SourceFiles.Count},\"lines\":{module.SourceFiles.Sum(file => file.Lines)},\"ce\":{graph.Ce(module.Name)},\"ca\":{graph.Ca(module.Name)},\"ca_tests\":{catalogue.CaTests(module.Name)},\"i\":{graph.Instability(module.Name)},{TypeCatalogue.Counts(module)},\"references\":{References(module)}}}");
 
     static string TestProjectElements(IReadOnlyList<ProjectEntry> testProjects) => Elements(testProjects, testProject =>
         $"{{\"name\":{RecordWriter.Text(testProject.Name)},\"path\":{RecordWriter.Text(testProject.Path)},\"source_files\":{testProject.SourceFiles.Count},\"lines\":{testProject.SourceFiles.Sum(file => file.Lines)},\"src_modules\":{ProjectCatalogue.ModuleTargets(testProject).Count()},\"references\":{References(testProject)}}}");
@@ -121,6 +121,30 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
         items.Count == 0
             ? "[]"
             : "[\n" + string.Join(",\n", items.Select(item => "    " + element(item))) + "\n  ]";
+}
+
+static class TypeCatalogue
+{
+    public static string Visibility(IEnumerable<DeclaredType> declarations) => IsPublic(declarations) ? "public" : "internal";
+
+    static bool IsPublic(IEnumerable<DeclaredType> declarations) => declarations.Any(declaration => declaration.IsPublic);
+
+    public static string Counts(ProjectEntry module)
+    {
+        var identities = module.SourceFiles
+            .SelectMany(file => file.Facts.Types)
+            .GroupBy(declaration => declaration.Name)
+            .Select(group => IsPublic(group))
+            .ToList();
+        var publicCount = identities.Count(isPublic => isPublic);
+        var internalCount = identities.Count - publicCount;
+        return $"\"public\":{publicCount},\"internal\":{internalCount},\"percent_public\":{PercentPublic(publicCount, internalCount)}";
+    }
+
+    static string PercentPublic(int publicCount, int internalCount) =>
+        publicCount + internalCount == 0
+            ? "null"
+            : Math.Round(100m * publicCount / (publicCount + internalCount), 1, MidpointRounding.AwayFromZero).ToString("0.0", CultureInfo.InvariantCulture);
 }
 
 sealed record ResolvedTarget(string Kind, string Target);
@@ -134,7 +158,7 @@ sealed record GraphFault(string Kind, string Project, int Line, string? Include,
     public static GraphFault Cycle(IReadOnlyList<string> modules) => new(CYCLE, modules[0], 0, null, modules);
 }
 
-sealed record DeclaredType(string Name, string Kind, int Line, string Namespace);
+sealed record DeclaredType(string Name, string Kind, int Line, string Namespace, bool IsPublic);
 
 sealed record FileFacts(string Path, IReadOnlyList<DeclaredType> Types);
 
@@ -654,6 +678,7 @@ static class DeclarationScanner
                 atStart = false;
                 var first = SkipAttributeLists(tokens, index);
                 var keyword = SkipModifiers(tokens, first);
+                var isPublic = tokens.Skip(first).Take(keyword - first).Any(token => token.Text == "public");
                 var header = keyword < tokens.Count ? ReadTypeHeader(tokens, keyword) : null;
                 if (header == null)
                 {
@@ -663,7 +688,7 @@ static class DeclarationScanner
 
                 if (scopes.Peek() != ScopeKind.Type)
                 {
-                    types.Add(new DeclaredType(header.Name, header.Kind, tokens[first].Line, string.Join(".", namespaces.Reverse())));
+                    types.Add(new DeclaredType(header.Name, header.Kind, tokens[first].Line, string.Join(".", namespaces.Reverse()), isPublic));
                 }
 
                 index = header.End;
