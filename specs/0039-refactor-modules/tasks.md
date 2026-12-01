@@ -626,7 +626,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: match whole identifier tokens only.
   - Traces to: FR-11; C-9; ADR 0093 *Known limitations* (FR-11); AC-17. Depends on: T4.5.
 
-- [ ] **TEST + IMPLEMENT: T4.7 — Every concrete class has an entry, internal classes included, and same-named classes in two modules get the same count**
+- [x] **TEST + IMPLEMENT: T4.7 — Every concrete class has an entry, internal classes included, and same-named classes in two modules get the same count**
   - **USE COMMAND**: `/tdd:test-first when an internal concrete class is constructed in a test and an unconstructed class and two same-named classes in two modules exist each should have a test_constructions entry with the expected count and modules`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `tests-entries`); fixture `tests`
