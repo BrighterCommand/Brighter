@@ -2766,7 +2766,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.45, T3.43
   - References: T3.29.
 
-- [ ] **CHARACTERISE: T3.58 - Under CreateIfNotExists the MongoDb trip collection exists after first use, one document per topic keyed by _id**
+- [x] **CHARACTERISE: T3.58 - Under CreateIfNotExists the MongoDb trip collection exists after first use, one document per topic keyed by _id**
   - **USE COMMAND**: `/tdd:test-first when the mongodb trip collection is configured CreateIfNotExists should exist after the first store call and hold each topic as one document keyed by _id`
   - Test location: "tests/Paramore.Brighter.MongoDb.Tests/CircuitBreaker"
   - Test file: `When_the_mongodb_trip_collection_is_created_if_not_exists_should_key_each_topic_by_id.cs`
