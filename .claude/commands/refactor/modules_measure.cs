@@ -131,7 +131,7 @@ sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyLis
     static ProjectEntry WithReferences(string root, ProjectEntry project, ReferenceResolver resolver)
     {
         var resolutions = ProjectFileReader.Read(System.IO.Path.Combine(root, project.Path))
-            .Select(reference => (reference, target: resolver.Resolve(project.Path, reference.Include)))
+            .Select(reference => (reference, target: IsUnevaluated(reference.Include) ? null : resolver.Resolve(project.Path, reference.Include)))
             .ToList();
         return project with
         {
@@ -142,11 +142,17 @@ sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyLis
                 .ThenBy(reference => reference.Include, StringComparer.Ordinal)
                 .ToList(),
             Faults = resolutions
-                .Where(resolved => resolved.target == null && !resolved.reference.Include.Contains("$(", StringComparison.Ordinal))
-                .Select(resolved => new GraphFault("unresolved", project.Path, resolved.reference.Line, resolved.reference.Include))
+                .Where(resolved => resolved.target == null)
+                .Select(resolved => new GraphFault(
+                    IsUnevaluated(resolved.reference.Include) ? "unevaluated-property" : "unresolved",
+                    project.Path,
+                    resolved.reference.Line,
+                    resolved.reference.Include))
                 .ToList(),
         };
     }
+
+    static bool IsUnevaluated(string include) => include.Contains("$(", StringComparison.Ordinal);
 
     static List<ProjectEntry> Find(string root, string top)
     {

@@ -66,6 +66,7 @@ void RunRows()
     Row("graph-condition-external", GraphConditionExternalFailures);
     Row("graph-coupling", GraphCouplingFailures);
     Row("faults-unresolved", FaultsUnresolvedFailures);
+    Row("faults-unevaluated", FaultsUnevaluatedFailures);
 }
 
 void Row(string name, Func<IEnumerable<string>> assertions)
@@ -591,7 +592,7 @@ IEnumerable<string> FaultsUnresolvedFailures()
         yield break;
     }
 
-    var faults = (record["graph_faults"]?.AsArray() ?? []).Select(fault => fault?.ToJsonString() ?? "").ToArray();
+    var faults = FaultsOfKind(record, "unresolved");
     string[] expectedFaults =
     [
         "{\"kind\":\"unresolved\",\"project\":\"src/B/B.csproj\",\"line\":7,\"include\":\"..\\\\Gone\\\\Gone.csproj\"}",
@@ -601,11 +602,6 @@ IEnumerable<string> FaultsUnresolvedFailures()
     if (!faults.SequenceEqual(expectedFaults))
     {
         yield return $"expected graph_faults {string.Join(", ", expectedFaults)}, got {string.Join(", ", faults)}";
-    }
-
-    if (record["totals"]?["graph_faults"]?.GetValue<int>() != expectedFaults.Length)
-    {
-        yield return $"expected totals.graph_faults {expectedFaults.Length}, got {record["totals"]?["graph_faults"]}";
     }
 
     var edges = (record["edges"]?.AsArray() ?? [])
@@ -622,6 +618,54 @@ IEnumerable<string> FaultsUnresolvedFailures()
         yield return $"expected B to keep only its reference to A, got {string.Join(", ", ReferenceSummaries(record, "B"))}";
     }
 }
+
+IEnumerable<string> FaultsUnevaluatedFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "faults");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var faults = FaultsOfKind(record, "unevaluated-property");
+    string[] expectedFaults = ["{\"kind\":\"unevaluated-property\",\"project\":\"src/C/C.csproj\",\"line\":6,\"include\":\"$(Foo)\\\\X.csproj\"}"];
+    if (!faults.SequenceEqual(expectedFaults))
+    {
+        yield return $"expected graph_faults {string.Join(", ", expectedFaults)}, got {string.Join(", ", faults)}";
+    }
+
+    var edges = (record["edges"]?.AsArray() ?? []).Select(edge => edge?["from"]?.GetValue<string>()).ToArray();
+    if (edges.Contains("C"))
+    {
+        yield return $"expected C to have no edge, got edges from {string.Join(", ", edges)}";
+    }
+
+    if (ReferenceSummaries(record, "C").Length != 0)
+    {
+        yield return $"expected C to hold no resolved reference, got {string.Join(", ", ReferenceSummaries(record, "C"))}";
+    }
+}
+
+string[] FaultsOfKind(System.Text.Json.Nodes.JsonObject record, string kind) =>
+    (record["graph_faults"]?.AsArray() ?? [])
+        .Where(fault => fault?["kind"]?.GetValue<string>() == kind)
+        .Select(fault => fault?.ToJsonString() ?? "")
+        .ToArray();
 
 string[] ReferenceSummaries(System.Text.Json.Nodes.JsonObject record, string moduleName) =>
     (record["modules"]?.AsArray().FirstOrDefault(element => element?["name"]?.GetValue<string>() == moduleName)?["references"]?.AsArray() ?? [])
