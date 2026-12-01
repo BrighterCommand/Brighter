@@ -101,18 +101,22 @@ The store wraps and unwraps data keys. It does not hand out the KEK. This is the
 ```csharp
 public interface IAmAKeyStore
 {
-    DataKey GenerateDataKey(string keyId);
+    DataKey GenerateDataKey(string keyId, int keySizeInBytes);
     byte[] UnwrapDataKey(string keyId, string keyVersion, byte[] wrappedKey);
 }
 
 public interface IAmAKeyStoreAsync
 {
-    Task<DataKey> GenerateDataKeyAsync(string keyId, CancellationToken cancellationToken = default);
+    Task<DataKey> GenerateDataKeyAsync(string keyId, int keySizeInBytes, CancellationToken cancellationToken = default);
     Task<byte[]> UnwrapDataKeyAsync(string keyId, string keyVersion, byte[] wrappedKey, CancellationToken cancellationToken = default);
 }
 ```
 
 `DataKey` carries the plaintext DEK, the wrapped DEK and the key version that wrapped it. The split into sync and async interfaces follows `IAmAStorageProvider` / `IAmAStorageProviderAsync`.
+
+The transform asks for the key size its algorithm needs: 32 bytes for `A256GCM`, 64 bytes for `A256CBC-HS512`. Each target service can generate a key of either size (AWS KMS `NumberOfBytes`, the Vault transit `bits`, and a locally generated key that Azure Key Vault or GCP KMS wraps), so the transform does not derive one key from another.
+
+A store reports a key id or key version it does not hold with `EncryptionKeyNotFoundException`.
 
 ### Headers
 
@@ -126,7 +130,11 @@ The transform writes to the header bag, as the compression transform does for th
 | `encryption_wrapped_key` | The wrapped DEK, base64 |
 | `encryption_original_content_type` | The content type before encryption |
 
-The body becomes `nonce || ciphertext || authentication tag` with content type `application/octet-stream`. The key id, key version and algorithm are passed as additional authenticated data, so a message whose headers were swapped fails authentication. The message id is not included, because a transport may assign a new one.
+The body becomes `nonce || ciphertext || authentication tag` (for `A256CBC-HS512`, `IV || ciphertext || tag`) with content type `application/octet-stream`. The algorithm, key id and key version are passed as additional authenticated data, so a message whose headers were swapped fails authentication. The message id is not included, because a transport may assign a new one.
+
+The additional authenticated data is the three values in that order, each written as a 4-byte big-endian length followed by its UTF-8 bytes. The length prefix keeps `orders` + `12` distinct from `orders1` + `2`.
+
+A message with no content type is recorded as `text/plain; charset=utf-8`, as the compression transform does.
 
 The `encryption_algorithm` entry in the bag is what marks a body as encrypted. A message without it is treated as plaintext.
 
@@ -141,7 +149,9 @@ CloudEvents assumes the data is encrypted out of band, so the headers stay in th
 | `A256GCM` (default) | AES-256-GCM, 96-bit nonce, 128-bit tag | `net8.0` and later |
 | `A256CBC-HS512` | AES-256-CBC with HMAC-SHA-512, encrypt-then-MAC | All targets, including `netstandard2.0` |
 
-The names are the JOSE content encryption names from RFC 7518. On `netstandard2.0`, asking for `A256GCM` fails when the pipeline is built, with a message that names the alternative. A deployment that mixes .NET Framework and modern .NET services chooses `A256CBC-HS512` on the sender.
+The names are the JOSE content encryption names from RFC 7518. `A256CBC-HS512` follows sections 5.2.2.1 and 5.2.5 of the RFC exactly: the 64-byte key splits into a MAC key (first 32 bytes) and an encryption key (last 32), with a random 16-byte IV, PKCS7 padding, an HMAC-SHA-512 over `AAD || IV || ciphertext || AL` (AL is the AAD length in bits as a 64-bit big-endian integer), and the first 32 bytes of that HMAC as the tag. The tag is checked, in constant time, before anything is decrypted. It is written with APIs that exist on every target, so the same code runs on `netstandard2.0` and on modern .NET.
+
+On `netstandard2.0`, asking for `A256GCM` fails when the transform is initialised, and receiving an `A256GCM` message fails on unwrap, each with a `PlatformNotSupportedException` that names the alternative. A deployment that mixes .NET Framework and modern .NET services chooses `A256CBC-HS512` on the sender. An algorithm name the transform does not know fails unwrap with `NotSupportedException`.
 
 ### Failure semantics
 
@@ -152,11 +162,10 @@ The names are the JOSE content encryption names from RFC 7518. On `netstandard2.
 | Unwrap: the key or key version does not exist, or the authentication tag does not verify | Permanent. The message is rejected. |
 | Unwrap: the key store is unreachable | Retried in place by the key store resilience pipeline. If it still fails, the message goes through the pump's existing flow: it is rejected and, where one is configured, moved to the dead-letter queue. |
 
-The transform does not use `DeferMessageAction` for a key store outage. Deferring can copy the message to a scheduler, which would put a message the user wanted encrypted somewhere else. Instead, calls to the key store run through a named resilience pipeline, `EncryptPayloadTransformer.KeyStorePipeline`, which the transformer takes from the `ResiliencePipelineRegistry`. `AddBrighterDefault` registers it with `TryAddBuilder` and a small number of retries, so a user can replace it by registering their own pipeline under the same name. The retries block the pump while they run, which is acceptable for a transient key store fault.
+The transform does not use `DeferMessageAction` for a key store outage. Deferring can copy the message to a scheduler, which would put a message the user wanted encrypted somewhere else. Instead, calls to the key store run through a named resilience pipeline, `EncryptPayloadTransformer.KeyStorePipeline`, which the transformer takes from the `ResiliencePipelineRegistry`. `AddBrighterDefault` registers it with `TryAddBuilder`, with 3 retries and a linear 50 ms delay like the other defaults, so a user can replace it by registering their own pipeline under the same name. The default does not retry `EncryptionKeyNotFoundException`, `CryptographicException` or `OperationCanceledException`, which are permanent or deliberate. The retries block the pump while they run, which is acceptable for a transient key store fault.
 
 A failure that outlasts the retries is handled like any other unwrap failure. A user who configures a dead-letter queue for these messages knows it may hold sensitive data, and a dead-letter queue always implies some way to manage it.
 
-A key store reports a missing key or key version with its own exception type, which the default pipeline does not retry.
 
 ### Ordering with the other transforms
 
@@ -169,7 +178,8 @@ On wrap: compress, then encrypt, then claim check. On unwrap: the reverse. Compr
 | `Paramore.Brighter` | `EncryptAttribute`, `DecryptAttribute` | Declare the transform on a mapper |
 | `Paramore.Brighter` | `EncryptPayloadTransformer` | Encrypt and decrypt the body; read and write the headers |
 | `Paramore.Brighter` | `IAmAKeyStore`, `IAmAKeyStoreAsync`, `DataKey` | The key store contract |
-| `Paramore.Brighter` | `InMemoryKeyStore` | Tests and samples; keeps keys in process memory |
+| `Paramore.Brighter` | `InMemoryKeyStore` | Tests and samples; keeps keys in process memory and wraps data keys with `A256CBC-HS512` |
+| `Paramore.Brighter.Extensions.DependencyInjection` | Registration of `EncryptPayloadTransformer` | A factory registration that takes the key store from the container and the registry from `BrighterResiliencePipelineRegistry`. A container with no key store still builds; the first `[Encrypt]` / `[Decrypt]` use fails |
 | Later packages | One per cloud key store | Follow the claim-check store packages |
 
 The cryptography comes from `System.Security.Cryptography` only. The core assembly takes no new dependency.
@@ -177,7 +187,7 @@ The cryptography comes from `System.Security.Cryptography` only. The core assemb
 ### Implementation approach
 
 1. This ADR, agreed in review on the draft pull request.
-2. The contract, the in-memory store, the transformer and the default key store pipeline in core, with tests for round trip, tampering, a missing key, rotation across versions, both algorithms and retry of a transient key store fault.
+2. The contract, the in-memory store, the transformer and the default key store pipeline in core, and the container registration, with tests for round trip, tampering, a missing key, rotation across versions, both algorithms and retry of a transient key store fault.
 3. One cloud key store, in its own package and its own ADR. AWS KMS is the likely first, because the repository already runs LocalStack for tests.
 
 ## Consequences
