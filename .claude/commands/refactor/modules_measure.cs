@@ -87,7 +87,7 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
                     .ToList();
                 var declarations = ordered
                     .Select(entry => $"{{\"path\":{RecordWriter.Text(entry.Path)},\"line\":{entry.Declaration.Line}}}");
-                return $"{{\"identity\":{RecordWriter.Text(group.Key.Name)},\"module\":{RecordWriter.Text(group.Key.Module)},\"namespace\":\"\",\"name\":{RecordWriter.Text(group.Key.Name)},\"arity\":0,\"kind\":{RecordWriter.Text(ordered[0].Declaration.Kind)},\"visibility\":\"public\",\"marked\":false,\"abstract\":false,\"sealed\":false,\"static\":false,\"base_list\":[],\"declarations\":[{string.Join(",", declarations)}]}}";
+                return $"{{\"identity\":{RecordWriter.Text(group.Key.Name)},\"module\":{RecordWriter.Text(group.Key.Module)},\"namespace\":{RecordWriter.Text(ordered[0].Declaration.Namespace)},\"name\":{RecordWriter.Text(group.Key.Name)},\"arity\":0,\"kind\":{RecordWriter.Text(ordered[0].Declaration.Kind)},\"visibility\":\"public\",\"marked\":false,\"abstract\":false,\"sealed\":false,\"static\":false,\"base_list\":[],\"declarations\":[{string.Join(",", declarations)}]}}";
             });
 
     static string Totals(ProjectCatalogue catalogue, DependencyGraph graph, IReadOnlyList<GraphFault> faults) =>
@@ -134,7 +134,7 @@ sealed record GraphFault(string Kind, string Project, int Line, string? Include,
     public static GraphFault Cycle(IReadOnlyList<string> modules) => new(CYCLE, modules[0], 0, null, modules);
 }
 
-sealed record DeclaredType(string Name, string Kind, int Line);
+sealed record DeclaredType(string Name, string Kind, int Line, string Namespace);
 
 sealed record FileFacts(string Path, IReadOnlyList<DeclaredType> Types);
 
@@ -336,6 +336,7 @@ static class CSharpLexer
         while (position < text.Length)
         {
             var character = text[position];
+            var literalEnd = LiteralEnd(text, position);
             if (character == '\n')
             {
                 line++;
@@ -379,6 +380,12 @@ static class CSharpLexer
                     docBlocks.Add(new DocBlock(text[start..position], startLine, line));
                 }
             }
+            else if (literalEnd >= 0)
+            {
+                tokens.Add(new Token(text[position..literalEnd], line));
+                line += text[position..literalEnd].Count(value => value == '\n');
+                position = literalEnd;
+            }
             else if (char.IsLetterOrDigit(character) || character == '_')
             {
                 var end = position;
@@ -398,6 +405,192 @@ static class CSharpLexer
         }
 
         return new LexedFile(tokens, docBlocks);
+    }
+
+    static int LiteralEnd(string text, int start)
+    {
+        if (text[start] == '\'')
+        {
+            return QuotedEnd(text, start + 1, '\'');
+        }
+
+        var position = start;
+        var dollars = 0;
+        var verbatim = false;
+        while (position < text.Length && text[position] is '$' or '@')
+        {
+            dollars += text[position] == '$' ? 1 : 0;
+            verbatim |= text[position] == '@';
+            position++;
+        }
+
+        if (position >= text.Length || text[position] != '"')
+        {
+            return -1;
+        }
+
+        var quotes = RunLength(text, position, '"');
+        if (quotes >= 3 && !verbatim)
+        {
+            return RawEnd(text, position + quotes, quotes, Math.Max(dollars, 1), dollars > 0);
+        }
+
+        if (dollars > 0)
+        {
+            return InterpolatedEnd(text, position + 1, verbatim);
+        }
+
+        return verbatim ? VerbatimEnd(text, position + 1) : quotes == 2 ? position + 2 : QuotedEnd(text, position + 1, '"');
+    }
+
+    static int RunLength(string text, int start, char value)
+    {
+        var end = start;
+        while (end < text.Length && text[end] == value)
+        {
+            end++;
+        }
+
+        return end - start;
+    }
+
+    static int QuotedEnd(string text, int position, char closing)
+    {
+        while (position < text.Length && text[position] != '\n')
+        {
+            if (text[position] == closing)
+            {
+                return position + 1;
+            }
+
+            position += text[position] == '\\' ? 2 : 1;
+        }
+
+        return Math.Min(position, text.Length);
+    }
+
+    static int VerbatimEnd(string text, int position)
+    {
+        while (position < text.Length)
+        {
+            if (text[position] == '"')
+            {
+                if (position + 1 < text.Length && text[position + 1] == '"')
+                {
+                    position += 2;
+                    continue;
+                }
+
+                return position + 1;
+            }
+
+            position++;
+        }
+
+        return text.Length;
+    }
+
+    static int InterpolatedEnd(string text, int position, bool verbatim)
+    {
+        while (position < text.Length)
+        {
+            var current = text[position];
+            if (current == '"')
+            {
+                if (verbatim && position + 1 < text.Length && text[position + 1] == '"')
+                {
+                    position += 2;
+                    continue;
+                }
+
+                return position + 1;
+            }
+
+            if (current == '\n' && !verbatim)
+            {
+                return position;
+            }
+
+            if (current == '{' && position + 1 < text.Length && text[position + 1] == '{')
+            {
+                position += 2;
+            }
+            else if (current == '{')
+            {
+                position = HoleEnd(text, position + 1, 1);
+            }
+            else
+            {
+                position += current == '\\' && !verbatim ? 2 : 1;
+            }
+        }
+
+        return text.Length;
+    }
+
+    static int RawEnd(string text, int position, int quotes, int braces, bool interpolated)
+    {
+        while (position < text.Length)
+        {
+            var current = text[position];
+            if (current == '"')
+            {
+                var run = RunLength(text, position, '"');
+                position += run;
+                if (run >= quotes)
+                {
+                    return position;
+                }
+            }
+            else if (current == '{' && interpolated)
+            {
+                var run = RunLength(text, position, '{');
+                position += run;
+                if (run >= braces)
+                {
+                    position = HoleEnd(text, position, braces);
+                }
+            }
+            else
+            {
+                position++;
+            }
+        }
+
+        return text.Length;
+    }
+
+    static int HoleEnd(string text, int position, int braces)
+    {
+        var depth = 0;
+        while (position < text.Length)
+        {
+            var literalEnd = LiteralEnd(text, position);
+            if (literalEnd >= 0)
+            {
+                position = literalEnd;
+            }
+            else if (text[position] == '{')
+            {
+                depth++;
+                position++;
+            }
+            else if (text[position] == '}' && depth > 0)
+            {
+                depth--;
+                position++;
+            }
+            else if (text[position] == '}' && RunLength(text, position, '}') >= braces)
+            {
+                return position + braces;
+            }
+            else
+            {
+                position++;
+            }
+        }
+
+        return text.Length;
     }
 
     static bool IsDocLine(string text, int start) =>
@@ -450,6 +643,7 @@ static class DeclarationScanner
         var tokens = lexed.Tokens;
         var scopes = new Stack<ScopeKind>();
         scopes.Push(ScopeKind.File);
+        var namespaces = new Stack<string>();
         var types = new List<DeclaredType>();
         var atStart = true;
         var index = 0;
@@ -469,7 +663,7 @@ static class DeclarationScanner
 
                 if (scopes.Peek() != ScopeKind.Type)
                 {
-                    types.Add(new DeclaredType(header.Name, header.Kind, tokens[first].Line));
+                    types.Add(new DeclaredType(header.Name, header.Kind, tokens[first].Line, string.Join(".", namespaces.Reverse())));
                 }
 
                 index = header.End;
@@ -491,9 +685,9 @@ static class DeclarationScanner
             }
             else if (text == "}")
             {
-                if (scopes.Count > 1)
+                if (scopes.Count > 1 && scopes.Pop() == ScopeKind.Namespace)
                 {
-                    scopes.Pop();
+                    namespaces.Pop();
                 }
 
                 atStart = HoldsDeclarations(scopes.Peek());
@@ -504,10 +698,12 @@ static class DeclarationScanner
             }
             else if (text == "namespace" && HoldsNamespaces(scopes.Peek()))
             {
+                var nameStart = index;
                 index = EndOfHeader(tokens, index);
                 if (index < tokens.Count && tokens[index].Text == "{")
                 {
                     scopes.Push(ScopeKind.Namespace);
+                    namespaces.Push(string.Concat(tokens.Skip(nameStart).Take(index - nameStart).Select(token => token.Text)));
                 }
 
                 index++;

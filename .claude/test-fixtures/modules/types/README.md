@@ -21,6 +21,7 @@ Project files are tracked as `*.csproj.fixture`; the test script materialises th
 | `src/A/obj/Debug/A.AssemblyInfo.cs` (generated) | none | `obj` is pruned |
 | `src/B/Only.cs` | B | `src/B` holds `B.csproj` and `B2.csproj`; the ordinally first takes the files |
 | `src/K/Kinds.cs` | K | in K's directory; declares thirteen top-level types of every kind |
+| `src/L/Literals.cs` | L | in L's directory; every literal form holds type keywords and braces, none declares anything, and `After` follows them |
 | `src/M/Comments.cs` | M | in M's directory; every commented-out type is invisible and `AfterBlock` follows a block comment on its line |
 | `src/Stray.cs` | none | no project file in `src` or above |
 | `tests/A.Tests/Unterminated.cs` | A.Tests | in the test project's directory; its last line has no newline, so it adds one |
@@ -34,6 +35,7 @@ Project files are tracked as `*.csproj.fixture`; the test script materialises th
 | B | 1 |
 | B2 | 0 |
 | K | 1 |
+| L | 1 |
 | M | 1 |
 | A.Tests | 2 |
 
@@ -49,6 +51,7 @@ terminating LF.
 | `src/A/Line6.cs` | 9 | no | 9 |
 | `src/B/Only.cs` | 3 | no | 3 |
 | `src/K/Kinds.cs` | 17 | no | 17 |
+| `src/L/Literals.cs` | 19 | no | 19 |
 | `src/M/Comments.cs` | 10 | no | 10 |
 | `tests/A.Tests/Unterminated.cs` | 3 | yes | 4 |
 | `tests/A.Tests/Empty.cs` | 0 | no (empty) | 0 |
@@ -59,6 +62,7 @@ terminating LF.
 | B | 3 |
 | B2 | 0 |
 | K | 17 |
+| L | 19 |
 | M | 10 |
 | A.Tests | 4 |
 
@@ -92,3 +96,13 @@ field initialiser, declare nothing.
 `TripleSlash` inside a two-line-plus `///` doc block, `StarStar` in a `/** */` comment and
 `FourSlash` in a `////` line. None is a declaration. `types[]` holds exactly `AfterBlock` for module
 M, declared on the same line directly after a block comment.
+
+## Literals (module L)
+
+`src/L/Literals.cs` declares `namespace Lit { public class Host ... public class After }`. `Host`
+holds, as field initialisers, a regular string with escapes (`"class X { \" \\"`), a verbatim string
+(`@"a "" class Y"`), a multi-line `"""` raw string holding `public class Raw {`, an interpolated
+string with nested strings in its hole (`$"{(a ? "}" : "{")}"`), a raw interpolated string
+(`$$"""{{x}} { class Z }"""`), and the character literals `'{'` and `'"'`. None is a declaration and
+none disturbs nesting. `types[]` holds exactly `After` and `Host` for module L, both top-level in
+namespace `Lit`.
