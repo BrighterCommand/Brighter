@@ -3,25 +3,16 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using Paramore.Brighter.Test.Generator.Configuration;
 using Xunit;
+using static Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates.CanonicalTemplateSetup;
+using static Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates.GeneratedPollLoops;
 
 namespace Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates;
 
 /// <summary>
-/// Verifies that the canonical rejection-metadata templates emit both a Reactor and a
-/// Proactor variant (closing the Kafka Reactor-only gap) that:
-///   - name the file When_rejecting_message_should_include_metadata;
-///   - read every metadata field via provider.RejectionMetadataKeys.* — never hard-coded key strings
-///     a field whose provider key is string.Empty fails as a genuine non-conformance;
-///   - assert OriginalTopic equals the data topic;
-///   - assert OriginalType equals "MT_COMMAND";
-///   - assert RejectionReason equals "DeliveryError";
-///   - assert RejectionMessage equals the description passed to Reject;
-///   - assert RejectionTimestamp is a parseable ISO-8601 timestamp within the last minute;
-///   - assert DLQ arrival INSIDE the bounded retry loop (Stopwatch, 500 ms, 60 s);
-///   - emit the conditional ledger-driven Skip so the Deferred marker is supplied by the
-///     conformance ledger, not hard-coded in the template.
+/// Pins the rejection-metadata templates, both variants: every field is read through
+/// provider.RejectionMetadataKeys, never a literal key, so a key of string.Empty fails as a
+/// non-conformance (ADR 0066); the dead-letter copy is polled in a bounded loop; the Skip is supplied by the ledger.
 /// </summary>
 public class WhenGeneratingMetadataTestShouldReadViaProviderKeysBothVariants : IDisposable
 {
@@ -43,261 +34,158 @@ public class WhenGeneratingMetadataTestShouldReadViaProviderKeysBothVariants : I
         _logger = factory.CreateLogger<Generators.MessagingGatewayGenerator>();
     }
 
-    [Fact]
-    public async Task When_generating_metadata_test_reactor_file_should_exist_with_correct_name()
+    [Theory]
+    [InlineData(REACTOR)]
+    [InlineData(PROACTOR)]
+    public async Task When_generating_metadata_test_file_should_exist_with_correct_name(string variant)
     {
         // Arrange
-        var ledger = PassLedger();
-        var configuration = BuildConfiguration();
+        var ledger = PassLedger(LEDGER_KEY, FR_COLUMN);
+        var configuration = BuildConfiguration(_testDirectory, LEDGER_KEY);
         var generator = new Generators.MessagingGatewayGenerator(_logger, ledger);
 
         // Act
         await generator.GenerateAsync(configuration);
 
-        // Assert — Reactor file exists at the mandated path
-        var reactorPath = ReactorOutputPath(configuration);
-        Assert.True(File.Exists(reactorPath),
-            $"Reactor canonical metadata file not found at {reactorPath}");
+        // Assert
+        var path = OutputPath(_testDirectory, variant, TEMPLATE_NAME);
+        Assert.True(File.Exists(path),
+            $"{variant} canonical metadata file not found at {path}");
     }
 
-    [Fact]
-    public async Task When_generating_metadata_test_proactor_file_should_exist_with_correct_name()
+    [Theory]
+    [InlineData(REACTOR)]
+    [InlineData(PROACTOR)]
+    public async Task When_generating_metadata_test_should_read_original_topic_via_provider_keys(string variant)
     {
         // Arrange
-        var ledger = PassLedger();
-        var configuration = BuildConfiguration();
+        var ledger = PassLedger(LEDGER_KEY, FR_COLUMN);
+        var configuration = BuildConfiguration(_testDirectory, LEDGER_KEY);
         var generator = new Generators.MessagingGatewayGenerator(_logger, ledger);
 
         // Act
         await generator.GenerateAsync(configuration);
 
-        // Assert — Proactor file exists at the mandated path (closing the Kafka Reactor-only gap)
-        var proactorPath = ProactorOutputPath(configuration);
-        Assert.True(File.Exists(proactorPath),
-            $"Proactor canonical metadata file not found at {proactorPath}");
-    }
-
-    [Fact]
-    public async Task When_generating_metadata_test_reactor_should_read_original_topic_via_provider_keys()
-    {
-        // Arrange
-        var ledger = PassLedger();
-        var configuration = BuildConfiguration();
-        var generator = new Generators.MessagingGatewayGenerator(_logger, ledger);
-
-        // Act
-        await generator.GenerateAsync(configuration);
-
-        // Assert — OriginalTopic read via keys.OriginalTopic, not a hard-coded string
-        var content = await File.ReadAllTextAsync(ReactorOutputPath(configuration));
+        // Assert
+        var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
         Assert.Contains("keys.OriginalTopic", content);
         Assert.Contains("_publication.Topic!.Value", content);
     }
 
-    [Fact]
-    public async Task When_generating_metadata_test_proactor_should_read_original_topic_via_provider_keys()
+    [Theory]
+    [InlineData(REACTOR)]
+    [InlineData(PROACTOR)]
+    public async Task When_generating_metadata_test_should_assert_original_type_matches_sent_message(string variant)
     {
         // Arrange
-        var ledger = PassLedger();
-        var configuration = BuildConfiguration();
+        var ledger = PassLedger(LEDGER_KEY, FR_COLUMN);
+        var configuration = BuildConfiguration(_testDirectory, LEDGER_KEY);
         var generator = new Generators.MessagingGatewayGenerator(_logger, ledger);
 
         // Act
         await generator.GenerateAsync(configuration);
 
-        // Assert — OriginalTopic read via keys.OriginalTopic
-        var content = await File.ReadAllTextAsync(ProactorOutputPath(configuration));
-        Assert.Contains("keys.OriginalTopic", content);
-        Assert.Contains("_publication.Topic!.Value", content);
-    }
-
-    [Fact]
-    public async Task When_generating_metadata_test_reactor_should_assert_original_type_matches_sent_message()
-    {
-        // Arrange
-        var ledger = PassLedger();
-        var configuration = BuildConfiguration();
-        var generator = new Generators.MessagingGatewayGenerator(_logger, ledger);
-
-        // Act
-        await generator.GenerateAsync(configuration);
-
-        // Assert — OriginalType read via keys.OriginalType and asserted equal to the sent message's own type
-        var content = await File.ReadAllTextAsync(ReactorOutputPath(configuration));
+        // Assert
+        var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
         Assert.Contains("keys.OriginalType", content);
         Assert.Contains("message.Header.MessageType.ToString()", content);
     }
 
-    [Fact]
-    public async Task When_generating_metadata_test_proactor_should_assert_original_type_matches_sent_message()
+    [Theory]
+    [InlineData(REACTOR)]
+    [InlineData(PROACTOR)]
+    public async Task When_generating_metadata_test_should_assert_rejection_reason_equals_delivery_error(string variant)
     {
         // Arrange
-        var ledger = PassLedger();
-        var configuration = BuildConfiguration();
+        var ledger = PassLedger(LEDGER_KEY, FR_COLUMN);
+        var configuration = BuildConfiguration(_testDirectory, LEDGER_KEY);
         var generator = new Generators.MessagingGatewayGenerator(_logger, ledger);
 
         // Act
         await generator.GenerateAsync(configuration);
 
-        // Assert — OriginalType read via keys.OriginalType and asserted equal to the sent message's own type
-        var content = await File.ReadAllTextAsync(ProactorOutputPath(configuration));
-        Assert.Contains("keys.OriginalType", content);
-        Assert.Contains("message.Header.MessageType.ToString()", content);
-    }
-
-    [Fact]
-    public async Task When_generating_metadata_test_reactor_should_assert_rejection_reason_equals_delivery_error()
-    {
-        // Arrange
-        var ledger = PassLedger();
-        var configuration = BuildConfiguration();
-        var generator = new Generators.MessagingGatewayGenerator(_logger, ledger);
-
-        // Act
-        await generator.GenerateAsync(configuration);
-
-        // Assert — RejectionReason read via keys.RejectionReason and asserted equal to "DeliveryError"
-        var content = await File.ReadAllTextAsync(ReactorOutputPath(configuration));
+        // Assert
+        var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
         Assert.Contains("keys.RejectionReason", content);
         Assert.Contains("DeliveryError", content);
     }
 
-    [Fact]
-    public async Task When_generating_metadata_test_proactor_should_assert_rejection_reason_equals_delivery_error()
+    [Theory]
+    [InlineData(REACTOR)]
+    [InlineData(PROACTOR)]
+    public async Task When_generating_metadata_test_should_assert_rejection_message_equals_description(string variant)
     {
         // Arrange
-        var ledger = PassLedger();
-        var configuration = BuildConfiguration();
+        var ledger = PassLedger(LEDGER_KEY, FR_COLUMN);
+        var configuration = BuildConfiguration(_testDirectory, LEDGER_KEY);
         var generator = new Generators.MessagingGatewayGenerator(_logger, ledger);
 
         // Act
         await generator.GenerateAsync(configuration);
 
-        // Assert — RejectionReason read via keys.RejectionReason
-        var content = await File.ReadAllTextAsync(ProactorOutputPath(configuration));
-        Assert.Contains("keys.RejectionReason", content);
-        Assert.Contains("DeliveryError", content);
-    }
-
-    [Fact]
-    public async Task When_generating_metadata_test_reactor_should_assert_rejection_message_equals_description()
-    {
-        // Arrange
-        var ledger = PassLedger();
-        var configuration = BuildConfiguration();
-        var generator = new Generators.MessagingGatewayGenerator(_logger, ledger);
-
-        // Act
-        await generator.GenerateAsync(configuration);
-
-        // Assert — RejectionMessage read via keys.RejectionMessage; value equals description passed to Reject
-        var content = await File.ReadAllTextAsync(ReactorOutputPath(configuration));
+        // Assert
+        var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
         Assert.Contains("keys.RejectionMessage", content);
     }
 
-    [Fact]
-    public async Task When_generating_metadata_test_proactor_should_assert_rejection_message_equals_description()
+    [Theory]
+    [InlineData(REACTOR)]
+    [InlineData(PROACTOR)]
+    public async Task When_generating_metadata_test_should_assert_rejection_timestamp_is_parseable_iso8601(
+        string variant)
     {
         // Arrange
-        var ledger = PassLedger();
-        var configuration = BuildConfiguration();
+        var ledger = PassLedger(LEDGER_KEY, FR_COLUMN);
+        var configuration = BuildConfiguration(_testDirectory, LEDGER_KEY);
         var generator = new Generators.MessagingGatewayGenerator(_logger, ledger);
 
         // Act
         await generator.GenerateAsync(configuration);
 
-        // Assert — RejectionMessage read via keys.RejectionMessage
-        var content = await File.ReadAllTextAsync(ProactorOutputPath(configuration));
-        Assert.Contains("keys.RejectionMessage", content);
-    }
-
-    [Fact]
-    public async Task When_generating_metadata_test_reactor_should_assert_rejection_timestamp_is_parseable_iso8601()
-    {
-        // Arrange
-        var ledger = PassLedger();
-        var configuration = BuildConfiguration();
-        var generator = new Generators.MessagingGatewayGenerator(_logger, ledger);
-
-        // Act
-        await generator.GenerateAsync(configuration);
-
-        // Assert — RejectionTimestamp read via keys.RejectionTimestamp and parsed as ISO-8601
-        var content = await File.ReadAllTextAsync(ReactorOutputPath(configuration));
+        // Assert
+        var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
         Assert.Contains("keys.RejectionTimestamp", content);
         Assert.Contains("DateTimeOffset.TryParse", content);
         Assert.Contains("TimeSpan.FromMinutes(1)", content);
     }
 
-    [Fact]
-    public async Task When_generating_metadata_test_proactor_should_assert_rejection_timestamp_is_parseable_iso8601()
+    [Theory]
+    [InlineData(REACTOR, "GetMessageFromDeadLetterQueue")]
+    [InlineData(PROACTOR, "GetMessageFromDeadLetterQueueAsync")]
+    public async Task When_generating_metadata_test_should_poll_dlq_inside_bounded_retry_loop(
+        string variant, string deadLetterQueueRead)
     {
         // Arrange
-        var ledger = PassLedger();
-        var configuration = BuildConfiguration();
+        var ledger = PassLedger(LEDGER_KEY, FR_COLUMN);
+        var configuration = BuildConfiguration(_testDirectory, LEDGER_KEY);
         var generator = new Generators.MessagingGatewayGenerator(_logger, ledger);
 
         // Act
         await generator.GenerateAsync(configuration);
 
-        // Assert — RejectionTimestamp read via keys.RejectionTimestamp and parsed
-        var content = await File.ReadAllTextAsync(ProactorOutputPath(configuration));
-        Assert.Contains("keys.RejectionTimestamp", content);
-        Assert.Contains("DateTimeOffset.TryParse", content);
-        Assert.Contains("TimeSpan.FromMinutes(1)", content);
+        // Assert
+        var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
+        Assert.Contains(deadLetterQueueRead, content);
+        var pollLoops = GeneratedPollLoops.In(content);
+        Assert.NotEmpty(pollLoops);
+        Assert.All(pollLoops, loop => Assert.Equal(RejectionArrival, loop));
     }
 
-    [Fact]
-    public async Task When_generating_metadata_test_reactor_should_poll_dlq_inside_bounded_retry_loop()
+    [Theory]
+    [InlineData(REACTOR)]
+    [InlineData(PROACTOR)]
+    public async Task When_ledger_is_pass_should_emit_fact_without_skip(string variant)
     {
         // Arrange
-        var ledger = PassLedger();
-        var configuration = BuildConfiguration();
+        var ledger = PassLedger(LEDGER_KEY, FR_COLUMN);
+        var configuration = BuildConfiguration(_testDirectory, LEDGER_KEY);
         var generator = new Generators.MessagingGatewayGenerator(_logger, ledger);
 
         // Act
         await generator.GenerateAsync(configuration);
 
-        // Assert — DLQ arrival polled inside the bounded retry loop
-        var content = await File.ReadAllTextAsync(ReactorOutputPath(configuration));
-        Assert.Contains("GetMessageFromDeadLetterQueue", content);
-        Assert.Contains("Stopwatch", content);
-        Assert.Contains("TimeSpan.FromSeconds(60)", content);
-        Assert.Contains("500", content);
-    }
-
-    [Fact]
-    public async Task When_generating_metadata_test_proactor_should_poll_dlq_inside_bounded_retry_loop()
-    {
-        // Arrange
-        var ledger = PassLedger();
-        var configuration = BuildConfiguration();
-        var generator = new Generators.MessagingGatewayGenerator(_logger, ledger);
-
-        // Act
-        await generator.GenerateAsync(configuration);
-
-        // Assert — DLQ arrival polled inside the bounded retry loop
-        var content = await File.ReadAllTextAsync(ProactorOutputPath(configuration));
-        Assert.Contains("GetMessageFromDeadLetterQueueAsync", content);
-        Assert.Contains("Stopwatch", content);
-        Assert.Contains("TimeSpan.FromSeconds(60)", content);
-        Assert.Contains("500", content);
-    }
-
-    [Fact]
-    public async Task When_ledger_is_pass_reactor_should_emit_fact_without_skip()
-    {
-        // Arrange — ledger cell is Pass; the [Fact] must carry no Skip argument
-        var ledger = PassLedger();
-        var configuration = BuildConfiguration();
-        var generator = new Generators.MessagingGatewayGenerator(_logger, ledger);
-
-        // Act
-        await generator.GenerateAsync(configuration);
-
-        // Assert — [Fact] present; Skip absent (conditional pattern renders nothing when Skip is empty)
-        var content = await File.ReadAllTextAsync(ReactorOutputPath(configuration));
+        // Assert
+        var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
         Assert.Contains("[Fact]", content);
         Assert.DoesNotContain("Skip =", content);
     }
@@ -305,75 +193,22 @@ public class WhenGeneratingMetadataTestShouldReadViaProviderKeysBothVariants : I
     [Fact]
     public async Task When_ledger_is_deferred_reactor_should_emit_skip_on_fact()
     {
-        // Arrange — ledger cell is Deferred; the template must conditionally emit Skip
+        // Arrange
         var ledger = new InMemoryConformanceLedger(
             new Dictionary<(string, string), string>
             {
                 [(LEDGER_KEY, FR_COLUMN)] = "Deferred -> #9012 (sign-off: @iancooper)"
             });
-        var configuration = BuildConfiguration();
-        var generator = new Generators.MessagingGatewayGenerator(_logger, ledger);
-
-        // Act
-        await generator.GenerateAsync(configuration);
-
-        // Assert — [Fact, Skip = "Deferred: #9012 ..."] is emitted
-        var content = await File.ReadAllTextAsync(ReactorOutputPath(configuration));
-        Assert.Contains("Skip = \"Deferred: #9012", content);
-    }
-
-    [Fact]
-    public async Task When_ledger_is_pass_proactor_should_emit_fact_without_skip()
-    {
-        // Arrange — ledger cell is Pass; the [Fact] must carry no Skip argument
-        var ledger = PassLedger();
-        var configuration = BuildConfiguration();
+        var configuration = BuildConfiguration(_testDirectory, LEDGER_KEY);
         var generator = new Generators.MessagingGatewayGenerator(_logger, ledger);
 
         // Act
         await generator.GenerateAsync(configuration);
 
         // Assert
-        var content = await File.ReadAllTextAsync(ProactorOutputPath(configuration));
-        Assert.Contains("[Fact]", content);
-        Assert.DoesNotContain("Skip =", content);
+        var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, REACTOR, TEMPLATE_NAME));
+        Assert.Contains("Skip = \"Deferred: #9012", content);
     }
-
-    // ── Helpers ──────────────────────────────────────────────────────────────
-
-    private static InMemoryConformanceLedger PassLedger() =>
-        new(new Dictionary<(string, string), string>
-        {
-            [(LEDGER_KEY, FR_COLUMN)] = "Pass"
-        });
-
-    private TestConfiguration BuildConfiguration() =>
-        new()
-        {
-            Namespace = "MyApp.Tests",
-            DestinationFolder = _testDirectory,
-            MessageBuilder = "TestMessageBuilder",
-            MessageAssertion = "TestMessageAssertion",
-            MessagingGateway = new MessagingGatewayConfiguration
-            {
-                Prefix = "Test",
-                Namespace = "MyApp.Tests",
-                MessageGatewayProvider = "TestProvider",
-                Publication = "Publication",
-                Subscription = "Subscription",
-                LedgerKey = LEDGER_KEY,
-            }
-        };
-
-    private string ReactorOutputPath(TestConfiguration configuration) =>
-        Path.Combine(
-            _testDirectory, "MessagingGateway", "Test", "Generated", "Reactor",
-            $"{TEMPLATE_NAME}.cs");
-
-    private string ProactorOutputPath(TestConfiguration configuration) =>
-        Path.Combine(
-            _testDirectory, "MessagingGateway", "Test", "Generated", "Proactor",
-            $"{TEMPLATE_NAME}.cs");
 
     public void Dispose()
     {
