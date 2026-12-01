@@ -226,7 +226,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: add the three refusals to the output check.
   - Traces to: ADR 0093 *output check* (the three refusals beyond FR-3); AC-8. Depends on: T1.7.
 
-- [ ] **TEST + IMPLEMENT: T1.9 — A root with no `src/*/*.csproj` ends in the no-modules outcome and writes nothing**
+- [x] **TEST + IMPLEMENT: T1.9 — A root with no `src/*/*.csproj` ends in the no-modules outcome and writes nothing**
   - **USE COMMAND**: `/tdd:test-first when the materialised no-src fixture is measured it should exit 3 print modules-measure no modules root src csproj matched nothing and write no record`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `no-src`); fixture `no-src`
