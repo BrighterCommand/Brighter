@@ -91,6 +91,7 @@ void RunRows()
     Row("tests-entries", TestsEntriesFailures);
     Row("ivt", IvtFailures);
     Row("ivt-props", IvtPropsFailures);
+    Row("ivt-props-unparseable", IvtPropsUnparseableFailures);
     Row("internal-fault", InternalFaultFailures);
 }
 
@@ -1314,6 +1315,55 @@ IEnumerable<string> IvtPropsFailures()
     [
         "{\"path\":\"Directory.Build.props\",\"line\":3,\"form\":\"msbuild-item\"}",
     ];
+    if (!occurrences.SequenceEqual(expected))
+    {
+        yield return $"expected internals_visible_to {string.Join(", ", expected)}, got {string.Join(", ", occurrences)}";
+    }
+
+    var total = record["totals"]?["internals_visible_to"]?.ToJsonString();
+    if (total != "1")
+    {
+        yield return $"expected totals.internals_visible_to 1, got {total}";
+    }
+}
+
+IEnumerable<string> IvtPropsUnparseableFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "ivt-props");
+    File.WriteAllText(
+        Path.Combine(materialised.Root, "src/Directory.Build.props"),
+        "<Project>\n  <ItemGroup>\n    <InternalsVisibleTo Include=\"M.Tests\" />\n  </Oops>\n</Project>\n");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var faults = FaultsOfKind(record, "unparseable");
+    string[] expectedFaults = ["{\"kind\":\"unparseable\",\"project\":\"src/Directory.Build.props\",\"line\":4}"];
+    if (!faults.SequenceEqual(expectedFaults))
+    {
+        yield return $"expected graph_faults {string.Join(", ", expectedFaults)}, got {string.Join(", ", faults)}";
+    }
+
+    var occurrences = (record["internals_visible_to"]?.AsArray() ?? [])
+        .Select(entry => entry?.ToJsonString())
+        .ToArray();
+    string[] expected = ["{\"path\":\"Directory.Build.props\",\"line\":3,\"form\":\"msbuild-item\"}"];
     if (!occurrences.SequenceEqual(expected))
     {
         yield return $"expected internals_visible_to {string.Join(", ", expected)}, got {string.Join(", ", occurrences)}";

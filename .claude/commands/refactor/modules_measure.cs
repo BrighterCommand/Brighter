@@ -342,7 +342,7 @@ sealed record InternalsVisibleToOccurrence(string Path, int Line, string Form);
 
 sealed record ProjectEntry(string Name, string Path, IReadOnlyList<ResolvedReference> References, IReadOnlyList<GraphFault> Faults, IReadOnlyList<CountedFile> SourceFiles, IReadOnlyList<int> InternalsVisibleToItemLines);
 
-sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyList<ProjectEntry> TestProjects, IReadOnlyList<InternalsVisibleToOccurrence> PropsInternalsVisibleTo)
+sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyList<ProjectEntry> TestProjects, IReadOnlyList<InternalsVisibleToOccurrence> PropsInternalsVisibleTo, IReadOnlyList<GraphFault> PropsFaults)
 {
     static readonly string[] PropsFiles = ["Directory.Build.props", "src/Directory.Build.props", "tests/Directory.Build.props"];
 
@@ -351,6 +351,7 @@ sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyLis
     public IReadOnlyList<GraphFault> Faults(DependencyGraph graph) =>
         Modules.Concat(TestProjects)
             .SelectMany(project => project.Faults)
+            .Concat(PropsFaults)
             .Concat(graph.Cycles.Select(GraphFault.Cycle))
             .OrderBy(fault => Array.IndexOf(FaultKindOrder, fault.Kind))
             .ThenBy(fault => fault.Project, StringComparer.Ordinal)
@@ -382,18 +383,16 @@ sealed record ProjectCatalogue(IReadOnlyList<ProjectEntry> Modules, IReadOnlyLis
         var testProjects = Find(root, "tests");
         var resolver = new ReferenceResolver(root, modules);
         var sourceFiles = SourceFileFilter.Attribute(root, modules.Concat(testProjects).ToList());
+        var props = PropsFiles
+            .Where(path => File.Exists(System.IO.Path.Combine(root, path)))
+            .Select(path => (path, file: ProjectFileReader.Read(System.IO.Path.Combine(root, path))))
+            .ToList();
         return new ProjectCatalogue(
             modules.Select(module => WithReferences(root, module, resolver, sourceFiles)).ToList(),
             testProjects.Select(testProject => WithReferences(root, testProject, resolver, sourceFiles)).ToList(),
-            PropsOccurrences(root));
+            props.SelectMany(entry => entry.file.InternalsVisibleToLines.Select(line => new InternalsVisibleToOccurrence(entry.path, line, "msbuild-item"))).ToList(),
+            props.Where(entry => entry.file.UnparseableLine != null).Select(entry => new GraphFault("unparseable", entry.path, entry.file.UnparseableLine!.Value, null)).ToList());
     }
-
-    static List<InternalsVisibleToOccurrence> PropsOccurrences(string root) =>
-        PropsFiles
-            .Where(path => File.Exists(System.IO.Path.Combine(root, path)))
-            .SelectMany(path => ProjectFileReader.Read(System.IO.Path.Combine(root, path)).InternalsVisibleToLines
-                .Select(line => new InternalsVisibleToOccurrence(path, line, "msbuild-item")))
-            .ToList();
 
     public static IEnumerable<string> ModuleTargets(ProjectEntry project) =>
         project.References.Where(reference => reference.Kind == "module").Select(reference => reference.Target).Distinct();
