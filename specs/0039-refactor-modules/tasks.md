@@ -496,7 +496,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: take the arity as the count of top-level commas plus one; merge by identity within a module whether or not each declaration says `partial`; sort `types[]` by identity, then module.
   - Traces to: FR-8; Definitions (type identity); AC-12. Depends on: T3.8.
 
-- [ ] **TEST + IMPLEMENT: T3.10 — Type headers are read through generic constraints, primary constructors, base-constructor arguments and attribute lists on separate lines**
+- [x] **TEST + IMPLEMENT: T3.10 — Type headers are read through generic constraints, primary constructors, base-constructor arguments and attribute lists on separate lines**
   - **USE COMMAND**: `/tdd:test-first when a header has a primary constructor a base list with generic arguments and base-constructor arguments where constraints and attributes on separate lines the base_list entries should be split on top-level commas with whitespace removed`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `types-headers`); fixture `types`, including the `RelationDatabaseOutbox.cs:17` shape (`public abstract partial class R(\n  int a,\n  string b) : B(a), IAmAnX<T1, T2>`)
