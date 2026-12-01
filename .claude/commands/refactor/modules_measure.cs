@@ -1,4 +1,9 @@
 #nullable enable
+using System.Globalization;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 
 const string USAGE_LINE = "usage: dotnet run .claude/commands/refactor/modules_measure.cs -- --root {dir} --out {file}";
 
@@ -7,6 +12,7 @@ try
     var invocation = Invocation.Parse(args);
     if (invocation.HasModules())
     {
+        RecordWriter.Write(invocation.Out, RecordWriter.Serialise(MeasuredRecord.Empty));
         return ExitStatus.Success;
     }
 
@@ -26,6 +32,68 @@ static class ExitStatus
     public const int Usage = 2;
     public const int NoModules = 3;
     public const int InternalFault = 70;
+}
+
+sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries)
+{
+    const string SCHEMA = "refactor-modules-record";
+    const int SCHEMA_VERSION = 1;
+    const string ZERO_TOTALS = "{\"modules\":0,\"test_projects\":0,\"edges\":0,\"ct\":0,\"cycles\":0,\"internals_visible_to\":0,\"graph_faults\":0}";
+    const string CANDIDATE_RULES = "{\"hub_module\":{\"min_ca\":10,\"min_percent_public\":80.0},\"public_by_necessity\":{\"phrases\":[\"internal use only\",\"not intended for direct application use\"]},\"inheritance_seam\":{\"min_hooks\":10},\"test_pinning\":{\"min_files\":20,\"base_prefixes\":[\"IAmA\",\"IAmAn\"]}}";
+
+    public static MeasuredRecord Empty { get; } = new(
+    [
+        ("schema", RecordWriter.Text(SCHEMA)),
+        ("schema_version", SCHEMA_VERSION.ToString(CultureInfo.InvariantCulture)),
+        ("totals", ZERO_TOTALS),
+        ("candidate_rules", CANDIDATE_RULES),
+        ("modules", "[]"),
+        ("test_projects", "[]"),
+        ("edges", "[]"),
+        ("graph_faults", "[]"),
+        ("types", "[]"),
+        ("seams", "[]"),
+        ("test_constructions", "[]"),
+        ("internals_visible_to", "[]"),
+        ("candidates", "[]"),
+    ]);
+}
+
+static class RecordWriter
+{
+    static readonly JsonSerializerOptions TextOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    public static string Text(string value) => JsonValue.Create(value).ToJsonString(TextOptions);
+
+    public static string Serialise(MeasuredRecord record)
+    {
+        var builder = new StringBuilder("{\n");
+        for (var index = 0; index < record.Entries.Count; index++)
+        {
+            var (key, rawJson) = record.Entries[index];
+            builder.Append("  ").Append(Text(key)).Append(": ").Append(rawJson);
+            builder.Append(index < record.Entries.Count - 1 ? ",\n" : "\n");
+        }
+
+        return builder.Append("}\n").ToString();
+    }
+
+    public static void Write(string output, string content)
+    {
+        var temporary = output + ".tmp";
+        try
+        {
+            File.WriteAllBytes(temporary, new UTF8Encoding(false).GetBytes(content));
+            File.Move(temporary, output, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporary))
+            {
+                File.Delete(temporary);
+            }
+        }
+    }
 }
 
 sealed class UsageException(string reason) : Exception(reason);

@@ -60,6 +60,7 @@ void RunRows()
     Row("out-accepted-specs", () => AcceptedFailures(fixture => Path.Combine(fixture.Root, "specs", "s", "r.json")));
     Row("out-accepted-work-modules", () => AcceptedFailures(fixture => fixture.OutPath));
     Row("no-src", NoSrcFailures);
+    Row("record-layout", RecordLayoutFailures);
 }
 
 void Row(string name, Func<IEnumerable<string>> assertions)
@@ -248,6 +249,144 @@ IEnumerable<string> AcceptedFailures(Func<MeasuredFixture, string> outPath)
     if (File.Exists(output))
     {
         yield return "expected no file at the output path";
+    }
+}
+
+IEnumerable<string> RecordLayoutFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "graph");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+    File.WriteAllText(fixture.OutPath, "previous record");
+    string[] expectedKeys =
+    [
+        "schema", "schema_version", "totals", "candidate_rules", "modules", "test_projects", "edges",
+        "graph_faults", "types", "seams", "test_constructions", "internals_visible_to", "candidates",
+    ];
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    if (!File.Exists(fixture.OutPath))
+    {
+        yield return "expected a file at the output path";
+        yield break;
+    }
+
+    var bytes = File.ReadAllBytes(fixture.OutPath);
+    if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+    {
+        yield return "expected no byte order mark";
+    }
+
+    var text = new System.Text.UTF8Encoding(false, true).GetString(bytes);
+    if (text.Contains('\r'))
+    {
+        yield return "expected no carriage return";
+    }
+
+    if (!text.EndsWith("}\n", StringComparison.Ordinal) || text.EndsWith("\n\n", StringComparison.Ordinal))
+    {
+        yield return "expected the text to end in one line feed after the closing brace";
+    }
+
+    var record = TryParseRecord(text);
+    if (record == null)
+    {
+        yield return "expected one JSON object";
+        yield break;
+    }
+
+    var keys = record.Select(property => property.Key).ToArray();
+    if (!keys.SequenceEqual(expectedKeys))
+    {
+        yield return $"expected keys {string.Join(",", expectedKeys)}, got {string.Join(",", keys)}";
+    }
+
+    if (record["schema"]?.GetValue<string>() != "refactor-modules-record" || record["schema_version"]?.GetValue<int>() != 1)
+    {
+        yield return "expected schema refactor-modules-record and schema_version 1";
+    }
+
+    var lines = text.Split('\n');
+    if (lines[0] != "{" || lines[^2] != "}")
+    {
+        yield return "expected an opening brace line and a closing brace line";
+        yield break;
+    }
+
+    var keyLines = lines.Skip(1).Take(lines.Length - 3).Where(line => line.StartsWith("  \"", StringComparison.Ordinal)).ToArray();
+    if (keyLines.Length != expectedKeys.Length)
+    {
+        yield return $"expected one line per top-level key, got {keyLines.Length}";
+        yield break;
+    }
+
+    for (var index = 0; index < expectedKeys.Length; index++)
+    {
+        var prefix = $"  \"{expectedKeys[index]}\": ";
+        if (!keyLines[index].StartsWith(prefix, StringComparison.Ordinal))
+        {
+            yield return $"expected key line {index + 1} to start with {prefix}, got {keyLines[index]}";
+        }
+    }
+
+    foreach (var failure in ArrayLayoutFailures(lines.Skip(1).Take(lines.Length - 3).ToArray()))
+    {
+        yield return failure;
+    }
+
+    if (Directory.GetFiles(Path.GetDirectoryName(fixture.OutPath)!, "*.tmp").Length > 0)
+    {
+        yield return "expected no .tmp file to remain";
+    }
+}
+
+System.Text.Json.Nodes.JsonObject? TryParseRecord(string text)
+{
+    try
+    {
+        return System.Text.Json.Nodes.JsonNode.Parse(text) as System.Text.Json.Nodes.JsonObject;
+    }
+    catch (System.Text.Json.JsonException)
+    {
+        return null;
+    }
+}
+
+IEnumerable<string> ArrayLayoutFailures(string[] bodyLines)
+{
+    var inArray = false;
+    foreach (var line in bodyLines)
+    {
+        if (!inArray && line.TrimEnd(',').EndsWith("[", StringComparison.Ordinal))
+        {
+            inArray = true;
+        }
+        else if (inArray && line.TrimEnd(',') == "  ]")
+        {
+            inArray = false;
+        }
+        else if (inArray && !line.StartsWith("    ", StringComparison.Ordinal))
+        {
+            yield return $"expected each array element on its own indented line, got {line}";
+        }
+        else if (!inArray && !line.StartsWith("  \"", StringComparison.Ordinal))
+        {
+            yield return $"expected a top-level key line, got {line}";
+        }
     }
 }
 
