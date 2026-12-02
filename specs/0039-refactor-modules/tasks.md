@@ -1171,7 +1171,7 @@ None. Two items were ruled before this list was approved:
   - Verification: S1 stays green.
   - Traces to: ADR 0094 *The check ladder*; FR-1, FR-2 (last paragraph), FR-24 (route half). Depends on: T10.1.
 
-- [ ] **PROJECT: T10.3 — Hand-verify AC-2, AC-3 and check's half of AC-4 on a feature spec and on `mod-*` copies**
+- [!] **PROJECT: T10.3 — Hand-verify AC-2, AC-3 and check's half of AC-4 on a feature spec and on `mod-*` copies** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do, after S5 and on a scratch branch (S6):
     - AC-2: remove `specs/.current-spec`, without committing the removal (S3). Each of evaluate, approve, design, tasks and check prints the resolver's stop recommending `/spec:switch`, and `git status --porcelain` is unchanged.
     - AC-3: set `.current-spec` to `0037-show-me`. All five print `Spec 0037-show-me is on flow feature, not refactor-modules. …`, not "Another producer" or "Not on the route".
