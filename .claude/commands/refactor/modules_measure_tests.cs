@@ -101,6 +101,7 @@ void RunRows()
     Row("candidates-spurious", CandidatesSpuriousFailures);
     Row("candidates-duplicated", CandidatesDuplicatedFailures);
     Row("candidates-u1-u2", CandidatesUsingAndQualifiedFailures);
+    Row("candidates-u3-u4", CandidatesU3U4Failures);
 }
 
 void Row(string name, Func<IEnumerable<string>> assertions)
@@ -1511,6 +1512,51 @@ IEnumerable<string> CandidatesUsingAndQualifiedFailures()
     if (!ids.Contains("spurious-reference:UsingStatement->Target"))
     {
         yield return "expected a spurious-reference:UsingStatement->Target candidate, got none";
+    }
+}
+
+IEnumerable<string> CandidatesU3U4Failures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "candidates");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var ids = (record["candidates"]?.AsArray() ?? [])
+        .Select(entry => entry?["id"]?.GetValue<string>())
+        .ToList();
+    foreach (var used in new[] { "UsesSimple", "UsesAttribute", "UsesShared" })
+    {
+        if (ids.Contains($"spurious-reference:{used}->Target"))
+        {
+            yield return $"expected no spurious-reference:{used}->Target candidate, got one";
+        }
+    }
+
+    if (!ids.Contains("spurious-reference:OwnNamespace->Target"))
+    {
+        yield return "expected a spurious-reference:OwnNamespace->Target candidate, got none";
     }
 }
 
