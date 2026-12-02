@@ -52,7 +52,76 @@ void RunRows()
     Row("usage-options-valueless", () => UsageFailures(["--out", "--baseline", "b.json", "--base", "abc"], "--out"));
     Row("usage-options-valueless-last", () => UsageFailures([.. ValidOptions, "--path"], "--path"));
     Row("usage-options-repeated-path-accepted", () => NoUsageErrorFailures([.. ValidOptions, "--path", "src/A", "--path", "src/B", "--head", "def"]));
+    Row("usage-out-cwd", () => OutRefusedFailures(root => Path.Combine(root, "x.json"), _ => { }));
+    Row("usage-out-specs", () => OutRefusedFailures(root => Path.Combine(root, "specs", "x.json"), root => Directory.CreateDirectory(Path.Combine(root, "specs"))));
+    Row("usage-out-temp", () => OutRefusedFailures(_ => Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.json"), _ => { }));
+    Row("usage-out-not-json", () => OutRefusedFailures(root => Path.Combine(root, ".work", "modules", "x.txt"), MakeModulesDirectory));
+    Row("usage-out-no-parent", () => OutRefusedFailures(root => Path.Combine(root, ".work", "modules", "missing", "x.json"), MakeModulesDirectory));
+    Row("usage-out-directory", () => OutRefusedFailures(root => Path.Combine(root, ".work", "modules", "d.json"), root => Directory.CreateDirectory(Path.Combine(root, ".work", "modules", "d.json"))));
+    Row("usage-out-accepted", () => OutAcceptedFailures(root => Path.Combine(root, ".work", "modules", "x.json"), MakeModulesDirectory));
 }
+
+void MakeModulesDirectory(string root) => Directory.CreateDirectory(Path.Combine(root, ".work", "modules"));
+
+IEnumerable<string> OutRefusedFailures(Func<string, string> outPath, Action<string> prepare)
+{
+    using var caseDirectory = CaseDirectory.Create(repositoryRoot);
+    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory.Path, commitHead: true);
+    prepare(repository.Root);
+    var output = outPath(repository.Root);
+    var before = FilesUnder(repository.Root);
+
+    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, ["--out", output, "--baseline", "b.json", "--base", "abc"]);
+
+    var lines = run.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    var failures = new List<string>();
+    if (run.ExitCode != 2)
+    {
+        failures.Add($"expected exit 2, got {run.ExitCode}");
+    }
+
+    if (lines.Length < 2 || !lines[0].StartsWith("modules-api-diff: usage: ", StringComparison.Ordinal) || !lines[0].Contains("--out"))
+    {
+        failures.Add($"expected the first stderr line to be 'modules-api-diff: usage: {{reason}}' naming --out, got: {run.Stderr}");
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        failures.Add("expected empty standard output");
+    }
+
+    if (!before.SequenceEqual(FilesUnder(repository.Root)) || File.Exists(output))
+    {
+        failures.Add("expected no output file");
+    }
+
+    if (File.Exists(output))
+    {
+        File.Delete(output);
+    }
+
+    return failures;
+}
+
+IEnumerable<string> OutAcceptedFailures(Func<string, string> outPath, Action<string> prepare)
+{
+    using var caseDirectory = CaseDirectory.Create(repositoryRoot);
+    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory.Path, commitHead: true);
+    prepare(repository.Root);
+
+    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, ["--out", outPath(repository.Root), "--baseline", "b.json", "--base", "abc"]);
+
+    if (run.Stderr.Contains("modules-api-diff: usage:", StringComparison.Ordinal))
+    {
+        yield return $"expected the output check to accept the path, got: {run.Stderr}";
+    }
+}
+
+static string[] FilesUnder(string root) =>
+    Directory.GetFileSystemEntries(root, "*", SearchOption.AllDirectories)
+        .Where(entry => !entry.Contains($"{Path.DirectorySeparatorChar}.git{Path.DirectorySeparatorChar}") && !entry.EndsWith($"{Path.DirectorySeparatorChar}.git", StringComparison.Ordinal))
+        .Order()
+        .ToArray();
 
 IEnumerable<string> UsageFailures(string[] options, string named)
 {
@@ -92,6 +161,7 @@ IEnumerable<string> NoUsageErrorFailures(string[] options)
 {
     using var caseDirectory = CaseDirectory.Create(repositoryRoot);
     using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory.Path, commitHead: true);
+    MakeModulesDirectory(repository.Root);
 
     var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, options);
 

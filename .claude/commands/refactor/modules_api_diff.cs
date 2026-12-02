@@ -4,7 +4,8 @@ const string USAGE_LINE = "usage: dotnet run .claude/commands/refactor/modules_a
 
 try
 {
-    Invocation.Parse(args);
+    var invocation = Invocation.Parse(args);
+    OutputCheck.Verify(invocation.Out);
     return ExitStatus.InternalFault;
 }
 catch (UsageException exception)
@@ -22,6 +23,34 @@ static class ExitStatus
 }
 
 sealed class UsageException(string message) : Exception(message);
+
+static class OutputCheck
+{
+    public static void Verify(string output)
+    {
+        var fullPath = Path.GetFullPath(output);
+        var confinement = Path.Combine(Path.GetFullPath(Directory.GetCurrentDirectory()), ".work", "modules") + Path.DirectorySeparatorChar;
+        if (!fullPath.StartsWith(confinement, StringComparison.Ordinal))
+        {
+            throw new UsageException($"--out {output} is outside .work/modules/");
+        }
+
+        if (!fullPath.EndsWith(".json", StringComparison.Ordinal))
+        {
+            throw new UsageException($"--out {output} does not end in .json");
+        }
+
+        if (Directory.Exists(fullPath))
+        {
+            throw new UsageException($"--out {output} names a directory");
+        }
+
+        if (!Directory.Exists(Path.GetDirectoryName(fullPath)))
+        {
+            throw new UsageException($"--out {output} has no existing parent directory");
+        }
+    }
+}
 
 sealed record Invocation(string Out, string Baseline, string Base, string? Head, IReadOnlyList<string> Paths)
 {
