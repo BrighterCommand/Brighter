@@ -1319,7 +1319,7 @@ None. Two items were ruled before this list was approved:
   - Verification: S1 stays green.
   - Traces to: ADR 0095 step 5, *The agent checklist*; NFR-10; FR-15. Depends on: T12.3.
 
-- [ ] **PROJECT: T12.5 — Hand-verify evaluate's run half: AC-29, AC-36, AC-49 and AC-59 (evaluate)**
+- [!] **PROJECT: T12.5 — Hand-verify evaluate's run half: AC-29, AC-36, AC-49 and AC-59 (evaluate)** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do, after S5 and on a scratch branch (S6), with a modules spec created by suggest:
     - AC-59: evaluate's first full run measures into `"specs/{dir}/baseline.json"` (EV7) with no permission prompt.
     - AC-29: with an uncommitted edit under `src/`, evaluate prints the clean-tree stop and changes nothing.
