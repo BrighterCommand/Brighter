@@ -68,6 +68,58 @@ void RunRows()
     Row("usage-baseline-schema-version-2", () => BaselineRefusedFailures("""{"schema":"refactor-modules-record","schema_version":2,"types":[]}"""));
     Row("usage-revision-base-unknown", () => RevisionRefusedFailures(["--base", "0000000000000000000000000000000000000000"], "--base"));
     Row("usage-revision-head-unknown", () => RevisionRefusedFailures(["--base", "HEAD", "--head", "no-such-revision"], "--head"));
+    Row("usage-path-tests", () => PathRefusedFailures("tests/"));
+    Row("usage-path-docs", () => PathRefusedFailures("docs/"));
+    Row("usage-path-outside-root", () => PathRefusedFailures("../x"));
+    Row("usage-path-src-accepted", () => PathAcceptedFailures("src/"));
+    Row("usage-path-dot-slash-accepted", () => PathAcceptedFailures("./src/A/"));
+    Row("usage-path-file-accepted", () => PathAcceptedFailures("src/A/X.cs"));
+}
+
+IEnumerable<string> PathRefusedFailures(string path)
+{
+    using var caseDirectory = CaseDirectory.Create(repositoryRoot);
+    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory.Path, commitHead: true);
+    MakeModulesDirectory(repository.Root);
+    File.WriteAllText(Path.Combine(repository.Root, "b.json"), ValidBaseline);
+
+    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, [.. CommitOptions, "--path", path]);
+
+    if (run.ExitCode != 2)
+    {
+        yield return $"expected exit 2, got {run.ExitCode}";
+    }
+
+    var lines = run.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    if (lines.Length < 2 || !lines[0].StartsWith("modules-api-diff: usage: ", StringComparison.Ordinal) || !lines[0].Contains("--path"))
+    {
+        yield return $"expected the first stderr line to be 'modules-api-diff: usage: {{reason}}' naming --path, got: {run.Stderr}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    foreach (var failure in NothingWrittenFailures(repository.Root))
+    {
+        yield return failure;
+    }
+}
+
+IEnumerable<string> PathAcceptedFailures(string path)
+{
+    using var caseDirectory = CaseDirectory.Create(repositoryRoot);
+    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory.Path, commitHead: true);
+    MakeModulesDirectory(repository.Root);
+    File.WriteAllText(Path.Combine(repository.Root, "b.json"), ValidBaseline);
+
+    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, [.. CommitOptions, "--path", path]);
+
+    if (run.Stderr.Contains("modules-api-diff: usage:", StringComparison.Ordinal))
+    {
+        yield return $"expected the path check to accept {path}, got: {run.Stderr}";
+    }
 }
 
 IEnumerable<string> RevisionRefusedFailures(string[] revisionOptions, string named)

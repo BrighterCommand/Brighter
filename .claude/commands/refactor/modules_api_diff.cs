@@ -11,6 +11,7 @@ try
     var invocation = Invocation.Parse(args);
     OutputCheck.Verify(invocation.Out);
     RootCheck.Verify();
+    PathCheck.Verify(invocation.Paths);
     BaselineCheck.Verify(invocation.Baseline);
     RevisionCheck.Verify("--base", invocation.Base);
     if (invocation.Head is not null)
@@ -87,6 +88,22 @@ static class RootCheck
         if (topLevel is null || !string.Equals(Path.TrimEndingDirectorySeparator(topLevel), Path.TrimEndingDirectorySeparator(current), StringComparison.Ordinal))
         {
             throw new UsageException("root check: the current directory is not the repository's top level");
+        }
+    }
+}
+
+static class PathCheck
+{
+    public static void Verify(IReadOnlyList<string> paths)
+    {
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Directory.GetCurrentDirectory()));
+        foreach (var path in paths)
+        {
+            var relative = Path.GetRelativePath(root, Path.GetFullPath(path)).Replace(Path.DirectorySeparatorChar, '/');
+            if (relative != "src" && !relative.StartsWith("src/", StringComparison.Ordinal))
+            {
+                throw new UsageException($"--path {path} is not src/ or a path inside it");
+            }
         }
     }
 }
@@ -179,7 +196,7 @@ sealed record Invocation(string Out, string Baseline, string Base, string? Head,
             var value = arguments[index + 1];
             if (option == "--path")
             {
-                paths.Add(Path.GetFullPath(value));
+                paths.Add(value);
             }
             else if (!singles.TryAdd(option, value))
             {
