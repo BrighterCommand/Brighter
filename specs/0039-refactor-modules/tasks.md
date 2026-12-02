@@ -1586,7 +1586,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: run `git rev-parse --show-toplevel` through `ArgumentList`.
   - Traces to: ADR 0096 *root check*. Depends on: T16.4.
 
-- [ ] **TEST + IMPLEMENT: T16.6 — `--baseline` must be a readable schema-1 measurement record**
+- [x] **TEST + IMPLEMENT: T16.6 — `--baseline` must be a readable schema-1 measurement record**
   - **USE COMMAND**: `/tdd:test-first when --baseline is missing unparsable has another schema or has schema_version 2 the API diff script should exit 2`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (rows `usage-baseline-*`)
