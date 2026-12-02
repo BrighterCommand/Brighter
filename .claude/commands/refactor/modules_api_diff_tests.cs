@@ -78,12 +78,13 @@ void RunRows()
     Row("files-working-tree", FilesWorkingTreeFailures);
     Row("files-untracked", FilesUntrackedFailures);
     Row("generated-files", GeneratedFilesFailures);
-    Row("interface-member-removed", InterfaceMemberRemovedFailures);
+    Row("interface-member-removed", () => CaseCandidatesFailures("interface-member-removed"));
+    Row("multiline-signature", () => CaseCandidatesFailures("multiline-signature"));
 }
 
-IEnumerable<string> InterfaceMemberRemovedFailures()
+IEnumerable<string> CaseCandidatesFailures(string caseName)
 {
-    var caseDirectory = Path.Combine(repositoryRoot, ".claude", "test-fixtures", "modules-api-diff", "interface-member-removed");
+    var caseDirectory = Path.Combine(repositoryRoot, ".claude", "test-fixtures", "modules-api-diff", caseName);
     using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory, commitHead: false);
     MakeModulesDirectory(repository.Root);
     File.Copy(Path.Combine(caseDirectory, "baseline.json"), Path.Combine(repository.Root, "b.json"));

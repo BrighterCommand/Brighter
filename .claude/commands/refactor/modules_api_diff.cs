@@ -783,10 +783,27 @@ static class SurfaceComparer
             .ThenBy(candidate => candidate.Kind, StringComparer.Ordinal)
             .ToList();
 
-    static IEnumerable<ApiCandidate> RemovedMembers(TypeSurface before, TypeSurface after) =>
-        before.Members
-            .Where(member => member.IsPublicApi(before.IsInterface) && after.Member(member.Key) is null)
-            .Select(member => new ApiCandidate("member-removed", before.Identity, member.Key, member.Text, null, member.Location, null));
+    static IEnumerable<ApiCandidate> RemovedMembers(TypeSurface before, TypeSurface after)
+    {
+        var removed = before.Members.Where(member => member.IsPublicApi(before.IsInterface) && after.Member(member.Key) is null).ToList();
+        var added = after.Members.Where(member => member.IsPublicApi(after.IsInterface) && before.Member(member.Key) is null).ToList();
+        foreach (var member in removed)
+        {
+            var partner = PairedWith(member, removed, added);
+            yield return partner is null
+                ? new ApiCandidate("member-removed", before.Identity, member.Key, member.Text, null, member.Location, null)
+                : new ApiCandidate("member-signature-changed", before.Identity, member.Key, member.Text, partner.Text, member.Location, partner.Location);
+        }
+    }
+
+    static MemberSurface? PairedWith(MemberSurface member, IReadOnlyList<MemberSurface> removed, IReadOnlyList<MemberSurface> added)
+    {
+        var sameName = added.Where(candidate => KindAndName(candidate.Key) == KindAndName(member.Key)).ToList();
+        var unmatchedBase = removed.Count(candidate => KindAndName(candidate.Key) == KindAndName(member.Key));
+        return unmatchedBase == 1 && sameName.Count == 1 ? sameName[0] : null;
+    }
+
+    static string KindAndName(string key) => key.Substring(0, key.IndexOfAny(['(', '[']));
 }
 
 static class SurfaceScanner
