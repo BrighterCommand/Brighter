@@ -1887,7 +1887,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: fix any ordering or culture defect, sorting candidates by `type`, then `member`, then `kind`, ordinally.
   - Traces to: ADR 0096 *Determinism* row; NFR-1. Depends on: T19.13.
 
-- [ ] **PROJECT: T19.15 — Hand-verify the API diff test script (ADR 0096 step 11, item 1)**
+- [!] **PROJECT: T19.15 — Hand-verify the API diff test script (ADR 0096 step 11, item 1)** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do: S1; `modules_api_diff_tests.cs` exits `0`. Change one expected candidate: it prints that row's `FAIL` and exits `1`. Revert, and confirm the file is unmodified.
   - Traces to: ADR 0096 step 11 item 1; FR-25. Depends on: T19.14.
 
