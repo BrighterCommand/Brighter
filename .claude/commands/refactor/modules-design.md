@@ -28,9 +28,9 @@ The resolution ladder. Apply these rungs in order. The first rung that fails pri
 2. **L2.** The route instructions' last sentence applies: when `stop` is not `null`, print `stop.message` and stop. An invalid or tampered slip is reported here, before its flow name is trusted.
 3. **L3.** Apply the flow check above. When `flow.name` is not `refactor-modules`, print the flow-mismatch message and stop. A spec on another flow never reaches L4.
 4. **L4.** Find the step by its name, `design`: the entry of `steps` named `design`. When no step has that name, the step is not on the slip: print the Not on the route template, with `{command}` as `/refactor:modules-design` and `{flow}` as `flow.name`, and stop. When that step's `producer` is not `/refactor:modules-design`, print the Another producer template, with `{step}` as `design`, `{producer}` as that step's `producer`, `{command}` and `{flow}` as above, and stop.
-5. **L5.** The step's precondition (D1) and the leftover-marker block above. Placeholder: Phase 14 writes this command's own ladder here.
-6. **L6.** The re-run rows of FR-26 (D2 to D6). Placeholder: Phase 14 writes them here.
-7. **L7.** The work, by reading `/spec:design`'s procedure at run time, then the closing instructions above. Placeholder: Phase 14 writes the work here.
+5. **L5.** The step's precondition and the leftover-marker block, D1 and D2 of *The design ladder* below. Each prints its message and stops, creating or modifying no file.
+6. **L6.** The re-run rows, D3 to D6 of *The design ladder* below, which are FR-26's design rows. They run in order, and the first that matches decides what the command does.
+7. **L7.** The work, D7 of *The design ladder* below, which is also what D5 and D6 do for each ADR they write: *The work* below reads `/spec:design`'s procedure at run time. Then the closing instructions above.
 
 A stop at L1 to L4 writes nothing.
 
@@ -44,6 +44,47 @@ The leftover-marker block:
 
 3. Otherwise continue.
 <!-- routing-text:modules-leftover-marker:end -->
+
+The design ladder. `{dir}` is the last path segment of `spec`. The step is the `design` entry of `steps` that L4 found. Apply these rows in order, after L4:
+
+| # | Condition | Effect |
+| --- | --- | --- |
+| D1 | `steps[design].precondition.holds` is false | Print `precondition.message`, create or modify no file, and stop. |
+| D2 | the leftover-marker block's condition holds | Apply the leftover-marker block above: print its message, create or modify no file, and stop. |
+| D3 | a draft or replacement exists, every predecessor is the `{p}` of one, and a Finish item other than the index is pending (*Re-open: replace all* below) | Run *Finish* below, which ends with the closing instructions, and stop. D4's message is not printed, and the argument is not used. When a draft or replacement exists and the index is the only pending item, D3 does not fire: regenerate the index by Step 7 item 5's command (`awk -f .claude/commands/adr/generate_adr_index.awk docs/adr/[0-9]*.md > docs/adr/index.md`), print nothing for it, give no release-notes advice, and go on to D4. |
+| D4 | `steps[design].artefacts_present`, and the argument is empty or its slug is the focus of an ADR in `.adr-list` | Print the following, create or modify no file apart from the index regeneration that D3 describes, and stop: `Spec {dir} already has ADRs. Give /refactor:modules-design a focus that none of them uses.` |
+| D5 | `steps[design].artefacts_present` and the focus is distinct | Add one ADR by *The work* below. |
+| D6 | `.adr-list` is absent and a predecessor is the `{p}` of no draft or replacement | Ask `Replace all` or `Cancel`, then replace each such predecessor and run *Finish*, as *Re-open: replace all* below states. |
+| D7 | otherwise | Write the first ADR by *The work* below, with the focus from the argument, or asked as `/spec:design` Step 3 item 3 asks. |
+
+The argument's slug is the argument in kebab-case. A focus is the `{focus}` part of an ADR file name `{NNNN}-{focus}.md` named in `.adr-list`, and the argument's focus is distinct when its slug is not the focus of any of them. D4 never overwrites an ADR named in `.adr-list`.
+
+The work. A run that writes an ADR from D5 or D7 follows `/spec:design`'s procedure, read from `.claude/commands/spec/design.md` at run time and not copied here. Read from the heading `### Step 3: Determine ADR Number and Focus` to the line before `### Step 8: Next Steps`. The steps are these, each named by its heading and its number together:
+
+- **Step 3: Determine ADR Number and Focus.** The next number from `docs/adr/`, the file name `docs/adr/{NNNN}-{focus}.md`, and the focus from the argument, or asked as item 3 asks.
+- **Step 4: Surface Prior-Art ADRs (before drafting).** The prior-art candidates, by `read_adr_metadata`.
+- **Step 5: Gather Inputs for the Sub-Agent.** Its inputs, with these changes: the parent is `specs/{dir}/requirements.md`, the route report's `known_kinds.requirements` being set; the existing ADRs are those named in `.adr-list`; and `specs/{dir}/evaluation.md` is also an input, whole, with the card form and the target row form above.
+- **Step 6: Launch Sub-Agent to Draft the ADR.** The `Plan` sub-agent on `opus`, read-only, which returns the ADR as text, with the `SUMMARY:` and `TAGS:`. Its prompt carries what Step 6 lists and these additions: the five subsections below, the card form and the target row form above, and the rules for each subsection. The main agent resolves any open decision with `AskUserQuestion` before the launch, and the sub-agent asks nothing.
+- **Step 7: Validate, Write the ADR, Stamp Frontmatter, and Update Tracking.** Items 1 to 8, with the validation of *The five subsections* added to item 1. Item 6 appends to `.adr-list`, which then names this ADR.
+
+Step 1 and Step 2 are replaced by L1 to L4 and D1 to D4. Step 8 does not run: the closing instructions above end the command in its place.
+
+The five subsections. The ADR template's headings stay as `/spec:design` gives them. Under `### Key Components` the ADR holds these five H4 subsections, in this order, after the template's own H4 subsections:
+
+1. `#### Module cards`: one card for every touched module, that is one for each row of `evaluation.md`'s `## Baseline` module table, each in the card form above under an H5 heading holding the bare module name (`##### Paramore.Brighter.Outbox.MsSql`), so that the template's H3 structure stays intact. A card is carried over from `evaluation.md`'s `## Module cards`, or revised, and a revision states its reason in a sentence directly below the card. A card's **Allowed dependencies** line is never revised: it is restated unchanged from the evaluation's card for the same module.
+2. `#### Type forwards`: a table with the columns Type, Origin and Destination, one row for each row of `evaluation.md`'s `## Moves` whose Kind is `type move` and whose Forwarded is `yes`, or `none`.
+3. `#### Compatibility shims`: each shim, its `[Obsolete]` message, and the version in which it may be removed, or `none`.
+4. `#### Test project changes`: the test projects that are new, split or retargeted, and which tests move, or `none`.
+5. `#### Measurement targets`: the rows of `evaluation.md`'s `## Targets`, in the target row form, restated unchanged. The ADR never revises a target. A target that the design shows to be wrong is changed only by re-opening the evaluation, which replaces every ADR (FR-26).
+
+Validation, as part of Step 7 item 1, before the ADR is written. Find each card by its module-name heading text under `#### Module cards` in the ADR, and under `## Module cards` in `evaluation.md`, never by heading level. The ADR fails when any of these holds:
+
+- one of the five H4 subsections is missing under `### Key Components`, or a touched module has no card under `#### Module cards`
+- the set of rows of `#### Type forwards` differs from the forwarded set of `evaluation.md`'s `## Moves`
+- the rows of `#### Measurement targets` differ from the rows of `evaluation.md`'s `## Targets`
+- a card's **Allowed dependencies** line differs from that of `evaluation.md`'s card for the same module
+
+On a failure, ask the sub-agent to revise, or fix it yourself, before anything is written, as Step 7 item 1 says. The command writes no ADR that fails.
 
 The closing instructions:
 
