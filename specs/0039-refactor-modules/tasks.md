@@ -821,7 +821,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: write the record to `{repository}/.work/modules/repository-row.json`, an accepted place for `--root {repository}`, after creating `.work/modules/` and, when absent, `.work/.gitignore` holding `*`. Keep the file after the row; each run overwrites it. T23.1 searches it. Suggest's `Delete` (S12) may remove it, which is harmless. Fix any defect the real tree exposes, adding a `types` case first for each new syntax form (ADR 0093 *Risks*).
   - Traces to: ADR 0093 *Repository* row, step 10; NFR-9; AC-9, AC-14, AC-16, AC-17, AC-18 and AC-62 (support). Depends on: T6.1.
 
-- [ ] **STRUCTURAL: T6.3 — Add the measurement script's allow-list entry**
+- [x] **STRUCTURAL: T6.3 — Add the measurement script's allow-list entry**
   - Do: in `.claude/settings.json` `permissions.allow`, add `"Bash(dotnet run .claude/commands/refactor/modules_measure.cs -- --root . --out :*)",` directly after the `show_me_facts.cs` entry (`:42`).
   - Verify after:
     - `git diff .claude/settings.json` shows exactly one added line.
