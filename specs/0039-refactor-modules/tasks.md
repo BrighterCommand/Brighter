@@ -1914,7 +1914,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: append a property's or indexer's accessor list to its normalised text, bodies and attributes left out; write an expression-bodied property or indexer as `{ get; }`.
   - Traces to: ADR 0096 *The candidate file* (normalised text, amended in the batch review of T19.2), `member-signature-changed`; FR-16. Depends on: T19.16.
 
-- [ ] **TEST + IMPLEMENT: T19.18 — Changing a public method's return type or a property's type is one `member-signature-changed` each**
+- [x] **TEST + IMPLEMENT: T19.18 — Changing a public method's return type or a property's type is one `member-signature-changed` each**
   - **USE COMMAND**: `/tdd:test-first when a public method's return type changes from int to long and a public property's type changes from int to long it should report one member-signature-changed for each`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `return-type`); case `return-type` (new)
