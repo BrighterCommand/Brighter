@@ -1648,7 +1648,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: add `git ls-files --others --exclude-standard -z -- {pathspecs}`.
   - Traces to: ADR 0096 *The scope* (working-tree head). Depends on: T17.1.
 
-- [ ] **TEST + IMPLEMENT: T17.3 — With `--head`, the scope is the head commit, not the working tree**
+- [!] **TEST + IMPLEMENT: T17.3 — With `--head`, the scope is the head commit, not the working tree** <!-- RALPH-FAILED: row files-range was red only because ScratchRepository could not lay a working tree over the head commit; modules_api_diff.cs already scoped --head correctly (from T17.1), and git show {head}:{path} is not yet needed by any row. No named mutation. Row, harness extension and the range case (which T19.10 needs) saved untracked as specs/0039-refactor-modules/ralph-T17.3-row.patch -->
   - **USE COMMAND**: `/tdd:test-first when the range case's head commit removes a member and the working tree restores it with --head the scope head should be the sha and the file read at head, and without --head the working tree`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `files-range`); case `range` (new)
