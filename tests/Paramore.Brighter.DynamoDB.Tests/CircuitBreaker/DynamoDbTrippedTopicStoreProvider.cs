@@ -51,6 +51,20 @@ public sealed class DynamoDbTrippedTopicStoreProvider : IAmATrippedTopicStorePro
     public IAmATrippedTopicStore CreateStoreOverTheSameTable() =>
         new DynamoDbTrippedTopicStore(Const.DynamoDbClient, _tableName!);
 
+    public IAmATrippedTopicStore CreateStoreOver(IAmazonDynamoDB client) =>
+        new DynamoDbTrippedTopicStore(client, _tableName!);
+
+    public async Task<long?> ReadEndedAtAsync(string topic)
+    {
+        var response = await Const.DynamoDbClient.GetItemAsync(new GetItemRequest
+        {
+            TableName = _tableName,
+            Key = new Dictionary<string, AttributeValue> { ["Topic"] = new() { S = topic } },
+            ConsistentRead = true
+        });
+        return response.Item.TryGetValue("EndedAt", out var endedAt) ? long.Parse(endedAt.N) : null;
+    }
+
     public async Task<IAmATrippedTopicStore> CreateCountingStoreAsync(TrippedTopicStoreOperationCounter counter)
     {
         await EnsureTableAsync();

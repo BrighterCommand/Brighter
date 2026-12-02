@@ -81,6 +81,8 @@ public class DynamoDbTrippedTopicStore : IAmATrippedTopicStore
         foreach (var item in scan.Items)
         {
             var marked = await MarkEndedAsync(item[TopicAttribute].S, window, cancellationToken).ConfigureAwait(false);
+            if (marked is null) continue;
+
             ended.Add(new TopicTrip(new RoutingKey(marked[TopicAttribute].S), ToStamp(marked[TripTimeAttribute])));
         }
 
@@ -150,23 +152,30 @@ public class DynamoDbTrippedTopicStore : IAmATrippedTopicStore
     private static DateTimeOffset? UnmarkedStamp(Dictionary<string, AttributeValue> stored) =>
         stored.Count == 0 || stored.ContainsKey(EndedAtAttribute) ? null : ToStamp(stored[TripTimeAttribute]);
 
-    private async Task<Dictionary<string, AttributeValue>> MarkEndedAsync(string topic, TripWindow window, CancellationToken cancellationToken)
+    private async Task<Dictionary<string, AttributeValue>?> MarkEndedAsync(string topic, TripWindow window, CancellationToken cancellationToken)
     {
-        var response = await _client.UpdateItemAsync(new UpdateItemRequest
+        try
         {
-            TableName = _tableName,
-            Key = new Dictionary<string, AttributeValue> { [TopicAttribute] = new() { S = topic } },
-            UpdateExpression = $"SET {EndedAtAttribute} = :now",
-            ConditionExpression = $"attribute_not_exists({EndedAtAttribute}) AND {TripTimeAttribute} <= :cutoff",
-            ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+            var response = await _client.UpdateItemAsync(new UpdateItemRequest
             {
-                [":now"] = Ticks(window.Now),
-                [":cutoff"] = Ticks(window.Cutoff)
-            },
-            ReturnValues = ReturnValue.ALL_NEW
-        }, cancellationToken).ConfigureAwait(false);
+                TableName = _tableName,
+                Key = new Dictionary<string, AttributeValue> { [TopicAttribute] = new() { S = topic } },
+                UpdateExpression = $"SET {EndedAtAttribute} = :now",
+                ConditionExpression = $"attribute_not_exists({EndedAtAttribute}) AND {TripTimeAttribute} <= :cutoff",
+                ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                {
+                    [":now"] = Ticks(window.Now),
+                    [":cutoff"] = Ticks(window.Cutoff)
+                },
+                ReturnValues = ReturnValue.ALL_NEW
+            }, cancellationToken).ConfigureAwait(false);
 
-        return response.Attributes;
+            return response.Attributes;
+        }
+        catch (ConditionalCheckFailedException)
+        {
+            return null;
+        }
     }
 
     private static AttributeValue Ticks(DateTimeOffset stamp) => new() { N = stamp.UtcTicks.ToString(CultureInfo.InvariantCulture) };
