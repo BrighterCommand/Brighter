@@ -918,7 +918,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: create the case by S10.
   - Traces to: ADR 0094 *The resolver fixtures*; AC-5, AC-6. Depends on: T7.6.
 
-- [ ] **TEST + IMPLEMENT: T7.8 — `mod-design-written`: next is `/spec:review design`, then `/spec:approve design`**
+- [x] **TEST + IMPLEMENT: T7.8 — `mod-design-written`: next is `/spec:review design`, then `/spec:approve design`**
   - **USE COMMAND**: `/tdd:test-first when mod-design-written adds .adr-list next should be /spec:review design then /spec:approve design`
   - Test location: ".claude/test-fixtures/routing/"
   - Test file: `expect/mod-design-written.json`; case `specs/mod-design-written/`
