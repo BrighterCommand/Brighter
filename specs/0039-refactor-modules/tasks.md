@@ -2187,7 +2187,7 @@ None. Two items were ruled before this list was approved:
   - Do: `git checkout {implementation branch}`; `git branch -D` every `scratch/0039-*` branch; confirm that `specs/.current-spec` names `0039-refactor-modules`, that no `specs/0041-*` directory exists, and that `git status --porcelain` is empty. Remove `.work/modules` with the allowed rule if you wish, and leave `.work/.gitignore`.
   - Traces to: S6; NFR-3, NFR-11. Depends on: T23.9.
 
-- [ ] **PROJECT: T23.11 — Run the final repository checks before the PR**
+- [!] **PROJECT: T23.11 — Run the final repository checks before the PR** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do:
     - S1: all seven scripts are green.
     - AC-57:
