@@ -2025,7 +2025,7 @@ None. Two items were ruled before this list was approved:
   - Do: add what the script emits, how check invokes it, and that users do not run it. Add ADR 0096's six known-limitation items to the flow's list.
   - Traces to: ADR 0096 step 10, *The lexical rules* (README items); NFR-6. Depends on: T22.1.
 
-- [ ] **DOC: T22.3 — Add the model-policy table**
+- [x] **DOC: T22.3 — Add the model-policy table**
   - Do: add ADR 0094's seven-row table, in the form of `.claude/commands/spec/README.md`'s *Model policy* table, with the line that every `AskUserQuestion` is in the main agent.
   - Traces to: ADR 0094 step 11, *The model-policy table*; NFR-5. Depends on: T22.2.
 
