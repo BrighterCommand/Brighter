@@ -1150,7 +1150,7 @@ None. Two items were ruled before this list was approved:
 
 *ADR 0094 step 5. Depends on Phase 9.*
 
-- [ ] **DOC: T10.1 — Write the resolution ladder L1–L7 into evaluate, approve, design and tasks**
+- [x] **DOC: T10.1 — Write the resolution ladder L1–L7 into evaluate, approve, design and tasks**
   - Do:
     - In each of the four files, apply the copied route instructions (L1–L2), then the flow check (L3), then L4.
     - Each command finds its step in its own way: evaluate by kind `evaluation`; approve by `gate.command`; design and tasks by step name, as producer.
