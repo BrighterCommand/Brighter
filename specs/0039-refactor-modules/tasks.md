@@ -2208,7 +2208,7 @@ None. Two items were ruled before this list was approved:
   - Acceptance: all checks hold. No release-notes task is added, following the spec 0037 and 0040 precedent.
   - Traces to: ADR 0093 step 13 item 5; ADR 0094 step 12; ADR 0096 step 11 item 7; FR-3, FR-27; NFR-4, NFR-6, NFR-11; AC-1, AC-57, AC-59, AC-63. Depends on: T23.10.
 
-- [ ] **DOC: T23.12 — Amend the requirements' drifted current-tree figures to the measured values**
+- [!] **DOC: T23.12 — Amend the requirements' drifted current-tree figures to the measured values** <!-- RALPH-SKIPPED: depends on the drift measurements of T23.1 and T23.9, which are hand verifications not yet run -->
   - Do:
     - Only when T23.1 or T23.9 recorded a drift, edit `specs/0039-refactor-modules/requirements.md` on the implementation branch. Update every occurrence of the drifted figure consistently: the Problem Statement, FR-11's example, FR-18's example, AC-17, AC-41 and AC-43, as applicable.
     - Add a line under *Additional Context* → *Measured against #4659* citing the measuring commit.
