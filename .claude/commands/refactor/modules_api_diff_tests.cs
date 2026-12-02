@@ -78,6 +78,7 @@ void RunRows()
     Row("files-working-tree", FilesWorkingTreeFailures);
     Row("files-untracked", FilesUntrackedFailures);
     Row("generated-files", GeneratedFilesFailures);
+    Row("untracked", () => CaseCandidatesFailures("untracked", ["    {\"path\":\"src/Acme/Widget.Extra.cs\",\"status\":\"added\"}"]));
     Row("abstract-member-added", () => CaseCandidatesFailures("abstract-member-added"));
     Row("interface-member-added", () => CaseCandidatesFailures("interface-member-added"));
     Row("type-modifiers", () => CaseCandidatesFailures("type-modifiers"));

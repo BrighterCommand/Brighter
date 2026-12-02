@@ -20,8 +20,10 @@ try
 
     var files = ScopeFiles.Changed(scopeBase, scopeHead, invocation.Paths);
     var filter = BaselineFilter.From(invocation.Baseline);
-    var before = SurfaceScanner.ScanWholeTypes(files.Where(file => file.Status != "added"), file => ScopeFiles.BaseText(file, scopeBase), filter);
-    var after = SurfaceScanner.ScanWholeTypes(files.Where(file => file.Status != "deleted"), file => ScopeFiles.HeadText(file, scopeHead), filter);
+    Func<ChangedFile, string> readBase = file => ScopeFiles.BaseText(file, scopeBase);
+    Func<ChangedFile, string> readHead = file => ScopeFiles.HeadText(file, scopeHead);
+    var before = SurfaceScanner.ScanWholeTypes(files, readBase, readHead, filter);
+    var after = SurfaceScanner.ScanWholeTypes(files, readHead, readBase, filter);
     var candidates = SurfaceComparer.Compare(before, after, filter);
     var notInBaseline = SurfaceComparer.NotInBaseline(before, after, filter);
     CandidateWriter.Write(invocation.Out, CandidateWriter.Serialise(scopeBase, scopeHead, invocation.Paths, files, notInBaseline, candidates));
@@ -978,10 +980,10 @@ static class SurfaceComparer
 
 static class SurfaceScanner
 {
-    public static IReadOnlyDictionary<string, TypeSurface> ScanWholeTypes(IEnumerable<ChangedFile> files, Func<ChangedFile, string> read, BaselineFilter filter)
+    public static IReadOnlyDictionary<string, TypeSurface> ScanWholeTypes(IEnumerable<ChangedFile> files, Func<ChangedFile, string> read, Func<ChangedFile, string> readOtherSide, BaselineFilter filter)
     {
         var changed = files.ToList();
-        var touched = ScanSide(changed, read).Values.Select(type => type.OutermostIdentity).Distinct();
+        var touched = ScanSide(changed, read).Values.Concat(ScanSide(changed, readOtherSide).Values).Select(type => type.OutermostIdentity).Distinct().ToList();
         var known = changed.Select(file => file.Path).ToHashSet(StringComparer.Ordinal);
         var unchanged = touched
             .SelectMany(filter.DeclarationPathsOf)
