@@ -75,7 +75,28 @@ The check procedure. After K8, apply these steps in order. A step that stops pri
 
 No step in P1 to P5 writes a file, edits a file under `src/` or `tests/`, or commits.
 
-Placeholder: Phase 21's later tasks write P6 to P13 here, from ADR 0096: the API diff run and the measurement (P6, P7), the comparison and the target judgement ladder J1 to J8 (P8), the module smells MS-1 to MS-8 (P9), `check.md`'s forms and the checklist C1 to C12 (P10, P11), and `/refactor:smells` and the scheduling question (P12, P13).
+6. **P6. Run the API diff.** The API diff runs before the measurement, so that a failure of either script leaves the tracked tree unchanged.
+   1. When P3 held that no scope path lies under `src/`, skip this step: the script does not run, `.work/modules/api-candidates.json` is not written, MS-8 has no candidates, and `## Inputs` carries the line `- **MS-8 caveat**: No scope path lies under src/, so the API diff script did not run and MS-8 has no candidates.` Go on to P7.
+   2. Prepare `.work/modules/` by the two preparation steps of the measurement run block below: `mkdir -p .work/modules`, then, if `test -f .work/.gitignore` fails, write `.work/.gitignore` holding the single line `*`. An existing `.work/.gitignore` is left as it is.
+   3. From the repository root, run the following, with `{dir}` as above, `{sha}` after `--base` the scope base from P3, `--head {sha}` given only when P3's scope head is a commit (a range) and omitted when it is the working tree, and one `--path {path}` for each pathspec P3's `src/` rule gave, and none when the scope has no paths:
+
+`dotnet run .claude/commands/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json --baseline "specs/{dir}/baseline.json" --base {sha} [--head {sha}] [--path {path}]...`
+
+   4. Map the outcome. Exit `0`, with or without candidates, writes `.work/modules/api-candidates.json`: hold it, and read it with Grep, one candidate at a time, at P9. Any other exit, or a candidates file that does not parse, prints the following and stops, with `{outcome}` as below:
+
+`/refactor:modules-check could not run the API diff script (.claude/commands/refactor/modules_api_diff.cs): {outcome}. This is a tooling fault, not a fault in the tree — re-run after restoring the script, git or the .NET SDK.`
+
+   5. `{outcome}` is `usage error` for `2`, `internal fault` for `70`, `candidates do not parse` for an unreadable file, and `exited {n}` otherwise, including `127` for a missing `dotnet`. The script writes nothing on any of these, and a stop at P6 leaves the tracked tree unchanged. `--out` comes first and is the literal path above, so the command matches the allow-list entry.
+7. **P7. Measure the working tree into `after.json`.**
+   1. Apply the measurement run block below with `{out}` as `"specs/{dir}/after.json"`, `{command}` as `/refactor:modules-check`, and the block's no-modules and tooling-fault messages as written there. Neither writes `after.json`, because the script's write is atomic, so a stop here leaves any earlier `after.json` as it was.
+   2. On exit `0`, compute the SHA-256 of `specs/{dir}/after.json` with `shasum -a 256`, or with `sha256sum` where `shasum` is absent, as P2 does, and hold it for `check.md`'s `## Inputs`.
+   3. Then Grep `schema_version` in `specs/{dir}/after.json`. When it is not `1`, print the following, with `{file}` as `after.json` and `{version}` the value found, and stop. `after.json` is kept, and no `check.md` is written:
+
+`Spec {dir}'s {file} is a measurement record of schema version {version}, and /refactor:modules-check reads version 1. Nothing was written to check.md.`
+
+P7 is the first step that writes a tracked file, and it writes only `after.json`, on exit `0`. No step edits a file under `src/` or `tests/`, and no step commits.
+
+Placeholder: Phase 21's later tasks write P8 to P13 here, from ADR 0096: the comparison and the target judgement ladder J1 to J8 (P8), the module smells MS-1 to MS-8 (P9), `check.md`'s forms and the checklist C1 to C12 (P10, P11), and `/refactor:smells` and the scheduling question (P12, P13).
 
 The measurement run:
 
