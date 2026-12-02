@@ -1896,9 +1896,18 @@ None. Two items were ruled before this list was approved:
   - Implementation should: fix any ordering or culture defect, sorting candidates by `type`, then `member`, then `kind`, ordinally.
   - Traces to: ADR 0096 *Determinism* row; NFR-1. Depends on: T19.13.
 
+- [ ] **TEST + IMPLEMENT: T19.16 — An interface property added with only `get;`/`set;` accessors is `member-added-abstract`, and one with a default accessor body is not**
+  - **USE COMMAND**: `/tdd:test-first when an interface gains a property with only bodyless accessors and one whose accessor has a body it should report member-added-abstract for the first only`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `interface-member-added`); case `interface-member-added` (extended)
+  - Test should verify: the head also adds `int Count { get; }` and `string Label { get => Name; }`; the candidates are exactly `method Spin(int)` and `property Count`, both `member-added-abstract`.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: record whether an interface member has a body when it is scanned; an accessor block has none when no accessor in it has a `{` or `=>` body.
+  - Traces to: ADR 0096 `member-added-abstract` ("an interface member with no body"); FR-16; batch review of T19.2's GAP. Depends on: T19.14.
+
 - [!] **PROJECT: T19.15 — Hand-verify the API diff test script (ADR 0096 step 11, item 1)** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do: S1; `modules_api_diff_tests.cs` exits `0`. Change one expected candidate: it prints that row's `FAIL` and exits `1`. Revert, and confirm the file is unmodified.
-  - Traces to: ADR 0096 step 11 item 1; FR-25. Depends on: T19.14.
+  - Traces to: ADR 0096 step 11 item 1; FR-25. Depends on: T19.16.
 
 ## Phase 20 — API diff allow-list entry
 
