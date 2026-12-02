@@ -2067,7 +2067,7 @@ None. Two items were ruled before this list was approved:
 
 *Owner decision 3; ADR 0093 step 13 items 3 and 5; ADR 0094 step 12; ADR 0095 step 6 items 1–3 and 6; ADR 0096 step 11 items 2, 4, 5 (AC-54) and 7. S5 and S6 apply throughout. Depends on Phase 22.*
 
-- [ ] **PROJECT: T23.1 — Measure the real tree, and check AC-9, AC-14, AC-16, AC-17, AC-18 and AC-62**
+- [!] **PROJECT: T23.1 — Measure the real tree, and check AC-9, AC-14, AC-16, AC-17, AC-18 and AC-62** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do:
     - Run `modules_measure_tests.cs` once to compile. Its repository row writes `.work/modules/repository-row.json` (T6.2), so the file is present even when suggest's `Delete` removed an earlier one; if it is absent, re-run the test script before reading. Read the repository row's `INFO` lines, and Grep `.work/modules/repository-row.json` for each figure:
       - AC-9: `Paramore.Brighter` Ce 0, Ca 76, I `0.00`; `…Extensions.DependencyInjection` Ca 16; `Paramore.Brighter.Core.Tests` `src_modules` 8; CT equal to twice the edges.
