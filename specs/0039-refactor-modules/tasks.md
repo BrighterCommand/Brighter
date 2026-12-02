@@ -1963,7 +1963,7 @@ None. Two items were ruled before this list was approved:
   - Verification: S1 stays green.
   - Traces to: ADR 0096 *The document's forms*, *The check checklist*, P10–P11; FR-24; NFR-1, NFR-10. Depends on: T21.4.
 
-- [ ] **DOC: T21.6 — Write check's P12–P13: running `/refactor:smells` through the Skill tool, and scheduling the module smells**
+- [x] **DOC: T21.6 — Write check's P12–P13: running `/refactor:smells` through the Skill tool, and scheduling the module smells**
   - Do:
     - P12 invokes `/refactor:smells` with check's argument exactly as given, after `check.md` is written.
     - P13 asks only when there are findings, after smells returns, with smells' four options (`smells.md:157-186`).
