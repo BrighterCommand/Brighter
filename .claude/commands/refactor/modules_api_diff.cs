@@ -1,6 +1,8 @@
 #nullable enable
 
 using System.Diagnostics;
+using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -13,10 +15,13 @@ try
     RootCheck.Verify();
     PathCheck.Verify(invocation.Paths);
     BaselineCheck.Verify(invocation.Baseline);
-    RevisionCheck.Verify("--base", invocation.Base);
-    if (invocation.Head is not null)
+    var scopeBase = RevisionCheck.Verify("--base", invocation.Base);
+    var scopeHead = invocation.Head is null ? null : RevisionCheck.Verify("--head", invocation.Head);
+
+    if (!ScopeFiles.AnyChanged(scopeBase, scopeHead, invocation.Paths))
     {
-        RevisionCheck.Verify("--head", invocation.Head);
+        CandidateWriter.Write(invocation.Out, CandidateWriter.Serialise(scopeBase, scopeHead, invocation.Paths));
+        return ExitStatus.Success;
     }
 
     return ExitStatus.InternalFault;
@@ -149,7 +154,7 @@ static class BaselineCheck
 
 static class RevisionCheck
 {
-    public static void Verify(string option, string revision)
+    public static string Verify(string option, string revision)
     {
         var startInfo = new ProcessStartInfo("git")
         {
@@ -163,13 +168,93 @@ static class RevisionCheck
         startInfo.ArgumentList.Add($"{revision}^{{commit}}");
 
         using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("could not start git");
-        process.StandardOutput.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEndAsync();
         process.StandardError.ReadToEndAsync();
         process.WaitForExit();
 
         if (process.ExitCode != 0)
         {
             throw new UsageException($"{option} {revision} names no commit");
+        }
+
+        return output.Result.Trim();
+    }
+}
+
+static class ScopeFiles
+{
+    public static bool AnyChanged(string scopeBase, string? scopeHead, IReadOnlyList<string> paths)
+    {
+        var pathspecs = paths.Count == 0 ? ["src/"] : paths.ToArray();
+        var changed = Git(["diff", "--name-only", "-z", "--no-renames", scopeBase, .. (scopeHead is null ? [] : new[] { scopeHead }), "--", .. pathspecs]);
+        var untracked = scopeHead is null ? Git(["ls-files", "--others", "--exclude-standard", "-z", "--", .. pathspecs]) : [];
+        return changed.Concat(untracked).Any(path => path.EndsWith(".cs", StringComparison.Ordinal));
+    }
+
+    static string[] Git(string[] arguments)
+    {
+        var startInfo = new ProcessStartInfo("git")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        foreach (var argument in arguments)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("could not start git");
+        var output = process.StandardOutput.ReadToEndAsync();
+        process.StandardError.ReadToEndAsync();
+        process.WaitForExit();
+        if (process.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"git {string.Join(' ', arguments)} failed");
+        }
+
+        return output.Result.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+    }
+}
+
+static class CandidateWriter
+{
+    const string SCHEMA = "refactor-modules-api-candidates";
+    const int SCHEMA_VERSION = 1;
+
+    static readonly JsonSerializerOptions TextOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    public static string Text(string value) => JsonValue.Create(value).ToJsonString(TextOptions);
+
+    public static string Serialise(string scopeBase, string? scopeHead, IReadOnlyList<string> paths)
+    {
+        var head = scopeHead is null ? "null" : Text(scopeHead);
+        var scope = $"{{\"base\":{Text(scopeBase)},\"head\":{head},\"paths\":[{string.Join(",", paths.Select(Text))}]}}";
+        return string.Join("\n",
+            "{",
+            $"  \"schema\": {Text(SCHEMA)},",
+            $"  \"schema_version\": {SCHEMA_VERSION},",
+            $"  \"scope\": {scope},",
+            "  \"files\": [],",
+            "  \"not_in_baseline\": [],",
+            "  \"candidates\": []",
+            "}") + "\n";
+    }
+
+    public static void Write(string output, string content)
+    {
+        var temporary = output + ".tmp";
+        try
+        {
+            File.WriteAllBytes(temporary, new UTF8Encoding(false).GetBytes(content));
+            File.Move(temporary, output, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporary))
+            {
+                File.Delete(temporary);
+            }
         }
     }
 }

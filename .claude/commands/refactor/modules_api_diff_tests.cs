@@ -74,6 +74,56 @@ void RunRows()
     Row("usage-path-src-accepted", () => PathAcceptedFailures("src/"));
     Row("usage-path-dot-slash-accepted", () => PathAcceptedFailures("./src/A/"));
     Row("usage-path-file-accepted", () => PathAcceptedFailures("src/A/X.cs"));
+    Row("empty-scope", EmptyScopeFailures);
+}
+
+IEnumerable<string> EmptyScopeFailures()
+{
+    using var caseDirectory = CaseDirectory.Create(repositoryRoot);
+    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory.Path, commitHead: true);
+    MakeModulesDirectory(repository.Root);
+    File.WriteAllText(Path.Combine(repository.Root, "b.json"), ValidBaseline);
+    var output = Path.Combine(repository.Root, ".work", "modules", "out.json");
+    File.WriteAllText(output, "an earlier file");
+    var scopeBase = repository.Git("rev-parse", "HEAD").Trim();
+
+    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, CommitOptions);
+
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit 0, got {run.ExitCode}: {run.Stderr}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    var bytes = File.Exists(output) ? File.ReadAllBytes(output) : [];
+    if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+    {
+        yield return "expected no byte order mark";
+    }
+
+    var expected = string.Join("\n",
+        "{",
+        "  \"schema\": \"refactor-modules-api-candidates\",",
+        "  \"schema_version\": 1,",
+        $"  \"scope\": {{\"base\":\"{scopeBase}\",\"head\":null,\"paths\":[]}},",
+        "  \"files\": [],",
+        "  \"not_in_baseline\": [],",
+        "  \"candidates\": []",
+        "}") + "\n";
+    var actual = new System.Text.UTF8Encoding(false).GetString(bytes);
+    if (actual != expected)
+    {
+        yield return $"expected the candidate file {expected.Replace("\n", "\\n")}, got {actual.Replace("\n", "\\n").Replace("\r", "\\r")}";
+    }
+
+    if (Directory.GetFiles(Path.GetDirectoryName(output)!).Any(file => file != output))
+    {
+        yield return "expected no temporary file left beside the output";
+    }
 }
 
 IEnumerable<string> PathRefusedFailures(string path)
