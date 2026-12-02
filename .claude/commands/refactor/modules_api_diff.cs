@@ -822,8 +822,10 @@ static class SurfaceScanner
         var surfaces = new Dictionary<string, TypeSurface>(StringComparer.Ordinal);
         foreach (var file in files)
         {
-            var tokens = CSharpLexer.Lex(read(file)).Tokens.Where(token => !token.Text.StartsWith('#')).ToList();
-            new FileScan(file.Path, tokens, surfaces).ScanScope("", null);
+            foreach (var tokens in DirectiveBranches.Streams(CSharpLexer.Lex(read(file)).Tokens))
+            {
+                new FileScan(file.Path, tokens, surfaces).ScanScope("", null);
+            }
         }
 
         return surfaces;
@@ -1007,7 +1009,11 @@ static class SurfaceScanner
             {
                 var declaration = Join(tokens.Skip(first).Take(terminator - first));
                 var text = tokens[terminator].Text == ";" ? $"{declaration};" : declaration;
-                type.Members.Add(new MemberSurface(key.Key, modifiers, text, new SourceLocation(path, tokens[first].Line), key.IsQualified));
+                var member = new MemberSurface(key.Key, modifiers, text, new SourceLocation(path, tokens[first].Line), key.IsQualified);
+                if (!type.Members.Any(known => known.Key == member.Key && known.Text == member.Text && known.Location == member.Location))
+                {
+                    type.Members.Add(member);
+                }
             }
 
             index = terminator;
@@ -1147,6 +1153,100 @@ static class SurfaceScanner
     }
 
     static bool IsWord(string text) => char.IsLetterOrDigit(text[0]) || text[0] is '_' or '"' or '\'' or '@' or '$';
+}
+
+static class DirectiveBranches
+{
+    public static IEnumerable<IReadOnlyList<Token>> Streams(IReadOnlyList<Token> tokens)
+    {
+        var position = 0;
+        var nodes = ReadNodes(tokens, ref position);
+        yield return Flatten(nodes);
+        foreach (var stream in OtherBranches(nodes, []))
+        {
+            yield return stream;
+        }
+    }
+
+    static List<object> ReadNodes(IReadOnlyList<Token> tokens, ref int position)
+    {
+        var nodes = new List<object>();
+        while (position < tokens.Count && tokens[position].Text is not ("#elif" or "#else" or "#endif"))
+        {
+            if (tokens[position].Text == "#if")
+            {
+                position++;
+                nodes.Add(ReadGroup(tokens, ref position));
+            }
+            else
+            {
+                nodes.Add(tokens[position]);
+                position++;
+            }
+        }
+
+        return nodes;
+    }
+
+    static List<List<object>> ReadGroup(IReadOnlyList<Token> tokens, ref int position)
+    {
+        var branches = new List<List<object>> { ReadNodes(tokens, ref position) };
+        while (position < tokens.Count && tokens[position].Text is "#elif" or "#else")
+        {
+            position++;
+            branches.Add(ReadNodes(tokens, ref position));
+        }
+
+        position += position < tokens.Count ? 1 : 0;
+        return branches;
+    }
+
+    static List<Token> Flatten(List<object> nodes)
+    {
+        var flat = new List<Token>();
+        foreach (var node in nodes)
+        {
+            if (node is Token token)
+            {
+                flat.Add(token);
+            }
+            else
+            {
+                flat.AddRange(Flatten(((List<List<object>>)node)[0]));
+            }
+        }
+
+        return flat;
+    }
+
+    static IEnumerable<IReadOnlyList<Token>> OtherBranches(List<object> nodes, List<Token> prefix)
+    {
+        var path = new List<Token>(prefix);
+        foreach (var node in nodes)
+        {
+            if (node is Token token)
+            {
+                path.Add(token);
+                continue;
+            }
+
+            var branches = (List<List<object>>)node;
+            for (var branch = 0; branch < branches.Count; branch++)
+            {
+                if (branch > 0)
+                {
+                    yield return [.. path, .. Flatten(branches[branch])];
+                }
+
+                foreach (var stream in OtherBranches(branches[branch], path))
+                {
+                    yield return stream;
+                }
+            }
+
+            path.AddRange(Flatten(branches[0]));
+        }
+    }
 }
 
 sealed record MemberName(string Key, bool IsQualified);
