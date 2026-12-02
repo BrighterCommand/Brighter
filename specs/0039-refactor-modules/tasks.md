@@ -1778,7 +1778,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: test for a body (`{` or `=>`) on interface members.
   - Traces to: ADR 0096 `member-added-abstract`; FR-16. Depends on: T19.1.
 
-- [ ] **TEST + IMPLEMENT: T19.3 — Adding `sealed` or `static`, or changing `class` to `struct`, is `type-modifiers-changed`**
+- [x] **TEST + IMPLEMENT: T19.3 — Adding `sealed` or `static`, or changing `class` to `struct`, is `type-modifiers-changed`**
   - **USE COMMAND**: `/tdd:test-first when one class gains sealed another gains static and a third changes from class to struct it should report three type-modifiers-changed`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `type-modifiers`); case `type-modifiers` (new)
