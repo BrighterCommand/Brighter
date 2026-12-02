@@ -52,7 +52,6 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
 {
     const string SCHEMA = "refactor-modules-record";
     const int SCHEMA_VERSION = 1;
-    const string CANDIDATE_RULES = "{\"hub_module\":{\"min_ca\":10,\"min_percent_public\":80.0},\"public_by_necessity\":{\"phrases\":[\"internal use only\",\"not intended for direct application use\"]},\"inheritance_seam\":{\"min_hooks\":10},\"test_pinning\":{\"min_files\":20,\"base_prefixes\":[\"IAmA\",\"IAmAn\"]}}";
 
     public static MeasuredRecord From(ProjectCatalogue catalogue) => From(catalogue, DependencyGraph.From(catalogue.Modules));
 
@@ -63,7 +62,7 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
         ("schema", RecordWriter.Text(SCHEMA)),
         ("schema_version", SCHEMA_VERSION.ToString(CultureInfo.InvariantCulture)),
         ("totals", Totals(catalogue, graph, faults)),
-        ("candidate_rules", CANDIDATE_RULES),
+        ("candidate_rules", CandidateRules.Json),
         ("modules", ModuleElements(catalogue, graph)),
         ("test_projects", TestProjectElements(catalogue.TestProjects)),
         ("edges", EdgeElements(graph)),
@@ -204,6 +203,14 @@ static class CandidateRules
     static readonly string[] PinningBasePrefixes = ["IAmA", "IAmAn"];
 
     static readonly string[] NecessityPhrases = ["internal use only", "not intended for direct application use"];
+
+    public static string Json =>
+        $"{{\"hub_module\":{{\"min_ca\":{HUB_MIN_CA},\"min_percent_public\":{TypeCatalogue.FormatPercent(HUB_MIN_PERCENT_PUBLIC)}}},"
+        + $"\"public_by_necessity\":{{\"phrases\":[{TextList(NecessityPhrases)}]}},"
+        + $"\"inheritance_seam\":{{\"min_hooks\":{SEAM_MIN_HOOKS}}},"
+        + $"\"test_pinning\":{{\"min_files\":{PINNING_MIN_FILES},\"base_prefixes\":[{TextList(PinningBasePrefixes)}]}}}}";
+
+    static string TextList(IEnumerable<string> values) => string.Join(",", values.Select(RecordWriter.Text));
 
     public static IReadOnlyList<Candidate> Apply(ProjectCatalogue catalogue, DependencyGraph graph) =>
         [.. HubModules(catalogue, graph), .. PublicByNecessity(catalogue), .. InheritanceSeams(catalogue), .. TestPinning(catalogue), .. SpuriousReferences(catalogue, graph), .. DuplicatedModules(catalogue)];
