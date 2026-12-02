@@ -898,7 +898,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: create the case by S10.
   - Traces to: ADR 0094 *The resolver fixtures*; FR-27 (C9); AC-6. Depends on: T7.4.
 
-- [ ] **TEST + IMPLEMENT: T7.6 — `mod-requirements-written`: next is `/spec:review requirements`, then `/refactor:modules-approve`**
+- [x] **TEST + IMPLEMENT: T7.6 — `mod-requirements-written`: next is `/spec:review requirements`, then `/refactor:modules-approve`**
   - **USE COMMAND**: `/tdd:test-first when mod-requirements-written adds requirements.md next should be /spec:review requirements then /refactor:modules-approve`
   - Test location: ".claude/test-fixtures/routing/"
   - Test file: `expect/mod-requirements-written.json`; case `specs/mod-requirements-written/`
