@@ -1266,7 +1266,7 @@ None. Two items were ruled before this list was approved:
 
 *ADR 0094 step 7 and ADR 0095 steps 4–6. Depends on Phase 11.*
 
-- [ ] **DOC: T12.1 — Write evaluate's run ladder EV1–EV7**
+- [x] **DOC: T12.1 — Write evaluate's run ladder EV1–EV7**
   - Do: write each rung, in order, from ADR 0094 *The other commands' ladders*:
     - EV1: the implemented-tasks stop, by `grep -E '^- \[[xX]\]'`.
     - EV2: the re-open message.
