@@ -138,7 +138,30 @@ P7 is the first step that writes a tracked file, and it writes only `after.json`
 
    7. The comparison and the judgement read the two records and the targets only. They write nothing: `check.md` is drafted at P10 and written at P11.
 
-Placeholder: Phase 21's later tasks write P9 to P13 here, from ADR 0096: the module smells MS-1 to MS-8 (P9), `check.md`'s forms and the checklist C1 to C12 (P10, P11), and `/refactor:smells` and the scheduling question (P12, P13).
+9. **P9. Apply the module smells.** Apply MS-1 to MS-7 to the two records and to `evaluation.md`'s `## Moves` and `## Module cards`, and classify each API candidate under FR-16. There is no sub-agent: the main agent reads the records, reads each candidate's declaration, and judges, as `/refactor:smells` does. Read the records as P8 reads them, by `diff` and one entry at a time by Grep, and never recount.
+   1. **The smells.** Each finding takes its Location from the row, and its Kind from the row:
+
+      | Id | Rule, on the records and `evaluation.md` | Location | Kind |
+      | --- | --- | --- | --- |
+      | MS-1 | `totals.internals_visible_to` in `after.json` is above 0. One finding per `internals_visible_to[]` entry | the entry's `path:line` | structural |
+      | MS-2 | an identity whose every baseline `types[]` entry is `internal` has an after entry that is `public` | the after entry's first declaration | structural |
+      | MS-3 | an after edge (A, B) where A has a card under `evaluation.md`'s `## Module cards` and B is not in that card's Allowed dependencies | the `references[]` line in A's after `modules[]` entry whose target is B | structural |
+      | MS-4 | an after `graph_faults[]` entry of kind `cycle`. It is pre-existing when a baseline `cycle` entry has exactly the same sorted `modules` list | the reference line from the cycle's first module to the next | structural |
+      | MS-5 | an after edge (A, B) that the baseline lacks, where after `I(B)` is greater than after `I(A)` | the reference line that makes the edge | structural |
+      | MS-6 | for each identity that a `type move` row moves, or that a `visibility/marker change` row makes `internal` or `marked`, after `test_constructions[identity].count` is above 0 | the after entry's first declaration; the files are listed under Evidence | structural |
+      | MS-7 | a baseline identity with no after `types[]` entry. It is a namespace change when the after record holds a type with the same `name` and `arity` in another namespace, and that type's identity is absent from the baseline record | the baseline entry's first declaration | `public API change` when the baseline entry is `public` and not `marked`, else structural |
+      | MS-8 | an API candidate that the main agent classifies as `unmarked-break` under FR-16, citing the declaration's `file:line` | the candidate's head location, or its base location for a removal | `public API change` |
+
+   2. **What each rule reads.** MS-1 to MS-7 read the records and `evaluation.md` only, so they are mechanical and the scope does not affect them. MS-3 and MS-6 read `evaluation.md` whatever the ADRs say, because the evaluation is the only authority for cards and moves. MS-8 reads the scope's API candidates, and is the one judged smell.
+   3. **Classify each API candidate.** For each candidate in `.work/modules/api-candidates.json`, Grep it, read its declaration at the `file:line` of its `base` and `head`, and classify it as one of FR-16's seven classes: `none`, `forwarded-move`, `addition`, `marking`, `deprecation`, `marked-change` and `unmarked-break`. A type marked in this refactoring is still unmarked for classification. A candidate classified `unmarked-break` is an MS-8 finding, with the declaration's `file:line` as its evidence. A candidate classified otherwise goes to **Worth a look**, naming its class and its evidence. When P6 was skipped there are no candidates, and MS-8 has no findings.
+   4. **Keep the list free of duplicates and silent drops.**
+      - A cycle whose module set differs from every baseline cycle is new. When it shares modules with a baseline cycle, its Evidence says so.
+      - A type that MS-7 reports and that also has a `type-removed` API candidate gets one finding. Its title names both ids, and its Evidence carries the candidate's classification.
+      - Each API candidate is accounted for exactly once: as an MS-8 finding, inside an MS-7 finding, or as one line of **Worth a look** naming its FR-16 class and its evidence. Candidates whose type the baseline record does not hold, listed in the candidate file's `not_in_baseline`, appear in **Worth a look** as one line listing them.
+   5. **A planned break keeps its finding.** An `unmarked-break` that `evaluation.md`'s `## Public API impact` already lists is still an MS-8 finding. Its Evidence names the evaluation row, so a reviewer sees that the break was planned and approved, possibly against the verdict.
+   6. P9 reads and judges only. It writes nothing: `check.md` is drafted at P10 and written at P11.
+
+Placeholder: Phase 21's later tasks write P10 to P13 here, from ADR 0096: `check.md`'s forms and the checklist C1 to C12 (P10, P11), and `/refactor:smells` and the scheduling question (P12, P13).
 
 The measurement run:
 
