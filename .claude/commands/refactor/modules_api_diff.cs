@@ -777,6 +777,10 @@ sealed class TypeSurface(string identity, string kind, string name)
 
     public bool IsObsoleteError { get; set; }
 
+    public HashSet<string> Modules { get; } = new(StringComparer.Ordinal);
+
+    public string ModulesText => string.Join(',', Modules.Order(StringComparer.Ordinal));
+
     public string TrackedText
     {
         get
@@ -874,6 +878,11 @@ static class SurfaceComparer
 
     static IEnumerable<ApiCandidate> TypeCandidates(TypeSurface before, TypeSurface after)
     {
+        if (!before.Modules.SetEquals(after.Modules))
+        {
+            yield return new ApiCandidate("type-module-changed", before.Identity, null, before.ModulesText, after.ModulesText, before.Location, after.Location);
+        }
+
         if (before.TrackedText != after.TrackedText)
         {
             yield return new ApiCandidate("type-modifiers-changed", before.Identity, null, before.TrackedText, after.TrackedText, before.Location, after.Location);
@@ -1078,6 +1087,7 @@ static class SurfaceScanner
             var surface = Surface(identity, kind, name);
             surface.Modifiers.UnionWith(modifiers);
             surface.Location ??= new SourceLocation(path, line);
+            surface.Modules.Add(ModuleOf(path));
             surface.IsObsoleteError |= obsoleteError;
             ReadHeader(surface);
             if (index >= tokens.Count)
@@ -1111,6 +1121,12 @@ static class SurfaceScanner
             }
 
             return surface;
+        }
+
+        static string ModuleOf(string filePath)
+        {
+            var segments = filePath.Split('/');
+            return segments.Length > 2 && segments[0] == "src" ? segments[1] : "";
         }
 
         static string IdentityOf(string namespaceName, TypeSurface? outer, string name, int arity)

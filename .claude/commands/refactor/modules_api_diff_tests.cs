@@ -83,6 +83,7 @@ void RunRows()
     Row("type-modifiers", () => CaseCandidatesFailures("type-modifiers"));
     Row("base-list", () => CaseCandidatesFailures("base-list"));
     Row("narrowing", () => CaseCandidatesFailures("narrowing"));
+    Row("moves", () => CaseCandidatesFailures("moves"));
     Row("obsolete", () => CaseCandidatesFailures("obsolete"));
     Row("interface-member-removed", () => CaseCandidatesFailures("interface-member-removed"));
     Row("multiline-signature", () => CaseCandidatesFailures("multiline-signature"));
