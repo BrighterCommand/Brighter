@@ -1577,7 +1577,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: add the output check, confining `--out` to `{cwd}/.work/modules/` only, with no `Path.GetTempPath()` clause.
   - Traces to: ADR 0096 *output check*, *Why the allow-list entry fixes the output path*; AC-59 (support). Depends on: T16.3.
 
-- [ ] **TEST + IMPLEMENT: T16.5 — The script refuses to run from a directory that is not the repository's top level**
+- [x] **TEST + IMPLEMENT: T16.5 — The script refuses to run from a directory that is not the repository's top level**
   - **USE COMMAND**: `/tdd:test-first when the API diff script runs from a subdirectory of the scratch repository it should exit 2 naming the root check`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `usage-root`)
