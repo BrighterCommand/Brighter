@@ -1756,6 +1756,15 @@ None. Two items were ruled before this list was approved:
   - Implementation should: collect the types that are public at the scope base and absent from the baseline.
   - Traces to: ADR 0096 *The candidate file* (`not_in_baseline`), *Risks* (baseline filter). Depends on: T18.7.
 
+- [ ] **TEST + IMPLEMENT: T18.9 — Normalised declaration text has a space after each comma, and member keys stay compact**
+  - **USE COMMAND**: `/tdd:test-first when a normalised declaration, type header or base-list entry holds a comma it should be followed by one space while member key parameter types stay without spaces`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (rows `multiline-signature`, `if-directive`, `type-header`); cases `multiline-signature`, `if-directive`, `type-header` (expected candidates in each README)
+  - Test should verify: `before`/`after` read `public void Turn(int degrees, string label)`, `public void Turn(long speed, bool fast)` and `<T> where T:class, new()`; the `member` keys (`method Turn(int,string)`, `method Turn(long)`) are unchanged.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: write one space after a comma in `SurfaceScanner.Join`; join a member key's parameter types without that space.
+  - Traces to: ADR 0096 *The candidate file* (normalised text, amended in the batch review of T18.3); AC-47. Depends on: T18.8.
+
 ## Phase 19 — API diff candidate kinds
 
 *ADR 0096 steps 6–7. The `obsolete` and `narrowing` cases sit here because each needs both type-level and member-level kinds. Depends on Phase 18. T19.8–T19.9 are O-1's cases.*
