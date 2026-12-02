@@ -1697,7 +1697,7 @@ None. Two items were ruled before this list was approved:
     - Add the `member-removed` kind.
   - Traces to: ADR 0096 steps 4–5, *candidate kinds*, *The lexical rules*; FR-25 (MS-8); AC-47. Depends on: T18.1.
 
-- [ ] **TEST + IMPLEMENT: T18.3 — A changed line inside a three-line signature is one `member-signature-changed` candidate at the signature's first line**
+- [x] **TEST + IMPLEMENT: T18.3 — A changed line inside a three-line signature is one `member-signature-changed` candidate at the signature's first line**
   - **USE COMMAND**: `/tdd:test-first when the second line of a three-line public method signature changes a parameter type it should report one member-signature-changed at the first line of the signature`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `multiline-signature`); case `multiline-signature`
