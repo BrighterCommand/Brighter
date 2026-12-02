@@ -1097,7 +1097,7 @@ None. Two items were ruled before this list was approved:
     - Paste the templates block.
   - Traces to: ADR 0094 *`/refactor:modules-approve`*; FR-27 (C4, C6, C8b); NFR-6. Depends on: T9.3.
 
-- [ ] **TEST + IMPLEMENT: T9.5 — `modules-design.md` carries the route and closing instructions, the flow check, the leftover-marker block, the three forms and its three templates**
+- [x] **TEST + IMPLEMENT: T9.5 — `modules-design.md` carries the route and closing instructions, the flow check, the leftover-marker block, the three forms and its three templates**
   - **USE COMMAND**: `/tdd:test-first when spec_text_tests adds modules-design.md to route closing templateRegistry and toolingFaultFiles it should fail until the file carries every identical copy`
   - Test location: ".claude/commands/spec/"
   - Test file: `spec_text_tests.cs`
