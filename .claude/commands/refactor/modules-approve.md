@@ -210,7 +210,7 @@ The main agent then checks the returned text against V1 to V9:
 | V8 | Additional context | `## Additional Context` does not link `evaluation.md` and `baseline.json`, or does not incorporate the module cards by reference |
 | V9 | Bypass record | the verdict is not `GO` and there is no `Bypassed findings` list naming each finding with its `evaluation.md` section, in the `{Finding}: {Subject} ({Section})` form |
 
-On any failure, send the draft back to the sub-agent once, with the failing checks named, and check the reply again. If a check still fails, the main agent fixes the text itself and checks it a last time. It never writes a file that fails a check. When no check can pass, it prints the failing checks and stops without writing `requirements.md`.
+On any failure, send the draft back to the sub-agent once, with the failing checks named, and check the reply again. If a check still fails, the main agent fixes the text itself and checks it a last time. It never writes a file that fails a check. When a check still fails after the main agent's fix, it prints the failing checks and stops without writing `requirements.md`. `evaluation` stays approved and `.requirements-approved` is not written, so the gate's state is row 3: say so, and say that running `/refactor:modules-approve` again drafts `requirements.md` afresh.
 
 The bypass record is the `**Evaluation verdict**: {verdict} — approved against this verdict on {YYYY-MM-DD}` line and the `Bypassed findings` list. A `GO` verdict has neither the suffix nor the list.
 

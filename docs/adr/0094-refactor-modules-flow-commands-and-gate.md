@@ -239,7 +239,7 @@ The gate launches a `Plan` sub-agent on the model that the README's policy table
 - the *Requirements Template* and *Declaration form* sections of `.claude/commands/spec/requirements.md`, read at run time
 - FR-21's rules, stated in the command file
 
-The sub-agent returns text. The main agent then checks it, sends it back once on any failure, and otherwise fixes it before writing. It never writes a file that fails a check.
+The sub-agent returns text. The main agent then checks it, sends it back once on any failure, and otherwise fixes it before writing. It never writes a file that fails a check. When a check still fails after the main agent's fix, the gate prints the failing checks and stops without writing `requirements.md`. `evaluation` stays approved and `.requirements-approved` is not written, so a re-run lands on row 3 and drafts again.
 
 | # | Check | Fails when |
 | --- | --- | --- |
