@@ -1769,7 +1769,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: add the `member-added-abstract` kind. A non-abstract addition gives no candidate.
   - Traces to: ADR 0096 *candidate kinds*; FR-16 (adding an abstract member); AC-47. Depends on: T18.8.
 
-- [ ] **TEST + IMPLEMENT: T19.2 — An interface member added with no body is `member-added-abstract`, and one with a default body is not**
+- [x] **TEST + IMPLEMENT: T19.2 — An interface member added with no body is `member-added-abstract`, and one with a default body is not**
   - **USE COMMAND**: `/tdd:test-first when an interface gains one bodyless member and one with a default body it should report member-added-abstract for the first only`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `interface-member-added`); case `interface-member-added` (new)
