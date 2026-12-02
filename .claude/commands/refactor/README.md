@@ -348,3 +348,9 @@ dotnet test
 - **`/spec:implement`** - Specification-driven implementation (uses TDD)
 - **`/commit`** - Standard commit (doesn't enforce separation)
 - **`/adr`** - Document significant refactoring decisions
+
+## The modules flow
+
+The `refactor-modules` flow takes a proposed change to Brighter's module boundaries from a measured survey of the tree, through an evaluated suggestion and an approval gate, into the ordinary `design`, `tasks` and implementation steps, and then checks the finished change against the baseline it started from. Its seven `/refactor:modules-*` commands carry the spec along the route that `.claude/flows/refactor-modules.flow` defines.
+
+Every number the flow states comes from the measurement record; the commands judge, the script counts.
