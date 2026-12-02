@@ -2158,7 +2158,7 @@ None. Two items were ruled before this list was approved:
   - Acceptance: each item holds.
   - Traces to: ADR 0096 step 11 items 2 and 5 (AC-54); FR-24, FR-25; NFR-4; AC-45, AC-54. Depends on: T23.6; Docker or another container runtime that `/test-infra:run-tests` can find.
 
-- [ ] **PROJECT: T23.8 — Check AC-47's ten synthetic changes, one at a time**
+- [!] **PROJECT: T23.8 — Check AC-47's ten synthetic changes, one at a time** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do: for each change, branch from T23.7's last commit (`git switch -c scratch/0039-ac47-{n} {sha}`), commit the change, run check, confirm the named finding, return with `git checkout scratch/0039-e2e`, and delete the branch (S6). The changes:
     - MS-1: the attribute added.
     - MS-2: an internal type made public.
