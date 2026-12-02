@@ -1214,7 +1214,7 @@ None. Two items were ruled before this list was approved:
   - Acceptance: each item holds. Record the AC-20 candidate list in `baselines.md` for T23.2.
   - Traces to: ADR 0094 step 6; FR-3, FR-13; NFR-3, NFR-8; AC-7, AC-20, AC-22, AC-52, AC-61, AC-75. Depends on: T11.1.
 
-- [ ] **DOC: T11.3 — Write suggest's validation steps S1–S6**
+- [x] **DOC: T11.3 — Write suggest's validation steps S1–S6**
   - Do: write each step from ADR 0094 *The starter*:
     - S1: `--definition refactor-modules` first, stopping on a tooling fault or on `valid` false (C1a).
     - S2: FR-14's usage line.
