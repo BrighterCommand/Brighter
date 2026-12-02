@@ -865,7 +865,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: nothing beyond the expectation file. The green comes from the command files in Phase 9.
   - Traces to: ADR 0094 step 2, *The resolver fixtures*; FR-27 (C1b); AC-6. Depends on: T7.1.
 
-- [ ] **TEST + IMPLEMENT: T7.3 — `mod-new`: a freshly suggested spec is on `refactor-modules` from its slip, valid and untampered, and next is `/refactor:modules-evaluate`**
+- [x] **TEST + IMPLEMENT: T7.3 — `mod-new`: a freshly suggested spec is on `refactor-modules` from its slip, valid and untampered, and next is `/refactor:modules-evaluate`**
   - **USE COMMAND**: `/tdd:test-first when the mod-new fixture holds README.md suggestion.md and an installed slip the report should show flow refactor-modules from slip valid untampered and next /refactor:modules-evaluate`
   - Test location: ".claude/test-fixtures/routing/"
   - Test file: `expect/mod-new.json`; case `specs/mod-new/` (`README.md`, `suggestion.md`, `.flow`, `.flow.record`)
