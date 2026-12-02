@@ -1239,7 +1239,7 @@ None. Two items were ruled before this list was approved:
   - Verification: S1 stays green.
   - Traces to: ADR 0094 *The starter* S7–S12; FR-14, FR-26 (suggest row); FR-27 (C2, C3a, C7); NFR-3. Depends on: T11.3.
 
-- [ ] **PROJECT: T11.5 — Hand-verify suggest: AC-23 to AC-28, AC-51 and AC-75 (suggest part)**
+- [!] **PROJECT: T11.5 — Hand-verify suggest: AC-23 to AC-28, AC-51 and AC-75 (suggest part)** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do, after S5 and on a scratch branch (S6):
     - AC-23: `/refactor:modules-suggest spurious-reference:Paramore.Brighter.Outbox.MsSql->Paramore.Brighter.Extensions.DependencyInjection`:
       - It creates `specs/0041-modules-{slug}/` with `README.md`, `suggestion.md`, `.flow` and `.flow.record`, and the resolver reports `refactor-modules`, valid and not tampered.
