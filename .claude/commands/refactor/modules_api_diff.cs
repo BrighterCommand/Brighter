@@ -1,6 +1,8 @@
 #nullable enable
 
 using System.Diagnostics;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 
 const string USAGE_LINE = "usage: dotnet run .claude/commands/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json --baseline specs/{dir}/baseline.json --base {sha} [--head {sha}] [--path {path}]...";
 
@@ -9,6 +11,7 @@ try
     var invocation = Invocation.Parse(args);
     OutputCheck.Verify(invocation.Out);
     RootCheck.Verify();
+    BaselineCheck.Verify(invocation.Baseline);
     return ExitStatus.InternalFault;
 }
 catch (UsageException exception)
@@ -78,6 +81,45 @@ static class RootCheck
         if (topLevel is null || !string.Equals(Path.TrimEndingDirectorySeparator(topLevel), Path.TrimEndingDirectorySeparator(current), StringComparison.Ordinal))
         {
             throw new UsageException("root check: the current directory is not the repository's top level");
+        }
+    }
+}
+
+static class BaselineCheck
+{
+    public static void Verify(string baseline)
+    {
+        if (!File.Exists(baseline))
+        {
+            throw new UsageException($"--baseline {baseline} is missing");
+        }
+
+        var record = Read(baseline);
+        if (record?["schema"]?.GetValue<object>()?.ToString() != "refactor-modules-record")
+        {
+            throw new UsageException($"--baseline {baseline} is not a refactor-modules-record");
+        }
+
+        if (record["schema_version"]?.ToJsonString() != "1")
+        {
+            throw new UsageException($"--baseline {baseline} does not have schema_version 1");
+        }
+
+        if (record["types"] is not JsonArray)
+        {
+            throw new UsageException($"--baseline {baseline} has no types array");
+        }
+    }
+
+    static JsonObject? Read(string baseline)
+    {
+        try
+        {
+            return JsonNode.Parse(File.ReadAllText(baseline)) as JsonObject;
+        }
+        catch (JsonException)
+        {
+            throw new UsageException($"--baseline {baseline} does not parse");
         }
     }
 }

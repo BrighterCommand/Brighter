@@ -11,6 +11,7 @@ const string ApiDiffScript = ".claude/commands/refactor/modules_api_diff.cs";
 int[] ApiDiffExitStatuses = [0, 2, 70];
 const string OutputArgument = ".work/modules/out.json";
 const string UsageLine = "usage: dotnet run .claude/commands/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json --baseline specs/{dir}/baseline.json --base {sha} [--head {sha}] [--path {path}]...";
+const string ValidBaseline = """{"schema":"refactor-modules-record","schema_version":1,"types":[]}""";
 string[] ValidOptions = ["--out", OutputArgument, "--baseline", "b.json", "--base", "abc"];
 
 var repositoryRoot = RepositoryLocator.Root();
@@ -60,6 +61,44 @@ void RunRows()
     Row("usage-out-directory", () => OutRefusedFailures(root => Path.Combine(root, ".work", "modules", "d.json"), root => Directory.CreateDirectory(Path.Combine(root, ".work", "modules", "d.json"))));
     Row("usage-root", RootRefusedFailures);
     Row("usage-out-accepted", () => OutAcceptedFailures(root => Path.Combine(root, ".work", "modules", "x.json"), MakeModulesDirectory));
+    Row("usage-baseline-missing", () => BaselineRefusedFailures(null));
+    Row("usage-baseline-unparsable", () => BaselineRefusedFailures("{ not json"));
+    Row("usage-baseline-other-schema", () => BaselineRefusedFailures("""{"schema":"something-else","schema_version":1,"types":[]}"""));
+    Row("usage-baseline-schema-version-2", () => BaselineRefusedFailures("""{"schema":"refactor-modules-record","schema_version":2,"types":[]}"""));
+}
+
+IEnumerable<string> BaselineRefusedFailures(string? baselineContent)
+{
+    using var caseDirectory = CaseDirectory.Create(repositoryRoot);
+    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory.Path, commitHead: true);
+    MakeModulesDirectory(repository.Root);
+    if (baselineContent is not null)
+    {
+        File.WriteAllText(Path.Combine(repository.Root, "b.json"), baselineContent);
+    }
+
+    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, ValidOptions);
+
+    if (run.ExitCode != 2)
+    {
+        yield return $"expected exit 2, got {run.ExitCode}";
+    }
+
+    var lines = run.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    if (lines.Length < 2 || !lines[0].StartsWith("modules-api-diff: usage: ", StringComparison.Ordinal) || !lines[0].Contains("--baseline"))
+    {
+        yield return $"expected the first stderr line to be 'modules-api-diff: usage: {{reason}}' naming --baseline, got: {run.Stderr}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    foreach (var failure in NothingWrittenFailures(repository.Root))
+    {
+        yield return failure;
+    }
 }
 
 void MakeModulesDirectory(string root) => Directory.CreateDirectory(Path.Combine(root, ".work", "modules"));
@@ -143,6 +182,7 @@ IEnumerable<string> OutAcceptedFailures(Func<string, string> outPath, Action<str
     using var caseDirectory = CaseDirectory.Create(repositoryRoot);
     using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory.Path, commitHead: true);
     prepare(repository.Root);
+    File.WriteAllText(Path.Combine(repository.Root, "b.json"), ValidBaseline);
 
     var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, ["--out", outPath(repository.Root), "--baseline", "b.json", "--base", "abc"]);
 
@@ -197,6 +237,7 @@ IEnumerable<string> NoUsageErrorFailures(string[] options)
     using var caseDirectory = CaseDirectory.Create(repositoryRoot);
     using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory.Path, commitHead: true);
     MakeModulesDirectory(repository.Root);
+    File.WriteAllText(Path.Combine(repository.Root, "b.json"), ValidBaseline);
 
     var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, options);
 
