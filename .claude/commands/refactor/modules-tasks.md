@@ -21,6 +21,18 @@ The flow check:
 `Spec {dir} is on flow {flow}, not refactor-modules. Use that flow's commands, or start a modules spec with /refactor:modules-suggest.`
 <!-- routing-text:modules-flow-check:end -->
 
+The resolution ladder. Apply these rungs in order. The first rung that fails prints its message and stops the command, and a stop at L1 to L4 creates or modifies no file.
+
+1. **L1.** Apply the route instructions above. When the resolver does not run, or prints no parseable `route-report:` line, print the resolver tooling-fault sentence they give, and stop.
+2. **L2.** The route instructions' last sentence applies: when `stop` is not `null`, print `stop.message` and stop. An invalid or tampered slip is reported here, before its flow name is trusted.
+3. **L3.** Apply the flow check above. When `flow.name` is not `refactor-modules`, print the flow-mismatch message and stop. A spec on another flow never reaches L4.
+4. **L4.** Find the step by its name, `tasks`: the entry of `steps` named `tasks`. When no step has that name, the step is not on the slip: print the Not on the route template, with `{command}` as `/refactor:modules-tasks` and `{flow}` as `flow.name`, and stop. When that step's `producer` is not `/refactor:modules-tasks`, print the Another producer template, with `{step}` as `tasks`, `{producer}` as that step's `producer`, `{command}` and `{flow}` as above, and stop.
+5. **L5.** The step's precondition (T1). Placeholder: Phase 14 writes this command's own ladder here.
+6. **L6.** The re-run rows of FR-26 (T2 and T3). Placeholder: Phase 14 writes them here.
+7. **L7.** The work, by reading `/spec:tasks`' procedure at run time, then the closing instructions above. Placeholder: Phase 14 writes the work here.
+
+A stop at L1 to L4 writes nothing.
+
 The closing instructions:
 
 <!-- routing-text:closing-instructions:begin -->

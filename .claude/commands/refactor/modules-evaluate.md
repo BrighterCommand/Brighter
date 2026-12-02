@@ -21,6 +21,18 @@ The flow check:
 `Spec {dir} is on flow {flow}, not refactor-modules. Use that flow's commands, or start a modules spec with /refactor:modules-suggest.`
 <!-- routing-text:modules-flow-check:end -->
 
+The resolution ladder. Apply these rungs in order. The first rung that fails prints its message and stops the command, and a stop at L1 to L4 creates or modifies no file.
+
+1. **L1.** Apply the route instructions above. When the resolver does not run, or prints no parseable `route-report:` line, print the resolver tooling-fault sentence they give, and stop.
+2. **L2.** The route instructions' last sentence applies: when `stop` is not `null`, print `stop.message` and stop. An invalid or tampered slip is reported here, before its flow name is trusted.
+3. **L3.** Apply the flow check above. When `flow.name` is not `refactor-modules`, print the flow-mismatch message and stop. A spec on another flow never reaches L4.
+4. **L4.** Find the step by kind: `known_kinds.evaluation`. When it is `null`, the step is not on the slip: print the Not on the route template, with `{command}` as `/refactor:modules-evaluate` and `{flow}` as `flow.name`, and stop. When `known_kinds.evaluation.producer` is not `/refactor:modules-evaluate`, print the Another producer template, with `{step}` as `known_kinds.evaluation.step`, `{producer}` as `known_kinds.evaluation.producer`, `{command}` and `{flow}` as above, and stop.
+5. **L5.** The step's precondition. Placeholder: Phase 12 writes this command's own ladder here, from its precondition rows.
+6. **L6.** The re-run rows of FR-26. Placeholder: Phase 12 writes them here.
+7. **L7.** The work, then the closing instructions above. Placeholder: Phase 12 writes the work here.
+
+A stop at L1 to L4 writes nothing.
+
 The measurement run:
 
 <!-- routing-text:modules-measure-run:begin -->
