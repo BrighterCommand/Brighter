@@ -1072,7 +1072,7 @@ None. Two items were ruled before this list was approved:
     - Paste the installation-steps, modules-measure-run and templates copies, and quote the resolver tooling-fault sentence.
   - Traces to: ADR 0094 *The registrations*, *`/refactor:modules-suggest`*; FR-27 (C2, C3a, C7); NFR-6. Depends on: T9.1.
 
-- [ ] **TEST + IMPLEMENT: T9.3 — `modules-evaluate.md` carries the route and closing instructions, the flow check, the measurement run, the three evaluation forms and its three templates**
+- [x] **TEST + IMPLEMENT: T9.3 — `modules-evaluate.md` carries the route and closing instructions, the flow check, the measurement run, the three evaluation forms and its three templates**
   - **USE COMMAND**: `/tdd:test-first when spec_text_tests adds modules-evaluate.md to route-instructions closing-instructions templateRegistry Next-step line Not on the route Another producer and toolingFaultFiles it should fail until the file carries all seven identical copies`
   - Test location: ".claude/commands/spec/"
   - Test file: `spec_text_tests.cs` (registrations at `:14-31`, `:47-61`, `:63-77`)
