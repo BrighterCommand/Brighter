@@ -1737,7 +1737,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: apply ADR 0093's `#if` rule in `SurfaceScanner`.
   - Traces to: ADR 0096 *`#if` groups*; *Known limitations* (`#if` item). Depends on: T18.5.
 
-- [ ] **TEST + IMPLEMENT: T18.7 — Changes to a marked type, an internal type, a private member or an explicit interface implementation give no candidate**
+- [x] **TEST + IMPLEMENT: T18.7 — Changes to a marked type, an internal type, a private member or an explicit interface implementation give no candidate**
   - **USE COMMAND**: `/tdd:test-first when the not-api case changes a baseline-marked type an internal type a private member and an explicit interface implementation there should be no candidates`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `not-api`); case `not-api` (new)
