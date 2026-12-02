@@ -928,7 +928,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: create the case by S10.
   - Traces to: ADR 0094 *The resolver fixtures*; FR-27 (design sub-flow); AC-6. Depends on: T7.7.
 
-- [ ] **TEST + IMPLEMENT: T7.9 — `mod-design-approved`: next is `/refactor:modules-tasks`**
+- [x] **TEST + IMPLEMENT: T7.9 — `mod-design-approved`: next is `/refactor:modules-tasks`**
   - **USE COMMAND**: `/tdd:test-first when mod-design-approved adds .design-approved next should be /refactor:modules-tasks`
   - Test location: ".claude/test-fixtures/routing/"
   - Test file: `expect/mod-design-approved.json`; case `specs/mod-design-approved/`
