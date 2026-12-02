@@ -836,7 +836,7 @@ None. Two items were ruled before this list was approved:
   - Items 3 and 5 move to T23.1 and T23.11.
   - Traces to: ADR 0093 step 13; NFR-7; AC-60. Depends on: T6.3.
 
-- [ ] **STRUCTURAL: T6.5 — Serialise `candidate_rules` from `CandidateRules`, so the thresholds are held once**
+- [x] **STRUCTURAL: T6.5 — Serialise `candidate_rules` from `CandidateRules`, so the thresholds are held once**
   - **USE COMMAND**: `/refactor:tidy-first serialise candidate_rules from CandidateRules' constants and remove the raw CANDIDATE_RULES const`
   - Change: `CandidateRules` writes the `candidate_rules` value from `HUB_MIN_CA`, `HUB_MIN_PERCENT_PUBLIC`, `NecessityPhrases`, `SEAM_MIN_HOOKS`, `PINNING_MIN_FILES` and `PinningBasePrefixes`; `MeasuredRecord`'s raw `CANDIDATE_RULES` const is deleted.
   - Behaviour unchanged: `candidates-order-rules` pins the line byte for byte and stays green, as do S1 and the `repository` row.
