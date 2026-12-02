@@ -1,11 +1,14 @@
 #nullable enable
 
+using System.Diagnostics;
+
 const string USAGE_LINE = "usage: dotnet run .claude/commands/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json --baseline specs/{dir}/baseline.json --base {sha} [--head {sha}] [--path {path}]...";
 
 try
 {
     var invocation = Invocation.Parse(args);
     OutputCheck.Verify(invocation.Out);
+    RootCheck.Verify();
     return ExitStatus.InternalFault;
 }
 catch (UsageException exception)
@@ -48,6 +51,33 @@ static class OutputCheck
         if (!Directory.Exists(Path.GetDirectoryName(fullPath)))
         {
             throw new UsageException($"--out {output} has no existing parent directory");
+        }
+    }
+}
+
+static class RootCheck
+{
+    public static void Verify()
+    {
+        var startInfo = new ProcessStartInfo("git")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        startInfo.ArgumentList.Add("rev-parse");
+        startInfo.ArgumentList.Add("--show-toplevel");
+
+        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("could not start git");
+        var output = process.StandardOutput.ReadToEndAsync();
+        process.StandardError.ReadToEndAsync();
+        process.WaitForExit();
+
+        var topLevel = process.ExitCode == 0 ? Path.GetFullPath(output.Result.Trim()) : null;
+        var current = Path.GetFullPath(Directory.GetCurrentDirectory());
+        if (topLevel is null || !string.Equals(Path.TrimEndingDirectorySeparator(topLevel), Path.TrimEndingDirectorySeparator(current), StringComparison.Ordinal))
+        {
+            throw new UsageException("root check: the current directory is not the repository's top level");
         }
     }
 }

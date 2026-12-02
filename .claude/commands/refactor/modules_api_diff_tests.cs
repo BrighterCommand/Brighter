@@ -58,6 +58,7 @@ void RunRows()
     Row("usage-out-not-json", () => OutRefusedFailures(root => Path.Combine(root, ".work", "modules", "x.txt"), MakeModulesDirectory));
     Row("usage-out-no-parent", () => OutRefusedFailures(root => Path.Combine(root, ".work", "modules", "missing", "x.json"), MakeModulesDirectory));
     Row("usage-out-directory", () => OutRefusedFailures(root => Path.Combine(root, ".work", "modules", "d.json"), root => Directory.CreateDirectory(Path.Combine(root, ".work", "modules", "d.json"))));
+    Row("usage-root", RootRefusedFailures);
     Row("usage-out-accepted", () => OutAcceptedFailures(root => Path.Combine(root, ".work", "modules", "x.json"), MakeModulesDirectory));
 }
 
@@ -101,6 +102,40 @@ IEnumerable<string> OutRefusedFailures(Func<string, string> outPath, Action<stri
     }
 
     return failures;
+}
+
+IEnumerable<string> RootRefusedFailures()
+{
+    using var caseDirectory = CaseDirectory.Create(repositoryRoot);
+    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory.Path, commitHead: true);
+    var subdirectory = Path.Combine(repository.Root, "src");
+    var modules = Path.Combine(subdirectory, ".work", "modules");
+    Directory.CreateDirectory(modules);
+    var output = Path.Combine(modules, "x.json");
+    var before = FilesUnder(repository.Root);
+
+    var run = ApiDiffRun.Invoke(subdirectory, apiDiffPath, ["--out", output, "--baseline", "b.json", "--base", "abc"]);
+
+    if (run.ExitCode != 2)
+    {
+        yield return $"expected exit 2, got {run.ExitCode}";
+    }
+
+    var lines = run.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    if (lines.Length < 2 || !lines[0].StartsWith("modules-api-diff: usage: ", StringComparison.Ordinal) || !lines[0].Contains("root check"))
+    {
+        yield return $"expected the first stderr line to be 'modules-api-diff: usage: {{reason}}' naming the root check, got: {run.Stderr}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    if (!before.SequenceEqual(FilesUnder(repository.Root)) || File.Exists(output))
+    {
+        yield return "expected no output file";
+    }
 }
 
 IEnumerable<string> OutAcceptedFailures(Func<string, string> outPath, Action<string> prepare)
