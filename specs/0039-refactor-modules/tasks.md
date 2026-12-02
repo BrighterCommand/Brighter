@@ -1613,7 +1613,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: make each path relative to the root, remove a leading `./`, and require `src/` or a path inside it.
   - Traces to: ADR 0096 *path check*, *The scope*; FR-24 (`src/` rule). Depends on: T16.7.
 
-- [ ] **TEST + IMPLEMENT: T16.9 — A scope with no changed `src/` C# file succeeds with an empty candidate file in the fixed layout**
+- [x] **TEST + IMPLEMENT: T16.9 — A scope with no changed `src/` C# file succeeds with an empty candidate file in the fixed layout**
   - **USE COMMAND**: `/tdd:test-first when the scope has no changed src cs file the API diff script should exit 0 and write schema refactor-modules-api-candidates version 1 with scope base head null paths and empty files not_in_baseline and candidates arrays one entry per line`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `empty-scope`)
