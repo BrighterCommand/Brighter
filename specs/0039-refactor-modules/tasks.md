@@ -1410,7 +1410,7 @@ None. Two items were ruled before this list was approved:
   - Verification: S1 stays green.
   - Traces to: ADR 0094 *The first question*; FR-20. Depends on: T13.1.
 
-- [ ] **DOC: T13.3 — Write the drafting of `requirements.md`: the `Plan` sub-agent, its inputs and V1–V9**
+- [x] **DOC: T13.3 — Write the drafting of `requirements.md`: the `Plan` sub-agent, its inputs and V1–V9**
   - Do:
     - Launch `Plan` on `opus`. The prompt holds:
       - `evaluation.md` and `suggestion.md`, as text
