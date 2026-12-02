@@ -1126,7 +1126,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: create the file with the front matter given verbatim in ADR 0096 *`/refactor:modules-check`*. Paste the five copies, and quote the resolver tooling-fault sentence.
   - Traces to: ADR 0094 *`/refactor:modules-check`, route half*, step 4; ADR 0096 front matter; ADR 0095 step 3; AC-6. Depends on: T9.6.
 
-- [ ] **PROJECT: T9.8 — Characterise every `mod-*` expectation, and confirm the shared-violations and size checks**
+- [!] **PROJECT: T9.8 — Characterise every `mod-*` expectation, and confirm the shared-violations and size checks** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do:
     - Each of the ten `mod-*` rows went red on R4/R15 only (risk K1), so see each fail under a named mutation of `.claude/flows/refactor-modules.flow`. A spec with a slip resolves from its own installed `.flow`, not from the definition (`resolve_route.cs:889-896`), so a mutation reaches a row only when it is re-installed into that case. For each mutation (a)–(h), which between them name all ten cases, on its own scratch branch (S6):
       1. Mutate the definition, as named below.
