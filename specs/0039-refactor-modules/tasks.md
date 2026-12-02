@@ -908,7 +908,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: create the case by S10.
   - Traces to: ADR 0094 *The resolver fixtures*; AC-6. Depends on: T7.5.
 
-- [ ] **TEST + IMPLEMENT: T7.7 — `mod-requirements-approved`: next is `/refactor:modules-design`, and the tasks precondition is false**
+- [x] **TEST + IMPLEMENT: T7.7 — `mod-requirements-approved`: next is `/refactor:modules-design`, and the tasks precondition is false**
   - **USE COMMAND**: `/tdd:test-first when mod-requirements-approved adds .requirements-approved next should be /refactor:modules-design and the tasks step precondition should not hold`
   - Test location: ".claude/test-fixtures/routing/"
   - Test file: `expect/mod-requirements-approved.json`; case `specs/mod-requirements-approved/`
