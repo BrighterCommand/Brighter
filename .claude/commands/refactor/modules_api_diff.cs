@@ -750,7 +750,7 @@ sealed record SourceLocation(string Path, int Line);
 
 sealed record ApiCandidate(string Kind, string Type, string? Member, string? Before, string? After, SourceLocation? Base, SourceLocation? Head);
 
-sealed record MemberSurface(string Key, IReadOnlyList<string> Modifiers, string Text, SourceLocation Location, bool IsQualified)
+sealed record MemberSurface(string Key, IReadOnlyList<string> Modifiers, string Text, SourceLocation Location, bool IsQualified, bool IsObsoleteError)
 {
     public bool IsPublicApi(bool inInterface) =>
         !IsQualified && (Modifiers.Contains("public") || (Modifiers.Contains("protected") && !Modifiers.Contains("private")) || (inInterface && !HasAccessModifier));
@@ -774,6 +774,8 @@ sealed class TypeSurface(string identity, string kind, string name)
     public bool IsInterface => Kind == "interface";
 
     public SourceLocation? Location { get; set; }
+
+    public bool IsObsoleteError { get; set; }
 
     public string TrackedText
     {
@@ -882,6 +884,11 @@ static class SurfaceComparer
             yield return new ApiCandidate("type-visibility-narrowed", before.Identity, null, before.AccessText, after.AccessText, before.Location, after.Location);
         }
 
+        if (after.IsObsoleteError && !before.IsObsoleteError)
+        {
+            yield return new ApiCandidate("type-obsolete-error", before.Identity, null, null, after.AccessText, before.Location, after.Location);
+        }
+
         foreach (var entry in before.BaseList.Except(after.BaseList).Order(StringComparer.Ordinal))
         {
             yield return new ApiCandidate("type-base-removed", before.Identity, null, entry, null, before.Location, after.Location);
@@ -920,6 +927,15 @@ static class SurfaceComparer
             if (head is not null && !member.Modifiers.ToHashSet().SetEquals(head.Modifiers))
             {
                 yield return new ApiCandidate("member-modifiers-changed", before.Identity, member.Key, member.Text, head.Text, member.Location, head.Location);
+            }
+        }
+
+        foreach (var member in before.Members.Where(member => member.IsPublicApi(before.IsInterface)))
+        {
+            var head = after.Member(member.Key);
+            if (head is not null && head.IsObsoleteError && !member.IsObsoleteError)
+            {
+                yield return new ApiCandidate("member-obsolete-error", before.Identity, member.Key, null, head.Text, member.Location, head.Location);
             }
         }
 
@@ -1004,7 +1020,7 @@ static class SurfaceScanner
 
         void ReadDeclaration(string namespaceName, TypeSurface? outer)
         {
-            SkipAttributeLists();
+            var obsoleteError = SkipAttributeLists();
             var first = index;
             if (outer is null && At("namespace"))
             {
@@ -1020,7 +1036,7 @@ static class SurfaceScanner
             }
             else if (index < tokens.Count && TypeKeywords.Contains(tokens[index].Text))
             {
-                ReadType(namespaceName, outer, modifiers, tokens[first].Line);
+                ReadType(namespaceName, outer, modifiers, tokens[first].Line, obsoleteError);
             }
             else if (outer is null)
             {
@@ -1028,7 +1044,7 @@ static class SurfaceScanner
             }
             else
             {
-                ReadMember(outer, first, afterModifiers, modifiers);
+                ReadMember(outer, first, afterModifiers, modifiers, obsoleteError);
             }
         }
 
@@ -1046,7 +1062,7 @@ static class SurfaceScanner
             ScanScope(namespaceName.Length == 0 ? name.ToString() : $"{namespaceName}.{name}", null);
         }
 
-        void ReadType(string namespaceName, TypeSurface? outer, IReadOnlyList<string> modifiers, int line)
+        void ReadType(string namespaceName, TypeSurface? outer, IReadOnlyList<string> modifiers, int line, bool obsoleteError)
         {
             var kind = tokens[index].Text;
             index++;
@@ -1062,6 +1078,7 @@ static class SurfaceScanner
             var surface = Surface(identity, kind, name);
             surface.Modifiers.UnionWith(modifiers);
             surface.Location ??= new SourceLocation(path, line);
+            surface.IsObsoleteError |= obsoleteError;
             ReadHeader(surface);
             if (index >= tokens.Count)
             {
@@ -1172,7 +1189,7 @@ static class SurfaceScanner
             }
         }
 
-        void ReadMember(TypeSurface type, int first, int headerStart, IReadOnlyList<string> modifiers)
+        void ReadMember(TypeSurface type, int first, int headerStart, IReadOnlyList<string> modifiers, bool obsoleteError)
         {
             index = headerStart;
             var terminator = FindTerminator();
@@ -1182,7 +1199,7 @@ static class SurfaceScanner
             {
                 var declaration = Join(tokens.Skip(first).Take(terminator - first));
                 var text = tokens[terminator].Text == ";" ? $"{declaration};" : declaration;
-                var member = new MemberSurface(key.Key, modifiers, text, new SourceLocation(path, tokens[first].Line), key.IsQualified);
+                var member = new MemberSurface(key.Key, modifiers, text, new SourceLocation(path, tokens[first].Line), key.IsQualified, obsoleteError);
                 if (!type.Members.Any(known => known.Key == member.Key && known.Text == member.Text && known.Location == member.Location))
                 {
                     type.Members.Add(member);
@@ -1283,10 +1300,12 @@ static class SurfaceScanner
             SkipBody();
         }
 
-        void SkipAttributeLists()
+        bool SkipAttributeLists()
         {
+            var obsoleteError = false;
             while (At("["))
             {
+                var start = index;
                 var depth = 0;
                 do
                 {
@@ -1294,7 +1313,49 @@ static class SurfaceScanner
                     index++;
                 }
                 while (index < tokens.Count && depth > 0);
+
+                obsoleteError |= HoldsObsoleteError(start, index);
             }
+
+            return obsoleteError;
+        }
+
+        bool HoldsObsoleteError(int start, int end)
+        {
+            for (var position = start; position < end; position++)
+            {
+                if (tokens[position].Text is "Obsolete" or "ObsoleteAttribute" && ArgumentsContainTrue(position + 1, end))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        bool ArgumentsContainTrue(int start, int end)
+        {
+            if (start >= end || tokens[start].Text != "(")
+            {
+                return false;
+            }
+
+            var depth = 0;
+            for (var position = start; position < end; position++)
+            {
+                depth += tokens[position].Text == "(" ? 1 : tokens[position].Text == ")" ? -1 : 0;
+                if (depth == 0)
+                {
+                    return false;
+                }
+
+                if (tokens[position].Text == "true")
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         List<string> ReadModifiers()
