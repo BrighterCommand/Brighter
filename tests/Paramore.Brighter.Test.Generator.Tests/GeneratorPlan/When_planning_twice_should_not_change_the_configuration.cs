@@ -31,15 +31,15 @@ using Xunit;
 namespace Paramore.Brighter.Test.Generator.Tests.GeneratorPlan;
 
 /// <summary>
-/// <c>Plan</c> exists so that a caller can ask what the generator would write without writing it -
-/// which is only worth anything if asking leaves the configuration as it found it. The prefix the
-/// templates read is not always the one the configuration file declares, and the obvious way to
-/// reconcile that is to edit the configuration on the way past. Then planning becomes a mutation,
-/// planning twice disagrees with planning once, and the caller the new API invites - plan, inspect,
-/// then generate - gets a different answer than the one they inspected.
+/// <c>Plan</c> leaves the configuration as it found it, so planning twice agrees with planning once.
 /// </summary>
+/// <remarks>
+/// The prefix the templates read is not always the one the configuration declares; reconciling it
+/// by editing the configuration would give a plan-inspect-generate caller a different answer.
+/// </remarks>
 public class GenerationPlanPurityTests
 {
+    // The multiple forms, whose model prefix is dot-qualified while their destination folder name is not.
     private static TestConfiguration MultipleGatewaysAndOutboxes() => new()
     {
         Namespace = "Sample.Tests",
@@ -51,8 +51,7 @@ public class GenerationPlanPurityTests
     [Fact]
     public void When_planning_twice_should_not_change_the_configuration()
     {
-        // Arrange — the multiple-gateway and multiple-outbox forms, whose model prefix is
-        // dot-qualified while their destination folder name is not
+        // Arrange
         var configuration = MultipleGatewaysAndOutboxes();
 
         // Act
@@ -61,7 +60,7 @@ public class GenerationPlanPurityTests
         new Generators.OutboxGenerator(
             NullLogger<Generators.OutboxGenerator>.Instance).Plan(configuration);
 
-        // Assert — the caller's own configuration objects still say what the file said
+        // Assert
         Assert.Equal(string.Empty, configuration.MessagingGateways!["Sample"].Prefix);
         Assert.Equal(string.Empty, configuration.Outboxes!["Sample"].Prefix);
     }
@@ -78,7 +77,7 @@ public class GenerationPlanPurityTests
         var first = gatewayGenerator.Plan(configuration).Select(file => file.DestinationPath).ToArray();
         var second = gatewayGenerator.Plan(configuration).Select(file => file.DestinationPath).ToArray();
 
-        // Assert — and non-vacuously: a plan of nothing would satisfy equality trivially
+        // Assert
         Assert.NotEmpty(first);
         Assert.Equal(first, second);
     }

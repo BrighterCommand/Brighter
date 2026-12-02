@@ -29,9 +29,8 @@ using Xunit;
 namespace Paramore.Brighter.Test.Generator.Tests.GeneratedFileAudit;
 
 /// <summary>
-/// The other direction. A generation code path that is dropped, or a project that is never
-/// regenerated after the generator changes, leaves files the configuration asks for absent from
-/// the tree - and absent tests raise no alarm of their own, because nothing runs to notice.
+/// Every file the configuration asks for is in the tree; an absent test raises no alarm of its own.
+/// See <see cref="GeneratedTreeAudit.Missing"/>.
 /// </summary>
 [Collection(RepositoryTreeAuditCollection.NAME)]
 public class GeneratedTreeMissingFileAuditTests(RepositoryTreeAudit repository)
@@ -45,11 +44,9 @@ public class GeneratedTreeMissingFileAuditTests(RepositoryTreeAudit repository)
         // Act
         var missing = audit.Missing;
 
-        // Assert - an audit that walked nothing would satisfy the emptiness below trivially, so
-        // pin that it found a tree to read before reading its answer
+        // Assert
         Assert.NotEmpty(audit.OnDisk);
 
-        // Assert - every file the generator would write is on disk
         Assert.True(missing.Count == 0,
             "File(s) the current configuration would produce that are absent from the tree. " +
             "Run ./generate-test.sh and commit the result:\n" +
