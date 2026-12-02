@@ -2116,7 +2116,7 @@ None. Two items were ruled before this list was approved:
   - Acceptance: each item holds.
   - Traces to: FR-20, FR-21, FR-27; NFR-4; AC-5, AC-34, AC-39, AC-40, AC-56, AC-67. Depends on: T23.3.
 
-- [ ] **PROJECT: T23.5 — Design option F, and review and approve it with the `/spec:*` commands**
+- [!] **PROJECT: T23.5 — Design option F, and review and approve it with the `/spec:*` commands** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do:
     - Run `/refactor:modules-design`. Commit.
     - AC-42: the frontmatter checks pass, `.adr-list` names the ADR, the index is regenerated, the five H4s are present, and Type forwards is `none`, matching `## Moves`.
