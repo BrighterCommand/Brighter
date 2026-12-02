@@ -81,6 +81,7 @@ void RunRows()
     Row("interface-member-removed", () => CaseCandidatesFailures("interface-member-removed"));
     Row("multiline-signature", () => CaseCandidatesFailures("multiline-signature"));
     Row("noise", () => CaseCandidatesFailures("noise", ["    {\"path\":\"src/Acme/Sprocket.cs\",\"status\":\"modified\"}"]));
+    Row("nested", () => CaseCandidatesFailures("nested", ["    {\"path\":\"src/Acme/Sprocket.cs\",\"status\":\"modified\"}"]));
 }
 
 IEnumerable<string> CaseCandidatesFailures(string caseName, string[]? expectedFiles = null)

@@ -753,6 +753,14 @@ sealed class TypeSurface(string identity, string kind, string name)
 
     public bool IsInterface => Kind == "interface";
 
+    public HashSet<string> Modifiers { get; } = new(StringComparer.Ordinal);
+
+    public bool IsNested => Identity.Contains('+');
+
+    public string OutermostIdentity => IsNested ? Identity.Substring(0, Identity.IndexOf('+')) : Identity;
+
+    public bool SaysPublicOrProtected => Modifiers.Contains("public") || Modifiers.Contains("protected");
+
     public MemberSurface? Member(string key) => Members.FirstOrDefault(member => member.Key == key);
 }
 
@@ -769,14 +777,15 @@ sealed class BaselineFilter(IReadOnlySet<string> passing)
         return new BaselineFilter(passing);
     }
 
-    public bool Passes(string identity) => passing.Contains(identity);
+    public bool Passes(TypeSurface type) =>
+        passing.Contains(type.OutermostIdentity) && (!type.IsNested || type.SaysPublicOrProtected);
 }
 
 static class SurfaceComparer
 {
     public static IReadOnlyList<ApiCandidate> Compare(IReadOnlyDictionary<string, TypeSurface> before, IReadOnlyDictionary<string, TypeSurface> after, BaselineFilter filter) =>
         before.Values
-            .Where(type => filter.Passes(type.Identity) && after.ContainsKey(type.Identity))
+            .Where(type => filter.Passes(type) && after.ContainsKey(type.Identity))
             .SelectMany(type => RemovedMembers(type, after[type.Identity]))
             .OrderBy(candidate => candidate.Type, StringComparer.Ordinal)
             .ThenBy(candidate => candidate.Member, StringComparer.Ordinal)
@@ -872,7 +881,7 @@ static class SurfaceScanner
             }
             else if (index < tokens.Count && TypeKeywords.Contains(tokens[index].Text))
             {
-                ReadType(namespaceName, outer);
+                ReadType(namespaceName, outer, modifiers);
             }
             else if (outer is null)
             {
@@ -898,7 +907,7 @@ static class SurfaceScanner
             ScanScope(namespaceName.Length == 0 ? name.ToString() : $"{namespaceName}.{name}", null);
         }
 
-        void ReadType(string namespaceName, TypeSurface? outer)
+        void ReadType(string namespaceName, TypeSurface? outer, IReadOnlyList<string> modifiers)
         {
             var kind = tokens[index].Text;
             index++;
@@ -912,6 +921,7 @@ static class SurfaceScanner
             var arity = ReadArity();
             var identity = IdentityOf(namespaceName, outer, name, arity);
             var surface = Surface(identity, kind, name);
+            surface.Modifiers.UnionWith(modifiers);
             SkipHeader();
             if (index >= tokens.Count)
             {
