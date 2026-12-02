@@ -354,3 +354,15 @@ dotnet test
 The `refactor-modules` flow takes a proposed change to Brighter's module boundaries from a measured survey of the tree, through an evaluated suggestion and an approval gate, into the ordinary `design`, `tasks` and implementation steps, and then checks the finished change against the baseline it started from. Its seven `/refactor:modules-*` commands carry the spec along the route that `.claude/flows/refactor-modules.flow` defines.
 
 Every number the flow states comes from the measurement record; the commands judge, the script counts.
+
+### The flow check
+
+Each of `/refactor:modules-evaluate`, `/refactor:modules-approve`, `/refactor:modules-design`, `/refactor:modules-tasks` and `/refactor:modules-check` carries an identical copy of the flow check. It is rung L3 of the resolution ladder: it runs after L2's stop, violations and tamper cases, and before L4, so a spec on another flow never reaches the "Not on the route" or "Another producer" template.
+
+<!-- routing-text:modules-flow-check:begin -->
+1. Read `flow.name` from the route report. It is `feature` for a legacy spec with no `.flow`.
+2. When `flow.name` is `refactor-modules`, continue to the next rung.
+3. Otherwise create or modify no file, print the following, and stop, with `{dir}` the last path segment of `spec` and `{flow}` the value of `flow.name`:
+
+`Spec {dir} is on flow {flow}, not refactor-modules. Use that flow's commands, or start a modules spec with /refactor:modules-suggest.`
+<!-- routing-text:modules-flow-check:end -->
