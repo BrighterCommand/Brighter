@@ -958,7 +958,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: create the case by S10.
   - Traces to: ADR 0094 *The flow definition* member table; C-11; AC-6. Depends on: T7.10.
 
-- [ ] **TEST + IMPLEMENT: T7.12 — `mod-leftover-marker`: `requirements` approved with `requirements.md` absent is reported as such, which is row 5a's state**
+- [x] **TEST + IMPLEMENT: T7.12 — `mod-leftover-marker`: `requirements` approved with `requirements.md` absent is reported as such, which is row 5a's state**
   - **USE COMMAND**: `/tdd:test-first when mod-leftover-marker holds the evaluation artefacts .evaluation-approved and .requirements-approved but no requirements.md steps 1 approved should be true and artefacts_present false`
   - Test location: ".claude/test-fixtures/routing/"
   - Test file: `expect/mod-leftover-marker.json`; case `specs/mod-leftover-marker/`
