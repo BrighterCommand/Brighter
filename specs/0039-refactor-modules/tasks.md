@@ -888,7 +888,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: create the case by S10.
   - Traces to: ADR 0094 *The flow definition* member table; FR-27 (C5b); AC-6. Depends on: T7.3.
 
-- [ ] **TEST + IMPLEMENT: T7.5 — `mod-evaluation-approved`: the gate's previous step is approved, and design's precondition names the gate**
+- [x] **TEST + IMPLEMENT: T7.5 — `mod-evaluation-approved`: the gate's previous step is approved, and design's precondition names the gate**
   - **USE COMMAND**: `/tdd:test-first when mod-evaluation-approved adds .evaluation-approved next should still be /refactor:modules-approve, the gate's previous_approved should be true, and the design precondition message should name /refactor:modules-approve`
   - Test location: ".claude/test-fixtures/routing/"
   - Test file: `expect/mod-evaluation-approved.json`; case `specs/mod-evaluation-approved/` (the marker holds one provenance line)
