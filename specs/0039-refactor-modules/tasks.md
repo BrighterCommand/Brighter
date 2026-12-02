@@ -1756,13 +1756,13 @@ None. Two items were ruled before this list was approved:
   - Implementation should: collect the types that are public at the scope base and absent from the baseline.
   - Traces to: ADR 0096 *The candidate file* (`not_in_baseline`), *Risks* (baseline filter). Depends on: T18.7.
 
-- [ ] **TEST + IMPLEMENT: T18.9 — Normalised declaration text has a space after each comma, and member keys stay compact**
-  - **USE COMMAND**: `/tdd:test-first when a normalised declaration, type header or base-list entry holds a comma it should be followed by one space while member key parameter types stay without spaces`
+- [ ] **TEST + IMPLEMENT: T18.9 — Normalised declaration text has a space after each comma and before a name that follows `>`, `]` or `?`, and member keys stay compact**
+  - **USE COMMAND**: `/tdd:test-first when a normalised declaration, type header or base-list entry holds a comma, or a word follows a closing >, ] or ?, it should have one space there while member key parameter types stay without spaces`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (rows `multiline-signature`, `if-directive`, `type-header`); cases `multiline-signature`, `if-directive`, `type-header` (expected candidates in each README)
-  - Test should verify: `before`/`after` read `public void Turn(int degrees, string label)`, `public void Turn(long speed, bool fast)` and `<T> where T:class, new()`; the `member` keys (`method Turn(int,string)`, `method Turn(long)`) are unchanged.
+  - Test should verify: the `multiline-signature` case's third parameter becomes `IDictionary<string, int> labels` on both sides, so its `member` is `method Turn(int,IDictionary<string,int>)` and its texts are `public void Turn(int degrees, IDictionary<string, int> labels)` / `public void Turn(long degrees, IDictionary<string, int> labels)`; `if-directive`'s after reads `public void Turn(long speed, bool fast)`; `type-header`'s after reads `<T> where T:class, new()`.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
-  - Implementation should: write one space after a comma in `SurfaceScanner.Join`; join a member key's parameter types without that space.
+  - Implementation should: in `SurfaceScanner.Join`, write one space after a comma and before a word-like token that follows `>`, `]` or `?`; join a member key's parameter types without those spaces.
   - Traces to: ADR 0096 *The candidate file* (normalised text, amended in the batch review of T18.3); AC-47. Depends on: T18.8.
 
 ## Phase 19 — API diff candidate kinds
