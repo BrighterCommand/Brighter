@@ -748,7 +748,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: add `UseEvidence` over code tokens only, and record using directives, dotted-name prefixes and identifier sets in `FileFacts`.
   - Traces to: FR-13; ADR 0093 *The candidate rules* (U1–U4 preamble); AC-21. Depends on: T5.5.
 
-- [!] **TEST + IMPLEMENT: T5.7 — A using directive (U1) or a qualified name (U2) of a namespace that B declares makes the reference used** <!-- RALPH-FAILED: row candidates-u1-u2 passes on arrival because T5.6 delivered U1 and U2 in UseEvidence; the task names no mutation. Owner: choose a mutation or accept as already complete. The row is saved untracked as specs/0039-refactor-modules/ralph-T5.7-row.patch -->
+- [x] **TEST + IMPLEMENT: T5.7 — A using directive (U1) or a qualified name (U2) of a namespace that B declares makes the reference used**
   - **USE COMMAND**: `/tdd:test-first when A has using B.Ns or global using or using static or an alias of it or writes global::B.Ns.Type in code the edge A->B should not be a spurious-reference candidate`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `candidates-u1-u2`); fixture `candidates`
@@ -757,7 +757,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: implement U1 and U2, comparing against the full namespace names declared in B, never against their prefixes.
   - Traces to: FR-13; ADR 0093 U1, U2; AC-21. Depends on: T5.6.
 
-- [!] **TEST + IMPLEMENT: T5.8 — A simple name of a public type of B (U3, including the name without `Attribute`) or a shared namespace (U4) makes the reference used** <!-- RALPH-FAILED: row candidates-u3-u4 passes on arrival because T5.6 delivered U3 and U4 in UseEvidence; the task names no mutation. Owner: choose a mutation or accept as already complete. The row is saved untracked as specs/0039-refactor-modules/ralph-T5.8-row.patch -->
+- [x] **TEST + IMPLEMENT: T5.8 — A simple name of a public type of B (U3, including the name without `Attribute`) or a shared namespace (U4) makes the reference used**
   - **USE COMMAND**: `/tdd:test-first when A names B's public type Widget or writes [Marker] for MarkerAttribute or declares a namespace B also declares the edge should not be a spurious-reference candidate`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `candidates-u3-u4`); fixture `candidates`
@@ -778,7 +778,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: read the raw text for this count only.
   - Traces to: FR-13 (differing-line count); ADR 0093 *The candidate rules*; AC-21, AC-71. Depends on: T5.8.
 
-- [!] **TEST + IMPLEMENT: T5.10 — Candidates are ordered by kind, then subject, carry `{kind}:{subject}` ids, and the record carries the rules it applied** <!-- RALPH-FAILED: row candidates-order-rules passes on arrival (T5.1–T5.9 delivered the order, ids and the candidate_rules line); no named mutation. Also: candidate_rules is still a raw const on MeasuredRecord, duplicating CandidateRules' thresholds (a structural tidy the row cannot see). Row saved untracked as specs/0039-refactor-modules/ralph-T5.10-row.patch -->
+- [x] **TEST + IMPLEMENT: T5.10 — Candidates are ordered by kind, then subject, carry `{kind}:{subject}` ids, and the record carries the rules it applied**
   - **USE COMMAND**: `/tdd:test-first when the candidates fixture is measured candidates should run hub by-necessity seam pinning spurious duplicated each sorted by subject with ids kind colon subject and candidate_rules should hold the ADR thresholds phrases and prefixes`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `candidates-order-rules`); fixture `candidates`
@@ -794,7 +794,7 @@ None. Two items were ruled before this list was approved:
 
 *ADR 0093 steps 10, 11 and 13 (items 1, 2 and 4). Depends on Phase 5.*
 
-- [!] **TEST + IMPLEMENT: T6.1 — Two runs over byte-identical trees give byte-identical records, whatever the creation order, the current directory or the locale** <!-- RALPH-FAILED: row determinism was red only because the candidates fixture held no generic type (no backtick identity); with a tracked Box<T> added to src/K01 it passes with no production change. Bytes were already equal across creation order, cwd and tr_TR. No named mutation. Row, fixture file and README note saved untracked as specs/0039-refactor-modules/ralph-T6.1-row.patch -->
+- [x] **TEST + IMPLEMENT: T6.1 — Two runs over byte-identical trees give byte-identical records, whatever the creation order, the current directory or the locale**
   - **USE COMMAND**: `/tdd:test-first when the candidates fixture is materialised twice the second in reverse creation order and measured from another directory under .work/tests under tr_TR.UTF-8 the two records should be byte-identical and contain no materialised root path but a literal backtick and arrow`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `determinism`); fixture `candidates`
@@ -808,7 +808,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: fix any ordering, culture or encoder defect that the row exposes. Every sort is `StringComparer.Ordinal`.
   - Traces to: NFR-1; NFR-7 `determinism` (discharged over `candidates`, ADR 0093); AC-19. Depends on: T5.10.
 
-- [!] **TEST + IMPLEMENT: T6.2 — The repository row measures the real tree, asserts only what holds for any tree, and prints the acceptance figures and the run time** <!-- RALPH-FAILED: row repository passes on arrival (no real-tree defect; ~4 s per run; 95 modules, 149 edges, ct 298; Paramore.Brighter ce 0 ca 76; Extensions.DependencyInjection ca 16; Core.Tests src_modules 8; RelationDatabaseOutbox hooks 73, deriving 5; internals_visible_to 0, as AC-18 expects). No named mutation. Row saved untracked as specs/0039-refactor-modules/ralph-T6.2-row.patch -->
+- [x] **TEST + IMPLEMENT: T6.2 — The repository row measures the real tree, asserts only what holds for any tree, and prints the acceptance figures and the run time**
   - **USE COMMAND**: `/tdd:test-first when the measurement script runs over the repository root it should exit 0 with ct twice the edge count every edge endpoint a module and a byte-identical second run, and print INFO lines for the AC-9 AC-14 AC-16 AC-17 AC-18 figures and a WARN over 60 seconds`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_measure_tests.cs` (row `repository`)
@@ -835,6 +835,12 @@ None. Two items were ruled before this list was approved:
     - Item 4: in a clone made under `.work/tests/` with `git clone -c core.autocrlf=true . .work/tests/autocrlf-clone`, run `modules_measure_tests.cs` from the clone's root; it exits `0`. Delete the clone.
   - Items 3 and 5 move to T23.1 and T23.11.
   - Traces to: ADR 0093 step 13; NFR-7; AC-60. Depends on: T6.3.
+
+- [ ] **STRUCTURAL: T6.5 — Serialise `candidate_rules` from `CandidateRules`, so the thresholds are held once**
+  - **USE COMMAND**: `/refactor:tidy-first serialise candidate_rules from CandidateRules' constants and remove the raw CANDIDATE_RULES const`
+  - Change: `CandidateRules` writes the `candidate_rules` value from `HUB_MIN_CA`, `HUB_MIN_PERCENT_PUBLIC`, `NecessityPhrases`, `SEAM_MIN_HOOKS`, `PINNING_MIN_FILES` and `PinningBasePrefixes`; `MeasuredRecord`'s raw `CANDIDATE_RULES` const is deleted.
+  - Behaviour unchanged: `candidates-order-rules` pins the line byte for byte and stays green, as do S1 and the `repository` row.
+  - Traces to: T5.10's *Implementation should* (left undone by the unattended run; batch review 2026-12-02); FR-3; ADR 0093 *Why the record carries … `candidate_rules`*. Depends on: T5.10.
 
 ## Phase 7 — Flow definition and resolver fixtures
 
@@ -1648,7 +1654,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: add `git ls-files --others --exclude-standard -z -- {pathspecs}`.
   - Traces to: ADR 0096 *The scope* (working-tree head). Depends on: T17.1.
 
-- [!] **TEST + IMPLEMENT: T17.3 — With `--head`, the scope is the head commit, not the working tree** <!-- RALPH-FAILED: row files-range was red only because ScratchRepository could not lay a working tree over the head commit; modules_api_diff.cs already scoped --head correctly (from T17.1), and git show {head}:{path} is not yet needed by any row. No named mutation. Row, harness extension and the range case (which T19.10 needs) saved untracked as specs/0039-refactor-modules/ralph-T17.3-row.patch -->
+- [x] **TEST + IMPLEMENT: T17.3 — With `--head`, the scope is the head commit, not the working tree**
   - **USE COMMAND**: `/tdd:test-first when the range case's head commit removes a member and the working tree restores it with --head the scope head should be the sha and the file read at head, and without --head the working tree`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `files-range`); case `range` (new)
@@ -1657,7 +1663,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: read the head side with `git show {head}:{path}` when `--head` is given.
   - Traces to: ADR 0096 *The scope* (range). Depends on: T17.2.
 
-- [!] **TEST + IMPLEMENT: T17.4 — `--path` values narrow `files[]` to the named directories** <!-- RALPH-FAILED: row files-paths passes on arrival (T17.1 already passes only the --path values as pathspecs); no named mutation. The paths case (which T19.12 needs) is in the patch. Saved untracked as specs/0039-refactor-modules/ralph-T17.4-row.patch -->
+- [x] **TEST + IMPLEMENT: T17.4 — `--path` values narrow `files[]` to the named directories**
   - **USE COMMAND**: `/tdd:test-first when the paths case changes two src directories and --path names one files should hold only that directory's paths`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `files-paths`); case `paths` (new)
@@ -1850,7 +1856,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: add the `type-header-changed` kind.
   - Traces to: ADR 0096 `type-header-changed`. Depends on: T19.8.
 
-- [!] **TEST + IMPLEMENT: T19.10 — The `range` case reports the head commit's removal with `--head`, and nothing without it** <!-- RALPH-FAILED: row range passes on arrival (the candidate kinds and --base/--head handling already deliver it); no named mutation. The patch also holds the range case and the LayWorkingTreeOver harness extension from T17.3's patch. Saved untracked as specs/0039-refactor-modules/ralph-T19.10-row.patch -->
+- [x] **TEST + IMPLEMENT: T19.10 — The `range` case reports the head commit's removal with `--head`, and nothing without it**
   - **USE COMMAND**: `/tdd:test-first when the range case's head commit removes a member and the working tree restores it it should report one member-removed with --head and none without it`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `range`, candidates part); case `range`
@@ -1868,7 +1874,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: nothing beyond the earlier kinds, unless the row exposes a defect.
   - Traces to: ADR 0096 `untracked` case. Depends on: T19.10.
 
-- [!] **TEST + IMPLEMENT: T19.12 — With `--path` naming one directory, only that directory's changes give candidates** <!-- RALPH-FAILED: row paths passes on arrival (--path scoping already delivers it); no named mutation. The patch also holds the paths case (from T17.4's patch) with its expected candidate. Saved untracked as specs/0039-refactor-modules/ralph-T19.12-row.patch -->
+- [x] **TEST + IMPLEMENT: T19.12 — With `--path` naming one directory, only that directory's changes give candidates**
   - **USE COMMAND**: `/tdd:test-first when two src directories change and --path names one only candidates from the named directory should appear`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `paths`, candidates part); case `paths`
@@ -1887,7 +1893,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: nothing, unless the row exposes a defect.
   - Traces to: ADR 0096 *Generated files* row. Depends on: T19.12.
 
-- [!] **TEST + IMPLEMENT: T19.14 — Two scratch repositories built from the same case give byte-identical candidate files, whatever the creation order or the locale** <!-- RALPH-FAILED: row determinism passes on arrival (candidate files already byte-identical across creation order and tr_TR); no named mutation. Saved untracked as specs/0039-refactor-modules/ralph-T19.14-row.patch -->
+- [x] **TEST + IMPLEMENT: T19.14 — Two scratch repositories built from the same case give byte-identical candidate files, whatever the creation order or the locale**
   - **USE COMMAND**: `/tdd:test-first when one case is built into two scratch repositories the second in reverse creation order and run under tr_TR.UTF-8 the two candidate files should be byte-identical`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `determinism`); case `narrowing`
