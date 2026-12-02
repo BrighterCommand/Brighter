@@ -1926,7 +1926,7 @@ None. Two items were ruled before this list was approved:
   - Verification: S1 stays green.
   - Traces to: ADR 0096 P6–P7, *The API diff script*; FR-24, FR-25 (MS-8 input); NFR-3. Depends on: T21.1.
 
-- [ ] **DOC: T21.3 — Write check's comparison and its target judgement ladder J1–J8**
+- [x] **DOC: T21.3 — Write check's comparison and its target judgement ladder J1–J8**
   - Do:
     - Read only the record diff (`diff "specs/{dir}/baseline.json" "specs/{dir}/after.json"`) and one entry at a time by Grep, through ADR 0093's metric map.
     - `## Comparison`:
