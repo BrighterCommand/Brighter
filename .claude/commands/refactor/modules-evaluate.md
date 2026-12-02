@@ -60,7 +60,24 @@ The resolution ladder. Apply these rungs in order. The first rung that fails pri
      3. Write `evaluation.md` only when the draft passes the agent checklist, E1 to E13. The validation is written by the validation placeholder below (Phase 12's validation task). Otherwise print that checklist's stop, write no `evaluation.md`, and keep the `baseline.json` that this run measured.
      4. Present the result, then the closing instructions above. The end-of-run question and the Accept reshape paths are written by the end-of-run placeholder below (Phase 12's end-of-run task).
 
-Placeholders for Phase 12. The analysis step, the validation (E1 to E13, the one revision and the checklist stop) and the end-of-run question with its Accept reshape and Keep as is paths are written here, in that order, by the tasks that own them.
+Placeholders for Phase 12. The analysis step and the validation (E1 to E13, the one revision and the checklist stop) are written here, in that order, by the tasks that own them. The end-of-run question follows them.
+
+**The end-of-run question.** After the closing instructions, present the verdict, the moves, the public API impact, the targets and the next step. On `RESHAPE`, ask with `AskUserQuestion` whether to **Accept reshape** or **Keep as is**. On `NO-GO`, offer no option. A `GO` verdict also offers none.
+
+**Accept reshape.** Run these steps in order:
+
+1. Apply `/refactor:modules-suggest`'s module checks to the reshaped Modules field: S5 to each existing module and S6 to each new module.
+   - When S5 fails, print `'{name}' is not a src module (no src/{name}/{name}.csproj). Run /refactor:modules-survey to list modules.` and stop.
+   - When the S6 question is cancelled, print `Reshape stopped: '{name}' already exists and no choice was made. suggestion.md and evaluation.md are unchanged.` and stop.
+   - Either stop leaves `suggestion.md` and `evaluation.md` unchanged. An S6 answer amends the reshaped Modules field, and the amended fields are the ones passed and written.
+2. Pass the reshaped fields to the analysis sub-agent as text, in place of `suggestion.md`'s fields, and run the analysis again against the existing `baseline.json`. Do not measure again, do not rewrite `baseline.json`, and do not run EV5. Each reshape analysis is a new analysis with its own one-revision budget, so it launches at most two sub-agents.
+3. Only when the new draft passes the agent checklist, E1 to E13, write in this order:
+   1. `suggestion.md`: the reshaped fields, then `## History` holding the previous fields. On a later reshape the previous fields go first under the single `## History`, followed by its existing entries unchanged.
+   2. `evaluation.md`.
+   A checklist stop writes neither file.
+4. When the new verdict is `RESHAPE` again, present it and ask `Accept reshape` or `Keep as is` again; the next Accept reshape runs these steps from step 1, against the same `baseline.json` and still without EV5. The loop ends at `Keep as is`, at a verdict that is not `RESHAPE`, or at a stop.
+
+**Keep as is.** Print `Reshape not applied; the RESHAPE evaluation stands and is unapproved.` and write nothing. `suggestion.md`, `evaluation.md` and `baseline.json` stay as written, and `/refactor:modules-approve` stays available.
 
 A stop at L1 to L4 writes nothing.
 
