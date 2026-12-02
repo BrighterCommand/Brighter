@@ -1787,7 +1787,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: compare the modifier sets and kind of each surface, merged over every baseline declaration path of the type, so that an unchanged partial is read whole.
   - Traces to: ADR 0096 step 6, `type-modifiers-changed`, *Which files*. Depends on: T19.2.
 
-- [ ] **TEST + IMPLEMENT: T19.4 — Removing a base-list entry is `type-base-removed`, and adding one to an interface is `interface-base-added`**
+- [x] **TEST + IMPLEMENT: T19.4 — Removing a base-list entry is `type-base-removed`, and adding one to an interface is `interface-base-added`**
   - **USE COMMAND**: `/tdd:test-first when a class drops IDisposable from its base list and an interface gains a base it should report one type-base-removed and one interface-base-added`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `base-list`); case `base-list` (new)
