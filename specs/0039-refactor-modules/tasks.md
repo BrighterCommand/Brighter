@@ -1464,7 +1464,7 @@ None. Two items were ruled before this list was approved:
   - Verification: S1 stays green.
   - Traces to: ADR 0094 design ladder, *`/refactor:modules-design`* member table; FR-22, FR-26 (design rows); NFR-5. Depends on: T13.4.
 
-- [ ] **DOC: T14.2 — Write design's re-open "replace all" and its idempotent Finish procedure**
+- [x] **DOC: T14.2 — Write design's re-open "replace all" and its idempotent Finish procedure**
   - Do, from ADR 0094 *Re-open: replace all*:
     - The definitions: linked ADRs found by `Parent Requirement`; live; belongs to the re-open; draft and replacement, told apart by the first non-empty line; the predecessor set.
     - D6's three steps:
