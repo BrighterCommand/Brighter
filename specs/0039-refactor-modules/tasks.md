@@ -1308,7 +1308,7 @@ None. Two items were ruled before this list was approved:
   - Verification: S1 stays green.
   - Traces to: ADR 0095 step 4, *The verdict ladder*, *`## Public API impact`*; FR-15, FR-16, FR-17, FR-18, FR-19, FR-20 (rules); NFR-5. Depends on: T12.2.
 
-- [ ] **DOC: T12.4 — Write evaluate's validation: E1–E13, one revision, the allowed repairs and the checklist stop**
+- [x] **DOC: T12.4 — Write evaluate's validation: E1–E13, one revision, the allowed repairs and the checklist stop**
   - Do:
     - Run all thirteen checks on every draft, and collect every failure.
     - Send the draft back once, with the failing ids and each failure's detail.
