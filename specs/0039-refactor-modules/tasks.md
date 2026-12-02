@@ -1160,7 +1160,7 @@ None. Two items were ruled before this list was approved:
   - Verification: S1 stays green, because every copy is unchanged.
   - Traces to: ADR 0094 *The resolution ladder*; FR-1, FR-2. Depends on: T9.8.
 
-- [ ] **DOC: T10.2 — Write the check ladder K1–K7 into check**
+- [x] **DOC: T10.2 — Write the check ladder K1–K7 into check**
   - Do:
     - K1 is the resolver tooling-fault sentence.
     - K2 is `stop.reason` starting `current-spec-`, which prints `stop.message`.
