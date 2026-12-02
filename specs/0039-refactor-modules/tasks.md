@@ -1595,7 +1595,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: add the baseline check, reading only `schema`, `schema_version` and `types[]`.
   - Traces to: ADR 0096 *baseline check*. Depends on: T16.5.
 
-- [ ] **TEST + IMPLEMENT: T16.7 — An unknown `--base` or `--head` revision is a usage error**
+- [x] **TEST + IMPLEMENT: T16.7 — An unknown `--base` or `--head` revision is a usage error**
   - **USE COMMAND**: `/tdd:test-first when --base or --head names no commit the API diff script should exit 2`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (rows `usage-revision-*`)
