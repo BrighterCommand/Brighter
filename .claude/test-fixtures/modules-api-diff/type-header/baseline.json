@@ -1,0 +1,10 @@
+{
+  "schema": "refactor-modules-record",
+  "schema_version": 1,
+  "types": [
+    {"identity":"Acme.Box`1","module":"Acme","namespace":"Acme","name":"Box","arity":1,"kind":"class","visibility":"public","marked":false,"abstract":false,"sealed":false,"static":false,"base_list":[],"declarations":[{"path":"src/Acme/Box.cs","line":3}]},
+    {"identity":"Acme.Handler","module":"Acme","namespace":"Acme","name":"Handler","arity":0,"kind":"delegate","visibility":"public","marked":false,"abstract":false,"sealed":false,"static":false,"base_list":[],"declarations":[{"path":"src/Acme/Handler.cs","line":3}]},
+    {"identity":"Acme.Pair`1","module":"Acme","namespace":"Acme","name":"Pair","arity":1,"kind":"class","visibility":"public","marked":false,"abstract":false,"sealed":false,"static":false,"base_list":["IDisposable"],"declarations":[{"path":"src/Acme/Pair.cs","line":3}]},
+    {"identity":"Acme.Steady","module":"Acme","namespace":"Acme","name":"Steady","arity":0,"kind":"delegate","visibility":"public","marked":false,"abstract":false,"sealed":false,"static":false,"base_list":[],"declarations":[{"path":"src/Acme/Steady.cs","line":3}]}
+  ]
+}

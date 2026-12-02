@@ -807,6 +807,10 @@ sealed class TypeSurface(string identity, string kind, string name)
 
     public HashSet<string> BaseList { get; } = new(StringComparer.Ordinal);
 
+    public HashSet<string> HeaderParts { get; } = new(StringComparer.Ordinal);
+
+    public string HeaderText => string.Join(' ', HeaderParts.Order(StringComparer.Ordinal));
+
     public bool IsNested => Identity.Contains('+');
 
     public string OutermostIdentity => IsNested ? Identity.Substring(0, Identity.IndexOf('+')) : Identity;
@@ -889,6 +893,11 @@ static class SurfaceComparer
         if (before.TrackedText != after.TrackedText)
         {
             yield return new ApiCandidate("type-modifiers-changed", before.Identity, null, before.TrackedText, after.TrackedText, before.Location, after.Location);
+        }
+
+        if (!before.HeaderParts.SetEquals(after.HeaderParts))
+        {
+            yield return new ApiCandidate("type-header-changed", before.Identity, null, before.HeaderText, after.HeaderText, before.Location, after.Location);
         }
 
         if (before.IsNarrowedBy(after))
@@ -1044,7 +1053,7 @@ static class SurfaceScanner
             var afterModifiers = index;
             if (At("delegate"))
             {
-                SkipPast(";");
+                ReadDelegate(namespaceName, outer, modifiers, tokens[first].Line, obsoleteError);
             }
             else if (index < tokens.Count && TypeKeywords.Contains(tokens[index].Text))
             {
@@ -1085,13 +1094,10 @@ static class SurfaceScanner
 
             var name = index < tokens.Count ? tokens[index].Text : "";
             index++;
+            var parameterList = index;
             var arity = ReadArity();
-            var identity = IdentityOf(namespaceName, outer, name, arity);
-            var surface = Surface(identity, kind, name);
-            surface.Modifiers.UnionWith(modifiers);
-            surface.Location ??= new SourceLocation(path, line);
-            surface.Modules.Add(ModuleOf(path));
-            surface.IsObsoleteError |= obsoleteError;
+            var surface = Declare(namespaceName, outer, kind, name, arity, modifiers, line, obsoleteError);
+            AddHeaderPart(surface, parameterList, index);
             ReadHeader(surface);
             if (index >= tokens.Count)
             {
@@ -1112,6 +1118,62 @@ static class SurfaceScanner
             else
             {
                 ScanScope(namespaceName, surface);
+            }
+        }
+
+        void ReadDelegate(string namespaceName, TypeSurface? outer, IReadOnlyList<string> modifiers, int line, bool obsoleteError)
+        {
+            var signature = index + 1;
+            var parameters = signature;
+            while (parameters < tokens.Count && tokens[parameters].Text is not ("(" or ";"))
+            {
+                parameters++;
+            }
+
+            var nameEnd = parameters;
+            if (nameEnd > signature && tokens[nameEnd - 1].Text == ">")
+            {
+                nameEnd = IndexOfOpeningAngle(nameEnd - 1);
+            }
+
+            var name = nameEnd > signature ? tokens[nameEnd - 1].Text : "";
+            index = nameEnd;
+            var arity = ReadArity();
+            var surface = Declare(namespaceName, outer, "delegate", name, arity, modifiers, line, obsoleteError);
+            SkipPast(";");
+            AddHeaderPart(surface, signature, index - 1);
+        }
+
+        int IndexOfOpeningAngle(int closing)
+        {
+            var depth = 0;
+            for (var position = closing; position > 0; position--)
+            {
+                depth += tokens[position].Text == ">" ? 1 : tokens[position].Text == "<" ? -1 : 0;
+                if (depth == 0)
+                {
+                    return position;
+                }
+            }
+
+            return closing;
+        }
+
+        TypeSurface Declare(string namespaceName, TypeSurface? outer, string kind, string name, int arity, IReadOnlyList<string> modifiers, int line, bool obsoleteError)
+        {
+            var surface = Surface(IdentityOf(namespaceName, outer, name, arity), kind, name);
+            surface.Modifiers.UnionWith(modifiers);
+            surface.Location ??= new SourceLocation(path, line);
+            surface.Modules.Add(ModuleOf(path));
+            surface.IsObsoleteError |= obsoleteError;
+            return surface;
+        }
+
+        void AddHeaderPart(TypeSurface surface, int start, int end)
+        {
+            if (end > start)
+            {
+                surface.HeaderParts.Add(Join(tokens.Skip(start).Take(end - start)));
             }
         }
 
@@ -1167,9 +1229,20 @@ static class SurfaceScanner
         {
             var depth = 0;
             var constrained = false;
+            var clause = -1;
             while (index < tokens.Count && !(depth == 0 && tokens[index].Text is "{" or ";"))
             {
-                constrained |= At("where");
+                if (At("where"))
+                {
+                    constrained = true;
+                    if (clause >= 0)
+                    {
+                        AddHeaderPart(surface, clause, index);
+                    }
+
+                    clause = index;
+                }
+
                 if (depth == 0 && !constrained && At(":"))
                 {
                     index++;
@@ -1179,6 +1252,11 @@ static class SurfaceScanner
 
                 depth += tokens[index].Text == "(" ? 1 : tokens[index].Text == ")" ? -1 : 0;
                 index++;
+            }
+
+            if (clause >= 0)
+            {
+                AddHeaderPart(surface, clause, index);
             }
         }
 
