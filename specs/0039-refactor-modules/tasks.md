@@ -1061,7 +1061,7 @@ None. Two items were ruled before this list was approved:
     - Paste the marked copy byte for byte.
   - Traces to: ADR 0094 step 4, *`/refactor:modules-survey`*; FR-1; NFR-6; AC-1. Depends on: T8.7.
 
-- [ ] **TEST + IMPLEMENT: T9.2 — `modules-suggest.md` carries the installation steps, the measurement run, its seven templates and the tooling-fault sentence**
+- [x] **TEST + IMPLEMENT: T9.2 — `modules-suggest.md` carries the installation steps, the measurement run, its seven templates and the tooling-fault sentence**
   - **USE COMMAND**: `/tdd:test-first when spec_text_tests requires modules-suggest.md in installation-steps, a templateRegistry entry of Next-step line Post-check New spec failed Start failed Spec name Spec exists Spec ignored, and the tooling-fault files it should fail until the file carries identical copies`
   - Test location: ".claude/commands/spec/"
   - Test file: `spec_text_tests.cs` (`installation-steps` copies + `modules-suggest.md`; a new `templateRegistry` entry; `toolingFaultFiles` + suggest)
