@@ -347,3 +347,360 @@ sealed record Invocation(string Out, string Baseline, string Base, string? Head,
     static string Required(Dictionary<string, string> singles, string option) =>
         singles.TryGetValue(option, out var value) ? value : throw new UsageException($"{option} is required");
 }
+
+sealed record Token(string Text, int Line)
+{
+    public bool IsIdentifier => Text.Length > 0 && (char.IsLetter(Text[0]) || Text[0] == '_');
+}
+
+sealed record DocBlock(string Text, int Line, int EndLine);
+
+sealed record LexedFile(IReadOnlyList<Token> Tokens, IReadOnlyList<DocBlock> DocBlocks, IReadOnlyList<Warning> Warnings);
+
+static class CSharpLexer
+{
+    public static LexedFile Lex(string text)
+    {
+        var tokens = new List<Token>();
+        var docBlocks = new List<DocBlock>();
+        var warnings = new List<Warning>();
+        var line = 1;
+        var position = 0;
+        while (position < text.Length)
+        {
+            var character = text[position];
+            var literalEnd = LiteralEnd(text, position);
+            if (character == '\n')
+            {
+                line++;
+                position++;
+            }
+            else if (char.IsWhiteSpace(character) || character == '\uFEFF')
+            {
+                position++;
+            }
+            else if (character == '/' && position + 1 < text.Length && text[position + 1] == '/')
+            {
+                var start = position;
+                while (position < text.Length && !IsNewLine(text[position]))
+                {
+                    position++;
+                }
+
+                if (IsDocLine(text, start))
+                {
+                    AddDocLine(docBlocks, tokens, text[start..position], line);
+                }
+            }
+            else if (character == '/' && position + 1 < text.Length && text[position + 1] == '*')
+            {
+                var start = position;
+                var startLine = line;
+                position += 2;
+                while (position < text.Length && !(text[position] == '*' && position + 1 < text.Length && text[position + 1] == '/'))
+                {
+                    if (text[position] == '\n')
+                    {
+                        line++;
+                    }
+
+                    position++;
+                }
+
+                if (position >= text.Length)
+                {
+                    warnings.Add(new Warning(startLine, "unterminated block comment"));
+                }
+
+                position = Math.Min(position + 2, text.Length);
+                if (IsDocBlockStart(text, start))
+                {
+                    docBlocks.Add(new DocBlock(text[start..position], startLine, line));
+                }
+            }
+            else if (character == '#' && StartsLine(text, position))
+            {
+                var end = position;
+                while (end < text.Length && !IsNewLine(text[end]))
+                {
+                    end++;
+                }
+
+                var directive = DirectiveName(text[(position + 1)..end]);
+                if (directive != null)
+                {
+                    tokens.Add(new Token("#" + directive, line));
+                }
+
+                position = end;
+            }
+            else if (literalEnd >= 0)
+            {
+                if (literalEnd > text.Length)
+                {
+                    warnings.Add(new Warning(line, "unterminated literal"));
+                    literalEnd = text.Length;
+                }
+
+                tokens.Add(new Token(text[position..literalEnd], line));
+                line += text[position..literalEnd].Count(value => value == '\n');
+                position = literalEnd;
+            }
+            else if (char.IsLetterOrDigit(character) || character == '_')
+            {
+                var end = position;
+                while (end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] == '_'))
+                {
+                    end++;
+                }
+
+                tokens.Add(new Token(text[position..end], line));
+                position = end;
+            }
+            else
+            {
+                tokens.Add(new Token(character.ToString(), line));
+                position++;
+            }
+        }
+
+        return new LexedFile(tokens, docBlocks, warnings);
+    }
+
+    static bool IsNewLine(char character) => character is '\n' or '\r' or '\u0085' or '\u2028' or '\u2029';
+
+    static bool StartsLine(string text, int position)
+    {
+        var start = position - 1;
+        while (start >= 0 && !IsNewLine(text[start]) && (char.IsWhiteSpace(text[start]) || text[start] == '\uFEFF'))
+        {
+            start--;
+        }
+
+        return start < 0 || IsNewLine(text[start]);
+    }
+
+    static string? DirectiveName(string directiveLine)
+    {
+        var body = directiveLine.TrimStart();
+        var end = 0;
+        while (end < body.Length && char.IsLetter(body[end]))
+        {
+            end++;
+        }
+
+        var name = body[..end];
+        return name is "if" or "elif" or "else" or "endif" ? name : null;
+    }
+
+    static int LiteralEnd(string text, int start)
+    {
+        if (text[start] == '\'')
+        {
+            return QuotedEnd(text, start + 1, '\'');
+        }
+
+        var position = start;
+        var dollars = 0;
+        var verbatim = false;
+        while (position < text.Length && text[position] is '$' or '@')
+        {
+            dollars += text[position] == '$' ? 1 : 0;
+            verbatim |= text[position] == '@';
+            position++;
+        }
+
+        if (position >= text.Length || text[position] != '"')
+        {
+            return -1;
+        }
+
+        var quotes = RunLength(text, position, '"');
+        if (quotes >= 3 && !verbatim)
+        {
+            return RawEnd(text, position + quotes, quotes, Math.Max(dollars, 1), dollars > 0);
+        }
+
+        if (dollars > 0)
+        {
+            return InterpolatedEnd(text, position + 1, verbatim);
+        }
+
+        return verbatim ? VerbatimEnd(text, position + 1) : quotes == 2 ? position + 2 : QuotedEnd(text, position + 1, '"');
+    }
+
+    static int RunLength(string text, int start, char value)
+    {
+        var end = start;
+        while (end < text.Length && text[end] == value)
+        {
+            end++;
+        }
+
+        return end - start;
+    }
+
+    static int OpenEnd(string text) => text.Length + 1;
+
+    static int QuotedEnd(string text, int position, char closing)
+    {
+        while (position < text.Length && !IsNewLine(text[position]))
+        {
+            if (text[position] == closing)
+            {
+                return position + 1;
+            }
+
+            position += text[position] == '\\' ? 2 : 1;
+        }
+
+        return position < text.Length ? position : OpenEnd(text);
+    }
+
+    static int VerbatimEnd(string text, int position)
+    {
+        while (position < text.Length)
+        {
+            if (text[position] == '"')
+            {
+                if (position + 1 < text.Length && text[position + 1] == '"')
+                {
+                    position += 2;
+                    continue;
+                }
+
+                return position + 1;
+            }
+
+            position++;
+        }
+
+        return OpenEnd(text);
+    }
+
+    static int InterpolatedEnd(string text, int position, bool verbatim)
+    {
+        while (position < text.Length)
+        {
+            var current = text[position];
+            if (current == '"')
+            {
+                if (verbatim && position + 1 < text.Length && text[position + 1] == '"')
+                {
+                    position += 2;
+                    continue;
+                }
+
+                return position + 1;
+            }
+
+            if (current == '\n' && !verbatim)
+            {
+                return position;
+            }
+
+            if (current == '{' && position + 1 < text.Length && text[position + 1] == '{')
+            {
+                position += 2;
+            }
+            else if (current == '{')
+            {
+                position = HoleEnd(text, position + 1, 1);
+            }
+            else
+            {
+                position += current == '\\' && !verbatim ? 2 : 1;
+            }
+        }
+
+        return OpenEnd(text);
+    }
+
+    static int RawEnd(string text, int position, int quotes, int braces, bool interpolated)
+    {
+        while (position < text.Length)
+        {
+            var current = text[position];
+            if (current == '"')
+            {
+                var run = RunLength(text, position, '"');
+                position += run;
+                if (run >= quotes)
+                {
+                    return position;
+                }
+            }
+            else if (current == '{' && interpolated)
+            {
+                var run = RunLength(text, position, '{');
+                position += run;
+                if (run >= braces)
+                {
+                    position = HoleEnd(text, position, braces);
+                }
+            }
+            else
+            {
+                position++;
+            }
+        }
+
+        return OpenEnd(text);
+    }
+
+    static int HoleEnd(string text, int position, int braces)
+    {
+        var depth = 0;
+        while (position < text.Length)
+        {
+            var literalEnd = LiteralEnd(text, position);
+            if (literalEnd >= 0)
+            {
+                position = literalEnd;
+            }
+            else if (text[position] == '{')
+            {
+                depth++;
+                position++;
+            }
+            else if (text[position] == '}' && depth > 0)
+            {
+                depth--;
+                position++;
+            }
+            else if (text[position] == '}' && RunLength(text, position, '}') >= braces)
+            {
+                return position + braces;
+            }
+            else
+            {
+                position++;
+            }
+        }
+
+        return OpenEnd(text);
+    }
+
+    static bool IsDocLine(string text, int start) =>
+        start + 2 < text.Length && text[start + 2] == '/' && !(start + 3 < text.Length && text[start + 3] == '/');
+
+    static bool IsDocBlockStart(string text, int start) =>
+        start + 3 < text.Length && text[start + 2] == '*' && text[start + 3] != '/';
+
+    static void AddDocLine(List<DocBlock> docBlocks, List<Token> tokens, string lineText, int line)
+    {
+        var continues = docBlocks.Count > 0 && docBlocks[^1].EndLine == line - 1 && docBlocks[^1].Text.StartsWith("///", StringComparison.Ordinal)
+            && (tokens.Count == 0 || tokens[^1].Line != line);
+        if (continues)
+        {
+            var last = docBlocks[^1];
+            docBlocks[^1] = last with { Text = last.Text + "\n" + lineText, EndLine = line };
+        }
+        else
+        {
+            docBlocks.Add(new DocBlock(lineText, line, line));
+        }
+    }
+}
+
+sealed record Warning(int Line, string Text);
