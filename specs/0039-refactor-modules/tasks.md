@@ -1536,7 +1536,7 @@ None. Two items were ruled before this list was approved:
 
 *ADR 0096 steps 1–2. Depends on T3.13 (the lexer, as ADR 0096 step 4 requires) and on T15.1, for the order of the settings entries.*
 
-- [ ] **STRUCTURAL: T16.1 — Add the three AC-47 fixture cases for the API diff script**
+- [x] **STRUCTURAL: T16.1 — Add the three AC-47 fixture cases for the API diff script**
   - Do: under `.claude/test-fixtures/modules-api-diff/`, add `interface-member-removed`, `abstract-member-added` and `multiline-signature`. Each has `base/src/…`, `head/src/…`, a hand-written `baseline.json` holding only `schema`, `schema_version` and the needed `types[]` entries, and a `README.md` stating the expected candidates. Add no project file.
   - Acceptance: S7 and S8 hold, and `git ls-files -- '*.csproj'` lists no new path.
   - Traces to: ADR 0096 step 1, *The test script and its fixtures*. Depends on: T15.1.
