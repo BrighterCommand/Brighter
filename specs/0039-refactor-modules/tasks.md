@@ -1630,7 +1630,7 @@ None. Two items were ruled before this list was approved:
 
 *ADR 0096 step 3. The rows assert `files[]` and `scope`. Their candidates are asserted in Phase 19. Depends on Phase 16.*
 
-- [ ] **TEST + IMPLEMENT: T17.1 — With no `--head`, `files[]` lists each modified, added and deleted `src/**/*.cs` file against the working tree, sorted**
+- [x] **TEST + IMPLEMENT: T17.1 — With no `--head`, `files[]` lists each modified, added and deleted `src/**/*.cs` file against the working tree, sorted**
   - **USE COMMAND**: `/tdd:test-first when the moves case changes files under src and outside it files should list only the src cs paths with modified added or deleted sorted`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `files-working-tree`); case `moves` (new)
