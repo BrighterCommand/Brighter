@@ -19,9 +19,9 @@ try
     var scopeHead = invocation.Head is null ? null : RevisionCheck.Verify("--head", invocation.Head);
 
     var files = ScopeFiles.Changed(scopeBase, scopeHead, invocation.Paths);
-    var before = SurfaceScanner.ScanSide(files.Where(file => file.Status != "added"), file => ScopeFiles.BaseText(file, scopeBase));
-    var after = SurfaceScanner.ScanSide(files.Where(file => file.Status != "deleted"), file => ScopeFiles.HeadText(file, scopeHead));
     var filter = BaselineFilter.From(invocation.Baseline);
+    var before = SurfaceScanner.ScanWholeTypes(files.Where(file => file.Status != "added"), file => ScopeFiles.BaseText(file, scopeBase), filter);
+    var after = SurfaceScanner.ScanWholeTypes(files.Where(file => file.Status != "deleted"), file => ScopeFiles.HeadText(file, scopeHead), filter);
     var candidates = SurfaceComparer.Compare(before, after, filter);
     var notInBaseline = SurfaceComparer.NotInBaseline(before, after, filter);
     CandidateWriter.Write(invocation.Out, CandidateWriter.Serialise(scopeBase, scopeHead, invocation.Paths, files, notInBaseline, candidates));
@@ -200,11 +200,22 @@ static class ScopeFiles
             .ToList();
     }
 
-    public static string BaseText(ChangedFile file, string scopeBase) =>
-        string.Join("\n", Git(["show", $"{scopeBase}:{file.Path}"]));
+    public static string BaseText(ChangedFile file, string scopeBase) => ShowOrEmpty(scopeBase, file.Path);
 
     public static string HeadText(ChangedFile file, string? scopeHead) =>
-        scopeHead is null ? File.ReadAllText(file.Path) : string.Join("\n", Git(["show", $"{scopeHead}:{file.Path}"]));
+        scopeHead is null ? (File.Exists(file.Path) ? File.ReadAllText(file.Path) : "") : ShowOrEmpty(scopeHead, file.Path);
+
+    static string ShowOrEmpty(string revision, string path)
+    {
+        try
+        {
+            return string.Join("\n", Git(["show", $"{revision}:{path}"]));
+        }
+        catch (InvalidOperationException)
+        {
+            return "";
+        }
+    }
 
     static bool IsGenerated(ChangedFile file, string scopeBase, string? scopeHead) =>
         HasGeneratedDirectory(file.Path) || HasGeneratedName(file.Path) || HasGeneratedHeader(ContentOf(file, scopeBase, scopeHead));
@@ -762,6 +773,19 @@ sealed class TypeSurface(string identity, string kind, string name)
 
     public bool IsInterface => Kind == "interface";
 
+    public SourceLocation? Location { get; set; }
+
+    public string TrackedText
+    {
+        get
+        {
+            var tracked = TrackedModifiers.Where(Modifiers.Contains);
+            return string.Join(' ', [.. tracked, Kind, Name]);
+        }
+    }
+
+    public static readonly string[] TrackedModifiers = ["abstract", "sealed", "static", "readonly", "ref"];
+
     public HashSet<string> Modifiers { get; } = new(StringComparer.Ordinal);
 
     public bool IsNested => Identity.Contains('+');
@@ -773,7 +797,7 @@ sealed class TypeSurface(string identity, string kind, string name)
     public MemberSurface? Member(string key) => Members.FirstOrDefault(member => member.Key == key);
 }
 
-sealed class BaselineFilter(IReadOnlySet<string> passing, IReadOnlySet<string> held)
+sealed class BaselineFilter(IReadOnlySet<string> passing, IReadOnlySet<string> held, IReadOnlyDictionary<string, string[]> declarations)
 {
     public static BaselineFilter From(string baseline)
     {
@@ -787,8 +811,21 @@ sealed class BaselineFilter(IReadOnlySet<string> passing, IReadOnlySet<string> h
             .Select(type => type["identity"]?.GetValue<string>())
             .OfType<string>()
             .ToHashSet(StringComparer.Ordinal);
-        return new BaselineFilter(passing, held);
+        var declarations = types.OfType<JsonObject>()
+            .Where(type => type["identity"] is not null)
+            .ToDictionary(type => type["identity"]!.GetValue<string>(), DeclarationPaths, StringComparer.Ordinal);
+        return new BaselineFilter(passing, held, declarations);
     }
+
+    static string[] DeclarationPaths(JsonObject type) =>
+        (type["declarations"] as JsonArray ?? [])
+            .OfType<JsonObject>()
+            .Select(declaration => declaration["path"]?.GetValue<string>())
+            .OfType<string>()
+            .ToArray();
+
+    public IEnumerable<string> DeclarationPathsOf(string identity) =>
+        declarations.TryGetValue(identity, out var paths) ? paths : [];
 
     public bool Lacks(TypeSurface type) => !held.Contains(type.Identity);
 
@@ -801,7 +838,7 @@ static class SurfaceComparer
     public static IReadOnlyList<ApiCandidate> Compare(IReadOnlyDictionary<string, TypeSurface> before, IReadOnlyDictionary<string, TypeSurface> after, BaselineFilter filter) =>
         before.Values
             .Where(type => filter.Passes(type) && after.ContainsKey(type.Identity))
-            .SelectMany(type => MemberCandidates(type, after[type.Identity]))
+            .SelectMany(type => TypeCandidates(type, after[type.Identity]).Concat(MemberCandidates(type, after[type.Identity])))
             .OrderBy(candidate => candidate.Type, StringComparer.Ordinal)
             .ThenBy(candidate => candidate.Member, StringComparer.Ordinal)
             .ThenBy(candidate => candidate.Kind, StringComparer.Ordinal)
@@ -816,6 +853,14 @@ static class SurfaceComparer
 
     static bool IsChanged(TypeSurface before, IReadOnlyDictionary<string, TypeSurface> after) =>
         !after.TryGetValue(before.Identity, out var head) || !before.Members.Select(member => member.Text).Order(StringComparer.Ordinal).SequenceEqual(head.Members.Select(member => member.Text).Order(StringComparer.Ordinal));
+
+    static IEnumerable<ApiCandidate> TypeCandidates(TypeSurface before, TypeSurface after)
+    {
+        if (before.TrackedText != after.TrackedText)
+        {
+            yield return new ApiCandidate("type-modifiers-changed", before.Identity, null, before.TrackedText, after.TrackedText, before.Location, after.Location);
+        }
+    }
 
     static IEnumerable<ApiCandidate> MemberCandidates(TypeSurface before, TypeSurface after)
     {
@@ -853,6 +898,19 @@ static class SurfaceComparer
 
 static class SurfaceScanner
 {
+    public static IReadOnlyDictionary<string, TypeSurface> ScanWholeTypes(IEnumerable<ChangedFile> files, Func<ChangedFile, string> read, BaselineFilter filter)
+    {
+        var changed = files.ToList();
+        var touched = ScanSide(changed, read).Values.Select(type => type.OutermostIdentity).Distinct();
+        var known = changed.Select(file => file.Path).ToHashSet(StringComparer.Ordinal);
+        var unchanged = touched
+            .SelectMany(filter.DeclarationPathsOf)
+            .Distinct(StringComparer.Ordinal)
+            .Where(path => !known.Contains(path))
+            .Select(path => new ChangedFile(path, "modified"));
+        return ScanSide(changed.Concat(unchanged).OrderBy(file => file.Path, StringComparer.Ordinal), read);
+    }
+
     public static IReadOnlyDictionary<string, TypeSurface> ScanSide(IEnumerable<ChangedFile> files, Func<ChangedFile, string> read)
     {
         var surfaces = new Dictionary<string, TypeSurface>(StringComparer.Ordinal);
@@ -919,7 +977,7 @@ static class SurfaceScanner
             }
             else if (index < tokens.Count && TypeKeywords.Contains(tokens[index].Text))
             {
-                ReadType(namespaceName, outer, modifiers);
+                ReadType(namespaceName, outer, modifiers, tokens[first].Line);
             }
             else if (outer is null)
             {
@@ -945,7 +1003,7 @@ static class SurfaceScanner
             ScanScope(namespaceName.Length == 0 ? name.ToString() : $"{namespaceName}.{name}", null);
         }
 
-        void ReadType(string namespaceName, TypeSurface? outer, IReadOnlyList<string> modifiers)
+        void ReadType(string namespaceName, TypeSurface? outer, IReadOnlyList<string> modifiers, int line)
         {
             var kind = tokens[index].Text;
             index++;
@@ -960,6 +1018,7 @@ static class SurfaceScanner
             var identity = IdentityOf(namespaceName, outer, name, arity);
             var surface = Surface(identity, kind, name);
             surface.Modifiers.UnionWith(modifiers);
+            surface.Location ??= new SourceLocation(path, line);
             SkipHeader();
             if (index >= tokens.Count)
             {
