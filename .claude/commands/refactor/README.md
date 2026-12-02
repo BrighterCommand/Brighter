@@ -670,3 +670,32 @@ The sub-agent finds impacts in two passes.
 
 `GO` has `**Findings that rule out GO**: none` and neither reshape block. `NO-GO` has the findings table and neither reshape block.
 <!-- routing-text:modules-evaluation-forms:end -->
+
+### The module card
+
+`/refactor:modules-evaluate`, `/refactor:modules-design`, `/refactor:modules-tasks` and `/refactor:modules-check` each carry an identical copy of the module card form. It holds the card's example and its field table.
+
+<!-- routing-text:modules-card-form:begin -->
+#### The module card
+
+```markdown
+### Paramore.Brighter.Outbox.MsSql
+
+- **Decision hidden**: How the outbox stores and queries messages in SQL Server's dialect (`src/Paramore.Brighter.Outbox.MsSql/MsSqlQueries.cs:3`).
+- **Exports**: facade `Paramore.Brighter.Outbox.MsSql.MsSqlOutbox`; others `Paramore.Brighter.Outbox.MsSql.MsSqlQueries`, `Paramore.Brighter.Outbox.MsSql.SqlOutboxBuilder`
+- **Ports**: `Paramore.Brighter.IAmATopicCountingOutbox` — from `Paramore.Brighter`, provided here (`src/Paramore.Brighter.Outbox.MsSql/MsSqlOutbox.cs:40`); `Paramore.Brighter.IRelationDatabaseOutboxQueries` — from `Paramore.Brighter`, provided here (`src/Paramore.Brighter.Outbox.MsSql/MsSqlQueries.cs:3`)
+- **Allowed dependencies**: `Paramore.Brighter`, `Paramore.Brighter.MsSql`
+- **Test project**: `Paramore.Brighter.MSSQL.Tests`; integration none
+- **Rules**: No InternalsVisibleTo. Public API of unmarked types is frozen.
+```
+
+| Field | Form | Read by | Rule |
+| --- | --- | --- | --- |
+| heading | the bare module name | MS-3 (ADR 0096); FR-23's card lookup | readers find a card by this heading text under `## Module cards` or `#### Module cards`, never by its level. H3 in `evaluation.md`'s `## Module cards`. In an ADR's `#### Module cards` (FR-22), the same card sits under an H5 heading, so that the ADR template's H3 structure stays intact. The fields do not change |
+| **Decision hidden** | one sentence, then a citation | NFR-1 (judgement) | FR-17 field 1 |
+| **Exports** | `facade` and identities joined by `, `; then `others` and identities, or `others {n} (` and a record citation of the module's `public` count `)` | E10 | the facade types first |
+| **Ports** | `none`, or entries joined by `; `: `` `{identity}` — declared here, provided by `{modules}` ``, or `` — from `{module}`, provided here ``, or `` — from `{module}`, consumed here ``, each with a citation | FR-23's double rule | a port belongs to the module that declares it |
+| **Allowed dependencies** | module names joined by `, `, or `none` | MS-3; FR-21's reference NFR; FR-22 (restated unchanged) | exhaustive. Each is in `modules[]` or is a `create` row's Subject (NFR-10) |
+| **Test project** | the facade test project, then `integration` and a project or `none` | FR-23 | names from `test_projects[]` |
+| **Rules** | sentences ending in `.` | — | always opens with the two fixed sentences, then any module-specific rule with a citation |
+<!-- routing-text:modules-card-form:end -->
