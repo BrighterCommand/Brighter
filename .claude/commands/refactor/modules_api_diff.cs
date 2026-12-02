@@ -18,13 +18,9 @@ try
     var scopeBase = RevisionCheck.Verify("--base", invocation.Base);
     var scopeHead = invocation.Head is null ? null : RevisionCheck.Verify("--head", invocation.Head);
 
-    if (!ScopeFiles.AnyChanged(scopeBase, scopeHead, invocation.Paths))
-    {
-        CandidateWriter.Write(invocation.Out, CandidateWriter.Serialise(scopeBase, scopeHead, invocation.Paths));
-        return ExitStatus.Success;
-    }
-
-    return ExitStatus.InternalFault;
+    var files = ScopeFiles.Changed(scopeBase, scopeHead, invocation.Paths);
+    CandidateWriter.Write(invocation.Out, CandidateWriter.Serialise(scopeBase, scopeHead, invocation.Paths, files));
+    return ExitStatus.Success;
 }
 catch (UsageException exception)
 {
@@ -181,15 +177,27 @@ static class RevisionCheck
     }
 }
 
+sealed record ChangedFile(string Path, string Status);
+
 static class ScopeFiles
 {
-    public static bool AnyChanged(string scopeBase, string? scopeHead, IReadOnlyList<string> paths)
+    public static IReadOnlyList<ChangedFile> Changed(string scopeBase, string? scopeHead, IReadOnlyList<string> paths)
     {
         var pathspecs = paths.Count == 0 ? ["src/"] : paths.ToArray();
-        var changed = Git(["diff", "--name-only", "-z", "--no-renames", scopeBase, .. (scopeHead is null ? [] : new[] { scopeHead }), "--", .. pathspecs]);
-        var untracked = scopeHead is null ? Git(["ls-files", "--others", "--exclude-standard", "-z", "--", .. pathspecs]) : [];
-        return changed.Concat(untracked).Any(path => path.EndsWith(".cs", StringComparison.Ordinal));
+        var fields = Git(["diff", "--name-status", "-z", "--no-renames", scopeBase, .. (scopeHead is null ? [] : new[] { scopeHead }), "--", .. pathspecs]);
+        return Enumerable.Range(0, fields.Length / 2)
+            .Select(index => new ChangedFile(fields[index * 2 + 1], StatusName(fields[index * 2])))
+            .Where(file => file.Path.EndsWith(".cs", StringComparison.Ordinal))
+            .OrderBy(file => file.Path, StringComparer.Ordinal)
+            .ToList();
     }
+
+    static string StatusName(string code) => code switch
+    {
+        "A" => "added",
+        "D" => "deleted",
+        _ => "modified",
+    };
 
     static string[] Git(string[] arguments)
     {
@@ -226,20 +234,28 @@ static class CandidateWriter
 
     public static string Text(string value) => JsonValue.Create(value).ToJsonString(TextOptions);
 
-    public static string Serialise(string scopeBase, string? scopeHead, IReadOnlyList<string> paths)
+    public static string Serialise(string scopeBase, string? scopeHead, IReadOnlyList<string> paths, IReadOnlyList<ChangedFile> files)
     {
         var head = scopeHead is null ? "null" : Text(scopeHead);
         var scope = $"{{\"base\":{Text(scopeBase)},\"head\":{head},\"paths\":[{string.Join(",", paths.Select(Text))}]}}";
-        return string.Join("\n",
+        string[] lines =
+        [
             "{",
             $"  \"schema\": {Text(SCHEMA)},",
             $"  \"schema_version\": {SCHEMA_VERSION},",
             $"  \"scope\": {scope},",
-            "  \"files\": [],",
+            .. FilesLines(files),
             "  \"not_in_baseline\": [],",
             "  \"candidates\": []",
-            "}") + "\n";
+            "}",
+        ];
+        return string.Join("\n", lines) + "\n";
     }
+
+    static string[] FilesLines(IReadOnlyList<ChangedFile> files) =>
+        files.Count == 0
+            ? ["  \"files\": [],"]
+            : ["  \"files\": [", string.Join(",\n", files.Select(file => $"    {{\"path\":{Text(file.Path)},\"status\":{Text(file.Status)}}}")), "  ],"];
 
     public static void Write(string output, string content)
     {

@@ -75,6 +75,52 @@ void RunRows()
     Row("usage-path-dot-slash-accepted", () => PathAcceptedFailures("./src/A/"));
     Row("usage-path-file-accepted", () => PathAcceptedFailures("src/A/X.cs"));
     Row("empty-scope", EmptyScopeFailures);
+    Row("files-working-tree", FilesWorkingTreeFailures);
+}
+
+IEnumerable<string> FilesWorkingTreeFailures()
+{
+    var caseDirectory = Path.Combine(repositoryRoot, ".claude", "test-fixtures", "modules-api-diff", "moves");
+    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory, commitHead: false);
+    repository.Git("add", "-A");
+    MakeModulesDirectory(repository.Root);
+    File.Copy(Path.Combine(caseDirectory, "baseline.json"), Path.Combine(repository.Root, "b.json"));
+    var scopeBase = repository.Git("rev-parse", "HEAD").Trim();
+
+    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, CommitOptions);
+
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit 0, got {run.ExitCode}: {run.Stderr}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    var output = Path.Combine(repository.Root, ".work", "modules", "out.json");
+    var lines = File.Exists(output) ? File.ReadAllLines(output) : [];
+    var expectedFiles = new[]
+    {
+        "    {\"path\":\"src/Acme/Inner/Moved.cs\",\"status\":\"added\"},",
+        "    {\"path\":\"src/Acme/Moved.cs\",\"status\":\"deleted\"},",
+        "    {\"path\":\"src/Acme/Parted.Extra.cs\",\"status\":\"modified\"},",
+        "    {\"path\":\"src/Acme/Parted.cs\",\"status\":\"modified\"},",
+        "    {\"path\":\"src/Acme/Shifted.cs\",\"status\":\"deleted\"},",
+        "    {\"path\":\"src/Other/Shifted.cs\",\"status\":\"added\"}",
+    };
+    var start = Array.IndexOf(lines, "  \"files\": [");
+    var actualFiles = start < 0 ? [] : lines.Skip(start + 1).TakeWhile(line => line != "  ],").ToArray();
+    if (!actualFiles.SequenceEqual(expectedFiles))
+    {
+        yield return $"expected files {string.Join("|", expectedFiles)}, got {string.Join("|", actualFiles)}";
+    }
+
+    if (!lines.Contains($"  \"scope\": {{\"base\":\"{scopeBase}\",\"head\":null,\"paths\":[]}},"))
+    {
+        yield return "expected the scope to hold the base sha, a null head and no paths";
+    }
 }
 
 IEnumerable<string> EmptyScopeFailures()
