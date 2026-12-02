@@ -1365,7 +1365,7 @@ None. Two items were ruled before this list was approved:
   - Acceptance: each item holds.
   - Traces to: ADR 0095 step 6 items 3 (second half) and 7; FR-13, FR-15, FR-22; AC-67, AC-71. Depends on: T12.7.
 
-- [ ] **PROJECT: T12.9 — Hand-verify AC-78: judged findings and signing**
+- [!] **PROJECT: T12.9 — Hand-verify AC-78: judged findings and signing** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do: on a scratch branch:
     - Evaluate a removal of a reference that the source shows is used. A judged finding cites the `file:line`, and the verdict is not `GO`.
     - Confirm that an evaluation with a listed finding keeps it.
