@@ -977,7 +977,7 @@ None. Two items were ruled before this list was approved:
   - Acceptance: S1 is unchanged, and no existing line of the README changes (NFR-4).
   - Traces to: ADR 0094 *Where each type is touched* (README); NFR-4, NFR-6. Depends on: T7.12.
 
-- [ ] **TEST + IMPLEMENT: T8.2 — The `modules-flow-check` block is canonical in the refactor README, and is required in evaluate, approve, design, tasks and check**
+- [x] **TEST + IMPLEMENT: T8.2 — The `modules-flow-check` block is canonical in the refactor README, and is required in evaluate, approve, design, tasks and check**
   - **USE COMMAND**: `/tdd:test-first when spec_text_tests registers modules-flow-check with canonical file the refactor README and copies in the five route and check commands it should fail canonical block missing until the block is written`
   - Test location: ".claude/commands/spec/"
   - Test file: `spec_text_tests.cs` (`registry` entry `modules-flow-check`)
