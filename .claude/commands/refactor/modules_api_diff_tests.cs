@@ -101,6 +101,7 @@ void RunRows()
     Row("files-range", FilesRangeFailures);
     Row("files-paths", FilesPathsFailures);
     Row("range", RangeCandidatesFailures);
+    Row("determinism", () => DeterminismFailures("narrowing"));
 }
 
 IEnumerable<string> RangeCandidatesFailures()
@@ -212,6 +213,51 @@ IEnumerable<string> RangeSideFailures(string root, string[] options, string expe
     {
         yield return $"expected scope.head {expectedHead}";
     }
+}
+
+
+IEnumerable<string> DeterminismFailures(string caseName)
+{
+    var caseDirectory = Path.Combine(repositoryRoot, ".claude", "test-fixtures", "modules-api-diff", caseName);
+    var workTests = Path.GetFullPath(ScratchRepository.PrepareWorkDirectory(repositoryRoot));
+    using var first = ScratchRepository.Build(repositoryRoot, caseDirectory, commitHead: true, reverseCreationOrder: false, fixedCommitIdentity: true);
+    using var second = ScratchRepository.Build(repositoryRoot, caseDirectory, commitHead: true, reverseCreationOrder: true, fixedCommitIdentity: true);
+
+    foreach (var repository in new[] { first, second })
+    {
+        if (!Path.GetFullPath(repository.Root).StartsWith(workTests + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        {
+            yield return $"expected the root under {workTests}, got {repository.Root}";
+        }
+    }
+
+    var firstBytes = CandidateFileBytes(first, caseDirectory, out var firstFailure);
+    var secondBytes = CandidateFileBytes(second, caseDirectory, out var secondFailure);
+    foreach (var failure in new[] { firstFailure, secondFailure }.OfType<string>())
+    {
+        yield return failure;
+    }
+
+    if (firstBytes != null && secondBytes != null && !firstBytes.SequenceEqual(secondBytes))
+    {
+        yield return "expected byte-identical candidate files from the two repositories";
+    }
+}
+
+byte[]? CandidateFileBytes(ScratchRepository repository, string caseDirectory, out string? failure)
+{
+    MakeModulesDirectory(repository.Root);
+    File.Copy(Path.Combine(caseDirectory, "baseline.json"), Path.Combine(repository.Root, "b.json"));
+    var environment = new Dictionary<string, string>
+    {
+        ["LANG"] = "tr_TR.UTF-8",
+        ["LC_ALL"] = "tr_TR.UTF-8",
+        ["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "0",
+    };
+    var run = ApiDiffRun.Run("dotnet", repository.Root, ["run", apiDiffPath, "--", "--out", OutputArgument, "--baseline", "b.json", "--base", "HEAD~1", "--head", "HEAD"], environment);
+    var output = Path.Combine(repository.Root, ".work", "modules", "out.json");
+    failure = run.ExitCode == 0 && File.Exists(output) ? null : $"expected exit 0 and an output file, got {run.ExitCode}: {run.Stderr}";
+    return failure == null ? File.ReadAllBytes(output) : null;
 }
 
 IEnumerable<string> CaseCandidatesFailures(string caseName, string[]? expectedFiles = null, string[]? extraOptions = null)
@@ -926,6 +972,10 @@ sealed class CaseDirectory : IDisposable
 
 sealed class ScratchRepository : IDisposable
 {
+    const string FixedDate = "2020-01-01T00:00:00+0000";
+
+    bool fixedCommitIdentity;
+
     ScratchRepository(string root) => Root = root;
 
     public string Root { get; }
@@ -944,7 +994,7 @@ sealed class ScratchRepository : IDisposable
         return workTests;
     }
 
-    public static ScratchRepository Build(string repositoryRoot, string caseDirectory, bool commitHead)
+    public static ScratchRepository Build(string repositoryRoot, string caseDirectory, bool commitHead, bool reverseCreationOrder = false, bool fixedCommitIdentity = false)
     {
         var root = Path.Combine(PrepareWorkDirectory(repositoryRoot), Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -955,9 +1005,10 @@ sealed class ScratchRepository : IDisposable
             repository.Git("config", "user.email", "tests@example.com");
             repository.Git("config", "user.name", "tests");
             repository.Git("config", "commit.gpgsign", "false");
-            CopyTree(Path.Combine(caseDirectory, "base"), root);
+            repository.fixedCommitIdentity = fixedCommitIdentity;
+            CopyTree(Path.Combine(caseDirectory, "base"), root, reverseCreationOrder);
             repository.Commit("base");
-            LayHeadOver(Path.Combine(caseDirectory, "head"), root);
+            LayHeadOver(Path.Combine(caseDirectory, "head"), root, reverseCreationOrder);
             if (commitHead)
             {
                 repository.Commit("head");
@@ -975,7 +1026,7 @@ sealed class ScratchRepository : IDisposable
 
     public string Git(params string[] arguments)
     {
-        var result = ApiDiffRun.Run("git", Root, arguments);
+        var result = ApiDiffRun.Run("git", Root, arguments, fixedCommitIdentity ? FixedIdentityEnvironment() : null);
         if (result.ExitCode != 0)
         {
             throw new InvalidOperationException($"git {string.Join(' ', arguments)} failed: {result.Stderr}");
@@ -992,6 +1043,16 @@ sealed class ScratchRepository : IDisposable
         }
     }
 
+    static Dictionary<string, string> FixedIdentityEnvironment() => new()
+    {
+        ["GIT_AUTHOR_DATE"] = FixedDate,
+        ["GIT_COMMITTER_DATE"] = FixedDate,
+        ["GIT_AUTHOR_NAME"] = "tests",
+        ["GIT_AUTHOR_EMAIL"] = "tests@example.com",
+        ["GIT_COMMITTER_NAME"] = "tests",
+        ["GIT_COMMITTER_EMAIL"] = "tests@example.com",
+    };
+
     void Commit(string message)
     {
         Git("add", "-A");
@@ -1002,11 +1063,11 @@ sealed class ScratchRepository : IDisposable
     {
         if (Directory.Exists(working))
         {
-            CopyTree(working, root);
+            CopyTree(working, root, false);
         }
     }
 
-    static void LayHeadOver(string head, string root)
+    static void LayHeadOver(string head, string root, bool reverseCreationOrder)
     {
         foreach (var entry in Directory.GetFileSystemEntries(root).Where(e => Path.GetFileName(e) != ".git"))
         {
@@ -1020,12 +1081,13 @@ sealed class ScratchRepository : IDisposable
             }
         }
 
-        CopyTree(head, root);
+        CopyTree(head, root, reverseCreationOrder);
     }
 
-    static void CopyTree(string source, string destination)
+    static void CopyTree(string source, string destination, bool reverseCreationOrder)
     {
-        foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+        var files = Directory.GetFiles(source, "*", SearchOption.AllDirectories).OrderBy(f => f, StringComparer.Ordinal);
+        foreach (var file in reverseCreationOrder ? files.Reverse() : files)
         {
             var target = Path.Combine(destination, Path.GetRelativePath(source, file));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
@@ -1039,7 +1101,7 @@ sealed record ApiDiffRun(int ExitCode, string Stdout, string Stderr)
     public static ApiDiffRun Invoke(string workingDirectory, string script, string[] scriptArgs) =>
         Run("dotnet", workingDirectory, ["run", script, "--", .. scriptArgs]);
 
-    public static ApiDiffRun Run(string fileName, string workingDirectory, IEnumerable<string> arguments)
+    public static ApiDiffRun Run(string fileName, string workingDirectory, IEnumerable<string> arguments, IReadOnlyDictionary<string, string>? environment = null)
     {
         var startInfo = new ProcessStartInfo(fileName)
         {
@@ -1051,6 +1113,11 @@ sealed record ApiDiffRun(int ExitCode, string Stdout, string Stderr)
         foreach (var argument in arguments)
         {
             startInfo.ArgumentList.Add(argument);
+        }
+
+        foreach (var (name, value) in environment ?? new Dictionary<string, string>())
+        {
+            startInfo.Environment[name] = value;
         }
 
         using var process = Process.Start(startInfo)
