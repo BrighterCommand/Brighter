@@ -1906,7 +1906,7 @@ None. Two items were ruled before this list was approved:
 
 *ADR 0096 step 9. Depends on Phase 20, and on Phase 10's K1–K7.*
 
-- [ ] **DOC: T21.1 — Write check's P1–P5: inputs, the digest and schema stops, scope resolution, and the interim and tree state**
+- [x] **DOC: T21.1 — Write check's P1–P5: inputs, the digest and schema stops, scope resolution, and the interim and tree state**
   - Do:
     - P1 reads `## Targets`, the cards' Allowed dependencies, `## Moves`, `**Commit**`, `**Record**` and `**Verdict**`; tests whether `.evaluation-approved` exists; and reads the `requirements.md` date when the verdict is not `GO` and the file exists.
     - P2 compares the SHA-256 of `baseline.json` with `**Record**` first, and only then reads `schema_version`. Both stop messages are verbatim.
