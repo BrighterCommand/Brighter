@@ -1679,7 +1679,7 @@ None. Two items were ruled before this list was approved:
 
 *ADR 0096 steps 4–5. The minimal baseline filter lands with the first candidate. Depends on Phase 17.*
 
-- [ ] **STRUCTURAL: T18.1 — Copy `CSharpLexer` from `modules_measure.cs` into `modules_api_diff.cs`, unchanged and not yet called**
+- [x] **STRUCTURAL: T18.1 — Copy `CSharpLexer` from `modules_measure.cs` into `modules_api_diff.cs`, unchanged and not yet called**
   - Do: copy the type verbatim. `diff` of the two regions is empty.
   - Acceptance: S1 is green, and S11 applies from now on.
   - Traces to: ADR 0096 step 4, *The lexical rules*; *Negative* (copied lexer). Depends on: T17.5.
