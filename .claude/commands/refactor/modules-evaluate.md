@@ -27,9 +27,40 @@ The resolution ladder. Apply these rungs in order. The first rung that fails pri
 2. **L2.** The route instructions' last sentence applies: when `stop` is not `null`, print `stop.message` and stop. An invalid or tampered slip is reported here, before its flow name is trusted.
 3. **L3.** Apply the flow check above. When `flow.name` is not `refactor-modules`, print the flow-mismatch message and stop. A spec on another flow never reaches L4.
 4. **L4.** Find the step by kind: `known_kinds.evaluation`. When it is `null`, the step is not on the slip: print the Not on the route template, with `{command}` as `/refactor:modules-evaluate` and `{flow}` as `flow.name`, and stop. When `known_kinds.evaluation.producer` is not `/refactor:modules-evaluate`, print the Another producer template, with `{step}` as `known_kinds.evaluation.step`, `{producer}` as `known_kinds.evaluation.producer`, `{command}` and `{flow}` as above, and stop.
-5. **L5.** The step's precondition. Placeholder: Phase 12 writes this command's own ladder here, from its precondition rows.
-6. **L6.** The re-run rows of FR-26. Placeholder: Phase 12 writes them here.
-7. **L7.** The work, then the closing instructions above. Placeholder: Phase 12 writes the work here.
+5. **L5.** The implemented-tasks stop, EV1. It runs before every other rung of this command, because a re-open is for work not yet implemented.
+   - **EV1.** When `steps[tasks].artefacts_present` is true and `grep -E '^- \[[xX]\]' specs/{dir}/tasks.md` matches a line, print the following and stop, creating or modifying no file. `{dir}` is the last path segment of `spec`. A `tasks.md` whose tasks are all `[ ]` does not match, and neither does an absent one.
+
+`Spec {dir} has implemented tasks, so its baseline cannot be re-measured. Start a new modules spec with /refactor:modules-suggest.`
+
+6. **L6.** The re-run rows of FR-26, EV2 to EV4. Each prints its message and stops, creating or modifying no file. They are checked on every evaluate run, whether or not `evaluation.md` exists.
+   - **EV2.** When `steps[evaluation].approved` is true, print the re-open message and stop:
+
+`Spec {dir}'s evaluation is approved and requirements.md was written from it. Remove .evaluation-approved, .requirements-approved and requirements.md, and .design-approved, .adr-list, tasks.md, .tasks-approved, after.json, check.md and .current-gear if present, to re-open it. Then run /refactor:modules-evaluate again; once requirements are approved, /refactor:modules-design replaces the ADRs built on it.`
+
+   - **EV3.** When `steps[requirements].artefacts_present` is true, print the drafted-requirements stop and stop:
+
+`Spec {dir} has a requirements.md drafted from the previous evaluation. Remove it to re-run evaluate.`
+
+   - **EV4.** When any of `steps[requirements].approved`, `steps[design].approved`, `steps[design].artefacts_present`, `steps[tasks].artefacts_present` or `steps[tasks].approved` is true, or `test -f specs/{dir}/after.json` or `test -f specs/{dir}/check.md` succeeds, print the dependent-files stop and stop. `{the files present}` lists, joined by `, `, each of `.requirements-approved`, `.design-approved`, `.adr-list`, `tasks.md`, `.tasks-approved`, `after.json` and `check.md` that exists in the spec directory, found by `test -f`:
+
+`Spec {dir} still has files that depend on the evaluation: {the files present}. Remove them to re-run evaluate.`
+
+7. **L7.** The work, EV5 to EV7, then the closing instructions above.
+   - **EV5.** When `git status --porcelain -- src tests` prints anything, print the clean-tree stop and stop, creating or modifying no file:
+
+`Evaluate measures the baseline on a clean tree; src/ or tests/ has uncommitted changes.`
+
+   - **EV6.** When `specs/{dir}/evaluation.md` exists, read the previous verdict from the `**Verdict**` line of its `## Verdict` section and hold it as `{previous verdict}`, then run EV7. Only when EV7 wrote `evaluation.md`, print the following after that write. When EV7 stops at the checklist stop, print nothing of it:
+
+`Replaced the previous evaluation (verdict {previous verdict}).`
+
+   - **EV7.** Otherwise, and as the second half of EV6:
+     1. Take `git rev-parse HEAD` with the measurement, and hold the sha. Measure once, by the measurement run below, with `{command}` as `/refactor:modules-evaluate` and `{out}` as `specs/{dir}/baseline.json`. The record is written there, replacing any earlier one, and the script runs this once in the run.
+     2. Run the analysis sub-agent. The analysis step is written by the analysis placeholder below (Phase 12's analysis task), with the content ADR 0095 states.
+     3. Write `evaluation.md` only when the draft passes the agent checklist, E1 to E13. The validation is written by the validation placeholder below (Phase 12's validation task). Otherwise print that checklist's stop, write no `evaluation.md`, and keep the `baseline.json` that this run measured.
+     4. Present the result, then the closing instructions above. The end-of-run question and the Accept reshape paths are written by the end-of-run placeholder below (Phase 12's end-of-run task).
+
+Placeholders for Phase 12. The analysis step, the validation (E1 to E13, the one revision and the checklist stop) and the end-of-run question with its Accept reshape and Keep as is paths are written here, in that order, by the tasks that own them.
 
 A stop at L1 to L4 writes nothing.
 
