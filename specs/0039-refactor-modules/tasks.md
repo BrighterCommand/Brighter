@@ -1905,7 +1905,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: record whether an interface member has a body when it is scanned; an accessor block has none when no accessor in it has a `{` or `=>` body.
   - Traces to: ADR 0096 `member-added-abstract` ("an interface member with no body"); FR-16; batch review of T19.2's GAP. Depends on: T19.14.
 
-- [ ] **TEST + IMPLEMENT: T19.17 — Adding a setter to an interface property is one `member-signature-changed`, and an accessor body change gives none**
+- [x] **TEST + IMPLEMENT: T19.17 — Adding a setter to an interface property is one `member-signature-changed`, and an accessor body change gives none**
   - **USE COMMAND**: `/tdd:test-first when an interface property gains a set accessor it should report one member-signature-changed whose texts carry the accessor lists while rewriting an expression-bodied property as a get accessor body gives no candidate`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `accessor-list`); case `accessor-list` (new)
@@ -1914,9 +1914,19 @@ None. Two items were ruled before this list was approved:
   - Implementation should: append a property's or indexer's accessor list to its normalised text, bodies and attributes left out; write an expression-bodied property or indexer as `{ get; }`.
   - Traces to: ADR 0096 *The candidate file* (normalised text, amended in the batch review of T19.2), `member-signature-changed`; FR-16. Depends on: T19.16.
 
+- [ ] **TEST + IMPLEMENT: T19.18 — Changing a public method's return type or a property's type is one `member-signature-changed` each**
+  - **USE COMMAND**: `/tdd:test-first when a public method's return type changes from int to long and a public property's type changes from int to long it should report one member-signature-changed for each`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `return-type`); case `return-type` (new)
+  - Test should verify: exactly two candidates on the unmarked public class `Acme.Meter`, `member-signature-changed` for `method Read()` (`public int Read()` to `public long Read()`) and for `property Size` (`public int Size { get; }` to `public long Size { get; }`); a third member whose only change is `virtual` added gives `member-modifiers-changed` alone.
+  - **Characterise**: green on arrival, since T19.17 added the same-key comparison. Named mutation, reverted: remove the loop in `MemberCandidates` that yields `member-signature-changed` when `head.Signature != member.Signature`.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add nothing to `modules_api_diff.cs`. Commit the row as a `test:` naming the mutation (S2).
+  - Traces to: ADR 0096 `member-signature-changed` (first clause), `member-modifiers-changed`; FR-16; batch review of T19.2. Depends on: T19.17.
+
 - [!] **PROJECT: T19.15 — Hand-verify the API diff test script (ADR 0096 step 11, item 1)** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do: S1; `modules_api_diff_tests.cs` exits `0`. Change one expected candidate: it prints that row's `FAIL` and exits `1`. Revert, and confirm the file is unmodified.
-  - Traces to: ADR 0096 step 11 item 1; FR-25. Depends on: T19.17.
+  - Traces to: ADR 0096 step 11 item 1; FR-25. Depends on: T19.18.
 
 ## Phase 20 — API diff allow-list entry
 

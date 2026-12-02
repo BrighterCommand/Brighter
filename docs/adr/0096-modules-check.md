@@ -646,6 +646,7 @@ The test script does not use the operating system's temporary directory, as ADR 
 | `multiline-signature` | the second line of a three-line public method signature changes a parameter type | one `member-signature-changed` at the signature's first line (AC-47) |
 | `interface-member-added` | a method and a property with no body, and a method and a property with a default body, added | two `member-added-abstract`, for the bodyless method and property |
 | `accessor-list` | an interface property gains `set;`, and an expression-bodied property is rewritten with a `get` accessor body | one `member-signature-changed`, for the setter |
+| `return-type` | a public method's return type and a public property's type change, and a third member gains `virtual` | two `member-signature-changed` and one `member-modifiers-changed` |
 | `type-modifiers` | `sealed` added to one class, `static` to another, `class` changed to `struct` | three `type-modifiers-changed` |
 | `obsolete` | `[Obsolete("x", true)]` added to a public type, `[Obsolete("x", error: true)]` added to a public method of another type, and `[Obsolete("x")]` added to a second public method | one `type-obsolete-error` and one `member-obsolete-error`, none for the third |
 | `base-list` | `IDisposable` removed from a class's base list; an entry added to an interface's base list | one `type-base-removed`, one `interface-base-added` |
