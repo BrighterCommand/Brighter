@@ -86,6 +86,60 @@ Validation, as part of Step 7 item 1, before the ADR is written. Find each card 
 
 On a failure, ask the sub-agent to revise, or fix it yourself, before anything is written, as Step 7 item 1 says. The command writes no ADR that fails.
 
+Re-open: replace all. D3 and D6 find the spec's ADRs by the `Parent Requirement` link, and these definitions say which of them a re-open concerns:
+
+- **Linked ADRs** are the files under `docs/adr/` whose `**Parent Requirement**` line contains `specs/{dir}/requirements.md`.
+- A linked ADR is **live** when its frontmatter `status` is not `Superseded`.
+- A linked ADR whose `## Status` carries the line `Supersedes [{p}]({p}.md).`, where `{p}` is a linked ADR, **belongs to the re-open** when `{p}` is live or `.adr-list` names the ADR itself. `{p}` is then the `{p}` of that ADR.
+- Such an ADR is a **draft** while it has no frontmatter, that is while its first non-empty line, `awk 'NF{print; exit}'`, is not `---`. It is a **replacement** once `write_adr_metadata … init` has stamped it. A draft is not yet a replacement. Where this command says "a draft or replacement", it means either.
+- The **predecessor set** is every live linked ADR that neither belongs to the re-open nor is named in `.adr-list`, and "predecessor" means a member of that set. An ADR that D5 adds after a re-open is named in `.adr-list`, so it is not a predecessor. A later re-open replaces an earlier one's replacements and D5 additions alike: with `.adr-list` removed and their own `{p}` `Superseded`, they neither belong to a re-open nor are listed, so they are predecessors.
+
+D6 runs three steps:
+
+1. Ask `Replace all` or `Cancel`, listing every predecessor, which, with `.adr-list` absent, is every linked ADR not already `Superseded` outside the re-open, as FR-22 requires. Mark a predecessor that is already the `{p}` of a draft or replacement `already drafted, will be superseded`. `Cancel` writes nothing.
+2. For each predecessor `{p}` that is the `{p}` of no draft or replacement, in id order, write one draft, which becomes its replacement when Step 7 item 4 stamps it. Only these parts of `/spec:design` apply while drafting it, read from `.claude/commands/spec/design.md` at run time:
+   - **Step 3: Determine ADR Number and Focus**, items 1, 2 and 4: the number is the next free number under `docs/adr/`, and the file name is `{NNNN}-{focus}.md` with the focus fixed to `{p}`'s (its file name without the number). Item 3 does not apply, so no focus is asked.
+   - **Step 4: Surface Prior-Art ADRs (before drafting)**, **Step 5: Gather Inputs for the Sub-Agent** and **Step 6: Launch Sub-Agent to Draft the ADR**: prior art, inputs and the `Plan` sub-agent's draft, with `{p}`'s text as an extra input, and with the changes that *The work* above makes to them. In Steps 5 and 6, the siblings are the replacements and drafts already written in this run or an earlier interrupted run, passed as text, and, for each predecessor still without either, its one-line decision. The draft's `### Where this ADR sits` map has a row for each replacement or draft already written and none for one not yet written, and has no row for any predecessor. Finish adds the missing rows.
+   - **Step 7: Validate, Write the ADR, Stamp Frontmatter, and Update Tracking**, item 1 (validate, including its re-check of the number against `docs/adr/` just before writing, and *The five subsections*' validation), item 2 (write) and item 3 (the mechanical checks), and item 4 only as `write_adr_metadata … init`.
+
+   The draft's `## Status` holds `Proposed`, then the line `Supersedes [{p}]({p}.md).` Its `## References` names no other ADR after "Supersedes". Step 7 item 4's `supersede`, item 5 (the index), item 6 (the `.adr-list` append), item 7 (the sibling back-fill) and item 8 (the release-notes recommendation) do not run here. *Finish* runs each of them once, after every draft is written, so no `.adr-list` exists until then.
+3. Run *Finish*.
+
+Finish completes a re-open. Each of its items is safe to repeat, so D6 runs it at the end of every run, and D3 runs it on a later run that finds one of its items pending:
+
+1. For each draft, run Step 7 item 3's mechanical checks. When they pass, run `write_adr_metadata … init` with a summary and one to four tags that the main agent takes from the draft's text, under Step 7 item 1's summary-and-tags check. When they fail, redraft it for its `{p}` by step 2's parts other than Step 3 and other than Step 7 item 1's number re-check. The redraft overwrites its own file, so it keeps its number, and is then stamped there.
+2. Write `.adr-list` in a single Write. When it is absent, the file names exactly the replacements, in id order. When it is present, the file holds its existing lines unchanged, then each replacement they do not name, so that an ADR that D5 added since stays listed. A partly written list therefore cannot occur.
+3. For each replacement whose `{p}` is not yet `Superseded`, run `write_adr_metadata docs/adr/{p}.md supersede --by {replacement}`.
+4. Regenerate `docs/adr/index.md` by Step 7 item 5's command.
+5. Back-fill every replacement's `### Where this ADR sits` map so that it has a row for every other replacement and none for the `{p}` of any replacement: add each missing row, and remove each row for such a `{p}`. A row is found by the map-row test below, which also decides what is missing. No other row is removed, so a D5 ADR's row stays. Each file's own row stays bolded and marked *(this one)*.
+6. Give Step 7 item 8's release-notes recommendation when any replacement records a break. The recommendation is advisory, and a run interrupted after item 5 does not repeat it, because nothing is then pending.
+7. Run the closing instructions below, which print the next-step line, then stop.
+
+D3 fires only when Finish would change a file other than the index, so that a re-open that finished normally leaves a later run with no argument to D4's already-has-ADRs stop, as FR-22 says. Each item is tested mechanically:
+
+| Finish item | Pending when |
+| --- | --- |
+| a draft | the first non-empty line of an ADR that belongs to the re-open is not `---` |
+| `.adr-list` | `test -f "specs/{dir}/.adr-list"` fails, or no line of it names some replacement by the ADR selection rule's step 1 (trimmed, a leading `docs/adr/` removed), tested by the list test below |
+| a supersession | `grep -q '^status: Superseded$'` fails on the `{p}` of some replacement |
+| a sibling map | by the map-row test below, a replacement's map has no row for some other replacement, or has a row for the `{p}` of some replacement |
+| the index | the regenerated index differs from `docs/adr/index.md`, by the index test below. This item alone never makes D3 fire |
+
+The tests, with `{NNNN}` an ADR's four-digit number, `{file}` the replacement's path and `{name}` a replacement's file name:
+
+```bash
+# map-row test: the map of {file} has a row for the ADR numbered {NNNN}; the row's first cell holds the number, bolded or not
+awk '/^### Where this ADR sits/{f=1;next} /^#/{f=0} f' {file} | grep -Eq '^\| (\*\*)?{NNNN}(\*\*)? '
+# list test: .adr-list names {name}
+grep -Eqx '[[:space:]]*(docs/adr/)?{name}[[:space:]]*' "specs/{dir}/.adr-list"
+# index test: exits non-zero when the index is stale
+awk -f .claude/commands/adr/generate_adr_index.awk docs/adr/[0-9]*.md | git diff --no-index --quiet -- docs/adr/index.md -
+```
+
+Map rows hold the number, not the id. A replacement or D5 ADR takes the next free number, so no other ADR in the map shares its number. A spec with no ADR that belongs to a re-open never reaches the items.
+
+An interrupted run leaves either a predecessor that is the `{p}` of no draft or replacement, so that D6 asks again and drafts only those, or every predecessor covered, so that D3 completes the rest without asking again. A replacement or draft already written keeps its number, and only a missing one takes a new number. The number is an ordering hint, not an identity, so a gap left by an interrupted run is acceptable. Step 2's id order keeps the replacements in their predecessors' order. Every ADR in the final `.adr-list` is `Proposed` or `Accepted`, as `/spec:implement` requires.
+
 The closing instructions:
 
 <!-- routing-text:closing-instructions:begin -->
