@@ -1034,7 +1034,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: add the module card example and its field table from ADR 0095 *The module card*, including the heading rule (H3 in `evaluation.md`, H5 under an ADR's `#### Module cards`, found by its heading text), `none` for an empty field, and the two fixed rule sentences.
   - Traces to: ADR 0095 steps 1–2; FR-17. Depends on: T8.5.
 
-- [ ] **TEST + IMPLEMENT: T8.7 — The `modules-target-form` block is canonical, and is required in evaluate, approve, design and check**
+- [x] **TEST + IMPLEMENT: T8.7 — The `modules-target-form` block is canonical, and is required in evaluate, approve, design and check**
   - **USE COMMAND**: `/tdd:test-first when spec_text_tests registers modules-target-form with copies in evaluate approve design and check it should fail canonical block missing until the block is written`
   - Test location: ".claude/commands/spec/"
   - Test file: `spec_text_tests.cs` (`registry` entry `modules-target-form`)
