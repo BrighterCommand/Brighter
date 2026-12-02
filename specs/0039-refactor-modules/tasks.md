@@ -1841,7 +1841,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: add the `type-header-changed` kind.
   - Traces to: ADR 0096 `type-header-changed`. Depends on: T19.8.
 
-- [ ] **TEST + IMPLEMENT: T19.10 — The `range` case reports the head commit's removal with `--head`, and nothing without it**
+- [!] **TEST + IMPLEMENT: T19.10 — The `range` case reports the head commit's removal with `--head`, and nothing without it** <!-- RALPH-FAILED: row range passes on arrival (the candidate kinds and --base/--head handling already deliver it); no named mutation. The patch also holds the range case and the LayWorkingTreeOver harness extension from T17.3's patch. Saved untracked as specs/0039-refactor-modules/ralph-T19.10-row.patch -->
   - **USE COMMAND**: `/tdd:test-first when the range case's head commit removes a member and the working tree restores it it should report one member-removed with --head and none without it`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `range`, candidates part); case `range`
