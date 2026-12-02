@@ -96,7 +96,49 @@ No step in P1 to P5 writes a file, edits a file under `src/` or `tests/`, or com
 
 P7 is the first step that writes a tracked file, and it writes only `after.json`, on exit `0`. No step edits a file under `src/` or `tests/`, and no step commits.
 
-Placeholder: Phase 21's later tasks write P8 to P13 here, from ADR 0096: the comparison and the target judgement ladder J1 to J8 (P8), the module smells MS-1 to MS-8 (P9), `check.md`'s forms and the checklist C1 to C12 (P10, P11), and `/refactor:smells` and the scheduling question (P12, P13).
+8. **P8. Compare the records, then judge the targets.**
+   1. **Read the records.** Never read a whole record. Read two things:
+      1. The record diff, `diff "specs/{dir}/baseline.json" "specs/{dir}/after.json"`. Both records are sorted and written one entry per line, so every `<` line is a baseline entry that changed or went, and every `>` line is an after entry that changed or arrived. An unchanged entry never appears.
+      2. One entry at a time, by Grep: `"name":"{module}"` in `modules[]`, `"identity":"{identity}"` in `types[]`, `seams[]` and `test_constructions[]`, `"from":"{module}"` in `edges[]`, and the `totals` line.
+   2. **Take each value from ADR 0093's metric map**, copied exactly as the record writes it. The agent compares values and subtracts them, and never recounts anything:
+
+      | Metric | Subject | Record field |
+      | --- | --- | --- |
+      | `Ce`, `Ca`, `Ca_tests`, `I`, `public`, `internal`, `% public` | a module name | `modules[name].ce`, `.ca`, `.ca_tests`, `.i`, `.public`, `.internal`, `.percent_public` |
+      | `hooks` | a type identity | `seams[identity].hooks` |
+      | `test-constructions` | a type identity | `test_constructions[identity].count` |
+      | `edges`, `CT`, `cycles`, `InternalsVisibleTo` | `total` | `totals.edges`, `totals.ct`, `totals.cycles`, `totals.internals_visible_to` |
+
+   3. **Derive the `## Comparison` rows.** `## Comparison` has one row for each comparable metric and subject whose value differs between the two records, and one row for each target's metric and subject, whether or not it differs. Each row holds subject, metric, baseline, after and delta.
+      - A module present in one record only gives a row for each of its seven module metrics, with `absent` on the other side.
+      - A seam present in one record only gives a `hooks` row with `absent` on the other side.
+      - For `test-constructions`, an absent entry and a count of 0 compare as equal. A class that the refactoring creates and that no test constructs therefore gives no row.
+      - A declaration that only moved to another file or line changes `types[].declarations` and no comparable metric, so it gives no row.
+      - **Delta** is the after value minus the baseline value, signed and in the record's number format, for example `-6`, `+0.12` or `-1.5`. It is `0` for an equal target row, and `—` when either side is `absent` or `null`.
+   4. **Order the rows.** Module subjects by name ordinally, each in FR-19's metric order (`Ce`, `Ca`, `Ca_tests`, `I`, `public`, `internal`, `% public`); then type subjects by identity ordinally, `hooks` before `test-constructions`; then the `total` rows as `edges`, `CT`, `cycles`, `InternalsVisibleTo`. The order and every cell are functions of the two records and the targets, so two checks of the same records give the same table.
+   5. **Judge the targets.** Each target row of `evaluation.md`'s `## Targets` gives one row of check's `## Targets`, in the same order, with its metric, subject, comparator and value copied exactly. The first rung that applies decides the outcome:
+
+      | # | Condition | Outcome | After cell |
+      | --- | --- | --- | --- |
+      | J1 | The metric is not one of FR-19's thirteen, or the subject is the wrong kind for the metric under ADR 0093's map | `FAULT` | as read, or `—` |
+      | J2 | A type subject has no value in the baseline record: no `seams[]` entry for `hooks`, or no `test_constructions[]` entry for `test-constructions` | `FAULT` | as read |
+      | J3 | A `hooks` subject has more than one `seams[]` entry in either record | `FAULT` | as read |
+      | J4 | A module subject is absent from the after record | `MISSED` | `absent` |
+      | J5 | A module metric's after value is `null` | `MISSED` | `null` |
+      | J6 | A type subject has a baseline value and no after value | judged as 0 by J7 | `absent, judged 0` |
+      | J7 | Otherwise | `MET` when the after value satisfies the comparator against the target value, else `MISSED` | the value |
+      | J8 | Then: `tasks.md` is absent, or has any top-level task in state `[ ]` or `[!]` | every `MET` and `MISSED` becomes `INTERIM`. A `FAULT` stays `FAULT` | unchanged |
+
+      A module subject absent from the baseline record is allowed, because a target may name a new module. Its baseline cell is `absent`, and J7 judges it on the after value. J6 follows the removed, hidden or sealed type: it has no after value, and a `hooks` target such as `<= 10` is then met. J3 applies the risk that one identity can name two seams. A target that cannot say which seam it means cannot be judged.
+   6. **Apply J8 with the counts P4 took.** When J8 applies, the first line under `## Targets` is exactly one of these, with `{n}` and `{m}` from P4:
+
+`Interim check: {n} of {m} tasks not complete`
+
+`Interim check: no tasks.md`
+
+   7. The comparison and the judgement read the two records and the targets only. They write nothing: `check.md` is drafted at P10 and written at P11.
+
+Placeholder: Phase 21's later tasks write P9 to P13 here, from ADR 0096: the module smells MS-1 to MS-8 (P9), `check.md`'s forms and the checklist C1 to C12 (P10, P11), and `/refactor:smells` and the scheduling question (P12, P13).
 
 The measurement run:
 
