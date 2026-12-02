@@ -1201,7 +1201,7 @@ None. Two items were ruled before this list was approved:
   - Verification: S1 stays green.
   - Traces to: ADR 0094 *The measurement run* (survey), *`/refactor:modules-survey`*; FR-13 (presentation), FR-26 (survey row); NFR-3, NFR-5. Depends on: T10.3 and T6.4.
 
-- [ ] **PROJECT: T11.2 — Hand-verify survey: AC-7, AC-20, AC-22, AC-52, AC-75 (survey part) and AC-61 (survey)**
+- [!] **PROJECT: T11.2 — Hand-verify survey: AC-7, AC-20, AC-22, AC-52, AC-75 (survey part) and AC-61 (survey)** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do, after S5:
     - Move any existing `.work/` aside first (`mv .work .work.aside`; earlier tasks' test runs and probes create it), so that survey starts from no `.work/`. `.work.aside` shows as untracked in both `git status` snapshots below, identically. Afterwards, remove the `.work/` survey made and move `.work.aside` back. Then run survey:
       - `.work/.gitignore` holds the single line `*`.
