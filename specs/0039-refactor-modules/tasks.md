@@ -1115,7 +1115,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: create the file with `/spec:tasks`' `allowed-tools` copied exactly, and no `argument-hint`; paste the copies.
   - Traces to: ADR 0094 *`/refactor:modules-design` and `/refactor:modules-tasks`*; NFR-6. Depends on: T9.5.
 
-- [ ] **TEST + IMPLEMENT: T9.7 — `modules-check.md` carries the flow check, the measurement run, the three forms and the tooling-fault sentence, and carries no route instructions**
+- [x] **TEST + IMPLEMENT: T9.7 — `modules-check.md` carries the flow check, the measurement run, the three forms and the tooling-fault sentence, and carries no route instructions**
   - **USE COMMAND**: `/tdd:test-first when spec_text_tests adds modules-check.md to toolingFaultFiles and the flow's blocks require it it should fail until the file carries identical copies and the quoted sentence`
   - Test location: ".claude/commands/spec/"
   - Test file: `spec_text_tests.cs` (`toolingFaultFiles` + check)
