@@ -788,6 +788,8 @@ sealed class TypeSurface(string identity, string kind, string name)
 
     public HashSet<string> Modifiers { get; } = new(StringComparer.Ordinal);
 
+    public HashSet<string> BaseList { get; } = new(StringComparer.Ordinal);
+
     public bool IsNested => Identity.Contains('+');
 
     public string OutermostIdentity => IsNested ? Identity.Substring(0, Identity.IndexOf('+')) : Identity;
@@ -859,6 +861,19 @@ static class SurfaceComparer
         if (before.TrackedText != after.TrackedText)
         {
             yield return new ApiCandidate("type-modifiers-changed", before.Identity, null, before.TrackedText, after.TrackedText, before.Location, after.Location);
+        }
+
+        foreach (var entry in before.BaseList.Except(after.BaseList).Order(StringComparer.Ordinal))
+        {
+            yield return new ApiCandidate("type-base-removed", before.Identity, null, entry, null, before.Location, after.Location);
+        }
+
+        if (before.IsInterface)
+        {
+            foreach (var entry in after.BaseList.Except(before.BaseList).Order(StringComparer.Ordinal))
+            {
+                yield return new ApiCandidate("interface-base-added", before.Identity, null, null, entry, before.Location, after.Location);
+            }
         }
     }
 
@@ -1019,7 +1034,7 @@ static class SurfaceScanner
             var surface = Surface(identity, kind, name);
             surface.Modifiers.UnionWith(modifiers);
             surface.Location ??= new SourceLocation(path, line);
-            SkipHeader();
+            ReadHeader(surface);
             if (index >= tokens.Count)
             {
                 return;
@@ -1084,13 +1099,48 @@ static class SurfaceScanner
             return arity;
         }
 
-        void SkipHeader()
+        void ReadHeader(TypeSurface surface)
         {
             var depth = 0;
+            var constrained = false;
             while (index < tokens.Count && !(depth == 0 && tokens[index].Text is "{" or ";"))
             {
+                constrained |= At("where");
+                if (depth == 0 && !constrained && At(":"))
+                {
+                    index++;
+                    ReadBaseList(surface);
+                    continue;
+                }
+
                 depth += tokens[index].Text == "(" ? 1 : tokens[index].Text == ")" ? -1 : 0;
                 index++;
+            }
+        }
+
+        void ReadBaseList(TypeSurface surface)
+        {
+            var start = index;
+            var depth = 0;
+            while (index < tokens.Count && !(depth == 0 && (tokens[index].Text is "{" or ";" || At("where"))))
+            {
+                depth += tokens[index].Text is "<" or "(" ? 1 : tokens[index].Text is ">" or ")" ? -1 : 0;
+                index++;
+                if (depth == 0 && At(","))
+                {
+                    AddBaseEntry(surface, start, index);
+                    start = index + 1;
+                }
+            }
+
+            AddBaseEntry(surface, start, index);
+        }
+
+        void AddBaseEntry(TypeSurface surface, int start, int end)
+        {
+            if (end > start)
+            {
+                surface.BaseList.Add(Join(tokens.Skip(start).Take(end - start)));
             }
         }
 
