@@ -2041,7 +2041,7 @@ None. Two items were ruled before this list was approved:
     - the two lexer copies must change together (S11, K6)
   - Traces to: ADR 0094 *Risks* (stale fixtures, renumbered steps, interrupted runs); ADR 0093 and ADR 0096 *Negative* (lexer copy). Depends on: T22.4.
 
-- [ ] **DOC: T22.6 — Add the catalogue entry to `.claude/commands/README.md`**
+- [x] **DOC: T22.6 — Add the catalogue entry to `.claude/commands/README.md`**
   - Do: add `### 5. Modules refactoring` under `## Available Skills`, listing the seven commands and the flow, and a line under *Development Workflow Skills*. Remove no existing line.
   - Traces to: ADR 0094 *Where each type is touched*; NFR-4, NFR-6; AC-1. Depends on: T22.5.
 
