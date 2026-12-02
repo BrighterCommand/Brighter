@@ -1639,7 +1639,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: add `ScopeFiles`, using `git diff --name-status -z --no-renames {base} -- {pathspecs}` through `ArgumentList`, as `comment_census.cs:189-215` does, with `src/` when no `--path` is given.
   - Traces to: ADR 0096 step 3, *The API diff script* (git commands). Depends on: T16.9.
 
-- [ ] **TEST + IMPLEMENT: T17.2 — With no `--head`, untracked `src/**/*.cs` files are read too**
+- [x] **TEST + IMPLEMENT: T17.2 — With no `--head`, untracked `src/**/*.cs` files are read too**
   - **USE COMMAND**: `/tdd:test-first when the untracked case adds an untracked partial file under src and no --head is given files should include it as added`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `files-untracked`); case `untracked` (new)
