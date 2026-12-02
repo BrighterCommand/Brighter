@@ -97,6 +97,50 @@ void RunRows()
     Row("if-directive", () => CaseCandidatesFailures("if-directive", ["    {\"path\":\"src/Acme/Sprocket.cs\",\"status\":\"modified\"}"]));
     Row("not-api", () => CaseCandidatesFailures("not-api"));
     Row("not-in-baseline", () => CaseCandidatesFailures("not-in-baseline"));
+    Row("files-range", FilesRangeFailures);
+}
+
+IEnumerable<string> FilesRangeFailures()
+{
+    var caseDirectory = Path.Combine(repositoryRoot, ".claude", "test-fixtures", "modules-api-diff", "range");
+    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory, commitHead: true);
+    MakeModulesDirectory(repository.Root);
+    File.Copy(Path.Combine(caseDirectory, "baseline.json"), Path.Combine(repository.Root, "b.json"));
+    var scopeBase = repository.Git("rev-parse", "HEAD~1").Trim();
+    var scopeHead = repository.Git("rev-parse", "HEAD").Trim();
+    string[] rangeOptions = ["--out", OutputArgument, "--baseline", "b.json", "--base", scopeBase];
+
+    foreach (var failure in RangeSideFailures(repository.Root, [.. rangeOptions, "--head", scopeHead], $"\"{scopeHead}\"", ["    {\"path\":\"src/Acme/IWidget.cs\",\"status\":\"modified\"}"]))
+    {
+        yield return $"with --head: {failure}";
+    }
+
+    foreach (var failure in RangeSideFailures(repository.Root, rangeOptions, "null", []))
+    {
+        yield return $"without --head: {failure}";
+    }
+}
+
+IEnumerable<string> RangeSideFailures(string root, string[] options, string expectedHead, string[] expectedFiles)
+{
+    var run = ApiDiffRun.Invoke(root, apiDiffPath, options);
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit 0, got {run.ExitCode}: {run.Stderr}";
+    }
+
+    var lines = File.ReadAllLines(Path.Combine(root, ".work", "modules", "out.json"));
+    var start = Array.IndexOf(lines, "  \"files\": [");
+    var actualFiles = start < 0 ? [] : lines.Skip(start + 1).TakeWhile(line => line != "  ],").ToArray();
+    if (!actualFiles.SequenceEqual(expectedFiles))
+    {
+        yield return $"expected files {string.Join("|", expectedFiles)}, got {string.Join("|", actualFiles)}";
+    }
+
+    if (!lines.Any(line => line.StartsWith("  \"scope\": ", StringComparison.Ordinal) && line.Contains($"\"head\":{expectedHead},", StringComparison.Ordinal)))
+    {
+        yield return $"expected scope.head {expectedHead}";
+    }
 }
 
 IEnumerable<string> CaseCandidatesFailures(string caseName, string[]? expectedFiles = null)
@@ -846,6 +890,7 @@ sealed class ScratchRepository : IDisposable
             if (commitHead)
             {
                 repository.Commit("head");
+                LayWorkingTreeOver(Path.Combine(caseDirectory, "working"), root);
             }
         }
         catch
@@ -880,6 +925,14 @@ sealed class ScratchRepository : IDisposable
     {
         Git("add", "-A");
         Git("commit", "-q", "--allow-empty", "-m", message);
+    }
+
+    static void LayWorkingTreeOver(string working, string root)
+    {
+        if (Directory.Exists(working))
+        {
+            CopyTree(working, root);
+        }
     }
 
     static void LayHeadOver(string head, string root)
