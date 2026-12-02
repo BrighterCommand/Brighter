@@ -2033,7 +2033,7 @@ None. Two items were ruled before this list was approved:
   - Do: read evaluate, approve, design and tasks. Each launches a read-only `Plan` sub-agent on `opus`, as the table names. Every `AskUserQuestion` sits in a main-agent step. Survey, suggest and check launch none, and check's `allowed-tools` holds no `Agent`.
   - Traces to: ADR 0094 step 11; NFR-5; AC-58. Depends on: T22.3.
 
-- [ ] **DOC: T22.5 — Add the maintenance and recovery notes**
+- [x] **DOC: T22.5 — Add the maintenance and recovery notes**
   - Do: add these to the flow section:
     - the two recovery sentences, verbatim from ADR 0094 *Where each type is touched*: after an interrupted re-open, and after an interrupted first design run
     - re-run the installation steps for every `mod-*` case after editing the definition (K8)
