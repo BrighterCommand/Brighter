@@ -2791,7 +2791,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
 
 ### Phase 3e - DynamoDB, then DynamoDB V4
 
-- [ ] **PROJECT: T3.60 - Check that DynamoDB Local returns the old item on a failed condition**
+- [x] **PROJECT: T3.60 - Check that DynamoDB Local returns the old item on a failed condition**
   - Against the DynamoDB Local container, in a scratch test that is not committed, run an `UpdateItem` whose condition fails with `ReturnValuesOnConditionCheckFailure = ALL_OLD`, and check whether the `ConditionalCheckFailedException` carries the old item.
   - Record the result in the commit message (`chore:`).
     - If DynamoDB Local supports it, T3.61 uses it.
