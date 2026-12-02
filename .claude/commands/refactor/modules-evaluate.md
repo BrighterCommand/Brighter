@@ -56,11 +56,66 @@ The resolution ladder. Apply these rungs in order. The first rung that fails pri
 
    - **EV7.** Otherwise, and as the second half of EV6:
      1. Take `git rev-parse HEAD` with the measurement, and hold the sha. Measure once, by the measurement run below, with `{command}` as `/refactor:modules-evaluate` and `{out}` as `specs/{dir}/baseline.json`. The record is written there, replacing any earlier one, and the script runs this once in the run.
-     2. Run the analysis sub-agent. The analysis step is written by the analysis placeholder below (Phase 12's analysis task), with the content ADR 0095 states.
+     2. Run the analysis sub-agent. Run it as the analysis step below states.
      3. Write `evaluation.md` only when the draft passes the agent checklist, E1 to E13. The validation is written by the validation placeholder below (Phase 12's validation task). Otherwise print that checklist's stop, write no `evaluation.md`, and keep the `baseline.json` that this run measured.
      4. Present the result, then the closing instructions above. The end-of-run question and the Accept reshape paths are written by the end-of-run placeholder below (Phase 12's end-of-run task).
 
-Placeholders for Phase 12. The analysis step and the validation (E1 to E13, the one revision and the checklist stop) are written here, in that order, by the tasks that own them. The end-of-run question follows them.
+**The analysis step.** Run it for EV7's step 2 and for each Accept reshape. Its result is a draft `evaluation.md`, as text. The main agent judges nothing that the sub-agent judges. It checks the draft, and the checks are written after this step.
+
+1. Take the inputs the prompt holds:
+   - The six fields of `specs/{dir}/suggestion.md` in the field form, each on its own line. On Accept reshape, the reshaped fields in their place.
+   - The path `specs/{dir}/baseline.json`, never its text. The sub-agent reads the record by search, one entry per line, with `Grep`.
+   - The commit sha taken with the measurement, and the record's SHA-256, from `shasum -a 256 specs/{dir}/baseline.json` (or `sha256sum`). On Accept reshape, the same sha and the same hash, because the record is not measured again.
+   - The three form blocks, `modules-evaluation-forms`, `modules-card-form` and `modules-target-form`, as the marked copies in this file. The prompt carries each registered copy's text and no second version of it.
+2. Launch an `Agent` with `subagent_type: "Plan"` and `model: "opus"`. The prompt holds, in this order, with the text below standing for FR-16's classes, the touched-module rule, the detection table, the verdict ladder and E1 to E13:
+   1. The inputs of step 1.
+   2. **The classes.** Each public API impact is one of FR-16's seven classes: `none`, `forwarded-move`, `addition`, `marking`, `deprecation`, `marked-change` and `unmarked-break`. A type marked in this refactoring is still unmarked for classification. The sub-agent finds impacts in two passes:
+      - **The record pass.** Each `## Moves` row implies type-level impacts, read from the type's `types[]` entry. A `type move` of a public type with Forwarded `yes` is `forwarded-move`. With `no`, it is removal from the origin assembly: `unmarked-break`, or `marked-change` for a baseline-marked type. A public type made internal is the same pair by marked state. A type that becomes marked is `marking`. A `merge` applies these rules to each public type of each merged module. E7 recomputes this pass, so a missing or misclassed row is a check failure.
+      - **The source pass.** Member-level impacts need reading. The sub-agent reads each named type's declarations, at the paths in `types[].declarations`, for members that the move adds, removes or changes, abstract or interface members added, `[Obsolete]`, sealing, static and base-list changes. For a `seam replacement` it also reads each deriving class in `seams[].deriving_modules`. For a type made internal, it searches for public signatures elsewhere that name the type, each of which is an impact on that signature's type.
+   3. **The touched-module rule.** The touched modules are each origin and destination of a move; each module whose project file's references change, including the origin of a forwarded move; each referenced module of a `reference change`; each module that is a target's subject or declares a target's type subject; and each module with a public API impact other than `none`. `## Baseline`'s module rows and `## Module cards` hold exactly these modules.
+   4. **The detection table and the verdict ladder.** State the table and the ladder below, as ADR 0095 gives them. The sub-agent applies the five steps in order, and E13 repeats them on the draft.
+
+      | Finding | Section | The row or value that is the finding |
+      | --- | --- | --- |
+      | `unmarked-break` | `## Public API impact` | each row whose Class is `unmarked-break` |
+      | `needs InternalsVisibleTo` | `## Dependencies` | each entry under **InternalsVisibleTo findings** |
+      | `cycle finding` | `## Dependencies` | each entry under **Cycle findings** |
+      | `narrower frameworks` | `## Dependencies` | each **Frameworks and signing** row whose Finding is `narrower frameworks` |
+      | `new destination requirement unmet` | `## Dependencies` | each **Frameworks and signing** row whose Finding is `requirement unmet` |
+      | `no facade path` | `## Tests that pin implementation` | each entry whose Change includes `made internal` and whose Facade path is `No facade path — design gap` |
+      | `listed type not in baseline` | `## Moves` | each **Fault** line below the table |
+      | `judged` | the section its evidence is in | a row the sub-agent adds at step 2, with a citation in its Subject cell |
+
+      | # | Step | Result |
+      | --- | --- | --- |
+      | 1 | Collect every finding the detection table derives from sections 3 to 7 | the mechanical findings |
+      | 2 | Add a judged finding where cited evidence shows that the move cannot succeed and no mechanical finding covers it. Never remove or reword a mechanical finding | the full findings table |
+      | 3 | No findings | `GO` |
+      | 4 | Findings, and a reshaped suggestion in the field form, with a line for each finding saying how the reshape clears it | `RESHAPE` |
+      | 5 | Otherwise | `NO-GO` |
+
+      - `GO` is possible only with an empty findings table.
+      - Only a judged finding can rule out `GO` beyond the mechanical findings, and it must name its evidence. The verdict may be stricter than the mechanical findings, never more lenient.
+      - Signing is a fact, never a finding. It goes in the Signing cell of **Frameworks and signing**, and no detection-table row reads it, and the sub-agent adds no judged finding for it.
+      - `RESHAPE` and `NO-GO` differ only in whether a reshaped suggestion exists that answers every finding. The reshaped suggestion's Source equals the current `suggestion.md`'s.
+   5. **The checklist E1 to E13.** The draft must pass these checks, which the main agent runs on every draft. The sub-agent checks its own draft against them before it returns it:
+      - E1: the first line is `# Evaluation`, and the H2 headings are exactly the ten of the skeleton, in order, with no other H2.
+      - E2: each of the five judged sections opens with the judgement line, and no other section carries it.
+      - E3: `## Suggestion` is the six field lines of the suggestion it was given, or on Accept reshape the reshaped fields.
+      - E4: `**Commit**` is the sha given, `**Record**`'s hash is the hash given, the module rows are exactly the touched modules that the cards name, every value equals its record field, a new module's values are all `absent`, and the totals and the graph faults equal the record.
+      - E5: each Kind is one of the six values and each cell keeps its kind's form; a `type move` or `visibility/marker change` identity is in the record's `types[]`, or a **Fault** line names it; a "before" visibility or marked state equals the record's; a new destination has exactly one `create` row; a forwarded move has no separate `reference change` row for its forwarding reference; an expanded group has a **Group expansion** line.
+      - E6: each `type move` row has a block; each use row has a citation; the **Reference removals**, **Cycle findings**, **InternalsVisibleTo findings** and **Frameworks and signing** blocks are present; each destination of a type move has a frameworks row; each Finding cell is a fixed value.
+      - E7: each Class is one of the seven; each Baseline-marked cell equals the record's `marked`; every row the record pass implies is present with its class; `marked-change` is only on a baseline-marked type and `unmarked-break` only on an unmarked one; each row has a citation.
+      - E8: each reference that a `## Moves` row adds or removes in a packable module has a row, and a module that is not packable has none; each Note is `release note required`; each Packable cell cites a `file:line` or says `no file sets IsPackable`; the section is `none` exactly when it has no rows to hold.
+      - E9: each moved, hidden or marked type has an entry; each count and file list equals `test_constructions[identity]`; the files are grouped by test project; **Retargeting group** is `yes` exactly when the count is above 0; each Facade path is a type with a citation or `No facade path — design gap`.
+      - E10: the card set is exactly the touched modules; each field is present, in order, and `none` rather than blank; both fixed rules are present; each Allowed dependencies entry is a module in `modules[]` or the Subject of a `create` row.
+      - E11: each target row keeps the target grammar; each metric is one of FR-19's thirteen; each subject is the right kind for its metric under ADR 0093's map; a module subject is in `modules[]` or a `create` row and is not merged away; a type subject has a value for the metric in the record; each value has the right format; a rationale's stated baseline value equals the record's; no two rows share metric, subject and comparator; both invariant rows, `InternalsVisibleTo total = 0` and `cycles total = 0`, are present, with at least one other row.
+      - E12: each claim in sections 4 to 8 has a citation; each cited path exists and has the cited line; each cited record field resolves to an entry in `baseline.json`.
+      - E13: the verdict block keeps its form; the findings table holds every finding that the detection table derives and no mechanical finding that no row holds; `GO` has no findings; `RESHAPE` has a reshaped suggestion with the Source of `suggestion.md` and a clearing line for each finding; `NO-GO` has no reshaped suggestion.
+   6. **The closing instruction.** End the prompt with: return the complete `evaluation.md` draft as markdown text, write no file, ask no question, and draft from the inputs given. `Plan` has no `AskUserQuestion`, so the instruction keeps the run non-interactive, as `/spec:requirements`' Step 3 does.
+3. Hold the returned text as the draft. The sub-agent got no revision yet. Each analysis allows exactly one, so it launches at most two sub-agents.
+
+Placeholder for Phase 12's validation task. The validation (E1 to E13, the one revision and the checklist stop) is written here, after the analysis step. The end-of-run question follows it.
 
 **The end-of-run question.** After the closing instructions, present the verdict, the moves, the public API impact, the targets and the next step. On `RESHAPE`, ask with `AskUserQuestion` whether to **Accept reshape** or **Keep as is**. On `NO-GO`, offer no option. A `GO` verdict also offers none.
 
