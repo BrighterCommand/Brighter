@@ -991,7 +991,7 @@ None. Two items were ruled before this list was approved:
     - It states that L3 comes after L2's stop, violations and tamper cases and before L4.
   - Traces to: ADR 0094 step 3, *The resolution ladder*, *The registrations*; FR-2; NFR-4, NFR-6. Depends on: T8.1.
 
-- [ ] **TEST + IMPLEMENT: T8.3 — The `modules-leftover-marker` block is canonical, and is required in approve and design**
+- [x] **TEST + IMPLEMENT: T8.3 — The `modules-leftover-marker` block is canonical, and is required in approve and design**
   - **USE COMMAND**: `/tdd:test-first when spec_text_tests registers modules-leftover-marker with copies in modules-approve and modules-design it should fail canonical block missing until the block is written`
   - Test location: ".claude/commands/spec/"
   - Test file: `spec_text_tests.cs` (`registry` entry `modules-leftover-marker`)
