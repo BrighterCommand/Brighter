@@ -1709,7 +1709,7 @@ None. Two items were ruled before this list was approved:
     - Add the pairing rule: exactly one unmatched base key and one head key of the same kind and name.
   - Traces to: ADR 0096 *Member headers*, `member-signature-changed`; AC-47. Depends on: T18.2.
 
-- [ ] **TEST + IMPLEMENT: T18.4 — Changes to comments, string literal text and line breaks give no candidate**
+- [x] **TEST + IMPLEMENT: T18.4 — Changes to comments, string literal text and line breaks give no candidate**
   - **USE COMMAND**: `/tdd:test-first when the noise case changes only comments string literal text and line breaks there should be no candidates`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `noise`); case `noise` (new)
