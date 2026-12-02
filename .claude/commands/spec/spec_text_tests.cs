@@ -44,6 +44,15 @@ var registry = new List<RoutingTextBlock>
         [
             ".claude/commands/refactor/modules-approve.md",
             ".claude/commands/refactor/modules-design.md"
+        ]),
+    new(
+        "modules-measure-run",
+        ".claude/commands/refactor/README.md",
+        [
+            ".claude/commands/refactor/modules-survey.md",
+            ".claude/commands/refactor/modules-suggest.md",
+            ".claude/commands/refactor/modules-evaluate.md",
+            ".claude/commands/refactor/modules-check.md"
         ])
 };
 
