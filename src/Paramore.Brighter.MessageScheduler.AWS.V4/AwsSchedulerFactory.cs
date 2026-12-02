@@ -44,6 +44,11 @@ public class AwsSchedulerFactory(AWSMessagingGatewayConnection connection, strin
     /// The topic or queue that Brighter should use for publishing/sending messaging scheduler
     /// It can be Topic Name/ARN or Queue Name/Url
     /// </summary>
+    /// <remarks>
+    /// Scheduled requests, and scheduled messages that cannot go straight to their own topic or queue, are sent here
+    /// wrapped in a <see cref="FireAwsScheduler"/>. When one has to be sent and this is not set, scheduling throws a
+    /// <see cref="ConfigurationException"/>.
+    /// </remarks>
     public RoutingKey SchedulerTopicOrQueue { get; set; } = RoutingKey.Empty;
 
     /// <summary>
@@ -66,6 +71,8 @@ public class AwsSchedulerFactory(AWSMessagingGatewayConnection connection, strin
     /// </summary>
     public OnMissingRole MakeRole { get; set; }
 
+    private readonly AwsSchedulerLookups _lookups = new();
+
     private AwsScheduler CreateAwsScheduler()
     {
         var factory = new AWSClientFactory(connection);
@@ -86,7 +93,8 @@ public class AwsSchedulerFactory(AWSMessagingGatewayConnection connection, strin
                 UseMessageTopicAsTarget = UseMessageTopicAsTarget,
                 FlexibleTimeWindowMinutes = FlexibleTimeWindowMinutes
             },
-            Group);
+            Group,
+            _lookups);
     }
 
     private async Task<string> GetOrCreateRoleArnAsync(AWSClientFactory factory, string role)
