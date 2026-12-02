@@ -1385,7 +1385,7 @@ None. Two items were ruled before this list was approved:
 
 *ADR 0094 step 8. Depends on Phase 12.*
 
-- [ ] **DOC: T13.1 — Write approve's step checks, rows 5a and 5b, and the gate run contract as it applies here**
+- [x] **DOC: T13.1 — Write approve's step checks, rows 5a and 5b, and the gate run contract as it applies here**
   - Do:
     - After L1–L4, check C10: `steps[evaluation].marker_writer` and `steps[requirements].marker_writer` are both `/refactor:modules-approve`.
     - Row 5a: the copied leftover-marker block.
