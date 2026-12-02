@@ -853,3 +853,17 @@ These items are documentation, not defects. The first nine are the measurement s
 - Two overloads that change together cannot be paired, so they show as removals.
 - A type whose declarations the baseline record does not list, and whose unchanged partial declaration holds a modifier, can report that modifier as added.
 - Extension members and other syntax newer than the lexer covers produce a warning with path and line and no candidate.
+
+### Model policy
+
+| Command | Sub-agent (type) | Model | Rationale |
+|---------|-----------|-------|-----------|
+| `/refactor:modules-survey` | No | — | Counting is the measurement script's; the main agent presents the record |
+| `/refactor:modules-suggest` | No | — | Counting is the measurement script's; the rest is mechanical bookkeeping |
+| `/refactor:modules-evaluate` | Yes — `Plan` (read-only) | **opus** | Analysis of the move and its verdict |
+| `/refactor:modules-approve` | Yes — `Plan` (read-only drafting) | **opus** | Drafting `requirements.md` at the gate |
+| `/refactor:modules-design` | Yes — `Plan` (read-only) | **opus** | Architecture / design, as `/spec:design` |
+| `/refactor:modules-tasks` | Yes — `Plan` (read-only) | **opus** | Planning / coverage mapping, as `/spec:tasks` |
+| `/refactor:modules-check` | No | — | MS-8's classification and the report run in the main agent, as `/refactor:smells` runs |
+
+Every `AskUserQuestion`, and the gate's question, is in the main agent, and no sub-agent prompts.
