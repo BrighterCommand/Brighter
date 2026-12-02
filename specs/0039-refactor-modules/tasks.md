@@ -1747,7 +1747,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: treat a qualified member name as an explicit implementation, which is never public API.
   - Traces to: ADR 0096 step 5, *The baseline filter*, *Which members*. Depends on: T18.6.
 
-- [ ] **TEST + IMPLEMENT: T18.8 — A changed public type that the baseline does not hold gives no candidate, and its identity is listed in `not_in_baseline`**
+- [x] **TEST + IMPLEMENT: T18.8 — A changed public type that the baseline does not hold gives no candidate, and its identity is listed in `not_in_baseline`**
   - **USE COMMAND**: `/tdd:test-first when a changed public type is absent from the case's baseline.json there should be no candidate and not_in_baseline should list its identity`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `not-in-baseline`); case `not-in-baseline` (new)
