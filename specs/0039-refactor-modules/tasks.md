@@ -2105,7 +2105,7 @@ None. Two items were ruled before this list was approved:
   - Acceptance: each item holds, and the verdict is `GO`.
   - Traces to: ADR 0095 step 6 items 1–3; FR-15, FR-17, FR-19; NFR-1, NFR-8, NFR-10; AC-30, AC-59, AC-61, AC-64, AC-65, AC-67, AC-76. Depends on: T23.2.
 
-- [ ] **PROJECT: T23.4 — Pass the gate for option F, and check the `/spec:*` commands on a modules spec**
+- [!] **PROJECT: T23.4 — Pass the gate for option F, and check the `/spec:*` commands on a modules spec** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do:
     - Run approve and Approve twice. Commit.
     - AC-34: the markers carry provenance lines, and the verdict line reads `GO`.
