@@ -72,7 +72,9 @@ public class WhenNackingAMessageItShouldBeRedelivered : IDisposable
 
         // Assert
         var redelivered = ConformancePolling.ReceiveUntilArrived(
-            () => _channel.Receive(TimeSpan.FromMilliseconds(500)), TimeSpan.FromSeconds(30), TimeSpan.Zero);
+            () => _channel.Receive(timeout: TimeSpan.FromMilliseconds(500)),
+            ceiling: TimeSpan.FromSeconds(30),
+            pauseAfterMiss: TimeSpan.Zero);
 
         Assert.NotEqual(MessageType.MT_NONE, redelivered.Header.MessageType);
         AssertIsRedeliveryOf(message, redelivered);

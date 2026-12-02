@@ -78,7 +78,9 @@ public class WhenNackingAMessageItShouldBeRedeliveredAsync : IAsyncLifetime
 
         // Assert
         var redelivered = await ConformancePolling.ReceiveUntilArrivedAsync(
-            () => _channel.ReceiveAsync(TimeSpan.FromMilliseconds(500)), TimeSpan.FromSeconds(30), TimeSpan.Zero);
+            () => _channel.ReceiveAsync(timeout: TimeSpan.FromMilliseconds(500)),
+            ceiling: TimeSpan.FromSeconds(30),
+            pauseAfterMiss: TimeSpan.Zero);
 
         Assert.NotEqual(MessageType.MT_NONE, redelivered.Header.MessageType);
         AssertIsRedeliveryOf(message, redelivered);
