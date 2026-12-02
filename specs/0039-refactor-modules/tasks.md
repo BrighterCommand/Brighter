@@ -2139,7 +2139,7 @@ None. Two items were ruled before this list was approved:
   - Acceptance: each item holds.
   - Traces to: FR-23; NFR-4; AC-40, AC-53. Depends on: T23.5.
 
-- [ ] **PROJECT: T23.7 — Implement option F in full (O-2), then check it: AC-45 and AC-54**
+- [!] **PROJECT: T23.7 — Implement option F in full (O-2), then check it: AC-45 and AC-54** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do:
     - Bring the database containers up with `/test-infra:run-tests` (it discovers the container runtime).
     - Run `/spec:implement` on the scratch spec until every task of its `tasks.md` is done (the six reference removals and the `DOC` task), each committed as `/spec:implement` commits it, with the affected outbox test projects passing against their databases. This shows NFR-4's hand-off by a full implementation run.
