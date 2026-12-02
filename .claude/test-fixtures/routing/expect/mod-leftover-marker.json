@@ -1,0 +1,48 @@
+{
+  "run": [
+    "--spec",
+    "mod-leftover-marker"
+  ],
+  "exit": 0,
+  "report": {
+    "flow": {
+      "name": "refactor-modules",
+      "source": "slip",
+      "definition_present": true
+    },
+    "valid": true,
+    "tampered": {
+      "value": false
+    },
+    "steps": [
+      {
+        "name": "evaluation",
+        "artefacts": [
+          "evaluation.md",
+          "baseline.json",
+          "suggestion.md"
+        ],
+        "artefacts_present": true,
+        "approved": true
+      },
+      {
+        "name": "requirements",
+        "artefacts": [
+          "requirements.md"
+        ],
+        "artefacts_present": false,
+        "approved": true
+      },
+      {
+        "name": "design"
+      },
+      {
+        "name": "tasks",
+        "precondition": {
+          "holds": false,
+          "message": "`/refactor:modules-tasks` needs step `design` approved \u2014 run `/spec:approve design`."
+        }
+      }
+    ]
+  }
+}
