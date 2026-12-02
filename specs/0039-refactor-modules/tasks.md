@@ -1760,7 +1760,7 @@ None. Two items were ruled before this list was approved:
 
 *ADR 0096 steps 6–7. The `obsolete` and `narrowing` cases sit here because each needs both type-level and member-level kinds. Depends on Phase 18. T19.8–T19.9 are O-1's cases.*
 
-- [ ] **TEST + IMPLEMENT: T19.1 — Adding an abstract member to an unmarked public class is one `member-added-abstract`**
+- [x] **TEST + IMPLEMENT: T19.1 — Adding an abstract member to an unmarked public class is one `member-added-abstract`**
   - **USE COMMAND**: `/tdd:test-first when public abstract void Reset(); is added to an unmarked public class it should report one member-added-abstract`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `abstract-member-added`); case `abstract-member-added`
