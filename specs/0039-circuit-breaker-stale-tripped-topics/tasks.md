@@ -2800,7 +2800,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.16
   - References: `tests/Paramore.Brighter.DynamoDB.Tests/Outbox/DynamoDbOutboxTable.cs`.
 
-- [ ] **TEST + IMPLEMENT: T3.61 - The DynamoDB V3 trip store passes the generated trip store suite on a table built from TrippedTopicItem**
+- [x] **TEST + IMPLEMENT: T3.61 - The DynamoDB V3 trip store passes the generated trip store suite on a table built from TrippedTopicItem**
   - **USE COMMAND**: `/tdd:test-first when the dynamodb trip store runs the generated trip store suite against a table built from TrippedTopicItem should pass every contract case`
   - Test location: "tests/Paramore.Brighter.DynamoDB.Tests/CircuitBreaker/Generated/TrippedTopics" (generated), with the provider in "tests/Paramore.Brighter.DynamoDB.Tests/CircuitBreaker"
   - Test files: the seven generated cases, from a new `TrippedTopicStore` entry in `tests/Paramore.Brighter.DynamoDB.Tests/test-configuration.json` (`"StoreType": "Paramore.Brighter.Outbox.DynamoDB.DynamoDbTrippedTopicStore"`, `"Category": "DynamoDB"`). Add the hand-written `DynamoDbTrippedTopicStoreProvider`:
