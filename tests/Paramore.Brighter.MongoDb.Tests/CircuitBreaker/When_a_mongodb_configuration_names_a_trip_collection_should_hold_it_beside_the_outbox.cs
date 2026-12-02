@@ -27,6 +27,7 @@ using Xunit;
 
 namespace Paramore.Brighter.MongoDb.Tests.CircuitBreaker;
 
+[Trait("Category", "MongoDB")]
 public class MongoDbTrippedTopicsConfigurationTests
 {
     [Fact]
