@@ -1832,7 +1832,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: add the `type-removed` kind.
   - Traces to: ADR 0096 `type-removed`; FR-25 (MS-7 duplicate rule input). Depends on: T19.7.
 
-- [ ] **TEST + IMPLEMENT: T19.9 — Changing a type-parameter constraint or a delegate's signature is `type-header-changed` (O-1)**
+- [x] **TEST + IMPLEMENT: T19.9 — Changing a type-parameter constraint or a delegate's signature is `type-header-changed` (O-1)**
   - **USE COMMAND**: `/tdd:test-first when a generic class's constraint changes and a public delegate's parameter type changes it should report two type-header-changed`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `type-header`); case `type-header` (new, per O-1)
