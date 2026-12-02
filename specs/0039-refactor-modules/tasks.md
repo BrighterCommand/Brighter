@@ -1917,7 +1917,7 @@ None. Two items were ruled before this list was approved:
   - Verification: S1 stays green.
   - Traces to: ADR 0096 *The check procedure* P1–P5, *The scope*; FR-24. Depends on: T20.1.
 
-- [ ] **DOC: T21.2 — Write check's P6–P7: the API diff run, with its skip rule and caveat, and the measurement into `after.json`**
+- [x] **DOC: T21.2 — Write check's P6–P7: the API diff run, with its skip rule and caveat, and the measurement into `after.json`**
   - Do:
     - P6 prepares `.work/modules/` by the block's two steps, then runs the API diff script with `--out .work/modules/api-candidates.json --baseline "specs/{dir}/baseline.json" --base {sha} [--head {sha}]` and one `--path` per pathspec.
     - P6 is skipped for a paths scope with no path under `src/`, recording the MS-8 caveat.
