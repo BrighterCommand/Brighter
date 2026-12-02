@@ -1,10 +1,8 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using Paramore.Brighter.Test.Generator;
-using Paramore.Brighter.Test.Generator.Configuration;
 
 namespace Paramore.Brighter.Test.Generator.Tests.ConformanceAudit;
 
@@ -150,39 +148,15 @@ public static class RejectionMetadataContractAudit
     private static IEnumerable<(string LedgerKey, IReadOnlyList<string> Keys)>
         EnumerateProviderKeys(string repoRoot)
     {
-        var testsRoot = Path.Combine(repoRoot, "tests");
-        if (!Directory.Exists(testsRoot))
-            yield break;
-
-        foreach (var projectDir in Directory.EnumerateDirectories(testsRoot, "Paramore.Brighter.*.Tests"))
+        foreach (var (projectDir, _, gateway) in AuditConfigurations.EnumerateGateways(repoRoot))
         {
-            var configPath = Path.Combine(projectDir, "test-configuration.json");
-            if (!File.Exists(configPath))
+            if (string.IsNullOrWhiteSpace(gateway.LedgerKey)
+                || string.IsNullOrWhiteSpace(gateway.MessageGatewayProvider))
                 continue;
 
-            TestConfiguration? configuration;
-            try
-            {
-                configuration = JsonSerializer.Deserialize<TestConfiguration>(File.ReadAllText(configPath));
-            }
-            catch (JsonException)
-            {
-                continue; // a malformed configuration is the generator's problem to report
-            }
-
-            if (configuration == null)
-                continue;
-
-            foreach (var gateway in EnumerateGateways(configuration))
-            {
-                if (string.IsNullOrWhiteSpace(gateway.LedgerKey)
-                    || string.IsNullOrWhiteSpace(gateway.MessageGatewayProvider))
-                    continue;
-
-                var keys = ReadRejectionKeys(projectDir, gateway.MessageGatewayProvider!);
-                if (keys != null)
-                    yield return (gateway.LedgerKey!, keys);
-            }
+            var keys = ReadRejectionKeys(projectDir, gateway.MessageGatewayProvider!);
+            if (keys != null)
+                yield return (gateway.LedgerKey!, keys);
         }
     }
 
@@ -209,18 +183,5 @@ public static class RejectionMetadataContractAudit
             .ToArray();
 
         return keys.Length > 0 ? keys : null;
-    }
-
-    private static IEnumerable<MessagingGatewayConfiguration> EnumerateGateways(
-        TestConfiguration configuration)
-    {
-        if (configuration.MessagingGateway != null)
-            yield return configuration.MessagingGateway;
-
-        if (configuration.MessagingGateways == null)
-            yield break;
-
-        foreach (var gateway in configuration.MessagingGateways.Values)
-            yield return gateway;
     }
 }
