@@ -1951,7 +1951,7 @@ None. Two items were ruled before this list was approved:
   - Verification: S1 stays green.
   - Traces to: ADR 0096 *The module smells*; FR-25; NFR-5. Depends on: T21.3.
 
-- [ ] **DOC: T21.5 — Write `check.md`'s forms, the checklist C1–C12, the single redraft and the checklist stop**
+- [x] **DOC: T21.5 — Write `check.md`'s forms, the checklist C1–C12, the single redraft and the checklist stop**
   - Do:
     - The skeleton is `# Check`, then the four H2s.
     - The section forms and field table, including **Fault** lines.
