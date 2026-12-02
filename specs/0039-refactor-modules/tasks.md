@@ -2081,7 +2081,7 @@ None. Two items were ruled before this list was approved:
     - Treat a drift as amendable only when the `tests` fixture proves the rule (ADR 0093 *Risks*). Otherwise stop and ask.
   - Traces to: ADR 0093 step 13 item 3; FR-4, FR-6, FR-8, FR-10, FR-11, FR-12; NFR-9; AC-9, AC-14, AC-16, AC-17, AC-18, AC-62. Depends on: T22.7.
 
-- [ ] **PROJECT: T23.2 — Run survey, then suggest option F, on the end-to-end scratch branch**
+- [!] **PROJECT: T23.2 — Run survey, then suggest option F, on the end-to-end scratch branch** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do:
     - `git switch -c scratch/0039-e2e`.
     - Run survey: AC-20 against T11.2's record, AC-22, and AC-61 with the network off.
