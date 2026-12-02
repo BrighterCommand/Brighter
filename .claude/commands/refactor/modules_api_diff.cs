@@ -798,7 +798,7 @@ static class SurfaceComparer
     public static IReadOnlyList<ApiCandidate> Compare(IReadOnlyDictionary<string, TypeSurface> before, IReadOnlyDictionary<string, TypeSurface> after, BaselineFilter filter) =>
         before.Values
             .Where(type => filter.Passes(type) && after.ContainsKey(type.Identity))
-            .SelectMany(type => RemovedMembers(type, after[type.Identity]))
+            .SelectMany(type => MemberCandidates(type, after[type.Identity]))
             .OrderBy(candidate => candidate.Type, StringComparer.Ordinal)
             .ThenBy(candidate => candidate.Member, StringComparer.Ordinal)
             .ThenBy(candidate => candidate.Kind, StringComparer.Ordinal)
@@ -814,16 +814,27 @@ static class SurfaceComparer
     static bool IsChanged(TypeSurface before, IReadOnlyDictionary<string, TypeSurface> after) =>
         !after.TryGetValue(before.Identity, out var head) || !before.Members.Select(member => member.Text).Order(StringComparer.Ordinal).SequenceEqual(head.Members.Select(member => member.Text).Order(StringComparer.Ordinal));
 
-    static IEnumerable<ApiCandidate> RemovedMembers(TypeSurface before, TypeSurface after)
+    static IEnumerable<ApiCandidate> MemberCandidates(TypeSurface before, TypeSurface after)
     {
         var removed = before.Members.Where(member => member.IsPublicApi(before.IsInterface) && after.Member(member.Key) is null).ToList();
         var added = after.Members.Where(member => member.IsPublicApi(after.IsInterface) && before.Member(member.Key) is null).ToList();
+        var paired = new HashSet<MemberSurface>();
         foreach (var member in removed)
         {
             var partner = PairedWith(member, removed, added);
+            if (partner is not null)
+            {
+                paired.Add(partner);
+            }
+
             yield return partner is null
                 ? new ApiCandidate("member-removed", before.Identity, member.Key, member.Text, null, member.Location, null)
                 : new ApiCandidate("member-signature-changed", before.Identity, member.Key, member.Text, partner.Text, member.Location, partner.Location);
+        }
+
+        foreach (var member in added.Where(member => !after.IsInterface && member.Modifiers.Contains("abstract") && !paired.Contains(member)))
+        {
+            yield return new ApiCandidate("member-added-abstract", before.Identity, member.Key, null, member.Text, null, member.Location);
         }
     }
 
