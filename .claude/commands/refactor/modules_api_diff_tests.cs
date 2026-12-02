@@ -99,6 +99,45 @@ void RunRows()
     Row("not-in-baseline", () => CaseCandidatesFailures("not-in-baseline"));
     Row("files-range", FilesRangeFailures);
     Row("files-paths", FilesPathsFailures);
+    Row("range", RangeCandidatesFailures);
+}
+
+IEnumerable<string> RangeCandidatesFailures()
+{
+    var caseDirectory = Path.Combine(repositoryRoot, ".claude", "test-fixtures", "modules-api-diff", "range");
+    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory, commitHead: true);
+    MakeModulesDirectory(repository.Root);
+    File.Copy(Path.Combine(caseDirectory, "baseline.json"), Path.Combine(repository.Root, "b.json"));
+    var scopeBase = repository.Git("rev-parse", "HEAD~1").Trim();
+    var scopeHead = repository.Git("rev-parse", "HEAD").Trim();
+    string[] rangeOptions = ["--out", OutputArgument, "--baseline", "b.json", "--base", scopeBase];
+
+    foreach (var failure in RangeCandidateFailures(repository.Root, [.. rangeOptions, "--head", scopeHead], ExpectedCandidates(caseDirectory)))
+    {
+        yield return $"with --head: {failure}";
+    }
+
+    foreach (var failure in RangeCandidateFailures(repository.Root, rangeOptions, []))
+    {
+        yield return $"without --head: {failure}";
+    }
+}
+
+IEnumerable<string> RangeCandidateFailures(string root, string[] options, string[] expectedCandidates)
+{
+    var run = ApiDiffRun.Invoke(root, apiDiffPath, options);
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit 0, got {run.ExitCode}: {run.Stderr}";
+    }
+
+    var lines = File.ReadAllLines(Path.Combine(root, ".work", "modules", "out.json"));
+    var start = Array.IndexOf(lines, "  \"candidates\": [");
+    var actualCandidates = start < 0 ? [] : lines.Skip(start + 1).TakeWhile(line => line != "  ]").Select(line => line.Trim().TrimEnd(',')).ToArray();
+    if (!actualCandidates.SequenceEqual(expectedCandidates))
+    {
+        yield return $"expected candidates {string.Join("|", expectedCandidates)}, got {string.Join("|", actualCandidates)}";
+    }
 }
 
 IEnumerable<string> FilesPathsFailures()
