@@ -1684,7 +1684,7 @@ None. Two items were ruled before this list was approved:
   - Acceptance: S1 is green, and S11 applies from now on.
   - Traces to: ADR 0096 step 4, *The lexical rules*; *Negative* (copied lexer). Depends on: T17.5.
 
-- [ ] **TEST + IMPLEMENT: T18.2 — Removing an interface member with no access modifier is one `member-removed` candidate**
+- [x] **TEST + IMPLEMENT: T18.2 — Removing an interface member with no access modifier is one `member-removed` candidate**
   - **USE COMMAND**: `/tdd:test-first when void Spin(int times); is removed from an unmarked public interface it should report one member-removed with member method Spin(int) normalised before text and the base location`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `interface-member-removed`); case `interface-member-removed`
