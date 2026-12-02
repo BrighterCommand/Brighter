@@ -1756,7 +1756,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: collect the types that are public at the scope base and absent from the baseline.
   - Traces to: ADR 0096 *The candidate file* (`not_in_baseline`), *Risks* (baseline filter). Depends on: T18.7.
 
-- [ ] **TEST + IMPLEMENT: T18.9 — Normalised declaration text has a space after each comma and before a name that follows `>`, `]` or `?`, and member keys stay compact**
+- [x] **TEST + IMPLEMENT: T18.9 — Normalised declaration text has a space after each comma and before a name that follows `>`, `]` or `?`, and member keys stay compact**
   - **USE COMMAND**: `/tdd:test-first when a normalised declaration, type header or base-list entry holds a comma, or a word follows a closing >, ] or ?, it should have one space there while member key parameter types stay without spaces`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (rows `multiline-signature`, `if-directive`, `type-header`); cases `multiline-signature`, `if-directive`, `type-header` (expected candidates in each README)
