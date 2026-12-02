@@ -1476,7 +1476,7 @@ None. Two items were ruled before this list was approved:
   - Verification: S1 stays green.
   - Traces to: ADR 0094 *Re-open: replace all*; FR-22, FR-26. Depends on: T14.1.
 
-- [ ] **DOC: T14.3 — Write tasks' ladder T1–T4 and FR-23's drafting rules**
+- [x] **DOC: T14.3 — Write tasks' ladder T1–T4 and FR-23's drafting rules**
   - Do:
     - T1: the precondition.
     - T2: the approved-tasks stop, verbatim.
