@@ -2002,7 +2002,7 @@ None. Two items were ruled before this list was approved:
   - Acceptance: each item holds.
   - Traces to: ADR 0096 step 11 items 3, 5 and 7; FR-19, FR-24, FR-25, FR-26; C-12; AC-37, AC-46, AC-48, AC-55, AC-59, AC-64, AC-65, AC-66, AC-69, AC-79, AC-80. Depends on: T21.6.
 
-- [ ] **PROJECT: T21.8 — Hand-verify AC-80's after-record schema stop**
+- [!] **PROJECT: T21.8 — Hand-verify AC-80's after-record schema stop** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do: on a scratch branch cut from T21.7's `{built-nogo}` commit (`git switch -c scratch/0039-t21-8 {built-nogo}`), select spec A with `/spec:switch`, change the measurement script's schema-version constant to 2 and commit, then run check. It prints the schema message naming `after.json`; `after.json` holds the new record; no `check.md` is written or changed. Delete this branch, `scratch/0039-gate-nogo`, `scratch/0039-t21-7-reshape` and any other branch T21.7 cut, so the mutation is never on the implementation branch.
   - Traces to: ADR 0096 step 11 item 6; FR-24; AC-80. Depends on: T21.7.
 
