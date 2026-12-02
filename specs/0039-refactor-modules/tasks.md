@@ -2089,7 +2089,7 @@ None. Two items were ruled before this list was approved:
   - Acceptance: the spec is created and on `refactor-modules`, valid. Survey lists the six `spurious-reference` candidates of the option F worked example.
   - Traces to: FR-13, FR-14; NFR-8; AC-20, AC-22, AC-61. Depends on: T23.1.
 
-- [ ] **PROJECT: T23.3 — Evaluate option F: AC-30, AC-76, AC-64 (evaluation half), AC-65 (row form) and AC-67 (six rows)**
+- [!] **PROJECT: T23.3 — Evaluate option F: AC-30, AC-76, AC-64 (evaluation half), AC-65 (row form) and AC-67 (six rows)** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do: run evaluate with the network off (AC-61, evaluate part). Commit. Then check:
     - AC-59: the measurement into `baseline.json` ran with no permission prompt.
     - AC-30:
