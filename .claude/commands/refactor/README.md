@@ -813,9 +813,30 @@ The `--` is load-bearing: without it `dotnet run` reads later options as its own
 
 The script writes nothing to standard output. Exit `3` is the commands' no-modules message, and every status other than `0` and `3` is their tooling-fault message.
 
-### Known limitations of the measurement script
+### The API diff script
 
-These items are documentation, not defects.
+`.claude/commands/refactor/modules_api_diff.cs` is a second dependency-free C# file-based app, used by `/refactor:modules-check` alone. It lexes the changed and untracked `src/**/*.cs` files of the check's scope, with a copy of the measurement script's lexer, and compares each public type's surface at the scope base with its surface at the scope head. It decides only what changed, never whether the change is allowed. It writes one candidate file, `.work/modules/api-candidates.json`, with the scope, the files it read, the types public at the base that the baseline record does not hold, and one candidate per removed, narrowed, re-shaped or newly abstract member or type, each with its normalised declaration text and `file:line` evidence. Check classifies each candidate under FR-16 from the declaration it reads. The file is a transient input, not a record, and a re-run overwrites it.
+
+Check invokes it at P6, from the repository root, as:
+
+```
+dotnet run .claude/commands/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json --baseline specs/{dir}/baseline.json --base {sha} [--head {sha}] [--path {path}]...
+```
+
+The `--` is load-bearing, and `--out` comes first so that the single `permissions.allow` entry in `.claude/settings.json` can fix its value. The script refuses to write anywhere except `.work/modules/`. It runs `git` for reads only, which the measurement script does not. **Users do not invoke the script directly.** Check runs it, and maps its outcomes onto its API diff tooling-fault message.
+
+| Outcome | Exit status | Writes | Standard error |
+| --- | --- | --- | --- |
+| success | `0`, with or without candidates | the candidate file, replaced atomically | zero or more `modules-api-diff: warning {path}:{line}: {text}` lines |
+| usage error | `2` | nothing | one line, `modules-api-diff: usage: {reason}`, then the usage line |
+| internal fault | `70` | nothing; a previous candidate file is unchanged | one line, `modules-api-diff: fault: {exception type}: {message}`, naming the `git` command when one failed |
+| any other status | `1` from `dotnet run`, `127` from a missing `dotnet`, or a runtime abort | nothing | whatever the toolchain wrote |
+
+The script writes nothing to standard output. It has no "no modules" outcome, so status `3` is unused and an empty scope is a success with no candidates. Every status other than `0` is check's tooling-fault message.
+
+### Known limitations of the two scripts
+
+These items are documentation, not defects. The first nine are the measurement script's. The last six are the API diff script's.
 
 - `#if` branches are not evaluated. Every branch is read, and the nesting after a group follows its first branch.
 - `<Compile Include>` links are not attributed to the linking project, and `<Using Include>` items in a project file are not evidence of use.
@@ -826,3 +847,9 @@ These items are documentation, not defects.
 - In a file whose only line breaks are lone CRs, every declaration reports line 1.
 - Two project files with the same name make every name-keyed field ambiguous. The script writes a warning and does not refuse.
 - Nothing under `samples/` is measured.
+- A change inside a string or character literal, such as an attribute message or a string constant's value, is not seen by the API diff script.
+- Members that a source generator adds are not in any tracked file, so the API diff script does not see them.
+- A member that differs between `#if` branches is read in both branches, so a change in one branch shows as one key removed and one added.
+- Two overloads that change together cannot be paired, so they show as removals.
+- A type whose declarations the baseline record does not list, and whose unchanged partial declaration holds a modifier, can report that modifier as added.
+- Extension members and other syntax newer than the lexer covers produce a warning with path and line and no candidate.
