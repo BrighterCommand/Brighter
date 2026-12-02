@@ -1805,7 +1805,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: add both kinds. Narrowing to an access that is not public API still matches the key.
   - Traces to: ADR 0096 *candidate kinds*; FR-16 (narrowing). Depends on: T19.4.
 
-- [ ] **TEST + IMPLEMENT: T19.6 — `[Obsolete(…, true)]` on a type or a public member is an `…-obsolete-error` candidate, and a plain `[Obsolete]` is not**
+- [x] **TEST + IMPLEMENT: T19.6 — `[Obsolete(…, true)]` on a type or a public member is an `…-obsolete-error` candidate, and a plain `[Obsolete]` is not**
   - **USE COMMAND**: `/tdd:test-first when Obsolete x true is added to a type Obsolete x error true to a method and plain Obsolete to another method it should report one type-obsolete-error and one member-obsolete-error only`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `obsolete`); case `obsolete` (new)
