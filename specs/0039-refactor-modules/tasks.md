@@ -1292,7 +1292,7 @@ None. Two items were ruled before this list was approved:
   - Verification: S1 stays green.
   - Traces to: ADR 0094 (Accept reshape paragraphs); FR-20 (gate half); AC-36 (support). Depends on: T12.1.
 
-- [ ] **DOC: T12.3 — Write evaluate's analysis step: the `Plan` sub-agent's inputs, the classes, the touched-module rule and the verdict ladder**
+- [x] **DOC: T12.3 — Write evaluate's analysis step: the `Plan` sub-agent's inputs, the classes, the touched-module rule and the verdict ladder**
   - Do:
     - Launch `Agent` with `subagent_type: "Plan"` and `model: "opus"`.
     - The prompt holds:
