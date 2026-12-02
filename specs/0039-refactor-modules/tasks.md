@@ -1278,7 +1278,7 @@ None. Two items were ruled before this list was approved:
   - Verification: S1 stays green.
   - Traces to: ADR 0094 EV1–EV7; FR-15 (run half), FR-26 (evaluate rows); NFR-3. Depends on: T11.5.
 
-- [ ] **DOC: T12.2 — Write evaluate's end-of-run question, Accept reshape and Keep as is**
+- [x] **DOC: T12.2 — Write evaluate's end-of-run question, Accept reshape and Keep as is**
   - Do: write each part from ADR 0094 and FR-20:
     - Present the verdict, the moves, the public API impact, the targets and the next step.
     - On `RESHAPE`, ask `Accept reshape` or `Keep as is`.
