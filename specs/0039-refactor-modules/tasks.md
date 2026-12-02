@@ -1896,7 +1896,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: fix any ordering or culture defect, sorting candidates by `type`, then `member`, then `kind`, ordinally.
   - Traces to: ADR 0096 *Determinism* row; NFR-1. Depends on: T19.13.
 
-- [ ] **TEST + IMPLEMENT: T19.16 — An interface property added with only `get;`/`set;` accessors is `member-added-abstract`, and one with a default accessor body is not**
+- [x] **TEST + IMPLEMENT: T19.16 — An interface property added with only `get;`/`set;` accessors is `member-added-abstract`, and one with a default accessor body is not**
   - **USE COMMAND**: `/tdd:test-first when an interface gains a property with only bodyless accessors and one whose accessor has a body it should report member-added-abstract for the first only`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `interface-member-added`); case `interface-member-added` (extended)
