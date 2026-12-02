@@ -27,11 +27,50 @@ The resolution ladder. Apply these rungs in order. The first rung that fails pri
 2. **L2.** The route instructions' last sentence applies: when `stop` is not `null`, print `stop.message` and stop. An invalid or tampered slip is reported here, before its flow name is trusted.
 3. **L3.** Apply the flow check above. When `flow.name` is not `refactor-modules`, print the flow-mismatch message and stop. A spec on another flow never reaches L4.
 4. **L4.** Find the step by its name, `tasks`: the entry of `steps` named `tasks`. When no step has that name, the step is not on the slip: print the Not on the route template, with `{command}` as `/refactor:modules-tasks` and `{flow}` as `flow.name`, and stop. When that step's `producer` is not `/refactor:modules-tasks`, print the Another producer template, with `{step}` as `tasks`, `{producer}` as that step's `producer`, `{command}` and `{flow}` as above, and stop.
-5. **L5.** The step's precondition (T1). Placeholder: Phase 14 writes this command's own ladder here.
-6. **L6.** The re-run rows of FR-26 (T2 and T3). Placeholder: Phase 14 writes them here.
-7. **L7.** The work, by reading `/spec:tasks`' procedure at run time, then the closing instructions above. Placeholder: Phase 14 writes the work here.
+5. **L5.** The step's precondition, T1 of *The tasks ladder* below. It prints its message and stops, creating or modifying no file.
+6. **L6.** The re-run rows, T2 and T3 of *The tasks ladder* below, which are FR-26's tasks rows. They run in order, and the first that matches decides what the command does.
+7. **L7.** The work, T4 of *The tasks ladder* below: *The work* below reads `/spec:tasks`' procedure at run time. Then the closing instructions above.
 
 A stop at L1 to L4 writes nothing.
+
+The tasks ladder. `{dir}` is the last path segment of `spec`. The step is the `tasks` entry of `steps` that L4 found. Apply these rows in order, after L4:
+
+| # | Condition | Effect |
+| --- | --- | --- |
+| T1 | `steps[tasks].precondition.holds` is false | Print `precondition.message`, create or modify no file, and stop. |
+| T2 | `steps[tasks].artefacts_present` and `steps[tasks].approved` | Print the following, create or modify no file, and stop: `Spec {dir}'s tasks.md is approved; it will not be regenerated.` |
+| T3 | `steps[tasks].artefacts_present` | Ask `Replace` or `Cancel`. `Cancel` writes nothing and stops. `Replace` goes on to T4. |
+| T4 | otherwise, or after `Replace` | Draft by *The work* below, validate, write, then apply the closing instructions only. |
+
+The work. T4 follows `/spec:tasks`' procedure, read from `.claude/commands/spec/tasks.md` at run time and not copied here. Read from the heading `### Step 2: Launch Sub-Agent to Draft the Task List` to the line before `### Step 4: Next Steps`. The steps are these, each named by its heading and its number together:
+
+- **Step 2: Launch Sub-Agent to Draft the Task List.** Resolve any open decision with `AskUserQuestion` before the launch, then launch the `Plan` sub-agent on `opus`, read-only, which returns the task list as text and writes no file. Its prompt carries what Step 2 lists: `requirements.md`, each ADR named in `.adr-list`, the task-drafting rules, the task template, the task-type tag form, the gate line and the review gear, and the coverage cross-reference. `specs/{dir}/evaluation.md` is also an input, whole, and the prompt carries the rules of *The drafting rules* below.
+- **Step 3: Validate Coverage and Write the File.** Item 1 validates, with the checks of *The drafting rules* below added, and item 2 writes `specs/{dir}/tasks.md`.
+
+Step 1 is replaced by L1 to L4 and T1 to T3. Step 4 does not run: the closing instructions above end the command in its place.
+
+The drafting rules. `tasks.md` follows every `/spec:tasks` rule: the four task-type tags first in the bold lead-in, the `TEST + IMPLEMENT` template with `/tdd:test-first` and the `⛔ APPROVAL GATE` line, section headings that `/spec:gear` can scope to, and the coverage cross-reference. In addition:
+
+- **Each pinned path in exactly one task.** Every file listed in `evaluation.md`'s `## Tests that pin implementation` appears, by path, in exactly one task.
+- **Retargeting before the narrowing.** For a type that becomes internal, the tasks that retarget its pinning tests come before the task that narrows its visibility. For a type that moves or becomes marked, they are in the same section as the move or in an earlier one.
+- **The task kinds, by move type.**
+  - moving a test onto the facade while asserting the same property: `STRUCTURAL`
+  - a test for new behaviour, such as a new test builder in `Paramore.Brighter.Testing` or a new facade member: `TEST + IMPLEMENT`
+  - a type move, forwarded or not, including the origin to destination `ProjectReference` it needs: `STRUCTURAL`
+  - creating a project, merging modules or any other `ProjectReference` change: `PROJECT`
+  - narrowing visibility or adding or removing a marker, without a move: `STRUCTURAL`
+  - replacing a seam by delegation, which introduces a port: `TEST + IMPLEMENT`
+  - release notes and ADR follow-ups: `DOC`
+- **No test double for a type that is not another module's port.** No task introduces a test double for a type that no module card lists as a port of another module. A module's card is the one under `#### Module cards` in the highest-numbered ADR in `.adr-list` that carries a card for the module, and otherwise the one under `evaluation.md`'s `## Module cards`. Find a card by the heading text that names its module, whatever the heading's level, never by level.
+
+Validation, as part of Step 3 item 1, before `tasks.md` is written. The draft fails when any of these holds, in addition to Step 3's own checks:
+
+- a path listed in `## Tests that pin implementation` appears in no task, or in more than one
+- a retargeting task follows the task that narrows the visibility of the type it pins, or, for a type that moves or becomes marked, lies in a later section than the move
+- a task introduces a test double for a type that no card lists as a port of another module
+- a task's tag is not the kind that its move type requires
+
+On a failure, ask the sub-agent to revise, or fix it yourself, before anything is written, as Step 3 item 1 says. The command writes no `tasks.md` that fails.
 
 The closing instructions:
 
