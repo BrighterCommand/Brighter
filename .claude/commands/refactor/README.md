@@ -366,3 +366,16 @@ Each of `/refactor:modules-evaluate`, `/refactor:modules-approve`, `/refactor:mo
 
 `Spec {dir} is on flow {flow}, not refactor-modules. Use that flow's commands, or start a modules spec with /refactor:modules-suggest.`
 <!-- routing-text:modules-flow-check:end -->
+
+### The leftover-marker row
+
+`/refactor:modules-approve` and `/refactor:modules-design` each carry an identical copy of the leftover-marker row. Approve applies it as row 5a, after its flow check and before the gate run contract; design applies it after its precondition. It stops a spec whose `requirements` step is approved while `requirements.md` is absent, so design is never left with no requirements to link to.
+
+<!-- routing-text:modules-leftover-marker:begin -->
+1. Read `steps[requirements].approved` and `steps[requirements].artefacts_present` from the route report. The state of `evaluation` does not matter.
+2. When `steps[requirements].approved` is true and `steps[requirements].artefacts_present` is false, create or modify no file, print the following, and stop, with `{dir}` the last path segment of `spec`:
+
+`Spec {dir} has .requirements-approved but no requirements.md, so /refactor:modules-design would have no requirements to link to. Remove .requirements-approved, then run /refactor:modules-approve again to write requirements.md. Nothing was written.`
+
+3. Otherwise continue.
+<!-- routing-text:modules-leftover-marker:end -->
