@@ -840,7 +840,7 @@ None. Two items were ruled before this list was approved:
 
 *ADR 0094 steps 1–2. Depends on T0.1. It can run in parallel with Phases 1–6.*
 
-- [ ] **STRUCTURAL: T7.1 — Add the `refactor-modules` flow definition and the `evaluation` approval row**
+- [x] **STRUCTURAL: T7.1 — Add the `refactor-modules` flow definition and the `evaluation` approval row**
   - Do:
     - Add `.claude/flows/refactor-modules.flow`, exactly as ADR 0094 *The flow definition and the approval row* shows: the header, the four-step table, `hand-off: /spec:implement` and `detour: /refactor:modules-check @ hand-off -> hand-off`. Use LF only, with no BOM and no trailing whitespace.
     - Append `| evaluation | (empty) |` after `.claude/flows/approvals.md:7`.
