@@ -21,8 +21,8 @@ var registry = new List<RoutingTextBlock>
             ".claude/commands/adr/retire-superseded.md",
             ".claude/commands/adr/report-approval.md"
         ]),
-    new("route-instructions", ".claude/commands/spec/README.md", [".claude/commands/spec/review.md", ".claude/commands/spec/requirements.md", ".claude/commands/spec/design.md", ".claude/commands/spec/tasks.md", ".claude/commands/spec/approve.md", ".claude/commands/spec/implement.md", ".claude/commands/spec/ralph-implement.md", ".claude/commands/adr/adr.md", ".claude/commands/refactor/modules-evaluate.md", ".claude/commands/refactor/modules-approve.md", ".claude/commands/refactor/modules-design.md"]),
-    new("closing-instructions", ".claude/commands/spec/README.md", [".claude/commands/spec/requirements.md", ".claude/commands/spec/design.md", ".claude/commands/spec/tasks.md", ".claude/commands/spec/approve.md", ".claude/commands/adr/adr.md", ".claude/commands/refactor/modules-evaluate.md", ".claude/commands/refactor/modules-approve.md", ".claude/commands/refactor/modules-design.md"]),
+    new("route-instructions", ".claude/commands/spec/README.md", [".claude/commands/spec/review.md", ".claude/commands/spec/requirements.md", ".claude/commands/spec/design.md", ".claude/commands/spec/tasks.md", ".claude/commands/spec/approve.md", ".claude/commands/spec/implement.md", ".claude/commands/spec/ralph-implement.md", ".claude/commands/adr/adr.md", ".claude/commands/refactor/modules-evaluate.md", ".claude/commands/refactor/modules-approve.md", ".claude/commands/refactor/modules-design.md", ".claude/commands/refactor/modules-tasks.md"]),
+    new("closing-instructions", ".claude/commands/spec/README.md", [".claude/commands/spec/requirements.md", ".claude/commands/spec/design.md", ".claude/commands/spec/tasks.md", ".claude/commands/spec/approve.md", ".claude/commands/adr/adr.md", ".claude/commands/refactor/modules-evaluate.md", ".claude/commands/refactor/modules-approve.md", ".claude/commands/refactor/modules-design.md", ".claude/commands/refactor/modules-tasks.md"]),
     new("gate-run-contract", ".claude/commands/spec/README.md", [".claude/commands/refactor/modules-approve.md"]),
     new("sub-flow-instructions", ".claude/commands/spec/README.md", [".claude/commands/spec/approve.md", ".claude/commands/refactor/modules-approve.md"]),
     new("provenance-commands", ".claude/commands/spec/README.md", [".claude/commands/spec/approve.md", ".claude/commands/refactor/modules-approve.md"]),
@@ -115,6 +115,7 @@ var templateRegistry = new List<TemplateExpectation>
     new(".claude/commands/spec/README.md", ".claude/commands/refactor/modules-suggest.md", ["Next-step line", "Post-check", "New spec failed", "Start failed", "Spec name", "Spec exists", "Spec ignored"]),
     new(".claude/commands/spec/README.md", ".claude/commands/refactor/modules-evaluate.md", ["Next-step line", "Not on the route", "Another producer"]),
     new(".claude/commands/spec/README.md", ".claude/commands/refactor/modules-design.md", ["Next-step line", "Not on the route", "Another producer"]),
+    new(".claude/commands/spec/README.md", ".claude/commands/refactor/modules-tasks.md", ["Next-step line", "Not on the route", "Another producer"]),
     new(".claude/commands/spec/README.md", ".claude/commands/refactor/modules-approve.md", ["Next-step line", "Not on the route", "Artefacts missing", "No usable entry", "Sub-flow failed, questions", "Sub-flow failed, actions", "Step approved", "Gate, first question", "Gate, declined", "Gate, existing artefact", "Gate, second question"])
 };
 
@@ -135,7 +136,8 @@ string[] toolingFaultFiles =
     ".claude/commands/refactor/modules-suggest.md",
     ".claude/commands/refactor/modules-evaluate.md",
     ".claude/commands/refactor/modules-approve.md",
-    ".claude/commands/refactor/modules-design.md"
+    ".claude/commands/refactor/modules-design.md",
+    ".claude/commands/refactor/modules-tasks.md"
 ];
 
 var reporter = new Reporter();
