@@ -102,6 +102,7 @@ void RunRows()
     Row("candidates-duplicated", CandidatesDuplicatedFailures);
     Row("candidates-u1-u2", CandidatesUsingAndQualifiedFailures);
     Row("candidates-u3-u4", CandidatesU3U4Failures);
+    Row("candidates-order-rules", CandidatesOrderRulesFailures);
 }
 
 void Row(string name, Func<IEnumerable<string>> assertions)
@@ -1557,6 +1558,72 @@ IEnumerable<string> CandidatesU3U4Failures()
     if (!ids.Contains("spurious-reference:OwnNamespace->Target"))
     {
         yield return "expected a spurious-reference:OwnNamespace->Target candidate, got none";
+    }
+}
+
+IEnumerable<string> CandidatesOrderRulesFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "candidates");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+    string[] expectedIds =
+    [
+        "hub-module:H1",
+        "public-by-necessity:Acme.Candidates.Necessity.MemberDocumented",
+        "public-by-necessity:Acme.Candidates.Necessity.TypeDocumented",
+        "inheritance-seam:Acme.Candidates.Seam.Wide",
+        "test-pinning:Acme.Candidates.Pinning.Pinned20",
+        "spurious-reference:OwnNamespace->Target",
+        "spurious-reference:PrefixOnly->Target",
+        "spurious-reference:S->Target",
+        "spurious-reference:UsingStatement->Target",
+        "duplicated-module:N+N.V2",
+    ];
+    const string expectedRules = "  \"candidate_rules\": {\"hub_module\":{\"min_ca\":10,\"min_percent_public\":80.0},\"public_by_necessity\":{\"phrases\":[\"internal use only\",\"not intended for direct application use\"]},\"inheritance_seam\":{\"min_hooks\":10},\"test_pinning\":{\"min_files\":20,\"base_prefixes\":[\"IAmA\",\"IAmAn\"]}},";
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    var text = File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "";
+    var record = TryParseRecord(text);
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var candidates = (record["candidates"]?.AsArray() ?? []).ToArray();
+    var ids = candidates.Select(entry => entry?["id"]?.GetValue<string>()).ToArray();
+    if (!ids.SequenceEqual(expectedIds))
+    {
+        yield return $"expected candidate ids {string.Join(", ", expectedIds)}, got {string.Join(", ", ids)}";
+    }
+
+    var mismatched = candidates
+        .Where(entry => entry?["id"]?.GetValue<string>() != $"{entry?["kind"]?.GetValue<string>()}:{entry?["subject"]?.GetValue<string>()}")
+        .Select(entry => entry?.ToJsonString())
+        .ToArray();
+    if (mismatched.Length > 0)
+    {
+        yield return $"expected each id to equal kind:subject, got {string.Join(", ", mismatched)}";
+    }
+
+    var rules = text.Split('\n').FirstOrDefault(line => line.StartsWith("  \"candidate_rules\":", StringComparison.Ordinal));
+    if (rules != expectedRules)
+    {
+        yield return $"expected candidate_rules line {expectedRules}, got {rules}";
     }
 }
 
