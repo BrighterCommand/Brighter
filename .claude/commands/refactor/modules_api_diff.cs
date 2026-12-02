@@ -859,8 +859,8 @@ static class SurfaceComparer
 {
     public static IReadOnlyList<ApiCandidate> Compare(IReadOnlyDictionary<string, TypeSurface> before, IReadOnlyDictionary<string, TypeSurface> after, BaselineFilter filter) =>
         before.Values
-            .Where(type => filter.Passes(type) && after.ContainsKey(type.Identity))
-            .SelectMany(type => TypeCandidates(type, after[type.Identity]).Concat(MemberCandidates(type, after[type.Identity])))
+            .Where(filter.Passes)
+            .SelectMany(type => after.TryGetValue(type.Identity, out var head) ? TypeCandidates(type, head).Concat(MemberCandidates(type, head)) : [RemovedCandidate(type)])
             .OrderBy(candidate => candidate.Type, StringComparer.Ordinal)
             .ThenBy(candidate => candidate.Member, StringComparer.Ordinal)
             .ThenBy(candidate => candidate.Kind, StringComparer.Ordinal)
@@ -875,6 +875,9 @@ static class SurfaceComparer
 
     static bool IsChanged(TypeSurface before, IReadOnlyDictionary<string, TypeSurface> after) =>
         !after.TryGetValue(before.Identity, out var head) || !before.Members.Select(member => member.Text).Order(StringComparer.Ordinal).SequenceEqual(head.Members.Select(member => member.Text).Order(StringComparer.Ordinal));
+
+    static ApiCandidate RemovedCandidate(TypeSurface type) =>
+        new("type-removed", type.Identity, null, null, null, type.Location, null);
 
     static IEnumerable<ApiCandidate> TypeCandidates(TypeSurface before, TypeSurface after)
     {
