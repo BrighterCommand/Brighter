@@ -37,6 +37,9 @@ K01 to K10 each have one tracked file with `using` directives of the hub namespa
 9. The K modules are referenced by nothing, so none of them is a hub. `NoTypes` declares a namespace and
 no type, so its `percent_public` is `null`.
 
+K01 also declares the generic `Box<T>` in `src/K01/Box.cs`, whose identity carries a backtick, so the
+record's raw text holds a literal backtick.
+
 ## Public by necessity (`public-by-necessity`)
 
 All in `src/Necessity/Types.cs`.

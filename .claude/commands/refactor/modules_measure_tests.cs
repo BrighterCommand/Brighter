@@ -103,6 +103,7 @@ void RunRows()
     Row("candidates-u1-u2", CandidatesUsingAndQualifiedFailures);
     Row("candidates-u3-u4", CandidatesU3U4Failures);
     Row("candidates-order-rules", CandidatesOrderRulesFailures);
+    Row("determinism", DeterminismFailures);
 }
 
 void Row(string name, Func<IEnumerable<string>> assertions)
@@ -1411,6 +1412,86 @@ IEnumerable<string> CandidatesSpuriousFailures()
     }
 }
 
+IEnumerable<string> DeterminismFailures()
+{
+    //Arrange
+    using var first = FixtureMaterialiser.Materialise(repositoryRoot, "candidates");
+    using var second = FixtureMaterialiser.Materialise(repositoryRoot, "candidates", reverseCreation: true);
+    var firstFixture = new MeasuredFixture(first.Root);
+    var secondFixture = new MeasuredFixture(second.Root);
+    var otherDirectory = Path.Combine(repositoryRoot, ".work", "tests", Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(otherDirectory);
+    Directory.CreateDirectory(Path.GetDirectoryName(firstFixture.OutPath)!);
+    Directory.CreateDirectory(Path.GetDirectoryName(secondFixture.OutPath)!);
+    var workTests = Path.Combine(repositoryRoot, ".work", "tests") + Path.DirectorySeparatorChar;
+    var turkish = new Dictionary<string, string>
+    {
+        ["LANG"] = "tr_TR.UTF-8",
+        ["LC_ALL"] = "tr_TR.UTF-8",
+        ["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "0",
+    };
+
+    //Act
+    var firstRun = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", firstFixture.Root, "--out", firstFixture.OutPath]);
+    var secondRun = MeasureRun.Invoke(otherDirectory, Path.Combine(repositoryRoot, MeasureScript), ["--root", secondFixture.Root, "--out", secondFixture.OutPath], turkish);
+
+    //Assert
+    foreach (var location in new[] { first.Root, second.Root, otherDirectory })
+    {
+        if (!location.StartsWith(workTests, StringComparison.Ordinal))
+        {
+            yield return $"expected {location} under {workTests}";
+        }
+    }
+
+    if (firstRun.ExitCode != 0 || secondRun.ExitCode != 0)
+    {
+        yield return $"expected both runs to exit 0, got {firstRun.ExitCode} and {secondRun.ExitCode}: {secondRun.Stderr}";
+        Directory.Delete(otherDirectory, true);
+        yield break;
+    }
+
+    var firstBytes = File.ReadAllBytes(firstFixture.OutPath);
+    var secondBytes = File.ReadAllBytes(secondFixture.OutPath);
+    if (!firstBytes.AsSpan().SequenceEqual(secondBytes))
+    {
+        yield return $"expected byte-identical records, got {firstBytes.Length} and {secondBytes.Length} bytes first differing at {FirstDifference(firstBytes, secondBytes)}";
+    }
+
+    var firstText = System.Text.Encoding.UTF8.GetString(firstBytes);
+    var secondText = System.Text.Encoding.UTF8.GetString(secondBytes);
+    if (firstText.Contains(first.Root, StringComparison.Ordinal) || secondText.Contains(second.Root, StringComparison.Ordinal))
+    {
+        yield return "expected neither record to contain its materialised root path";
+    }
+
+    if (!firstText.Contains("`", StringComparison.Ordinal) || !firstText.Contains("->", StringComparison.Ordinal))
+    {
+        yield return "expected the raw record text to hold a literal backtick and a literal ->";
+    }
+
+    if (System.Text.RegularExpressions.Regex.IsMatch(firstText, @"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}|\b[0-9a-f]{40}\b"))
+    {
+        yield return "expected no timestamp-like or sha-like value in the record";
+    }
+
+    Directory.Delete(otherDirectory, true);
+}
+
+static int FirstDifference(byte[] left, byte[] right)
+{
+    var length = Math.Min(left.Length, right.Length);
+    for (var index = 0; index < length; index++)
+    {
+        if (left[index] != right[index])
+        {
+            return index;
+        }
+    }
+
+    return length;
+}
+
 IEnumerable<string> CandidatesDuplicatedFailures()
 {
     //Arrange
@@ -2564,7 +2645,7 @@ sealed record MeasuredFixture(string Root)
 
 sealed record MeasureRun(int ExitCode, string Stdout, string Stderr)
 {
-    public static MeasureRun Invoke(string workingDirectory, string script, string[] scriptArgs)
+    public static MeasureRun Invoke(string workingDirectory, string script, string[] scriptArgs, IReadOnlyDictionary<string, string>? environment = null)
     {
         var startInfo = new ProcessStartInfo("dotnet")
         {
@@ -2573,6 +2654,11 @@ sealed record MeasureRun(int ExitCode, string Stdout, string Stderr)
             RedirectStandardError = true,
             UseShellExecute = false,
         };
+        foreach (var variable in environment ?? new Dictionary<string, string>())
+        {
+            startInfo.Environment[variable.Key] = variable.Value;
+        }
+
         startInfo.ArgumentList.Add("run");
         startInfo.ArgumentList.Add(script);
         startInfo.ArgumentList.Add("--");
@@ -2653,7 +2739,7 @@ sealed class FixtureMaterialiser : IDisposable
 
     public string Root { get; }
 
-    public static FixtureMaterialiser Materialise(string repositoryRoot, string fixtureName)
+    public static FixtureMaterialiser Materialise(string repositoryRoot, string fixtureName, bool reverseCreation = false)
     {
         var source = Path.Combine(repositoryRoot, FIXTURES_DIRECTORY, fixtureName);
         if (!Directory.Exists(source))
@@ -2669,6 +2755,10 @@ sealed class FixtureMaterialiser : IDisposable
         {
             CopyWithoutFixtureSuffix(source, root);
             GenerateUntrackedFiles(fixtureName, root);
+            if (reverseCreation)
+            {
+                root = Recreate(root);
+            }
         }
         catch
         {
@@ -2685,6 +2775,24 @@ sealed class FixtureMaterialiser : IDisposable
         {
             Directory.Delete(Root, true);
         }
+    }
+
+    static string Recreate(string staging)
+    {
+        var root = Path.Combine(Path.GetDirectoryName(staging)!, Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var files = Directory.GetFiles(staging, "*", SearchOption.AllDirectories)
+            .Select(file => Path.GetRelativePath(staging, file))
+            .OrderByDescending(relative => relative, StringComparer.Ordinal);
+        foreach (var relative in files)
+        {
+            var target = Path.Combine(root, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(Path.Combine(staging, relative), target);
+        }
+
+        Directory.Delete(staging, true);
+        return root;
     }
 
     static void GenerateUntrackedFiles(string fixtureName, string root)
