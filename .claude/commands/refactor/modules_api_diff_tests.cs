@@ -98,6 +98,37 @@ void RunRows()
     Row("not-api", () => CaseCandidatesFailures("not-api"));
     Row("not-in-baseline", () => CaseCandidatesFailures("not-in-baseline"));
     Row("files-range", FilesRangeFailures);
+    Row("files-paths", FilesPathsFailures);
+}
+
+IEnumerable<string> FilesPathsFailures()
+{
+    var caseDirectory = Path.Combine(repositoryRoot, ".claude", "test-fixtures", "modules-api-diff", "paths");
+    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory, commitHead: false);
+    MakeModulesDirectory(repository.Root);
+    File.Copy(Path.Combine(caseDirectory, "baseline.json"), Path.Combine(repository.Root, "b.json"));
+
+    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, [.. CommitOptions, "--path", "src/Alpha"]);
+
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit 0, got {run.ExitCode}: {run.Stderr}";
+    }
+
+    var output = Path.Combine(repository.Root, ".work", "modules", "out.json");
+    var lines = File.Exists(output) ? File.ReadAllLines(output) : [];
+    var start = Array.IndexOf(lines, "  \"files\": [");
+    var actualFiles = start < 0 ? [] : lines.Skip(start + 1).TakeWhile(line => line != "  ],").ToArray();
+    string[] expectedFiles = ["    {\"path\":\"src/Alpha/IAlpha.cs\",\"status\":\"modified\"}"];
+    if (!actualFiles.SequenceEqual(expectedFiles))
+    {
+        yield return $"expected files {string.Join("|", expectedFiles)}, got {string.Join("|", actualFiles)}";
+    }
+
+    if (!lines.Any(line => line.StartsWith("  \"scope\": ", StringComparison.Ordinal) && line.EndsWith("\"paths\":[\"src/Alpha\"]},", StringComparison.Ordinal)))
+    {
+        yield return "expected scope.paths to echo src/Alpha";
+    }
 }
 
 IEnumerable<string> FilesRangeFailures()

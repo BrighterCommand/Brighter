@@ -1,0 +1,8 @@
+{
+  "schema": "refactor-modules-record",
+  "schema_version": 1,
+  "types": [
+    {"identity":"Alpha.IAlpha","module":"Alpha","namespace":"Alpha","name":"IAlpha","arity":0,"kind":"interface","visibility":"public","marked":false,"abstract":false,"sealed":false,"static":false,"base_list":[],"declarations":[{"path":"src/Alpha/IAlpha.cs","line":3}]},
+    {"identity":"Beta.IBeta","module":"Beta","namespace":"Beta","name":"IBeta","arity":0,"kind":"interface","visibility":"public","marked":false,"abstract":false,"sealed":false,"static":false,"base_list":[],"declarations":[{"path":"src/Beta/IBeta.cs","line":3}]}
+  ]
+}
