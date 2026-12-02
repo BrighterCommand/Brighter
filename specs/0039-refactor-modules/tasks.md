@@ -1895,7 +1895,7 @@ None. Two items were ruled before this list was approved:
 
 *ADR 0096 step 8. Depends on Phase 19.*
 
-- [ ] **STRUCTURAL: T20.1 — Add the API diff script's allow-list entry**
+- [!] **STRUCTURAL: T20.1 — Add the API diff script's allow-list entry** <!-- RALPH-FAILED: adding the modules_api_diff.cs allow-list entry to .claude/settings.json was denied by the auto-mode permission classifier; the owner must add it by hand after the rm entry (T15.1), then do the S5 verification -->
   - Do: add `"Bash(dotnet run .claude/commands/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json :*)",` directly after the `rm` entry.
   - Verify after (S5):
     - From the repository root, run `dotnet run .claude/commands/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json --baseline .work/modules/survey-record.json --base HEAD`, after running survey first so that the record exists. No permission prompt appears.
