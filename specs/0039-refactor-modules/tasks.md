@@ -2171,7 +2171,7 @@ None. Two items were ruled before this list was approved:
   - Acceptance: each run produces at least its named finding.
   - Traces to: ADR 0096 step 11 items 4 and 5; FR-25; AC-47, AC-54. Depends on: T23.7.
 
-- [ ] **PROJECT: T23.9 — Run the hide-`OutboxProducerMediator`2` chain: AC-41, AC-43 and AC-44**
+- [!] **PROJECT: T23.9 — Run the hide-`OutboxProducerMediator`2` chain: AC-41, AC-43 and AC-44** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do:
     - On `scratch/0039-hide-opm`, branched from the implementation branch, run suggest with "hide ``OutboxProducerMediator`2`` behind the command processor facade", then evaluate.
     - AC-41: `## Tests that pin implementation` lists the record's count of files (131 expected) in one retargeting group, grouped by test project, with `CommandProcessorBuilder` as the facade or the design-gap line. With the gap, the verdict is not `GO`.
