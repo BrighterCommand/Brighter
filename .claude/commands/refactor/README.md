@@ -699,3 +699,39 @@ The sub-agent finds impacts in two passes.
 | **Test project** | the facade test project, then `integration` and a project or `none` | FR-23 | names from `test_projects[]` |
 | **Rules** | sentences ending in `.` | — | always opens with the two fixed sentences, then any module-specific rule with a citation |
 <!-- routing-text:modules-card-form:end -->
+
+### The target row
+
+`/refactor:modules-evaluate`, `/refactor:modules-approve`, `/refactor:modules-design` and `/refactor:modules-check` each carry an identical copy of the target row form. It holds the target table example, its one-line rendering, its field table and the rules for what evaluate may write.
+
+<!-- routing-text:modules-target-form:begin -->
+#### The target row
+
+```markdown
+| Metric | Subject | Comparator | Value | Rationale |
+| --- | --- | --- | --- | --- |
+| Ca | `Paramore.Brighter.Extensions.DependencyInjection` | = | 10 | 16 at baseline minus six spurious edges |
+| edges | total | = | 143 | 149 at baseline minus six removed references |
+| InternalsVisibleTo | total | = | 0 | invariant: InternalsVisibleTo is never acceptable (C-2) |
+| cycles | total | = | 0 | invariant: MSBuild refuses ProjectReference cycles (C-5) |
+```
+
+The one-line rendering of a row joins Metric, Subject without its code span, Comparator and Value with single spaces: `Ca Paramore.Brighter.Extensions.DependencyInjection = 10`. Prose, the gate's summary and `requirements.md` use the rendering. ADRs restate the rows (FR-22, AC-65).
+
+| Field | Form | Read by | Rule |
+| --- | --- | --- | --- |
+| Metric | one of `Ce`, `Ca`, `Ca_tests`, `I`, `public`, `internal`, `% public`, `hooks`, `test-constructions`, `edges`, `CT`, `cycles`, `InternalsVisibleTo` | K7 (ADR 0094); ADR 0096 | the record field for each name is ADR 0093's metric map |
+| Subject | a module name, a type identity, or the bare word `total`, as ADR 0093's map pairs it with the metric | E11 | never abbreviated |
+| Comparator | `=`, `<=` or `>=` | ADR 0096 | ASCII only |
+| Value | an integer; `I` with exactly two decimals; `% public` with exactly one | ADR 0096 | the record's number formats, so a comparison never reformats |
+| Rationale | one line with no `\|`. A relative target states the baseline value, the change and its cause | E11 | a stated baseline value equals the record's |
+| order | suggestion-specific rows first, then the two invariant rows as shown | E11; K7 | at least one suggestion-specific row |
+
+Evaluate may write a target only under these rules:
+
+- A relative target is written as the absolute value it implies (FR-19).
+- A module subject is a module in `modules[]` or the Subject of a `create` row, whose baseline values are `absent`. A target on a new module is allowed (FR-19, FR-24), as in the requirements' option C example, `Ca Paramore.Brighter.Outbox.Relational >= 1`. Its rationale says the module is absent at baseline, and check reports its baseline value as `absent`. A module that a `merge` row merges away is never a subject, because the after record cannot hold it.
+- A type subject has a value for that metric in the record: an entry in `seams[]` for `hooks`, an entry in `test_constructions[]` for `test-constructions`. A target on a type that the refactoring creates is never written (FR-19).
+- Targets anticipate the forwarding reference. A forwarded move adds an origin-to-destination edge when none exists, which raises the origin's Ce and the destination's Ca (C-4).
+- No two rows share metric, subject and comparator (FR-19).
+<!-- routing-text:modules-target-form:end -->
