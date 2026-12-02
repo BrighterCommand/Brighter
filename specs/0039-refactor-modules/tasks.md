@@ -1014,7 +1014,7 @@ None. Two items were ruled before this list was approved:
     - The rule that each `{out}` is a literal relative path.
   - Traces to: ADR 0094 *The measurement run*; FR-3 (command half); NFR-6; AC-7, AC-52 (support). Depends on: T8.3.
 
-- [ ] **TEST + IMPLEMENT: T8.5 — The `modules-evaluation-forms` block is canonical, and is required in evaluate, approve, design, tasks and check**
+- [x] **TEST + IMPLEMENT: T8.5 — The `modules-evaluation-forms` block is canonical, and is required in evaluate, approve, design, tasks and check**
   - **USE COMMAND**: `/tdd:test-first when spec_text_tests registers modules-evaluation-forms with copies in evaluate approve design tasks and check it should fail canonical block missing until the block is written`
   - Test location: ".claude/commands/spec/"
   - Test file: `spec_text_tests.cs` (`registry` entry `modules-evaluation-forms`)
