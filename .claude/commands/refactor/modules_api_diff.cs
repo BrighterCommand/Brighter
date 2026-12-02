@@ -757,6 +757,8 @@ sealed record MemberSurface(string Key, IReadOnlyList<string> Modifiers, string 
     public bool IsPublicApi(bool inInterface) =>
         !IsQualified && (Modifiers.Contains("public") || (Modifiers.Contains("protected") && !Modifiers.Contains("private")) || (inInterface && !HasAccessModifier));
 
+    public string Signature => string.Join(' ', Text.Split(' ').SkipWhile(Modifiers.Contains));
+
     public bool IsAbstractIn(bool inInterface) =>
         inInterface ? !HasBody : Modifiers.Contains("abstract");
 
@@ -942,6 +944,15 @@ static class SurfaceComparer
             yield return partner is null
                 ? new ApiCandidate("member-removed", before.Identity, member.Key, member.Text, null, member.Location, null)
                 : new ApiCandidate("member-signature-changed", before.Identity, member.Key, member.Text, partner.Text, member.Location, partner.Location);
+        }
+
+        foreach (var member in before.Members.Where(member => member.IsPublicApi(before.IsInterface)))
+        {
+            var head = after.Member(member.Key);
+            if (head is not null && head.Signature != member.Signature)
+            {
+                yield return new ApiCandidate("member-signature-changed", before.Identity, member.Key, member.Text, head.Text, member.Location, head.Location);
+            }
         }
 
         foreach (var member in before.Members.Where(member => member.IsPublicApi(before.IsInterface)))
@@ -1298,6 +1309,10 @@ static class SurfaceScanner
             {
                 var declaration = Join(tokens.Skip(first).Take(terminator - first));
                 var text = tokens[terminator].Text == ";" ? $"{declaration};" : declaration;
+                if (HasAccessorList(key))
+                {
+                    text = $"{text} {AccessorList(terminator)}";
+                }
                 var member = new MemberSurface(key.Key, modifiers, text, new SourceLocation(path, tokens[first].Line), key.IsQualified, obsoleteError, HasBody(key, terminator));
                 if (!type.Members.Any(known => known.Key == member.Key && known.Text == member.Text && known.Location == member.Location))
                 {
@@ -1316,7 +1331,73 @@ static class SurfaceScanner
             _ => true,
         };
 
-        static bool IsAccessorOwner(MemberName key) => key.Key.Split(' ')[0] is "property" or "indexer" or "event";
+        static bool IsAccessorOwner(MemberName key) => KindOf(key) is "property" or "indexer" or "event";
+
+        static bool HasAccessorList(MemberName key) => KindOf(key) is "property" or "indexer";
+
+        static string KindOf(MemberName key) => key.Key.Split(' ')[0];
+
+        string AccessorList(int terminator)
+        {
+            if (IsArrow(terminator))
+            {
+                return "{ get; }";
+            }
+
+            var accessors = new List<string>();
+            var words = new List<string>();
+            var position = terminator + 1;
+            while (position < tokens.Count && tokens[position].Text != "}")
+            {
+                var text = tokens[position].Text;
+                if (text == "[")
+                {
+                    position = PastBalanced(position);
+                }
+                else if (text is "get" or "set" or "init")
+                {
+                    accessors.Add(string.Join(' ', [.. words, text]) + ";");
+                    words.Clear();
+                    position = PastAccessorBody(position + 1);
+                }
+                else
+                {
+                    words.Add(text);
+                    position++;
+                }
+            }
+
+            return $"{{ {string.Join(' ', accessors)} }}";
+        }
+
+        int PastAccessorBody(int position)
+        {
+            if (position < tokens.Count && tokens[position].Text == "{")
+            {
+                return PastBalanced(position);
+            }
+
+            while (position < tokens.Count && tokens[position].Text != ";")
+            {
+                position++;
+            }
+
+            return position + 1;
+        }
+
+        int PastBalanced(int open)
+        {
+            var depth = 0;
+            var position = open;
+            do
+            {
+                depth += tokens[position].Text is "(" or "[" or "{" ? 1 : tokens[position].Text is ")" or "]" or "}" ? -1 : 0;
+                position++;
+            }
+            while (position < tokens.Count && depth > 0);
+
+            return position;
+        }
 
         bool AccessorHasBody(int open)
         {
@@ -1505,7 +1586,7 @@ static class SurfaceScanner
         string? previous = null;
         foreach (var token in tokens)
         {
-            text.Append(previous is not null && spaced(previous, token.Text) ? " " : "").Append(token.Text);
+            text.Append(previous is not null && spaced(previous, token.Text) ? " " : "").Append(IsLiteral(token.Text) ? "\"…\"" : token.Text);
             previous = token.Text;
         }
 
@@ -1516,6 +1597,8 @@ static class SurfaceScanner
 
     static bool ReadableGap(string previous, string next) =>
         previous == "," || (IsWord(next) && (IsWord(previous) || previous is ">" or "]" or "?"));
+
+    static bool IsLiteral(string text) => text[0] is '"' or '\'' || (text[0] is '@' or '$' && text.TrimStart('@', '$').StartsWith('"'));
 
     static bool IsWord(string text) => char.IsLetterOrDigit(text[0]) || text[0] is '_' or '"' or '\'' or '@' or '$';
 }
