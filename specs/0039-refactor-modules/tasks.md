@@ -938,7 +938,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: create the case by S10.
   - Traces to: ADR 0094 *The resolver fixtures*; AC-6. Depends on: T7.8.
 
-- [ ] **TEST + IMPLEMENT: T7.10 — `mod-tasks-written`: next is `/spec:review tasks`, then `/spec:approve tasks`**
+- [x] **TEST + IMPLEMENT: T7.10 — `mod-tasks-written`: next is `/spec:review tasks`, then `/spec:approve tasks`**
   - **USE COMMAND**: `/tdd:test-first when mod-tasks-written adds tasks.md next should be /spec:review tasks then /spec:approve tasks`
   - Test location: ".claude/test-fixtures/routing/"
   - Test file: `expect/mod-tasks-written.json`; case `specs/mod-tasks-written/`
