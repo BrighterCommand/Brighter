@@ -1354,7 +1354,7 @@ None. Two items were ruled before this list was approved:
   - Acceptance: each verdict is `RESHAPE` or `NO-GO`, with the finding in its table. AC-33's `RESHAPE`, if given, needs no `InternalsVisibleTo`.
   - Traces to: ADR 0095 step 6 item 5; FR-20; AC-32, AC-33. Depends on: T12.6.
 
-- [ ] **PROJECT: T12.8 — Hand-verify AC-71's first six items, and AC-67's move-to-new-module half**
+- [!] **PROJECT: T12.8 — Hand-verify AC-71's first six items, and AC-67's move-to-new-module half** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do: on a scratch branch, evaluate one suggestion per item:
     - (1) A move to a new module: `## Dependencies` states the requirement and names `$(BrighterTargetFrameworks)` (`src/Paramore.Brighter/Paramore.Brighter.csproj:5`), comparing no frameworks. `## Moves` has one `type move` and one `create` row (AC-67).
     - (2) A cycle finding with `file:line`, and a verdict that is not `GO`.
