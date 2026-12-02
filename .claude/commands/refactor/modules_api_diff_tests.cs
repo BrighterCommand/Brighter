@@ -76,6 +76,32 @@ void RunRows()
     Row("usage-path-file-accepted", () => PathAcceptedFailures("src/A/X.cs"));
     Row("empty-scope", EmptyScopeFailures);
     Row("files-working-tree", FilesWorkingTreeFailures);
+    Row("files-untracked", FilesUntrackedFailures);
+}
+
+IEnumerable<string> FilesUntrackedFailures()
+{
+    var caseDirectory = Path.Combine(repositoryRoot, ".claude", "test-fixtures", "modules-api-diff", "untracked");
+    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory, commitHead: false);
+    MakeModulesDirectory(repository.Root);
+    File.Copy(Path.Combine(caseDirectory, "baseline.json"), Path.Combine(repository.Root, "b.json"));
+
+    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, CommitOptions);
+
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit 0, got {run.ExitCode}: {run.Stderr}";
+    }
+
+    var output = Path.Combine(repository.Root, ".work", "modules", "out.json");
+    var lines = File.Exists(output) ? File.ReadAllLines(output) : [];
+    var start = Array.IndexOf(lines, "  \"files\": [");
+    var actualFiles = start < 0 ? [] : lines.Skip(start + 1).TakeWhile(line => line != "  ],").ToArray();
+    string[] expectedFiles = ["    {\"path\":\"src/Acme/Widget.Extra.cs\",\"status\":\"added\"}"];
+    if (!actualFiles.SequenceEqual(expectedFiles))
+    {
+        yield return $"expected files {string.Join("|", expectedFiles)}, got {string.Join("|", actualFiles)}";
+    }
 }
 
 IEnumerable<string> FilesWorkingTreeFailures()

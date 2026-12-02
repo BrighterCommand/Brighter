@@ -184,13 +184,24 @@ static class ScopeFiles
     public static IReadOnlyList<ChangedFile> Changed(string scopeBase, string? scopeHead, IReadOnlyList<string> paths)
     {
         var pathspecs = paths.Count == 0 ? ["src/"] : paths.ToArray();
-        var fields = Git(["diff", "--name-status", "-z", "--no-renames", scopeBase, .. (scopeHead is null ? [] : new[] { scopeHead }), "--", .. pathspecs]);
-        return Enumerable.Range(0, fields.Length / 2)
-            .Select(index => new ChangedFile(fields[index * 2 + 1], StatusName(fields[index * 2])))
+        var tracked = TrackedChanges(scopeBase, scopeHead, pathspecs);
+        var untracked = scopeHead is null ? UntrackedFiles(pathspecs) : [];
+        return tracked.Concat(untracked)
             .Where(file => file.Path.EndsWith(".cs", StringComparison.Ordinal))
             .OrderBy(file => file.Path, StringComparer.Ordinal)
             .ToList();
     }
+
+    static IEnumerable<ChangedFile> TrackedChanges(string scopeBase, string? scopeHead, string[] pathspecs)
+    {
+        var fields = Git(["diff", "--name-status", "-z", "--no-renames", scopeBase, .. (scopeHead is null ? [] : new[] { scopeHead }), "--", .. pathspecs]);
+        return Enumerable.Range(0, fields.Length / 2)
+            .Select(index => new ChangedFile(fields[index * 2 + 1], StatusName(fields[index * 2])));
+    }
+
+    static IEnumerable<ChangedFile> UntrackedFiles(string[] pathspecs) =>
+        Git(["ls-files", "--others", "--exclude-standard", "-z", "--", .. pathspecs])
+            .Select(path => new ChangedFile(path, "added"));
 
     static string StatusName(string code) => code switch
     {
