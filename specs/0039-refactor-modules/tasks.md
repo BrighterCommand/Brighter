@@ -1524,7 +1524,7 @@ None. Two items were ruled before this list was approved:
 
 *ADR 0094 step 10. Depends on Phase 14, and on T6.3 (the measurement-script entry the `rm` rule follows).*
 
-- [ ] **STRUCTURAL: T15.1 — Add the exact `rm` rule for the working directory**
+- [!] **STRUCTURAL: T15.1 — Add the exact `rm` rule for the working directory** <!-- RALPH-FAILED: adding the rm -rf .work/modules allow-list entry to .claude/settings.json was denied by the auto-mode permission classifier; the owner must add it by hand (directly after the measurement-script entry), then do the S5 verification -->
   - Do: add `"Bash(rm -rf .work/modules)",` to `.claude/settings.json` `permissions.allow`, directly after the measurement-script entry, with no `:*`.
   - Verify after (S5):
     - Run survey and then suggest in form (a), choosing `Delete` on a scratch branch.
