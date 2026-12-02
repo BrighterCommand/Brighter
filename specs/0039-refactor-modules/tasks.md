@@ -1000,7 +1000,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: add the block with row 5a's condition (`steps[requirements].approved` true and `artefacts_present` false, whatever `evaluation`'s state) and the leftover-marker message verbatim from ADR 0094 *The gate ladder*.
   - Traces to: ADR 0094 *The gate ladder* (row 5a lives as a canonical block); FR-26; AC-72, AC-73 (support). Depends on: T8.2.
 
-- [ ] **TEST + IMPLEMENT: T8.4 — The `modules-measure-run` block is canonical, and is required in survey, suggest, evaluate and check**
+- [x] **TEST + IMPLEMENT: T8.4 — The `modules-measure-run` block is canonical, and is required in survey, suggest, evaluate and check**
   - **USE COMMAND**: `/tdd:test-first when spec_text_tests registers modules-measure-run with copies in survey suggest evaluate and check it should fail canonical block missing until the block is written`
   - Test location: ".claude/commands/spec/"
   - Test file: `spec_text_tests.cs` (`registry` entry `modules-measure-run`)
