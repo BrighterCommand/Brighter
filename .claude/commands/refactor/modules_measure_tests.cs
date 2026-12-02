@@ -104,6 +104,7 @@ void RunRows()
     Row("candidates-u3-u4", CandidatesU3U4Failures);
     Row("candidates-order-rules", CandidatesOrderRulesFailures);
     Row("determinism", DeterminismFailures);
+    Row("repository", RepositoryFailures);
 }
 
 void Row(string name, Func<IEnumerable<string>> assertions)
@@ -131,6 +132,115 @@ void Row(string name, Func<IEnumerable<string>> assertions)
     {
         passedRows++;
     }
+}
+
+IEnumerable<string> RepositoryFailures()
+{
+    //Arrange
+    const int SLOW_RUN_SECONDS = 60;
+    var workDirectory = Path.Combine(repositoryRoot, ".work");
+    var outDirectory = Path.Combine(workDirectory, "modules");
+    var outPath = Path.Combine(outDirectory, "repository-row.json");
+    Directory.CreateDirectory(outDirectory);
+    var gitignore = Path.Combine(workDirectory, ".gitignore");
+    if (!File.Exists(gitignore))
+    {
+        File.WriteAllText(gitignore, "*");
+    }
+
+    //Act
+    var stopwatch = Stopwatch.StartNew();
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", repositoryRoot, "--out", outPath]);
+    stopwatch.Stop();
+    var firstText = File.Exists(outPath) ? File.ReadAllText(outPath) : "";
+    var secondRun = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", repositoryRoot, "--out", outPath]);
+    var secondText = File.Exists(outPath) ? File.ReadAllText(outPath) : "";
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}: {run.Stderr}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    var record = TryParseRecord(firstText);
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var totals = record["totals"];
+    var edges = record["edges"]?.AsArray() ?? [];
+    if (totals?["ct"]?.GetValue<int>() != 2 * edges.Count || totals?["edges"]?.GetValue<int>() != edges.Count)
+    {
+        yield return $"expected ct {totals?["ct"]} to be twice the {edges.Count} edges";
+    }
+
+    var moduleNames = (record["modules"]?.AsArray() ?? []).Select(module => module?["name"]?.GetValue<string>()).ToHashSet();
+    foreach (var edge in edges)
+    {
+        foreach (var endpoint in new[] { "from", "to" })
+        {
+            var name = edge?[endpoint]?.GetValue<string>();
+            if (!moduleNames.Contains(name))
+            {
+                yield return $"expected edge {endpoint} {name} to be a module";
+            }
+        }
+    }
+
+    if (secondRun.ExitCode != 0 || secondText != firstText)
+    {
+        yield return "expected a second run to exit 0 and write a byte-identical record";
+    }
+
+    foreach (var line in RepositoryFigureLines(record))
+    {
+        Console.WriteLine($"INFO repository: {line}");
+    }
+
+    foreach (var warning in run.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+    {
+        Console.WriteLine($"INFO repository: script warning: {warning}");
+    }
+
+    if (stopwatch.Elapsed.TotalSeconds > SLOW_RUN_SECONDS)
+    {
+        Console.WriteLine($"WARN repository: the run took {stopwatch.Elapsed.TotalSeconds:F1} s, over {SLOW_RUN_SECONDS} s");
+    }
+}
+
+IEnumerable<string> RepositoryFigureLines(System.Text.Json.Nodes.JsonObject record)
+{
+    var modules = record["modules"]?.AsArray() ?? [];
+    var brighter = modules.FirstOrDefault(module => module?["name"]?.GetValue<string>() == "Paramore.Brighter");
+    yield return $"Paramore.Brighter ce={brighter?["ce"]} ca={brighter?["ca"]} i={brighter?["i"]}";
+
+    var injection = modules.FirstOrDefault(module => module?["name"]?.GetValue<string>() == "Paramore.Brighter.Extensions.DependencyInjection");
+    yield return $"Paramore.Brighter.Extensions.DependencyInjection ca={injection?["ca"]}";
+
+    var coreTests = (record["test_projects"]?.AsArray() ?? []).FirstOrDefault(project => project?["name"]?.GetValue<string>() == "Paramore.Brighter.Core.Tests");
+    yield return $"Paramore.Brighter.Core.Tests src_modules={coreTests?["src_modules"]}";
+
+    var types = record["types"]?.AsArray() ?? [];
+    foreach (var identity in new[] { "Paramore.Brighter.CommandProcessor", "Paramore.Brighter.OutboxProducerMediator`2" })
+    {
+        var matches = types.Where(type => type?["identity"]?.GetValue<string>() == identity).ToArray();
+        var visibility = string.Join(",", matches.Select(type => type?["visibility"]?.GetValue<string>()));
+        var declarations = matches.Sum(type => type?["declarations"]?.AsArray().Count ?? 0);
+        yield return $"{identity} entries={matches.Length} visibility={visibility} declarations={declarations}";
+    }
+
+    var seam = (record["seams"]?.AsArray() ?? []).FirstOrDefault(candidate => candidate?["identity"]?.GetValue<string>() == "Paramore.Brighter.RelationDatabaseOutbox");
+    var deriving = seam?["deriving_modules"]?.AsArray().Count;
+    yield return $"RelationDatabaseOutbox hooks={seam?["hooks"]} deriving_modules={deriving}";
+
+    yield return $"totals.internals_visible_to={record["totals"]?["internals_visible_to"]}";
 }
 
 IEnumerable<string> MaterialiseGraphFailures()
