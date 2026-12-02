@@ -265,7 +265,37 @@ The judgement line belongs to `## Module smells` only. The other three sections 
    After the checklist stop, `/refactor:smells` does not run and the scheduling question is not asked. `after.json`, which P7 wrote, is kept.
 11. **P11. Write `check.md`.** Only when the draft passes C1 to C12, write `specs/{dir}/check.md`, replacing any previous one. `check.md` is written only after `after.json` is complete, and it records the SHA-256 of the `after.json` it describes, so a stop at P10 shows as a digest mismatch between the new `after.json` and the old `check.md`.
 
-Placeholder: the next Phase 21 task writes P12 and P13 here, from ADR 0096: `/refactor:smells` through the Skill tool, and the scheduling question.
+12. **P12. Run `/refactor:smells`.** Only after `check.md` is written, invoke `/refactor:smells` through the Skill tool, with check's argument exactly as given, or no argument when check was given none. The Skill tool runs smells under its own name, instructions and allowed tools, so smells' report and its own scheduling run unmodified. Whatever smells writes, including an edit of `tasks.md` the user approves, is smells' own write and not check's (NFR-3). Check does not repeat, summarise or second-guess smells' findings.
+13. **P13. Ask the scheduling question.** Only when `## Module smells` of the `check.md` just written lists at least one finding, and only after `/refactor:smells` has returned, ask with `AskUserQuestion` which of the module-smell findings to schedule and how. When it lists none (`No module smells.`), end here and ask nothing. **Worth a look** entries are not findings and are never scheduled. Offer `/refactor:smells`' four options, as `.claude/commands/refactor/smells.md`'s Phase 4 offers them, for the module-smell findings only:
+   1. **Run now with `/refactor:tidy-first`.** Print the exact `/refactor:tidy-first` command for each small or medium structural finding. Run none of them: the user starts each, so each refactoring gets its own `refactor:` commit.
+   2. **Add to `tasks.md`.** Offer this option only when `test -f "{spec}/tasks.md"` succeeds. When the file is absent, offer the other three, and never create it.
+   3. **Record only.** The findings stay in `check.md` and nothing else changes.
+   4. **Skip** individual findings the user disagrees with. Do not argue them again.
+
+   Two statements go in the question:
+   - When `test -f "{spec}/.tasks-approved"` succeeds, say that a phase appended to `tasks.md` is not covered by the earlier approval of the tasks (C-12), and that appending needs the user's explicit consent.
+   - Mark a finding `already scheduled in Phase {k}` when its title already appears in an earlier `Module refactoring` phase of `tasks.md`, with `{k}` that phase's number, so the user does not schedule it twice.
+
+   On option 2:
+   1. **Re-read `tasks.md`**, because `/refactor:smells` may have appended a phase after P4 read it. Find the last phase number and the last task number in the file as it now is.
+   2. **Draft `## Phase {N}: Module refactoring`**, with `{N}` one above the last phase, and under it the provenance line, then one task per chosen finding, numbered on from the last task in the file, including any that smells added:
+
+      ```markdown
+      ## Phase {N}: Module refactoring
+
+      *Scheduled by `/refactor:modules-check` against {scope} on {date}.*
+
+      - [ ] **{M}. STRUCTURAL: {refactoring} to remove {smell} in {subject}**
+        - Smell: {id} {name} — `{path:lines}`
+        - Refactoring: {the finding's Refactoring}
+        - Run with: `/refactor:tidy-first {description}`
+      ```
+
+      `{scope}` is the argument, or the working tree when there was none, and `{date}` is today's, from `date`. Follow the file's existing heading and label conventions. A finding whose Kind is `public API change` is a `DOC` task, not a `STRUCTURAL` one: it decides the change, and writes an ADR if one is needed, before any code moves. It carries a `Run with` line in the same way, naming the decision to take, as a `DOC` task's own lines do in the file. Every other finding is a `STRUCTURAL` task.
+   3. **Show the exact text** to the user, and append it with one Edit only after the user approves that text. Edit nothing if the user declines.
+   4. **Never commit.** The user commits the append as `docs:`.
+
+   Check never edits a file under `src/` or `tests/`, and appends to `tasks.md` only here.
 
 The measurement run:
 
