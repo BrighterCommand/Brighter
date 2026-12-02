@@ -7,5 +7,5 @@ Every branch is read, so the base holds the keys `method Turn(int)` and `method 
 Expected candidates: exactly one `member-signature-changed` for `method Turn(long)`, reported at the second branch's declaration (line 11 on both sides). The `before` and `after` texts show the normalised declaration in the form the script writes.
 
 ```json
-{"kind":"member-signature-changed","type":"Acme.Sprocket","member":"method Turn(long)","before":"public void Turn(long speed)","after":"public void Turn(long speed,bool fast)","base":{"path":"src/Acme/Sprocket.cs","line":11},"head":{"path":"src/Acme/Sprocket.cs","line":11}}
+{"kind":"member-signature-changed","type":"Acme.Sprocket","member":"method Turn(long)","before":"public void Turn(long speed)","after":"public void Turn(long speed, bool fast)","base":{"path":"src/Acme/Sprocket.cs","line":11},"head":{"path":"src/Acme/Sprocket.cs","line":11}}
 ```

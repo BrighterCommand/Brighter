@@ -1472,18 +1472,27 @@ static class SurfaceScanner
         bool At(string text) => index < tokens.Count && tokens[index].Text == text;
     }
 
-    public static string Join(IEnumerable<Token> tokens)
+    public static string Join(IEnumerable<Token> tokens) => Join(tokens, ReadableGap);
+
+    public static string JoinCompact(IEnumerable<Token> tokens) => Join(tokens, WordGap);
+
+    static string Join(IEnumerable<Token> tokens, Func<string, string, bool> spaced)
     {
         var text = new StringBuilder();
         string? previous = null;
         foreach (var token in tokens)
         {
-            text.Append(previous is not null && IsWord(previous) && IsWord(token.Text) ? " " : "").Append(token.Text);
+            text.Append(previous is not null && spaced(previous, token.Text) ? " " : "").Append(token.Text);
             previous = token.Text;
         }
 
         return text.ToString();
     }
+
+    static bool WordGap(string previous, string next) => IsWord(previous) && IsWord(next);
+
+    static bool ReadableGap(string previous, string next) =>
+        previous == "," || (IsWord(next) && (IsWord(previous) || previous is ">" or "]" or "?"));
 
     static bool IsWord(string text) => char.IsLetterOrDigit(text[0]) || text[0] is '_' or '"' or '\'' or '@' or '$';
 }
@@ -1680,7 +1689,7 @@ static class MemberKey
         var tokens = WithoutAttributes(parameter);
         var equals = tokens.FindIndex(token => token.Text == "=");
         var declared = equals >= 0 ? tokens[..equals] : tokens;
-        return SurfaceScanner.Join(declared.Count > 1 ? declared[..^1] : declared);
+        return SurfaceScanner.JoinCompact(declared.Count > 1 ? declared[..^1] : declared);
     }
 
     static List<Token> WithoutAttributes(List<Token> parameter)

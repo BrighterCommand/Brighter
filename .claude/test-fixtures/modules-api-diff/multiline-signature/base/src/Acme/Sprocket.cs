@@ -4,7 +4,7 @@ namespace Acme
     {
         public void Turn(
             int degrees,
-            string label)
+            IDictionary<string, int> labels)
         {
         }
     }
