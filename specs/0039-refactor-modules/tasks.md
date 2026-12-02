@@ -1050,7 +1050,7 @@ None. Two items were ruled before this list was approved:
 
 *ADR 0094 step 4 (with step 3.1's spec-README registrations placed in the command each belongs to) and ADR 0095 step 3. Each task is a `test:` commit holding that command's spec-README registrations, then a `feat:` commit holding the command file. The file has front matter and every marked copy, and no procedure yet. Depends on Phase 8.*
 
-- [ ] **TEST + IMPLEMENT: T9.1 — `modules-survey.md` exists with its front matter and the identical `modules-measure-run` copy**
+- [x] **TEST + IMPLEMENT: T9.1 — `modules-survey.md` exists with its front matter and the identical `modules-measure-run` copy**
   - **USE COMMAND**: `/tdd:test-first when modules-survey.md is absent spec_text_tests should report modules-measure-run copy missing from modules-survey.md and pass once the file carries an identical copy`
   - Test location: ".claude/commands/spec/"
   - Test file: `spec_text_tests.cs`. The row is already red from T8.4, so this is the RED-first route and needs no new registration.
