@@ -1228,7 +1228,7 @@ None. Two items were ruled before this list was approved:
   - Verification: S1 stays green.
   - Traces to: ADR 0094 *The starter* S1–S6; FR-14; FR-27 (C1). Depends on: T11.2.
 
-- [ ] **DOC: T11.4 — Write suggest's creation steps S7–S12**
+- [x] **DOC: T11.4 — Write suggest's creation steps S7–S12**
   - Do: write each step from ADR 0094 *The starter*:
     - S7: a slug of at most 50 characters of `[a-z0-9-]`; `/spec:new`'s numbering rule; the Spec name template.
     - S8: `git check-ignore -q --no-index`, then `mkdir` with no `-p`.
