@@ -80,9 +80,10 @@ void RunRows()
     Row("generated-files", GeneratedFilesFailures);
     Row("interface-member-removed", () => CaseCandidatesFailures("interface-member-removed"));
     Row("multiline-signature", () => CaseCandidatesFailures("multiline-signature"));
+    Row("noise", () => CaseCandidatesFailures("noise", ["    {\"path\":\"src/Acme/Sprocket.cs\",\"status\":\"modified\"}"]));
 }
 
-IEnumerable<string> CaseCandidatesFailures(string caseName)
+IEnumerable<string> CaseCandidatesFailures(string caseName, string[]? expectedFiles = null)
 {
     var caseDirectory = Path.Combine(repositoryRoot, ".claude", "test-fixtures", "modules-api-diff", caseName);
     using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory, commitHead: false);
@@ -109,6 +110,16 @@ IEnumerable<string> CaseCandidatesFailures(string caseName)
     if (!actualCandidates.SequenceEqual(expectedCandidates))
     {
         yield return $"expected candidates {string.Join("|", expectedCandidates)}, got {string.Join("|", actualCandidates)}";
+    }
+
+    if (expectedFiles != null)
+    {
+        var filesStart = Array.IndexOf(lines, "  \"files\": [");
+        var actualFiles = filesStart < 0 ? [] : lines.Skip(filesStart + 1).TakeWhile(line => line != "  ],").ToArray();
+        if (!actualFiles.SequenceEqual(expectedFiles))
+        {
+            yield return $"expected files {string.Join("|", expectedFiles)}, got {string.Join("|", actualFiles)}";
+        }
     }
 }
 
