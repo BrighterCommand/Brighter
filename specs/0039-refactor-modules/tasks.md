@@ -1556,7 +1556,7 @@ None. Two items were ruled before this list was approved:
     - Create `modules_api_diff.cs` with the constants `0`, `2` and `70`, returning `2` for no arguments (S9).
   - Traces to: ADR 0096 step 2, *The test script and its fixtures*; NFR-7 (pattern, and copies under `.work/tests/`); FR-25. Depends on: T16.1.
 
-- [ ] **TEST + IMPLEMENT: T16.3 — A missing, repeated, unknown or valueless option is a usage error that writes nothing**
+- [x] **TEST + IMPLEMENT: T16.3 — A missing, repeated, unknown or valueless option is a usage error that writes nothing**
   - **USE COMMAND**: `/tdd:test-first when the API diff script lacks --out --baseline or --base or repeats --out or gets an unknown option it should exit 2 print modules-api-diff usage and write nothing`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (rows `usage-options-*`)
