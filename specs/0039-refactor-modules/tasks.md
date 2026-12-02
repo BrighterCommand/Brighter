@@ -1719,7 +1719,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: write literals as `"…"` in the normalised text.
   - Traces to: ADR 0096 `noise` case, *The lexical rules*. Depends on: T18.3.
 
-- [ ] **TEST + IMPLEMENT: T18.5 — A public nested type that loses a public method is a `member-removed` on `Outer+Inner`**
+- [x] **TEST + IMPLEMENT: T18.5 — A public nested type that loses a public method is a `member-removed` on `Outer+Inner`**
   - **USE COMMAND**: `/tdd:test-first when a public nested type of an unmarked public type loses a public method it should report one member-removed with type Outer+Inner`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `nested`); case `nested` (new)
