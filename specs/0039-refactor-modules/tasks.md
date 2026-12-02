@@ -1106,7 +1106,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: create the file with `/spec:design`'s `allowed-tools` copied exactly, and `argument-hint: [focus-area]`; paste the copies.
   - Traces to: ADR 0094 *`/refactor:modules-design` and `/refactor:modules-tasks`*; NFR-6. Depends on: T9.4.
 
-- [ ] **TEST + IMPLEMENT: T9.6 — `modules-tasks.md` carries the route and closing instructions, the flow check, the evaluation forms, the card form and its three templates**
+- [x] **TEST + IMPLEMENT: T9.6 — `modules-tasks.md` carries the route and closing instructions, the flow check, the evaluation forms, the card form and its three templates**
   - **USE COMMAND**: `/tdd:test-first when spec_text_tests adds modules-tasks.md to route closing templateRegistry and toolingFaultFiles it should fail until the file carries every identical copy`
   - Test location: ".claude/commands/spec/"
   - Test file: `spec_text_tests.cs`
