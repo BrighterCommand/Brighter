@@ -1344,7 +1344,7 @@ None. Two items were ruled before this list was approved:
   - Acceptance: the classes are `unmarked-break`, `unmarked-break`, `addition`, `forwarded-move`, and `marking` with `unmarked-break`.
   - Traces to: ADR 0095 step 6 item 4; FR-16; AC-31. Depends on: T12.5.
 
-- [ ] **PROJECT: T12.7 — Hand-verify AC-32 and AC-33: every listed finding rules out `GO`**
+- [!] **PROJECT: T12.7 — Hand-verify AC-32 and AC-33: every listed finding rules out `GO`** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do: on a scratch branch, evaluate each of these:
     - the AC-33 suggestion
     - "make `Paramore.Brighter.RelationDatabaseOutbox` internal"
