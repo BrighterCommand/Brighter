@@ -79,6 +79,7 @@ void RunRows()
     Row("files-untracked", FilesUntrackedFailures);
     Row("generated-files", GeneratedFilesFailures);
     Row("untracked", () => CaseCandidatesFailures("untracked", ["    {\"path\":\"src/Acme/Widget.Extra.cs\",\"status\":\"added\"}"]));
+    Row("paths", () => CaseCandidatesFailures("paths", extraOptions: ["--path", "src/Alpha"]));
     Row("abstract-member-added", () => CaseCandidatesFailures("abstract-member-added"));
     Row("interface-member-added", () => CaseCandidatesFailures("interface-member-added"));
     Row("accessor-list", () => CaseCandidatesFailures("accessor-list"));
@@ -213,14 +214,14 @@ IEnumerable<string> RangeSideFailures(string root, string[] options, string expe
     }
 }
 
-IEnumerable<string> CaseCandidatesFailures(string caseName, string[]? expectedFiles = null)
+IEnumerable<string> CaseCandidatesFailures(string caseName, string[]? expectedFiles = null, string[]? extraOptions = null)
 {
     var caseDirectory = Path.Combine(repositoryRoot, ".claude", "test-fixtures", "modules-api-diff", caseName);
     using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory, commitHead: false);
     MakeModulesDirectory(repository.Root);
     File.Copy(Path.Combine(caseDirectory, "baseline.json"), Path.Combine(repository.Root, "b.json"));
 
-    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, CommitOptions);
+    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, [.. CommitOptions, .. extraOptions ?? []]);
 
     if (run.ExitCode != 0)
     {
