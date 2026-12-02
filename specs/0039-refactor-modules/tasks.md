@@ -972,7 +972,7 @@ None. Two items were ruled before this list was approved:
 
 *ADR 0094 step 3 and ADR 0095 steps 1–2. Each task is a `test:` commit holding the registration, which is red, then a `feat:` commit holding the canonical block. Depends on Phase 7.*
 
-- [ ] **STRUCTURAL: T8.1 — Add the empty `## The modules flow` section to the refactor README**
+- [x] **STRUCTURAL: T8.1 — Add the empty `## The modules flow` section to the refactor README**
   - Do: append `## The modules flow` to `.claude/commands/refactor/README.md`, with a one-paragraph statement of purpose and the line "Every number the flow states comes from the measurement record; the commands judge, the script counts." Phases 8 and 22 fill the section.
   - Acceptance: S1 is unchanged, and no existing line of the README changes (NFR-4).
   - Traces to: ADR 0094 *Where each type is touched* (README); NFR-4, NFR-6. Depends on: T7.12.
