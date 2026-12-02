@@ -752,13 +752,13 @@ sealed record SourceLocation(string Path, int Line);
 
 sealed record ApiCandidate(string Kind, string Type, string? Member, string? Before, string? After, SourceLocation? Base, SourceLocation? Head);
 
-sealed record MemberSurface(string Key, IReadOnlyList<string> Modifiers, string Text, SourceLocation Location, bool IsQualified, bool IsObsoleteError)
+sealed record MemberSurface(string Key, IReadOnlyList<string> Modifiers, string Text, SourceLocation Location, bool IsQualified, bool IsObsoleteError, bool HasBody)
 {
     public bool IsPublicApi(bool inInterface) =>
         !IsQualified && (Modifiers.Contains("public") || (Modifiers.Contains("protected") && !Modifiers.Contains("private")) || (inInterface && !HasAccessModifier));
 
     public bool IsAbstractIn(bool inInterface) =>
-        inInterface ? Text.EndsWith(';') : Modifiers.Contains("abstract");
+        inInterface ? !HasBody : Modifiers.Contains("abstract");
 
     bool HasAccessModifier => Modifiers.Any(modifier => modifier is "public" or "internal" or "private" or "protected");
 }
@@ -1298,7 +1298,7 @@ static class SurfaceScanner
             {
                 var declaration = Join(tokens.Skip(first).Take(terminator - first));
                 var text = tokens[terminator].Text == ";" ? $"{declaration};" : declaration;
-                var member = new MemberSurface(key.Key, modifiers, text, new SourceLocation(path, tokens[first].Line), key.IsQualified, obsoleteError);
+                var member = new MemberSurface(key.Key, modifiers, text, new SourceLocation(path, tokens[first].Line), key.IsQualified, obsoleteError, HasBody(key, terminator));
                 if (!type.Members.Any(known => known.Key == member.Key && known.Text == member.Text && known.Location == member.Location))
                 {
                     type.Members.Add(member);
@@ -1309,8 +1309,31 @@ static class SurfaceScanner
             SkipBody();
         }
 
-        bool IsAccessorBody(int terminator) =>
-            tokens[terminator].Text == "{" || (tokens[terminator].Text == "=" && terminator + 1 < tokens.Count && tokens[terminator + 1].Text == ">");
+        bool HasBody(MemberName key, int terminator) => tokens[terminator].Text switch
+        {
+            ";" => false,
+            "{" when IsAccessorOwner(key) => AccessorHasBody(terminator),
+            _ => true,
+        };
+
+        static bool IsAccessorOwner(MemberName key) => key.Key.Split(' ')[0] is "property" or "indexer" or "event";
+
+        bool AccessorHasBody(int open)
+        {
+            for (var position = open + 1; position < tokens.Count && tokens[position].Text != "}"; position++)
+            {
+                if (tokens[position].Text == "{" || IsArrow(position))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        bool IsAccessorBody(int terminator) => tokens[terminator].Text == "{" || IsArrow(terminator);
+
+        bool IsArrow(int position) => tokens[position].Text == "=" && position + 1 < tokens.Count && tokens[position + 1].Text == ">";
 
         int FindTerminator()
         {
