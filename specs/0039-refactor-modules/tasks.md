@@ -948,7 +948,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: create the case by S10.
   - Traces to: ADR 0094 *The resolver fixtures*; AC-6. Depends on: T7.9.
 
-- [ ] **TEST + IMPLEMENT: T7.11 — `mod-done`: next is `/spec:implement`, with the unattended driver and the check detour returning to the hand-off**
+- [x] **TEST + IMPLEMENT: T7.11 — `mod-done`: next is `/spec:implement`, with the unattended driver and the check detour returning to the hand-off**
   - **USE COMMAND**: `/tdd:test-first when mod-done adds .tasks-approved next should be /spec:implement with unattended /spec:ralph-implement and one detour /refactor:modules-check returning to hand-off, and the hand-off precondition should hold`
   - Test location: ".claude/test-fixtures/routing/"
   - Test file: `expect/mod-done.json`; case `specs/mod-done/`
