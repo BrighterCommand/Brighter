@@ -1373,7 +1373,7 @@ None. Two items were ruled before this list was approved:
   - Acceptance: each item holds.
   - Traces to: ADR 0095 step 6 item 8; FR-20; AC-78. Depends on: T12.8.
 
-- [ ] **PROJECT: T12.10 — Hand-verify AC-79's evaluation half: target subjects and duplicates**
+- [!] **PROJECT: T12.10 — Hand-verify AC-79's evaluation half: target subjects and duplicates** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do: on a scratch branch:
     - Evaluate a merge of `M` into `N`. No target has `M` as its subject.
     - In every evaluation written in T12.6–T12.9, no two `## Targets` rows share metric, subject and comparator.
