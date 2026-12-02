@@ -2021,7 +2021,7 @@ None. Two items were ruled before this list was approved:
   - Verification: S1 stays green, with the six canonical blocks unchanged, and no existing README line changes.
   - Traces to: ADR 0093 step 12; ADR 0094 *Where each type is touched* (README); NFR-2, NFR-6. Depends on: T21.8.
 
-- [ ] **DOC: T22.2 — Add the API diff script's paragraph and its known limitations**
+- [x] **DOC: T22.2 — Add the API diff script's paragraph and its known limitations**
   - Do: add what the script emits, how check invokes it, and that users do not run it. Add ADR 0096's six known-limitation items to the flow's list.
   - Traces to: ADR 0096 step 10, *The lexical rules* (README items); NFR-6. Depends on: T22.1.
 
