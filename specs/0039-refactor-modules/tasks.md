@@ -1938,7 +1938,7 @@ None. Two items were ruled before this list was approved:
   - Verification: S1 stays green.
   - Traces to: ADR 0096 *Reading the records*, *The comparison*, *The target judgement ladder*; FR-19 (judgement half), FR-24; NFR-1, NFR-10. Depends on: T21.2.
 
-- [ ] **DOC: T21.4 — Write check's module smells MS-1–MS-8, and the main agent's FR-16 classification of API candidates**
+- [x] **DOC: T21.4 — Write check's module smells MS-1–MS-8, and the main agent's FR-16 classification of API candidates**
   - Do:
     - Write the rule, location and Kind of each smell, from ADR 0096 *The module smells*.
     - MS-3 and MS-6 read `evaluation.md` whatever the ADRs say.
