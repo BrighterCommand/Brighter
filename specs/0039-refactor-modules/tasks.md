@@ -1187,7 +1187,7 @@ None. Two items were ruled before this list was approved:
 
 *ADR 0094 step 6. Depends on Phase 10, and on Phase 6 (the working measurement script, its repository row and its allow-list entry), since Phase 7 ran in parallel with Phases 1–6.*
 
-- [ ] **DOC: T11.1 — Write `/refactor:modules-survey`'s procedure**
+- [x] **DOC: T11.1 — Write `/refactor:modules-survey`'s procedure**
   - Do:
     - Apply the measurement-run block with `{out}` `.work/modules/survey-record.json`.
     - Present, without a sub-agent:
