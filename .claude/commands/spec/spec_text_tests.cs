@@ -27,7 +27,17 @@ var registry = new List<RoutingTextBlock>
     new("sub-flow-instructions", ".claude/commands/spec/README.md", [".claude/commands/spec/approve.md"]),
     new("provenance-commands", ".claude/commands/spec/README.md", [".claude/commands/spec/approve.md"]),
     new("installation-steps", ".claude/commands/spec/README.md", [".claude/commands/spec/route.md", ".claude/commands/spec/new.md"]),
-    new("write-order", ".claude/commands/spec/README.md", [".claude/commands/spec/route.md"])
+    new("write-order", ".claude/commands/spec/README.md", [".claude/commands/spec/route.md"]),
+    new(
+        "modules-flow-check",
+        ".claude/commands/refactor/README.md",
+        [
+            ".claude/commands/refactor/modules-evaluate.md",
+            ".claude/commands/refactor/modules-approve.md",
+            ".claude/commands/refactor/modules-design.md",
+            ".claude/commands/refactor/modules-tasks.md",
+            ".claude/commands/refactor/modules-check.md"
+        ])
 };
 
 const string SpecReadme = ".claude/commands/spec/README.md";
