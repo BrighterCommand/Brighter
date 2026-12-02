@@ -1025,7 +1025,7 @@ None. Two items were ruled before this list was approved:
     - the form, example and field table of each section except the cards and the targets: `## Suggestion` (the field form), `## Baseline` (with the `**Commit**` and `**Record**` lines), `## Moves` (the six kinds, the **Group expansion** and **Fault** lines), `## Dependencies`, `## Public API impact`, `## Package dependency impact`, `## Tests that pin implementation` and `## Verdict`
   - Traces to: ADR 0095 steps 1–2; FR-15, FR-16, FR-18, FR-20 (forms); NFR-1, NFR-10. Depends on: T8.4.
 
-- [ ] **TEST + IMPLEMENT: T8.6 — The `modules-card-form` block is canonical, and is required in evaluate, design, tasks and check**
+- [x] **TEST + IMPLEMENT: T8.6 — The `modules-card-form` block is canonical, and is required in evaluate, design, tasks and check**
   - **USE COMMAND**: `/tdd:test-first when spec_text_tests registers modules-card-form with copies in evaluate design tasks and check it should fail canonical block missing until the block is written`
   - Test location: ".claude/commands/spec/"
   - Test file: `spec_text_tests.cs` (`registry` entry `modules-card-form`)
