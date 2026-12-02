@@ -2010,7 +2010,7 @@ None. Two items were ruled before this list was approved:
 
 *ADR 0093 step 12, ADR 0094 step 11 and ADR 0096 step 10. Depends on Phase 21.*
 
-- [ ] **DOC: T22.1 — Fill the flow section: the diagram, the command table, the slip, U1–U4, the measurement script and its known limitations**
+- [x] **DOC: T22.1 — Fill the flow section: the diagram, the command table, the slip, U1–U4, the measurement script and its known limitations**
   - Do: in `## The modules flow`, add:
     - the flow diagram
     - a table of the seven commands with their roles
