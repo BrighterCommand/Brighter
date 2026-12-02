@@ -82,6 +82,7 @@ void RunRows()
     Row("abstract-member-added", () => CaseCandidatesFailures("abstract-member-added"));
     Row("interface-member-added", () => CaseCandidatesFailures("interface-member-added"));
     Row("accessor-list", () => CaseCandidatesFailures("accessor-list"));
+    Row("return-type", () => CaseCandidatesFailures("return-type"));
     Row("type-modifiers", () => CaseCandidatesFailures("type-modifiers"));
     Row("base-list", () => CaseCandidatesFailures("base-list"));
     Row("narrowing", () => CaseCandidatesFailures("narrowing"));
