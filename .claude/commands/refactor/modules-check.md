@@ -27,9 +27,55 @@ The check ladder. `{command}` is `/refactor:modules-check`. Check is a detour fr
 5. **K5.** Apply the flow check above. When `flow.name` is not `refactor-modules`, print the flow-mismatch message and stop.
 6. **K6.** Run `test -f "{spec}/baseline.json"`, with `{spec}` the route report's `spec`. When it fails, print `Spec {dir} has no baseline record. Run /refactor:modules-evaluate first.` and stop.
 7. **K7.** Read `{spec}/evaluation.md` and find its `## Targets` section. A target row is a table row of five cells, in the form of the target row below, whose Metric is one of `Ce`, `Ca`, `Ca_tests`, `I`, `public`, `internal`, `% public`, `hooks`, `test-constructions`, `edges`, `CT`, `cycles` or `InternalsVisibleTo`, whose Comparator is `=`, `<=` or `>=`, and which is not the header or delimiter row. When the file or the section is absent, or the section holds no target row, print `Spec {dir}'s evaluation lists no targets. Run /refactor:modules-evaluate first.` and stop.
-8. **K8.** Otherwise hand over to the check procedure. Placeholder: Phase 21 writes the procedure here, from ADR 0096.
+8. **K8.** Otherwise hand over to the check procedure below, which begins at P1.
 
 `{dir}` is the last path segment of the route report's `spec`. A stop at K1 to K7 writes nothing.
+
+The check procedure. After K8, apply these steps in order. A step that stops prints its message and runs no later step. P1 to P5 read and resolve, and write nothing: a stop at any of them leaves `git status --porcelain` unchanged. `{dir}` is the last path segment of the route report's `spec`, and `{spec}` is the route report's `spec`.
+
+1. **P1. Read the evaluation.**
+   1. Read `{spec}/evaluation.md` with Read, and take from it, by Grep where a search is shorter:
+      - the `## Targets` rows;
+      - every card's Allowed dependencies under `## Module cards`;
+      - the `## Moves` rows;
+      - the `**Commit**` and `**Record**` lines of `## Baseline`;
+      - the `**Verdict**` line of `## Verdict`.
+   2. Run `test -f "{spec}/.evaluation-approved"`, to learn whether the verdict was bypassed at the gate. This is the input to `## Inputs`' **Verdict** field.
+   3. When the verdict is not `GO` and `{spec}/requirements.md` exists, Grep the date on its `**Evaluation verdict**` line. When `requirements.md` is absent, read no date.
+2. **P2. Compare the baseline's digest, then its schema version.**
+   1. Compute the SHA-256 of `{spec}/baseline.json` with `shasum -a 256 "{spec}/baseline.json"`, or with `sha256sum` where `shasum` is absent.
+   2. Compare it with the `**Record**` digest. When they differ, or the line is absent, print the following and stop, with `{recorded}` the digest on the `**Record**` line, or `none` when the line is absent, and `{current}` the computed digest:
+
+`Spec {dir}'s evaluation.md does not describe the current baseline.json: its Record digest is {recorded}, and baseline.json's SHA-256 is {current}. Re-run /refactor:modules-evaluate before checking. Nothing was written.`
+
+   3. Only when they match, Grep `schema_version` in `{spec}/baseline.json`. When it is not `1`, print the following, with `{file}` as `baseline.json` and `{version}` the value found, and stop:
+
+`Spec {dir}'s {file} is a measurement record of schema version {version}, and /refactor:modules-check reads version 1. Nothing was written to check.md.`
+
+3. **P3. Resolve the scope** to a scope base, a scope head and paths, with the table below, and map each scope path to its pathspec by the `src/` rule. Resolve each ref to a commit sha with `git merge-base` and `git rev-parse --verify`, because the API diff script takes shas and never parses a range. When git rejects the argument, print the following, with `{argument}` the argument as given and `{git's first error line}` the first line of git's error, and stop:
+
+`Could not resolve the scope {argument}: {git's first error line}. Nothing was written.`
+
+   | Argument | Scope base | Scope head | Paths |
+   | --- | --- | --- | --- |
+   | none | `git merge-base HEAD master` | the working tree | none |
+   | a ref | the ref's commit | the working tree | none |
+   | a range `{base}..{head}` | `{base}`'s commit | `{head}`'s commit | none |
+   | one or more paths | `git merge-base HEAD master` | the working tree | the paths; the API diff script gets only the pathspecs of those that lie under `src/` |
+
+   These are the four forms of `/refactor:smells`' scope table (`.claude/commands/refactor/smells.md`). When the scope head is the working tree, the review includes uncommitted and untracked files under `src/`. The measurement is of the working tree in every row. For a paths scope, apply the **`src/` rule** to each path, after making it relative to the repository root and removing a leading `./`:
+   - `src`, `src/` and `./src` normalise to `src/`, which is the pathspec.
+   - A path inside `src/`, such as `src/Paramore.Brighter/` or `./src/Paramore.Brighter/CommandProcessor.cs`, passes as given, normalised the same way.
+   - A path that is an ancestor of `src/`, such as `.`, maps to the pathspec `src/`.
+   - Any other path, such as `tests/` or `docs/`, is dropped from the API diff, and still goes to `/refactor:smells`.
+
+   A scope path **lies under `src/`** when the rule gives it a pathspec. Hold those pathspecs for the API diff script's `--path` values, and hold every path, unchanged, for `/refactor:smells`, which takes the same argument. When no scope path lies under `src/`, hold that fact too: P6 then does not run, and `## Inputs` carries the MS-8 caveat.
+4. **P4. Read the interim state.** Run `test -f "{spec}/tasks.md"`. When the file exists, count `{m}` with `grep -cE '^- \[[ xX!]\]' "{spec}/tasks.md"`, the top-level task lines in the form `/spec:tasks` writes, and `{n}` with `grep -cE '^- \[[ !]\]' "{spec}/tasks.md"`, the unchecked and `[!]` ones. The counts include any phase that `/refactor:smells` or an earlier check appended, because those are tasks too.
+5. **P5. Record the tree state.** Run `git status --porcelain -- src tests` and hold its line count, and run `git rev-parse HEAD` and hold the sha. Both are taken before the measurement, which is why P5 comes before P6 and P7.
+
+No step in P1 to P5 writes a file, edits a file under `src/` or `tests/`, or commits.
+
+Placeholder: Phase 21's later tasks write P6 to P13 here, from ADR 0096: the API diff run and the measurement (P6, P7), the comparison and the target judgement ladder J1 to J8 (P8), the module smells MS-1 to MS-8 (P9), `check.md`'s forms and the checklist C1 to C12 (P10, P11), and `/refactor:smells` and the scheduling question (P12, P13).
 
 The measurement run:
 
