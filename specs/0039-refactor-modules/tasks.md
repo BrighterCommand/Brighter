@@ -1541,7 +1541,7 @@ None. Two items were ruled before this list was approved:
   - Acceptance: S7 and S8 hold, and `git ls-files -- '*.csproj'` lists no new path.
   - Traces to: ADR 0096 step 1, *The test script and its fixtures*. Depends on: T15.1.
 
-- [ ] **TEST + IMPLEMENT: T16.2 — The API diff test script builds a scratch repository from a case, and fails when the script does not run**
+- [x] **TEST + IMPLEMENT: T16.2 — The API diff test script builds a scratch repository from a case, and fails when the script does not run**
   - **USE COMMAND**: `/tdd:test-first when modules_api_diff_tests runs and the API diff script is missing it should print FAIL the API diff script did not run skip every row and exit 1, and a scratch repository should commit base and lay head over it`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (new; pre-check `api-diff-runs`, self-check `scratch-repository`)
