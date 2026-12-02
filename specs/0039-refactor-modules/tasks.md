@@ -1728,7 +1728,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: give nested identity as the outer identity, `+`, then the name and arity. A nested type passes the filter when its outermost type passes and it says `public` or `protected` at the base.
   - Traces to: ADR 0096 *Which types*, *The baseline filter*. Depends on: T18.4.
 
-- [ ] **TEST + IMPLEMENT: T18.6 — A member declared differently in two `#if` branches, with one branch changed, gives the candidates its README states**
+- [x] **TEST + IMPLEMENT: T18.6 — A member declared differently in two `#if` branches, with one branch changed, gives the candidates its README states**
   - **USE COMMAND**: `/tdd:test-first when a member differs between two if-directive branches and one branch changes the candidates should equal the if-directive README's list`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `if-directive`); case `if-directive` (new)
