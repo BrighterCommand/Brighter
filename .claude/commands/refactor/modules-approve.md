@@ -175,7 +175,44 @@ The gate offers no option other than `Approve` and `Cancel`, and accepts no `--f
 
 #### Producing requirements.md
 
-Placeholder: the `Plan` sub-agent, its inputs and checks V1 to V9 are written by the task that owns the drafting of `requirements.md`.
+The gate drafts `requirements.md` in a planning sub-agent and validates the draft in the main agent. It runs `date +%Y-%m-%d` once for today's date.
+
+Launch an `Agent` with `subagent_type: "Plan"` and `model: "opus"`. The prompt holds:
+
+- `evaluation.md` and `suggestion.md`, as text
+- the path of `specs/{dir}/baseline.json`, which is too large to inline
+- `.issue-number`'s value when it exists, or the candidate id from `suggestion.md`'s Source
+- the verdict, its findings, and today's date
+- the *Requirements Template* and *Declaration form* sections of `.claude/commands/spec/requirements.md`, read at run time and passed as text
+- these rules, which are the whole of FR-21:
+  - use the template's headings exactly: `# Requirements`, the Note, `**Linked Issue**`, `## Problem Statement`, `## Proposed Solution`, `## Requirements` with `### Functional Requirements`, `### Non-functional Requirements`, `### Constraints and Assumptions` and `### Out of Scope`, then `## Acceptance Criteria` and `## Additional Context`
+  - `**Linked Issue**` is `#{n}` from `.issue-number`, or `N/A — survey candidate {id}`, or `N/A — free-text suggestion`, according to `suggestion.md`'s Source
+  - the line after `**Linked Issue**` is `**Evaluation verdict**: {verdict}`. When the verdict is not `GO`, it continues ` — approved against this verdict on {YYYY-MM-DD}`
+  - declare one FR per row of `## Moves`, stated as an observable end state of the move, plus one FR per retargeting group. *Example*: `**FR-1 — Paramore.Brighter.Outbox.MsSql has no ProjectReference to Paramore.Brighter.Extensions.DependencyInjection.**`
+  - declare these five NFRs: namespaces unchanged; public API unchanged except as FR-16 permits, listing every non-`none` impact; every test project that references a touched module builds and passes; every target from `## Targets` is met; no `InternalsVisibleTo`, and references only within each card's Allowed dependencies
+  - when `## Package dependency impact` is non-empty, declare a sixth NFR, a release note for each change, ending with a recommendation to run `/spec:write_release_notes`
+  - write every FR and NFR in the bold lead-in form, never as a heading or a numbered-list item, and every AC as `**AC-n** *(ids)* **Given** … **when** … **then** …`. Every FR and NFR is cited by at least one AC
+  - under `## Additional Context`, link `evaluation.md` and `baseline.json`, and incorporate the module cards by reference
+  - when the verdict is not `GO`, add a `Bypassed findings` list under `## Additional Context`, naming each finding that ruled out `GO` as `{Finding}: {Subject} ({Section})`, with Section the `evaluation.md` heading text without `## `
+- an explicit instruction: **return the complete `requirements.md` body as markdown text. Write no file. Ask the user nothing; draft from the inputs provided.**
+
+The main agent then checks the returned text against V1 to V9:
+
+| # | Check | Fails when |
+| --- | --- | --- |
+| V1 | Headings | the H1, H2 and H3 headings differ in wording or order from the template's |
+| V2 | Linked issue | `**Linked Issue**` is not `#{n}`, `N/A — survey candidate {id}` or `N/A — free-text suggestion`, according to `suggestion.md`'s Source |
+| V3 | Verdict line | the line after `**Linked Issue**` is not `**Evaluation verdict**: {verdict}`, or it lacks ` — approved against this verdict on {YYYY-MM-DD}` when the verdict is not `GO` |
+| V4 | FR count | the number of FR declarations differs from the number of `## Moves` rows plus retargeting groups |
+| V5 | NFR set | any of the five fixed NFRs is missing, or the release-note NFR is missing when `## Package dependency impact` is non-empty |
+| V6 | Declaration form | any FR or NFR is declared by a heading or a numbered-list item rather than the bold lead-in |
+| V7 | ACs | any AC is not in the form `**AC-n** *(ids)* **Given** … **when** … **then** …`, or any FR or NFR is cited by no AC |
+| V8 | Additional context | `## Additional Context` does not link `evaluation.md` and `baseline.json`, or does not incorporate the module cards by reference |
+| V9 | Bypass record | the verdict is not `GO` and there is no `Bypassed findings` list naming each finding with its `evaluation.md` section, in the `{Finding}: {Subject} ({Section})` form |
+
+On any failure, send the draft back to the sub-agent once, with the failing checks named, and check the reply again. If a check still fails, the main agent fixes the text itself and checks it a last time. It never writes a file that fails a check. When no check can pass, it prints the failing checks and stops without writing `requirements.md`.
+
+The bypass record is the `**Evaluation verdict**: {verdict} — approved against this verdict on {YYYY-MM-DD}` line and the `Bypassed findings` list. A `GO` verdict has neither the suffix nor the list.
 
 The evaluation forms:
 
