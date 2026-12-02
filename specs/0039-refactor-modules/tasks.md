@@ -1878,7 +1878,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: nothing, unless the row exposes a defect.
   - Traces to: ADR 0096 *Generated files* row. Depends on: T19.12.
 
-- [ ] **TEST + IMPLEMENT: T19.14 — Two scratch repositories built from the same case give byte-identical candidate files, whatever the creation order or the locale**
+- [!] **TEST + IMPLEMENT: T19.14 — Two scratch repositories built from the same case give byte-identical candidate files, whatever the creation order or the locale** <!-- RALPH-FAILED: row determinism passes on arrival (candidate files already byte-identical across creation order and tr_TR); no named mutation. Saved untracked as specs/0039-refactor-modules/ralph-T19.14-row.patch -->
   - **USE COMMAND**: `/tdd:test-first when one case is built into two scratch repositories the second in reverse creation order and run under tr_TR.UTF-8 the two candidate files should be byte-identical`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `determinism`); case `narrowing`
