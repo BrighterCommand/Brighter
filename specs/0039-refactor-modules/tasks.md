@@ -1565,7 +1565,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: add `Invocation.Parse`.
   - Traces to: ADR 0096 *The API diff script* member table; NFR-6 (the refusal that scopes the entry). Depends on: T16.2.
 
-- [ ] **TEST + IMPLEMENT: T16.4 — `--out` is confined to `.work/modules/`, and must be a `.json` file in an existing directory**
+- [x] **TEST + IMPLEMENT: T16.4 — `--out` is confined to `.work/modules/`, and must be a `.json` file in an existing directory**
   - **USE COMMAND**: `/tdd:test-first when --out is outside cwd .work/modules, including in the OS temp directory, or does not end .json or its parent is missing or it names a directory the API diff script should exit 2`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (rows `usage-out-*`)
