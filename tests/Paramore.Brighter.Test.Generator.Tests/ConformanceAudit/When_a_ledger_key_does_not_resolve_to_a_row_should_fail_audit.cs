@@ -6,21 +6,18 @@ using Xunit;
 namespace Paramore.Brighter.Test.Generator.Tests.ConformanceAudit;
 
 /// <summary>
-/// The ledger lookup fails open: <c>ConformanceLedger.GetSkip</c> returns the empty string —
-/// meaning <em>run, no Skip</em> — when the row key is absent, when the FR column is absent, and
-/// when the cell value matches no known vocabulary token. The cell-agreement audit derives its
-/// expectation from that same call, so both sides compute the empty string, agree with each other,
-/// and the drift is invisible.
-///
-/// The PR's stated invariant is <em>no silent skips</em>. This is its mirror — <em>no silent
-/// un-skips</em> — and it is the direction that a misspelled <c>LedgerKey</c>, a renamed ledger
-/// row, or a cell someone typed by hand would slip through.
+/// Audit tests enforcing that every wired configuration's ledger lookup resolves to a row, a column
+/// and a recognised cell value.
 /// </summary>
+/// <remarks>
+/// The lookup fails open to <em>run, no Skip</em>, so a misspelled <c>LedgerKey</c>, a renamed row
+/// or a hand-typed cell would silently un-skip a behaviour. See
+/// <see cref="LedgerSkipCrossCheckAudit.CheckLedgerResolution"/>.
+/// </remarks>
 public class LedgerResolutionAuditTests
 {
-    // Built from CanonicalBehaviours rather than written out, so that adding a canonical
-    // behaviour cannot leave these fixtures describing a ledger the audit no longer expects -
-    // which is exactly the drift the audit exists to report.
+    // Derived from CanonicalBehaviours, so a new canonical behaviour cannot leave the fixtures
+    // describing a ledger the audit no longer expects.
     private static readonly string[] s_frColumns =
         CanonicalBehaviours.FR_COLUMN_BEHAVIOURS.Keys
             .OrderBy(column => int.Parse(column.Substring(3)))
@@ -30,12 +27,9 @@ public class LedgerResolutionAuditTests
         "| Configuration | " + string.Join(" | ", s_frColumns) + " |\n"
         + "|---" + string.Concat(Enumerable.Repeat("|---", s_frColumns.Length)) + "|\n";
 
-    // Every column Pass — the shape of a row that resolves cleanly.
     private static readonly string ALL_PASS =
         string.Join(" | ", Enumerable.Repeat("Pass", s_frColumns.Length));
 
-    /// <summary>Every conformance-ledger column Pass, except Nack redelivers (FR-16), which carries
-/// <paramref name="cellValue"/>.</summary>
     private static string AllPassExceptFr16(string cellValue)
     {
         var cells = Enumerable.Repeat("Pass", s_frColumns.Length).ToArray();
@@ -43,7 +37,6 @@ public class LedgerResolutionAuditTests
         return string.Join(" | ", cells);
     }
 
-    /// <summary>A header and matching row with <paramref name="omitted"/> left out.</summary>
     private static (string Header, string Cells) MatrixWithout(string omitted)
     {
         var kept = s_frColumns.Where(column => column != omitted).ToArray();
@@ -52,14 +45,11 @@ public class LedgerResolutionAuditTests
             string.Join(" | ", Enumerable.Repeat("Pass", kept.Length)));
     }
 
-    // ── 1. Synthetic cases ────────────────────────────────────────────────────
 
     [Fact]
     public void When_a_ledger_key_does_not_resolve_to_a_row_should_fail_audit()
     {
-        // Arrange — the configuration cites a row the ledger does not have, as a misspelling or a
-        // renamed row would. GetSkip returns empty for every column, so nothing is skipped and
-        // nothing complains.
+        // Arrange
         using var tree = SyntheticLedgerTree.Create(
             declaredLedgerKey: "Canary / CanaryGatway",
             ledgerRowKey: "Canary / CanaryGateway",
@@ -77,8 +67,7 @@ public class LedgerResolutionAuditTests
     [Fact]
     public void When_a_canonical_fr_column_is_absent_from_the_matrix_should_fail_audit()
     {
-        // Arrange — the Nack-redelivers column (FR-16) has gone from the conformance ledger's
-        // header, so every FR-16 cell resolves to nothing
+        // Arrange
         var (header, cells) = MatrixWithout("FR-16");
         using var tree = SyntheticLedgerTree.Create(
             declaredLedgerKey: "Canary / CanaryGateway",
@@ -98,8 +87,7 @@ public class LedgerResolutionAuditTests
     [Fact]
     public void When_a_cell_carries_an_unrecognised_value_should_fail_audit()
     {
-        // Arrange — a hand-typed cell that is none of Pass, Fixed, Unknown or "Deferred ->".
-        // ComputeSkip falls through to the empty string, so the behaviour silently runs.
+        // Arrange
         using var tree = SyntheticLedgerTree.Create(
             declaredLedgerKey: "Canary / CanaryGateway",
             ledgerRowKey: "Canary / CanaryGateway",
@@ -117,8 +105,7 @@ public class LedgerResolutionAuditTests
     [Fact]
     public void When_a_wired_gateway_declares_no_ledger_key_should_fail_audit()
     {
-        // Arrange — a configuration with no LedgerKey at all drops out of the cell-agreement audit
-        // entirely, taking its whole canonical suite with it and leaving no trace
+        // Arrange
         using var tree = SyntheticLedgerTree.Create(
             declaredLedgerKey: null,
             ledgerRowKey: "Canary / CanaryGateway",
@@ -136,7 +123,7 @@ public class LedgerResolutionAuditTests
     [Fact]
     public void When_every_declared_key_resolves_should_report_no_violation()
     {
-        // Arrange — the configuration cites the row the ledger actually has
+        // Arrange
         using var tree = SyntheticLedgerTree.Create(
             declaredLedgerKey: "Canary / CanaryGateway",
             ledgerRowKey: "Canary / CanaryGateway",
@@ -145,13 +132,12 @@ public class LedgerResolutionAuditTests
         // Act
         var result = LedgerSkipCrossCheckAudit.CheckLedgerResolution(tree.RepoRoot, tree.LedgerPath);
 
-        // Assert — and the run was not vacuous: it resolved the configuration and read its cells
+        // Assert
         Assert.Empty(result.Violations);
         Assert.Equal(1, result.ConfigurationsResolved);
         Assert.Equal(CanonicalBehaviours.TEMPLATE_FR_COLUMNS.Values.Distinct().Count(), result.CellsChecked);
     }
 
-    // ── 2. Live-tree fact ─────────────────────────────────────────────────────
 
     [Fact]
     public void When_checking_the_real_tree_every_declared_ledger_key_should_resolve_to_a_parseable_row()
@@ -165,8 +151,7 @@ public class LedgerResolutionAuditTests
         // Act
         var result = LedgerSkipCrossCheckAudit.CheckLedgerResolution(repoRoot, ledgerPath);
 
-        // Assert — every wired configuration is accounted for, so the cell-agreement audit that
-        // shares this lookup cannot be silently checking fewer than it appears to
+        // Assert
         Assert.Equal(EXPECTED_WIRED_CONFIGURATION_COUNT, result.ConfigurationsResolved);
 
         Assert.True(result.Violations.Count == 0,
@@ -224,10 +209,6 @@ public class LedgerResolutionAuditTests
         public void Dispose() => Directory.Delete(RepoRoot, recursive: true);
     }
 
-    /// <summary>
-    /// Walks up from <paramref name="startDir"/> until it finds a directory containing
-    /// <c>tests/Paramore.Brighter.Kafka.Tests</c>, which is a reliable marker for the repo root.
-    /// </summary>
     private static string? FindRepoRoot(string startDir)
     {
         var dir = new DirectoryInfo(startDir);

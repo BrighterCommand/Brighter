@@ -13,25 +13,15 @@ namespace Paramore.Brighter.Test.Generator.Tests.ConformanceAudit;
 /// point of it existing.
 /// </summary>
 /// <remarks>
-/// <para>
-/// The canary in <see cref="DeadLetterPollContractAuditTests"/> proves the scan detects an internal
-/// retry loop, but it does so against a synthetic tree and so guards nothing. This test points the
-/// same scan at the repository itself, and is what fails the build when a provider goes back to
-/// retrying inside its own helper.
-/// </para>
-/// <para>
-/// That regression is worth a guard because it is invisible in review: the helper still returns the
-/// right message, every conformance cell stays green, and the only symptoms are that the caller's
-/// bounded loop quietly stops retrying and the absence checks quietly become the slowest tests
-/// in the suite.
-/// </para>
+/// The canary in <see cref="DeadLetterPollContractAuditTests"/> runs against a synthetic tree; this
+/// test is what fails the build when a provider goes back to retrying inside its own helper.
 /// </remarks>
 public class RealTreePollContractTests
 {
     [Fact]
     public void When_the_tree_regains_an_internal_poll_loop_should_fail_audit()
     {
-        // Arrange — the real repository, located the way the other tree-walking tests locate it
+        // Arrange
         var repoRoot = FindRepoRoot(AppContext.BaseDirectory);
         Assert.True(repoRoot is not null,
             "Could not locate the repository root; the audit cannot guard a tree it cannot find.");
@@ -39,7 +29,7 @@ public class RealTreePollContractTests
         // Act
         var result = DeadLetterPollContractAudit.Audit(repoRoot!);
 
-        // Assert — the scan reached the providers, and none of them retries internally
+        // Assert
         Assert.True(result.HelpersScanned > 0,
             "The audit found no rejection-destination helpers at all. It is passing vacuously, "
             + "which is worse than failing: fix the scan before trusting this test.");
@@ -55,10 +45,7 @@ public class RealTreePollContractTests
 
     // ── helpers ───────────────────────────────────────────────────────────────
 
-    /// <summary>
-    /// Walks up from the test assembly looking for a directory that holds the repository's
-    /// <c>tests/</c> tree, matching the discovery the other tree-walking tests already use.
-    /// </summary>
+    // Matches the repo-root discovery the other tree-walking tests use.
     private static string? FindRepoRoot(string startDir)
     {
         var dir = new DirectoryInfo(startDir);
