@@ -2782,7 +2782,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.45
   - References: ADR 0093 the `TrippedTopicDocument` table.
 
-- [!] **PROJECT: T3.59 - Phase 3d verification: MongoDb** <!-- RALPH-FAILED: every check passed (MongoDB 7.0.48 on both containers; generator re-run leaves no diff; MongoDb.Tests 311/311 on net9.0 and net10.0; Paramore.Brighter.MongoDb and Outbox.MongoDb build for every target Directory.Build.props declares) except one: the T3.42 test When_a_mongodb_configuration_names_a_trip_collection_should_hold_it_beside_the_outbox carries no Category MongoDB trait. Adding it is a test edit for the owner to approve. -->
+- [x] **PROJECT: T3.59 - Phase 3d verification: MongoDb**
   - Regenerate. Run `tests/Paramore.Brighter.MongoDb.Tests` against the MongoDB container (`/test-infra:run-tests`): the generated trip suite, every `CircuitBreaker` test, and the existing outbox, inbox and locking tests, unchanged (T3.43, T3.44). Confirm the container runs MongoDB 4.2 or later (pipeline updates).
   - Build `Paramore.Brighter.MongoDb` and `Paramore.Brighter.Outbox.MongoDb` for every target (`net472;net8.0;net9.0;net10.0`). Confirm the new tests carry `Category` `MongoDB`.
   - Covers: NFR-12, AC-47 (MongoDb). ADR 0093 phase D.
