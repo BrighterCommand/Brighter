@@ -19,11 +19,12 @@ try
     var scopeHead = invocation.Head is null ? null : RevisionCheck.Verify("--head", invocation.Head);
 
     var files = ScopeFiles.Changed(scopeBase, scopeHead, invocation.Paths);
-    var candidates = SurfaceComparer.Compare(
-        SurfaceScanner.ScanSide(files.Where(file => file.Status != "added"), file => ScopeFiles.BaseText(file, scopeBase)),
-        SurfaceScanner.ScanSide(files.Where(file => file.Status != "deleted"), file => ScopeFiles.HeadText(file, scopeHead)),
-        BaselineFilter.From(invocation.Baseline));
-    CandidateWriter.Write(invocation.Out, CandidateWriter.Serialise(scopeBase, scopeHead, invocation.Paths, files, candidates));
+    var before = SurfaceScanner.ScanSide(files.Where(file => file.Status != "added"), file => ScopeFiles.BaseText(file, scopeBase));
+    var after = SurfaceScanner.ScanSide(files.Where(file => file.Status != "deleted"), file => ScopeFiles.HeadText(file, scopeHead));
+    var filter = BaselineFilter.From(invocation.Baseline);
+    var candidates = SurfaceComparer.Compare(before, after, filter);
+    var notInBaseline = SurfaceComparer.NotInBaseline(before, after, filter);
+    CandidateWriter.Write(invocation.Out, CandidateWriter.Serialise(scopeBase, scopeHead, invocation.Paths, files, notInBaseline, candidates));
     return ExitStatus.Success;
 }
 catch (UsageException exception)
@@ -280,7 +281,7 @@ static class CandidateWriter
 
     public static string Text(string value) => JsonValue.Create(value).ToJsonString(TextOptions);
 
-    public static string Serialise(string scopeBase, string? scopeHead, IReadOnlyList<string> paths, IReadOnlyList<ChangedFile> files, IReadOnlyList<ApiCandidate> candidates)
+    public static string Serialise(string scopeBase, string? scopeHead, IReadOnlyList<string> paths, IReadOnlyList<ChangedFile> files, IReadOnlyList<string> notInBaseline, IReadOnlyList<ApiCandidate> candidates)
     {
         var head = scopeHead is null ? "null" : Text(scopeHead);
         var scope = $"{{\"base\":{Text(scopeBase)},\"head\":{head},\"paths\":[{string.Join(",", paths.Select(Text))}]}}";
@@ -291,7 +292,7 @@ static class CandidateWriter
             $"  \"schema_version\": {SCHEMA_VERSION},",
             $"  \"scope\": {scope},",
             .. FilesLines(files),
-            "  \"not_in_baseline\": [],",
+            .. NotInBaselineLines(notInBaseline),
             .. CandidateLines(candidates),
             "}",
         ];
@@ -302,6 +303,11 @@ static class CandidateWriter
         files.Count == 0
             ? ["  \"files\": [],"]
             : ["  \"files\": [", string.Join(",\n", files.Select(file => $"    {{\"path\":{Text(file.Path)},\"status\":{Text(file.Status)}}}")), "  ],"];
+
+    static string[] NotInBaselineLines(IReadOnlyList<string> identities) =>
+        identities.Count == 0
+            ? ["  \"not_in_baseline\": [],"]
+            : ["  \"not_in_baseline\": [", string.Join(",\n", identities.Select(identity => $"    {Text(identity)}")), "  ],"];
 
     static string[] CandidateLines(IReadOnlyList<ApiCandidate> candidates) =>
         candidates.Count == 0
@@ -764,7 +770,7 @@ sealed class TypeSurface(string identity, string kind, string name)
     public MemberSurface? Member(string key) => Members.FirstOrDefault(member => member.Key == key);
 }
 
-sealed class BaselineFilter(IReadOnlySet<string> passing)
+sealed class BaselineFilter(IReadOnlySet<string> passing, IReadOnlySet<string> held)
 {
     public static BaselineFilter From(string baseline)
     {
@@ -774,8 +780,14 @@ sealed class BaselineFilter(IReadOnlySet<string> passing)
             .Select(type => type["identity"]?.GetValue<string>())
             .OfType<string>()
             .ToHashSet(StringComparer.Ordinal);
-        return new BaselineFilter(passing);
+        var held = types.OfType<JsonObject>()
+            .Select(type => type["identity"]?.GetValue<string>())
+            .OfType<string>()
+            .ToHashSet(StringComparer.Ordinal);
+        return new BaselineFilter(passing, held);
     }
+
+    public bool Lacks(TypeSurface type) => !held.Contains(type.Identity);
 
     public bool Passes(TypeSurface type) =>
         passing.Contains(type.OutermostIdentity) && (!type.IsNested || type.SaysPublicOrProtected);
@@ -791,6 +803,16 @@ static class SurfaceComparer
             .ThenBy(candidate => candidate.Member, StringComparer.Ordinal)
             .ThenBy(candidate => candidate.Kind, StringComparer.Ordinal)
             .ToList();
+
+    public static IReadOnlyList<string> NotInBaseline(IReadOnlyDictionary<string, TypeSurface> before, IReadOnlyDictionary<string, TypeSurface> after, BaselineFilter filter) =>
+        before.Values
+            .Where(type => !type.IsNested && type.Modifiers.Contains("public") && filter.Lacks(type) && IsChanged(type, after))
+            .Select(type => type.Identity)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+    static bool IsChanged(TypeSurface before, IReadOnlyDictionary<string, TypeSurface> after) =>
+        !after.TryGetValue(before.Identity, out var head) || !before.Members.Select(member => member.Text).Order(StringComparer.Ordinal).SequenceEqual(head.Members.Select(member => member.Text).Order(StringComparer.Ordinal));
 
     static IEnumerable<ApiCandidate> RemovedMembers(TypeSurface before, TypeSurface after)
     {

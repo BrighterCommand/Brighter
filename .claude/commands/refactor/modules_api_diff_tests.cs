@@ -84,6 +84,7 @@ void RunRows()
     Row("nested", () => CaseCandidatesFailures("nested", ["    {\"path\":\"src/Acme/Sprocket.cs\",\"status\":\"modified\"}"]));
     Row("if-directive", () => CaseCandidatesFailures("if-directive", ["    {\"path\":\"src/Acme/Sprocket.cs\",\"status\":\"modified\"}"]));
     Row("not-api", () => CaseCandidatesFailures("not-api"));
+    Row("not-in-baseline", () => CaseCandidatesFailures("not-in-baseline"));
 }
 
 IEnumerable<string> CaseCandidatesFailures(string caseName, string[]? expectedFiles = null)
@@ -115,6 +116,14 @@ IEnumerable<string> CaseCandidatesFailures(string caseName, string[]? expectedFi
         yield return $"expected candidates {string.Join("|", expectedCandidates)}, got {string.Join("|", actualCandidates)}";
     }
 
+    var notInBaselineStart = Array.IndexOf(lines, "  \"not_in_baseline\": [");
+    var actualNotInBaseline = notInBaselineStart < 0 ? [] : lines.Skip(notInBaselineStart + 1).TakeWhile(line => line != "  ],").Select(line => line.Trim().TrimEnd(',')).ToArray();
+    var expectedNotInBaseline = ExpectedNotInBaseline(caseDirectory);
+    if (!actualNotInBaseline.SequenceEqual(expectedNotInBaseline))
+    {
+        yield return $"expected not_in_baseline {string.Join("|", expectedNotInBaseline)}, got {string.Join("|", actualNotInBaseline)}";
+    }
+
     if (expectedFiles != null)
     {
         var filesStart = Array.IndexOf(lines, "  \"files\": [");
@@ -129,6 +138,13 @@ IEnumerable<string> CaseCandidatesFailures(string caseName, string[]? expectedFi
 string[] ExpectedCandidates(string caseDirectory) =>
     File.ReadAllLines(Path.Combine(caseDirectory, "README.md"))
         .SkipWhile(line => line != "```json")
+        .Skip(1)
+        .TakeWhile(line => line != "```")
+        .ToArray();
+
+string[] ExpectedNotInBaseline(string caseDirectory) =>
+    File.ReadAllLines(Path.Combine(caseDirectory, "README.md"))
+        .SkipWhile(line => line != "```identities")
         .Skip(1)
         .TakeWhile(line => line != "```")
         .ToArray();
