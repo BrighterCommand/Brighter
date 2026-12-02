@@ -1814,7 +1814,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: look for a `true` token in an `Obsolete` attribute's arguments, at the head and not at the base.
   - Traces to: ADR 0096 *candidate kinds*; FR-16 (`[Obsolete(…, true)]`). Depends on: T19.5.
 
-- [ ] **TEST + IMPLEMENT: T19.7 — A file move or a move between partial files is no change, and a move to another module's directory is `type-module-changed`**
+- [x] **TEST + IMPLEMENT: T19.7 — A file move or a move between partial files is no change, and a move to another module's directory is `type-module-changed`**
   - **USE COMMAND**: `/tdd:test-first when one type moves to another file in its module one moves to another module's directory and a member moves between partial files it should report one type-module-changed and nothing else`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `moves`, candidates part); case `moves`
