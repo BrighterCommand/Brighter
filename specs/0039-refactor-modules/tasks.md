@@ -1868,7 +1868,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: nothing beyond T17.4, unless the row exposes a defect.
   - Traces to: ADR 0096 `paths` case; FR-24. Depends on: T19.11.
 
-- [ ] **TEST + IMPLEMENT: T19.13 — Generated files give no candidate**
+- [x] **TEST + IMPLEMENT: T19.13 — Generated files give no candidate**
   - **USE COMMAND**: `/tdd:test-first when generated bin obj .g.cs and auto-generated files under src remove public members there should be no candidates`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `generated-files`, candidates part)
