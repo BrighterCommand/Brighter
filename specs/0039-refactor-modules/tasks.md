@@ -2183,7 +2183,7 @@ None. Two items were ruled before this list was approved:
   - Acceptance: each item holds. A count other than 131 is recorded for T23.12 (ADR 0095 step 6 item 6).
   - Traces to: ADR 0095 step 6 item 6; FR-18, FR-23; AC-41, AC-43, AC-44, AC-67. Depends on: T23.8.
 
-- [ ] **PROJECT: T23.10 — Delete the scratch branches and restore the working state**
+- [!] **PROJECT: T23.10 — Delete the scratch branches and restore the working state** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do: `git checkout {implementation branch}`; `git branch -D` every `scratch/0039-*` branch; confirm that `specs/.current-spec` names `0039-refactor-modules`, that no `specs/0041-*` directory exists, and that `git status --porcelain` is empty. Remove `.work/modules` with the allowed rule if you wish, and leave `.work/.gitignore`.
   - Traces to: S6; NFR-3, NFR-11. Depends on: T23.9.
 
