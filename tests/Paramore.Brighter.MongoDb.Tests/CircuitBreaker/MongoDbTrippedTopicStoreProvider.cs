@@ -65,7 +65,7 @@ public sealed class MongoDbTrippedTopicStoreProvider : IAmATrippedTopicStoreProv
     /// <summary>
     /// Reports the backend as not held: held-backend cancellation on MongoDb is not tested, because a
     /// <c>CommandStartedEvent</c> handler on a second client cannot block the store's commands, and one on the store's own
-    /// client blocks synchronously inside the driver, where the token cannot interrupt it; tracked in issue #TBD-MONGODB-HELD-CANCELLATION.
+    /// client blocks synchronously inside the driver, where the token cannot interrupt it; tracked in issue #4805.
     /// </summary>
     /// <param name="holdFor">How long a held backend would stay held; unused because the backend is not held.</param>
     public Task<TrippedTopicStoreCancellationSetup> PrepareCancellationAsync(TimeSpan holdFor)
