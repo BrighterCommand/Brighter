@@ -82,6 +82,7 @@ void RunRows()
     Row("interface-member-added", () => CaseCandidatesFailures("interface-member-added"));
     Row("type-modifiers", () => CaseCandidatesFailures("type-modifiers"));
     Row("base-list", () => CaseCandidatesFailures("base-list"));
+    Row("narrowing", () => CaseCandidatesFailures("narrowing"));
     Row("interface-member-removed", () => CaseCandidatesFailures("interface-member-removed"));
     Row("multiline-signature", () => CaseCandidatesFailures("multiline-signature"));
     Row("noise", () => CaseCandidatesFailures("noise", ["    {\"path\":\"src/Acme/Sprocket.cs\",\"status\":\"modified\"}"]));

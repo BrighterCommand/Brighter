@@ -784,7 +784,18 @@ sealed class TypeSurface(string identity, string kind, string name)
         }
     }
 
+    public string AccessText
+    {
+        get
+        {
+            var access = AccessModifiers.Where(Modifiers.Contains);
+            return string.Join(' ', [.. access, Kind, Name]);
+        }
+    }
+
     public static readonly string[] TrackedModifiers = ["abstract", "sealed", "static", "readonly", "ref"];
+
+    static readonly string[] AccessModifiers = ["public", "protected", "internal", "private", "file"];
 
     public HashSet<string> Modifiers { get; } = new(StringComparer.Ordinal);
 
@@ -793,6 +804,9 @@ sealed class TypeSurface(string identity, string kind, string name)
     public bool IsNested => Identity.Contains('+');
 
     public string OutermostIdentity => IsNested ? Identity.Substring(0, Identity.IndexOf('+')) : Identity;
+
+    public bool IsNarrowedBy(TypeSurface head) =>
+        IsNested ? SaysPublicOrProtected && !head.SaysPublicOrProtected : Modifiers.Contains("public") && !head.Modifiers.Contains("public");
 
     public bool SaysPublicOrProtected => Modifiers.Contains("public") || Modifiers.Contains("protected");
 
@@ -863,6 +877,11 @@ static class SurfaceComparer
             yield return new ApiCandidate("type-modifiers-changed", before.Identity, null, before.TrackedText, after.TrackedText, before.Location, after.Location);
         }
 
+        if (before.IsNarrowedBy(after))
+        {
+            yield return new ApiCandidate("type-visibility-narrowed", before.Identity, null, before.AccessText, after.AccessText, before.Location, after.Location);
+        }
+
         foreach (var entry in before.BaseList.Except(after.BaseList).Order(StringComparer.Ordinal))
         {
             yield return new ApiCandidate("type-base-removed", before.Identity, null, entry, null, before.Location, after.Location);
@@ -893,6 +912,15 @@ static class SurfaceComparer
             yield return partner is null
                 ? new ApiCandidate("member-removed", before.Identity, member.Key, member.Text, null, member.Location, null)
                 : new ApiCandidate("member-signature-changed", before.Identity, member.Key, member.Text, partner.Text, member.Location, partner.Location);
+        }
+
+        foreach (var member in before.Members.Where(member => member.IsPublicApi(before.IsInterface)))
+        {
+            var head = after.Member(member.Key);
+            if (head is not null && !member.Modifiers.ToHashSet().SetEquals(head.Modifiers))
+            {
+                yield return new ApiCandidate("member-modifiers-changed", before.Identity, member.Key, member.Text, head.Text, member.Location, head.Location);
+            }
         }
 
         foreach (var member in added.Where(member => member.IsAbstractIn(after.IsInterface) && !paired.Contains(member)))
