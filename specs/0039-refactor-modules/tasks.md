@@ -1859,7 +1859,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: nothing beyond the earlier kinds, unless the row exposes a defect.
   - Traces to: ADR 0096 `untracked` case. Depends on: T19.10.
 
-- [ ] **TEST + IMPLEMENT: T19.12 — With `--path` naming one directory, only that directory's changes give candidates**
+- [!] **TEST + IMPLEMENT: T19.12 — With `--path` naming one directory, only that directory's changes give candidates** <!-- RALPH-FAILED: row paths passes on arrival (--path scoping already delivers it); no named mutation. The patch also holds the paths case (from T17.4's patch) with its expected candidate. Saved untracked as specs/0039-refactor-modules/ralph-T19.12-row.patch -->
   - **USE COMMAND**: `/tdd:test-first when two src directories change and --path names one only candidates from the named directory should appear`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `paths`, candidates part); case `paths`
