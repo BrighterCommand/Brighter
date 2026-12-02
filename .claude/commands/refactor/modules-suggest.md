@@ -76,4 +76,24 @@ The templates this command prints:
    - **A different new name** takes the name the user gives in place of the entry's, and S6 runs again on it.
    - The question is **cancelled** when the user dismisses it or gives no choice. Print `No spec created: '{name}' already exists and no choice was made.` and stop.
 
-Steps S7 to S12, which create and fill the spec, follow.
+Steps S7 to S12 create and fill the spec. Each step that prints a template stops the run after it.
+
+7. **S7 — Name and number.** Derive `{slug}` from the validated suggestion: kebab-case, at most 50 characters, drawn from `[a-z0-9-]` only. When the slug is empty, print the Spec name template with `{command}` as `/refactor:modules-suggest` and stop, creating nothing. Number `{NNNN}` by `/spec:new`'s rule: list the immediate subdirectories of `specs/` whose names match `^[0-9]{4,}-`, take the highest number, add one and zero-pad to at least four digits, or `0001` when there are none. `{dir}` is `{NNNN}-modules-{slug}`.
+8. **S8 — Ignore check and directory.** Run `git check-ignore -q --no-index "specs/{dir}/.flow"`. Exit `0` means git would ignore the spec's files: print the Spec ignored template, with `{name}` as `modules-{slug}`, and stop. Exit `1` means it would not. Any other exit prints the Start failed template. Then run `mkdir "specs/{dir}"`, with no `-p`. When it fails because the directory exists, including one that arrived after S7, print the Spec exists template and stop. Any other failure prints the Start failed template. Every later step is skipped. From here on the spec directory exists.
+9. **S9 — Write the spec.** Write these in this order, and `specs/.current-spec` last, so that the current spec changes only once the new spec is complete:
+   1. `specs/{dir}/README.md`, naming the suggestion's Statement, the creation date and the `/refactor:modules-*` next steps.
+   2. The installation steps above, with `{S}` as `.claude/flows/refactor-modules.flow` and `{D}` as `specs/{dir}`. The record's `flow:` line is `refactor-modules`.
+   3. For form (b) only, `specs/{dir}/.issue-number` holding the issue number, digits only.
+   4. `specs/{dir}/suggestion.md`, in the field form: six list items, in this order, each a bold label followed by a colon and its value.
+      - `- **Statement**: ` one sentence.
+      - `- **Kind**: ` one of the candidate kinds, or `other`.
+      - `- **Source**: ` the candidate id, `#{n}`, or `free text`.
+      - `- **Modules**: ` each entry written `` `{name}` ({role}, {existing or new}) `` with `{role}` one of `origin`, `destination` or `affected`, and the entries joined by `; `.
+      - `- **Decision hidden**: ` one sentence, or `Unstated — evaluate must propose one`.
+      - `- **Evidence**: ` copied from the candidate or the issue, or `none`.
+   5. `specs/.current-spec`, holding `{dir}`.
+
+   A failure at S9 prints the New spec failed template, with `{command}` as `/refactor:modules-suggest`, `{step}` as the failed write and `{files}` as the files written so far. It writes no later file and undoes no write.
+10. **S10 — Post-check.** Run `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --spec "{dir}"` and apply S1's tooling-fault test. On a fault, print the resolver tooling fault in place of the rest of this step, and undo no write. When the report shows flow `refactor-modules` from `slip`, `valid` `true` and `tampered.value` `false`, print the Next-step line built from `next`, which names `/refactor:modules-evaluate`. Otherwise print the Post-check template, with `{command}` as `/refactor:modules-suggest`, `{target}` as `refactor-modules` and `{flow.name}`, `{valid}` and `{tampered.case}` read from this report. No write is undone.
+11. **S11 — Branch offer.** Only after a successful S10, offer the branch `spec/modules-{slug}` with `AskUserQuestion`, and run `git switch -c "spec/modules-{slug}"` only on acceptance. Declining, or a dismissed question, creates no branch.
+12. **S12 — Working directory.** When S9 completed and `test -d .work/modules` succeeds, list the files in `.work/modules/` and ask with `AskUserQuestion` whether to `Keep` or `Delete` it. On `Delete`, run `rm -rf .work/modules`. `Keep`, or a dismissed question, leaves it. Never remove `.work/.gitignore`. When the removal fails, print `Could not remove .work/modules: {reason}. The spec is created; remove the directory by hand.` and undo nothing.
