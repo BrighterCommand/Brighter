@@ -100,6 +100,7 @@ void RunRows()
     Row("candidates-pinning", CandidatesPinningFailures);
     Row("candidates-spurious", CandidatesSpuriousFailures);
     Row("candidates-duplicated", CandidatesDuplicatedFailures);
+    Row("candidates-u1-u2", CandidatesUsingAndQualifiedFailures);
 }
 
 void Row(string name, Func<IEnumerable<string>> assertions)
@@ -1470,6 +1471,46 @@ IEnumerable<string> CandidatesDuplicatedFailures()
     if (evidence["differing_lines"]?.ToJsonString() != "23")
     {
         yield return $"expected differing_lines 23, got {evidence["differing_lines"]?.ToJsonString()}";
+    }
+}
+
+IEnumerable<string> CandidatesUsingAndQualifiedFailures()
+{
+    //Arrange
+    using var materialised = FixtureMaterialiser.Materialise(repositoryRoot, "candidates");
+    var fixture = new MeasuredFixture(materialised.Root);
+    Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
+
+    //Act
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+
+    //Assert
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {run.ExitCode}";
+    }
+
+    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
+    if (record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+        yield break;
+    }
+
+    var ids = (record["candidates"]?.AsArray() ?? [])
+        .Select(entry => entry?["id"]?.GetValue<string>())
+        .ToArray();
+    foreach (var module in new[] { "UsesUsing", "UsesGlobal", "UsesStatic", "UsesAlias", "UsesQualified" })
+    {
+        if (ids.Contains($"spurious-reference:{module}->Target"))
+        {
+            yield return $"expected no spurious-reference:{module}->Target candidate, got one";
+        }
+    }
+
+    if (!ids.Contains("spurious-reference:UsingStatement->Target"))
+    {
+        yield return "expected a spurious-reference:UsingStatement->Target candidate, got none";
     }
 }
 
