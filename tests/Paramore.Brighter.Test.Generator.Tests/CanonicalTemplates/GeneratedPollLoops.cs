@@ -52,7 +52,35 @@ internal static class GeneratedPollLoops
             pollLoops.Add(new PollLoop(ceiling.Value, IntervalOf(loop.Statement)));
         }
 
+        foreach (var call in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
+        {
+            var helperWait = HelperWaitOf(call);
+            if (helperWait is not null) pollLoops.Add(helperWait);
+        }
+
         return pollLoops;
+    }
+
+    // ConformancePolling.ReceiveUntilArrived(read, ceiling, pauseAfterMiss): with no pause the read waits
+    // on its own, so the interval is the receive timeout inside the read.
+    private static PollLoop? HelperWaitOf(InvocationExpressionSyntax call)
+    {
+        if (call.Expression is not MemberAccessExpressionSyntax
+            {
+                Expression: IdentifierNameSyntax { Identifier.Text: "ConformancePolling" },
+                Name.Identifier.Text: "ReceiveUntilArrived" or "ReceiveUntilArrivedAsync"
+            })
+            return null;
+
+        var arguments = call.ArgumentList.Arguments;
+        if (arguments.Count != 3) return null;
+
+        var ceiling = ReadTimeSpan(arguments[1].Expression);
+        if (ceiling is null) return null;
+
+        var pause = ReadTimeSpan(arguments[2].Expression) ?? TimeSpan.Zero;
+        var interval = pause > TimeSpan.Zero ? pause : IntervalOf(arguments[0].Expression);
+        return new PollLoop(ceiling.Value, interval);
     }
 
     // Matches stopwatch.Elapsed < TimeSpan.FromSeconds(30), on its own or joined with && to another condition.
@@ -71,9 +99,9 @@ internal static class GeneratedPollLoops
 
     // The first wait in the loop: the receive timeout, or the Thread.Sleep / Task.Delay between reads
     // that do not wait themselves.
-    private static TimeSpan IntervalOf(StatementSyntax loopBody)
+    private static TimeSpan IntervalOf(SyntaxNode body)
     {
-        foreach (var call in loopBody.DescendantNodes().OfType<InvocationExpressionSyntax>())
+        foreach (var call in body.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
         {
             var firstArgument = call.ArgumentList.Arguments.FirstOrDefault()?.Expression;
             if (firstArgument is null) continue;
