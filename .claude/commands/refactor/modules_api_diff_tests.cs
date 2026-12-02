@@ -13,6 +13,7 @@ const string OutputArgument = ".work/modules/out.json";
 const string UsageLine = "usage: dotnet run .claude/commands/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json --baseline specs/{dir}/baseline.json --base {sha} [--head {sha}] [--path {path}]...";
 const string ValidBaseline = """{"schema":"refactor-modules-record","schema_version":1,"types":[]}""";
 string[] ValidOptions = ["--out", OutputArgument, "--baseline", "b.json", "--base", "abc"];
+string[] CommitOptions = ["--out", OutputArgument, "--baseline", "b.json", "--base", "HEAD"];
 
 var repositoryRoot = RepositoryLocator.Root();
 var apiDiffPath = Path.Combine(repositoryRoot, ApiDiffScript);
@@ -52,7 +53,7 @@ void RunRows()
     Row("usage-options-unknown", () => UsageFailures([.. ValidOptions, "--bogus", "x"], "--bogus"));
     Row("usage-options-valueless", () => UsageFailures(["--out", "--baseline", "b.json", "--base", "abc"], "--out"));
     Row("usage-options-valueless-last", () => UsageFailures([.. ValidOptions, "--path"], "--path"));
-    Row("usage-options-repeated-path-accepted", () => NoUsageErrorFailures([.. ValidOptions, "--path", "src/A", "--path", "src/B", "--head", "def"]));
+    Row("usage-options-repeated-path-accepted", () => NoUsageErrorFailures([.. CommitOptions, "--path", "src/A", "--path", "src/B", "--head", "HEAD"]));
     Row("usage-out-cwd", () => OutRefusedFailures(root => Path.Combine(root, "x.json"), _ => { }));
     Row("usage-out-specs", () => OutRefusedFailures(root => Path.Combine(root, "specs", "x.json"), root => Directory.CreateDirectory(Path.Combine(root, "specs"))));
     Row("usage-out-temp", () => OutRefusedFailures(_ => Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.json"), _ => { }));
@@ -65,6 +66,39 @@ void RunRows()
     Row("usage-baseline-unparsable", () => BaselineRefusedFailures("{ not json"));
     Row("usage-baseline-other-schema", () => BaselineRefusedFailures("""{"schema":"something-else","schema_version":1,"types":[]}"""));
     Row("usage-baseline-schema-version-2", () => BaselineRefusedFailures("""{"schema":"refactor-modules-record","schema_version":2,"types":[]}"""));
+    Row("usage-revision-base-unknown", () => RevisionRefusedFailures(["--base", "0000000000000000000000000000000000000000"], "--base"));
+    Row("usage-revision-head-unknown", () => RevisionRefusedFailures(["--base", "HEAD", "--head", "no-such-revision"], "--head"));
+}
+
+IEnumerable<string> RevisionRefusedFailures(string[] revisionOptions, string named)
+{
+    using var caseDirectory = CaseDirectory.Create(repositoryRoot);
+    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory.Path, commitHead: true);
+    MakeModulesDirectory(repository.Root);
+    File.WriteAllText(Path.Combine(repository.Root, "b.json"), ValidBaseline);
+
+    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, ["--out", OutputArgument, "--baseline", "b.json", .. revisionOptions]);
+
+    if (run.ExitCode != 2)
+    {
+        yield return $"expected exit 2, got {run.ExitCode}";
+    }
+
+    var lines = run.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    if (lines.Length < 2 || !lines[0].StartsWith("modules-api-diff: usage: ", StringComparison.Ordinal) || !lines[0].Contains(named))
+    {
+        yield return $"expected the first stderr line to be 'modules-api-diff: usage: {{reason}}' naming {named}, got: {run.Stderr}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    foreach (var failure in NothingWrittenFailures(repository.Root))
+    {
+        yield return failure;
+    }
 }
 
 IEnumerable<string> BaselineRefusedFailures(string? baselineContent)
@@ -184,7 +218,7 @@ IEnumerable<string> OutAcceptedFailures(Func<string, string> outPath, Action<str
     prepare(repository.Root);
     File.WriteAllText(Path.Combine(repository.Root, "b.json"), ValidBaseline);
 
-    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, ["--out", outPath(repository.Root), "--baseline", "b.json", "--base", "abc"]);
+    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, ["--out", outPath(repository.Root), "--baseline", "b.json", "--base", "HEAD"]);
 
     if (run.Stderr.Contains("modules-api-diff: usage:", StringComparison.Ordinal))
     {

@@ -12,6 +12,12 @@ try
     OutputCheck.Verify(invocation.Out);
     RootCheck.Verify();
     BaselineCheck.Verify(invocation.Baseline);
+    RevisionCheck.Verify("--base", invocation.Base);
+    if (invocation.Head is not null)
+    {
+        RevisionCheck.Verify("--head", invocation.Head);
+    }
+
     return ExitStatus.InternalFault;
 }
 catch (UsageException exception)
@@ -120,6 +126,33 @@ static class BaselineCheck
         catch (JsonException)
         {
             throw new UsageException($"--baseline {baseline} does not parse");
+        }
+    }
+}
+
+static class RevisionCheck
+{
+    public static void Verify(string option, string revision)
+    {
+        var startInfo = new ProcessStartInfo("git")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        startInfo.ArgumentList.Add("rev-parse");
+        startInfo.ArgumentList.Add("--verify");
+        startInfo.ArgumentList.Add("--quiet");
+        startInfo.ArgumentList.Add($"{revision}^{{commit}}");
+
+        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("could not start git");
+        process.StandardOutput.ReadToEndAsync();
+        process.StandardError.ReadToEndAsync();
+        process.WaitForExit();
+
+        if (process.ExitCode != 0)
+        {
+            throw new UsageException($"{option} {revision} names no commit");
         }
     }
 }
