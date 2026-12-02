@@ -1,0 +1,375 @@
+#nullable enable
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+
+// The sibling test script for modules_api_diff.cs. No test framework: it is a plain file-based app
+// that builds a scratch git repository from a fixture case under .work/tests/, runs the API diff
+// script as a child process from that repository's root, and checks each row's assertions against
+// the exit status, standard output and standard error.
+
+const string ApiDiffScript = ".claude/commands/refactor/modules_api_diff.cs";
+int[] ApiDiffExitStatuses = [0, 2, 70];
+
+var repositoryRoot = RepositoryLocator.Root();
+var apiDiffPath = Path.Combine(repositoryRoot, ApiDiffScript);
+var failedRows = 0;
+var passedRows = 0;
+
+var preCheck = ApiDiffRun.Invoke(repositoryRoot, apiDiffPath, []);
+var preCheckFailures = PreCheckFailures(preCheck).ToList();
+if (preCheckFailures.Count > 0)
+{
+    Console.WriteLine($"FAIL api-diff-runs: the API diff script did not run: {string.Join("; ", preCheckFailures)}");
+    failedRows++;
+}
+else
+{
+    passedRows++;
+}
+
+if (failedRows == 0)
+{
+    RunRows();
+}
+
+Console.WriteLine(failedRows == 0
+    ? $"{passedRows} row(s) passed."
+    : $"{failedRows} row(s) failed, {passedRows} passed.");
+return failedRows == 0 ? 0 : 1;
+
+void RunRows()
+{
+    Row("scratch-repository", ScratchRepositoryFailures);
+}
+
+void Row(string name, Func<IEnumerable<string>> assertions)
+{
+    var failures = new List<string>();
+    try
+    {
+        failures.AddRange(assertions());
+    }
+    catch (Exception exception)
+    {
+        failures.Add($"unexpected {exception.GetType().Name}: {exception.Message}");
+    }
+
+    foreach (var failure in failures)
+    {
+        Console.WriteLine($"FAIL {name}: {failure}");
+    }
+
+    if (failures.Count > 0)
+    {
+        failedRows++;
+    }
+    else
+    {
+        passedRows++;
+    }
+}
+
+IEnumerable<string> PreCheckFailures(ApiDiffRun run)
+{
+    if (!ApiDiffExitStatuses.Contains(run.ExitCode))
+    {
+        yield return $"exit status {run.ExitCode} is not one of 0, 2 or 70";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "standard output is not empty";
+    }
+}
+
+IEnumerable<string> ScratchRepositoryFailures()
+{
+    //Arrange
+    var gitignorePath = Path.Combine(repositoryRoot, ".work", ".gitignore");
+    var gitignoreBefore = File.Exists(gitignorePath) ? File.ReadAllText(gitignorePath) : null;
+    var workTests = Path.Combine(repositoryRoot, ".work", "tests");
+    var failures = new List<string>();
+    string root;
+    using var caseDirectory = CaseDirectory.Create(repositoryRoot);
+
+    //Act
+    using (var repository = ScratchRepository.Build(repositoryRoot, caseDirectory.Path, commitHead: true))
+    {
+        root = repository.Root;
+
+        //Assert
+        failures.AddRange(LayoutFailures(repository, workTests));
+    }
+
+    if (Directory.Exists(root))
+    {
+        failures.Add("expected the root to be deleted after the row");
+    }
+
+    if (!File.Exists(gitignorePath))
+    {
+        failures.Add("expected .work/.gitignore to exist");
+    }
+    else if (File.ReadAllText(gitignorePath) != (gitignoreBefore ?? "*"))
+    {
+        failures.Add("expected .work/.gitignore to hold * when created and to be unchanged when it existed");
+    }
+
+    failures.AddRange(UncommittedHeadFailures(caseDirectory.Path));
+    failures.AddRange(GitFailureFailures(caseDirectory.Path));
+    return failures;
+}
+
+IEnumerable<string> LayoutFailures(ScratchRepository repository, string workTests)
+{
+    if (!Path.GetFullPath(repository.Root).StartsWith(workTests + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+    {
+        yield return $"expected the root under {workTests}, got {repository.Root}";
+    }
+
+    if (Path.GetFullPath(repository.Root).StartsWith(Path.GetTempPath(), StringComparison.Ordinal))
+    {
+        yield return "expected the root not to lie under the operating system's temporary directory";
+    }
+
+    var commits = repository.Git("rev-list", "--count", "HEAD").Trim();
+    if (commits != "2")
+    {
+        yield return $"expected a base commit and a head commit, got {commits} commit(s)";
+    }
+
+    var baseKept = repository.Git("show", "HEAD~1:src/Acme/Kept.cs");
+    if (!baseKept.Contains("Before"))
+    {
+        yield return "expected the base commit to hold the base content of src/Acme/Kept.cs";
+    }
+
+    var baseRemoved = repository.Git("show", "HEAD~1:src/Acme/Removed.cs");
+    if (!baseRemoved.Contains("Gone"))
+    {
+        yield return "expected the base commit to hold src/Acme/Removed.cs";
+    }
+
+    var headKept = File.ReadAllText(Path.Combine(repository.Root, "src", "Acme", "Kept.cs"));
+    if (!headKept.Contains("After"))
+    {
+        yield return "expected head's content of src/Acme/Kept.cs laid over the base";
+    }
+
+    if (File.Exists(Path.Combine(repository.Root, "src", "Acme", "Removed.cs")))
+    {
+        yield return "expected src/Acme/Removed.cs, absent from head, to be deleted";
+    }
+
+    if (!File.Exists(Path.Combine(repository.Root, "src", "Acme", "Added.cs")))
+    {
+        yield return "expected src/Acme/Added.cs, present only in head, to exist";
+    }
+
+    var status = repository.Git("status", "--porcelain").Trim();
+    if (status.Length > 0)
+    {
+        yield return $"expected a clean working tree after the head commit, got: {status}";
+    }
+}
+
+IEnumerable<string> UncommittedHeadFailures(string caseDirectory)
+{
+    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory, commitHead: false);
+    var commits = repository.Git("rev-list", "--count", "HEAD").Trim();
+    if (commits != "1")
+    {
+        yield return $"expected only the base commit without a head commit, got {commits}";
+    }
+
+    if (repository.Git("status", "--porcelain").Trim().Length == 0)
+    {
+        yield return "expected head's changes to be left in the working tree";
+    }
+}
+
+IEnumerable<string> GitFailureFailures(string caseDirectory)
+{
+    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory, commitHead: false);
+    var threw = false;
+    try
+    {
+        repository.Git("no-such-subcommand");
+    }
+    catch (InvalidOperationException)
+    {
+        threw = true;
+    }
+
+    if (!threw)
+    {
+        yield return "expected a git failure to throw";
+    }
+}
+
+static class RepositoryLocator
+{
+    public static string Root([CallerFilePath] string scriptPath = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(scriptPath)!, "..", "..", ".."));
+}
+
+sealed class CaseDirectory : IDisposable
+{
+    CaseDirectory(string path) => Path = path;
+
+    public string Path { get; }
+
+    public static CaseDirectory Create(string repositoryRoot)
+    {
+        var path = System.IO.Path.Combine(ScratchRepository.PrepareWorkDirectory(repositoryRoot), $"case-{Guid.NewGuid():N}");
+        Write(path, "base/src/Acme/Kept.cs", "public class Before { }\n");
+        Write(path, "base/src/Acme/Removed.cs", "public class Gone { }\n");
+        Write(path, "head/src/Acme/Kept.cs", "public class After { }\n");
+        Write(path, "head/src/Acme/Added.cs", "public class New { }\n");
+        return new CaseDirectory(path);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(Path))
+        {
+            Directory.Delete(Path, true);
+        }
+    }
+
+    static void Write(string root, string relativePath, string content)
+    {
+        var file = System.IO.Path.Combine(root, relativePath);
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, content);
+    }
+}
+
+sealed class ScratchRepository : IDisposable
+{
+    ScratchRepository(string root) => Root = root;
+
+    public string Root { get; }
+
+    public static string PrepareWorkDirectory(string repositoryRoot)
+    {
+        var workDirectory = Path.Combine(repositoryRoot, ".work");
+        var workTests = Path.Combine(workDirectory, "tests");
+        Directory.CreateDirectory(workTests);
+        var gitignore = Path.Combine(workDirectory, ".gitignore");
+        if (!File.Exists(gitignore))
+        {
+            File.WriteAllText(gitignore, "*");
+        }
+
+        return workTests;
+    }
+
+    public static ScratchRepository Build(string repositoryRoot, string caseDirectory, bool commitHead)
+    {
+        var root = Path.Combine(PrepareWorkDirectory(repositoryRoot), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var repository = new ScratchRepository(root);
+        try
+        {
+            repository.Git("init", "-q");
+            repository.Git("config", "user.email", "tests@example.com");
+            repository.Git("config", "user.name", "tests");
+            repository.Git("config", "commit.gpgsign", "false");
+            CopyTree(Path.Combine(caseDirectory, "base"), root);
+            repository.Commit("base");
+            LayHeadOver(Path.Combine(caseDirectory, "head"), root);
+            if (commitHead)
+            {
+                repository.Commit("head");
+            }
+        }
+        catch
+        {
+            repository.Dispose();
+            throw;
+        }
+
+        return repository;
+    }
+
+    public string Git(params string[] arguments)
+    {
+        var result = ApiDiffRun.Run("git", Root, arguments);
+        if (result.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"git {string.Join(' ', arguments)} failed: {result.Stderr}");
+        }
+
+        return result.Stdout;
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(Root))
+        {
+            Directory.Delete(Root, true);
+        }
+    }
+
+    void Commit(string message)
+    {
+        Git("add", "-A");
+        Git("commit", "-q", "--allow-empty", "-m", message);
+    }
+
+    static void LayHeadOver(string head, string root)
+    {
+        foreach (var entry in Directory.GetFileSystemEntries(root).Where(e => Path.GetFileName(e) != ".git"))
+        {
+            if (Directory.Exists(entry))
+            {
+                Directory.Delete(entry, true);
+            }
+            else
+            {
+                File.Delete(entry);
+            }
+        }
+
+        CopyTree(head, root);
+    }
+
+    static void CopyTree(string source, string destination)
+    {
+        foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+        {
+            var target = Path.Combine(destination, Path.GetRelativePath(source, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(file, target, true);
+        }
+    }
+}
+
+sealed record ApiDiffRun(int ExitCode, string Stdout, string Stderr)
+{
+    public static ApiDiffRun Invoke(string workingDirectory, string script, string[] scriptArgs) =>
+        Run("dotnet", workingDirectory, ["run", script, "--", .. scriptArgs]);
+
+    public static ApiDiffRun Run(string fileName, string workingDirectory, IEnumerable<string> arguments)
+    {
+        var startInfo = new ProcessStartInfo(fileName)
+        {
+            WorkingDirectory = workingDirectory,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        foreach (var argument in arguments)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        using var process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException($"could not start {fileName}");
+        var stdoutTask = process.StandardOutput.ReadToEndAsync();
+        var stderrTask = process.StandardError.ReadToEndAsync();
+        process.WaitForExit();
+        return new ApiDiffRun(process.ExitCode, stdoutTask.Result, stderrTask.Result);
+    }
+}
