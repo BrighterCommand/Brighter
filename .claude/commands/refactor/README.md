@@ -867,3 +867,15 @@ These items are documentation, not defects. The first nine are the measurement s
 | `/refactor:modules-check` | No | — | MS-8's classification and the report run in the main agent, as `/refactor:smells` runs |
 
 Every `AskUserQuestion`, and the gate's question, is in the main agent, and no sub-agent prompts.
+
+### Maintenance and recovery
+
+After an interrupted re-open of the design, run /refactor:modules-design again before following the route: it finishes the re-open.
+
+After an interrupted first run of /refactor:modules-design, which leaves one ADR with no Supersedes line naming a linked ADR, and no .adr-list, add the ADR's file name to the spec's .adr-list, running /adr:write_adr_metadata {path} init first if the ADR has no frontmatter, then follow the route. Or, if the ADR has no frontmatter, delete the ADR file and run /refactor:modules-design again.
+
+Notes for maintainers of the flow:
+
+- **Re-run the installation steps after editing the definition.** The `mod-*` cases under `.claude/test-fixtures/routing/specs/` each hold a `.flow` and a `.flow.record`, written with the slip installation steps in `.claude/commands/spec/README.md` (*Slip creation and route change*) against `.claude/flows/refactor-modules.flow`. After any edit to the definition, re-run those steps for every `mod-*` case. The test that compares each case with its own record checks only that the two agree, so a stale fixture is not caught. Never write a slip by hand.
+- **Design and tasks depend on named steps of `/spec:design` and `/spec:tasks`.** `/refactor:modules-design` and `/refactor:modules-tasks` read those steps at run time, by heading and number together, rather than copying or invoking them. `design.md` and `tasks.md` carry no marked blocks, so `spec_text_tests.cs` cannot pin them. A review of any change that renumbers or renames a step in either file must check this flow.
+- **The two lexer copies must change together.** `modules_measure.cs` and `modules_api_diff.cs` each carry a copy of `CSharpLexer`. A change to one is made to the other in the same commit, with a fixture case in each test script.
