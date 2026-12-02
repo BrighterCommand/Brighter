@@ -1850,7 +1850,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: nothing beyond the earlier kinds, unless the row exposes a defect.
   - Traces to: ADR 0096 `range` case; FR-24 (range scope). Depends on: T19.9.
 
-- [ ] **TEST + IMPLEMENT: T19.11 — An untracked partial file that adds an abstract member is reported with no `--head`**
+- [x] **TEST + IMPLEMENT: T19.11 — An untracked partial file that adds an abstract member is reported with no `--head`**
   - **USE COMMAND**: `/tdd:test-first when an untracked partial file adds an abstract member and no --head is given it should report one member-added-abstract`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `untracked`, candidates part); case `untracked`
