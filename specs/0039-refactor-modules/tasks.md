@@ -1339,7 +1339,7 @@ None. Two items were ruled before this list was approved:
   - Acceptance: each item holds.
   - Traces to: ADR 0094 step 7, step 10; FR-15, FR-20, FR-26; NFR-3; AC-29, AC-36, AC-49, AC-59. Depends on: T12.4.
 
-- [ ] **PROJECT: T12.6 — Hand-verify AC-31: FR-16's five examples are classified in order**
+- [!] **PROJECT: T12.6 — Hand-verify AC-31: FR-16's five examples are classified in order** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do: on a scratch branch, evaluate one suggestion for each of FR-16's five examples.
   - Acceptance: the classes are `unmarked-break`, `unmarked-break`, `addition`, `forwarded-move`, and `marking` with `unmarked-break`.
   - Traces to: ADR 0095 step 6 item 4; FR-16; AC-31. Depends on: T12.5.
