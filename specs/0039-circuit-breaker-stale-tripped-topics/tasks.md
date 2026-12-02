@@ -2823,7 +2823,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.60, T3.16
   - References: `src/Paramore.Brighter.Outbox.DynamoDB/MessageItem.cs:12-13`, `tests/Paramore.Brighter.DynamoDB.Tests/Outbox/DynamoDbOutboxTable.cs:76-99`, `tests/Paramore.Brighter.DynamoDB.Tests/Outbox/DynamoDBOutboxProvider.cs`, `src/Paramore.Brighter.DynamoDb/` (`DynamoDbTableFactory`, `DynamoDbTableBuilder`).
 
-- [ ] **TEST + IMPLEMENT: T3.61a - A DynamoDB end of expired trips skips a row another caller ended between its Scan and its update**
+- [x] **TEST + IMPLEMENT: T3.61a - A DynamoDB end of expired trips skips a row another caller ended between its Scan and its update**
   - **USE COMMAND**: `/tdd:test-first when another caller ends a dynamodb trip row between end expired's scan and its conditional update should skip that row without failing and return the other rows it ended`
   - Test location: "tests/Paramore.Brighter.DynamoDB.Tests/CircuitBreaker"
   - Test file: `When_a_dynamodb_trip_row_is_ended_by_another_caller_during_end_expired_should_skip_it.cs`
