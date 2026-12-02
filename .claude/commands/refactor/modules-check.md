@@ -18,6 +18,19 @@ The flow check:
 `Spec {dir} is on flow {flow}, not refactor-modules. Use that flow's commands, or start a modules spec with /refactor:modules-suggest.`
 <!-- routing-text:modules-flow-check:end -->
 
+The check ladder. `{command}` is `/refactor:modules-check`. Check is a detour from the hand-off, so it carries its own resolver step and not the route instructions: it prints an invalid slip's violations before a tampered slip's message, the reverse of the precedence that `stop.message` gives. Apply these rungs in order. The first rung that fails prints its message and stops the command, and a stop at K1 to K7 creates or modifies no file.
+
+1. **K1.** Run `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --current`. When the exit status is not `0`, or standard output has no line beginning `route-report: `, or the JSON after that prefix on the last such line does not parse, print the resolver tooling-fault sentence at the head of this file, with `{state}` as the failure, and stop. Otherwise hold that JSON object as the route report.
+2. **K2.** When `stop` is not `null` and `stop.reason` begins `current-spec-`, print `stop.message`, which recommends `/spec:switch`, and stop.
+3. **K3.** When `valid` is `false`, print each `violations[].message`, in order, and stop. This comes before K4.
+4. **K4.** When `tampered.value` is `true`, print `stop.message`, the tamper case, and stop.
+5. **K5.** Apply the flow check above. When `flow.name` is not `refactor-modules`, print the flow-mismatch message and stop.
+6. **K6.** Run `test -f "{spec}/baseline.json"`, with `{spec}` the route report's `spec`. When it fails, print `Spec {dir} has no baseline record. Run /refactor:modules-evaluate first.` and stop.
+7. **K7.** Read `{spec}/evaluation.md` and find its `## Targets` section. A target row is a table row of five cells, in the form of the target row below, whose Metric is one of `Ce`, `Ca`, `Ca_tests`, `I`, `public`, `internal`, `% public`, `hooks`, `test-constructions`, `edges`, `CT`, `cycles` or `InternalsVisibleTo`, whose Comparator is `=`, `<=` or `>=`, and which is not the header or delimiter row. When the file or the section is absent, or the section holds no target row, print `Spec {dir}'s evaluation lists no targets. Run /refactor:modules-evaluate first.` and stop.
+8. **K8.** Otherwise hand over to the check procedure. Placeholder: Phase 21 writes the procedure here, from ADR 0096.
+
+`{dir}` is the last path segment of the route report's `spec`. A stop at K1 to K7 writes nothing.
+
 The measurement run:
 
 <!-- routing-text:modules-measure-run:begin -->
