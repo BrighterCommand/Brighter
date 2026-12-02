@@ -52,3 +52,28 @@ The templates this command prints:
 | Spec ignored | `/spec:new`, starters | ``Cannot start a spec named `{name}`: git would ignore `specs/{dir}/.flow`. Nothing was created. Choose a name that does not match a .gitignore rule.`` |
 
 <!-- routing-text:templates:end -->
+
+# Procedure
+
+`{command}` is `/refactor:modules-suggest`. The argument is `$ARGUMENTS`. Suggest is the starter of the `refactor-modules` flow and follows `/spec:new`'s shape. Steps S1 to S6 validate before any spec directory exists, so every stop among them creates no spec. Form (a) leaves only its working record, which is ignored. Each step that prints a message stops the run after it.
+
+1. **S1 — Check the `refactor-modules` definition.** Run `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --definition refactor-modules` before anything else, whatever the argument. Never read the flow or approval files yourself: the resolver is the only judge of whether the definition is usable.
+   - It is a tooling fault when the exit status is not `0`, or no line beginning `route-report: ` parses. Print the resolver tooling fault above, with `{state}` as `exited {code}`, `no route-report line` or `route-report line does not parse`, and stop. Create or modify no file.
+   - Otherwise, when the report's `valid` is `false`, print `stop.message` and stop. Create or modify no file and do not touch `specs/.current-spec`.
+   - Only when `valid` is `true` carry on.
+2. **S2 — Usage.** Take `$ARGUMENTS` whole and trim it. When it is empty, print `Usage: /refactor:modules-suggest <candidate-id | issue-number | description>.` and stop.
+3. **S3 — Classify.** The trimmed argument is exactly one of:
+   - (a) a candidate id: it matches `^[a-z-]+:` and the part before the colon is one of the candidate kinds `hub-module`, `public-by-necessity`, `inheritance-seam`, `test-pinning`, `spurious-reference` or `duplicated-module`.
+   - (b) a GitHub issue number: `#{n}` or `{n}`, with `{n}` digits only.
+   - (c) free text: anything else.
+4. **S4 — Validate the input form.**
+   - **S4a — form (a).** Apply the measurement run above, with `{out}` `.work/modules/suggest-record.json`. When it stops, with the no-modules message or the measurement tooling-fault message, suggest stops with it. Then search the record's `candidates[]` with `grep -F` for the line holding `"id":"{argument}"`, the argument exactly as typed, so that no character of the id is read as a pattern. An id is `{kind}:{subject}` in the subject form that the measurement script gives for its kind, for example `spurious-reference:{A}->{B}` or `duplicated-module:{N}+{N}.V{digits}`. When no line holds it, print `Candidate '{id}' is not in the current survey. Run /refactor:modules-survey to list candidates.` and stop. The record is kept. Take the suggestion's fields from the matching candidate.
+   - **S4b — form (b).** Run `gh issue view {n} --json number,title,body,comments`. When it fails, because `gh` is unavailable or unauthenticated, or the issue does not exist, print `Could not read issue #{n}: {reason}.` and stop. When the issue proposes more than one move, ask the user with `AskUserQuestion` to choose exactly one. Take the suggestion's fields from the chosen move.
+   - **S4c — form (c).** Restate the text as a structured suggestion, with the fields of `suggestion.md`, and ask the user with `AskUserQuestion` to confirm it or to correct it. Use the confirmed or corrected suggestion.
+5. **S5 — Existing modules.** For each module the suggestion names as **existing**, run `test -f "src/{name}/{name}.csproj"`. When it fails, print `'{name}' is not a src module (no src/{name}/{name}.csproj). Run /refactor:modules-survey to list modules.` and stop.
+6. **S6 — New modules.** For each module the suggestion names as **new**, the same `test -f` must fail. When it succeeds, ask with `AskUserQuestion` whether the user meant the existing module or a different new name:
+   - **The existing module** re-marks that Modules entry as existing, which S5's test already accepts.
+   - **A different new name** takes the name the user gives in place of the entry's, and S6 runs again on it.
+   - The question is **cancelled** when the user dismisses it or gives no choice. Print `No spec created: '{name}' already exists and no choice was made.` and stop.
+
+Steps S7 to S12, which create and fill the spec, follow.
