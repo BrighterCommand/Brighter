@@ -78,7 +78,45 @@ void RunRows()
     Row("files-working-tree", FilesWorkingTreeFailures);
     Row("files-untracked", FilesUntrackedFailures);
     Row("generated-files", GeneratedFilesFailures);
+    Row("interface-member-removed", InterfaceMemberRemovedFailures);
 }
+
+IEnumerable<string> InterfaceMemberRemovedFailures()
+{
+    var caseDirectory = Path.Combine(repositoryRoot, ".claude", "test-fixtures", "modules-api-diff", "interface-member-removed");
+    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory, commitHead: false);
+    MakeModulesDirectory(repository.Root);
+    File.Copy(Path.Combine(caseDirectory, "baseline.json"), Path.Combine(repository.Root, "b.json"));
+
+    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, CommitOptions);
+
+    if (run.ExitCode != 0)
+    {
+        yield return $"expected exit 0, got {run.ExitCode}: {run.Stderr}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    var output = Path.Combine(repository.Root, ".work", "modules", "out.json");
+    var lines = File.Exists(output) ? File.ReadAllLines(output) : [];
+    var start = Array.IndexOf(lines, "  \"candidates\": [");
+    var actualCandidates = start < 0 ? [] : lines.Skip(start + 1).TakeWhile(line => line != "  ]").Select(line => line.Trim().TrimEnd(',')).ToArray();
+    var expectedCandidates = ExpectedCandidates(caseDirectory);
+    if (!actualCandidates.SequenceEqual(expectedCandidates))
+    {
+        yield return $"expected candidates {string.Join("|", expectedCandidates)}, got {string.Join("|", actualCandidates)}";
+    }
+}
+
+string[] ExpectedCandidates(string caseDirectory) =>
+    File.ReadAllLines(Path.Combine(caseDirectory, "README.md"))
+        .SkipWhile(line => line != "```json")
+        .Skip(1)
+        .TakeWhile(line => line != "```")
+        .ToArray();
 
 IEnumerable<string> GeneratedFilesFailures()
 {

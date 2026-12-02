@@ -19,7 +19,11 @@ try
     var scopeHead = invocation.Head is null ? null : RevisionCheck.Verify("--head", invocation.Head);
 
     var files = ScopeFiles.Changed(scopeBase, scopeHead, invocation.Paths);
-    CandidateWriter.Write(invocation.Out, CandidateWriter.Serialise(scopeBase, scopeHead, invocation.Paths, files));
+    var candidates = SurfaceComparer.Compare(
+        SurfaceScanner.ScanSide(files.Where(file => file.Status != "added"), file => ScopeFiles.BaseText(file, scopeBase)),
+        SurfaceScanner.ScanSide(files.Where(file => file.Status != "deleted"), file => ScopeFiles.HeadText(file, scopeHead)),
+        BaselineFilter.From(invocation.Baseline));
+    CandidateWriter.Write(invocation.Out, CandidateWriter.Serialise(scopeBase, scopeHead, invocation.Paths, files, candidates));
     return ExitStatus.Success;
 }
 catch (UsageException exception)
@@ -195,6 +199,12 @@ static class ScopeFiles
             .ToList();
     }
 
+    public static string BaseText(ChangedFile file, string scopeBase) =>
+        string.Join("\n", Git(["show", $"{scopeBase}:{file.Path}"]));
+
+    public static string HeadText(ChangedFile file, string? scopeHead) =>
+        scopeHead is null ? File.ReadAllText(file.Path) : string.Join("\n", Git(["show", $"{scopeHead}:{file.Path}"]));
+
     static bool IsGenerated(ChangedFile file, string scopeBase, string? scopeHead) =>
         HasGeneratedDirectory(file.Path) || HasGeneratedName(file.Path) || HasGeneratedHeader(ContentOf(file, scopeBase, scopeHead));
 
@@ -270,7 +280,7 @@ static class CandidateWriter
 
     public static string Text(string value) => JsonValue.Create(value).ToJsonString(TextOptions);
 
-    public static string Serialise(string scopeBase, string? scopeHead, IReadOnlyList<string> paths, IReadOnlyList<ChangedFile> files)
+    public static string Serialise(string scopeBase, string? scopeHead, IReadOnlyList<string> paths, IReadOnlyList<ChangedFile> files, IReadOnlyList<ApiCandidate> candidates)
     {
         var head = scopeHead is null ? "null" : Text(scopeHead);
         var scope = $"{{\"base\":{Text(scopeBase)},\"head\":{head},\"paths\":[{string.Join(",", paths.Select(Text))}]}}";
@@ -282,7 +292,7 @@ static class CandidateWriter
             $"  \"scope\": {scope},",
             .. FilesLines(files),
             "  \"not_in_baseline\": [],",
-            "  \"candidates\": []",
+            .. CandidateLines(candidates),
             "}",
         ];
         return string.Join("\n", lines) + "\n";
@@ -292,6 +302,19 @@ static class CandidateWriter
         files.Count == 0
             ? ["  \"files\": [],"]
             : ["  \"files\": [", string.Join(",\n", files.Select(file => $"    {{\"path\":{Text(file.Path)},\"status\":{Text(file.Status)}}}")), "  ],"];
+
+    static string[] CandidateLines(IReadOnlyList<ApiCandidate> candidates) =>
+        candidates.Count == 0
+            ? ["  \"candidates\": []"]
+            : ["  \"candidates\": [", string.Join(",\n", candidates.Select(candidate => $"    {Entry(candidate)}")), "  ]"];
+
+    static string Entry(ApiCandidate candidate) =>
+        $"{{\"kind\":{Text(candidate.Kind)},\"type\":{Text(candidate.Type)},\"member\":{Nullable(candidate.Member)},\"before\":{Nullable(candidate.Before)},\"after\":{Nullable(candidate.After)},\"base\":{Location(candidate.Base)},\"head\":{Location(candidate.Head)}}}";
+
+    static string Nullable(string? value) => value is null ? "null" : Text(value);
+
+    static string Location(SourceLocation? location) =>
+        location is null ? "null" : $"{{\"path\":{Text(location.Path)},\"line\":{location.Line}}}";
 
     public static void Write(string output, string content)
     {
@@ -704,3 +727,515 @@ static class CSharpLexer
 }
 
 sealed record Warning(int Line, string Text);
+
+
+sealed record SourceLocation(string Path, int Line);
+
+sealed record ApiCandidate(string Kind, string Type, string? Member, string? Before, string? After, SourceLocation? Base, SourceLocation? Head);
+
+sealed record MemberSurface(string Key, IReadOnlyList<string> Modifiers, string Text, SourceLocation Location, bool IsQualified)
+{
+    public bool IsPublicApi(bool inInterface) =>
+        !IsQualified && (Modifiers.Contains("public") || (Modifiers.Contains("protected") && !Modifiers.Contains("private")) || (inInterface && !HasAccessModifier));
+
+    bool HasAccessModifier => Modifiers.Any(modifier => modifier is "public" or "internal" or "private" or "protected");
+}
+
+sealed class TypeSurface(string identity, string kind, string name)
+{
+    public string Identity { get; } = identity;
+
+    public string Name { get; } = name;
+
+    public string Kind { get; } = kind;
+
+    public List<MemberSurface> Members { get; } = [];
+
+    public bool IsInterface => Kind == "interface";
+
+    public MemberSurface? Member(string key) => Members.FirstOrDefault(member => member.Key == key);
+}
+
+sealed class BaselineFilter(IReadOnlySet<string> passing)
+{
+    public static BaselineFilter From(string baseline)
+    {
+        var types = (JsonNode.Parse(File.ReadAllText(baseline)) as JsonObject)?["types"] as JsonArray ?? [];
+        var passing = types.OfType<JsonObject>()
+            .Where(type => type["visibility"]?.GetValue<string>() == "public" && type["marked"]?.GetValue<bool>() == false)
+            .Select(type => type["identity"]?.GetValue<string>())
+            .OfType<string>()
+            .ToHashSet(StringComparer.Ordinal);
+        return new BaselineFilter(passing);
+    }
+
+    public bool Passes(string identity) => passing.Contains(identity);
+}
+
+static class SurfaceComparer
+{
+    public static IReadOnlyList<ApiCandidate> Compare(IReadOnlyDictionary<string, TypeSurface> before, IReadOnlyDictionary<string, TypeSurface> after, BaselineFilter filter) =>
+        before.Values
+            .Where(type => filter.Passes(type.Identity) && after.ContainsKey(type.Identity))
+            .SelectMany(type => RemovedMembers(type, after[type.Identity]))
+            .OrderBy(candidate => candidate.Type, StringComparer.Ordinal)
+            .ThenBy(candidate => candidate.Member, StringComparer.Ordinal)
+            .ThenBy(candidate => candidate.Kind, StringComparer.Ordinal)
+            .ToList();
+
+    static IEnumerable<ApiCandidate> RemovedMembers(TypeSurface before, TypeSurface after) =>
+        before.Members
+            .Where(member => member.IsPublicApi(before.IsInterface) && after.Member(member.Key) is null)
+            .Select(member => new ApiCandidate("member-removed", before.Identity, member.Key, member.Text, null, member.Location, null));
+}
+
+static class SurfaceScanner
+{
+    public static IReadOnlyDictionary<string, TypeSurface> ScanSide(IEnumerable<ChangedFile> files, Func<ChangedFile, string> read)
+    {
+        var surfaces = new Dictionary<string, TypeSurface>(StringComparer.Ordinal);
+        foreach (var file in files)
+        {
+            var tokens = CSharpLexer.Lex(read(file)).Tokens.Where(token => !token.Text.StartsWith('#')).ToList();
+            new FileScan(file.Path, tokens, surfaces).ScanScope("", null);
+        }
+
+        return surfaces;
+    }
+
+    sealed class FileScan(string path, IReadOnlyList<Token> tokens, Dictionary<string, TypeSurface> surfaces)
+    {
+        static readonly HashSet<string> Modifiers = new(StringComparer.Ordinal)
+        {
+            "public", "internal", "private", "protected", "file", "static", "sealed", "abstract", "partial", "readonly", "ref",
+            "unsafe", "new", "extern", "virtual", "override", "async", "volatile", "required", "const", "fixed",
+        };
+
+        static readonly HashSet<string> TypeKeywords = new(StringComparer.Ordinal)
+        {
+            "class", "struct", "interface", "enum", "delegate", "record",
+        };
+
+        int index;
+
+        public void ScanScope(string namespaceName, TypeSurface? outer)
+        {
+            while (index < tokens.Count)
+            {
+                var text = tokens[index].Text;
+                index++;
+                if (text == "}")
+                {
+                    return;
+                }
+
+                if (text != ";")
+                {
+                    index--;
+                    ReadDeclaration(namespaceName, outer);
+                }
+            }
+        }
+
+        void ReadDeclaration(string namespaceName, TypeSurface? outer)
+        {
+            SkipAttributeLists();
+            var first = index;
+            if (outer is null && At("namespace"))
+            {
+                ReadNamespace(namespaceName);
+                return;
+            }
+
+            var modifiers = ReadModifiers();
+            var afterModifiers = index;
+            if (At("delegate"))
+            {
+                SkipPast(";");
+            }
+            else if (index < tokens.Count && TypeKeywords.Contains(tokens[index].Text))
+            {
+                ReadType(namespaceName, outer);
+            }
+            else if (outer is null)
+            {
+                SkipUnknown();
+            }
+            else
+            {
+                ReadMember(outer, first, afterModifiers, modifiers);
+            }
+        }
+
+        void ReadNamespace(string namespaceName)
+        {
+            index++;
+            var name = new StringBuilder();
+            while (index < tokens.Count && tokens[index].Text is not ("{" or ";"))
+            {
+                name.Append(tokens[index].Text);
+                index++;
+            }
+
+            index++;
+            ScanScope(namespaceName.Length == 0 ? name.ToString() : $"{namespaceName}.{name}", null);
+        }
+
+        void ReadType(string namespaceName, TypeSurface? outer)
+        {
+            var kind = tokens[index].Text;
+            index++;
+            if (At("class") || At("struct"))
+            {
+                index++;
+            }
+
+            var name = index < tokens.Count ? tokens[index].Text : "";
+            index++;
+            var arity = ReadArity();
+            var identity = IdentityOf(namespaceName, outer, name, arity);
+            var surface = Surface(identity, kind, name);
+            SkipHeader();
+            if (index >= tokens.Count)
+            {
+                return;
+            }
+
+            var opener = tokens[index].Text;
+            index++;
+            if (opener != "{")
+            {
+                return;
+            }
+
+            if (kind == "enum")
+            {
+                SkipBlock();
+            }
+            else
+            {
+                ScanScope(namespaceName, surface);
+            }
+        }
+
+        TypeSurface Surface(string identity, string kind, string name)
+        {
+            if (!surfaces.TryGetValue(identity, out var surface))
+            {
+                surface = new TypeSurface(identity, kind, name);
+                surfaces[identity] = surface;
+            }
+
+            return surface;
+        }
+
+        static string IdentityOf(string namespaceName, TypeSurface? outer, string name, int arity)
+        {
+            var simple = arity > 0 ? $"{name}`{arity}" : name;
+            if (outer is not null)
+            {
+                return $"{outer.Identity}+{simple}";
+            }
+
+            return namespaceName.Length == 0 ? simple : $"{namespaceName}.{simple}";
+        }
+
+        int ReadArity()
+        {
+            if (!At("<"))
+            {
+                return 0;
+            }
+
+            var arity = 1;
+            var depth = 0;
+            do
+            {
+                depth += tokens[index].Text == "<" ? 1 : tokens[index].Text == ">" ? -1 : 0;
+                arity += depth == 1 && tokens[index].Text == "," ? 1 : 0;
+                index++;
+            }
+            while (index < tokens.Count && depth > 0);
+
+            return arity;
+        }
+
+        void SkipHeader()
+        {
+            var depth = 0;
+            while (index < tokens.Count && !(depth == 0 && tokens[index].Text is "{" or ";"))
+            {
+                depth += tokens[index].Text == "(" ? 1 : tokens[index].Text == ")" ? -1 : 0;
+                index++;
+            }
+        }
+
+        void ReadMember(TypeSurface type, int first, int headerStart, IReadOnlyList<string> modifiers)
+        {
+            index = headerStart;
+            var terminator = FindTerminator();
+            var header = tokens.Skip(headerStart).Take(terminator - headerStart).ToList();
+            var key = MemberKey.Of(header, type.Name, IsAccessorBody(terminator));
+            if (key is not null)
+            {
+                var declaration = Join(tokens.Skip(first).Take(terminator - first));
+                var text = tokens[terminator].Text == ";" ? $"{declaration};" : declaration;
+                type.Members.Add(new MemberSurface(key.Key, modifiers, text, new SourceLocation(path, tokens[first].Line), key.IsQualified));
+            }
+
+            index = terminator;
+            SkipBody();
+        }
+
+        bool IsAccessorBody(int terminator) =>
+            tokens[terminator].Text == "{" || (tokens[terminator].Text == "=" && terminator + 1 < tokens.Count && tokens[terminator + 1].Text == ">");
+
+        int FindTerminator()
+        {
+            var depth = 0;
+            var position = index;
+            while (position < tokens.Count)
+            {
+                var text = tokens[position].Text;
+                if (text == "operator")
+                {
+                    while (position < tokens.Count && tokens[position].Text != "(")
+                    {
+                        position++;
+                    }
+
+                    continue;
+                }
+
+                depth += text is "(" or "[" ? 1 : text is ")" or "]" ? -1 : 0;
+                if (depth == 0 && text is "{" or ";" or "=")
+                {
+                    return position;
+                }
+
+                position++;
+            }
+
+            return tokens.Count - 1;
+        }
+
+        void SkipBody()
+        {
+            if (index >= tokens.Count)
+            {
+                return;
+            }
+
+            var text = tokens[index].Text;
+            index++;
+            if (text == "{")
+            {
+                SkipBlock();
+                if (At("="))
+                {
+                    SkipPast(";");
+                }
+            }
+            else if (text == "=")
+            {
+                SkipPast(";");
+            }
+        }
+
+        void SkipBlock()
+        {
+            var depth = 1;
+            while (index < tokens.Count && depth > 0)
+            {
+                depth += tokens[index].Text == "{" ? 1 : tokens[index].Text == "}" ? -1 : 0;
+                index++;
+            }
+        }
+
+        void SkipPast(string terminator)
+        {
+            var depth = 0;
+            while (index < tokens.Count)
+            {
+                var text = tokens[index].Text;
+                index++;
+                depth += text is "(" or "[" or "{" ? 1 : text is ")" or "]" or "}" ? -1 : 0;
+                if (depth == 0 && text == terminator)
+                {
+                    return;
+                }
+            }
+        }
+
+        void SkipUnknown()
+        {
+            while (index < tokens.Count && tokens[index].Text is not ("{" or ";"))
+            {
+                index++;
+            }
+
+            SkipBody();
+        }
+
+        void SkipAttributeLists()
+        {
+            while (At("["))
+            {
+                var depth = 0;
+                do
+                {
+                    depth += tokens[index].Text == "[" ? 1 : tokens[index].Text == "]" ? -1 : 0;
+                    index++;
+                }
+                while (index < tokens.Count && depth > 0);
+            }
+        }
+
+        List<string> ReadModifiers()
+        {
+            var modifiers = new List<string>();
+            while (index < tokens.Count && Modifiers.Contains(tokens[index].Text))
+            {
+                modifiers.Add(tokens[index].Text);
+                index++;
+            }
+
+            return modifiers;
+        }
+
+        bool At(string text) => index < tokens.Count && tokens[index].Text == text;
+    }
+
+    public static string Join(IEnumerable<Token> tokens)
+    {
+        var text = new StringBuilder();
+        string? previous = null;
+        foreach (var token in tokens)
+        {
+            text.Append(previous is not null && IsWord(previous) && IsWord(token.Text) ? " " : "").Append(token.Text);
+            previous = token.Text;
+        }
+
+        return text.ToString();
+    }
+
+    static bool IsWord(string text) => char.IsLetterOrDigit(text[0]) || text[0] is '_' or '"' or '\'' or '@' or '$';
+}
+
+sealed record MemberName(string Key, bool IsQualified);
+
+static class MemberKey
+{
+    public static MemberName? Of(IReadOnlyList<Token> header, string typeName, bool hasAccessors)
+    {
+        if (header.Count == 0)
+        {
+            return null;
+        }
+
+        if (header[0].Text == "event")
+        {
+            return Named("event", header, header.Count);
+        }
+
+        var thisIndex = header.ToList().FindIndex(token => token.Text == "this");
+        if (thisIndex >= 0 && thisIndex + 1 < header.Count && header[thisIndex + 1].Text == "[")
+        {
+            return new MemberName($"indexer this[{string.Join(",", ParameterTypes(header, thisIndex + 1))}]", false);
+        }
+
+        var open = header.ToList().FindIndex(token => token.Text == "(");
+        return open >= 0 ? Callable(header, open, typeName) : Named(hasAccessors ? "property" : "field", header, header.Count);
+    }
+
+    static MemberName Named(string kind, IReadOnlyList<Token> header, int end)
+    {
+        var nameIndex = header.Take(end).Select((token, position) => (token, position)).Last(entry => entry.token.IsIdentifier).position;
+        return new MemberName($"{kind} {header[nameIndex].Text}", nameIndex > 0 && header[nameIndex - 1].Text == ".");
+    }
+
+    static MemberName Callable(IReadOnlyList<Token> header, int open, string typeName)
+    {
+        var parameters = string.Join(",", ParameterTypes(header, open));
+        var nameEnd = open;
+        var arity = 0;
+        if (header[nameEnd - 1].Text == ">")
+        {
+            var close = nameEnd - 1;
+            nameEnd = close;
+            while (header[nameEnd].Text != "<")
+            {
+                arity += header[nameEnd].Text == "," ? 1 : 0;
+                nameEnd--;
+            }
+
+            arity++;
+        }
+
+        var nameIndex = nameEnd - 1;
+        var qualified = nameIndex > 0 && header[nameIndex - 1].Text == ".";
+        var name = header[nameIndex].Text;
+        var isConstructor = nameIndex == 0 && name == typeName;
+        var suffix = arity > 0 ? $"`{arity}" : "";
+        return isConstructor
+            ? new MemberName($"ctor .ctor({parameters})", false)
+            : new MemberName($"method {name}{suffix}({parameters})", qualified);
+    }
+
+    static IEnumerable<string> ParameterTypes(IReadOnlyList<Token> header, int open)
+    {
+        var depth = 0;
+        var current = new List<Token>();
+        var parameters = new List<List<Token>>();
+        for (var position = open; position < header.Count; position++)
+        {
+            var text = header[position].Text;
+            depth += text is "(" or "[" or "<" or "{" ? 1 : text is ")" or "]" or ">" or "}" ? -1 : 0;
+            if (depth == 0)
+            {
+                break;
+            }
+
+            if (depth == 1 && text == ",")
+            {
+                parameters.Add(current);
+                current = [];
+            }
+            else if (position > open)
+            {
+                current.Add(header[position]);
+            }
+        }
+
+        if (current.Count > 0)
+        {
+            parameters.Add(current);
+        }
+
+        return parameters.Select(ParameterType);
+    }
+
+    static string ParameterType(List<Token> parameter)
+    {
+        var tokens = WithoutAttributes(parameter);
+        var equals = tokens.FindIndex(token => token.Text == "=");
+        var declared = equals >= 0 ? tokens[..equals] : tokens;
+        return SurfaceScanner.Join(declared.Count > 1 ? declared[..^1] : declared);
+    }
+
+    static List<Token> WithoutAttributes(List<Token> parameter)
+    {
+        var tokens = new List<Token>();
+        var depth = 0;
+        foreach (var token in parameter)
+        {
+            depth += token.Text == "[" ? 1 : token.Text == "]" ? -1 : 0;
+            if (depth == 0 && token.Text != "]")
+            {
+                tokens.Add(token);
+            }
+        }
+
+        return tokens;
+    }
+}
