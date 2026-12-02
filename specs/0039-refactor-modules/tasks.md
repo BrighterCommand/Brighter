@@ -1083,7 +1083,7 @@ None. Two items were ruled before this list was approved:
     - Paste the copies: route-instructions, modules-flow-check, modules-measure-run, closing-instructions, the three forms, and the templates block with exactly the three templates.
   - Traces to: ADR 0094 *`/refactor:modules-evaluate`*, *The registrations*; ADR 0095 step 3; FR-27 (C7). Depends on: T9.2.
 
-- [ ] **TEST + IMPLEMENT: T9.4 — `modules-approve.md` carries the gate run contract, the sub-flow instructions, the provenance commands, the leftover-marker block and its eleven templates**
+- [x] **TEST + IMPLEMENT: T9.4 — `modules-approve.md` carries the gate run contract, the sub-flow instructions, the provenance commands, the leftover-marker block and its eleven templates**
   - **USE COMMAND**: `/tdd:test-first when spec_text_tests makes gate-run-contract require modules-approve.md and adds it to route closing sub-flow provenance templateRegistry and toolingFaultFiles it should fail until the file carries every identical copy`
   - Test location: ".claude/commands/spec/"
   - Test file: `spec_text_tests.cs` (`gate-run-contract` changes from `[]` to `[modules-approve.md]`; route, closing, sub-flow-instructions and provenance-commands + approve; a `templateRegistry` entry with the eleven templates named as the canonical README spells them; toolingFault + approve)
