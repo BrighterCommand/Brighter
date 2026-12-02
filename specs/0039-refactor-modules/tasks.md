@@ -1395,7 +1395,7 @@ None. Two items were ruled before this list was approved:
   - Verification: S1 stays green.
   - Traces to: ADR 0094 *The gate ladder*; FR-20 (gate half), FR-26 (approve rows); FR-27 (C6, C10). Depends on: T12.10.
 
-- [ ] **DOC: T13.2 — Write the gate's first question: the summary, the advisory warning and Cancel**
+- [x] **DOC: T13.2 — Write the gate's first question: the summary, the advisory warning and Cancel**
   - Do:
     - Print the summary before `AskUserQuestion`:
       - the verdict
