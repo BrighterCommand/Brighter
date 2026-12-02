@@ -9,6 +9,9 @@ using System.Runtime.CompilerServices;
 
 const string ApiDiffScript = ".claude/commands/refactor/modules_api_diff.cs";
 int[] ApiDiffExitStatuses = [0, 2, 70];
+const string OutputArgument = ".work/modules/out.json";
+const string UsageLine = "usage: dotnet run .claude/commands/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json --baseline specs/{dir}/baseline.json --base {sha} [--head {sha}] [--path {path}]...";
+string[] ValidOptions = ["--out", OutputArgument, "--baseline", "b.json", "--base", "abc"];
 
 var repositoryRoot = RepositoryLocator.Root();
 var apiDiffPath = Path.Combine(repositoryRoot, ApiDiffScript);
@@ -40,6 +43,70 @@ return failedRows == 0 ? 0 : 1;
 void RunRows()
 {
     Row("scratch-repository", ScratchRepositoryFailures);
+    Row("usage-options-missing-out", () => UsageFailures(["--baseline", "b.json", "--base", "abc"], "--out"));
+    Row("usage-options-missing-baseline", () => UsageFailures(["--out", OutputArgument, "--base", "abc"], "--baseline"));
+    Row("usage-options-missing-base", () => UsageFailures(["--out", OutputArgument, "--baseline", "b.json"], "--base"));
+    Row("usage-options-repeated-out", () => UsageFailures(["--out", OutputArgument, "--out", OutputArgument, "--baseline", "b.json", "--base", "abc"], "--out"));
+    Row("usage-options-repeated-head", () => UsageFailures([.. ValidOptions, "--head", "abc", "--head", "def"], "--head"));
+    Row("usage-options-unknown", () => UsageFailures([.. ValidOptions, "--bogus", "x"], "--bogus"));
+    Row("usage-options-valueless", () => UsageFailures(["--out", "--baseline", "b.json", "--base", "abc"], "--out"));
+    Row("usage-options-valueless-last", () => UsageFailures([.. ValidOptions, "--path"], "--path"));
+    Row("usage-options-repeated-path-accepted", () => NoUsageErrorFailures([.. ValidOptions, "--path", "src/A", "--path", "src/B", "--head", "def"]));
+}
+
+IEnumerable<string> UsageFailures(string[] options, string named)
+{
+    using var caseDirectory = CaseDirectory.Create(repositoryRoot);
+    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory.Path, commitHead: true);
+
+    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, options);
+
+    if (run.ExitCode != 2)
+    {
+        yield return $"expected exit 2, got {run.ExitCode}";
+    }
+
+    var lines = run.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    if (lines.Length < 2 || !lines[0].StartsWith("modules-api-diff: usage: ", StringComparison.Ordinal) || !lines[0].Contains(named))
+    {
+        yield return $"expected the first stderr line to be 'modules-api-diff: usage: {{reason}}' naming {named}, got: {run.Stderr}";
+    }
+
+    if (lines.Length < 2 || lines[1] != UsageLine)
+    {
+        yield return $"expected the usage line second, got: {run.Stderr}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    foreach (var failure in NothingWrittenFailures(repository.Root))
+    {
+        yield return failure;
+    }
+}
+
+IEnumerable<string> NoUsageErrorFailures(string[] options)
+{
+    using var caseDirectory = CaseDirectory.Create(repositoryRoot);
+    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory.Path, commitHead: true);
+
+    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, options);
+
+    if (run.Stderr.Contains("modules-api-diff: usage:", StringComparison.Ordinal))
+    {
+        yield return $"expected repeated --path and a single --head to parse, got: {run.Stderr}";
+    }
+}
+
+IEnumerable<string> NothingWrittenFailures(string root)
+{
+    if (File.Exists(Path.Combine(root, ".work", "modules", "out.json")))
+    {
+        yield return "expected no output file";
+    }
 }
 
 void Row(string name, Func<IEnumerable<string>> assertions)
