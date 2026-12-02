@@ -828,7 +828,7 @@ None. Two items were ruled before this list was approved:
     - After S5, `mkdir -p .work/modules` (T6.2's row has already written `.work/.gitignore`), then `dotnet run .claude/commands/refactor/modules_measure.cs -- --root . --out .work/modules/probe.json` runs with no permission prompt. Then delete `.work/modules/probe.json`.
   - Traces to: ADR 0093 step 11, *Where each type is touched*; NFR-6; AC-59 (first entry). Depends on: T6.2.
 
-- [ ] **PROJECT: T6.4 — Hand-verify the measurement test script (ADR 0093 step 13, items 1, 2 and 4)**
+- [!] **PROJECT: T6.4 — Hand-verify the measurement test script (ADR 0093 step 13, items 1, 2 and 4)** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do:
     - Item 1: S1; `modules_measure_tests.cs` exits `0` (AC-60).
     - Item 2: change one expected value in one row. The script prints that row's `FAIL` and exits `1`. Revert, and confirm the test file is unmodified (AC-60).
