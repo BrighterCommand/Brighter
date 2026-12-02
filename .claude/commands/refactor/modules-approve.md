@@ -27,9 +27,9 @@ The resolution ladder. Apply these rungs in order. The first rung that fails pri
 2. **L2.** The route instructions' last sentence applies: when `stop` is not `null`, print `stop.message` and stop. An invalid or tampered slip is reported here, before its flow name is trusted.
 3. **L3.** Apply the flow check above. When `flow.name` is not `refactor-modules`, print the flow-mismatch message and stop. A spec on another flow never reaches L4.
 4. **L4.** Find the step as the one whose `gate.command` is `/refactor:modules-approve`. When no step's `gate.command` is that command, the command is not on the slip: print the Not on the route template, with `{command}` as `/refactor:modules-approve` and `{flow}` as `flow.name`, and stop. Then check C10: `steps[N].marker_writer` and `steps[N+1].marker_writer` must both be `/refactor:modules-approve`, with N the gated step and N+1 the step that follows it. When either is not, print the Not on the route template as above and stop.
-5. **L5.** The gate's precondition and its two stop rows, the leftover-marker block and the stale-record row. Placeholder: Phase 13 writes them here.
-6. **L6.** The re-run rows of FR-26, which are rows 1 to 5 of the gate ladder. Placeholder: Phase 13 writes them here.
-7. **L7.** The copied gate run contract, then the closing instructions above. Placeholder: Phase 13 writes the gate's work here.
+5. **L5.** The gate's two stop rows, applied before any question and before any write. Row 5a first: apply the leftover-marker block below. Then row 5b, the stale-record row, as *The stale-record row* below states it. A stop at L5 creates or modifies no file and asks no question.
+6. **L6.** Read the starting state from the route report and pick the one row of *The gate's rows* below that matches it. These are rows 1 to 5 of the gate ladder, and each maps onto a row of the gate run contract.
+7. **L7.** Apply the gate run contract below to that row, in the contract's order, with N the step `evaluation` and N+1 the step `requirements`, then run the closing instructions. *The gate's work* below states what each contract step does here.
 
 A stop at L1 to L4 writes nothing.
 
@@ -100,6 +100,60 @@ The closing instructions:
 <!-- routing-text:closing-instructions:begin -->
 After your last write, run `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --current` again, and apply the same test for a tooling fault as above. If it passes, print the next-step line, built from `next` in this second report. If it fails, print the tooling-fault message in place of the next-step line. Undo no write.
 <!-- routing-text:closing-instructions:end -->
+
+## The gate
+
+The stale-record row, the gate's rows and the gate's work follow. The blocks above are registered copies and are never edited here.
+
+### The stale-record row
+
+Row 5b runs after row 5a and before the gate run contract's step 1, so it precedes the first question and every write. It reads two files, which is why it follows row 5a, which reads only the route report.
+
+1. When `specs/{dir}/evaluation.md` or `specs/{dir}/baseline.json` is absent, row 5b passes. The contract's artefacts-missing template reports the absence.
+2. Otherwise compute `shasum -a 256 "specs/{dir}/baseline.json"`, or `sha256sum "specs/{dir}/baseline.json"` where `shasum` is absent. `{current}` is the digest it prints.
+3. Read the `**Record**` line of `evaluation.md`'s `## Baseline`. `{recorded}` is the SHA-256 digest on it, or `none` when the line is absent.
+4. When the line is absent, or `{recorded}` differs from `{current}`, create or modify no file, ask no question, print the following, and stop, with `{dir}` the last path segment of `spec`. This holds whatever the markers' state:
+
+`Spec {dir}'s evaluation.md does not describe the current baseline.json: its Record digest is {recorded}, and baseline.json's SHA-256 is {current}. Re-run /refactor:modules-evaluate to evaluate the current record. Nothing was written.`
+
+5. Otherwise continue.
+
+### The gate's rows
+
+Row 5a and row 5b come first. Then exactly one of these matches, read from `steps[evaluation]` and `steps[requirements]` in the route report. Each maps onto the row of the gate run contract with the same number:
+
+| # | Starting state | What the gate does |
+| --- | --- | --- |
+| 1 | `evaluation` unapproved; `requirements.md` absent; `requirements` unapproved | First question, with the summary and, unless `GO`, the warning. Approves `evaluation`, drafts and writes `requirements.md`, then asks the second question |
+| 2 | `evaluation` unapproved; `requirements.md` present; `requirements` unapproved | First question, approves `evaluation`, then the existing-artefact question (`Approve as is`, `Regenerate`, `Cancel`). Regenerates only on `Regenerate` |
+| 3 | `evaluation` approved; `requirements.md` absent; `requirements` unapproved | Drafts and writes `requirements.md`, then the second question. No first question and no second `evaluation` provenance line |
+| 4 | `evaluation` approved; `requirements.md` present; `requirements` unapproved | Existing-artefact question only |
+| 5 | `requirements` approved, `requirements.md` present | First question if `evaluation` is unapproved, then approves it. Never touches `requirements.md`. With both approved, runs the closing instructions only |
+
+Row 5a has already stopped the state in which `requirements` is approved and `requirements.md` is absent, so contract row 5 only meets the "present" half of its starting state. The gate produces `requirements.md` only in rows 1 and 3, or after `Regenerate`, so it never overwrites the file without asking. No path writes `requirements.md` or `.requirements-approved` unless `.evaluation-approved` exists first.
+
+### The gate's work
+
+The gate run contract's steps apply here as follows:
+
+1. **Artefacts missing.** When `evaluation` is unapproved and `steps[evaluation].artefacts_present` is false, print the artefacts-missing template and stop. Nothing is written.
+2. **First question.** In rows 1, 2 and 5 with `evaluation` unapproved, ask it as *The first question* states. On `Cancel`, print the Gate, declined template and stop. Nothing is written.
+3. **Approve `evaluation`.** `steps[evaluation].approval_subflow` is empty, so the sub-flow instructions go straight to their step 7. The provenance line has `{step}` as `evaluation`, `{approved}` as `evaluation.md,baseline.json,suggestion.md` and `{m}` as `steps[evaluation].marker`, so it reads `approved: step=evaluation artefacts=evaluation.md,baseline.json,suggestion.md sha={sha}`, with `sha=unavailable` when there is no commit. A failure stops the gate with no marker for `evaluation`, and a re-run lands on the same row.
+4. **Precondition.** In rows 1 to 4, run the resolver again and read `steps[requirements].precondition`. When `holds` is false, print its `message`, leave `evaluation` approved and go to step 8.
+5. **Produce or ask.** In rows 1 and 3, draft and write `requirements.md` as *Producing requirements.md* states. In rows 2 and 4, ask the existing-artefact question. `Regenerate` drafts again. `Cancel` leaves the state of row 4 and goes to step 8.
+6. **Second question.** `steps[requirements].also_approves_produced` is true, so ask the second question after a fresh drafting or `Regenerate`. Choosing `Approve as is` at the existing-artefact question counts as approval.
+7. **Approve `requirements`.** The provenance line has `{step}` as `requirements`, `{approved}` as `requirements.md` and `{m}` as `steps[requirements].marker`. `Not now` leaves the state of row 4 and goes to step 8.
+8. **Close.** Run the closing instructions, which print the next-step line.
+
+The gate writes `requirements.md` before `.requirements-approved`, so an interruption re-runs on row 3 or 4, never on row 5a.
+
+#### The first question
+
+Placeholder: the summary, the advisory warning and `Cancel` are written by the task that owns the gate's first question.
+
+#### Producing requirements.md
+
+Placeholder: the `Plan` sub-agent, its inputs and checks V1 to V9 are written by the task that owns the drafting of `requirements.md`.
 
 The evaluation forms:
 
