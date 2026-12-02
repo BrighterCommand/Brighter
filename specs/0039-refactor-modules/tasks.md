@@ -1449,7 +1449,7 @@ None. Two items were ruled before this list was approved:
 
 *ADR 0094 step 9. Depends on Phase 13.*
 
-- [ ] **DOC: T14.1 — Write design's ladder D1–D7, and the ADR content it adds to `/spec:design`'s procedure**
+- [x] **DOC: T14.1 — Write design's ladder D1–D7, and the ADR content it adds to `/spec:design`'s procedure**
   - Do:
     - D1: the precondition.
     - D2: the leftover-marker block.
