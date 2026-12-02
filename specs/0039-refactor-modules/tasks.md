@@ -2045,7 +2045,7 @@ None. Two items were ruled before this list was approved:
   - Do: add `### 5. Modules refactoring` under `## Available Skills`, listing the seven commands and the flow, and a line under *Development Workflow Skills*. Remove no existing line.
   - Traces to: ADR 0094 *Where each type is touched*; NFR-4, NFR-6; AC-1. Depends on: T22.5.
 
-- [ ] **PROJECT: T22.7 — Walk the starter contract C1–C10 for `refactor-modules`**
+- [!] **PROJECT: T22.7 — Walk the starter contract C1–C10 for `refactor-modules`** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do: for each item in `.claude/commands/spec/README.md:1131-1144`, record its evidence (the fixture row or the command-file statement) in the PR description draft (S3):
     - C1a: suggest S1.
     - C1b: T7.2.
