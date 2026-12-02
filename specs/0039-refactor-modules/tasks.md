@@ -1796,7 +1796,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: give one candidate per removed entry.
   - Traces to: ADR 0096 *candidate kinds*; FR-16 (base-list removal). Depends on: T19.3.
 
-- [ ] **TEST + IMPLEMENT: T19.5 — Narrowing a member's or a type's access gives `member-modifiers-changed` or `type-visibility-narrowed`**
+- [x] **TEST + IMPLEMENT: T19.5 — Narrowing a member's or a type's access gives `member-modifiers-changed` or `type-visibility-narrowed`**
   - **USE COMMAND**: `/tdd:test-first when a public method becomes internal a protected one becomes private protected and a public type becomes internal it should report two member-modifiers-changed and one type-visibility-narrowed`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `narrowing`); case `narrowing` (new)
