@@ -1604,7 +1604,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: verify each revision with `git rev-parse --verify --quiet {rev}^{commit}`.
   - Traces to: ADR 0096 *revision check*. Depends on: T16.6.
 
-- [ ] **TEST + IMPLEMENT: T16.8 — `--path` accepts exactly the pathspecs that check's `src/` rule produces**
+- [x] **TEST + IMPLEMENT: T16.8 — `--path` accepts exactly the pathspecs that check's `src/` rule produces**
   - **USE COMMAND**: `/tdd:test-first when --path is tests/ docs/ or ../x the API diff script should exit 2, and src/ ./src/A/ and src/A/X.cs should pass`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (rows `usage-path-*`)
