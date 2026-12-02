@@ -855,7 +855,7 @@ None. Two items were ruled before this list was approved:
     - S1 is unchanged, because no spec uses the flow, so no shared violation arises.
   - Traces to: ADR 0094 step 1; FR-1 (slip), FR-27 (C8a); C-11; AC-1 (support). Depends on: T0.1.
 
-- [ ] **TEST + IMPLEMENT: T7.2 — The shipped definition reports valid, with no violations and no stop (C1b)**
+- [x] **TEST + IMPLEMENT: T7.2 — The shipped definition reports valid, with no violations and no stop (C1b)**
   - **USE COMMAND**: `/tdd:test-first when resolve_route runs --definition refactor-modules against the shipped flows it should report valid true no violations and stop null`
   - Test location: ".claude/test-fixtures/routing/"
   - Test file: `expect/definition-refactor-modules.json` (new; no `"flows"` key), discovered by `resolve_route_tests.cs`
