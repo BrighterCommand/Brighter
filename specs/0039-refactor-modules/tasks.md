@@ -1823,7 +1823,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: compare the sets of `src/{module}/` directories holding each identity.
   - Traces to: ADR 0096 `type-module-changed`, *Why the script compares type surfaces*. Depends on: T19.6.
 
-- [ ] **TEST + IMPLEMENT: T19.8 — Deleting an unmarked public type is `type-removed` (O-1)**
+- [x] **TEST + IMPLEMENT: T19.8 — Deleting an unmarked public type is `type-removed` (O-1)**
   - **USE COMMAND**: `/tdd:test-first when an unmarked public type's only file is deleted it should report one type-removed with a base location and no head`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `type-removed`); case `type-removed` (new, per O-1)
