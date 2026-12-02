@@ -2029,7 +2029,7 @@ None. Two items were ruled before this list was approved:
   - Do: add ADR 0094's seven-row table, in the form of `.claude/commands/spec/README.md`'s *Model policy* table, with the line that every `AskUserQuestion` is in the main agent.
   - Traces to: ADR 0094 step 11, *The model-policy table*; NFR-5. Depends on: T22.2.
 
-- [ ] **PROJECT: T22.4 — Hand-verify AC-58 against the policy table**
+- [!] **PROJECT: T22.4 — Hand-verify AC-58 against the policy table** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do: read evaluate, approve, design and tasks. Each launches a read-only `Plan` sub-agent on `opus`, as the table names. Every `AskUserQuestion` sits in a main-agent step. Survey, suggest and check launch none, and check's `allowed-tools` holds no `Agent`.
   - Traces to: ADR 0094 step 11; NFR-5; AC-58. Depends on: T22.3.
 
