@@ -1657,7 +1657,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: read the head side with `git show {head}:{path}` when `--head` is given.
   - Traces to: ADR 0096 *The scope* (range). Depends on: T17.2.
 
-- [ ] **TEST + IMPLEMENT: T17.4 — `--path` values narrow `files[]` to the named directories**
+- [!] **TEST + IMPLEMENT: T17.4 — `--path` values narrow `files[]` to the named directories** <!-- RALPH-FAILED: row files-paths passes on arrival (T17.1 already passes only the --path values as pathspecs); no named mutation. The paths case (which T19.12 needs) is in the patch. Saved untracked as specs/0039-refactor-modules/ralph-T17.4-row.patch -->
   - **USE COMMAND**: `/tdd:test-first when the paths case changes two src directories and --path names one files should hold only that directory's paths`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `files-paths`); case `paths` (new)
