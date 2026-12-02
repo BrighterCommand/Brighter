@@ -355,6 +355,50 @@ The `refactor-modules` flow takes a proposed change to Brighter's module boundar
 
 Every number the flow states comes from the measurement record; the commands judge, the script counts.
 
+### The flow
+
+```mermaid
+flowchart TD
+    SV["/refactor:modules-survey<br/>optional: lists candidates"] -.-> SG
+    SG["/refactor:modules-suggest<br/>starter: creates the spec and its slip"] --> EV
+    EV["/refactor:modules-evaluate<br/>step: evaluation"] --> AP
+    AP{{"/refactor:modules-approve<br/>the gate: approves evaluation, writes requirements"}} --> DS
+    DS["/refactor:modules-design<br/>step: design"] --> TK
+    TK["/refactor:modules-tasks<br/>step: tasks"] --> IM
+    IM["/spec:implement or /spec:ralph-implement<br/>the hand-off, unchanged"] --> CK
+    CK["/refactor:modules-check<br/>optional detour: re-measures against the baseline"] -.-> IM
+```
+
+| Command | Role on the route |
+| --- | --- |
+| `/refactor:modules-survey` | Not on the route. Optionally lists evidence-backed candidate suggestions from the measurement record. |
+| `/refactor:modules-suggest` | The flow's starter. Creates `specs/NNNN-modules-{slug}/`, `suggestion.md` and the `.flow` slip. |
+| `/refactor:modules-evaluate` | Producer of `evaluation`. Measures the baseline, assesses the move, sets targets and gives a `GO`, `NO-GO` or `RESHAPE` verdict. |
+| `/refactor:modules-approve` | The gate. Approves the evaluation (the verdict is advisory: a warning on `NO-GO` or `RESHAPE`), then writes `requirements.md` and approves it. |
+| `/refactor:modules-design` | Producer of `design`. Writes the ADRs, recorded in `.adr-list`. |
+| `/refactor:modules-tasks` | Producer of `tasks`. Writes `tasks.md`. |
+| `/refactor:modules-check` | An optional detour from the hand-off. Re-measures, compares with the baseline and targets, flags module smells, runs `/refactor:smells` and schedules follow-ups. |
+
+### The slip
+
+Each run keeps its state in an ordinary spec directory, `specs/NNNN-modules-{slug}/`, which carries a `.flow` slip for the flow `refactor-modules`. The flow is defined once, in `.claude/flows/refactor-modules.flow`:
+
+| Step | Kind | Producer | Artefacts | Marker | Marker-writer |
+| --- | --- | --- | --- | --- | --- |
+| evaluation | evaluation | /refactor:modules-evaluate | evaluation.md, baseline.json, suggestion.md | .evaluation-approved | /refactor:modules-approve |
+| requirements | requirements | /refactor:modules-approve | requirements.md | .requirements-approved | /refactor:modules-approve |
+| design | design | /refactor:modules-design | .adr-list | .design-approved | /spec:approve design |
+| tasks | tasks | /refactor:modules-tasks | tasks.md | .tasks-approved | /spec:approve tasks |
+
+followed by the lines
+
+```
+hand-off: /spec:implement
+detour: /refactor:modules-check @ hand-off -> hand-off
+```
+
+`evaluation` is a flow-specific artefact kind, so `.claude/flows/approvals.md` gains the row `| evaluation | (empty) |`: approving an evaluation runs no sub-flow. Past `tasks.md` the existing commands work unchanged: `/spec:approve`, `/spec:review`, `/spec:implement`, `/spec:ralph-implement`, `/spec:gear`, `/spec:status` and `/spec:show-me`.
+
 ### The flow check
 
 Each of `/refactor:modules-evaluate`, `/refactor:modules-approve`, `/refactor:modules-design`, `/refactor:modules-tasks` and `/refactor:modules-check` carries an identical copy of the flow check. It is rung L3 of the resolution ladder: it runs after L2's stop, violations and tamper cases, and before L4, so a spec on another flow never reaches the "Not on the route" or "Another producer" template.
@@ -735,3 +779,50 @@ Evaluate may write a target only under these rules:
 - Targets anticipate the forwarding reference. A forwarded move adds an origin-to-destination edge when none exists, which raises the origin's Ce and the destination's Ca (C-4).
 - No two rows share metric, subject and comparator (FR-19).
 <!-- routing-text:modules-target-form:end -->
+
+### Use rules U1–U4
+
+`/refactor:modules-survey` quotes this section as it stands. The use rules decide whether A uses B, for the `spurious-reference` candidate. The rules read A's counted source files' code tokens only, never comments or literal text. Interpolation holes are code.
+
+- **U1, using directive.** A `using`, `global using` or `using static` directive, or an alias target, whose name equals a namespace declared in B.
+- **U2, qualified name.** A dotted name in A's code, after an optional `global::`, that is not a namespace declaration or a using directive, and that has a proper prefix at a dot boundary equal to a namespace declared in B.
+- **U3, simple name.** An identifier token in A, outside A's own namespace declarations, equal to the simple name of a public top-level type of B. For a type whose name ends `Attribute`, the name without the suffix also matches.
+- **U4, shared namespace.** A declares a namespace whose full name equals one that B declares.
+
+A namespace declared in B is the full name of a namespace declaration in B's counted source files, not each of its prefixes. Every rule errs towards "used". A false "used" only hides a candidate, while a false "unused" would suggest removing a reference that the build needs.
+
+### The measurement script
+
+`.claude/commands/refactor/modules_measure.cs` is a dependency-free C# file-based app. It lexes every counted source file once, derives every quantity from the code tokens and the project files' XML, and writes one deterministic JSON record, one entry per line, atomically to a confined output path. The record holds the totals, the module and test-project figures, the dependency edges and their faults, the types, the inheritance seams, the test constructions, the `InternalsVisibleTo` occurrences, the thresholds it applied, and the candidates. A search for `"identity":"Paramore.Brighter.CommandProcessor"` returns the one line that holds everything the record knows about that type. The record carries no timestamp, absolute path, machine or user name, or sha.
+
+The commands invoke it, from the repository root, as:
+
+```
+dotnet run .claude/commands/refactor/modules_measure.cs -- --root . --out {file}
+```
+
+The `--` is load-bearing: without it `dotnet run` reads later options as its own. The script refuses to write anywhere except a spec directory or `.work/modules/`, and a single `permissions.allow` entry in `.claude/settings.json` permits its invocations. **Users do not invoke the script directly.** Survey, suggest, evaluate and check run it through the measurement run above, and the commands map its outcomes onto their messages.
+
+| Outcome | Exit status | Writes | Standard error |
+| --- | --- | --- | --- |
+| success | `0` | the record at `--out`, replaced atomically | zero or more `modules-measure: warning {path}:{line}: {text}` lines |
+| usage error | `2` | nothing | one line, `modules-measure: usage: {reason}`, then the usage line |
+| no modules | `3` | nothing | one line, `modules-measure: no modules: {root as given}/src/*/*.csproj matched nothing.` |
+| internal fault | `70` | nothing; a previous record at `--out` is unchanged | one line, `modules-measure: fault: {exception type}: {message}` |
+| any other status | `1` from `dotnet run`, `127` from a missing `dotnet`, or a runtime abort | nothing | whatever the toolchain wrote |
+
+The script writes nothing to standard output. Exit `3` is the commands' no-modules message, and every status other than `0` and `3` is their tooling-fault message.
+
+### Known limitations of the measurement script
+
+These items are documentation, not defects.
+
+- `#if` branches are not evaluated. Every branch is read, and the nesting after a group follows its first branch.
+- `<Compile Include>` links are not attributed to the linking project, and `<Using Include>` items in a project file are not evidence of use.
+- The test-construction count does not count target-typed `new(…)`, a qualified `new N.Foo(…)`, or an initializer-only `new Foo { … }`. It does count `public new Foo<T> Bar()`, which hides a member and constructs nothing.
+- Name-based matching can match a same-named type in another namespace. This affects the deriving modules of an inheritance seam, the test-construction counts, `test-pinning`'s prefix test, and U3.
+- A use that appears only in a doc comment's `cref`, or a reference that exists only for the build (an analyzer, or `ReferenceOutputAssembly="false"`), has no code token, so its edge can be a `spurious-reference` candidate.
+- The script reads the file system, not `git`. Any file present is measured, apart from `bin`, `obj` and generated forms.
+- In a file whose only line breaks are lone CRs, every declaration reports line 1.
+- Two project files with the same name make every name-keyed field ambiguous. The script writes a warning and does not refuse.
+- Nothing under `samples/` is measured.
