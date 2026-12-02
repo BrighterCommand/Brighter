@@ -149,7 +149,29 @@ The gate writes `requirements.md` before `.requirements-approved`, so an interru
 
 #### The first question
 
-Placeholder: the summary, the advisory warning and `Cancel` are written by the task that owns the gate's first question.
+The gate prints a summary immediately before it calls `AskUserQuestion`. Every part is read from `evaluation.md`. Nothing is drafted:
+
+1. The verdict, read from `## Verdict`.
+2. The `## Moves` table.
+3. The non-`none` rows of `## Public API impact`.
+4. The `## Targets` rows.
+5. The titles of the FRs and NFRs that `requirements.md` would declare. They are derived without drafting:
+   - one FR per row of `## Moves`
+   - one FR per retargeting group in `## Tests that pin implementation`
+   - FR-21's fixed NFRs
+   - the release-note NFR, when `## Package dependency impact` is non-empty
+
+The question text is the canonical "Gate, first question" template, with `{N}` as `evaluation` and `{N+1}` as `requirements`. Its options are `Approve` and `Cancel`.
+
+When the verdict is `NO-GO` or `RESHAPE`, the question text opens with this line and then asks the same question. The verdict is advisory, so the line warns and blocks nothing:
+
+```
+Warning: the evaluation's verdict is {verdict}, not GO. Findings that ruled out GO: {findings joined with "; "}. Choosing Approve proceeds against this verdict.
+```
+
+The findings are the rows of `## Verdict`'s `**Findings that rule out GO**` table. Each is rendered `{Finding}: {Subject} ({Section})`, with Section as the table gives it, the heading text without `## `. When the verdict is `GO`, there is no warning line.
+
+The gate offers no option other than `Approve` and `Cancel`, and accepts no `--force`. On `Cancel`, it prints the Gate, declined template with `{approver}` as `/refactor:modules-approve`, and stops. Nothing is written.
 
 #### Producing requirements.md
 
