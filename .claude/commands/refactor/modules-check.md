@@ -161,7 +161,111 @@ P7 is the first step that writes a tracked file, and it writes only `after.json`
    5. **A planned break keeps its finding.** An `unmarked-break` that `evaluation.md`'s `## Public API impact` already lists is still an MS-8 finding. Its Evidence names the evaluation row, so a reviewer sees that the break was planned and approved, possibly against the verdict.
    6. P9 reads and judges only. It writes nothing: `check.md` is drafted at P10 and written at P11.
 
-Placeholder: Phase 21's later tasks write P10 to P13 here, from ADR 0096: `check.md`'s forms and the checklist C1 to C12 (P10, P11), and `/refactor:smells` and the scheduling question (P12, P13).
+10. **P10. Draft `check.md`, then run the checklist.** The main agent drafts `check.md` itself. There is no sub-agent to send a draft back to (NFR-5).
+   1. **Draft the document in the forms below.** The skeleton is `# Check`, then the four H2s in this order and no other H2: `## Comparison`, `## Targets`, `## Module smells`, `## Inputs`. `## Comparison` and `## Targets` come from P8, `## Module smells` from P9, and `## Inputs` from what P1, P2, P3, P5 and P7 read. Every count is a field of `baseline.json` or `after.json` (NFR-1), and every claim cites a `file:line` or a record field (NFR-10).
+
+The check forms:
+
+```markdown
+# Check
+
+## Comparison
+
+| Subject | Metric | Baseline | After | Delta |
+| --- | --- | --- | --- | --- |
+| `Paramore.Brighter.Extensions.DependencyInjection` | Ca | 16 | 10 | -6 |
+| `Paramore.Brighter.Outbox.MsSql` | Ce | 3 | 2 | -1 |
+| total | edges | 149 | 143 | -6 |
+| total | CT | 298 | 286 | -12 |
+| total | cycles | 0 | 0 | 0 |
+| total | InternalsVisibleTo | 0 | 0 | 0 |
+
+## Targets
+
+| Metric | Subject | Comparator | Value | Baseline | After | Outcome |
+| --- | --- | --- | --- | --- | --- | --- |
+| Ca | `Paramore.Brighter.Extensions.DependencyInjection` | = | 10 | 16 | 10 | MET |
+| edges | total | = | 143 | 149 | 143 | MET |
+| InternalsVisibleTo | total | = | 0 | 0 | 0 | MET |
+| cycles | total | = | 0 | 0 | 0 | MET |
+
+## Module smells
+
+*Judgement: the MS-8 classifications and prose in this section read the cited evidence; every count is a field of baseline.json or after.json.*
+
+No module smells.
+
+**Worth a look**: none
+
+## Inputs
+
+- **Commit**: {40-hex sha of HEAD}
+- **Working tree**: clean
+- **Scope**: none — base `{sha}`, head the working tree
+- **Baseline**: `baseline.json`, SHA-256 `{64-hex digest}`, measured at commit `{evaluation.md's Commit}`
+- **After**: `after.json`, SHA-256 `{64-hex digest}`
+- **Verdict**: GO
+```
+
+A finding in `## Module smells` takes `/refactor:smells`' finding format (`.claude/commands/refactor/smells.md`, Phase 3):
+
+```markdown
+### 1. MS-8 Public API change on an unmarked type — `src/Acme/IWidget.cs:12`
+**Evidence**: `Acme.IWidget` is public and unmarked (`baseline.json#types[Acme.IWidget].marked`). The member `void Spin(int times);` is removed (API candidate `member-removed`, `method Spin(int)`). FR-16 class: unmarked-break.
+**Refactoring**: Restore the member, or decide the break in an ADR before the next release.
+**Kind**: public API change
+**Size**: small
+```
+
+The example is abridged: a real `## Comparison` has the rows that P8 derives. The fields:
+
+| Section | Field | Form | Read by | Rule |
+| --- | --- | --- | --- | --- |
+| skeleton | H1, H2s | `# Check`, then the four H2s in this order and no other H2 | C1 | FR-24 |
+| `## Comparison` | a row | Subject, Metric, Baseline, After, Delta | C2, C3 | P8. Names follow ADR 0095's code-span convention, and `total` is bare |
+| `## Targets` | the interim line | one of the two lines, alone, before the table | C6 | only when J8 applies |
+| `## Targets` | a row | the evaluation row's four cells unchanged, then Baseline, After, Outcome | C4, C5 | the target judgement ladder |
+| `## Targets` | **Fault** lines | `- **Fault**: {metric} {subject}: {reason}` below the table, one per `FAULT` row | C5 | the reason names the rung |
+| `## Module smells` | judgement line | the line above, first in the section | C7 | NFR-1 |
+| `## Module smells` | a finding | `### {n}. {id} {name} — `{path:lines}``, then **Evidence**, **Refactoring**, **Kind**, **Size** | C7, C8, C9; the scheduling question | ordered by smell id, then subject ordinally. Kind is `structural` or `public API change`. Size is `small`, `medium` or `large` |
+| `## Module smells` | empty | `No module smells.` | — | — |
+| `## Module smells` | **Worth a look** | `none`, or one list item per entry, each naming the candidate, its FR-16 class, its evidence and the question that would settle it | C9 | — |
+| `## Inputs` | **Commit** | 40 hexadecimal digits | C11 | `git rev-parse HEAD` at P5 |
+| `## Inputs` | **Working tree** | `clean`, or `dirty — {n} paths under src or tests` | C11 | `git status --porcelain -- src tests` at P5, before the measurement |
+| `## Inputs` | **Scope** | the argument, or `none`, then the scope base sha and the scope head | C11 | P3 |
+| `## Inputs` | **MS-8 caveat** | `No scope path lies under src/, so the API diff script did not run and MS-8 has no candidates.` | C9; C11 | only for a paths scope in which no path lies under `src/` |
+| `## Inputs` | **Range caveat** | `The measurement is of the working tree; MS-8 and /refactor:smells review the range.` | C11 | only for a range scope |
+| `## Inputs` | **Baseline**, **After** | the file name, its SHA-256 digest; for the baseline, the commit on ADR 0095's `**Commit**` line | C11 | the baseline digest is P2's and the after digest is P7's. The digests make a stale pair visible |
+| `## Inputs` | **Verdict** | `{verdict}`; `{verdict} — bypassed at the gate on {date}`; `{verdict} — bypassed at the gate`; or `{verdict} — not yet approved at the gate` | C11 | the verdict is ADR 0095's `**Verdict**` value. It is bypassed when it is not `GO` and `.evaluation-approved` exists. The date is the one on `requirements.md`'s `**Evaluation verdict**` line. When that file is absent the date is left out, which gives the third form |
+
+The judgement line belongs to `## Module smells` only. The other three sections carry no judgement line.
+
+   2. **Run the checklist.** The main agent runs every check, C1 to C12, on the draft and collects every failure, as the failing check's id and its detail, before it acts:
+
+| # | Check | Fails when |
+| --- | --- | --- |
+| C1 | Skeleton | the first line is not `# Check`, or the H2 headings are not exactly the four, in order |
+| C2 | Comparison rows | a comparable metric and subject that differs in the record diff has no row; a target's metric and subject has no row; a row's values are equal and it is no target's; a row is duplicated; the order breaks the P8 ordering |
+| C3 | Comparison values | a Baseline or After cell differs from its record field by ADR 0093's map; `absent` is written where an entry exists, or the reverse; a Delta is wrong or in the wrong format |
+| C4 | Target rows | the rows are not one per `evaluation.md` target row, in order, with Metric, Subject, Comparator and Value copied exactly |
+| C5 | Target outcomes | an Outcome is not exactly one of `MET`, `MISSED`, `FAULT` and `INTERIM`; it disagrees with the ladder; a `FAULT` became `INTERIM`; a `FAULT` row has no **Fault** line |
+| C6 | Interim line | the line is present when J8 does not apply, or absent when it does; its text differs from the two forms; `{n}` or `{m}` differs from the two counts |
+| C7 | Smell form | the judgement line is missing or not first; a finding breaks smells' format; a Kind or Size is not a fixed value; **Worth a look** is missing |
+| C8 | Mechanical smells | a firing of MS-1 to MS-7 that the records and `evaluation.md` support is missing; a finding has no such support; MS-4's pre-existing label or MS-7's namespace-change label or Kind disagrees with its rule |
+| C9 | API candidates | when P6 ran, a candidate in the `api-candidates.json` that P6 wrote is not accounted for exactly once; P6 was skipped and the draft accounts for any API candidate, such as one in an `api-candidates.json` left by an earlier run; an MS-8 finding's class is not `unmarked-break`; a **Worth a look** entry for a candidate names no FR-16 class; when P6 ran, the file P6 wrote has a non-empty `not_in_baseline` and **Worth a look** does not list it |
+| C10 | Citations and counts | a cited path does not exist or has fewer lines than the cited line; a cited record field does not resolve; a count in the document is not a record field (NFR-10) |
+| C11 | Inputs | the commit, the working-tree state, the scope, either digest or the verdict differs from what P1, P2, P3, P5 and P7 read; the bypass text disagrees with what P1 read, including a date given when P1 read none; the range caveat is missing for a range or present otherwise; the MS-8 caveat is missing for a paths scope in which no path lies under `src/`, or present otherwise |
+| C12 | Scope of claims | a finding names an id other than MS-1 to MS-8; a finding's title names a smell from `/refactor:smells`' catalogue |
+
+   3. **Redraft once.** When any check failed, redraft `check.md` once, correcting every failure collected, and run C1 to C12 again on the redraft. There is one redraft and no second.
+   4. **The checklist stop.** When a check still fails on the redraft, print the following, with `{ids}` the ids of the checks that still fail, and write no `check.md`:
+
+`Check stopped: the drafted check.md still fails checks {ids} after one revision, so check.md was not written. after.json was replaced; re-run /refactor:modules-check.`
+
+   After the checklist stop, `/refactor:smells` does not run and the scheduling question is not asked. `after.json`, which P7 wrote, is kept.
+11. **P11. Write `check.md`.** Only when the draft passes C1 to C12, write `specs/{dir}/check.md`, replacing any previous one. `check.md` is written only after `after.json` is complete, and it records the SHA-256 of the `after.json` it describes, so a stop at P10 shows as a digest mismatch between the new `after.json` and the old `check.md`.
+
+Placeholder: the next Phase 21 task writes P12 and P13 here, from ADR 0096: `/refactor:smells` through the Skill tool, and the scheduling question.
 
 The measurement run:
 
