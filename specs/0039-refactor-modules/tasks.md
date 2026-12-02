@@ -2126,7 +2126,7 @@ None. Two items were ruled before this list was approved:
   - Acceptance: each item holds.
   - Traces to: FR-22; NFR-4; AC-40, AC-42, AC-65. Depends on: T23.4.
 
-- [ ] **PROJECT: T23.6 — Write option F's tasks, and review, approve, gear and show-me it**
+- [!] **PROJECT: T23.6 — Write option F's tasks, and review, approve, gear and show-me it** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do:
     - Run `/refactor:modules-tasks`. Commit.
     - AC-53: its last line is the next-step line.
