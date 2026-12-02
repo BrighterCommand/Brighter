@@ -878,7 +878,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: create the case and its slip and record by S10. `CheckCreationRecords` (`resolve_route_tests.cs:636-672`) verifies the record.
   - Traces to: ADR 0094 *The resolver fixtures*; FR-27 (C3b, C9); AC-6. Depends on: T7.2.
 
-- [ ] **TEST + IMPLEMENT: T7.4 — `mod-evaluated`: with the evaluation artefacts present, next is `/refactor:modules-approve`, with no review step**
+- [x] **TEST + IMPLEMENT: T7.4 — `mod-evaluated`: with the evaluation artefacts present, next is `/refactor:modules-approve`, with no review step**
   - **USE COMMAND**: `/tdd:test-first when mod-evaluated adds evaluation.md and baseline.json steps 0 artefacts_present should be true and next should be /refactor:modules-approve`
   - Test location: ".claude/test-fixtures/routing/"
   - Test file: `expect/mod-evaluated.json`; case `specs/mod-evaluated/`
