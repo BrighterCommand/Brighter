@@ -79,6 +79,7 @@ void RunRows()
     Row("files-untracked", FilesUntrackedFailures);
     Row("generated-files", GeneratedFilesFailures);
     Row("abstract-member-added", () => CaseCandidatesFailures("abstract-member-added"));
+    Row("interface-member-added", () => CaseCandidatesFailures("interface-member-added"));
     Row("interface-member-removed", () => CaseCandidatesFailures("interface-member-removed"));
     Row("multiline-signature", () => CaseCandidatesFailures("multiline-signature"));
     Row("noise", () => CaseCandidatesFailures("noise", ["    {\"path\":\"src/Acme/Sprocket.cs\",\"status\":\"modified\"}"]));

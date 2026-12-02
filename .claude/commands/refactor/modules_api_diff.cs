@@ -744,6 +744,9 @@ sealed record MemberSurface(string Key, IReadOnlyList<string> Modifiers, string 
     public bool IsPublicApi(bool inInterface) =>
         !IsQualified && (Modifiers.Contains("public") || (Modifiers.Contains("protected") && !Modifiers.Contains("private")) || (inInterface && !HasAccessModifier));
 
+    public bool IsAbstractIn(bool inInterface) =>
+        inInterface ? Text.EndsWith(';') : Modifiers.Contains("abstract");
+
     bool HasAccessModifier => Modifiers.Any(modifier => modifier is "public" or "internal" or "private" or "protected");
 }
 
@@ -832,7 +835,7 @@ static class SurfaceComparer
                 : new ApiCandidate("member-signature-changed", before.Identity, member.Key, member.Text, partner.Text, member.Location, partner.Location);
         }
 
-        foreach (var member in added.Where(member => !after.IsInterface && member.Modifiers.Contains("abstract") && !paired.Contains(member)))
+        foreach (var member in added.Where(member => member.IsAbstractIn(after.IsInterface) && !paired.Contains(member)))
         {
             yield return new ApiCandidate("member-added-abstract", before.Identity, member.Key, null, member.Text, null, member.Location);
         }
