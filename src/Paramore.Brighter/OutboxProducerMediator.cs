@@ -942,7 +942,7 @@ namespace Paramore.Brighter
                         var dispatchedContext = (RequestContext)requestContext.CreateCopy();
                         dispatchedContext.Span = confirmationSpan;
                         DateTimeOffset? dispatchedAt = null;
-                        var marked = await ExecuteWithResiliencePipelineAsync(
+                        var markFailure = await TryExecuteWithResiliencePipelineAsync(
                             async ct =>
                             {
                                 dispatchedAt = _timeProvider.GetUtcNow();
@@ -951,10 +951,16 @@ namespace Paramore.Brighter
                             },
                             dispatchedContext
                         );
-                        if (marked && dispatchedAt.HasValue)
+                        if (markFailure is null && dispatchedAt.HasValue)
+                        {
                             RecordClearedOnConfirmation(result, dispatchedAt.Value);
+                        }
                         else
+                        {
                             UntrackPendingConfirmation(result.MessageId);
+                            if (markFailure is not null)
+                                RaiseMarkDispatchedFailed(channel, result, markFailure);
+                        }
                     }
                     else
                     {
@@ -974,6 +980,8 @@ namespace Paramore.Brighter
             }
             catch (Exception ex)
             {
+                if (result.Success)
+                    RaiseMarkDispatchedFailed(channel, result, ex);
                 // The callback must not allow a failed dispatch update to crash the producer. The
                 // message remains undispatched, so the Sweeper will retry it.
                 Log.ConfirmationDispatchError(s_logger, result.MessageId.Value, result.Topic?.Value ?? string.Empty, ex);
@@ -1055,17 +1063,23 @@ namespace Paramore.Brighter
                                 var dispatchedContext = (RequestContext)requestContext.CreateCopy();
                                 dispatchedContext.Span = confirmationSpan;
                                 DateTimeOffset? dispatchedAt = null;
-                                var marked = ExecuteWithResiliencePipeline(
+                                var markFailure = TryExecuteWithResiliencePipeline(
                                     () =>
                                     {
                                         dispatchedAt = _timeProvider.GetUtcNow();
                                         _outBox.MarkDispatched(result.MessageId, dispatchedContext, dispatchedAt.Value);
                                     },
                                     dispatchedContext);
-                                if (marked && dispatchedAt.HasValue)
+                                if (markFailure is null && dispatchedAt.HasValue)
+                                {
                                     RecordClearedOnConfirmation(result, dispatchedAt.Value);
+                                }
                                 else
+                                {
                                     UntrackPendingConfirmation(result.MessageId);
+                                    if (markFailure is not null)
+                                        RaiseMarkDispatchedFailed(channel, result, markFailure);
+                                }
                             }
                             else
                             {
@@ -1085,6 +1099,8 @@ namespace Paramore.Brighter
                     }
                     catch (Exception ex)
                     {
+                        if (result.Success)
+                            RaiseMarkDispatchedFailed(channel, result, ex);
                         // This callback runs on the producer's invoking (broker/threadpool) thread; an
                         // exception that escapes it can tear down that thread. Keep the safety LOCAL and obvious
                         // rather than relying on ExecuteWithResiliencePipeline happening to absorb the
@@ -1630,6 +1646,12 @@ namespace Paramore.Brighter
         {
             channel?.Raise(new OutboxNotification(
                 result.MessageId, result.Topic ?? RoutingKey.Empty, OutboxNotificationKind.ConfirmationFailed, null, _timeProvider.GetUtcNow()));
+        }
+
+        private void RaiseMarkDispatchedFailed(OutboxNotificationChannel? channel, PublishConfirmationResult result, Exception failure)
+        {
+            channel?.Raise(new OutboxNotification(
+                result.MessageId, result.Topic ?? RoutingKey.Empty, OutboxNotificationKind.MarkDispatchedFailed, failure, _timeProvider.GetUtcNow()));
         }
 
         private void RaiseMarkDispatchedFailed(IAmAMessageProducer producer, Id messageId, RoutingKey topic, Exception failure)
