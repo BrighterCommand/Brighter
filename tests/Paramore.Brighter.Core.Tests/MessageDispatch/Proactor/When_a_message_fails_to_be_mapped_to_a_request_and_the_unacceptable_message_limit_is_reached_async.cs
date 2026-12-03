@@ -59,7 +59,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
             _messagePump = new ServiceActivator.Proactor(commandProcessor, (message) => typeof(MyFailingMapperEvent),
                 messageMapperRegistry, null, new InMemoryRequestContextFactory(), channel)
             {
-                Channel = channel, TimeOut = TimeSpan.FromMilliseconds(5000), RequeueCount = 3, UnacceptableMessageLimit = 3
+                Channel = channel, TimeOut = TimeSpan.FromMilliseconds(5000), EmptyChannelDelay = TimeSpan.FromMilliseconds(10), RequeueCount = 3, UnacceptableMessageLimit = 3
             };
 
             var unmappableMessage = new Message(

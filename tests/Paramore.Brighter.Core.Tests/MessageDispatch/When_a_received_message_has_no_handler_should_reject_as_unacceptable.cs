@@ -271,10 +271,10 @@ public class ReceivedMessageWithoutHandlerTests
             ? new ServiceActivator.Proactor(processor, GetRequestType, mappers,
                 new EmptyMessageTransformerFactoryAsync(), contextFactory,
                 new ChannelAsync(new ChannelName("unhandled-received-message"), _topic, consumer))
-                { UnacceptableMessageLimit = 0 }
+                { EmptyChannelDelay = TimeSpan.FromMilliseconds(10), UnacceptableMessageLimit = 0 }
             : new ServiceActivator.Reactor(processor, GetRequestType, mappers,
                 new EmptyMessageTransformerFactory(), contextFactory,
                 new Channel(new ChannelName("unhandled-received-message"), _topic, consumer))
-                { UnacceptableMessageLimit = 0 };
+                { EmptyChannelDelay = TimeSpan.FromMilliseconds(10), UnacceptableMessageLimit = 0 };
     }
 }

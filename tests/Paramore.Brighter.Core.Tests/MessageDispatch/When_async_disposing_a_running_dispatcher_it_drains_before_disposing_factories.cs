@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
+using Paramore.Brighter.Core.Tests.MessageDispatch.TestDoubles;
 using Paramore.Brighter.ServiceActivator;
 using Paramore.Brighter.Testing;
 using Xunit;
@@ -26,6 +27,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch
     public class DispatcherAsyncDisposalDrainsPumpsTests : IDisposable
     {
         private const string Topic = "MyTopic";
+        private readonly DrainSignal _drain = new();
         private const string ChannelName = "myChannel";
         private readonly RoutingKey _routingKey = new(Topic);
         private readonly FakeTimeProvider _timeProvider = new();
@@ -49,7 +51,8 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch
                 new SubscriptionName("test"),
                 noOfPerformers: 1,
                 timeOut: TimeSpan.FromMilliseconds(1000),
-                channelFactory: new InMemoryChannelFactory(bus, _timeProvider),
+                emptyChannelDelay: TimeSpan.FromMilliseconds(10),
+                channelFactory: _drain.ChannelFactory(bus, _timeProvider),
                 channelName: new ChannelName(ChannelName),
                 messagePumpType: MessagePumpType.Reactor,
                 routingKey: _routingKey);
@@ -75,7 +78,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch
         public async Task When_async_disposing_a_running_dispatcher_it_drains_the_pumps_before_disposing_factories()
         {
             //give the running pump a moment to come up and start consuming
-            await Task.Delay(500);
+            await _drain.WhenDrainedAsync(_routingKey);
 
             await _dispatcher.DisposeAsync();
 

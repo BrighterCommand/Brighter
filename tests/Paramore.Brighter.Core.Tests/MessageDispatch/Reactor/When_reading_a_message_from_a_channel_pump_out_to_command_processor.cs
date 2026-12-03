@@ -35,7 +35,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
             
             _messagePump = new ServiceActivator.Reactor(_commandProcessor, (message) => typeof(MyEvent), 
                     messagerMapperRegistry, new EmptyMessageTransformerFactory(), new InMemoryRequestContextFactory(), channel) 
-                { Channel = channel, TimeOut = TimeSpan.FromMilliseconds(5000) };
+                { Channel = channel, TimeOut = TimeSpan.FromMilliseconds(5000), EmptyChannelDelay = TimeSpan.FromMilliseconds(10) };
 
             _event = new MyEvent();
 

@@ -13,6 +13,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
     public class MessageDispatcherResetConnection : IDisposable
     {
         private readonly Dispatcher _dispatcher;
+        private readonly DrainSignal _drain = new();
         private readonly Subscription _subscription;
         private readonly Publication _publication;
         private readonly InternalBus _bus = new();
@@ -31,8 +32,9 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
             _subscription = new Subscription<MyEvent>(
                 new SubscriptionName("test"), 
                 noOfPerformers: 1, 
-                timeOut: TimeSpan.FromMilliseconds(1000), 
-                channelFactory: new InMemoryChannelFactory(_bus, _timeProvider), 
+                timeOut: TimeSpan.FromMilliseconds(1000),
+                emptyChannelDelay: TimeSpan.FromMilliseconds(10),
+                channelFactory: _drain.ChannelFactory(_bus, _timeProvider), 
                 channelName: new ChannelName("myChannel"), 
                 messagePumpType: MessagePumpType.Reactor,
                 routingKey: _routingKey
@@ -48,7 +50,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
 
             Assert.Equal(DispatcherState.DS_AWAITING, _dispatcher.State);
             _dispatcher.Receive();
-            Task.Delay(1000).Wait();
+            _drain.WhenDrainedAsync(_routingKey).Wait();
             _dispatcher.Shut(_subscription);
             
         }
@@ -63,7 +65,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
             var message = new MyEventMessageMapper().MapToMessage(@event, _publication);
             _bus.Enqueue(message);
 
-            Task.Delay(1000).Wait();
+            _drain.WhenDrainedAsync(_routingKey).Wait();
             
             _timeProvider.Advance(TimeSpan.FromSeconds(2)); //This will trigger requeue of not acked/rejected messages
 
