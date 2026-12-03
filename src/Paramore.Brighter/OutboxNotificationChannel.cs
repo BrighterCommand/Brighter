@@ -60,5 +60,7 @@ public sealed class OutboxNotificationChannel : IAmAnOutboxNotificationChannel
     public IAsyncEnumerable<OutboxNotification> ReadAllAsync(CancellationToken cancellationToken = default)
         => _buffer.Reader.ReadAllAsync(cancellationToken);
 
+    internal void Raise(OutboxNotification notification) => _buffer.Writer.TryWrite(notification);
+
     internal void Close() => _buffer.Writer.TryComplete();
 }

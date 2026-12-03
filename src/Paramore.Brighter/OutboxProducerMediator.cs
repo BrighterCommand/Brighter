@@ -91,7 +91,8 @@ namespace Paramore.Brighter
         private readonly IAmABrighterTracer? _tracer;
         private readonly TimeProvider _timeProvider;
         private readonly IAmABrighterOutboxMeter? _outboxMeter;
-        
+        private readonly OutboxNotificationRegistry? _notifications;
+
         private readonly ConcurrentDictionary<string, (OutboxClearSource ClearSource, DateTimeOffset? CreatedAt)> _pendingConfirmations = new();
 
         /// <inheritdoc />
@@ -136,6 +137,9 @@ namespace Paramore.Brighter
         /// Records Outbox metrics. Optional; when null, no Outbox metrics are recorded. Registered by
         /// <c>AddBrighterInstrumentation()</c> when Brighter metrics are configured.
         /// </param>
+        /// <param name="notifications">
+        /// Receives a notification for each failure of the Outbox. Optional; when null, no notifications are raised.
+        /// </param>
         public OutboxProducerMediator(
             IAmAProducerRegistry producerRegistry,
             ResiliencePipelineRegistry<string> resiliencePipelineRegistry,
@@ -155,7 +159,8 @@ namespace Paramore.Brighter
             InstrumentationOptions instrumentationOptions = InstrumentationOptions.All,
             bool ownsRegistry = false,
             bool ownsTransformerFactories = false,
-            IAmABrighterOutboxMeter? outboxMeter = null)
+            IAmABrighterOutboxMeter? outboxMeter = null,
+            OutboxNotificationRegistry? notifications = null)
         {
             _producerRegistry = producerRegistry ??
                                 throw new ConfigurationException("Missing Producer Registry for External Bus Services");
@@ -177,6 +182,7 @@ namespace Paramore.Brighter
             _timeProvider = timeProvider ?? TimeProvider.System;
             _lastOutStandingMessageCheckAt = _timeProvider.GetUtcNow();
             _outboxMeter = outboxMeter;
+            _notifications = notifications;
 
             _messageMapperRegistry = mapperRegistry;
             _messageTransformerFactory = messageTransformerFactory;
@@ -1117,18 +1123,26 @@ namespace Paramore.Brighter
                             // mark dispatch handled by a callback - set in constructor
                             // register before sending: the confirmation can arrive before Send returns
                             TrackPendingConfirmation(message, clearSource);
-                            var sentToConfirmingProducer = ExecuteWithResiliencePipeline(
+                            var confirmingFailure = TryExecuteWithResiliencePipeline(
                                 () => { producerSync.Send(message); },
                                 requestContext);
-                            if (!sentToConfirmingProducer) UntrackPendingConfirmation(message.Id);
+                            if (confirmingFailure is not null)
+                            {
+                                RaiseSendFailed(producer, message, confirmingFailure);
+                                UntrackPendingConfirmation(message.Id);
+                            }
                         }
                         else
                         {
-                            var sent = ExecuteWithResiliencePipeline(
+                            var failure = TryExecuteWithResiliencePipeline(
                                 () => { producerSync.Send(message); },
                                 requestContext
                             );
-                            if (sent)
+                            if (failure is not null)
+                            {
+                                RaiseSendFailed(producer, message, failure);
+                            }
+                            else
                             {
                                 DateTimeOffset? dispatchedAt = null;
                                 var marked = ExecuteWithResiliencePipeline(
@@ -1217,7 +1231,7 @@ namespace Paramore.Brighter
                                 }
                             }
 
-                            var sent = await ExecuteWithResiliencePipelineAsync(
+                            var batchFailure = await TryExecuteWithResiliencePipelineAsync(
                                     async ct => await bulkMessageProducer.SendAsync(batch, ct)
                                         .ConfigureAwait(continueOnCapturedContext),
                                     requestContext,
@@ -1226,7 +1240,13 @@ namespace Paramore.Brighter
                                 )
                                 .ConfigureAwait(continueOnCapturedContext);
 
-                            if (producer is not ISupportPublishConfirmation && sent)
+                            if (batchFailure is not null)
+                            {
+                                RaiseBatchSendFailed(producer, batch, batchFailure);
+                                foreach (var id in batch.Ids()) UntrackPendingConfirmation(id);
+                                TripTopic(batch.RoutingKey);
+                            }
+                            else if (producer is not ISupportPublishConfirmation)
                             {
                                 foreach (var successfulMessage in batch.Ids())
                                 {
@@ -1252,12 +1272,6 @@ namespace Paramore.Brighter
                                             dispatchedAt.Value);
                                     }
                                 }
-                            }
-
-                            if (!sent)
-                            {
-                                foreach (var id in batch.Ids()) UntrackPendingConfirmation(id);
-                                TripTopic(batch.RoutingKey);
                             }
                         }
                     }
@@ -1306,7 +1320,7 @@ namespace Paramore.Brighter
                         if (producer is ISupportPublishConfirmation)
                             TrackPendingConfirmation(message, clearSource);
 
-                        var sent = await ExecuteWithResiliencePipelineAsync(
+                        var failure = await TryExecuteWithResiliencePipelineAsync(
                                 async ct => await producerAsync.SendAsync(message, ct)
                                     .ConfigureAwait(continueOnCapturedContext),
                                 requestContext,
@@ -1315,9 +1329,13 @@ namespace Paramore.Brighter
                             )
                             .ConfigureAwait(continueOnCapturedContext);
 
-                        if (!sent) UntrackPendingConfirmation(message.Id);
-
-                        if (producer is not ISupportPublishConfirmation && sent)
+                        if (failure is not null)
+                        {
+                            RaiseSendFailed(producer, message, failure);
+                            UntrackPendingConfirmation(message.Id);
+                            TripTopic(message.Header.Topic);
+                        }
+                        else if (producer is not ISupportPublishConfirmation)
                         {
                             DateTimeOffset? dispatchedAt = null;
                             var marked = await ExecuteWithResiliencePipelineAsync(
@@ -1335,8 +1353,6 @@ namespace Paramore.Brighter
                             if (marked && dispatchedAt.HasValue)
                                 RecordCleared(message.Header.Topic, clearSource, message.Header.TimeStamp, dispatchedAt.Value);
                         }
-
-                        if(!sent) TripTopic(message.Header.Topic);
                     }
                     else
                         throw new InvalidOperationException("No async message producer defined.");
@@ -1574,6 +1590,24 @@ namespace Paramore.Brighter
                 CheckOutstandingMessages(requestContext);
                 return ex;
             }
+        }
+
+        private void RaiseBatchSendFailed(IAmAMessageProducer producer, IAmAMessageBatch batch, Exception failure)
+        {
+            var channel = _notifications?.ChannelFor(producer);
+            if (channel is null) return;
+
+            foreach (var id in batch.Ids())
+            {
+                channel.Raise(new OutboxNotification(
+                    id, batch.RoutingKey, OutboxNotificationKind.SendFailed, failure, _timeProvider.GetUtcNow()));
+            }
+        }
+
+        private void RaiseSendFailed(IAmAMessageProducer producer, Message message, Exception failure)
+        {
+            _notifications?.ChannelFor(producer)?.Raise(new OutboxNotification(
+                message.Id, message.Header.Topic, OutboxNotificationKind.SendFailed, failure, _timeProvider.GetUtcNow()));
         }
 
         private void TripTopic(RoutingKey? routingKey)

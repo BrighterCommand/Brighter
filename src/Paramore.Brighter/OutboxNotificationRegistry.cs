@@ -25,6 +25,7 @@ THE SOFTWARE. */
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace Paramore.Brighter;
 
@@ -34,6 +35,8 @@ namespace Paramore.Brighter;
 public sealed class OutboxNotificationRegistry : IAmAnOutboxNotificationRegistry, IDisposable
 {
     private readonly Dictionary<ProducerKey, OutboxNotificationChannel> _channels = new();
+    private readonly Dictionary<IAmAMessageProducer, OutboxNotificationChannel> _channelsByProducer =
+        new(new ReferenceComparer());
 
     /// <summary>
     /// Creates the registry.
@@ -56,7 +59,9 @@ public sealed class OutboxNotificationRegistry : IAmAnOutboxNotificationRegistry
         foreach (var producer in producerRegistry.Producers)
         {
             var key = KeyOf(producerRegistry, producer);
-            _channels[key] = new OutboxNotificationChannel(key, options);
+            var channel = new OutboxNotificationChannel(key, options);
+            _channels[key] = channel;
+            _channelsByProducer[producer] = channel;
         }
     }
 
@@ -102,6 +107,9 @@ public sealed class OutboxNotificationRegistry : IAmAnOutboxNotificationRegistry
         }
     }
 
+    internal OutboxNotificationChannel? ChannelFor(IAmAMessageProducer producer)
+        => _channelsByProducer.TryGetValue(producer, out var channel) ? channel : null;
+
     /// <inheritdoc />
     public IReadOnlyCollection<ProducerKey> Keys => _channels.Keys;
 
@@ -117,5 +125,12 @@ public sealed class OutboxNotificationRegistry : IAmAnOutboxNotificationRegistry
 
         throw new ConfigurationException(
             $"No outbox notification channel for topic '{key.RoutingKey}' and type '{key.Type}'.");
+    }
+
+    private sealed class ReferenceComparer : IEqualityComparer<IAmAMessageProducer>
+    {
+        public bool Equals(IAmAMessageProducer? x, IAmAMessageProducer? y) => ReferenceEquals(x, y);
+
+        public int GetHashCode(IAmAMessageProducer producer) => RuntimeHelpers.GetHashCode(producer);
     }
 }

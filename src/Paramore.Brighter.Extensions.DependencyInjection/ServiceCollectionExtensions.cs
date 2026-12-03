@@ -849,7 +849,8 @@ namespace Paramore.Brighter.Extensions.DependencyInjection
                 busConfiguration.InstrumentationOptions,
                 true,
                 true,
-                OutboxMeter(serviceProvider));
+                OutboxMeter(serviceProvider),
+                null);
         }
 
         /// <summary>
