@@ -171,6 +171,30 @@ namespace Paramore.Brighter
                 Body.ContentType is null ? null : new System.Net.Mime.ContentType(Body.ContentType.ToString()),
                 Body.CharacterEncoding)) { Persist = Persist };
 
+        internal RoutingKey ProducerLookupTopic()
+        {
+            // Reply messages set the ProducerTopic bag entry so the dispatcher can locate
+            // the registered producer even though Header.Topic has been rewritten to the
+            // dynamic reply address. Normal publications don't carry the bag entry, so we
+            // fall back to Header.Topic — and a null/empty Header.Topic remains a lookup
+            // failure, matching pre-fix behaviour.
+            //
+            // The `is string` cast is safe across persistent outboxes (SQL family,
+            // Mongo, DynamoDB) because Brighter's bag round-trip uses
+            // JsonSerialisationOptions.Options, which registers DictionaryStringObjectJsonConverter
+            // + ObjectToInferredTypesConverter — together they preserve the string runtime
+            // type through serialise/deserialise rather than handing back JsonElement.
+            // See When_Bag_String_Values_Round_Trip_Through_Brighter_Json_Options for
+            // a regression pin on that contract.
+            if (Header.Bag.TryGetValue(ProducerTopicHeaderName, out var producerTopic)
+                && producerTopic is string topic)
+            {
+                return new RoutingKey(topic);
+            }
+
+            return Header.Topic;
+        }
+
         /// <summary>
         /// Propogates the trace context for the message, when being sent across a trace boundary.
         /// We set this value in the headers of the message
