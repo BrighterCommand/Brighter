@@ -13,6 +13,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
     public class MessageDispatcherRoutingTests : IDisposable
     {
         private readonly Dispatcher _dispatcher;
+        private readonly DrainSignal _drain = new();
         private readonly SpyCommandProcessor _commandProcessor;
         private readonly RoutingKey _routingKey = new("myTopic");
         private readonly InternalBus _bus = new();
@@ -30,8 +31,9 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
             var subscription = new Subscription<MyEvent>(
                 new SubscriptionName("test"), 
                 noOfPerformers: 1, 
-                timeOut: TimeSpan.FromMilliseconds(1000), 
-                channelFactory: new InMemoryChannelFactory(_bus, _timeProvider),
+                timeOut: TimeSpan.FromMilliseconds(1000),
+                emptyChannelDelay: TimeSpan.FromMilliseconds(10),
+                channelFactory: _drain.ChannelFactory(_bus, _timeProvider),
                 channelName: new ChannelName("myChannel"), 
                 messagePumpType: MessagePumpType.Reactor,
                 routingKey: _routingKey
@@ -57,7 +59,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
         [Fact]
         public void When_A_Message_Dispatcher_Is_Asked_To_Connect_A_Channel_And_Handler()
         {
-            Task.Delay(1000).Wait();
+            _drain.WhenDrainedAsync(_routingKey).Wait();
             _timeProvider.Advance(TimeSpan.FromSeconds(2)); //This will trigger requeue of not acked/rejected messages
             
             _dispatcher.End().Wait();

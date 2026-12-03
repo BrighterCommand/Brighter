@@ -16,6 +16,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
     public class MessageDispatcherMultipleConnectionTests : IDisposable
     {
         private readonly Dispatcher _dispatcher;
+        private readonly DrainSignal _drain = new();
         private int _numberOfConsumers;
         private readonly InternalBus _bus = new();
         private readonly FakeTimeProvider _timeProvider = new();
@@ -37,13 +38,14 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
             messageMapperRegistry.Register<MyCommand, MyCommandMessageMapper>();
 
             var myEventConnection = new Subscription<MyEvent>(
-                new SubscriptionName("test"), noOfPerformers: 1, timeOut: TimeSpan.FromMilliseconds(1000), channelFactory: 
-                new InMemoryChannelFactory(_bus, _timeProvider), messagePumpType: MessagePumpType.Reactor, channelName: new ChannelName("fakeEventChannel"), 
+                new SubscriptionName("test"), noOfPerformers: 1, timeOut: TimeSpan.FromMilliseconds(1000), emptyChannelDelay: TimeSpan.FromMilliseconds(10), channelFactory: 
+                _drain.ChannelFactory(_bus, _timeProvider), messagePumpType: MessagePumpType.Reactor, channelName: new ChannelName("fakeEventChannel"), 
                 routingKey: _eventRoutingKey
             );
             var myCommandConnection = new Subscription<MyCommand>(
-                new SubscriptionName("anothertest"), noOfPerformers: 1, timeOut: TimeSpan.FromMilliseconds(1000), 
-                channelFactory: new InMemoryChannelFactory(_bus, _timeProvider), 
+                new SubscriptionName("anothertest"), noOfPerformers: 1, timeOut: TimeSpan.FromMilliseconds(1000),
+                emptyChannelDelay: TimeSpan.FromMilliseconds(10),
+                channelFactory: _drain.ChannelFactory(_bus, _timeProvider), 
                 channelName: new ChannelName("fakeCommandChannel"), messagePumpType: MessagePumpType.Reactor, routingKey: _commandRoutingKey
                 );
             _dispatcher = new Dispatcher(commandProcessor, new List<Subscription> { myEventConnection, myCommandConnection }, messageMapperRegistry);
@@ -65,7 +67,8 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
         [Fact]
         public void When_A_Message_Dispatcher_Starts_Different_Types_Of_Performers()
         {
-            Task.Delay(1000).Wait();
+            _drain.WhenDrainedAsync(_commandRoutingKey).Wait();
+            _drain.WhenDrainedAsync(_eventRoutingKey).Wait();
             _numberOfConsumers = _dispatcher.Consumers.Count();
             
             _timeProvider.Advance(TimeSpan.FromSeconds(2)); //This will trigger requeue of not acked/rejected messages

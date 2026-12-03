@@ -82,7 +82,7 @@ namespace Paramore.Brighter.Core.Tests.Observability.MessageDispatch
             _messagePump = new Reactor(commandProcessor, (message) => typeof(MyEvent),
                 messageMapperRegistry, new EmptyMessageTransformerFactory(), new InMemoryRequestContextFactory(), channel, tracer, instrumentationOptions)
             {
-                Channel = channel, TimeOut = TimeSpan.FromMilliseconds(5000)
+                Channel = channel, TimeOut = TimeSpan.FromMilliseconds(5000), EmptyChannelDelay = TimeSpan.FromMilliseconds(10)
             };
 
             //"bad=value" is rejected by W3C Baggage validation, so propagating it as baggage throws
