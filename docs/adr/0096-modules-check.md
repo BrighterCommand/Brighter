@@ -205,6 +205,8 @@ The argument grammar is `/refactor:smells`' four forms (FR-24). Check resolves e
 | a range `{base}..{head}` | `{base}`'s commit | `{head}`'s commit | — |
 | one or more paths | `git merge-base HEAD master` | the working tree | the paths; the API diff script gets only the pathspecs of those that lie under `src/` |
 
+Check tells the forms apart in this order. An argument containing `..` is a range. Otherwise a single argument that `git rev-parse --verify --quiet {arg}^{commit}` resolves, and that is not an existing path, is a ref. Otherwise the arguments are paths. When a single argument both resolves to a commit and is an existing path, check asks which is meant before it runs anything. `/refactor:smells` states no such rule, and this spec does not edit it (NFR-4).
+
 When the scope head is the working tree, the review includes uncommitted and untracked files under `src/`. For a paths scope, check applies the **`src/` rule** to each path, after making it relative to the repository root and removing a leading `./`:
 
 - `src`, `src/` and `./src` normalise to `src/`, which is the pathspec.
@@ -465,7 +467,7 @@ The output follows ADR 0093's layout: an indented top-level object, one compact 
 | `scope` | `base` sha, `head` sha or `null` for the working tree, `paths` as given | — |
 | `files[]` | each changed or untracked `src/**/*.cs` path the script read, and `modified`, `added` or `deleted` | `path` |
 | `not_in_baseline[]` | identities of types public at the scope base whose identity the baseline record does not hold | ordinal |
-| `candidates[]` | `kind`; `type`, the identity, with `+` before a nested type's name; `member`, the member key or `null`; `before` and `after`, the normalised declaration text or `null`; `base` and `head`, a `{path, line}` or `null` | `type`, then `member`, then `kind` |
+| `candidates[]` | `kind`; `type`, the identity, with `+` before a nested type's name; `member`, the member key or `null`; `before` and `after`, the normalised declaration text for a member kind, the text *The candidate kinds* gives for a type-level kind, or `null`; `base` and `head`, a `{path, line}` or `null` | `type`, then `member`, then `kind` |
 
 A member key is the member's kind, its name with a backtick arity for a generic method, and its parameter types: `method Spin(int)`, `ctor .ctor(string,int)`, `indexer this[int]`, `property Count`, `event Changed`, `field Name`, `operator ==(Foo,Foo)`, `enum-member Red`. A declaration's normalised text is its tokens after its attribute lists, with one space before a word-like token (an identifier, keyword or literal) that follows a word-like token or a `>`, `]` or `?`, one after each comma, and no other spaces, with string and character literals written as `"…"`: `void Spin(int times);`, `public void Turn(int degrees, IDictionary<string, int> labels)`, `string? Find(int[] ids)`, `<T> where T:class, new()`. A type header part and a base-list entry are written the same way. A property's or indexer's text ends with its accessor list, without attributes or bodies, each accessor written as its modifiers and keyword followed by `;`: `int Count { get; private set; }`. An accessor with a body reads the same as one without, and an expression-bodied property or indexer reads as a `get` alone, so `string Label => Name;` and `string Label { get => Name; }` both read `string Label { get; }`. An added or removed accessor, or a changed accessor modifier, therefore changes the text. A member key's parameter types carry no spaces: `method Merge(Dictionary<string,int>)`. A location's line is the line of the declaration's first token after its attributes, so a multi-line signature reports its first line.
 
@@ -490,6 +492,21 @@ The file is a transient input, not a record. It lives in the working directory, 
 | `member-obsolete-error` | as `type-obsolete-error`, on a public-API member |
 
 Additions of non-abstract members, new public types and `[Obsolete]` without `true` give no candidate, because FR-16 permits them as `addition` and `deprecation`.
+
+A type-level candidate's `member` is `null`. Its `base` and `head` are the type's first declaration on each side, in ordinal path order and then by line, or `null` on a side where it has none. Its `before` and `after` are these texts, each `null` where the table gives none:
+
+| Kind | `before` | `after` |
+| --- | --- | --- |
+| `type-removed` | `null` | `null` |
+| `type-module-changed` | the module directory names at the scope base, sorted ordinally and joined with `,` | the same, at the scope head |
+| `type-visibility-narrowed` | the access modifiers the declarations carry, in the order `public`, `protected`, `internal`, `private`, `file`, then the kind and the name, joined with single spaces: `public class Widget` | the same, at the scope head |
+| `type-modifiers-changed` | the tracked modifiers the declarations carry, in the order `abstract`, `sealed`, `static`, `readonly`, `ref`, then the kind and the name, joined with single spaces: `sealed class Widget` | the same, at the scope head |
+| `type-header-changed` | the header parts, sorted ordinally and joined with single spaces | the same, at the scope head |
+| `type-base-removed` | the base-list entry | `null` |
+| `interface-base-added` | `null` | the base-list entry |
+| `type-obsolete-error` | `null` | the access text, as for `type-visibility-narrowed`, at the scope head |
+
+The modifiers of a partial type are the union over its declarations on that side.
 
 #### The lexical rules
 
