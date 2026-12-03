@@ -284,7 +284,7 @@ ADR: steps 5 and 6; raise-site table (13 rows); test groups "Each site raises on
     - Raise as the last statement of the `else` of `marked`, after the untrack, in `HandleAsyncPublishConfirmation` (row 9) and `ConfigurePublisherCallbackMaybe` (row 12).
     - Raise as the first statement of each catch, only when `result.Success` (rows 10 and 13).
 
-- [ ] **CHARACTERISE: 13 — Born-green tests for the raise sites**
+- [x] **CHARACTERISE: 13 — Born-green tests for the raise sites**
   - Depends on: 7, 11, 12
   - 11 items, in order. Each item, and each file of an item that lists several, goes through its own `/tdd:test-first`, its own RED mutation and its own approval gate, as the CHARACTERISE rules in the header say. The task ends in one `test:` commit.
   - **13.1 — A non-bulk sweep notifies once per failed message**
