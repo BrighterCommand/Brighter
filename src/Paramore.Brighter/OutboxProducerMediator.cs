@@ -210,6 +210,7 @@ namespace Paramore.Brighter
             _tracer = tracer;
             _publicationFinder = publicationFinder;
 
+            _notifications?.Attach(_producerRegistry);
             ConfigureCallbacks(requestContextFactory.Create());
         }
 

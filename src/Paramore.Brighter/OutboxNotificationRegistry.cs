@@ -37,6 +37,7 @@ public sealed class OutboxNotificationRegistry : IAmAnOutboxNotificationRegistry
     private readonly Dictionary<ProducerKey, OutboxNotificationChannel> _channels = new();
     private readonly Dictionary<IAmAMessageProducer, OutboxNotificationChannel> _channelsByProducer =
         new(new ReferenceComparer());
+    private bool _attached;
 
     /// <summary>
     /// Creates the registry.
@@ -105,6 +106,24 @@ public sealed class OutboxNotificationRegistry : IAmAnOutboxNotificationRegistry
         {
             channel.Close();
         }
+    }
+
+    internal void Attach(IAmAProducerRegistry producerRegistry)
+    {
+        if (_attached)
+        {
+            throw new ConfigurationException("The outbox notification registry is already attached to a mediator.");
+        }
+
+        foreach (var producer in producerRegistry.Producers)
+        {
+            if (!_channelsByProducer.ContainsKey(producer))
+            {
+                throw new ConfigurationException("The outbox notification registry was not built from the mediator's producer registry.");
+            }
+        }
+
+        _attached = true;
     }
 
     internal OutboxNotificationChannel? ChannelFor(IAmAMessageProducer producer)
