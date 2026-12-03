@@ -1146,7 +1146,7 @@ namespace Paramore.Brighter
                             else
                             {
                                 DateTimeOffset? dispatchedAt = null;
-                                var marked = ExecuteWithResiliencePipeline(
+                                var markFailure = TryExecuteWithResiliencePipeline(
                                     () =>
                                     {
                                         dispatchedAt = _timeProvider.GetUtcNow();
@@ -1154,7 +1154,9 @@ namespace Paramore.Brighter
                                     },
                                     requestContext
                                 );
-                                if (marked && dispatchedAt.HasValue)
+                                if (markFailure is not null)
+                                    RaiseMarkDispatchedFailed(producer, message.Id, message.Header.Topic, markFailure);
+                                else if (dispatchedAt.HasValue)
                                     RecordCleared(message.Header.Topic, clearSource, message.Header.TimeStamp, dispatchedAt.Value);
                             }
                         }
@@ -1252,7 +1254,7 @@ namespace Paramore.Brighter
                                 foreach (var successfulMessage in batch.Ids())
                                 {
                                     DateTimeOffset? dispatchedAt = null;
-                                    var marked = await ExecuteWithResiliencePipelineAsync(async ct =>
+                                    var markFailure = await TryExecuteWithResiliencePipelineAsync(async ct =>
                                         {
                                             dispatchedAt = _timeProvider.GetUtcNow();
                                             await _asyncOutbox.MarkDispatchedAsync(
@@ -1263,7 +1265,11 @@ namespace Paramore.Brighter
                                         requestContext,
                                         cancellationToken: cancellationToken
                                     );
-                                    if (marked && dispatchedAt.HasValue)
+                                    if (markFailure is not null)
+                                    {
+                                        RaiseMarkDispatchedFailed(producer, successfulMessage, topicBatch.Key.WireTopic, markFailure);
+                                    }
+                                    else if (dispatchedAt.HasValue)
                                     {
                                         createdAtById?.TryGetValue(successfulMessage.Value, out var createdAt);
                                         RecordCleared(
@@ -1339,7 +1345,7 @@ namespace Paramore.Brighter
                         else if (producer is not ISupportPublishConfirmation)
                         {
                             DateTimeOffset? dispatchedAt = null;
-                            var marked = await ExecuteWithResiliencePipelineAsync(
+                            var markFailure = await TryExecuteWithResiliencePipelineAsync(
                                 async ct =>
                                 {
                                     dispatchedAt = _timeProvider.GetUtcNow();
@@ -1351,7 +1357,9 @@ namespace Paramore.Brighter
                                 requestContext,
                                 cancellationToken: cancellationToken
                             );
-                            if (marked && dispatchedAt.HasValue)
+                            if (markFailure is not null)
+                                RaiseMarkDispatchedFailed(producer, message.Id, message.Header.Topic, markFailure);
+                            else if (dispatchedAt.HasValue)
                                 RecordCleared(message.Header.Topic, clearSource, message.Header.TimeStamp, dispatchedAt.Value);
                         }
                     }
@@ -1609,6 +1617,12 @@ namespace Paramore.Brighter
         {
             _notifications?.ChannelFor(producer)?.Raise(new OutboxNotification(
                 message.Id, message.Header.Topic, OutboxNotificationKind.SendFailed, failure, _timeProvider.GetUtcNow()));
+        }
+
+        private void RaiseMarkDispatchedFailed(IAmAMessageProducer producer, Id messageId, RoutingKey topic, Exception failure)
+        {
+            _notifications?.ChannelFor(producer)?.Raise(new OutboxNotification(
+                messageId, topic, OutboxNotificationKind.MarkDispatchedFailed, failure, _timeProvider.GetUtcNow()));
         }
 
         private void TripTopic(RoutingKey? routingKey)
