@@ -29,6 +29,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
+using Paramore.Brighter.BoxProvisioning;
 using Paramore.Brighter.CircuitBreaker;
 
 namespace Paramore.Brighter.Outbox.DynamoDB;
@@ -49,6 +50,8 @@ public class DynamoDbTrippedTopicStore : IAmATrippedTopicStore
     private const string TopicAttribute = nameof(TrippedTopicItem.Topic);
     private const string TripTimeAttribute = nameof(TrippedTopicItem.TripTime);
     private const string EndedAtAttribute = nameof(TrippedTopicItem.EndedAt);
+    private const int MinimumTableNameLength = 3;
+    private const int MaximumTableNameLength = 255;
 
     private readonly IAmazonDynamoDB _client;
     private readonly string _tableName;
@@ -58,10 +61,20 @@ public class DynamoDbTrippedTopicStore : IAmATrippedTopicStore
     /// </summary>
     /// <param name="client">The DynamoDB client.</param>
     /// <param name="tableName">The table that holds the trips; build it from <see cref="TrippedTopicItem"/>.</param>
+    /// <exception cref="ConfigurationException">The table name is not a safe identifier, or is not 3 to 255 characters long.</exception>
     public DynamoDbTrippedTopicStore(IAmazonDynamoDB client, string tableName = "brighter_tripped_topics")
     {
+        Identifiers.AssertSafe(tableName, nameof(tableName));
+        AssertLengthInRange(tableName);
         _client = client;
         _tableName = tableName;
+    }
+
+    private static void AssertLengthInRange(string tableName)
+    {
+        if (tableName.Length is < MinimumTableNameLength or > MaximumTableNameLength)
+            throw new ConfigurationException(
+                $"The trip table's name must be {MinimumTableNameLength} to {MaximumTableNameLength} characters, but is {tableName.Length}");
     }
 
     /// <inheritdoc />
