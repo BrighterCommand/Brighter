@@ -68,7 +68,7 @@ public sealed class OutboxNotificationOptions
         if (Kinds == OutboxNotificationKind.None || (Kinds & ~OutboxNotificationKind.All) != 0)
         {
             throw new ConfigurationException(
-                $"Kinds must be one or more of {OutboxNotificationKind.All}, but was {Kinds}.");
+                $"Kinds must be one or more of SendFailed, ConfirmationFailed, MarkDispatchedFailed and Expired, but was {Kinds}.");
         }
     }
 }

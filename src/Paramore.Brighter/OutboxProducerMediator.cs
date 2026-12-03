@@ -138,7 +138,7 @@ namespace Paramore.Brighter
         /// <c>AddBrighterInstrumentation()</c> when Brighter metrics are configured.
         /// </param>
         /// <param name="notifications">
-        /// Receives a notification for each failure of the Outbox. Optional; when null, no notifications are raised.
+        /// The registry of the channels the mediator raises outbox notifications on, one for each publication. Optional; when null, no notifications are raised.
         /// </param>
         public OutboxProducerMediator(
             IAmAProducerRegistry producerRegistry,
