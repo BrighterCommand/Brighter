@@ -1387,6 +1387,16 @@ None. Two items were ruled before this list was approved:
   - Acceptance: each item holds. Delete the branch.
   - Traces to: ADR 0095 step 6 item 9; FR-19; AC-79. Depends on: T12.9.
 
+- [ ] **DOC: T12.11 — EV1 runs after L1 to L4, not "before every other rung"**
+  - Do: in `modules-evaluate.md`'s L5 (line 30), replace "It runs before every other rung of this command" with wording that says EV1 runs before EV2 to EV7, after L1 to L4, keeping the reason (a re-open is for work not yet implemented).
+  - Verification: S1 stays green; the L1→L4→L5 order reads without contradiction.
+  - Traces to: ADR 0094 *The resolution ladder* and the evaluate ladder (EV1 after L1–L4); batch review of T12.1, 2026-12-03. Depends on: T12.2.
+
+- [ ] **DOC: T12.12 — Evaluate states one order: present, then the closing instructions, then the RESHAPE question**
+  - Do: reconcile `modules-evaluate.md:61` and `:146` so that the verdict and the rest are presented once, by EV7, followed by the closing instructions, and the end-of-run question on `RESHAPE` comes after both. `:146` refers back to EV7's presentation rather than presenting again.
+  - Verification: S1 stays green; the file presents the verdict in one place.
+  - Traces to: ADR 0094 evaluate ladder (present, closing instructions, then ask); FR-20; batch review of T12.2, 2026-12-03. Depends on: T12.11.
+
 ## Phase 13 — The gate: approve
 
 *ADR 0094 step 8. Depends on Phase 12.*
@@ -1632,6 +1642,16 @@ None. Two items were ruled before this list was approved:
   - Implementation should: add `CandidateWriter`, after `show_me_facts.cs:356-375`, with `NewLine` LF and the relaxed encoder.
   - Traces to: ADR 0096 step 2, *The candidate file*; outcome table ("empty scope is a success"). Depends on: T16.8.
 
+- [ ] **TEST + IMPLEMENT: T16.10 — Characterise the guard row `usage-options-repeated-path-accepted`**
+  - **USE COMMAND**: `/tdd:test-first when --path is repeated alongside the required options and one --head the API diff script should not report a usage error`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `usage-options-repeated-path-accepted`, already present)
+  - Test should verify: no `modules-api-diff: usage:` line on stderr for repeated `--path` with one `--head`.
+  - **Characterise**: the row was green on arrival in T16.3 and no mutation was run. Named mutation: in `Invocation.Parse`, delete the `if (option == "--path")` branch so `--path` is treated as a single-valued option. The row must fail with `--path given more than once`. Revert, re-run green, and commit `test:` naming the mutation (S2).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: nothing, unless the row exposes a defect.
+  - Traces to: ADR 0096 *The API diff script* member table; tasks.md *Characterisation*; batch review of T16.3, 2026-12-03. Depends on: T16.9.
+
 ## Phase 17 — API diff scope files
 
 *ADR 0096 step 3. The rows assert `files[]` and `scope`. Their candidates are asserted in Phase 19. Depends on Phase 16.*
@@ -1770,6 +1790,24 @@ None. Two items were ruled before this list was approved:
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should: in `SurfaceScanner.Join`, write one space after a comma and before a word-like token that follows `>`, `]` or `?`; join a member key's parameter types without those spaces.
   - Traces to: ADR 0096 *The candidate file* (normalised text, amended in the batch review of T18.3); AC-47. Depends on: T18.8.
+
+- [ ] **TEST + IMPLEMENT: T18.10 — A stray `#endif`, `#else` or `#elif` with no open `#if` is skipped, and scanning continues after it**
+  - **USE COMMAND**: `/tdd:test-first when a source file holds a top-level endif else or elif with no open if the API diff script should skip it and keep scanning the tokens that follow`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `stray-directive`); new case `stray-directive` (expected candidates in its README)
+  - Test should verify: a public interface `Acme.IWidget` in the baseline, whose file carries a stray `#endif` before the type declaration on both sides, loses method `Spin(int)` at head; the candidates are exactly one `member-removed` for `method Spin(int)` — no `type-removed`, and nothing else.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: in `DirectiveBranches`, skip a `#endif`, `#else` or `#elif` met at the top level (no open `#if`) and carry on, as `modules_measure.cs`'s scanner already does when no group is open; leave `CSharpLexer` unchanged (S11). No warning, no ADR change (owner ruling).
+  - Traces to: ADR 0096 *Which files* (follows ADR 0093's directive rule); ADR 0093 (the scanner never throws); batch review of T18.6, 2026-12-03. Depends on: T18.9.
+
+- [ ] **TEST + IMPLEMENT: T18.11 — `not_in_baseline` lists every public type at the scope base that the baseline lacks, changed or not**
+  - **USE COMMAND**: `/tdd:test-first when a public type the baseline lacks is only made sealed in a changed file it should still be listed in not_in_baseline`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `not-in-baseline`); case `not-in-baseline` (extended)
+  - Test should verify: the case gains a public class `Acme.Doohickey`, absent from the baseline, whose file changes only by adding `sealed` (its member texts unchanged); `not_in_baseline` is exactly `Acme.Doohickey`, `Acme.Gadget` in ordinal order, and the candidates stay empty.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: remove `IsChanged` from `ApiSurfaceComparer.NotInBaseline` (`modules_api_diff.cs:877-885`), keeping the top-level-only and public-at-base filters. If an existing row expected an unchanged non-baseline type to be left out, stop and ask.
+  - Traces to: ADR 0096 *The candidate file* (`not_in_baseline[]`: "types public at the scope base whose identity the baseline record does not hold"); check's C9; batch review of T18.8, 2026-12-03. Depends on: T18.10.
 
 ## Phase 19 — API diff candidate kinds
 
@@ -2048,6 +2086,16 @@ None. Two items were ruled before this list was approved:
 - [!] **PROJECT: T21.8 — Hand-verify AC-80's after-record schema stop** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do: on a scratch branch cut from T21.7's `{built-nogo}` commit (`git switch -c scratch/0039-t21-8 {built-nogo}`), select spec A with `/spec:switch`, change the measurement script's schema-version constant to 2 and commit, then run check. It prints the schema message naming `after.json`; `after.json` holds the new record; no `check.md` is written or changed. Delete this branch, `scratch/0039-gate-nogo`, `scratch/0039-t21-7-reshape` and any other branch T21.7 cut, so the mutation is never on the implementation branch.
   - Traces to: ADR 0096 step 11 item 6; FR-24; AC-80. Depends on: T21.7.
+
+- [ ] **DOC: T21.9 — DOC follow-ups carry a `Decision:` line, and a run with no argument is "the current branch"**
+  - Do: in `modules-check.md`'s P13 (line 294), give a `DOC` follow-up task a `- Decision:` line naming the decision, as ADR 0096's example does, and keep `Run with` for `STRUCTURAL` tasks only; and make the provenance's `{scope}` "the current branch" when check ran with no argument.
+  - Verification: S1 stays green; the field table of ADR 0096 *Scheduling* and the command file agree.
+  - Traces to: ADR 0096 *Scheduling* (`Run with`: `STRUCTURAL` tasks only; provenance `{scope}`); FR-24; batch review of T21.6, 2026-12-03. Depends on: T21.6.
+
+- [ ] **DOC: T21.10 — Check tells a range, a ref and paths apart by ADR 0096's rule**
+  - Do: in `modules-check.md`'s P3, state ADR 0096's order: an argument containing `..` is a range; otherwise a single argument that `git rev-parse --verify --quiet {arg}^{commit}` resolves and that is not an existing path is a ref; otherwise the arguments are paths; when a single argument is both, ask which is meant before running anything. Do not edit `smells.md` (NFR-4); its half is a follow-up outside this spec.
+  - Verification: S1 stays green.
+  - Traces to: ADR 0096 *The scope* (amended in the batch review of T21.1, 2026-12-03); FR-24. Depends on: T21.1.
 
 ## Phase 22 — Documentation
 
