@@ -3,8 +3,6 @@
 // </auto-generated>
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
-using System.Threading;
 
 using Xunit;
 
@@ -69,17 +67,10 @@ public class WhenRejectingMessageWithUnknownReasonShouldSendToDlq : IDisposable
         Assert.True(rejected, "Reject should return true when the message was routed");
 
         // Assert
-        var dlqMessage = new Message();
-        var stopwatch = Stopwatch.StartNew();
-        while (stopwatch.Elapsed < TimeSpan.FromSeconds(60))
-        {
-            dlqMessage = _messageGatewayProvider.GetMessageFromDeadLetterQueue(_subscription);
-            if (dlqMessage.Header.MessageType != MessageType.MT_NONE)
-            {
-                break;
-            }
-            Thread.Sleep(500);
-        }
+        var dlqMessage = ConformancePolling.ReceiveUntilArrived(
+            () => _messageGatewayProvider.GetMessageFromDeadLetterQueue(_subscription),
+            ceiling: TimeSpan.FromSeconds(60),
+            pauseAfterMiss: TimeSpan.FromMilliseconds(500));
 
         Assert.NotEqual(MessageType.MT_NONE, dlqMessage.Header.MessageType);
         Assert.Equal(message.Body.Value, dlqMessage.Body.Value);
