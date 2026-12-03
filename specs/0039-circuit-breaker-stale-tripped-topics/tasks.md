@@ -2839,7 +2839,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.61
   - References: `src/Paramore.Brighter/CircuitBreaker/DistributedOutboxCircuitBreaker.cs:150-157` (a thrown read failure logs and falls back).
 
-- [ ] **TEST + IMPLEMENT: T3.62 - The DynamoDB trip store rejects an unsafe table name or one outside 3 to 255 characters**
+- [x] **TEST + IMPLEMENT: T3.62 - The DynamoDB trip store rejects an unsafe table name or one outside 3 to 255 characters**
   - **USE COMMAND**: `/tdd:test-first when the dynamodb trip store is given an unsafe table name or one shorter than three or longer than 255 characters should reject it at construction`
   - Test location: "tests/Paramore.Brighter.DynamoDB.Tests/CircuitBreaker"
   - Test file: `When_the_dynamodb_trip_store_is_given_an_unsafe_name_should_throw.cs`
