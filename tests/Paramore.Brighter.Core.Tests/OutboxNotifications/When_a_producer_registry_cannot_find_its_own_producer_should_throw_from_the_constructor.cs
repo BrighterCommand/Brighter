@@ -1,4 +1,4 @@
-using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
+﻿using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;

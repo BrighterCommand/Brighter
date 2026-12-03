@@ -1,5 +1,6 @@
-#nullable enable
+﻿#nullable enable
 
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
@@ -26,7 +27,7 @@ public class RecordingSubscriber
 
     public async Task<IReadOnlyList<OutboxNotification>> ReceivedWhenClosedAsync()
     {
-        await _reading;
+        await _reading.WaitAsync(TimeSpan.FromSeconds(5));
         return _received;
     }
 }

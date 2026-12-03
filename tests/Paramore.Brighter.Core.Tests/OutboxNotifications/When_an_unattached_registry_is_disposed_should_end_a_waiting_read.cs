@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -31,7 +31,7 @@ public class RegistryDisposeTests
         registry.Dispose();
 
         //Assert
-        await reading.WaitAsync(TimeSpan.FromSeconds(10));
+        await reading.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(0, received);
     }
 }

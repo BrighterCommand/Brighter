@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;

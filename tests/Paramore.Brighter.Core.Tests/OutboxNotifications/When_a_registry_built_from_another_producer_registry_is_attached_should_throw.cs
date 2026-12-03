@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Transactions;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
