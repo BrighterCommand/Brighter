@@ -39,6 +39,11 @@ public interface IAmAnOutboxNotificationChannel
     ProducerKey Key { get; }
 
     /// <summary>
+    /// The total number of notifications dropped so far, readable at any time.
+    /// </summary>
+    long DroppedCount { get; }
+
+    /// <summary>
     /// Reads the notifications as they arrive, until the channel is closed and empty.
     /// </summary>
     /// <param name="cancellationToken">Cancels a wait for the next notification.</param>

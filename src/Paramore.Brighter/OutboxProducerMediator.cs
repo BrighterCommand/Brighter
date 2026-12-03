@@ -904,10 +904,12 @@ namespace Paramore.Brighter
         /// <returns></returns>
         private void ConfigureAsyncPublisherCallbackMaybe(IAmAMessageProducerAsync producer, RequestContext requestContext)
         {
+            var channel = _notifications?.ChannelFor(producer);
+
             if (producer is ISupportPublishConfirmationAsync { UseAsyncPublishConfirmation: true } asyncConfirmingProducer)
             {
                 asyncConfirmingProducer.OnMessagePublishedAsync += result =>
-                    HandleAsyncPublishConfirmation(result, requestContext);
+                    HandleAsyncPublishConfirmation(result, requestContext, channel);
                 return;
             }
 
@@ -915,11 +917,12 @@ namespace Paramore.Brighter
             {
                 // Discard, not async void: HandleAsyncPublishConfirmation catches its own faults, and a
                 // discarded task cannot tear down the raising thread the way an async void throw would.
-                confirmingProducer.OnMessagePublished += result => _ = HandleAsyncPublishConfirmation(result, requestContext);
+                confirmingProducer.OnMessagePublished += result => _ = HandleAsyncPublishConfirmation(result, requestContext, channel);
             }
         }
 
-        private async Task HandleAsyncPublishConfirmation(PublishConfirmationResult result, RequestContext requestContext)
+        private async Task HandleAsyncPublishConfirmation(
+            PublishConfirmationResult result, RequestContext requestContext, OutboxNotificationChannel? channel)
         {
             var confirmationSpan = StartConfirmationSpan(result);
 
@@ -960,6 +963,7 @@ namespace Paramore.Brighter
                 }
                 else
                 {
+                    RaiseConfirmationFailed(channel, result);
                     UntrackPendingConfirmation(result.MessageId);
                     Log.ConfirmationFailed(s_logger, result.MessageId.Value, result.Topic?.Value ?? string.Empty);
                     // Trip the breaker on the wire topic (result.Topic == message.Header.Topic),
@@ -1026,6 +1030,8 @@ namespace Paramore.Brighter
         /// <param name="requestContext">What is the context for this request; used to access the Span</param>        
         private bool ConfigurePublisherCallbackMaybe(IAmAMessageProducerSync producer, RequestContext requestContext)
         {
+            var channel = _notifications?.ChannelFor(producer);
+
             if (producer is ISupportPublishConfirmation producerSync)
             {
                 producerSync.OnMessagePublished += delegate(PublishConfirmationResult result)
@@ -1068,6 +1074,7 @@ namespace Paramore.Brighter
                         }
                         else
                         {
+                            RaiseConfirmationFailed(channel, result);
                             UntrackPendingConfirmation(result.MessageId);
                             Log.ConfirmationFailed(s_logger, result.MessageId.Value, result.Topic?.Value ?? string.Empty);
                             // Trip the breaker on the wire topic (result.Topic == message.Header.Topic),
@@ -1617,6 +1624,12 @@ namespace Paramore.Brighter
         {
             _notifications?.ChannelFor(producer)?.Raise(new OutboxNotification(
                 message.Id, message.Header.Topic, OutboxNotificationKind.SendFailed, failure, _timeProvider.GetUtcNow()));
+        }
+
+        private void RaiseConfirmationFailed(OutboxNotificationChannel? channel, PublishConfirmationResult result)
+        {
+            channel?.Raise(new OutboxNotification(
+                result.MessageId, result.Topic ?? RoutingKey.Empty, OutboxNotificationKind.ConfirmationFailed, null, _timeProvider.GetUtcNow()));
         }
 
         private void RaiseMarkDispatchedFailed(IAmAMessageProducer producer, Id messageId, RoutingKey topic, Exception failure)

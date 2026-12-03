@@ -35,11 +35,13 @@ namespace Paramore.Brighter;
 public sealed class OutboxNotificationChannel : IAmAnOutboxNotificationChannel
 {
     private readonly Channel<OutboxNotification> _buffer;
+    private readonly OutboxNotificationKind _kinds;
 
     internal OutboxNotificationChannel(ProducerKey key, OutboxNotificationOptions options)
     {
         Key = key;
         Capacity = options.Capacity;
+        _kinds = options.Kinds;
         _buffer = System.Threading.Channels.Channel.CreateBounded<OutboxNotification>(new BoundedChannelOptions(Capacity)
         {
             AllowSynchronousContinuations = false,
@@ -57,10 +59,19 @@ public sealed class OutboxNotificationChannel : IAmAnOutboxNotificationChannel
     public int Capacity { get; }
 
     /// <inheritdoc />
+    public long DroppedCount { get; }
+
+    /// <inheritdoc />
     public IAsyncEnumerable<OutboxNotification> ReadAllAsync(CancellationToken cancellationToken = default)
         => _buffer.Reader.ReadAllAsync(cancellationToken);
 
-    internal void Raise(OutboxNotification notification) => _buffer.Writer.TryWrite(notification);
+    internal void Raise(OutboxNotification notification)
+    {
+        if ((notification.Kind & _kinds) == 0)
+            return;
+
+        _buffer.Writer.TryWrite(notification);
+    }
 
     internal void Close() => _buffer.Writer.TryComplete();
 }
