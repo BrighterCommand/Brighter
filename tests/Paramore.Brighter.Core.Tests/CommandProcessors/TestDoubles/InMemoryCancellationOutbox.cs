@@ -42,6 +42,26 @@ internal sealed class InMemoryCancellationOutbox(TimeProvider timeProvider)
     public Action? OnMarkingDispatched { get; set; }
 
     Task IAmAnOutboxAsync<Message, CommittableTransaction>.AddAsync(
+        Message message,
+        RequestContext? requestContext,
+        int outBoxTimeout,
+        IAmABoxTransactionProvider<CommittableTransaction>? transactionProvider,
+        CancellationToken cancellationToken)
+    {
+        OnAdding?.Invoke();
+        cancellationToken.ThrowIfCancellationRequested();
+        return base.AddAsync(message, requestContext, outBoxTimeout, transactionProvider, cancellationToken);
+    }
+
+    Task<IEnumerable<Message>> IAmAnOutboxAsync<Message, CommittableTransaction>.DispatchedMessagesAsync(
+        TimeSpan dispatchedSince, RequestContext requestContext, int pageSize, int pageNumber,
+        int outboxTimeout, Dictionary<string, object>? args, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return base.DispatchedMessagesAsync(dispatchedSince, requestContext, pageSize, pageNumber, outboxTimeout, args, cancellationToken);
+    }
+
+    Task IAmAnOutboxAsync<Message, CommittableTransaction>.AddAsync(
         IEnumerable<Message> messages,
         RequestContext? requestContext,
         int outBoxTimeout,

@@ -24,6 +24,7 @@ THE SOFTWARE. */
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using Amazon.DynamoDBv2;
@@ -32,6 +33,7 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.DynamoDB.V4.Tests.TestDoubles;
 using Paramore.Brighter.DynamoDb.V4;
 using Paramore.Brighter.Outbox.DynamoDB.V4;
+using Paramore.Brighter.Observability;
 using Xunit;
 
 namespace Paramore.Brighter.DynamoDB.V4.Tests.Outbox;
@@ -160,6 +162,53 @@ public class DynamoDbOutboxTimeoutTests : IDisposable
         {
             _http.CompleteOperation();
             await Record.ExceptionAsync(() => operation.WaitAsync(TimeSpan.FromSeconds(10)));
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task When_a_pending_write_is_cancelled_should_classify_the_database_span_using_the_caller_token(bool bulk, bool callerCancels)
+    {
+        // Arrange
+        using var tracer = new BrighterTracer();
+        var spans = new List<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source == tracer.ActivitySource,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+            ActivityStopped = spans.Add
+        };
+        ActivitySource.AddActivityListener(listener);
+        var outbox = new DynamoDbOutbox(_client, new DynamoDbConfiguration(timeout: 100), _timeProvider) { Tracer = tracer };
+        var message = new DefaultMessageBuilder().Build();
+        using var caller = new CancellationTokenSource();
+
+        // Act
+        var write = bulk
+            ? outbox.AddAsync([message], new RequestContext(), cancellationToken: caller.Token)
+            : outbox.AddAsync(message, new RequestContext(), cancellationToken: caller.Token);
+        try
+        {
+            await AwaitOperation(write);
+            if (callerCancels)
+                caller.Cancel();
+            else
+                _timeProvider.Advance(TimeSpan.FromMilliseconds(100));
+
+            // Assert
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => write.WaitAsync(TimeSpan.FromSeconds(10)));
+            var span = Assert.Single(spans);
+            Assert.Equal(callerCancels ? ActivityStatusCode.Unset : ActivityStatusCode.Error, span.Status);
+            Assert.Single(span.Events, e => e.Name == (callerCancels ? "paramore.brighter.cancelled" : "exception"));
+            Assert.DoesNotContain(span.Events, e => e.Name == (callerCancels ? "exception" : "paramore.brighter.cancelled"));
+        }
+        finally
+        {
+            _http.CompleteOperation();
+            await Record.ExceptionAsync(() => write.WaitAsync(TimeSpan.FromSeconds(10)));
         }
     }
 
