@@ -243,7 +243,7 @@ ADR: steps 5 and 6; raise-site table (13 rows); test groups "Each site raises on
     - Switch the mark call in `Dispatch` and `DispatchAsync` to `TryExecuteWithResiliencePipeline(Async)`, and raise directly after it returns an exception (rows 3 and 5).
     - Switch the per-id mark in `BulkDispatchAsync` to `TryExecuteWithResiliencePipelineAsync`, and raise per id with the stored topic when it returns an exception (row 7).
 
-- [ ] **TEST + IMPLEMENT: 11 — A failed confirmation notifies, unless its kind is not chosen**
+- [x] **TEST + IMPLEMENT: 11 — A failed confirmation notifies, unless its kind is not chosen**
   - Depends on: 9
   - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxNotifications"
   - Test files, in order:
@@ -498,6 +498,7 @@ ADR: steps 5 (close) and 7; sections "How the drop warning stays limited" and "H
     - Use `BoundedChannelFullMode.DropOldest`, with the `itemDropped` delegate doing `Interlocked.Increment`.
     - Count a `TryWrite` that returns false as dropped, with no log.
     - Make `DroppedCount` read through `Interlocked.Read`.
+    - Once the counter is in, run task 11 test 3 under the mutation "count a kind that is not chosen as dropped", and confirm it fails on `DroppedCount`.
 
 - [ ] **TEST + IMPLEMENT: 17 — Drops are warned about at most once a minute, and a fault in the feature never reaches the publish path**
   - Depends on: 8, 14, 16
