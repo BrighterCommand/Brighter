@@ -126,6 +126,10 @@ namespace Paramore.Brighter.Outbox.Hosting
                     await _distributedLock.ReleaseLockAsync(LockingResourceName, lockId, cancellationToken);
                 }
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
             catch (Exception e)
             {
                 Log.ErrorWhileSweepingTheOutbox(s_logger, e);
