@@ -2306,3 +2306,116 @@ None. Two items were ruled before this list was approved:
     - Leave the ADRs unchanged.
     - When there is no drift, tick with no edit.
   - Traces to: owner decision 3; ADR 0093 *Risks* (drift); ADR 0095 step 6 item 6; AC-17, AC-41. Depends on: T23.11.
+
+## Phase 24 — Refactoring
+
+*Scheduled by `/refactor:smells` against 9eb9c465a..HEAD on 2026-12-03. Each task is one `refactor:` commit with S1 green and no change to either script's command line or output; a change to `CSharpLexer` is made in both scripts (S11). Ordered small before large.*
+
+- [ ] **STRUCTURAL: T24.1 — Extract the README and command paths into constants to remove Duplicated Code in `spec_text_tests.cs`**
+  - Smell: Duplicated Code — `.claude/commands/spec/spec_text_tests.cs:24-119` (about 11 literal README paths beside the unused-there `SpecReadme`)
+  - Refactoring: Extract Variable
+  - Run with: `/refactor:tidy-first use SpecReadme and add RefactorReadme and per-command path constants in spec_text_tests.cs registrations`
+
+- [ ] **STRUCTURAL: T24.2 — Rename `ApiDiffRun` to `ProcessRun` to remove a Mysterious Name in `modules_api_diff_tests.cs`**
+  - Smell: Mysterious Name — `.claude/commands/refactor/modules_api_diff_tests.cs:1029, 1099-1130`
+  - Refactoring: Rename Class
+  - Run with: `/refactor:tidy-first rename ApiDiffRun to ProcessRun in modules_api_diff_tests.cs since it also runs git`
+
+- [ ] **STRUCTURAL: T24.3 — Extract `Git.Run` to remove Duplicated Code in `modules_api_diff.cs`**
+  - Smell: Duplicated Code — `.claude/commands/refactor/modules_api_diff.cs:80-92, 162-176, 262-285` (the git process sequence three times)
+  - Refactoring: Extract Function
+  - Run with: `/refactor:tidy-first extract a Git.Run helper returning exit code and stdout from RootCheck, RevisionCheck and ScopeFiles.Git`
+
+- [ ] **STRUCTURAL: T24.4 — Substitute `ContentOf`'s reading with `BaseText`/`HeadText` to remove Duplicated Code in `modules_api_diff.cs`**
+  - Smell: Duplicated Code — `.claude/commands/refactor/modules_api_diff.cs:205-208, 234-242`
+  - Refactoring: Substitute Algorithm
+  - Run with: `/refactor:tidy-first make ContentOf choose BaseText or HeadText by status instead of re-reading without ShowOrEmpty`
+
+- [ ] **STRUCTURAL: T24.5 — Introduce `DeclarationHead` to remove a Data Clump in `SurfaceScanner.FileScan`**
+  - Smell: Long Parameter List / Data Clumps — `.claude/commands/refactor/modules_api_diff.cs:1069-1073, 1099, 1137, 1175` (8-parameter `Declare`)
+  - Refactoring: Introduce Parameter Object
+  - Run with: `/refactor:tidy-first introduce a DeclarationHead parameter object for namespace, outer, modifiers, line and obsoleteError through ReadType, ReadDelegate and Declare`
+
+- [ ] **STRUCTURAL: T24.6 — Replace `DirectiveBranches`' `List<object>` nodes with a `Node` hierarchy to remove Primitive Obsession**
+  - Smell: Primitive Obsession — `.claude/commands/refactor/modules_api_diff.cs:1619-1697` (`is Token` tests and `List<List<object>>` casts)
+  - Refactoring: Replace Primitive with Object
+  - Run with: `/refactor:tidy-first replace DirectiveBranches' List<object> nodes with TokenNode and GroupNode records`
+  - Depends on: T18.10.
+
+- [ ] **STRUCTURAL: T24.7 — Name the occurrence forms and candidate kinds to remove Primitive Obsession in `modules_measure.cs`**
+  - Smell: Primitive Obsession — `.claude/commands/refactor/modules_measure.cs:243, 607, 635` (`"module"` beside `MODULE`; `"msbuild-item"`, `"attribute"` and the candidate kinds as bare literals)
+  - Refactoring: Replace Primitive with Object (named constants); use `ProjectCatalogue.ModuleTargets` in `SpuriousReferences`
+  - Run with: `/refactor:tidy-first add constants for the occurrence forms and candidate kinds in modules_measure.cs and use ModuleTargets in SpuriousReferences`
+
+- [ ] **STRUCTURAL: T24.8 — Extract `DirectoryOf` and `EnterNamespace` to remove Duplicated Code in `modules_measure.cs`**
+  - Smell: Duplicated Code — `.claude/commands/refactor/modules_measure.cs:325` vs `722`; `1491-1501`
+  - Refactoring: Extract Function
+  - Run with: `/refactor:tidy-first share SourceFileFilter.DirectoryOf with DifferingLines and extract EnterNamespace in DeclarationScanner.Scan`
+
+- [ ] **STRUCTURAL: T24.9 — Share the declaration generator to remove Duplicated Code in `modules_measure_tests.cs`**
+  - Smell: Duplicated Code — `.claude/commands/refactor/modules_measure_tests.cs:2834-2839` vs `2950-2953`; `2908-2926`
+  - Refactoring: Extract Function, Move Function
+  - Run with: `/refactor:tidy-first share one public/internal declaration generator between CandidatesGenerator and FixtureMaterialiser and move types generation into its own generator`
+
+- [ ] **STRUCTURAL: T24.10 — Extract section, sequence, refusal and repository helpers to remove Duplicated Code in `modules_api_diff_tests.cs`**
+  - Smell: Duplicated Code — `.claude/commands/refactor/modules_api_diff_tests.cs:137-447` (section slicing ×10), `514-744` (refusal assertion ×6), `109-417`, `507-752` (repository arrange ×13)
+  - Refactoring: Extract Function (`Section`, `SequenceFailures`, `RefusedFailures`, `FixtureRepository`, `SyntheticRepository`)
+  - Run with: `/refactor:tidy-first extract Section, SequenceFailures, RefusedFailures, FixtureRepository and SyntheticRepository helpers in modules_api_diff_tests.cs`
+  - Note: every row must still fail under its recorded mutation; spot-check two.
+
+- [ ] **STRUCTURAL: T24.11 — Extract `RunMeasured` and `EvidenceFailures` to remove Duplicated Code in `modules_measure_tests.cs`**
+  - Smell: Duplicated Code — `.claude/commands/refactor/modules_measure_tests.cs:1269-1819` (about 25 lines of run-and-parse per row; the parse failure text 41 times; `CandidatesUsingAndQualifiedFailures` has lost its empty-stdout check)
+  - Refactoring: Extract Function
+  - Run with: `/refactor:tidy-first extract RunMeasured and EvidenceFailures helpers in modules_measure_tests.cs so every row gets the same exit, stdout and parse checks`
+  - Note: restoring the empty-stdout check on `CandidatesUsingAndQualifiedFailures` adds an assertion; it must pass unchanged.
+
+- [ ] **STRUCTURAL: T24.12 — Extract `ProjectCatalogue.TypeGroups()` to remove Duplicated Code in `modules_measure.cs`**
+  - Smell: Duplicated Code — `.claude/commands/refactor/modules_measure.cs:79-82, 247-250, 275-278, 407-412, 523-526` (one grouping query five times)
+  - Refactoring: Extract Function, Move Function
+  - Run with: `/refactor:tidy-first move the module-and-identity type grouping into ProjectCatalogue.TypeGroups and use it in TypeElements, SeamFinder, ConstructionIndex, TestPinning and PublicByNecessity`
+
+- [ ] **STRUCTURAL: T24.13 — Introduce a modifiers parameter object and attach `EndLine` and `Docs` in one step to remove a Long Parameter List in `DeclaredType`**
+  - Smell: Long Parameter List / Temporary Field — `.claude/commands/refactor/modules_measure.cs:565, 1450, 1520, 371-372, 685-691`
+  - Refactoring: Introduce Parameter Object, Split Phase
+  - Run with: `/refactor:tidy-first introduce a TypeModifiers record in DeclaredType and attach EndLine and Docs in one finishing step instead of provisional values`
+  - Depends on: T24.12.
+
+- [ ] **STRUCTURAL: T24.14 — Split deciding from serialising in the candidate rules to remove Divergent Change in `modules_measure.cs`**
+  - Smell: Divergent Change / Primitive Obsession — `.claude/commands/refactor/modules_measure.cs:191-308` (hand-built evidence JSON inside each rule; line 243; seam evidence duplicates `SeamElements`)
+  - Refactoring: Split Phase, Extract Function
+  - Run with: `/refactor:tidy-first make the candidate rules return typed evidence serialised only by MeasuredRecord.CandidateElements, sharing the seam fields with SeamElements`
+  - Note: the record must stay byte-identical (`candidates-*` and determinism rows). Depends on: T24.12.
+
+- [ ] **STRUCTURAL: T24.15 — Extract `Depth.Step` and reuse `PastBalanced` to remove Duplicated Code in `SurfaceScanner`**
+  - Smell: Duplicated Code — `.claude/commands/refactor/modules_api_diff.cs:1165, 1232, 1266, 1282, 1394, 1436, 1476, 1488, 1515, 1549, 1768, 1807`; `1388-1400` vs `1512-1518`
+  - Refactoring: Extract Function
+  - Run with: `/refactor:tidy-first extract a Depth.Step helper for the bracket-depth ternaries and reuse PastBalanced in SkipAttributeLists`
+
+- [ ] **STRUCTURAL: T24.16 — Extract matched-member pairs to remove Long Function in `SurfaceComparer.MemberCandidates`**
+  - Smell: Long Function / Duplicated Code — `.claude/commands/refactor/modules_api_diff.cs:890-980`
+  - Refactoring: Extract Function, Replace Loop with Pipeline
+  - Run with: `/refactor:tidy-first extract MatchedPublicMembers and a TypeChange factory in SurfaceComparer`
+
+- [ ] **STRUCTURAL: T24.17 — Encapsulate `TypeSurface`'s state to remove Mutable Data and Feature Envy**
+  - Smell: Mutable Data / Feature Envy — `.claude/commands/refactor/modules_api_diff.cs:768-828, 1175-1191, 1294-1300, 1316-1320`
+  - Refactoring: Encapsulate Collection, Remove Setting Method, Move Function (`Merge`, `AddMember`), Extract Function (`Describe` for `TrackedText`/`AccessText`)
+  - Run with: `/refactor:tidy-first move declaration merging and the duplicate-member rule into TypeSurface and encapsulate its collections`
+  - Depends on: T24.5.
+
+- [ ] **STRUCTURAL: T24.18 — Replace the member key string with a `MemberName` object to remove Primitive Obsession**
+  - Smell: Primitive Obsession — `.claude/commands/refactor/modules_api_diff.cs:989, 1334-1338, 1700-1757`
+  - Refactoring: Replace Primitive with Object
+  - Run with: `/refactor:tidy-first give MemberName Kind, Name and Parameters fields and compute Key from them`
+  - Depends on: the D1 bugfix (removed property crashes `KindAndName`), which must land first as a behaviour change.
+
+- [ ] **STRUCTURAL: T24.19 — Extract the inner blocks of the deeply nested methods to remove Long Function**
+  - Smell: Long Function (more than one level of indentation) — `.claude/commands/refactor/modules_api_diff.cs:362-384, 1010-1016, 1241-1274, 1302-1325, 1419-1446, 1670-1697`; `.claude/commands/refactor/modules_measure.cs:1269-1304`
+  - Refactoring: Extract Function
+  - Run with: `/refactor:tidy-first extract the inner blocks of Invocation.Parse, ScanSide, ReadHeader, ReadMember, FindTerminator, OtherBranches and InterpolationHoles`
+  - Depends on: T24.6, T24.15.
+
+- [ ] **STRUCTURAL: T24.20 — Extract `TokenCursor`, `AttributeReader`, `AccessorReader` and `TokenText` to remove Large Class in `SurfaceScanner.FileScan`**
+  - Smell: Large Class — `.claude/commands/refactor/modules_api_diff.cs:1021-1603`
+  - Refactoring: Extract Class, Move Function
+  - Run with: `/refactor:tidy-first split SurfaceScanner.FileScan into TokenCursor, AttributeReader and AccessorReader and move Join and JoinCompact to TokenText`
+  - Depends on: T24.15, T24.17, T24.18, T24.19.
