@@ -263,7 +263,7 @@ ADR: steps 5 and 6; raise-site table (13 rows); test groups "Each site raises on
     - Raise as the first statement of the `else` in `HandleAsyncPublishConfirmation` (row 8) and in `ConfigurePublisherCallbackMaybe` (row 11).
     - Make `Raise` skip a kind that is not in `Kinds`, before it counts or writes anything.
 
-- [ ] **TEST + IMPLEMENT: 12 — A failed mark after a successful confirmation notifies, including when the pipeline is missing**
+- [x] **TEST + IMPLEMENT: 12 — A failed mark after a successful confirmation notifies, including when the pipeline is missing**
   - Depends on: 10, 11
   - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxNotifications"
   - Test files, in order:
@@ -341,7 +341,7 @@ ADR: steps 5 and 6; raise-site table (13 rows); test groups "Each site raises on
     - Test file: `When_a_call_is_confirmed_and_the_outbox_cannot_mark_it_should_notify_mark_dispatched_failed.cs` (AC-13, fourth part; Q-8)
     - **USE COMMAND**: `/tdd:test-first when a call is confirmed and the outbox cannot mark it should notify mark dispatched failed`
     - Test should verify: `CallViaExternalBus` on the async-callback producer, then success, with `FailingOutbox` throwing `E` from `MarkDispatchedAsync`, gives one `MarkDispatchedFailed` with `E`.
-    - 🔁 Characterisation — green on first run: the catch raises from the exception alone. RED mutation: raise only when the outbox holds the id. Confirm the test fails on the count.
+    - 🔁 Characterisation — green on first run: the else of `marked` raises from the exception alone. RED mutation: raise only when the outbox holds the id. Confirm the test fails on the count.
     - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
   - **13.9 — Two mediators keep their notifications apart**
     - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxNotifications"
@@ -429,16 +429,20 @@ ADR: test groups "Nothing else raises", "Behaviour unchanged", "Success raises n
       - The failed sync send makes no `TripTopic` call.
     - 🔁 Characterisation — green on first run: the raise touches neither the breaker nor the meter. RED mutation: at the `DispatchAsync` send site, call `RecordCleared` beside the raise, so the meter records a clear the run without notifications does not. Confirm the test fails on the meter comparison.
     - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
-  - **14.6 — A breaker that throws runs after the raise, and a catch does not raise twice**
+  - **14.6 — A breaker or a logger that throws runs after the raise, and a catch does not raise twice**
     - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxNotifications"
-    - Test files (AC-21; reuse `ThrowingOutboxCircuitBreaker` from `Confirmation/TestDoubles`, and `NonConfirmingBulkProducerAsync` from task 9 for the bulk file):
+    - Test files (AC-21 for the four `TripTopic` files; the four logger files pin ADR 0093's rule that a throwing logger cannot suppress the notification, with no AC of its own; reuse `ThrowingOutboxCircuitBreaker` from `Confirmation/TestDoubles`, and `NonConfirmingBulkProducerAsync` from task 9 for the bulk file):
       - `When_trip_topic_throws_after_an_async_send_fails_should_propagate_and_still_notify.cs` — mutation: move the raise after `TripTopic`.
       - `When_trip_topic_throws_after_a_bulk_send_fails_should_propagate_and_notify_once_per_id.cs` — mutation: move the raise after `TripTopic`.
       - `When_trip_topic_throws_after_an_async_confirmation_fails_should_notify_once.cs` — mutation: drop the `result.Success` guard in the catch.
       - `When_trip_topic_throws_after_a_sync_confirmation_fails_should_notify_once.cs` — mutation: drop the `result.Success` guard in the catch.
+      - `When_the_logger_throws_after_an_async_confirmation_fails_should_still_notify.cs` (join the log collection; `CapturingLoggerProvider.ThrowOnce` on the `ConfirmationFailed` entry); mutation: move the raise after `Log.ConfirmationFailed` in `HandleAsyncPublishConfirmation`.
+      - `When_the_logger_throws_after_a_sync_confirmation_fails_should_still_notify.cs` (join the log collection; `CapturingLoggerProvider.ThrowOnce` on the `ConfirmationFailed` entry); mutation: move the raise after `Log.ConfirmationFailed` in `ConfigurePublisherCallbackMaybe`.
+      - `When_the_logger_throws_in_an_async_confirmation_catch_should_still_notify.cs` (join the log collection; no `CommandProcessor.OutboxProducer` pipeline; `CapturingLoggerProvider.ThrowOnce` on the `ConfirmationDispatchError` entry); mutation: move the raise after `Log.ConfirmationDispatchError` in the catch of `HandleAsyncPublishConfirmation`.
+      - `When_the_logger_throws_in_a_sync_confirmation_catch_should_still_notify.cs` (join the log collection; no `CommandProcessor.OutboxProducer` pipeline; `CapturingLoggerProvider.ThrowOnce` on the `ConfirmationDispatchError` entry); mutation: move the raise after `Log.ConfirmationDispatchError` in the catch of `ConfigurePublisherCallbackMaybe`.
     - **USE COMMAND**: `/tdd:test-first when trip topic throws after an async send fails should propagate and still notify` (and the matching phrase per file)
-    - Test should verify: the breaker's exception propagates where it does today, and the count is exactly one per message.
-    - 🔁 Characterisation — green on first run: every raise precedes `TripTopic`, and the catch guards on `result.Success`. Confirm each mutation fails on the count.
+    - Test should verify: the breaker's or the logger's exception propagates, or reaches the confirmation catch, as it does today, and the count is exactly one per message.
+    - 🔁 Characterisation — green on first run: every raise precedes `TripTopic`, the raise at a failed confirmation precedes `Log.ConfirmationFailed`, the raise in each confirmation catch precedes `Log.ConfirmationDispatchError`, and the catch guards on `result.Success`. Confirm each mutation fails on the count.
     - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
   - **14.7 — Success raises nothing, and `InMemoryOutbox` marks a `Call` without a notification**
     - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxNotifications"
@@ -1322,6 +1326,7 @@ ADR: step 17; NFR-11; AC-40
 
 Reading notes:
 - raise before `TripTopic`: 14.6;
+- raise before the log entry at a confirmation failure or catch: 14.6;
 - missing pipeline: 12, 14.4;
 - `CallViaExternalBus` and outbox writes raise nothing: 14.4;
 - batch guard: 17;
@@ -1397,7 +1402,7 @@ These tasks go beyond the criteria, each as risk mitigation:
 - 36.8, NFR-8 baseline: NFR-8 maps to no AC. This makes C-2's ban on interface members executable.
 - 22.8, causation replay keeps its stamp: pins the release-notes behaviour line on `InMemoryOutbox`, which implements causation tracking.
 - 28, CI step for the Firestore index: the query of task 29 needs the index in the GCP project the CI uses (C-4).
-- 5 (constructor probe, test 3), 11 (kind filter, test 3), 13.11 (shared producer), 17 (atomic clock, test 5), 18.13 (competing readers), 20 (stamp not write time, test 2; no registry, test 3), 21 (four query edge cases), 23 (several topics throw; a max age shorter than the minimum age), 24 (`NotSupportedException`), 26 (an empty page without a query), 31 (another producer registry, test 6), 33.4 (Expired not chosen, second file): each pins an ADR decision with no AC of its own.
+- 5 (constructor probe, test 3), 11 (kind filter, test 3), 13.11 (shared producer), 14.6 (the four logger files), 17 (atomic clock, test 5), 18.13 (competing readers), 20 (stamp not write time, test 2; no registry, test 3), 21 (four query edge cases), 23 (several topics throw; a max age shorter than the minimum age), 24 (`NotSupportedException`), 26 (an empty page without a query), 31 (another producer registry, test 6), 33.4 (Expired not chosen, second file): each pins an ADR decision with no AC of its own.
 
 No other ADR amendment is needed. Every decision maps to a task.
 
