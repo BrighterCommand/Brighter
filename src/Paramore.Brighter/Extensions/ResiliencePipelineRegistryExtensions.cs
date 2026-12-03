@@ -23,6 +23,8 @@ THE SOFTWARE. */
 #endregion
 
 using System;
+using System.Security.Cryptography;
+using Paramore.Brighter.Transforms.Transformers;
 using Polly;
 using Polly.Registry;
 using Polly.Retry;
@@ -50,6 +52,15 @@ public static class ResiliencePipelineRegistryExtensions
     ///    MaxRetryAttempts = 3,
     ///    BackoffType = DelayBackoffType.Linear
     /// }) 
+    ///
+    /// EncryptPayloadTransformer.KeyStorePipeline => new RetryStrategyOptions
+    /// {
+    ///    Delay = TimeSpan.FromMilliseconds(50),
+    ///    MaxRetryAttempts = 3,
+    ///    BackoffType = DelayBackoffType.Linear,
+    ///    ShouldHandle = every exception except EncryptionKeyNotFoundException, CryptographicException
+    ///                   and OperationCanceledException, which are permanent or deliberate
+    /// })
     /// 
     /// </summary>
     /// <param name="registry">The resilience pipeline registry</param>
@@ -74,6 +85,18 @@ public static class ResiliencePipelineRegistryExtensions
                         Delay = TimeSpan.FromMilliseconds(50),
                         MaxRetryAttempts = 3,
                         BackoffType = DelayBackoffType.Linear
+                    }));
+
+        registry
+            .TryAddBuilder(EncryptPayloadTransformer.KeyStorePipeline,
+                (builder, _) => builder
+                    .AddRetry(new RetryStrategyOptions
+                    {
+                        Delay = TimeSpan.FromMilliseconds(50),
+                        MaxRetryAttempts = 3,
+                        BackoffType = DelayBackoffType.Linear,
+                        ShouldHandle = new PredicateBuilder().Handle<Exception>(exception =>
+                            exception is not (EncryptionKeyNotFoundException or CryptographicException or OperationCanceledException))
                     }));
         return registry;
     }
