@@ -151,7 +151,7 @@ ADR: step 4; Key Components `OutboxNotificationKind`, `OutboxNotification`, `Out
     - Add `Dispose`, which closes every channel.
     - Add `OutboxNotification` as `(Id, Topic, Kind, Exception, OccurredAt)`.
 
-- [ ] **CHARACTERISE: 6 — Born-green tests for the options and registry**
+- [x] **CHARACTERISE: 6 — Born-green tests for the options and registry**
   - Depends on: 5
   - 2 items, in order. Each item goes through its own `/tdd:test-first`, its own RED mutation and its own approval gate, as the CHARACTERISE rules in the header say. The task ends in one `test:` commit.
   - **6.1 — A capacity of 1 is accepted**
@@ -172,7 +172,7 @@ ADR: step 4; Key Components `OutboxNotificationKind`, `OutboxNotification`, `Out
 ## Phase 3: The mediator raises at each failure site
 ADR: steps 5 and 6; raise-site table (13 rows); test groups "Each site raises once" and "Scope and routing"; further tests 1-3
 
-- [ ] **TEST + IMPLEMENT: 7 — A failed async send notifies on its own publication's channel**
+- [x] **TEST + IMPLEMENT: 7 — A failed async send notifies on its own publication's channel**
   - Depends on: 2, 5
   - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxNotifications"
   - Test files, in order:
@@ -191,7 +191,7 @@ ADR: steps 5 and 6; raise-site table (13 rows); test groups "Each site raises on
     - Add the internal `OutboxNotificationChannel.Raise`.
     - At the `DispatchAsync` send site, raise from the exception that `TryExecuteWithResiliencePipelineAsync` returns. The raise goes directly after the helper returns, and before the untrack and `TripTopic` (raise-site row 4). The site first checks that it has a channel.
     - In `BuildOutBoxProducerMediator`, pass `null` for `notifications` after `OutboxMeter(serviceProvider)`. `Activator.CreateInstance` applies no constructor default, so without it every DI resolve of the mediator finds no constructor. Task 34 replaces the `null` with the container's registry. The existing suites of `Paramore.Brighter.Extensions.AspNetCore.Tests` and `Paramore.Brighter.Extensions.Tests`, which this task's full-suite run includes, pin it.
-- [ ] **TEST + IMPLEMENT: 8 — A registry attaches to exactly one mediator over its own producer registry**
+- [x] **TEST + IMPLEMENT: 8 — A registry attaches to exactly one mediator over its own producer registry**
   - Depends on: 7
   - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxNotifications"
   - Test files, in order:
@@ -209,7 +209,7 @@ ADR: steps 5 and 6; raise-site table (13 rows); test groups "Each site raises on
     - Make `Attach` check that every producer of the mediator's registry has a channel.
     - Call `Attach` in the mediator's constructor before `ConfigureCallbacks`.
 
-- [ ] **TEST + IMPLEMENT: 9 — A failed sync send, confirming sync send and bulk send each notify**
+- [x] **TEST + IMPLEMENT: 9 — A failed sync send, confirming sync send and bulk send each notify**
   - Depends on: 7
   - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxNotifications"
   - Test files, in order:
@@ -227,7 +227,7 @@ ADR: steps 5 and 6; raise-site table (13 rows); test groups "Each site raises on
     - Switch `Dispatch`'s send and the confirming send to `TryExecuteWithResiliencePipeline`. Raise directly after the first returns an exception (raise-site row 2), and directly after the second, before the untrack (row 1).
     - In `BulkDispatchAsync`, switch the batch send to `TryExecuteWithResiliencePipelineAsync`. When it returns an exception, and before the untrack loop and `TripTopic`, raise one notification per `batch.Ids()` with `batch.RoutingKey` and that exception (row 6). Do this through one small mediator method. Task 17 wraps it in its own guard.
 
-- [ ] **TEST + IMPLEMENT: 10 — A failed mark dispatched notifies on the sync, async and bulk paths**
+- [x] **TEST + IMPLEMENT: 10 — A failed mark dispatched notifies on the sync, async and bulk paths**
   - Depends on: 9
   - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxNotifications"
   - Test files, in order:
