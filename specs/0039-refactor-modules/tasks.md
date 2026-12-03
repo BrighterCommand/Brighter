@@ -1886,8 +1886,8 @@ None. Two items were ruled before this list was approved:
 - [x] **TEST + IMPLEMENT: T19.13 — Generated files give no candidate**
   - **USE COMMAND**: `/tdd:test-first when generated bin obj .g.cs and auto-generated files under src remove public members there should be no candidates`
   - Test location: ".claude/commands/refactor/"
-  - Test file: `modules_api_diff_tests.cs` (row `generated-files`, candidates part)
-  - Test should verify: `"candidates":[]`.
+  - Test file: `modules_api_diff_tests.cs` (row `generated-files`, candidates part); the row builds on case `untracked`, whose four generated files are committed with `public abstract void Gone();` at base and rewritten without it at head
+  - Test should verify: the candidates are exactly the `untracked` case's one `Reset` line (from the non-generated `Widget.Extra.cs`); none come from the generated files. Accepted at batch review in place of a literal `"candidates":[]`.
   - **Characterise**: green from T17.5. Named mutation: remove the FR-7 exclusion from `ScopeFiles`. The row must fail with candidates. Revert.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should: nothing, unless the row exposes a defect.
