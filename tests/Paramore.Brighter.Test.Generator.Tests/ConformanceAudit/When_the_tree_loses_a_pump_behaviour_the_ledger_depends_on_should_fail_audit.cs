@@ -1,6 +1,4 @@
-using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using Xunit;
 
@@ -19,12 +17,10 @@ public class RealTreePumpCoverageTests
     public void When_the_tree_loses_a_pump_behaviour_the_ledger_depends_on_should_fail_audit()
     {
         // Arrange
-        var repoRoot = FindRepoRoot(AppContext.BaseDirectory);
-        Assert.True(repoRoot is not null,
-            "Could not locate the repository root; the audit cannot guard a tree it cannot find.");
+        var repoRoot = TestRepository.FindRepoRoot();
 
         // Act
-        var result = PumpCoverageAudit.CheckCoverage(repoRoot!);
+        var result = PumpCoverageAudit.CheckCoverage(repoRoot);
 
         // Assert
         Assert.True(result.Violations.Count == 0,
@@ -37,24 +33,6 @@ public class RealTreePumpCoverageTests
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────
-
-    // Matches the repo-root discovery the other tree-walking tests use.
-    private static string? FindRepoRoot(string startDir)
-    {
-        var dir = new DirectoryInfo(startDir);
-        while (dir != null)
-        {
-            var marker = Path.Combine(dir.FullName, "tests", "Paramore.Brighter.Core.Tests");
-            if (Directory.Exists(marker))
-            {
-                return dir.FullName;
-            }
-
-            dir = dir.Parent;
-        }
-
-        return null;
-    }
 
     private static string FormatViolations(IReadOnlyList<PumpCoverageViolation> violations) =>
         violations.Count == 0
