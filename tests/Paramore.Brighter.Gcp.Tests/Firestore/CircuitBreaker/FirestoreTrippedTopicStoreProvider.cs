@@ -122,6 +122,15 @@ public sealed class FirestoreTrippedTopicStoreProvider : IAmATrippedTopicStorePr
         return new FirestoreTrippedTopicStore(new FirestoreConnectionProvider(configuration), configuration);
     }
 
+    public async Task<Document> ReadDocumentAsync(string documentId)
+    {
+        var client = await _connectionProvider.GetFirestoreClientAsync();
+        return await client.GetDocumentAsync(new GetDocumentRequest
+        {
+            Name = _configuration.GetDocumentName(_collection, documentId)
+        });
+    }
+
     public async Task<System.Collections.Generic.List<string>> ListDocumentNamesAsync()
     {
         var client = await _connectionProvider.GetFirestoreClientAsync();
