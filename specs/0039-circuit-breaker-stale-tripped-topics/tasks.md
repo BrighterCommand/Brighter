@@ -3042,7 +3042,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.16
   - References: `src/Paramore.Brighter.Firestore/FirestoreConfiguration.cs:30-40`.
 
-- [ ] **TEST + IMPLEMENT: T3.76 - The Firestore trip store passes the generated trip store suite**
+- [!] **TEST + IMPLEMENT: T3.76 - The Firestore trip store passes the generated trip store suite** <!-- RALPH-FAILED: 6 of 7 generated cases pass on the Firestore emulator; When_readers_race_over_an_expired_trip_should_end_it_for_exactly_one_caller fails (expected 1, got 0): 8 racing end-expired transactions all abort with "Transaction lock timeout". Needs a decision: RacingEndGap with a new issue (ADR 0093 risk row, Spanner precedent), or a different end-expired shape. Partial work left uncommitted in the working tree. -->
   - **USE COMMAND**: `/tdd:test-first when the firestore trip store runs the generated trip store suite against firestore should pass every contract case`
   - Test location: "tests/Paramore.Brighter.Gcp.Tests/CircuitBreaker/Firestore/Generated/TrippedTopics" (generated), with the provider in "tests/Paramore.Brighter.Gcp.Tests/Firestore/CircuitBreaker"
   - Test files: the seven generated cases, from a second named entry `Firestore` in the Gcp `TrippedTopicStores` section (`"StoreType": "Paramore.Brighter.Outbox.Firestore.FirestoreTrippedTopicStore"`, `"Category": "Firestore"`). Add the hand-written `FirestoreTrippedTopicStoreProvider`:
