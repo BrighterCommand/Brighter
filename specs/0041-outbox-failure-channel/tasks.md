@@ -368,7 +368,7 @@ ADR: steps 5 and 6; raise-site table (13 rows); test groups "Each site raises on
 ## Phase 4: Nothing else raises, and behaviour is unchanged
 ADR: test groups "Nothing else raises", "Behaviour unchanged", "Success raises nothing", "Scope and routing" (AC-33); raise-site table reading notes 1-4
 
-- [ ] **CHARACTERISE: 14 — Nothing else raises, and behaviour is unchanged**
+- [x] **CHARACTERISE: 14 — Nothing else raises, and behaviour is unchanged**
   - Depends on: 9, 10, 12
   - 8 items, in order. Each item, and each file of an item that lists several, goes through its own `/tdd:test-first`, its own RED mutation and its own approval gate, as the CHARACTERISE rules in the header say. The task ends in one `test:` commit.
   - **14.1 — A missing id raises nothing**
@@ -386,7 +386,7 @@ ADR: test groups "Nothing else raises", "Behaviour unchanged", "Success raises n
       - `When_batch_creation_throws_during_a_bulk_sweep_should_throw_as_before_and_raise_nothing.cs`
       - `When_a_bulk_sweep_meets_a_producer_that_is_not_a_bulk_producer_should_throw_as_before_and_raise_nothing.cs`
     - **USE COMMAND**: `/tdd:test-first when clearing a message with no producer should throw as before and raise nothing` (and the matching phrase per file)
-    - Test should verify: the same exception type as today reaches the caller, `m2` is not attempted, and no notification is raised.
+    - Test should verify: the same exception type as today reaches the caller, and no notification is raised. In the two files with no producer, `m2` is not attempted. In the two bulk files, `m1` and `m2` form one batch and the exception ends the sweep, so there is no second send to observe.
     - 🔁 Characterisation — green on first run: these throw before any helper runs. RED mutations, per file:
       - wrap the producer lookup in a try/catch that raises `SendFailed` with the message's id and topic and the caught exception, and rethrows;
       - the same, on the sweep path;
@@ -422,12 +422,12 @@ ADR: test groups "Nothing else raises", "Behaviour unchanged", "Success raises n
     - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
   - **14.5 — The breaker and the meter see the same calls with and without the feature**
     - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxNotifications"
-    - Test file: `When_the_same_failures_run_with_and_without_notifications_should_make_identical_breaker_and_meter_calls.cs` (AC-20, first part; reuse `SpyOutboxMeter` and `NonConfirmingBulkProducerAsync` from task 9 for the failed batch; new double `CountingOutboxCircuitBreaker`, in `OutboxNotifications/TestDoubles`, that records each call with its topic; join the log collection)
+    - Test file: `When_the_same_failures_run_with_and_without_notifications_should_make_identical_breaker_and_meter_calls.cs` (AC-20, first part; reuse `SpyOutboxMeter` from `Observability/TestDoubles`, `NonConfirmingBulkProducerAsync` from task 9 for the failed batch, `SyncConfirmingProducer` and `AsyncCallbackConfirmingProducer` for the failed confirmations, and `FailingOutbox` for the failed marks; new double `CountingOutboxCircuitBreaker`, in `OutboxNotifications/TestDoubles`, that records each call with its topic; join the log collection)
     - **USE COMMAND**: `/tdd:test-first when the same failures run with and without notifications should make identical breaker and meter calls`
     - Test should verify:
-      - The `TripTopic` and meter calls are identical over a failed sync send, a failed async send, a failed batch, a failed confirmation, a failed mark and a success.
+      - The `TripTopic` and meter calls are identical over a failed sync send, a failed async send, a failed batch, a failed sync confirmation, a failed async confirmation, a failed sync mark, a failed async mark and a success. The two confirmations cover the failed-confirmation branch of the sync and the async handler, and the two marks cover a failed mark in `Dispatch` and in `DispatchAsync`. A failed mark inside a confirmation handler or in a bulk sweep is not scripted.
       - The failed sync send makes no `TripTopic` call.
-    - 🔁 Characterisation — green on first run: the raise touches neither the breaker nor the meter. RED mutation: at the `DispatchAsync` send site, call `RecordCleared` beside the raise, so the meter records a clear the run without notifications does not. Confirm the test fails on the meter comparison.
+    - 🔁 Characterisation — green on first run: the raise touches neither the breaker nor the meter. RED mutation: at the `DispatchAsync` send site, call `RecordCleared` beside the raise, so the meter records a clear the run without notifications does not. Confirm the test fails on the meter comparison. Also confirm it fails under two more mutations: in `HandleAsyncPublishConfirmation`, call `TripTopic` only when there is no channel (fails on the breaker comparison); in `Dispatch`, record a clear beside the raise when the sync mark fails, only when there are notifications (fails on the meter comparison).
     - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
   - **14.6 — A breaker or a logger that throws runs after the raise, and a catch does not raise twice**
     - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxNotifications"
@@ -451,19 +451,25 @@ ADR: test groups "Nothing else raises", "Behaviour unchanged", "Success raises n
       - `When_a_confirming_producer_confirms_a_swept_message_should_raise_nothing.cs` (AC-43, second part)
       - `When_a_sweep_sends_two_messages_without_an_exception_should_raise_nothing.cs` (AC-44 direct path; a theory over `useBulk`, with `NonConfirmingBulkProducerAsync` from task 9, nothing scripted, for the bulk case)
       - `When_a_call_is_confirmed_on_in_memory_outbox_should_raise_nothing.cs` (AC-13, last part)
+      - `When_a_call_is_confirmed_by_a_sync_confirming_producer_on_in_memory_outbox_should_raise_nothing.cs` (reuse `SucceedingSyncConfirmingProducer` from task 13; only a sync-only producer reaches the sync confirmation handler, so this file pins that a successful confirmation through that handler raises nothing)
     - **USE COMMAND**: `/tdd:test-first when sends and a call succeed should raise nothing` (and the matching phrase per file)
-    - Test should verify: no notification in any case.
-    - 🔁 Characterisation — green on first run: each site raises only on a returned exception. RED mutation: invert the check at each site to raise when the helper returns null. Confirm each test fails on the count.
+    - Test should verify: no notification in any case and, in the files that put rows in the outbox, nothing is left outstanding.
+    - 🔁 Characterisation — green on first run: each site raises only on a returned exception. RED mutation: invert the check at each site to raise when the helper returns null, with a stand-in exception. The sites are the send and the mark in `Dispatch` and in `DispatchAsync`, the batch send and the per-message mark in `BulkDispatchAsync`, and both confirmation handlers, where the raise sits in the `else` of the mark guard, so both checks are inverted. `CallViaExternalBus` has no helper: switch it to `TryExecuteWithResiliencePipeline` and raise when it returns null. The confirming send in `Dispatch` is on no path of these files; confirm that 14.4's `When_a_confirming_producer_never_raises_a_result_should_raise_nothing` fails under the same inversion. Confirm each test fails on the count.
     - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
   - **14.8 — Every outbox shape gives the same notifications and no extra outbox calls**
     - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxNotifications"
-    - Test files (AC-33; new doubles `CallRecordingSyncOutbox` and `CallRecordingAsyncOutbox` over the Archiving single-role wrappers):
+    - Test files (AC-33; new doubles `CallRecordingSyncOutbox` and `CallRecordingAsyncOutbox`, which wrap a single-role outbox interface, and `CallRecordingOutbox<TOutbox>`, which has both roles and stands in for `InMemoryOutbox`, since that class has no virtual members. All three record each call into a shared list. The plain steps run over `InMemoryOutbox` or the Archiving single-role wrappers; the mark-failure steps run over `FailingOutbox` under the same recorder):
       - `When_failures_run_against_in_memory_outbox_should_notify_without_extra_outbox_calls.cs`
       - `When_failures_run_against_an_async_only_outbox_should_notify_without_extra_outbox_calls.cs`
       - `When_failures_run_against_a_sync_only_outbox_should_notify_without_extra_outbox_calls.cs`
     - **USE COMMAND**: `/tdd:test-first when failures run against in memory outbox should notify without extra outbox calls` (and the matching phrase per file)
-    - Test should verify: the notifications match for the paths each shape supports, and each outbox receives the same calls as with the feature off.
-    - 🔁 Characterisation — green on first run: a raise reads only what the site already holds. RED mutation: read the message by id from the outbox inside the raise. Confirm each test fails on the recorded calls.
+    - Steps per shape, each run once with notifications off and once on, one mediator per step:
+      - `InMemoryOutbox` (11): sync send, async send, batch, sync confirmation, async confirmation, sync mark, async mark, mark after a sync confirmation, mark after an async confirmation, confirming sync send, mark after a batch
+      - async-only (7): async send, batch, sync confirmation, async confirmation, async mark, mark after an async confirmation, mark after a batch
+      - sync-only (6): sync send, sync confirmation, async confirmation, sync mark, mark after a sync confirmation, confirming sync send
+      - Both failed confirmations run in every shape because the confirmation callback is wired by the producer, not the outbox; a mark after a confirmation runs only where the outbox has the matching role.
+    - Test should verify: the exact outbox calls of the run with notifications off (retries included), that the run with notifications on makes the same calls, and the exact notifications of that run, for the paths each shape supports.
+    - 🔁 Characterisation — green on first run: a raise reads only what the site already holds. RED mutation: read the message by id from the outbox inside the raise, in turn in each of `RaiseBatchSendFailed`, `RaiseSendFailed`, `RaiseConfirmationFailed` and both `RaiseMarkDispatchedFailed` overloads; also at the call sites of the confirming sync send and of the per-message mark after a batch. Confirm that each read, guarded by notifications being on, fails at least one test on the recorded calls, and that an unguarded read at the top of `RaiseSendFailed` fails on the exact calls of the run with notifications off. Not scripted: the `Call` path (no helper, see 14.7), the non-bulk sweep (it shares the `DispatchAsync` call site), and the raises in the confirmation catches (covered at the method level and by 14.6).
     - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
 
 ## Phase 5: Delivery, the full buffer and shutdown
@@ -503,6 +509,7 @@ ADR: steps 5 (close) and 7; sections "How the drop warning stays limited" and "H
     - Count a `TryWrite` that returns false as dropped, with no log.
     - Make `DroppedCount` read through `Interlocked.Read`.
     - Once the counter is in, run task 11 test 3 under the mutation "count a kind that is not chosen as dropped", and confirm it fails on `DroppedCount`.
+    - Once the counter is in, run test 13.9 under the mutation "when a registry raises, also count a drop on every other registry's channel for the same key", and confirm it fails on the second channel's `DroppedCount`.
 
 - [ ] **TEST + IMPLEMENT: 17 — Drops are warned about at most once a minute, and a fault in the feature never reaches the publish path**
   - Depends on: 8, 14, 16
@@ -765,7 +772,7 @@ ADR: steps 8, 9 and 10; Key Components `Publication.MaxAge` and `OutboxMaxAges`;
     - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxMaxAge"
     - Test file: `When_a_max_age_of_zero_is_set_should_make_identical_breaker_and_meter_calls.cs` (AC-20, last part; join the log collection)
     - **USE COMMAND**: `/tdd:test-first when a max age of zero is set should make identical breaker and meter calls`
-    - Test should verify: the breaker and meter comparison of task 14.5, with a zero age on `orders`. The five runs of 14.5 that can be swept (async send, batch, confirmation, mark and success) run as sweeps with a `minimumAge` of zero: the batch run as a bulk sweep, the others as non-bulk sweeps. The failed sync send stays an explicit `ClearOutbox`, because there is no sync sweep and a max age never applies to an explicit clear (22.6). The outbox is an `InMemoryOutbox` on the same `FakeTimeProvider` as the mediator, and each message carries an explicit `MessageHeader.TimeStamp` one second before its now, because the header defaults to `UtcNow`.
+    - Test should verify: the breaker and meter comparison of task 14.5, with a zero age on every publication of the script. The runs of 14.5 that send through the async paths (async send, batch, async mark and success) run as sweeps with a `minimumAge` of zero: the batch run as a bulk sweep, the others as non-bulk sweeps. The failed sync send and the failed sync mark stay an explicit `ClearOutbox`, because there is no sync sweep and a max age never applies to an explicit clear (22.6). The two failed confirmations raise their result straight from the producer, with no send, so they run as in 14.5. The outbox is an `InMemoryOutbox` on the same `FakeTimeProvider` as the mediator, and each message carries an explicit `MessageHeader.TimeStamp` one second before its now, because the header defaults to `UtcNow`.
     - 🔁 Characterisation — green on first run: only positive ages count. RED mutation: count any age with `HasValue`. The sweeps then skip the stamped messages as expired. Confirm the test fails on the breaker and meter calls of the zero-age run differing from those of a run with no max age.
     - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
   - **22.10 — Max ages built from null publications throw**
