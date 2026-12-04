@@ -475,7 +475,7 @@ ADR: test groups "Nothing else raises", "Behaviour unchanged", "Success raises n
 ## Phase 5: Delivery, the full buffer and shutdown
 ADR: steps 5 (close) and 7; sections "How the drop warning stays limited" and "How FR-12 and the close hold"; test groups "Delivery, order, full buffer", "Never blocks, shutdown", "Content and documents" (AC-39); further test 5
 
-- [ ] **TEST + IMPLEMENT: 15 — The stream ends cleanly on dispose and honours its token on every item**
+- [x] **TEST + IMPLEMENT: 15 — The stream ends cleanly on dispose and honours its token on every item**
   - Depends on: 11
   - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxNotifications"
   - Test files, in order:
