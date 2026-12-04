@@ -3095,7 +3095,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.76
   - References: ADR 0093 the first property table, Firestore row.
 
-- [ ] **TEST + IMPLEMENT: T3.77 - The Firestore trip store rejects a missing or unnamed trip collection and an unsafe name**
+- [x] **TEST + IMPLEMENT: T3.77 - The Firestore trip store rejects a missing or unnamed trip collection and an unsafe name**
   - **USE COMMAND**: `/tdd:test-first when the firestore trip store is built with no trip collection, an unnamed one or an unsafe name should reject it at construction`
   - Test location: "tests/Paramore.Brighter.Gcp.Tests/Firestore/CircuitBreaker"
   - Test file: `When_the_firestore_trip_store_has_no_trip_collection_or_an_unsafe_name_should_throw.cs`
