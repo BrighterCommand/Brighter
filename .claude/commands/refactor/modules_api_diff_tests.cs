@@ -75,6 +75,7 @@ void RunRows()
     Row("usage-path-dot-slash-accepted", () => PathAcceptedFailures("./src/A/"));
     Row("usage-path-file-accepted", () => PathAcceptedFailures("src/A/X.cs"));
     Row("empty-scope", EmptyScopeFailures);
+    Row("internal-fault", InternalFaultFailures);
     Row("files-working-tree", FilesWorkingTreeFailures);
     Row("files-untracked", FilesUntrackedFailures);
     Row("generated-files", GeneratedFilesFailures);
@@ -452,6 +453,45 @@ IEnumerable<string> FilesWorkingTreeFailures()
     if (!lines.Contains($"  \"scope\": {{\"base\":\"{scopeBase}\",\"head\":null,\"paths\":[]}},"))
     {
         yield return "expected the scope to hold the base sha, a null head and no paths";
+    }
+}
+
+IEnumerable<string> InternalFaultFailures()
+{
+    using var caseDirectory = CaseDirectory.Create(repositoryRoot);
+    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory.Path, commitHead: true);
+    MakeModulesDirectory(repository.Root);
+    File.WriteAllText(Path.Combine(repository.Root, "b.json"), """{"schema":"refactor-modules-record","schema_version":1,"types":[{"identity":1}]}""");
+    var output = Path.Combine(repository.Root, ".work", "modules", "out.json");
+    var previous = "previous candidates\n"u8.ToArray();
+    File.WriteAllBytes(output, previous);
+
+    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, CommitOptions);
+
+    if (run.ExitCode != 70)
+    {
+        yield return $"expected exit 70, got {run.ExitCode}";
+    }
+
+    var stderrLines = run.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+    if (stderrLines.Length != 1 || !stderrLines[0].StartsWith("modules-api-diff: fault: InvalidOperationException: ", StringComparison.Ordinal))
+    {
+        yield return $"expected one stderr line 'modules-api-diff: fault: InvalidOperationException: ...', got '{run.Stderr.Trim()}'";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    if (!File.ReadAllBytes(output).SequenceEqual(previous))
+    {
+        yield return "expected the previous output to be byte-identical";
+    }
+
+    if (File.Exists(output + ".tmp"))
+    {
+        yield return "expected no temporary output file";
     }
 }
 
