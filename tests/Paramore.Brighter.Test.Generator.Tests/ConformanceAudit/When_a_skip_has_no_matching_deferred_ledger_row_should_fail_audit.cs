@@ -58,7 +58,6 @@ public class LedgerSkipCrossCheckAuditTests
             $"Expected '{cell}' (no sign-off) to fail the Deferred cell validation.");
     }
 
-
     [Fact]
     public void When_skip_has_no_matching_deferred_ledger_row_should_fail_audit()
     {
@@ -140,15 +139,11 @@ public class LedgerSkipCrossCheckAuditTests
         }
     }
 
-
     [Fact]
     public void When_cross_checking_live_tree_against_ledger_every_skip_should_have_a_matching_ledger_row()
     {
         // Arrange
-        var repoRoot = FindRepoRoot(AppContext.BaseDirectory)
-            ?? throw new InvalidOperationException(
-                "Could not locate repo root from AppContext.BaseDirectory. " +
-                "Expected to walk up and find 'tests/Paramore.Brighter.Kafka.Tests'.");
+        var repoRoot = TestRepository.FindRepoRoot();
 
         var ledgerPath = Path.Combine(repoRoot, "specs",
             "0036-universal-transport-conformance-tests", "conformance-status.md");
@@ -244,16 +239,4 @@ public class LedgerSkipCrossCheckAuditTests
         violations.Count == 0
             ? "  (none)"
             : string.Join("\n", violations.Select(v => $"  [{v.Kind}] {v.Detail}"));
-
-    private static string? FindRepoRoot(string startDir)
-    {
-        var dir = new DirectoryInfo(startDir);
-        while (dir != null)
-        {
-            if (Directory.Exists(Path.Combine(dir.FullName, "tests", "Paramore.Brighter.Kafka.Tests")))
-                return dir.FullName;
-            dir = dir.Parent;
-        }
-        return null;
-    }
 }
