@@ -2853,7 +2853,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.61
   - References: ADR 0093 *`DynamoDbTrippedTopicStore`*.
 
-- [ ] **TEST + IMPLEMENT: T3.63 - The DynamoDB trip store rejects a TTL under 7 days**
+- [x] **TEST + IMPLEMENT: T3.63 - The DynamoDB trip store rejects a TTL under 7 days**
   - **USE COMMAND**: `/tdd:test-first when the dynamodb trip store is given a time to live under seven days should reject it at construction, and accept exactly seven days`
   - Test location: "tests/Paramore.Brighter.DynamoDB.Tests/CircuitBreaker"
   - Test file: `When_the_dynamodb_trip_store_ttl_is_under_seven_days_should_throw.cs`
