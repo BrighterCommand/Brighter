@@ -1203,7 +1203,7 @@ ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback cha
 ## Phase 9: Dependency injection and hosting
 ADR: steps 15 and 16; Key Component `UseOutboxNotifications` and the `OutboxNotifications(IServiceProvider)` helper; test groups "Off, options and kinds" (DI forms), "Hosted", "Success raises nothing" (DI); further tests 6, 7 and 11
 
-- [ ] **TEST + IMPLEMENT: 34 — The step turns the feature on, validates first, and keeps its first options**
+- [x] **TEST + IMPLEMENT: 34 — The step turns the feature on, validates first, and keeps its first options**
   - Depends on: 12
   - Test location: "tests/Paramore.Brighter.Extensions.AspNetCore.Tests/OutboxNotifications"
   - Test files, in order:
