@@ -3150,7 +3150,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.76
   - References: `src/Paramore.Brighter.Firestore/FirestoreConfiguration.cs` (`GetDocumentName`).
 
-- [ ] **CHARACTERISE: T3.81 - A Firestore revive writes EndedAt as an explicit null**
+- [x] **CHARACTERISE: T3.81 - A Firestore revive writes EndedAt as an explicit null**
   - **USE COMMAND**: `/tdd:test-first when an ended firestore trip is revived should hold EndedAt as an explicit null field so the unmarked query finds it`
   - Test location: "tests/Paramore.Brighter.Gcp.Tests/Firestore/CircuitBreaker"
   - Test file: `When_an_ended_firestore_trip_is_revived_should_write_ended_at_as_null.cs`
