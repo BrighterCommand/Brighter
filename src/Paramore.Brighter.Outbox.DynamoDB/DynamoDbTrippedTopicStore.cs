@@ -236,7 +236,7 @@ public class DynamoDbTrippedTopicStore : IAmATrippedTopicStore
 
     private static AttributeValue UnixSecondsRoundedUp(DateTimeOffset stamp)
     {
-        var ticksSinceEpoch = stamp.UtcTicks - DateTimeOffset.UnixEpoch.UtcTicks;
+        var ticksSinceEpoch = stamp.UtcTicks - DateTimeOffset.FromUnixTimeSeconds(0).UtcTicks;
         var seconds = (ticksSinceEpoch + TimeSpan.TicksPerSecond - 1) / TimeSpan.TicksPerSecond;
         return new AttributeValue { N = seconds.ToString(CultureInfo.InvariantCulture) };
     }
