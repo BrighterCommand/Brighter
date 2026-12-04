@@ -78,6 +78,23 @@ public sealed class FirestoreTrippedTopicStoreProvider : IAmATrippedTopicStorePr
         return new FirestoreTrippedTopicStore(new FirestoreConnectionProvider(configuration), configuration);
     }
 
+    public string DatabasePath => _configuration.DatabasePath;
+
+    public string Collection => _collection;
+
+    public Task<FirestoreClient> CreateClientOverAsync(HttpMessageHandler handler)
+    {
+        var configuration = Configuration.CreateTrippedTopics(_collection);
+        var configure = configuration.Configure;
+        configuration.Configure = builder =>
+        {
+            configure?.Invoke(builder);
+            builder.GrpcAdapter = GrpcNetClientAdapter.Default.WithAdditionalOptions(options => options.HttpHandler = handler);
+        };
+
+        return new FirestoreConnectionProvider(configuration).GetFirestoreClientAsync();
+    }
+
     public async Task<int> CountRowsAsync() => (await ListDocumentNamesAsync()).Count;
 
     /// <summary>
