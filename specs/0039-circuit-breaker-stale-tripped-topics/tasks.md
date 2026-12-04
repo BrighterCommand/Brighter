@@ -3110,7 +3110,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.76
   - References: `src/Paramore.Brighter.Outbox.Firestore/FirestoreOutbox.cs` (constructor checks).
 
-- [ ] **TEST + IMPLEMENT: T3.78 - The Firestore trip store rejects a TTL under 7 days**
+- [x] **TEST + IMPLEMENT: T3.78 - The Firestore trip store rejects a TTL under 7 days**
   - **USE COMMAND**: `/tdd:test-first when the firestore trip collection has a ttl under seven days should reject the store at construction, and accept exactly seven days`
   - Test location: "tests/Paramore.Brighter.Gcp.Tests/Firestore/CircuitBreaker"
   - Test file: `When_the_firestore_trip_store_ttl_is_under_seven_days_should_throw.cs`
