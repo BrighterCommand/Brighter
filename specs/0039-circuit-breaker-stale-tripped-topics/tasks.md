@@ -3123,7 +3123,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.77
   - References: ADR 0093 rule 3.
 
-- [ ] **CHARACTERISE: T3.79 - A Firestore trip collection Ttl of TimeSpan.Zero is rejected, where the outbox reads it as no TTL**
+- [x] **CHARACTERISE: T3.79 - A Firestore trip collection Ttl of TimeSpan.Zero is rejected, where the outbox reads it as no TTL**
   - **USE COMMAND**: `/tdd:test-first when the firestore trip collection's ttl is TimeSpan.Zero should reject the store at construction rather than treat it as no ttl`
   - Test location: "tests/Paramore.Brighter.Gcp.Tests/Firestore/CircuitBreaker"
   - Test file: `When_the_firestore_trip_store_ttl_is_zero_should_throw.cs`
