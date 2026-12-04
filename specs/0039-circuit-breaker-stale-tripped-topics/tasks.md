@@ -3137,7 +3137,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.78
   - References: `src/Paramore.Brighter.Outbox.Firestore/FirestoreOutbox.cs:1297-1305`.
 
-- [ ] **TEST + IMPLEMENT: T3.80 - A Firestore topic that contains '/' is stored under a base64url document ID**
+- [x] **TEST + IMPLEMENT: T3.80 - A Firestore topic that contains '/' is stored under a base64url document ID**
   - **USE COMMAND**: `/tdd:test-first when a topic containing a slash is tripped through the firestore trip store should store it under the base64url of its utf-8 bytes and read the topic back from its field`
   - Test location: "tests/Paramore.Brighter.Gcp.Tests/Firestore/CircuitBreaker"
   - Test file: `When_a_firestore_topic_contains_a_slash_should_encode_it_as_the_document_id.cs`
