@@ -3221,7 +3221,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.84
   - References: ADR 0093 rule 2.
 
-- [ ] **TEST + IMPLEMENT: T3.86 - A Firestore store with no TTL writes Ttl as null, also over a row written under one**
+- [x] **TEST + IMPLEMENT: T3.86 - A Firestore store with no TTL writes Ttl as null, also over a row written under one**
   - **USE COMMAND**: `/tdd:test-first when a firestore trip store with no ttl writes a kept stamp should write the Ttl field as null, including over a row written under a ttl`
   - Test location: "tests/Paramore.Brighter.Gcp.Tests/Firestore/CircuitBreaker"
   - Test file: `When_a_firestore_store_with_no_ttl_writes_should_write_ttl_as_null.cs`
