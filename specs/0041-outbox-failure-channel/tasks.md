@@ -717,7 +717,7 @@ ADR: steps 8, 9 and 10; Key Components `Publication.MaxAge` and `OutboxMaxAges`;
 
 - [ ] **CHARACTERISE: 22 — Born-green tests for max age on the sweep and in `InMemoryOutbox`**
   - Depends on: 1, 14, 19, 20, 21
-  - 10 items, in order. Each item, and each file of an item that lists several, goes through its own `/tdd:test-first`, its own RED mutation and its own approval gate, as the CHARACTERISE rules in the header say. The task ends in one `test:` commit.
+  - 12 items, in order. Each item, and each file of an item that lists several, goes through its own `/tdd:test-first`, its own RED mutation and its own approval gate, as the CHARACTERISE rules in the header say. The task ends in one `test:` commit.
   - **22.1 — A message exactly at its max age is still sent**
     - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxMaxAge"
     - Test file: `When_a_sweep_runs_exactly_at_a_messages_max_age_should_send_it.cs` (AC-46, first part)
@@ -787,6 +787,20 @@ ADR: steps 8, 9 and 10; Key Components `Publication.MaxAge` and `OutboxMaxAges`;
     - **USE COMMAND**: `/tdd:test-first when max ages are built from null publications should throw`
     - Test should verify: null publications throw `ArgumentNullException`.
     - 🔁 Characterisation — green on first run: the grouping of task 19, modelled on `BuildTopicAges`, starts with a LINQ `Where`, which already throws `ArgumentNullException` for a null source. RED mutation: skip a null publications argument and return an empty `OutboxMaxAges`. Confirm the test fails on nothing being thrown.
+    - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
+  - **22.11 — A publication with no limit does not lift its topic's age**
+    - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxMaxAge"
+    - Test file: `When_a_topic_mixes_a_positive_max_age_with_no_limit_should_keep_the_positive_age.cs` (FR-17)
+    - **USE COMMAND**: `/tdd:test-first when a topic mixes a positive max age with no limit should keep the positive age`
+    - Test should verify: with three publications on `orders`, whose `MaxAge` is 10 minutes, zero and null, `ByTopic` holds `orders` at 10 minutes and `IsEmpty` is false.
+    - 🔁 Characterisation — green on first run: the grouping of task 19 drops ages that are not positive before it takes the smallest. Three RED mutations, applied one at a time. Under the first two, confirm the test fails on `orders` missing from `ByTopic`: take the smallest of the ages that have a value, then drop a topic whose smallest age is not positive; and drop a topic when any of its publications has a null `MaxAge`. Under the third, make `IsEmpty` always true, and confirm the test fails on `IsEmpty`.
+    - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
+  - **22.12 — A publication with an empty topic sets no max age**
+    - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxMaxAge"
+    - Test file: `When_a_publication_with_an_empty_topic_sets_a_max_age_should_leave_it_out.cs` (FR-17)
+    - **USE COMMAND**: `/tdd:test-first when a publication with an empty topic sets a max age should leave it out`
+    - Test should verify: with a publication on `RoutingKey.Empty` whose `MaxAge` is 5 minutes and one on `orders` at 10 minutes, `ByTopic` holds only `orders` at 10 minutes.
+    - 🔁 Characterisation — green on first run: the grouping of task 19, modelled on `BuildTopicAges`, skips a publication whose topic is null or empty. RED mutation: drop the topic check. Confirm the test fails on the extra entry for the empty topic in `ByTopic`.
     - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
 
 ## Phase 7: Store queries
@@ -1237,7 +1251,7 @@ ADR: step 17; NFR-11; AC-40
 | FR-14 | 5, 6.2, 7, 8, 13.6, 13.7, 13.9, 13.11, 14.8, 18.4, 31, 35 |
 | FR-15 | 34, 35, 36.2, 36.3 |
 | FR-16 | Withdrawn |
-| FR-17 | 19, 20, 22.4, 22.5, 33.1, 33.2 |
+| FR-17 | 19, 20, 22.4, 22.5, 22.11, 22.12, 33.1, 33.2 |
 | FR-18 | 20, 22.1, 22.2, 22.3, 22.4, 22.5, 22.6, 23-29 |
 | FR-19 | 21, 23-30, 31, 32, 33.2 |
 | FR-20 | 31, 33.3, 33.4, 33.5, 33.6 |
@@ -1308,7 +1322,7 @@ ADR: step 17; NFR-11; AC-40
 | 5 Mediator parameter, `Attach` before `ConfigureCallbacks`, captured channels, `Close` in `finally` | 7, 8, 11, 15, 17 |
 | 6 Raise at send, mark and confirmation sites | 7, 9, 10, 11, 12 |
 | 7 `itemDropped` count and rate-limited warning | 16, 17, 31 |
-| 8 `Publication.MaxAge` and `OutboxMaxAges` | 19, 22.10 |
+| 8 `Publication.MaxAge` and `OutboxMaxAges` | 19, 22.10, 22.11, 22.12 |
 | 9 Sweep copies `args` and adds the exclude key | 20, 22.7 |
 | 10 `InMemoryOutbox` reads both keys on `TimeStamp` | 20, 21 |
 | 11 Generated templates | 23 |
@@ -1390,7 +1404,7 @@ Reading notes:
 | `IAmAnOutboxNotificationRegistry`, `OutboxNotificationRegistry` | 5, 6.2, 7, 8, 13.9, 13.10, 15, 17, 31 |
 | `IAmAnOutboxNotificationChannel`, `OutboxNotificationChannel` | 5, 15, 16, 17 |
 | `UseOutboxNotifications`, `OutboxNotifications(IServiceProvider)` | 34, 36.4 |
-| `Publication.MaxAge`, `OutboxMaxAges` | 19, 20, 21, 22.10, 23-27, 29 |
+| `Publication.MaxAge`, `OutboxMaxAges` | 19, 20, 21, 22.10, 22.11, 22.12, 23-27, 29 |
 | `IRelationalDatabaseOutboxExpiryQueries` | 24, 25 |
 | `Message.ExpiredAtHeaderName` | 30 |
 
@@ -1425,7 +1439,7 @@ No other ADR amendment is needed. Every decision maps to a task.
 
 The rest of the list:
 - 3 STRUCTURAL;
-- 7 CHARACTERISE, one per phase that has born-green tests (6, 13, 14, 18, 22, 33 and 36), holding 60 items. Seven slice tests, task 7 test 2, task 17 test 5, task 20 tests 2 and 3, task 21 test 4 and task 31 tests 3 and 6, are expected RED, with a fallback to their phase's CHARACTERISE task if they are green on arrival;
+- 7 CHARACTERISE, one per phase that has born-green tests (6, 13, 14, 18, 22, 33 and 36), holding 62 items. Seven slice tests, task 7 test 2, task 17 test 5, task 20 tests 2 and 3, task 21 test 4 and task 31 tests 3 and 6, are expected RED, with a fallback to their phase's CHARACTERISE task if they are green on arrival;
 - 1 GENERATE;
 - 1 PROJECT;
 - 1 DOC.
