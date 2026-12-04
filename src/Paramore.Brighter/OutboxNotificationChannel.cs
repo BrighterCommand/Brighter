@@ -37,18 +37,22 @@ public sealed class OutboxNotificationChannel : IAmAnOutboxNotificationChannel
 {
     private readonly Channel<OutboxNotification> _buffer;
     private readonly OutboxNotificationKind _kinds;
+    private long _droppedCount;
 
     internal OutboxNotificationChannel(ProducerKey key, OutboxNotificationOptions options)
     {
         Key = key;
         Capacity = options.Capacity;
         _kinds = options.Kinds;
-        _buffer = System.Threading.Channels.Channel.CreateBounded<OutboxNotification>(new BoundedChannelOptions(Capacity)
-        {
-            AllowSynchronousContinuations = false,
-            SingleReader = false,
-            SingleWriter = false
-        });
+        _buffer = System.Threading.Channels.Channel.CreateBounded<OutboxNotification>(
+            new BoundedChannelOptions(Capacity)
+            {
+                FullMode = BoundedChannelFullMode.DropOldest,
+                AllowSynchronousContinuations = false,
+                SingleReader = false,
+                SingleWriter = false
+            },
+            _ => Interlocked.Increment(ref _droppedCount));
     }
 
     /// <inheritdoc />
@@ -60,7 +64,7 @@ public sealed class OutboxNotificationChannel : IAmAnOutboxNotificationChannel
     public int Capacity { get; }
 
     /// <inheritdoc />
-    public long DroppedCount { get; }
+    public long DroppedCount => Interlocked.Read(ref _droppedCount);
 
     /// <inheritdoc />
     public async IAsyncEnumerable<OutboxNotification> ReadAllAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
@@ -84,7 +88,8 @@ public sealed class OutboxNotificationChannel : IAmAnOutboxNotificationChannel
         if ((notification.Kind & _kinds) == 0)
             return;
 
-        _buffer.Writer.TryWrite(notification);
+        if (!_buffer.Writer.TryWrite(notification))
+            Interlocked.Increment(ref _droppedCount);
     }
 
     internal void Close() => _buffer.Writer.TryComplete();
