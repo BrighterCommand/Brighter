@@ -573,13 +573,15 @@ namespace Paramore.Brighter
             {
                 var now = _timeProvider.GetUtcNow();
                 var sentBefore = now - dispatchedSince;
+                var maxAgesToExclude = MaxAgesToExclude(args);
                 var outstandingMessages = Requests.Values
                     .OrderBy(oe => oe.Message.Header.TimeStamp)
                     .ThenBy(oe => oe.Message.Id.Value, StringComparer.Ordinal)
                     .Where(oe => 
                         oe.TimeFlushed == DateTimeOffset.MinValue 
                         && oe.WriteTime <= sentBefore
-                        && !trippedTopics.Contains(oe.Message.Header.Topic))
+                        && !trippedTopics.Contains(oe.Message.Header.Topic)
+                        && !IsPastMaxAge(oe.Message, maxAgesToExclude, now))
                     .Skip((int)Math.Min(((long)pageNumber - 1) * pageSize, int.MaxValue))
                     .Take(pageSize)
                     .Select(oe => oe.Message).ToArray();
@@ -841,5 +843,15 @@ namespace Paramore.Brighter
             => requestContext?.Bag.TryGetValue(RequestContextBagNames.CausationId, out var value) == true
                 ? value as string
                 : null;
+
+        private static OutboxMaxAges? MaxAgesToExclude(Dictionary<string, object>? args) =>
+            args is not null && args.TryGetValue(OutboxMaxAges.ExcludeExpiredArgsKey, out var maxAges)
+                ? maxAges as OutboxMaxAges
+                : null;
+
+        private static bool IsPastMaxAge(Message message, OutboxMaxAges? maxAges, DateTimeOffset now) =>
+            maxAges is not null
+            && maxAges.ByTopic.TryGetValue(message.Header.Topic, out var maxAge)
+            && message.Header.TimeStamp < now - maxAge;
     }
 }

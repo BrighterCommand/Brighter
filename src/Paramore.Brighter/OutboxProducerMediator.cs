@@ -92,6 +92,7 @@ namespace Paramore.Brighter
         private readonly TimeProvider _timeProvider;
         private readonly IAmABrighterOutboxMeter? _outboxMeter;
         private readonly OutboxNotificationRegistry? _notifications;
+        private readonly OutboxMaxAges _maxAges;
 
         private readonly ConcurrentDictionary<string, (OutboxClearSource ClearSource, DateTimeOffset? CreatedAt)> _pendingConfirmations = new();
 
@@ -209,6 +210,7 @@ namespace Paramore.Brighter
             _instrumentationOptions = instrumentationOptions;
             _tracer = tracer;
             _publicationFinder = publicationFinder;
+            _maxAges = OutboxMaxAges.From(_producerRegistry.Producers.Select(producer => producer.Publication));
 
             _notifications?.Attach(_producerRegistry, _timeProvider);
             ConfigureCallbacks(requestContextFactory.Create());
@@ -770,7 +772,7 @@ namespace Paramore.Brighter
                     if (_asyncOutbox is null) throw new ArgumentException(NoAsyncOutboxError);
                     var messages =
                         (await _asyncOutbox.OutstandingMessagesAsync(timeSinceSent, requestContext,
-                            pageSize: amountToClear, trippedTopics: _outboxCircuitBreaker?.TrippedTopics, args: args, cancellationToken: cancellationToken)).ToArray();
+                            pageSize: amountToClear, trippedTopics: _outboxCircuitBreaker?.TrippedTopics, args: ExcludingExpired(args), cancellationToken: cancellationToken)).ToArray();
 
                     BrighterTracer.WriteOutboxEvent(BoxDbOperation.OutStandingMessages, messages, span, false, true,
                         _instrumentationOptions);
@@ -811,6 +813,16 @@ namespace Paramore.Brighter
                 requestContext.Span?.SetStatus(ActivityStatusCode.Error);
                 Log.SkippingDispatchOfMessages(s_logger);
             }
+        }
+
+        private Dictionary<string, object>? ExcludingExpired(Dictionary<string, object>? args)
+        {
+            if (_maxAges.IsEmpty)
+                return args;
+
+            var withMaxAges = args is null ? new Dictionary<string, object>() : new Dictionary<string, object>(args);
+            withMaxAges[OutboxMaxAges.ExcludeExpiredArgsKey] = _maxAges;
+            return withMaxAges;
         }
 
         private void CheckOutboxOutstandingLimit()
