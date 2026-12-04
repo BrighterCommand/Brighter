@@ -2937,7 +2937,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.61
   - References: `tests/Paramore.Brighter.DynamoDB.Tests/Outbox/When_a_large_topic_is_tripped_should_bound_each_sweep_and_resume.cs` (large-table seeding).
 
-- [ ] **TEST + IMPLEMENT: T3.69 - A read over a missing DynamoDB trip table falls back through the breaker with a ConfigurationException naming the table**
+- [x] **TEST + IMPLEMENT: T3.69 - A read over a missing DynamoDB trip table falls back through the breaker with a ConfigurationException naming the table**
   - **USE COMMAND**: `/tdd:test-first when a distributed breaker reads through a dynamodb trip store whose table does not exist should fall back, log one read failure warning with a configuration exception naming the table and report the failure in store status`
   - Test location: "tests/Paramore.Brighter.DynamoDB.Tests/CircuitBreaker"
   - Test file: `When_the_dynamodb_trip_table_is_missing_should_fall_back_and_name_the_table.cs`
