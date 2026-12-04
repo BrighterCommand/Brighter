@@ -2998,7 +2998,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.71
   - References: the T3.61a, T3.62, T3.63, T3.68 and T3.69 test files.
 
-- [ ] **CHARACTERISE: T3.73 - DynamoDB V4 sets and keeps ExpiresAt, removes it with no TTL, and purges, as V3 does**
+- [x] **CHARACTERISE: T3.73 - DynamoDB V4 sets and keeps ExpiresAt, removes it with no TTL, and purges, as V3 does**
   - **USE COMMAND**: `/tdd:test-first when the dynamodb v4 trip store is given the v3 expiry, no ttl and purge cases should behave exactly as v3`
   - Test location: "tests/Paramore.Brighter.DynamoDB.V4.Tests/CircuitBreaker"
   - Test files: V4 copies of the T3.64, T3.65, T3.66, T3.67 and T3.70 test files, one file per case.
