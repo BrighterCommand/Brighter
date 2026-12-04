@@ -151,7 +151,7 @@ public class DynamoDbTrippedTopicStore : IAmATrippedTopicStore
         {
             TableName = _tableName,
             Key = new Dictionary<string, AttributeValue> { [TopicAttribute] = new() { S = trip.Topic.Value } },
-            UpdateExpression = $"SET {TripTimeAttribute} = :t{ExpiresAtAssignment()} REMOVE {EndedAtAttribute}",
+            UpdateExpression = $"SET {TripTimeAttribute} = :t{ExpiresAtAssignment()} REMOVE {RemovedAttributes()}",
             ConditionExpression = $"attribute_not_exists({TopicAttribute}) OR {TripTimeAttribute} < :t",
             ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":t"] = Ticks(trip.TripTime) },
             ReturnValues = ReturnValue.ALL_OLD,
@@ -205,6 +205,8 @@ public class DynamoDbTrippedTopicStore : IAmATrippedTopicStore
             return null;
         }
     }
+
+    private string RemovedAttributes() => _timeToLive is null ? $"{EndedAtAttribute}, {ExpiresAtAttribute}" : EndedAtAttribute;
 
     private string ExpiresAtAssignment() => _timeToLive is null ? "" : $", {ExpiresAtAttribute} = :expires";
 
