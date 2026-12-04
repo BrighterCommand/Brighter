@@ -113,6 +113,17 @@ namespace Paramore.Brighter
         public TimeSpan? StaleMessageAge { get; set; }
 
         /// <summary>
+        /// The age after which a sweep leaves an undispatched message on this publication's <see cref="Topic"/> out,
+        /// measured from the message's <see cref="MessageHeader.TimeStamp"/>.
+        /// </summary>
+        /// <value>A <see cref="TimeSpan"/>. Null, zero or negative means no limit.</value>
+        /// <remarks>
+        /// When several publications share a topic, the topic uses the smallest positive age among them, and a
+        /// publication with no limit does not lift it; see <see cref="OutboxMaxAges"/>.
+        /// </remarks>
+        public TimeSpan? MaxAge { get; set; }
+
+        /// <summary>
         /// REQUIRED
         /// From <see href="https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md#context-attributes">Clode Events Spec</see>
         /// This attribute contains a value describing the type of event related to the originating occurrence.
