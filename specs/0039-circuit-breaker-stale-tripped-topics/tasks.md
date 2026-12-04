@@ -2921,7 +2921,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.66
   - References: ADR 0093 *How trip rows are removed*.
 
-- [ ] **TEST + IMPLEMENT: T3.68 - A DynamoDB read over a table larger than one scan page costs P pages plus k updates and misses no row**
+- [x] **TEST + IMPLEMENT: T3.68 - A DynamoDB read over a table larger than one scan page costs P pages plus k updates and misses no row**
   - **USE COMMAND**: `/tdd:test-first when dynamodb end expired and read live run over a trip table larger than one scan page should return every matching row and cost P pages plus one update per row ended`
   - Test location: "tests/Paramore.Brighter.DynamoDB.Tests/CircuitBreaker"
   - Test file: `When_a_dynamodb_trip_table_spans_several_scan_pages_should_cost_pages_plus_ended_rows.cs`
