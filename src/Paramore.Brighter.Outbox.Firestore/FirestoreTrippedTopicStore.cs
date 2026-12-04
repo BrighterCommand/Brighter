@@ -63,10 +63,12 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
     /// <param name="connectionProvider">The Firestore connection provider, supplying the client.</param>
     /// <param name="configuration">The configuration whose <see cref="FirestoreConfiguration.TrippedTopics"/> names the trip collection.</param>
     /// <exception cref="ArgumentException">The configuration names no trip collection.</exception>
+    /// <exception cref="ConfigurationException">The trip collection's name is not a safe identifier.</exception>
     public FirestoreTrippedTopicStore(IAmAFirestoreConnectionProvider connectionProvider, FirestoreConfiguration configuration)
     {
         if (configuration.TrippedTopics == null || string.IsNullOrEmpty(configuration.TrippedTopics.Name))
             throw new ArgumentException("TrippedTopics collection can't be null or empty", nameof(configuration));
+        BoxProvisioning.Identifiers.AssertSafe(configuration.TrippedTopics.Name, nameof(FirestoreConfiguration.TrippedTopics));
 
         _connectionProvider = connectionProvider;
         _configuration = configuration;
@@ -78,6 +80,7 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
     /// </summary>
     /// <param name="configuration">The configuration whose <see cref="FirestoreConfiguration.TrippedTopics"/> names the trip collection.</param>
     /// <exception cref="ArgumentException">The configuration names no trip collection.</exception>
+    /// <exception cref="ConfigurationException">The trip collection's name is not a safe identifier.</exception>
     public FirestoreTrippedTopicStore(FirestoreConfiguration configuration)
         : this(new FirestoreConnectionProvider(configuration), configuration)
     {
