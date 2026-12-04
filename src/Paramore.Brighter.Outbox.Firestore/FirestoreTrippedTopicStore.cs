@@ -323,8 +323,9 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
             }
         };
 
-        if (_configuration.TrippedTopics!.Ttl is { } ttl)
-            document.Fields[TtlField] = new Value { TimestampValue = Timestamp.FromDateTimeOffset(tripTime + ttl) };
+        document.Fields[TtlField] = _configuration.TrippedTopics!.Ttl is { } ttl
+            ? new Value { TimestampValue = Timestamp.FromDateTimeOffset(tripTime + ttl) }
+            : new Value { NullValue = Google.Protobuf.WellKnownTypes.NullValue.NullValue };
 
         return new Write { Update = document };
     }
