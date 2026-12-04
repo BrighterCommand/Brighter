@@ -2879,7 +2879,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.63
   - References: `src/Paramore.Brighter.Outbox.DynamoDB/DynamoDbOutbox.cs:1469-1471` (Unix seconds form).
 
-- [ ] **CHARACTERISE: T3.65 - A later DynamoDB re-trip and a revive move ExpiresAt forward**
+- [x] **CHARACTERISE: T3.65 - A later DynamoDB re-trip and a revive move ExpiresAt forward**
   - **USE COMMAND**: `/tdd:test-first when a dynamodb trip is re-tripped with a later stamp or an ended row is revived should move ExpiresAt forward from the new stamp`
   - Test location: "tests/Paramore.Brighter.DynamoDB.Tests/CircuitBreaker"
   - Test files: `When_a_dynamodb_trip_is_re_tripped_later_should_move_its_expiry_forward.cs`, `When_an_ended_dynamodb_trip_is_revived_should_move_its_expiry_forward.cs`
