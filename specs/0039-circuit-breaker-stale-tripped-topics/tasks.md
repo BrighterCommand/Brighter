@@ -3081,7 +3081,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.76
   - References: ADR 0093 *`FirestoreTrippedTopicStore`*.
 
-- [ ] **TEST + IMPLEMENT: T3.76b - A Firestore write of 501 topics commits in two transactions and stores every topic**
+- [x] **TEST + IMPLEMENT: T3.76b - A Firestore write of 501 topics commits in two transactions and stores every topic**
   - **USE COMMAND**: `/tdd:test-first when a firestore trip write holds more than 500 topics should commit one transaction per 500 topics and store every topic with the later of each stamp`
   - Test location: "tests/Paramore.Brighter.Gcp.Tests/Firestore/CircuitBreaker"
   - Test file: `When_a_firestore_trip_write_holds_501_topics_should_commit_in_two_transactions.cs`
