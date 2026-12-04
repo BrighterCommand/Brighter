@@ -1632,33 +1632,33 @@ namespace Paramore.Brighter
 
             foreach (var id in batch.Ids())
             {
-                channel.Raise(new OutboxNotification(
-                    id, batch.RoutingKey, OutboxNotificationKind.SendFailed, failure, _timeProvider.GetUtcNow()));
+                channel.Raise(
+                    id, batch.RoutingKey, OutboxNotificationKind.SendFailed, failure, _timeProvider.GetUtcNow());
             }
         }
 
         private void RaiseSendFailed(IAmAMessageProducer producer, Message message, Exception failure)
         {
-            _notifications?.ChannelFor(producer)?.Raise(new OutboxNotification(
-                message.Id, message.Header.Topic, OutboxNotificationKind.SendFailed, failure, _timeProvider.GetUtcNow()));
+            _notifications?.ChannelFor(producer)?.Raise(
+                message.Id, message.Header.Topic, OutboxNotificationKind.SendFailed, failure, _timeProvider.GetUtcNow());
         }
 
         private void RaiseConfirmationFailed(OutboxNotificationChannel? channel, PublishConfirmationResult result)
         {
-            channel?.Raise(new OutboxNotification(
-                result.MessageId, result.Topic ?? RoutingKey.Empty, OutboxNotificationKind.ConfirmationFailed, null, _timeProvider.GetUtcNow()));
+            channel?.Raise(
+                result.MessageId, result.Topic, OutboxNotificationKind.ConfirmationFailed, null, _timeProvider.GetUtcNow());
         }
 
         private void RaiseMarkDispatchedFailed(OutboxNotificationChannel? channel, PublishConfirmationResult result, Exception failure)
         {
-            channel?.Raise(new OutboxNotification(
-                result.MessageId, result.Topic ?? RoutingKey.Empty, OutboxNotificationKind.MarkDispatchedFailed, failure, _timeProvider.GetUtcNow()));
+            channel?.Raise(
+                result.MessageId, result.Topic, OutboxNotificationKind.MarkDispatchedFailed, failure, _timeProvider.GetUtcNow());
         }
 
         private void RaiseMarkDispatchedFailed(IAmAMessageProducer producer, Id messageId, RoutingKey topic, Exception failure)
         {
-            _notifications?.ChannelFor(producer)?.Raise(new OutboxNotification(
-                messageId, topic, OutboxNotificationKind.MarkDispatchedFailed, failure, _timeProvider.GetUtcNow()));
+            _notifications?.ChannelFor(producer)?.Raise(
+                messageId, topic, OutboxNotificationKind.MarkDispatchedFailed, failure, _timeProvider.GetUtcNow());
         }
 
         private void TripTopic(RoutingKey? routingKey)

@@ -23,6 +23,7 @@ THE SOFTWARE. */
 
 #endregion
 
+using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -83,11 +84,12 @@ public sealed class OutboxNotificationChannel : IAmAnOutboxNotificationChannel
         }
     }
 
-    internal void Raise(OutboxNotification notification)
+    internal void Raise(Id messageId, RoutingKey? topic, OutboxNotificationKind kind, Exception? exception, DateTimeOffset occurredAt)
     {
-        if ((notification.Kind & _kinds) == 0)
+        if ((kind & _kinds) == 0)
             return;
 
+        var notification = new OutboxNotification(messageId, topic ?? RoutingKey.Empty, kind, exception, occurredAt);
         if (!_buffer.Writer.TryWrite(notification))
             Interlocked.Increment(ref _droppedCount);
     }
