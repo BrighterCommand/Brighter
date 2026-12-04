@@ -2966,7 +2966,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.61
   - References: ADR 0093 *How trip rows are removed*.
 
-- [ ] **TEST + IMPLEMENT: T3.71 - The DynamoDB V4 trip store passes the same generated suite with the same settings**
+- [x] **TEST + IMPLEMENT: T3.71 - The DynamoDB V4 trip store passes the same generated suite with the same settings**
   - **USE COMMAND**: `/tdd:test-first when the dynamodb v4 trip store runs the generated trip store suite with the same settings as v3 should pass every contract case`
   - Test location: "tests/Paramore.Brighter.DynamoDB.V4.Tests/CircuitBreaker/Generated/TrippedTopics" (generated), with the provider in "tests/Paramore.Brighter.DynamoDB.V4.Tests/CircuitBreaker"
   - Test files: the seven generated cases, from a `TrippedTopicStore` entry in `tests/Paramore.Brighter.DynamoDB.V4.Tests/test-configuration.json` that differs from V3's only in the V4 namespaces (`"StoreType": "Paramore.Brighter.Outbox.DynamoDB.V4.DynamoDbTrippedTopicStore"`), with the same `Category` and gap marks. Add a copy of `DynamoDbTrippedTopicStoreProvider` built from the V4 `DynamoDbTableFactory` and `DynamoDbTableBuilder`. It reports the backend as not held with the same reason and tracked issue as T3.61's provider.
