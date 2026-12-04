@@ -129,14 +129,14 @@ public class DynamoDbTrippedTopicStore : IAmATrippedTopicStore
         Dictionary<string, AttributeValue>? startKey = null;
         do
         {
-            var scan = await _client.ScanAsync(new ScanRequest
+            var scan = await CallAsync(() => _client.ScanAsync(new ScanRequest
             {
                 TableName = _tableName,
                 ConsistentRead = true,
                 FilterExpression = filter,
                 ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":cutoff"] = Ticks(window.Cutoff) },
                 ExclusiveStartKey = startKey
-            }, cancellationToken).ConfigureAwait(false);
+            }, cancellationToken)).ConfigureAwait(false);
 
             items.AddRange(scan.Items);
             startKey = scan.LastEvaluatedKey is { Count: > 0 } ? scan.LastEvaluatedKey : null;
@@ -174,7 +174,7 @@ public class DynamoDbTrippedTopicStore : IAmATrippedTopicStore
 
         try
         {
-            var response = await _client.UpdateItemAsync(request, cancellationToken).ConfigureAwait(false);
+            var response = await CallAsync(() => _client.UpdateItemAsync(request, cancellationToken)).ConfigureAwait(false);
             return WrittenOver(trip, response.Attributes);
         }
         catch (ConditionalCheckFailedException lost)
@@ -196,7 +196,7 @@ public class DynamoDbTrippedTopicStore : IAmATrippedTopicStore
     {
         try
         {
-            var response = await _client.UpdateItemAsync(new UpdateItemRequest
+            var response = await CallAsync(() => _client.UpdateItemAsync(new UpdateItemRequest
             {
                 TableName = _tableName,
                 Key = new Dictionary<string, AttributeValue> { [TopicAttribute] = new() { S = topic } },
@@ -208,13 +208,25 @@ public class DynamoDbTrippedTopicStore : IAmATrippedTopicStore
                     [":cutoff"] = Ticks(window.Cutoff)
                 },
                 ReturnValues = ReturnValue.ALL_NEW
-            }, cancellationToken).ConfigureAwait(false);
+            }, cancellationToken)).ConfigureAwait(false);
 
             return response.Attributes;
         }
         catch (ConditionalCheckFailedException)
         {
             return null;
+        }
+    }
+
+    private async Task<T> CallAsync<T>(Func<Task<T>> call)
+    {
+        try
+        {
+            return await call().ConfigureAwait(false);
+        }
+        catch (ResourceNotFoundException missing)
+        {
+            throw new ConfigurationException($"The trip table '{_tableName}' does not exist; create it from {nameof(TrippedTopicItem)}", missing);
         }
     }
 
