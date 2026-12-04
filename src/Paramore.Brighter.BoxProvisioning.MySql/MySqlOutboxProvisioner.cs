@@ -21,6 +21,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE. */
 #endregion
 
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using MySqlConnector;
 
 namespace Paramore.Brighter.BoxProvisioning.MySql;
@@ -32,13 +34,27 @@ namespace Paramore.Brighter.BoxProvisioning.MySql;
 /// </summary>
 public class MySqlOutboxProvisioner : SqlBoxProvisioner<MySqlConnection, MySqlTransaction>
 {
+    /// <summary>Initialises the outbox provisioner with logging disabled.</summary>
     public MySqlOutboxProvisioner(
         IAmAVersionDetectingMigrationHelper<MySqlConnection, MySqlTransaction> detectionHelper,
         IAmABoxMigrationCatalog catalog,
         IAmABoxPayloadModeValidator<MySqlConnection> payloadValidator,
         IAmARelationalDatabaseConfiguration configuration,
         IAmABoxMigrationRunner migrationRunner)
-        : base(detectionHelper, catalog, payloadValidator, configuration, migrationRunner, BoxType.Outbox)
+        : this(detectionHelper, catalog, payloadValidator, configuration, migrationRunner, logger: null)
+    {
+    }
+
+    /// <summary>Initialises the outbox provisioner with an optional logger for pre-lock detection failures.</summary>
+    [ActivatorUtilitiesConstructor]
+    public MySqlOutboxProvisioner(
+        IAmAVersionDetectingMigrationHelper<MySqlConnection, MySqlTransaction> detectionHelper,
+        IAmABoxMigrationCatalog catalog,
+        IAmABoxPayloadModeValidator<MySqlConnection> payloadValidator,
+        IAmARelationalDatabaseConfiguration configuration,
+        IAmABoxMigrationRunner migrationRunner,
+        ILogger? logger = null)
+        : base(detectionHelper, catalog, payloadValidator, configuration, migrationRunner, BoxType.Outbox, logger)
     {
     }
 
