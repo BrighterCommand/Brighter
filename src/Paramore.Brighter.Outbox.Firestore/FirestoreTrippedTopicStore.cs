@@ -52,6 +52,7 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
     private const string TripTimeField = "TripTime";
     private const string EndedAtField = "EndedAt";
     private const int BatchSize = 500;
+    private static readonly TimeSpan s_minimumTtl = TimeSpan.FromDays(7);
 
     private readonly IAmAFirestoreConnectionProvider _connectionProvider;
     private readonly FirestoreConfiguration _configuration;
@@ -63,12 +64,13 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
     /// <param name="connectionProvider">The Firestore connection provider, supplying the client.</param>
     /// <param name="configuration">The configuration whose <see cref="FirestoreConfiguration.TrippedTopics"/> names the trip collection.</param>
     /// <exception cref="ArgumentException">The configuration names no trip collection.</exception>
-    /// <exception cref="ConfigurationException">The trip collection's name is not a safe identifier.</exception>
+    /// <exception cref="ConfigurationException">The trip collection's name is not a safe identifier, or its time to live is under seven days.</exception>
     public FirestoreTrippedTopicStore(IAmAFirestoreConnectionProvider connectionProvider, FirestoreConfiguration configuration)
     {
         if (configuration.TrippedTopics == null || string.IsNullOrEmpty(configuration.TrippedTopics.Name))
             throw new ArgumentException("TrippedTopics collection can't be null or empty", nameof(configuration));
         BoxProvisioning.Identifiers.AssertSafe(configuration.TrippedTopics.Name, nameof(FirestoreConfiguration.TrippedTopics));
+        AssertTtlAtLeastTheMinimum(configuration.TrippedTopics.Ttl);
 
         _connectionProvider = connectionProvider;
         _configuration = configuration;
@@ -80,7 +82,7 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
     /// </summary>
     /// <param name="configuration">The configuration whose <see cref="FirestoreConfiguration.TrippedTopics"/> names the trip collection.</param>
     /// <exception cref="ArgumentException">The configuration names no trip collection.</exception>
-    /// <exception cref="ConfigurationException">The trip collection's name is not a safe identifier.</exception>
+    /// <exception cref="ConfigurationException">The trip collection's name is not a safe identifier, or its time to live is under seven days.</exception>
     public FirestoreTrippedTopicStore(FirestoreConfiguration configuration)
         : this(new FirestoreConnectionProvider(configuration), configuration)
     {
@@ -131,6 +133,13 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
         }
 
         return results;
+    }
+
+    private static void AssertTtlAtLeastTheMinimum(TimeSpan? ttl)
+    {
+        if (ttl < s_minimumTtl)
+            throw new ConfigurationException(
+                $"The trip collection's time to live must be at least {s_minimumTtl.TotalDays} days, but is {ttl}");
     }
 
     private async Task<List<TripWriteResult>> WriteBatchAsync(
