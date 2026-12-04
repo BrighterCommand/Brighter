@@ -492,7 +492,7 @@ ADR: steps 5 (close) and 7; sections "How the drop warning stays limited" and "H
     - Call the registry's internal `Close` in a `finally` on the `try` around `CloseAll` in `Dispose(bool)`. `Close` is `TryComplete` per channel.
     - Make `ReadAllAsync` its own iterator over `WaitToReadAsync`/`TryRead` that calls `ThrowIfCancellationRequested` before each item.
 
-- [ ] **TEST + IMPLEMENT: 16 — A full or closed channel drops and counts**
+- [x] **TEST + IMPLEMENT: 16 — A full or closed channel drops and counts**
   - Depends on: 15
   - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxNotifications"
   - Test files, in order:
