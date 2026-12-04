@@ -51,7 +51,7 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
     private const string TopicField = "Topic";
     private const string TripTimeField = "TripTime";
     private const string EndedAtField = "EndedAt";
-    private const int EndBatchSize = 500;
+    private const int BatchSize = 500;
 
     private readonly IAmAFirestoreConnectionProvider _connectionProvider;
     private readonly FirestoreConfiguration _configuration;
@@ -93,9 +93,9 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
         var runOut = unmarked.Where(trip => trip.TripTime <= window.Cutoff).Select(trip => trip.Topic.Value).ToList();
 
         var ended = new List<TopicTrip>();
-        for (var start = 0; start < runOut.Count; start += EndBatchSize)
+        for (var start = 0; start < runOut.Count; start += BatchSize)
         {
-            var batch = runOut.Skip(start).Take(EndBatchSize).ToList();
+            var batch = runOut.Skip(start).Take(BatchSize).ToList();
             ended.AddRange(await EndBatchRetryingOnceAsync(client, batch, window, cancellationToken).ConfigureAwait(false));
         }
 
@@ -120,13 +120,26 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
         var inOrdinalTopicOrder = InOrdinalTopicOrder(trips);
         var client = await _connectionProvider.GetFirestoreClientAsync(cancellationToken).ConfigureAwait(false);
 
+        var results = new List<TripWriteResult>(inOrdinalTopicOrder.Count);
+        for (var start = 0; start < inOrdinalTopicOrder.Count; start += BatchSize)
+        {
+            var batch = inOrdinalTopicOrder.Skip(start).Take(BatchSize).ToList();
+            results.AddRange(await WriteBatchAsync(client, batch, cancellationToken).ConfigureAwait(false));
+        }
+
+        return results;
+    }
+
+    private async Task<List<TripWriteResult>> WriteBatchAsync(
+        FirestoreClient client, List<TopicTrip> batch, CancellationToken cancellationToken)
+    {
         var transaction = await BeginTransactionAsync(client, cancellationToken).ConfigureAwait(false);
         var stored = await GetStoredAsync(
-            client, transaction, inOrdinalTopicOrder.Select(trip => trip.Topic.Value), cancellationToken).ConfigureAwait(false);
+            client, transaction, batch.Select(trip => trip.Topic.Value), cancellationToken).ConfigureAwait(false);
 
-        var results = new List<TripWriteResult>(inOrdinalTopicOrder.Count);
+        var results = new List<TripWriteResult>(batch.Count);
         var writes = new List<Write>();
-        foreach (var trip in inOrdinalTopicOrder)
+        foreach (var trip in batch)
         {
             stored.TryGetValue(trip.Topic.Value, out var existing);
             var (result, write) = Apply(trip, existing);
