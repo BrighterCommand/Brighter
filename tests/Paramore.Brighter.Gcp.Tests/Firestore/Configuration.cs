@@ -34,6 +34,19 @@ public static class Configuration
         };
     }
     
+    public static FirestoreConfiguration CreateTrippedTopics(string collection)
+    {
+        return new FirestoreConfiguration(GatewayFactory.GetProjectId(), DatabaseName)
+        {
+            Credential = GatewayFactory.GetCredential(),
+            Configure = ConfigureEmulator,
+            TrippedTopics = new FirestoreCollection
+            {
+                Name = collection
+            }
+        };
+    }
+
     public static FirestoreConfiguration CreateLocking(string collection)
     {
         return new FirestoreConfiguration(GatewayFactory.GetProjectId(), DatabaseName)
