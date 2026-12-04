@@ -2907,7 +2907,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.65
   - References: ADR 0093 rule 2.
 
-- [ ] **TEST + IMPLEMENT: T3.67 - A DynamoDB store with no TTL removes ExpiresAt from a row written under one**
+- [x] **TEST + IMPLEMENT: T3.67 - A DynamoDB store with no TTL removes ExpiresAt from a row written under one**
   - **USE COMMAND**: `/tdd:test-first when a dynamodb trip store with no time to live writes a kept stamp over a row written under a ttl should remove ExpiresAt`
   - Test location: "tests/Paramore.Brighter.DynamoDB.Tests/CircuitBreaker"
   - Test file: `When_a_dynamodb_store_with_no_ttl_writes_over_a_row_with_an_expiry_should_remove_it.cs`
