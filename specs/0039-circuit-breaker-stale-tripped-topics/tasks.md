@@ -3066,7 +3066,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - References: `src/Paramore.Brighter.Outbox.Firestore/FirestoreOutbox.cs`, `tests/Paramore.Brighter.Gcp.Tests/test-configuration.json`, `tests/Paramore.Brighter.Gcp.Tests/Firestore/Configuration.cs`.
 
 
-- [ ] **TEST + IMPLEMENT: T3.76a - A Firestore end of expired trips retries one ABORTED transaction, and a second ABORTED is a store failure**
+- [x] **TEST + IMPLEMENT: T3.76a - A Firestore end of expired trips retries one ABORTED transaction, and a second ABORTED is a store failure**
   - **USE COMMAND**: `/tdd:test-first when a firestore end expired transaction is aborted should retry it once and treat a second abort as a store failure`
   - Test location: "tests/Paramore.Brighter.Gcp.Tests/Firestore/CircuitBreaker"
   - Test file: `When_a_firestore_end_expired_transaction_is_aborted_should_retry_once.cs`
