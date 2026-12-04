@@ -517,6 +517,7 @@ The script lexes each file it reads once, with a copy of ADR 0093's `CSharpLexer
 - **The baseline filter.** A top-level type passes when its identity has a baseline `types[]` entry that is `public` and not `marked`. A nested type passes when its outermost type passes and it says `public` or `protected` at the scope base.
 - **Which members.** A member at type scope is public API when its modifiers hold `public` or `protected`, without `private`. An interface member with no access modifier is public. Every enum member is public. A member whose name is qualified, such as `IDisposable.Dispose`, is an explicit interface implementation and is never public API.
 - **Member headers.** A member header runs from the declaration start to the first `{`, `=>` or `;`, or the `=` of a field initialiser, at depth 0. Line breaks inside it are whitespace, which is how a multi-line signature becomes one declaration. A parameter's type is its tokens without its attributes, its name and its default value, keeping `ref`, `out`, `in`, `params`, `this` and `scoped`.
+- **Enum members.** An enum member runs from the first token after its attribute lists to its separating comma or the enum's closing brace, at depth 0. Its key is `enum-member` and its name, and its normalised text includes any `= value`, so `Red = 1` reads `Red=1` and a changed value is a `member-signature-changed`.
 - **Primary constructors.** A primary-constructor parameter list is the member `ctor .ctor(…)`.
 - **`#if` groups.** These follow ADR 0093's rule: every branch is read, and the brace structure after a group is the first branch's.
 
@@ -526,6 +527,7 @@ The README's known-limitations list for the flow gains these items, which NFR-2 
 - Members that a source generator adds are not in any tracked file, so they are not seen.
 - A member that differs between `#if` branches is read in both branches, so a change in one branch shows as one key removed and one added.
 - Two overloads that change together cannot be paired, so they show as removals.
+- Removing or reordering enum members can shift the implicit value of a later member. That shift is not seen: only a removal is reported.
 - A type whose declarations the baseline record does not list, and whose unchanged partial declaration holds a modifier, can report that modifier as added.
 - Extension members and other syntax newer than ADR 0093's lexer covers produce a warning with path and line and no candidate.
 
@@ -673,6 +675,7 @@ The test script does not use the operating system's temporary directory, as ADR 
 | `noise` | changes to comments, to string literal text and to line breaks only | none |
 | `not-in-baseline` | a changed public type that the case's `baseline.json` does not hold | none, and its identity in `not_in_baseline` |
 | `nested` | a public nested type loses a public method | one `member-removed` with type `Outer+Inner` |
+| `enum-members` | a public enum loses a member, changes a member's value, gains `[Obsolete("x", true)]` on a member and gains a member; a public class after it in the same file loses a property | one `member-removed`, one `member-signature-changed` and one `member-obsolete-error` for the enum, none for the added member, and one `member-removed` for the class |
 | `if-directive` | a member declared differently in two `#if` branches, one branch changed | the candidates the README states |
 | `untracked` | an untracked new partial file adds an abstract member, with no `--head` | one `member-added-abstract` |
 | `range` | the head commit removes a member, and the working tree then restores it | one `member-removed` with `--head`, none without it |

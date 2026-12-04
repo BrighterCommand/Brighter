@@ -851,6 +851,7 @@ These items are documentation, not defects. The first nine are the measurement s
 - Members that a source generator adds are not in any tracked file, so the API diff script does not see them.
 - A member that differs between `#if` branches is read in both branches, so a change in one branch shows as one key removed and one added.
 - Two overloads that change together cannot be paired, so they show as removals.
+- Removing or reordering enum members can shift the implicit value of a later member. The API diff script does not see that shift: it reports only a removal.
 - A type whose declarations the baseline record does not list, and whose unchanged partial declaration holds a modifier, can report that modifier as added.
 - Extension members and other syntax newer than the lexer covers produce a warning with path and line and no candidate.
 
