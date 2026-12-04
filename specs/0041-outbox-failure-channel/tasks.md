@@ -651,7 +651,7 @@ ADR: steps 5 (close) and 7; sections "How the drop warning stays limited" and "H
 ## Phase 6: Max age on the sweep and in `InMemoryOutbox`
 ADR: steps 8, 9 and 10; Key Components `Publication.MaxAge` and `OutboxMaxAges`; test group "Max age on the sweep"; further test 8
 
-- [ ] **TEST + IMPLEMENT: 19 — Max ages are grouped per topic, smallest first, and non-positive ages mean no limit**
+- [x] **TEST + IMPLEMENT: 19 — Max ages are grouped per topic, smallest first, and non-positive ages mean no limit**
   - Depends on: none
   - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxMaxAge"
   - Test files, in order:
