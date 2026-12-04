@@ -239,6 +239,7 @@ namespace Paramore.Brighter
                 //mapper or transform obtained but not released — the exact retention this owner exists to drain.
                 try { _producerRegistry.CloseAll(); }
                 catch (Exception e) { Log.FailedToCloseProducers(s_logger, e); }
+                finally { _notifications?.Close(); }
 
                 //dispose only what this mediator owns. On the DI path it is the sole owner of the runtime
                 //mapper/transform factories (built for it in ServiceCollectionExtensions and never registered in

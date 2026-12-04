@@ -24,6 +24,7 @@ THE SOFTWARE. */
 #endregion
 
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Channels;
 
@@ -62,8 +63,21 @@ public sealed class OutboxNotificationChannel : IAmAnOutboxNotificationChannel
     public long DroppedCount { get; }
 
     /// <inheritdoc />
-    public IAsyncEnumerable<OutboxNotification> ReadAllAsync(CancellationToken cancellationToken = default)
-        => _buffer.Reader.ReadAllAsync(cancellationToken);
+    public async IAsyncEnumerable<OutboxNotification> ReadAllAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_buffer.Reader.TryRead(out var notification))
+            {
+                yield return notification;
+                continue;
+            }
+
+            if (!await _buffer.Reader.WaitToReadAsync(cancellationToken).ConfigureAwait(false))
+                yield break;
+        }
+    }
 
     internal void Raise(OutboxNotification notification)
     {

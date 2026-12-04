@@ -46,7 +46,7 @@ public interface IAmAnOutboxNotificationChannel
     /// <summary>
     /// Reads the notifications as they arrive, until the channel is closed and empty.
     /// </summary>
-    /// <param name="cancellationToken">Cancels a wait for the next notification.</param>
+    /// <param name="cancellationToken">Checked before each notification is taken and before the end is reported, and cancels a wait for the next one.</param>
     /// <returns>The notifications, in the order they were raised.</returns>
     IAsyncEnumerable<OutboxNotification> ReadAllAsync(CancellationToken cancellationToken = default);
 }

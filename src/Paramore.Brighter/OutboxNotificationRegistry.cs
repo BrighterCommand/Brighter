@@ -100,7 +100,9 @@ public sealed class OutboxNotificationRegistry : IAmAnOutboxNotificationRegistry
     /// <summary>
     /// Closes every channel, which ends the reads waiting on them.
     /// </summary>
-    public void Dispose()
+    public void Dispose() => Close();
+
+    internal void Close()
     {
         foreach (var channel in _channels.Values)
         {
