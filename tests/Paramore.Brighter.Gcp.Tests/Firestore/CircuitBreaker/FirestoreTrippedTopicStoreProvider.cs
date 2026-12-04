@@ -33,6 +33,7 @@ using Paramore.Brighter.Base.Test.CircuitBreaker;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Firestore;
 using Paramore.Brighter.Gcp.Tests.CircuitBreaker.Firestore.TrippedTopics;
+using Paramore.Brighter.Gcp.Tests.TestDoubles;
 using Paramore.Brighter.Outbox.Firestore;
 
 namespace Paramore.Brighter.Gcp.Tests.Firestore.CircuitBreaker;
@@ -57,6 +58,19 @@ public sealed class FirestoreTrippedTopicStoreProvider : IAmATrippedTopicStorePr
 
     public Task<IAmATrippedTopicStore> CreateCountingStoreAsync(TrippedTopicStoreOperationCounter counter) =>
         Task.FromResult(CreateCountingStore(counter));
+
+    public IAmATrippedTopicStore CreateStoreOver(HttpMessageHandler handler)
+    {
+        var configuration = Configuration.CreateTrippedTopics(_collection);
+        var configure = configuration.Configure;
+        configuration.Configure = builder =>
+        {
+            configure?.Invoke(builder);
+            builder.GrpcAdapter = GrpcNetClientAdapter.Default.WithAdditionalOptions(options => options.HttpHandler = handler);
+        };
+
+        return new FirestoreTrippedTopicStore(new FirestoreConnectionProvider(configuration), configuration);
+    }
 
     public async Task<int> CountRowsAsync() => (await ListDocumentNamesAsync()).Count;
 

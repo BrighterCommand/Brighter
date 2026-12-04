@@ -29,6 +29,7 @@ using System.Threading.Tasks;
 using Google.Api.Gax.Grpc;
 using Google.Cloud.Firestore.V1;
 using Google.Protobuf;
+using Grpc.Core;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Firestore;
 using Timestamp = Google.Protobuf.WellKnownTypes.Timestamp;
@@ -95,7 +96,7 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
         for (var start = 0; start < runOut.Count; start += EndBatchSize)
         {
             var batch = runOut.Skip(start).Take(EndBatchSize).ToList();
-            ended.AddRange(await EndBatchAsync(client, batch, window, cancellationToken).ConfigureAwait(false));
+            ended.AddRange(await EndBatchRetryingOnceAsync(client, batch, window, cancellationToken).ConfigureAwait(false));
         }
 
         return ended;
@@ -153,6 +154,19 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
             wins ? ToWrite(trip.Topic.Value, trip.TripTime, null) : null);
     }
 
+    private async Task<IReadOnlyList<TopicTrip>> EndBatchRetryingOnceAsync(
+        FirestoreClient client, List<string> topics, TripWindow window, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await EndBatchAsync(client, topics, window, cancellationToken).ConfigureAwait(false);
+        }
+        catch (RpcException exception) when (exception.StatusCode == StatusCode.Aborted)
+        {
+            return await EndBatchAsync(client, topics, window, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     private async Task<IReadOnlyList<TopicTrip>> EndBatchAsync(
         FirestoreClient client, List<string> topics, TripWindow window, CancellationToken cancellationToken)
     {
@@ -170,8 +184,30 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
             writes.Add(ToWrite(topic, existing.TripTime, window.Now));
         }
 
-        await CommitAsync(client, transaction, writes, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await CommitAsync(client, transaction, writes, cancellationToken).ConfigureAwait(false);
+        }
+        catch (RpcException exception) when (exception.StatusCode == StatusCode.Aborted)
+        {
+            await TryRollbackAsync(client, transaction, cancellationToken).ConfigureAwait(false);
+            throw;
+        }
+
         return ended;
+    }
+
+    private async Task TryRollbackAsync(FirestoreClient client, ByteString transaction, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await client.RollbackAsync(
+                new RollbackRequest { Database = _configuration.DatabasePath, Transaction = transaction },
+                CallSettings.FromCancellationToken(cancellationToken)).ConfigureAwait(false);
+        }
+        catch (RpcException)
+        {
+        }
     }
 
     private async Task<List<TopicTrip>> QueryUnmarkedAsync(FirestoreClient client, CancellationToken cancellationToken)
