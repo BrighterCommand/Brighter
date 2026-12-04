@@ -1767,8 +1767,72 @@ static class MemberKey
             return new MemberName($"indexer this[{string.Join(",", ParameterTypes(header, thisIndex + 1))}]", false);
         }
 
-        var open = header.ToList().FindIndex(token => token.Text == "(");
+        var operatorIndex = header.ToList().FindIndex(token => token.Text == "operator");
+        if (operatorIndex >= 0)
+        {
+            return Operator(header, operatorIndex);
+        }
+
+        var open = ParameterListOpen(header);
         return open >= 0 ? Callable(header, open, typeName) : Named(hasAccessors ? "property" : "field", header, header.Count);
+    }
+
+    static int ParameterListOpen(IReadOnlyList<Token> header)
+    {
+        var depth = 0;
+        for (var position = 0; position < header.Count; position++)
+        {
+            var text = header[position].Text;
+            if (text == "(" && depth == 0 && position > 0)
+            {
+                return position;
+            }
+
+            depth += text == "(" ? 1 : text == ")" ? -1 : 0;
+        }
+
+        return -1;
+    }
+
+    static MemberName Operator(IReadOnlyList<Token> header, int operatorIndex)
+    {
+        var conversion = header.Take(operatorIndex).Select(token => token.Text).LastOrDefault(text => text is "implicit" or "explicit");
+        var symbolStart = operatorIndex + 1;
+        var isChecked = symbolStart < header.Count && header[symbolStart].Text == "checked";
+        symbolStart += isChecked ? 1 : 0;
+        var open = conversion is null ? SymbolEnd(header, symbolStart) : ConversionTargetEnd(header, symbolStart);
+        var symbol = SurfaceScanner.JoinCompact(header.Skip(symbolStart).Take(open - symbolStart));
+        var words = new[] { "operator", conversion, isChecked ? "checked" : null, symbol }.OfType<string>();
+        var parameters = string.Join(",", ParameterTypes(header, open));
+        return new MemberName($"{string.Join(' ', words)}({parameters})", operatorIndex > 0 && header[operatorIndex - 1].Text == ".");
+    }
+
+    static int SymbolEnd(IReadOnlyList<Token> header, int symbolStart)
+    {
+        var open = symbolStart + 1;
+        while (open < header.Count && header[open].Text != "(")
+        {
+            open++;
+        }
+
+        return open;
+    }
+
+    static int ConversionTargetEnd(IReadOnlyList<Token> header, int targetStart)
+    {
+        var depth = 0;
+        for (var position = targetStart; position < header.Count; position++)
+        {
+            var text = header[position].Text;
+            if (text == "(" && depth == 0 && position > targetStart)
+            {
+                return position;
+            }
+
+            depth += text is "(" or "<" ? 1 : text is ")" or ">" ? -1 : 0;
+        }
+
+        return header.Count;
     }
 
     static MemberName Named(string kind, IReadOnlyList<Token> header, int end)
@@ -1782,17 +1846,19 @@ static class MemberKey
         var parameters = string.Join(",", ParameterTypes(header, open));
         var nameEnd = open;
         var arity = 0;
-        if (header[nameEnd - 1].Text == ">")
+        if (header[open - 1].Text == ">")
         {
-            var close = nameEnd - 1;
-            nameEnd = close;
-            while (header[nameEnd].Text != "<")
+            var lessThan = open - 1;
+            while (lessThan > 0 && header[lessThan].Text != "<")
             {
-                arity += header[nameEnd].Text == "," ? 1 : 0;
-                nameEnd--;
+                lessThan--;
             }
 
-            arity++;
+            if (lessThan > 0)
+            {
+                arity = header.Skip(lessThan).Take(open - lessThan).Count(token => token.Text == ",") + 1;
+                nameEnd = lessThan;
+            }
         }
 
         var nameIndex = nameEnd - 1;

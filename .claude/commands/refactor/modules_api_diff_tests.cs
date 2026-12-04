@@ -95,6 +95,9 @@ void RunRows()
     Row("interface-member-removed", () => CaseCandidatesFailures("interface-member-removed"));
     Row("property-field-event-removed", () => CaseCandidatesFailures("property-field-event-removed"));
     Row("enum-members", () => CaseCandidatesFailures("enum-members"));
+    Row("operator-keys", () => CaseCandidatesFailures("operator-keys"));
+    Row("operator-greater-than", () => CaseCandidatesFailures("operator-greater-than"));
+    Row("tuple-return", () => CaseCandidatesFailures("tuple-return"));
     Row("property-added-method-removed", () => CaseCandidatesFailures("property-added-method-removed"));
     Row("multiline-signature", () => CaseCandidatesFailures("multiline-signature"));
     Row("noise", () => CaseCandidatesFailures("noise", ["    {\"path\":\"src/Acme/Sprocket.cs\",\"status\":\"modified\"}"]));
