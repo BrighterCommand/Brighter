@@ -759,8 +759,8 @@ sealed record ApiCandidate(string Kind, string Type, string? Member, string? Bef
 
 sealed record MemberSurface(string Key, IReadOnlyList<string> Modifiers, string Text, SourceLocation Location, bool IsQualified, bool IsObsoleteError, bool HasBody)
 {
-    public bool IsPublicApi(bool inInterface) =>
-        !IsQualified && (Modifiers.Contains("public") || (Modifiers.Contains("protected") && !Modifiers.Contains("private")) || (inInterface && !HasAccessModifier));
+    public bool IsPublicApi(TypeSurface owner) =>
+        !IsQualified && (owner.IsEnum || Modifiers.Contains("public") || (Modifiers.Contains("protected") && !Modifiers.Contains("private")) || (owner.IsInterface && !HasAccessModifier));
 
     public string Signature => string.Join(' ', Text.Split(' ').SkipWhile(Modifiers.Contains));
 
@@ -781,6 +781,8 @@ sealed class TypeSurface(string identity, string kind, string name)
     public List<MemberSurface> Members { get; } = [];
 
     public bool IsInterface => Kind == "interface";
+
+    public bool IsEnum => Kind == "enum";
 
     public SourceLocation? Location { get; set; }
 
@@ -935,8 +937,8 @@ static class SurfaceComparer
 
     static IEnumerable<ApiCandidate> MemberCandidates(TypeSurface before, TypeSurface after)
     {
-        var removed = before.Members.Where(member => member.IsPublicApi(before.IsInterface) && after.Member(member.Key) is null).ToList();
-        var added = after.Members.Where(member => member.IsPublicApi(after.IsInterface) && before.Member(member.Key) is null).ToList();
+        var removed = before.Members.Where(member => member.IsPublicApi(before) && after.Member(member.Key) is null).ToList();
+        var added = after.Members.Where(member => member.IsPublicApi(after) && before.Member(member.Key) is null).ToList();
         var paired = new HashSet<MemberSurface>();
         foreach (var member in removed)
         {
@@ -951,7 +953,7 @@ static class SurfaceComparer
                 : new ApiCandidate("member-signature-changed", before.Identity, member.Key, member.Text, partner.Text, member.Location, partner.Location);
         }
 
-        foreach (var member in before.Members.Where(member => member.IsPublicApi(before.IsInterface)))
+        foreach (var member in before.Members.Where(member => member.IsPublicApi(before)))
         {
             var head = after.Member(member.Key);
             if (head is not null && head.Signature != member.Signature)
@@ -960,7 +962,7 @@ static class SurfaceComparer
             }
         }
 
-        foreach (var member in before.Members.Where(member => member.IsPublicApi(before.IsInterface)))
+        foreach (var member in before.Members.Where(member => member.IsPublicApi(before)))
         {
             var head = after.Member(member.Key);
             if (head is not null && !member.Modifiers.ToHashSet().SetEquals(head.Modifiers))
@@ -969,7 +971,7 @@ static class SurfaceComparer
             }
         }
 
-        foreach (var member in before.Members.Where(member => member.IsPublicApi(before.IsInterface)))
+        foreach (var member in before.Members.Where(member => member.IsPublicApi(before)))
         {
             var head = after.Member(member.Key);
             if (head is not null && head.IsObsoleteError && !member.IsObsoleteError)
@@ -1131,7 +1133,7 @@ static class SurfaceScanner
 
             if (kind == "enum")
             {
-                SkipBlock();
+                ReadEnumMembers(surface);
             }
             else
             {
@@ -1323,6 +1325,43 @@ static class SurfaceScanner
 
             index = terminator;
             SkipBody();
+        }
+
+        void ReadEnumMembers(TypeSurface type)
+        {
+            while (index < tokens.Count && !At("}"))
+            {
+                ReadEnumMember(type);
+            }
+
+            index++;
+        }
+
+        void ReadEnumMember(TypeSurface type)
+        {
+            var obsoleteError = SkipAttributeLists();
+            var first = index;
+            var end = FindEnumMemberEnd();
+            if (end > first)
+            {
+                var text = Join(tokens.Skip(first).Take(end - first));
+                AddMember(type, new MemberSurface($"enum-member {tokens[first].Text}", [], text, new SourceLocation(path, tokens[first].Line), false, obsoleteError, false));
+            }
+
+            index = end < tokens.Count && tokens[end].Text == "," ? end + 1 : end;
+        }
+
+        int FindEnumMemberEnd()
+        {
+            var end = index;
+            var depth = 0;
+            while (end < tokens.Count && (depth > 0 || tokens[end].Text is not ("," or "}")))
+            {
+                depth += tokens[end].Text is "(" or "[" or "{" ? 1 : tokens[end].Text is ")" or "]" or "}" ? -1 : 0;
+                end++;
+            }
+
+            return end;
         }
 
         static void AddMember(TypeSurface type, MemberSurface member)
