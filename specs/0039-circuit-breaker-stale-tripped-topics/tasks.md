@@ -3207,7 +3207,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.83
   - References: ADR 0093 rule 2.
 
-- [ ] **CHARACTERISE: T3.85 - A losing Firestore write and EndExpiredAsync leave Ttl as it was**
+- [x] **CHARACTERISE: T3.85 - A losing Firestore write and EndExpiredAsync leave Ttl as it was**
   - **USE COMMAND**: `/tdd:test-first when a firestore write loses to the stored stamp or expired trips are ended should leave the Ttl field unchanged`
   - Test location: "tests/Paramore.Brighter.Gcp.Tests/Firestore/CircuitBreaker"
   - Test files: `When_a_firestore_write_loses_to_the_stored_stamp_should_leave_its_expiry.cs`, `When_firestore_expired_trips_are_ended_should_leave_their_expiry.cs`
