@@ -25,6 +25,7 @@ using System;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Observability;
 
 namespace Paramore.Brighter.BoxProvisioning.Sqlite;
@@ -57,15 +58,18 @@ public static class SqliteBoxProvisioningExtensions
             services.AddSingleton<IAmABoxProvisioner>(sp =>
             {
                 var catalog = sp.GetRequiredService<SqliteOutboxMigrationCatalog>();
-                var runner = new SqliteBoxMigrationRunner(
-                    catalog, configuration, options.MigrationLockTimeout, enableWalMode,
+                var detectionHelper = sp.GetRequiredService<SqliteBoxDetectionHelper>();
+                var runner = new SqliteBoxMigrationRunner(detectionHelper, catalog, configuration,
+                    logger: sp.GetService<ILogger<SqliteBoxMigrationRunner>>(), lockTimeout: options.MigrationLockTimeout,
+                    enableWalMode: enableWalMode,
                     tracer: sp.GetService<IAmABrighterTracer>(), scope: options.MigrationHistoryScope);
                 return new SqliteOutboxProvisioner(
-                    sp.GetRequiredService<SqliteBoxDetectionHelper>(),
+                    detectionHelper,
                     catalog,
                     sp.GetRequiredService<SqlitePayloadModeValidator>(),
                     configuration,
-                    runner);
+                    runner,
+                    sp.GetService<ILogger<SqliteOutboxProvisioner>>());
             });
         });
         return options;
@@ -101,15 +105,18 @@ public static class SqliteBoxProvisioningExtensions
                     outBoxTableName: outboxTableName ?? "Outbox",
                     binaryMessagePayload: binaryMessagePayload);
                 var catalog = sp.GetRequiredService<SqliteOutboxMigrationCatalog>();
-                var runner = new SqliteBoxMigrationRunner(
-                    catalog, dbConfig, options.MigrationLockTimeout, enableWalMode,
+                var detectionHelper = sp.GetRequiredService<SqliteBoxDetectionHelper>();
+                var runner = new SqliteBoxMigrationRunner(detectionHelper, catalog, dbConfig,
+                    logger: sp.GetService<ILogger<SqliteBoxMigrationRunner>>(), lockTimeout: options.MigrationLockTimeout,
+                    enableWalMode: enableWalMode,
                     tracer: sp.GetService<IAmABrighterTracer>(), scope: options.MigrationHistoryScope);
                 return new SqliteOutboxProvisioner(
-                    sp.GetRequiredService<SqliteBoxDetectionHelper>(),
+                    detectionHelper,
                     catalog,
                     sp.GetRequiredService<SqlitePayloadModeValidator>(),
                     dbConfig,
-                    runner);
+                    runner,
+                    sp.GetService<ILogger<SqliteOutboxProvisioner>>());
             });
         });
         return options;
@@ -135,15 +142,18 @@ public static class SqliteBoxProvisioningExtensions
             services.AddSingleton<IAmABoxProvisioner>(sp =>
             {
                 var catalog = sp.GetRequiredService<SqliteInboxMigrationCatalog>();
-                var runner = new SqliteBoxMigrationRunner(
-                    catalog, configuration, options.MigrationLockTimeout, enableWalMode,
+                var detectionHelper = sp.GetRequiredService<SqliteBoxDetectionHelper>();
+                var runner = new SqliteBoxMigrationRunner(detectionHelper, catalog, configuration,
+                    logger: sp.GetService<ILogger<SqliteBoxMigrationRunner>>(), lockTimeout: options.MigrationLockTimeout,
+                    enableWalMode: enableWalMode,
                     tracer: sp.GetService<IAmABrighterTracer>(), scope: options.MigrationHistoryScope);
                 return new SqliteInboxProvisioner(
-                    sp.GetRequiredService<SqliteBoxDetectionHelper>(),
+                    detectionHelper,
                     catalog,
                     sp.GetRequiredService<SqlitePayloadModeValidator>(),
                     configuration,
-                    runner);
+                    runner,
+                    sp.GetService<ILogger<SqliteInboxProvisioner>>());
             });
         });
         return options;
@@ -179,15 +189,18 @@ public static class SqliteBoxProvisioningExtensions
                     inboxTableName: inboxTableName ?? "Inbox",
                     binaryMessagePayload: binaryMessagePayload);
                 var catalog = sp.GetRequiredService<SqliteInboxMigrationCatalog>();
-                var runner = new SqliteBoxMigrationRunner(
-                    catalog, dbConfig, options.MigrationLockTimeout, enableWalMode,
+                var detectionHelper = sp.GetRequiredService<SqliteBoxDetectionHelper>();
+                var runner = new SqliteBoxMigrationRunner(detectionHelper, catalog, dbConfig,
+                    logger: sp.GetService<ILogger<SqliteBoxMigrationRunner>>(), lockTimeout: options.MigrationLockTimeout,
+                    enableWalMode: enableWalMode,
                     tracer: sp.GetService<IAmABrighterTracer>(), scope: options.MigrationHistoryScope);
                 return new SqliteInboxProvisioner(
-                    sp.GetRequiredService<SqliteBoxDetectionHelper>(),
+                    detectionHelper,
                     catalog,
                     sp.GetRequiredService<SqlitePayloadModeValidator>(),
                     dbConfig,
-                    runner);
+                    runner,
+                    sp.GetService<ILogger<SqliteInboxProvisioner>>());
             });
         });
         return options;
