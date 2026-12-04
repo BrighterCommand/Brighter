@@ -24,6 +24,7 @@ THE SOFTWARE. */
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Google.Api.Gax.Grpc;
@@ -41,7 +42,7 @@ namespace Paramore.Brighter.Outbox.Firestore;
 /// Shares tripped topics between instances through a collection beside the outbox's in Firestore.
 /// </summary>
 /// <remarks>
-/// The store keeps one document per topic, keeps the later of the stored and written stamps, and marks a document ended
+/// The store keeps one document per topic, named by the base64url of the topic's UTF-8 bytes because a topic can contain a slash, keeps the later of the stored and written stamps, and marks a document ended
 /// rather than deleting it. Every document carries an <c>EndedAt</c> field, an explicit null while unmarked, so that one
 /// query on <c>EndedAt == null</c> finds the unmarked documents. A write and the ending of expired trips each run in
 /// transactions that read the documents they change before they commit.
@@ -281,7 +282,7 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
         FirestoreClient client, ByteString transaction, IEnumerable<string> topics, CancellationToken cancellationToken)
     {
         var request = new BatchGetDocumentsRequest { Database = _configuration.DatabasePath, Transaction = transaction };
-        request.Documents.AddRange(topics.Select(topic => _configuration.GetDocumentName(_collectionName, topic)));
+        request.Documents.AddRange(topics.Select(topic => _configuration.GetDocumentName(_collectionName, ToDocumentId(topic))));
 
         var stored = new Dictionary<string, StoredTrip>(StringComparer.Ordinal);
         using var response = client.BatchGetDocuments(request, CallSettings.FromCancellationToken(cancellationToken));
@@ -311,7 +312,7 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
         {
             Update = new Document
             {
-                Name = _configuration.GetDocumentName(_collectionName, topic),
+                Name = _configuration.GetDocumentName(_collectionName, ToDocumentId(topic)),
                 Fields =
                 {
                     [TopicField] = new Value { StringValue = topic },
@@ -334,6 +335,9 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
             document.Fields[TripTimeField].TimestampValue.ToDateTimeOffset(),
             endedAt);
     }
+
+    private static string ToDocumentId(string topic) =>
+        Convert.ToBase64String(Encoding.UTF8.GetBytes(topic)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     private static List<TopicTrip> InOrdinalTopicOrder(IReadOnlyList<TopicTrip> trips)
     {

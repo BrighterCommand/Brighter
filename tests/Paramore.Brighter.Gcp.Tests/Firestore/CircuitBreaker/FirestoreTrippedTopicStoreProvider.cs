@@ -122,7 +122,7 @@ public sealed class FirestoreTrippedTopicStoreProvider : IAmATrippedTopicStorePr
         return new FirestoreTrippedTopicStore(new FirestoreConnectionProvider(configuration), configuration);
     }
 
-    private async Task<System.Collections.Generic.List<string>> ListDocumentNamesAsync()
+    public async Task<System.Collections.Generic.List<string>> ListDocumentNamesAsync()
     {
         var client = await _connectionProvider.GetFirestoreClientAsync();
         var request = new RunQueryRequest
