@@ -2893,7 +2893,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.64
   - References: ADR 0093 rule 2.
 
-- [ ] **CHARACTERISE: T3.66 - A losing DynamoDB write and EndExpiredAsync leave ExpiresAt as it was**
+- [x] **CHARACTERISE: T3.66 - A losing DynamoDB write and EndExpiredAsync leave ExpiresAt as it was**
   - **USE COMMAND**: `/tdd:test-first when a dynamodb write loses to the stored stamp or expired trips are ended should leave ExpiresAt unchanged`
   - Test location: "tests/Paramore.Brighter.DynamoDB.Tests/CircuitBreaker"
   - Test files: `When_a_dynamodb_write_loses_to_the_stored_stamp_should_leave_its_expiry.cs`, `When_dynamodb_expired_trips_are_ended_should_leave_their_expiry.cs`
