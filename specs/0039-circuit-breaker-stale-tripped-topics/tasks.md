@@ -3235,7 +3235,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.85
   - References: `src/Paramore.Brighter.Outbox.Firestore/FirestoreOutbox.cs:1303-1305`.
 
-- [ ] **CHARACTERISE: T3.87 - The Firestore purge with no TTL deletes only old ended rows and keeps a row revived during it**
+- [x] **CHARACTERISE: T3.87 - The Firestore purge with no TTL deletes only old ended rows and keeps a row revived during it**
   - **USE COMMAND**: `/tdd:test-first when the documented firestore purge runs with no ttl should delete only rows marked ended before the cutoff, re-reading each in a transaction, and keep a row revived during it`
   - Test location: "tests/Paramore.Brighter.Gcp.Tests/Firestore/CircuitBreaker"
   - Test file: `When_the_firestore_purge_runs_should_delete_only_marked_rows_older_than_the_cutoff.cs`
