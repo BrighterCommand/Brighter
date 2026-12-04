@@ -2950,7 +2950,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.61
   - References: T3.29.
 
-- [ ] **CHARACTERISE: T3.70 - The DynamoDB purge with no TTL deletes only old ended rows and keeps a row revived during it**
+- [x] **CHARACTERISE: T3.70 - The DynamoDB purge with no TTL deletes only old ended rows and keeps a row revived during it**
   - **USE COMMAND**: `/tdd:test-first when the documented dynamodb purge runs with no ttl should delete only rows marked ended before the cutoff, each conditioned on EndedAt, and keep a row revived during it`
   - Test location: "tests/Paramore.Brighter.DynamoDB.Tests/CircuitBreaker"
   - Test file: `When_the_dynamodb_purge_runs_should_delete_only_marked_rows_older_than_the_cutoff.cs`
