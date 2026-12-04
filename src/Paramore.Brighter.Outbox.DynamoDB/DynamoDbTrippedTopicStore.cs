@@ -50,12 +50,14 @@ public class DynamoDbTrippedTopicStore : IAmATrippedTopicStore
     private const string TopicAttribute = nameof(TrippedTopicItem.Topic);
     private const string TripTimeAttribute = nameof(TrippedTopicItem.TripTime);
     private const string EndedAtAttribute = nameof(TrippedTopicItem.EndedAt);
+    private const string ExpiresAtAttribute = nameof(TrippedTopicItem.ExpiresAt);
     private const int MinimumTableNameLength = 3;
     private const int MaximumTableNameLength = 255;
     private static readonly TimeSpan s_minimumTimeToLive = TimeSpan.FromDays(7);
 
     private readonly IAmazonDynamoDB _client;
     private readonly string _tableName;
+    private readonly TimeSpan? _timeToLive;
 
     /// <summary>
     /// Creates a store over a trip table.
@@ -71,6 +73,7 @@ public class DynamoDbTrippedTopicStore : IAmATrippedTopicStore
         AssertTimeToLiveAtLeastTheMinimum(timeToLive);
         _client = client;
         _tableName = tableName;
+        _timeToLive = timeToLive;
     }
 
     private static void AssertLengthInRange(string tableName)
@@ -148,12 +151,14 @@ public class DynamoDbTrippedTopicStore : IAmATrippedTopicStore
         {
             TableName = _tableName,
             Key = new Dictionary<string, AttributeValue> { [TopicAttribute] = new() { S = trip.Topic.Value } },
-            UpdateExpression = $"SET {TripTimeAttribute} = :t REMOVE {EndedAtAttribute}",
+            UpdateExpression = $"SET {TripTimeAttribute} = :t{ExpiresAtAssignment()} REMOVE {EndedAtAttribute}",
             ConditionExpression = $"attribute_not_exists({TopicAttribute}) OR {TripTimeAttribute} < :t",
             ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":t"] = Ticks(trip.TripTime) },
             ReturnValues = ReturnValue.ALL_OLD,
             ReturnValuesOnConditionCheckFailure = ReturnValuesOnConditionCheckFailure.ALL_OLD
         };
+        if (_timeToLive is { } timeToLive)
+            request.ExpressionAttributeValues[":expires"] = UnixSecondsRoundedUp(trip.TripTime + timeToLive);
 
         try
         {
@@ -199,6 +204,15 @@ public class DynamoDbTrippedTopicStore : IAmATrippedTopicStore
         {
             return null;
         }
+    }
+
+    private string ExpiresAtAssignment() => _timeToLive is null ? "" : $", {ExpiresAtAttribute} = :expires";
+
+    private static AttributeValue UnixSecondsRoundedUp(DateTimeOffset stamp)
+    {
+        var ticksSinceEpoch = stamp.UtcTicks - DateTimeOffset.UnixEpoch.UtcTicks;
+        var seconds = (ticksSinceEpoch + TimeSpan.TicksPerSecond - 1) / TimeSpan.TicksPerSecond;
+        return new AttributeValue { N = seconds.ToString(CultureInfo.InvariantCulture) };
     }
 
     private static AttributeValue Ticks(DateTimeOffset stamp) => new() { N = stamp.UtcTicks.ToString(CultureInfo.InvariantCulture) };

@@ -51,10 +51,14 @@ public sealed class DynamoDbTrippedTopicStoreProvider : IAmATrippedTopicStorePro
     public IAmATrippedTopicStore CreateStoreOverTheSameTable() =>
         new DynamoDbTrippedTopicStore(Const.DynamoDbClient, _tableName!);
 
-    public IAmATrippedTopicStore CreateStoreOver(IAmazonDynamoDB client) =>
-        new DynamoDbTrippedTopicStore(client, _tableName!);
+    public IAmATrippedTopicStore CreateStoreOver(IAmazonDynamoDB client, TimeSpan? timeToLive = null) =>
+        new DynamoDbTrippedTopicStore(client, _tableName!, timeToLive);
 
-    public async Task<long?> ReadEndedAtAsync(string topic)
+    public Task<long?> ReadEndedAtAsync(string topic) => ReadNumberAsync(topic, "EndedAt");
+
+    public Task<long?> ReadExpiresAtAsync(string topic) => ReadNumberAsync(topic, "ExpiresAt");
+
+    private async Task<long?> ReadNumberAsync(string topic, string attribute)
     {
         var response = await Const.DynamoDbClient.GetItemAsync(new GetItemRequest
         {
@@ -62,7 +66,7 @@ public sealed class DynamoDbTrippedTopicStoreProvider : IAmATrippedTopicStorePro
             Key = new Dictionary<string, AttributeValue> { ["Topic"] = new() { S = topic } },
             ConsistentRead = true
         });
-        return response.Item.TryGetValue("EndedAt", out var endedAt) ? long.Parse(endedAt.N) : null;
+        return response.Item.TryGetValue(attribute, out var value) ? long.Parse(value.N) : null;
     }
 
     public async Task<IAmATrippedTopicStore> CreateCountingStoreAsync(TrippedTopicStoreOperationCounter counter)
