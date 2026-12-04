@@ -670,7 +670,7 @@ ADR: steps 8, 9 and 10; Key Components `Publication.MaxAge` and `OutboxMaxAges`;
       - `From`, `ByTopic` and `IsEmpty`.
     - Group as `TimedOutboxStaleMessageMonitor.BuildTopicAges` does.
 
-- [ ] **TEST + IMPLEMENT: 20 — A sweep leaves out messages past their topic's max age**
+- [x] **TEST + IMPLEMENT: 20 — A sweep leaves out messages past their topic's max age**
   - Depends on: 19, 7
   - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxMaxAge"
   - Test files, in order:
