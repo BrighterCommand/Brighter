@@ -3180,7 +3180,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.76
   - References: ADR 0093 *How each store meets the last two properties*.
 
-- [ ] **TEST + IMPLEMENT: T3.83 - A first Firestore trip with a TTL sets Ttl to the stamp plus the TTL**
+- [x] **TEST + IMPLEMENT: T3.83 - A first Firestore trip with a TTL sets Ttl to the stamp plus the TTL**
   - **USE COMMAND**: `/tdd:test-first when a topic is first tripped through a firestore trip store with a ttl should set the Ttl field to the stamp plus the ttl as a timestamp`
   - Test location: "tests/Paramore.Brighter.Gcp.Tests/Firestore/CircuitBreaker"
   - Test file: `When_a_firestore_trip_is_first_written_should_set_its_expiry_from_the_stamp.cs`
