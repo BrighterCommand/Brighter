@@ -17,6 +17,12 @@ public class FailingOutbox(InMemoryOutbox inner)
 {
     public Exception? MarkDispatchedFailure { get; init; }
 
+    public Exception? AddFailure { get; init; }
+
+    public Exception? GetFailure { get; init; }
+
+    public Exception? OutstandingMessagesFailure { get; init; }
+
     public IAmABrighterTracer? Tracer
     {
         set => inner.Tracer = value;
@@ -49,7 +55,11 @@ public class FailingOutbox(InMemoryOutbox inner)
 
     public IEnumerable<Message> Get(IEnumerable<Id> messageIds, RequestContext requestContext, int outBoxTimeout = -1,
         Dictionary<string, object>? args = null)
-        => inner.Get(messageIds, requestContext, outBoxTimeout, args);
+    {
+        if (GetFailure is not null)
+            throw GetFailure;
+        return inner.Get(messageIds, requestContext, outBoxTimeout, args);
+    }
 
     public void MarkDispatched(Id id, RequestContext requestContext, DateTimeOffset? dispatchedAt = null,
         Dictionary<string, object>? args = null)
@@ -71,7 +81,9 @@ public class FailingOutbox(InMemoryOutbox inner)
     public Task AddAsync(Message message, RequestContext requestContext, int outBoxTimeout = -1,
         IAmABoxTransactionProvider<CommittableTransaction>? transactionProvider = null,
         CancellationToken cancellationToken = default)
-        => inner.AddAsync(message, requestContext, outBoxTimeout, transactionProvider, cancellationToken);
+        => AddFailure is not null
+            ? Task.FromException(AddFailure)
+            : inner.AddAsync(message, requestContext, outBoxTimeout, transactionProvider, cancellationToken);
 
     public Task AddAsync(IEnumerable<Message> messages, RequestContext? requestContext, int outBoxTimeout = -1,
         IAmABoxTransactionProvider<CommittableTransaction>? transactionProvider = null,
@@ -93,7 +105,9 @@ public class FailingOutbox(InMemoryOutbox inner)
 
     public Task<IEnumerable<Message>> GetAsync(IEnumerable<Id> messageIds, RequestContext requestContext,
         int outBoxTimeout = -1, Dictionary<string, object>? args = null, CancellationToken cancellationToken = default)
-        => inner.GetAsync(messageIds, requestContext, outBoxTimeout, args, cancellationToken);
+        => GetFailure is not null
+            ? Task.FromException<IEnumerable<Message>>(GetFailure)
+            : inner.GetAsync(messageIds, requestContext, outBoxTimeout, args, cancellationToken);
 
     public Task MarkDispatchedAsync(Id id, RequestContext requestContext, DateTimeOffset? dispatchedAt = null,
         Dictionary<string, object>? args = null, CancellationToken cancellationToken = default)
@@ -111,7 +125,9 @@ public class FailingOutbox(InMemoryOutbox inner)
     public Task<IEnumerable<Message>> OutstandingMessagesAsync(TimeSpan dispatchedSince, RequestContext requestContext,
         int pageSize = 100, int pageNumber = 1, IEnumerable<RoutingKey>? trippedTopics = null,
         Dictionary<string, object>? args = null, CancellationToken cancellationToken = default)
-        => inner.OutstandingMessagesAsync(dispatchedSince, requestContext, pageSize, pageNumber, trippedTopics, args, cancellationToken);
+        => OutstandingMessagesFailure is not null
+            ? Task.FromException<IEnumerable<Message>>(OutstandingMessagesFailure)
+            : inner.OutstandingMessagesAsync(dispatchedSince, requestContext, pageSize, pageNumber, trippedTopics, args, cancellationToken);
 
     public Task<int> GetOutstandingMessageCountAsync(TimeSpan dispatchedSince, RequestContext? requestContext,
         int maxCount = 100, Dictionary<string, object>? args = null, CancellationToken cancellationToken = default)
