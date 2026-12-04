@@ -52,6 +52,7 @@ public class DynamoDbTrippedTopicStore : IAmATrippedTopicStore
     private const string EndedAtAttribute = nameof(TrippedTopicItem.EndedAt);
     private const int MinimumTableNameLength = 3;
     private const int MaximumTableNameLength = 255;
+    private static readonly TimeSpan s_minimumTimeToLive = TimeSpan.FromDays(7);
 
     private readonly IAmazonDynamoDB _client;
     private readonly string _tableName;
@@ -61,11 +62,13 @@ public class DynamoDbTrippedTopicStore : IAmATrippedTopicStore
     /// </summary>
     /// <param name="client">The DynamoDB client.</param>
     /// <param name="tableName">The table that holds the trips; build it from <see cref="TrippedTopicItem"/>.</param>
-    /// <exception cref="ConfigurationException">The table name is not a safe identifier, or is not 3 to 255 characters long.</exception>
-    public DynamoDbTrippedTopicStore(IAmazonDynamoDB client, string tableName = "brighter_tripped_topics")
+    /// <param name="timeToLive">How long a trip row lives before DynamoDB may delete it, at least 7 days; null for no expiry.</param>
+    /// <exception cref="ConfigurationException">The table name is not a safe identifier or is not 3 to 255 characters long, or the time to live is under 7 days.</exception>
+    public DynamoDbTrippedTopicStore(IAmazonDynamoDB client, string tableName = "brighter_tripped_topics", TimeSpan? timeToLive = null)
     {
         Identifiers.AssertSafe(tableName, nameof(tableName));
         AssertLengthInRange(tableName);
+        AssertTimeToLiveAtLeastTheMinimum(timeToLive);
         _client = client;
         _tableName = tableName;
     }
@@ -75,6 +78,13 @@ public class DynamoDbTrippedTopicStore : IAmATrippedTopicStore
         if (tableName.Length is < MinimumTableNameLength or > MaximumTableNameLength)
             throw new ConfigurationException(
                 $"The trip table's name must be {MinimumTableNameLength} to {MaximumTableNameLength} characters, but is {tableName.Length}");
+    }
+
+    private static void AssertTimeToLiveAtLeastTheMinimum(TimeSpan? timeToLive)
+    {
+        if (timeToLive < s_minimumTimeToLive)
+            throw new ConfigurationException(
+                $"The trip table's time to live must be at least {s_minimumTimeToLive.TotalDays} days, but is {timeToLive}");
     }
 
     /// <inheritdoc />
