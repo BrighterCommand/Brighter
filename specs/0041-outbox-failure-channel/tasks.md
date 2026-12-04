@@ -693,7 +693,7 @@ ADR: steps 8, 9 and 10; Key Components `Publication.MaxAge` and `OutboxMaxAges`;
     - In `BackgroundDispatchUsingAsync`, when the ages are not empty, copy `args` and add `ExcludeExpiredArgsKey` before the `OutstandingMessagesAsync` fetch.
     - In `InMemoryOutbox.OutstandingMessages`, read the key and filter on `MessageHeader.TimeStamp < now − age`, strictly, and not on the time of the write, which test 2 needs. The async method keeps delegating to the sync one.
 
-- [ ] **TEST + IMPLEMENT: 21 — `InMemoryOutbox` returns only one topic's expired messages on request**
+- [x] **TEST + IMPLEMENT: 21 — `InMemoryOutbox` returns only one topic's expired messages on request**
   - Depends on: 20
   - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxMaxAge"
   - Test files, in order:
