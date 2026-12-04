@@ -92,6 +92,8 @@ void RunRows()
     Row("type-removed", () => CaseCandidatesFailures("type-removed"));
     Row("type-header", () => CaseCandidatesFailures("type-header"));
     Row("interface-member-removed", () => CaseCandidatesFailures("interface-member-removed"));
+    Row("property-field-event-removed", () => CaseCandidatesFailures("property-field-event-removed"));
+    Row("property-added-method-removed", () => CaseCandidatesFailures("property-added-method-removed"));
     Row("multiline-signature", () => CaseCandidatesFailures("multiline-signature"));
     Row("noise", () => CaseCandidatesFailures("noise", ["    {\"path\":\"src/Acme/Sprocket.cs\",\"status\":\"modified\"}"]));
     Row("nested", () => CaseCandidatesFailures("nested", ["    {\"path\":\"src/Acme/Sprocket.cs\",\"status\":\"modified\"}"]));

@@ -986,7 +986,7 @@ static class SurfaceComparer
         return unmatchedBase == 1 && sameName.Count == 1 ? sameName[0] : null;
     }
 
-    static string KindAndName(string key) => key.Substring(0, key.IndexOfAny(['(', '[']));
+    static string KindAndName(string key) => key.IndexOfAny(['(', '[']) is var open and >= 0 ? key[..open] : key;
 }
 
 static class SurfaceScanner
