@@ -3251,7 +3251,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.76
   - References: ADR 0093 *How trip rows are removed*.
 
-- [ ] **PROJECT: T3.88 - Phase 3f verification: Firestore, with no composite index**
+- [!] **PROJECT: T3.88 - Phase 3f verification: Firestore, with no composite index** <!-- RALPH-FAILED: the Google Cloud run (no composite index, AC-53) cannot be made locally; owner chose to check it in CI (gcp-ci). Local checks passed 2026-12-04: regeneration left no diff; Paramore.Brighter.Firestore and Paramore.Brighter.Outbox.Firestore build for all four targets, 0 warnings; Category=Firestore on the emulator 85 pass, 1 skipped (#4813), 15 known Inbox failures (CreateInbox has no emulator hook) on net9.0 and net10.0; ci.yml gcp-ci filter does not exclude Category=Firestore. -->
   - Regenerate. Run `tests/Paramore.Brighter.Gcp.Tests --filter "Category=Firestore"` against Google Cloud, on a project that has only Firestore's automatic single-field indexes. Every trip query succeeds (AC-53), and `gcp-ci` would fail on a missing composite index.
   - Confirm the CI GCP job's filter (`.github/workflows/ci.yml:872`) does not exclude `Category=Firestore` (it lists only `Category!=` exclusions), so the trip tests run on pushes and non-fork pull requests.
   - Build `Paramore.Brighter.Firestore` and `Paramore.Brighter.Outbox.Firestore` for every target.
