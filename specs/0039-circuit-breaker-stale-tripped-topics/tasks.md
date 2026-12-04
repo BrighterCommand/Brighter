@@ -3193,7 +3193,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.79
   - References: `src/Paramore.Brighter.Outbox.Firestore/FirestoreOutbox.cs:1297-1311`.
 
-- [ ] **CHARACTERISE: T3.84 - A later Firestore re-trip and a revive move Ttl forward**
+- [x] **CHARACTERISE: T3.84 - A later Firestore re-trip and a revive move Ttl forward**
   - **USE COMMAND**: `/tdd:test-first when a firestore trip is re-tripped with a later stamp or an ended row is revived should move the Ttl field forward from the new stamp`
   - Test location: "tests/Paramore.Brighter.Gcp.Tests/Firestore/CircuitBreaker"
   - Test files: `When_a_firestore_trip_is_re_tripped_later_should_move_its_expiry_forward.cs`, `When_an_ended_firestore_trip_is_revived_should_move_its_expiry_forward.cs`
