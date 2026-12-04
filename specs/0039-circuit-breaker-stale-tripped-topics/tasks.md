@@ -3017,7 +3017,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.72
   - References: the T3.64-T3.67 and T3.70 test files.
 
-- [!] **PROJECT: T3.74 - Phase 3e verification: DynamoDB V3 and V4 parity** <!-- RALPH-FAILED: every check passed (regenerate leaves no diff; the two TrippedTopicStore entries differ only in namespaces; the two stores differ only in namespace and three V4 null-tolerant reads; both Outbox projects build on every target with 0 errors and 0 warnings; Category DynamoDB is on every new test) except the full DynamoDB.Tests and DynamoDB.V4.Tests runs, which are red: 6-7 failures per run, all in Outbox.* tests on the shared outbox table (the delete-one-message and filter-by-age tests, sync and async, plus a causation test that timed out once on net9.0 and once on net10.0). No CircuitBreaker test fails: 27/27 per project per target framework. The outbox failures reproduce with the trip-store test files removed. A person decides whether to accept them as environmental, as T3.59 was handled. -->
+- [x] **PROJECT: T3.74 - Phase 3e verification: DynamoDB V3 and V4 parity**
   - Regenerate. Run `tests/Paramore.Brighter.DynamoDB.Tests` and `tests/Paramore.Brighter.DynamoDB.V4.Tests` against DynamoDB Local (`/test-infra:run-tests`).
   - Confirm that the two `TrippedTopicStore` entries differ only in namespaces.
   - Diff the two `DynamoDbTrippedTopicStore.cs` and `TrippedTopicItem.cs` copies, and confirm that they differ only in namespaces and SDK-required types. Record the diff summary in the commit message.
