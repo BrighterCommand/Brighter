@@ -2979,7 +2979,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.70, T3.69, T3.68, T3.67, T3.61a
   - References: `src/Paramore.Brighter.Outbox.DynamoDB.V4/`, `src/Paramore.Brighter.DynamoDb.V4/`, `tests/Paramore.Brighter.DynamoDB.V4.Tests/test-configuration.json`.
 
-- [ ] **CHARACTERISE: T3.72 - DynamoDB V4 rejects bad names and short TTLs, skips a lost end, keeps the P-pages bound and names a missing table, as V3 does**
+- [x] **CHARACTERISE: T3.72 - DynamoDB V4 rejects bad names and short TTLs, skips a lost end, keeps the P-pages bound and names a missing table, as V3 does**
   - **USE COMMAND**: `/tdd:test-first when the dynamodb v4 trip store is given the v3 name, ttl, lost end, paging and missing table cases should behave exactly as v3`
   - Test location: "tests/Paramore.Brighter.DynamoDB.V4.Tests/CircuitBreaker"
   - Test files: V4 copies of the T3.61a, T3.62, T3.63, T3.68 and T3.69 test files, one file per case, with the V4 namespaces only. One behaviour: V3 and V4 parity (FR-10.8).
