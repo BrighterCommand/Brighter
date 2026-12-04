@@ -850,7 +850,7 @@ namespace Paramore.Brighter.Extensions.DependencyInjection
                 true,
                 true,
                 OutboxMeter(serviceProvider),
-                null);
+                OutboxNotifications(serviceProvider));
         }
 
         /// <summary>
@@ -1041,6 +1041,55 @@ namespace Paramore.Brighter.Extensions.DependencyInjection
         public static ServiceProviderTransformerFactoryAsync TransformFactoryAsync(IServiceProvider provider)
         {
             return new ServiceProviderTransformerFactoryAsync(provider);
+        }
+
+        /// <summary>
+        /// Turns on outbox notifications: registers an <see cref="IAmAnOutboxNotificationRegistry"/> that the
+        /// outbox producer mediator raises notifications on, with one channel for each publication of the producer registry.
+        /// </summary>
+        /// <param name="brighterBuilder">The Brighter builder to add notifications to</param>
+        /// <param name="configure">
+        /// An optional action that sets the <see cref="OutboxNotificationOptions"/>; when null, the defaults apply
+        /// </param>
+        /// <returns>The Brighter builder to allow chaining of requests</returns>
+        /// <remarks>When called more than once, the options of the first call are kept.</remarks>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="brighterBuilder"/> is null</exception>
+        /// <exception cref="ConfigurationException">Thrown when the options are invalid; nothing is registered</exception>
+        public static IBrighterBuilder UseOutboxNotifications(
+            this IBrighterBuilder brighterBuilder,
+            Action<OutboxNotificationOptions>? configure = null)
+        {
+            if (brighterBuilder is null)
+                throw new ArgumentNullException(nameof(brighterBuilder));
+
+            var options = new OutboxNotificationOptions();
+            configure?.Invoke(options);
+            options.Validate();
+
+            brighterBuilder.Services.TryAddSingleton<IAmAnOutboxNotificationRegistry>(provider =>
+                new OutboxNotificationRegistry(provider.GetRequiredService<IAmAProducerRegistry>(), options));
+
+            return brighterBuilder;
+        }
+
+        /// <summary>
+        /// Gets the outbox notification registry, which <see cref="UseOutboxNotifications"/> registers.
+        /// </summary>
+        /// <param name="provider">The IoC container to request the registry from</param>
+        /// <returns>The registry, or null when outbox notifications are not turned on</returns>
+        /// <exception cref="ConfigurationException">
+        /// Thrown when another implementation of <see cref="IAmAnOutboxNotificationRegistry"/> is registered
+        /// </exception>
+        public static OutboxNotificationRegistry? OutboxNotifications(IServiceProvider provider)
+        {
+            var registry = provider.GetService<IAmAnOutboxNotificationRegistry>();
+            return registry switch
+            {
+                null => null,
+                OutboxNotificationRegistry notifications => notifications,
+                _ => throw new ConfigurationException(
+                    $"Outbox notifications need {nameof(OutboxNotificationRegistry)}, but {registry.GetType().FullName} is registered as {nameof(IAmAnOutboxNotificationRegistry)}.")
+            };
         }
         
         /// <summary>
