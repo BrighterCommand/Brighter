@@ -53,6 +53,12 @@ public sealed class FirestoreTrippedTopicStoreProvider : IAmATrippedTopicStorePr
     public Task<IAmATrippedTopicStore> CreateStoreAsync() =>
         Task.FromResult<IAmATrippedTopicStore>(new FirestoreTrippedTopicStore(_connectionProvider, _configuration));
 
+    public IAmATrippedTopicStore CreateStoreWithTtl(TimeSpan timeToLive)
+    {
+        var configuration = Configuration.CreateTrippedTopics(_collection, timeToLive);
+        return new FirestoreTrippedTopicStore(new FirestoreConnectionProvider(configuration), configuration);
+    }
+
     public IAmATrippedTopicStore CreateStoreOverTheSameTable() =>
         new FirestoreTrippedTopicStore(new FirestoreConnectionProvider(_configuration), _configuration);
 

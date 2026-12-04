@@ -52,6 +52,7 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
     private const string TopicField = "Topic";
     private const string TripTimeField = "TripTime";
     private const string EndedAtField = "EndedAt";
+    private const string TtlField = "Ttl";
     private const int BatchSize = 500;
     private static readonly TimeSpan s_minimumTtl = TimeSpan.FromDays(7);
 
@@ -307,22 +308,26 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
         await client.CommitAsync(request, CallSettings.FromCancellationToken(cancellationToken)).ConfigureAwait(false);
     }
 
-    private Write ToWrite(string topic, DateTimeOffset tripTime, DateTimeOffset? endedAt) =>
-        new()
+    private Write ToWrite(string topic, DateTimeOffset tripTime, DateTimeOffset? endedAt)
+    {
+        var document = new Document
         {
-            Update = new Document
+            Name = _configuration.GetDocumentName(_collectionName, ToDocumentId(topic)),
+            Fields =
             {
-                Name = _configuration.GetDocumentName(_collectionName, ToDocumentId(topic)),
-                Fields =
-                {
-                    [TopicField] = new Value { StringValue = topic },
-                    [TripTimeField] = new Value { TimestampValue = Timestamp.FromDateTimeOffset(tripTime) },
-                    [EndedAtField] = endedAt is { } ended
-                        ? new Value { TimestampValue = Timestamp.FromDateTimeOffset(ended) }
-                        : new Value { NullValue = Google.Protobuf.WellKnownTypes.NullValue.NullValue }
-                }
+                [TopicField] = new Value { StringValue = topic },
+                [TripTimeField] = new Value { TimestampValue = Timestamp.FromDateTimeOffset(tripTime) },
+                [EndedAtField] = endedAt is { } ended
+                    ? new Value { TimestampValue = Timestamp.FromDateTimeOffset(ended) }
+                    : new Value { NullValue = Google.Protobuf.WellKnownTypes.NullValue.NullValue }
             }
         };
+
+        if (_configuration.TrippedTopics!.Ttl is { } ttl)
+            document.Fields[TtlField] = new Value { TimestampValue = Timestamp.FromDateTimeOffset(tripTime + ttl) };
+
+        return new Write { Update = document };
+    }
 
     private static StoredTrip ToStoredTrip(Document document)
     {

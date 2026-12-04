@@ -34,7 +34,7 @@ public static class Configuration
         };
     }
     
-    public static FirestoreConfiguration CreateTrippedTopics(string collection)
+    public static FirestoreConfiguration CreateTrippedTopics(string collection, TimeSpan? timeToLive = null)
     {
         return new FirestoreConfiguration(GatewayFactory.GetProjectId(), DatabaseName)
         {
@@ -42,7 +42,8 @@ public static class Configuration
             Configure = ConfigureEmulator,
             TrippedTopics = new FirestoreCollection
             {
-                Name = collection
+                Name = collection,
+                Ttl = timeToLive
             }
         };
     }
