@@ -3164,7 +3164,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.76
   - References: ADR 0093 *`FirestoreTrippedTopicStore`*.
 
-- [ ] **CHARACTERISE: T3.82 - 501 expired Firestore rows are ended in two transactions**
+- [x] **CHARACTERISE: T3.82 - 501 expired Firestore rows are ended in two transactions**
   - **USE COMMAND**: `/tdd:test-first when firestore end expired finds 501 run-out rows should end all of them in two transactions at one query plus three rpcs per batch of 500`
   - Test location: "tests/Paramore.Brighter.Gcp.Tests/Firestore/CircuitBreaker"
   - Test file: `When_501_firestore_trips_have_expired_should_end_them_in_two_transactions.cs`
