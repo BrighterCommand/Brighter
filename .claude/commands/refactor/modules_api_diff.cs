@@ -1318,15 +1318,19 @@ static class SurfaceScanner
                 {
                     text = $"{text} {AccessorList(terminator)}";
                 }
-                var member = new MemberSurface(key.Key, modifiers, text, new SourceLocation(path, tokens[first].Line), key.IsQualified, obsoleteError, HasBody(key, terminator));
-                if (!type.Members.Any(known => known.Key == member.Key && known.Text == member.Text && known.Location == member.Location))
-                {
-                    type.Members.Add(member);
-                }
+                AddMember(type, new MemberSurface(key.Key, modifiers, text, new SourceLocation(path, tokens[first].Line), key.IsQualified, obsoleteError, HasBody(key, terminator)));
             }
 
             index = terminator;
             SkipBody();
+        }
+
+        static void AddMember(TypeSurface type, MemberSurface member)
+        {
+            if (!type.Members.Any(known => known.Key == member.Key && known.Text == member.Text && known.Location == member.Location))
+            {
+                type.Members.Add(member);
+            }
         }
 
         bool HasBody(MemberName key, int terminator) => tokens[terminator].Text switch
