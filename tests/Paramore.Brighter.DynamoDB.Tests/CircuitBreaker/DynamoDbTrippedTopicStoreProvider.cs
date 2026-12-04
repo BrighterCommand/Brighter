@@ -42,6 +42,8 @@ public sealed class DynamoDbTrippedTopicStoreProvider : IAmATrippedTopicStorePro
 {
     private string? _tableName;
 
+    public string TableName => _tableName!;
+
     public async Task<IAmATrippedTopicStore> CreateStoreAsync()
     {
         await EnsureTableAsync();

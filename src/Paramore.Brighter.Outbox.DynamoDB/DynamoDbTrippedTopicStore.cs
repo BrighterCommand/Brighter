@@ -95,16 +95,11 @@ public class DynamoDbTrippedTopicStore : IAmATrippedTopicStore
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var scan = await _client.ScanAsync(new ScanRequest
-        {
-            TableName = _tableName,
-            ConsistentRead = true,
-            FilterExpression = $"attribute_not_exists({EndedAtAttribute}) AND {TripTimeAttribute} <= :cutoff",
-            ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":cutoff"] = Ticks(window.Cutoff) }
-        }, cancellationToken).ConfigureAwait(false);
+        var items = await ScanAllAsync(
+            $"attribute_not_exists({EndedAtAttribute}) AND {TripTimeAttribute} <= :cutoff", window, cancellationToken).ConfigureAwait(false);
 
-        var ended = new List<TopicTrip>(scan.Items.Count);
-        foreach (var item in scan.Items)
+        var ended = new List<TopicTrip>(items.Count);
+        foreach (var item in items)
         {
             var marked = await MarkEndedAsync(item[TopicAttribute].S, window, cancellationToken).ConfigureAwait(false);
             if (marked is null) continue;
@@ -120,17 +115,34 @@ public class DynamoDbTrippedTopicStore : IAmATrippedTopicStore
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var scan = await _client.ScanAsync(new ScanRequest
-        {
-            TableName = _tableName,
-            ConsistentRead = true,
-            FilterExpression = $"attribute_not_exists({EndedAtAttribute}) AND {TripTimeAttribute} > :cutoff",
-            ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":cutoff"] = Ticks(window.Cutoff) }
-        }, cancellationToken).ConfigureAwait(false);
+        var items = await ScanAllAsync(
+            $"attribute_not_exists({EndedAtAttribute}) AND {TripTimeAttribute} > :cutoff", window, cancellationToken).ConfigureAwait(false);
 
-        return scan.Items
+        return items
             .Select(item => new TopicTrip(new RoutingKey(item[TopicAttribute].S), ToStamp(item[TripTimeAttribute])))
             .ToList();
+    }
+
+    private async Task<List<Dictionary<string, AttributeValue>>> ScanAllAsync(string filter, TripWindow window, CancellationToken cancellationToken)
+    {
+        var items = new List<Dictionary<string, AttributeValue>>();
+        Dictionary<string, AttributeValue>? startKey = null;
+        do
+        {
+            var scan = await _client.ScanAsync(new ScanRequest
+            {
+                TableName = _tableName,
+                ConsistentRead = true,
+                FilterExpression = filter,
+                ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":cutoff"] = Ticks(window.Cutoff) },
+                ExclusiveStartKey = startKey
+            }, cancellationToken).ConfigureAwait(false);
+
+            items.AddRange(scan.Items);
+            startKey = scan.LastEvaluatedKey is { Count: > 0 } ? scan.LastEvaluatedKey : null;
+        } while (startKey is not null);
+
+        return items;
     }
 
     /// <inheritdoc />
