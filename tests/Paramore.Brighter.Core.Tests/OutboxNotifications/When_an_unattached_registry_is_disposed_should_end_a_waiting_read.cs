@@ -22,7 +22,8 @@ public class RegistryDisposeTests
         var received = 0;
         var reading = Task.Run(async () =>
         {
-            await foreach (var _ in channel.ReadAllAsync(CancellationToken.None)) received++;
+            await foreach (var _ in channel.ReadAllAsync(CancellationToken.None))
+                received++;
         });
         await Task.Delay(100);
         Assert.False(reading.IsCompleted);
