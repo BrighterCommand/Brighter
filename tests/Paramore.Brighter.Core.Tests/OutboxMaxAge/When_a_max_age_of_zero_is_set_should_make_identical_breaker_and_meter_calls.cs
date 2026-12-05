@@ -1,0 +1,204 @@
+﻿#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using System.Transactions;
+using Microsoft.Extensions.Time.Testing;
+using Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
+using Paramore.Brighter.Core.Tests.Observability.StaleMessages;
+using Paramore.Brighter.Core.Tests.Observability.TestDoubles;
+using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
+using Paramore.Brighter.Extensions;
+using Paramore.Brighter.Observability;
+using Polly.Registry;
+using Xunit;
+
+namespace Paramore.Brighter.Core.Tests.OutboxMaxAge;
+
+[Collection(StaleMessageLoggingCollection.Name)]
+public class ZeroMaxAgeBreakerAndMeterParityTests
+{
+    [Fact]
+    public async Task When_a_max_age_of_zero_is_set_should_make_identical_breaker_and_meter_calls()
+    {
+        //Arrange
+        var withoutMaxAge = new Probes(maxAge: null);
+        var withZeroMaxAge = new Probes(maxAge: TimeSpan.Zero);
+
+        //Act
+        await RunTheScriptedFailuresAsync(withoutMaxAge);
+        await RunTheScriptedFailuresAsync(withZeroMaxAge);
+
+        //Assert
+        Assert.Equal(
+            [
+                "CoolDown", "TripTopic(async-send)", "CoolDown", "TripTopic(batch)",
+                "TripTopic(sync-confirmation)", "TripTopic(async-confirmation)", "CoolDown", "CoolDown"
+            ],
+            withoutMaxAge.Breaker.Calls);
+        Assert.Equal(withoutMaxAge.Breaker.Calls, withZeroMaxAge.Breaker.Calls);
+        Assert.Equal([(new RoutingKey("success"), OutboxClearSource.Sweeper)], withoutMaxAge.Meter.Cleared);
+        Assert.Equal(withoutMaxAge.Meter.Added, withZeroMaxAge.Meter.Added);
+        Assert.Equal(withoutMaxAge.Meter.Cleared, withZeroMaxAge.Meter.Cleared);
+        Assert.Equal([(TimeSpan.FromSeconds(2), new RoutingKey("success"), OutboxClearSource.Sweeper)], withoutMaxAge.Meter.Durations);
+        Assert.Equal(withoutMaxAge.Meter.Durations, withZeroMaxAge.Meter.Durations);
+    }
+
+    private static async Task RunTheScriptedFailuresAsync(Probes probes)
+    {
+        FailTheSyncSend(probes);
+        await FailAnAsyncSendAsync(probes);
+        await FailABatchAsync(probes);
+        FailTheSyncConfirmation(probes);
+        await FailAnAsyncConfirmationAsync(probes);
+        FailTheSyncMarkDispatched(probes);
+        await FailAnAsyncMarkDispatchedAsync(probes);
+        await SucceedAsync(probes);
+    }
+
+    private static void FailTheSyncSend(Probes probes)
+    {
+        var topic = new RoutingKey("sync-send");
+        var producer = new FakeErroringMessageProducerSync();
+        producer.Publication.Topic = topic;
+        var producerRegistry = RegistryFor(topic, producer, probes);
+        using var mediator = MediatorFor(producerRegistry, new InMemoryOutbox(probes.TimeProvider), probes);
+        var message = MessageOn(topic, probes);
+        var context = new RequestContext();
+
+        mediator.AddToOutbox(message, context);
+        mediator.ClearOutbox([message.Id], context);
+    }
+
+    private static async Task FailAnAsyncSendAsync(Probes probes)
+    {
+        var topic = new RoutingKey("async-send");
+        var producerRegistry = RegistryFor(topic, new ScriptedThrowingProducerAsync(topic, BrokerFailure()), probes);
+        using var mediator = MediatorFor(producerRegistry, new InMemoryOutbox(probes.TimeProvider), probes);
+        var context = new RequestContext();
+
+        await mediator.AddToOutboxAsync(MessageOn(topic, probes), context);
+        await mediator.ClearOutstandingFromOutboxAsync(1, TimeSpan.Zero, useBulk: false, context);
+    }
+
+    private static async Task FailABatchAsync(Probes probes)
+    {
+        var topic = new RoutingKey("batch");
+        var producerRegistry = RegistryFor(topic, new NonConfirmingBulkProducerAsync(topic, BrokerFailure()), probes);
+        using var mediator = MediatorFor(producerRegistry, new InMemoryOutbox(probes.TimeProvider), probes);
+        var context = new RequestContext();
+
+        await mediator.AddToOutboxAsync(MessageOn(topic, probes), context);
+        probes.TimeProvider.Advance(TimeSpan.FromSeconds(1));
+        await mediator.ClearOutstandingFromOutboxAsync(1, TimeSpan.Zero, useBulk: true, context);
+    }
+
+    private static void FailTheSyncConfirmation(Probes probes)
+    {
+        var topic = new RoutingKey("sync-confirmation");
+        var producer = new SyncConfirmingProducer(topic, BrokerFailure());
+        var producerRegistry = RegistryFor(topic, producer, probes);
+        using var mediator = MediatorFor(producerRegistry, new InMemoryOutbox(probes.TimeProvider), probes);
+
+        producer.Confirm(new PublishConfirmationResult(false, new Id("sync-confirmation-1"), topic, null));
+    }
+
+    private static async Task FailAnAsyncConfirmationAsync(Probes probes)
+    {
+        var topic = new RoutingKey("async-confirmation");
+        var producer = new AsyncCallbackConfirmingProducer(topic);
+        var producerRegistry = RegistryFor(topic, producer, probes);
+        using var mediator = MediatorFor(producerRegistry, new InMemoryOutbox(probes.TimeProvider), probes);
+
+        await producer.ConfirmAsync(new PublishConfirmationResult(false, new Id("async-confirmation-1"), topic, null));
+    }
+
+    private static void FailTheSyncMarkDispatched(Probes probes)
+    {
+        var topic = new RoutingKey("sync-mark");
+        var producerRegistry = RegistryFor(topic, new NonConfirmingProducerSync(topic), probes);
+        var outbox = new FailingOutbox(new InMemoryOutbox(probes.TimeProvider))
+        {
+            MarkDispatchedFailure = new InvalidOperationException("outbox unavailable")
+        };
+        using var mediator = MediatorFor(producerRegistry, outbox, probes);
+        var message = MessageOn(topic, probes);
+        var context = new RequestContext();
+
+        mediator.AddToOutbox(message, context);
+        mediator.ClearOutbox([message.Id], context);
+    }
+
+    private static async Task FailAnAsyncMarkDispatchedAsync(Probes probes)
+    {
+        var topic = new RoutingKey("async-mark");
+        var producerRegistry = RegistryFor(topic, new NonConfirmingProducerAsync(topic), probes);
+        var outbox = new FailingOutbox(new InMemoryOutbox(probes.TimeProvider))
+        {
+            MarkDispatchedFailure = new InvalidOperationException("outbox unavailable")
+        };
+        using var mediator = MediatorFor(producerRegistry, outbox, probes);
+        var context = new RequestContext();
+
+        await mediator.AddToOutboxAsync(MessageOn(topic, probes), context);
+        await mediator.ClearOutstandingFromOutboxAsync(1, TimeSpan.Zero, useBulk: false, context);
+    }
+
+    private static async Task SucceedAsync(Probes probes)
+    {
+        var topic = new RoutingKey("success");
+        var producerRegistry = RegistryFor(topic, new NonConfirmingProducerAsync(topic), probes);
+        using var mediator = MediatorFor(producerRegistry, new InMemoryOutbox(probes.TimeProvider), probes);
+        var context = new RequestContext();
+
+        await mediator.AddToOutboxAsync(MessageOn(topic, probes), context);
+        probes.TimeProvider.Advance(TimeSpan.FromSeconds(1));
+        await mediator.ClearOutstandingFromOutboxAsync(1, TimeSpan.Zero, useBulk: false, context);
+    }
+
+    private static Exception BrokerFailure() => new InvalidOperationException("broker unavailable");
+
+    private static ProducerRegistry RegistryFor(RoutingKey topic, IAmAMessageProducer producer, Probes probes)
+    {
+        producer.Publication.MaxAge = probes.MaxAge;
+        return new ProducerRegistry(new Dictionary<RoutingKey, IAmAMessageProducer> { { topic, producer } });
+    }
+
+    private static Message MessageOn(RoutingKey topic, Probes probes)
+        => new(
+            new MessageHeader(
+                new Id($"{topic.Value}-1"),
+                topic,
+                MessageType.MT_COMMAND,
+                timeStamp: probes.TimeProvider.GetUtcNow() - TimeSpan.FromSeconds(1)),
+            new MessageBody("{}"));
+
+    private static OutboxProducerMediator<Message, CommittableTransaction> MediatorFor(
+        ProducerRegistry producerRegistry,
+        IAmAnOutbox outbox,
+        Probes probes)
+        => new(
+            producerRegistry,
+            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
+            new EmptyMessageTransformerFactory(),
+            new EmptyMessageTransformerFactoryAsync(),
+            tracer: null,
+            new FindPublicationByPublicationTopicOrRequestType(),
+            outbox: outbox,
+            outboxCircuitBreaker: probes.Breaker,
+            timeProvider: probes.TimeProvider,
+            outboxMeter: probes.Meter);
+
+    private sealed class Probes(TimeSpan? maxAge)
+    {
+        public TimeSpan? MaxAge { get; } = maxAge;
+
+        public FakeTimeProvider TimeProvider { get; } = new(new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero));
+
+        public CountingOutboxCircuitBreaker Breaker { get; } = new();
+
+        public SpyOutboxMeter Meter { get; } = new();
+    }
+}
