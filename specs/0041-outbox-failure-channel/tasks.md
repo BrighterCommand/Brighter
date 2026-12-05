@@ -715,7 +715,7 @@ ADR: steps 8, 9 and 10; Key Components `Publication.MaxAge` and `OutboxMaxAges`;
     - Read `OnlyExpiredArgsKey` beside the exclude key in `InMemoryOutbox.OutstandingMessages`.
     - Compute the cutoff with a guard against underflow. The guard covers both keys, which test 4 needs.
 
-- [ ] **CHARACTERISE: 22 — Born-green tests for max age on the sweep and in `InMemoryOutbox`**
+- [x] **CHARACTERISE: 22 — Born-green tests for max age on the sweep and in `InMemoryOutbox`**
   - Depends on: 1, 14, 19, 20, 21
   - 13 items, in order. Each item, and each file of an item that lists several, goes through its own `/tdd:test-first`, its own RED mutation and its own approval gate, as the CHARACTERISE rules in the header say. The task ends in one `test:` commit.
   - **22.1 — A message exactly at its max age is still sent**
