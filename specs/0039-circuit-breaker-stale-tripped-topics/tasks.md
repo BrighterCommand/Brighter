@@ -3299,7 +3299,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.90
   - References: `tests/Paramore.Brighter.Test.Generator.Tests/GeneratedFileAudit/GatewayConformanceAudit.cs:69,:106,:143`, `When_auditing_synthetic_gateway_conformance_configuration_should_report_unconfigured_and_doubly_configured_gateways.cs`.
 
-- [ ] **CHARACTERISE: T3.92 - The repository audit finds every outbox backend named by exactly one trip store**
+- [x] **CHARACTERISE: T3.92 - The repository audit finds every outbox backend named by exactly one trip store**
   - **USE COMMAND**: `/tdd:test-first when the trip store audit runs over the repository should find every src/Paramore.Brighter.Outbox directory except Hosting named by exactly one configured store type`
   - Test location: "tests/Paramore.Brighter.Test.Generator.Tests/GeneratedFileAudit"
   - Test file: `When_auditing_trip_store_configuration_should_find_every_outbox_named_exactly_once.cs`
