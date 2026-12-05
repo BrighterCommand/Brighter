@@ -3314,7 +3314,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.91
   - References: `tests/Paramore.Brighter.Test.Generator.Tests/GeneratedFileAudit/When_auditing_gateway_conformance_configuration_should_find_every_gateway_named_exactly_once.cs`, `src/Paramore.Brighter.Outbox.*`.
 
-- [ ] **DOC: T3.93 - Make the ADR 0089 amendments ADR 0093 lists, and rewrite its Status note**
+- [x] **DOC: T3.93 - Make the ADR 0089 amendments ADR 0093 lists, and rewrite its Status note**
   - In `docs/adr/0089-distributed-outbox-circuit-breaker.md`, make each edit from ADR 0093 *Scope*, *Amends ADR 0089*:
     - **Status**: rewrite the 2026-11-20 note (`:42`) to state what changed. ADR 0093 adds stores for Sqlite, Spanner, MongoDb, DynamoDB, DynamoDB V4 and Firestore, each provisioned by its outbox's route. The store contract suite is generated. A document store may let its database delete rows by TTL, with a 7-day floor and the one FR-4.4 exception. *Where this ADR sits* (`:122-127`) already lists both ADRs; confirm it.
     - *Scope*: remove the Out of scope bullet "Trip stores for Sqlite, DynamoDB, MongoDb, Firestore and Spanner". Point the FR-7.4 In scope bullet to ADR 0093 for the six new stores.
