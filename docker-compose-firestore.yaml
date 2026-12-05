@@ -1,0 +1,14 @@
+# Google Cloud Firestore emulator for the Gcp.Tests Firestore tests.
+#
+# Set FIRESTORE_EMULATOR_HOST=localhost:8086 inline on each test command, and
+# GOOGLE_CLOUD_PROJECT=brighter-test.
+services:
+  firestore-emulator:
+    image: gcr.io/google.com/cloudsdktool/cloud-sdk:emulators
+    container_name: gcp-firestore-emulator
+    command: >
+      gcloud beta emulators firestore start
+      --host-port=0.0.0.0:8086
+      --project=brighter-test
+    ports:
+      - "8086:8086"
