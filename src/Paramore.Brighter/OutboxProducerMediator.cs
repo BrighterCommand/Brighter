@@ -210,7 +210,7 @@ namespace Paramore.Brighter
             _tracer = tracer;
             _publicationFinder = publicationFinder;
 
-            _notifications?.Attach(_producerRegistry);
+            _notifications?.Attach(_producerRegistry, _timeProvider);
             ConfigureCallbacks(requestContextFactory.Create());
         }
 
@@ -1630,10 +1630,28 @@ namespace Paramore.Brighter
             var channel = _notifications?.ChannelFor(producer);
             if (channel is null) return;
 
-            foreach (var id in batch.Ids())
+            try
             {
-                channel.Raise(
-                    id, batch.RoutingKey, OutboxNotificationKind.SendFailed, failure, _timeProvider.GetUtcNow());
+                foreach (var id in batch.Ids())
+                {
+                    channel.Raise(
+                        id, batch.RoutingKey, OutboxNotificationKind.SendFailed, failure, _timeProvider.GetUtcNow());
+                }
+            }
+            catch (Exception ex)
+            {
+                LogBatchRaiseFault(channel, ex);
+            }
+        }
+
+        private static void LogBatchRaiseFault(OutboxNotificationChannel channel, Exception ex)
+        {
+            try
+            {
+                Log.BatchRaiseFaulted(s_logger, channel.Key.RoutingKey, channel.Key.Type, ex.GetType().FullName);
+            }
+            catch (Exception)
+            {
             }
         }
 
@@ -1782,6 +1800,9 @@ namespace Paramore.Brighter
 
             [LoggerMessage(LogLevel.Warning, "Outbox metric recording failed; the metric has been dropped but the Outbox operation was unaffected")]
             public static partial void OutboxMetricsFault(ILogger logger, Exception ex);
+
+            [LoggerMessage(LogLevel.Warning, "Outbox notification channel for topic '{Topic}' and type '{Type}' failed to raise notifications for a batch: {ExceptionType}")]
+            public static partial void BatchRaiseFaulted(ILogger logger, RoutingKey topic, CloudEventsType type, string? exceptionType);
         }
     }
 }

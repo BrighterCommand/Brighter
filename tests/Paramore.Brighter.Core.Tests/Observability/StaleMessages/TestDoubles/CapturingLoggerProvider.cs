@@ -49,7 +49,7 @@ public sealed class CapturingLoggerProvider : ILoggerProvider
     private readonly ConcurrentDictionary<string, byte> _capturedCategories = new();
     private readonly object _holdLock = new();
     private Func<CapturedLogEntry, bool>? _hold;
-    private (Func<CapturedLogEntry, bool> Match, Exception Exception)? _throw;
+    private (Func<CapturedLogEntry, bool> Match, Exception Exception, bool Once)? _throw;
     private ManualResetEventSlim _released = new(true);
     private TaskCompletionSource<bool> _entryHeld = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -109,7 +109,19 @@ public sealed class CapturingLoggerProvider : ILoggerProvider
     public void ThrowOnce(Func<CapturedLogEntry, bool> match, Exception exception)
     {
         lock (_holdLock)
-            _throw = (match, exception);
+            _throw = (match, exception, true);
+    }
+
+    /// <summary>
+    /// Makes the logger throw <paramref name="exception"/> instead of recording every captured entry matching
+    /// <paramref name="match"/>, until the next <see cref="Reset"/>.
+    /// </summary>
+    /// <param name="match">Selects the entries to throw on.</param>
+    /// <param name="exception">The exception the logger throws.</param>
+    public void ThrowAlways(Func<CapturedLogEntry, bool> match, Exception exception)
+    {
+        lock (_holdLock)
+            _throw = (match, exception, false);
     }
 
     /// <summary>Lets the held thread, and any entry still to be held, go on.</summary>
@@ -147,7 +159,8 @@ public sealed class CapturingLoggerProvider : ILoggerProvider
             if (_throw is not { } toThrow || !toThrow.Match(entry))
                 return;
 
-            _throw = null;
+            if (toThrow.Once)
+                _throw = null;
             exception = toThrow.Exception;
         }
 

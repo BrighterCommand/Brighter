@@ -110,7 +110,7 @@ public sealed class OutboxNotificationRegistry : IAmAnOutboxNotificationRegistry
         }
     }
 
-    internal void Attach(IAmAProducerRegistry producerRegistry)
+    internal void Attach(IAmAProducerRegistry producerRegistry, TimeProvider timeProvider)
     {
         if (_attached)
         {
@@ -123,6 +123,11 @@ public sealed class OutboxNotificationRegistry : IAmAnOutboxNotificationRegistry
             {
                 throw new ConfigurationException("The outbox notification registry was not built from the mediator's producer registry.");
             }
+        }
+
+        foreach (var channel in _channels.Values)
+        {
+            channel.UseClock(timeProvider);
         }
 
         _attached = true;

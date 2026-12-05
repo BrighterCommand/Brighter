@@ -28,17 +28,24 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Channels;
+using Microsoft.Extensions.Logging;
+using Paramore.Brighter.Logging;
 
 namespace Paramore.Brighter;
 
 /// <summary>
 /// The outbox notifications of one publication, held until a subscriber reads them.
 /// </summary>
-public sealed class OutboxNotificationChannel : IAmAnOutboxNotificationChannel
+public sealed partial class OutboxNotificationChannel : IAmAnOutboxNotificationChannel
 {
+    private static readonly ILogger s_logger = ApplicationLogging.CreateLogger<OutboxNotificationChannel>();
+    private static readonly TimeSpan s_warningInterval = TimeSpan.FromSeconds(60);
+
     private readonly Channel<OutboxNotification> _buffer;
     private readonly OutboxNotificationKind _kinds;
     private long _droppedCount;
+    private long _nextWarningTicks;
+    private TimeProvider? _clock;
 
     internal OutboxNotificationChannel(ProducerKey key, OutboxNotificationOptions options)
     {
@@ -53,7 +60,7 @@ public sealed class OutboxNotificationChannel : IAmAnOutboxNotificationChannel
                 SingleReader = false,
                 SingleWriter = false
             },
-            _ => Interlocked.Increment(ref _droppedCount));
+            _ => CountDrop());
     }
 
     /// <inheritdoc />
@@ -86,13 +93,58 @@ public sealed class OutboxNotificationChannel : IAmAnOutboxNotificationChannel
 
     internal void Raise(Id messageId, RoutingKey? topic, OutboxNotificationKind kind, Exception? exception, DateTimeOffset occurredAt)
     {
-        if ((kind & _kinds) == 0)
-            return;
+        try
+        {
+            if ((kind & _kinds) == 0)
+                return;
 
-        var notification = new OutboxNotification(messageId, topic ?? RoutingKey.Empty, kind, exception, occurredAt);
-        if (!_buffer.Writer.TryWrite(notification))
-            Interlocked.Increment(ref _droppedCount);
+            var notification = new OutboxNotification(messageId, topic ?? RoutingKey.Empty, kind, exception, occurredAt);
+            if (!_buffer.Writer.TryWrite(notification))
+                Interlocked.Increment(ref _droppedCount);
+        }
+        catch (Exception ex)
+        {
+            LogRaiseFault(ex);
+        }
     }
 
     internal void Close() => _buffer.Writer.TryComplete();
+
+    internal void UseClock(TimeProvider clock) => _clock = clock;
+
+    private void LogRaiseFault(Exception ex)
+    {
+        try
+        {
+            Log.RaiseFaulted(s_logger, Key.RoutingKey, Key.Type, ex.GetType().FullName);
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    private void CountDrop()
+    {
+        var droppedCount = Interlocked.Increment(ref _droppedCount);
+        WarnIfDue(droppedCount);
+    }
+
+    private void WarnIfDue(long droppedCount)
+    {
+        var now = _clock!.GetUtcNow().UtcTicks;
+        var next = Interlocked.Read(ref _nextWarningTicks);
+        if (now < next || Interlocked.CompareExchange(ref _nextWarningTicks, now + s_warningInterval.Ticks, next) != next)
+            return;
+
+        Log.ChannelFull(s_logger, Key.RoutingKey, Key.Type, droppedCount);
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(LogLevel.Warning, "Outbox notification channel for topic '{Topic}' and type '{Type}' is full; notifications dropped so far: {DroppedCount}")]
+        public static partial void ChannelFull(ILogger logger, RoutingKey topic, CloudEventsType type, long droppedCount);
+
+        [LoggerMessage(LogLevel.Warning, "Outbox notification channel for topic '{Topic}' and type '{Type}' caught a fault while raising a notification: {ExceptionType}")]
+        public static partial void RaiseFaulted(ILogger logger, RoutingKey topic, CloudEventsType type, string? exceptionType);
+    }
 }
