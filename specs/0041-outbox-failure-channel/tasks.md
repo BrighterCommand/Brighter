@@ -511,7 +511,7 @@ ADR: steps 5 (close) and 7; sections "How the drop warning stays limited" and "H
     - Once the counter is in, run task 11 test 3 under the mutation "count a kind that is not chosen as dropped", and confirm it fails on `DroppedCount`.
     - Once the counter is in, run test 13.9 under the mutation "when a registry raises, also count a drop on every other registry's channel for the same key", and confirm it fails on the second channel's `DroppedCount`.
 
-- [ ] **TEST + IMPLEMENT: 17 — Drops are warned about at most once a minute, and a fault in the feature never reaches the publish path**
+- [x] **TEST + IMPLEMENT: 17 — Drops are warned about at most once a minute, and a fault in the feature never reaches the publish path**
   - Depends on: 8, 14, 16
   - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxNotifications" (every file joins `[Collection(StaleMessageLoggingCollection.Name)]`)
   - Test files, in order:
@@ -525,6 +525,10 @@ ADR: steps 5 (close) and 7; sections "How the drop warning stays limited" and "H
        - **USE COMMAND**: `/tdd:test-first when a batch throws while its ids are read should log only the exception type and return`
     5. `When_a_second_mediator_with_another_clock_is_rejected_should_keep_warning_on_the_first_clock.cs` (ADR: `Attach` is atomic; two `FakeTimeProvider`s, capacity 1)
        - **USE COMMAND**: `/tdd:test-first when a second mediator with another clock is rejected should keep warning on the first clock`
+    6. `When_the_logger_throws_on_every_channel_entry_should_return_from_each_clear.cs` (NFR-2, AC-35; the arrangement of test 2, with a new `CapturingLoggerProvider.ThrowAlways` that throws on every channel entry, added beside `ThrowOnce` and cleared by `Reset`. Test 3's code logs the fault through the same logger, so this test is RED on the second clear until the fault log has its own guard)
+       - **USE COMMAND**: `/tdd:test-first when the logger throws on every channel entry should return from each clear`
+    7. `When_the_batch_guards_log_throws_should_return_from_the_batch_call.cs` (NFR-2, AC-39 batch guard; the arrangement of test 4, with `CapturingLoggerProvider.ThrowOnce` matching the batch guard's entry only. Test 4's code logs through the same logger, so this test is RED on the batch call returning until the guard's log has its own guard)
+       - **USE COMMAND**: `/tdd:test-first when the batch guard's log throws should return from the batch call`
   - Test 5 is RED if test 1's code stores the clock before the checks of task 8. If it is green on arrival, take it out of this slice and run it as the last item of CHARACTERISE 18, with the RED mutation "store the clock before the checks".
   - Test should verify:
     - Exactly two `Warning` entries, at T and T + 60 s, each naming the key and the dropped count at that time. No such entry when nothing drops.
@@ -532,6 +536,7 @@ ADR: steps 5 (close) and 7; sections "How the drop warning stays limited" and "H
     - A fault entry names the exception type, has a null `Exception`, and contains no message body.
     - In test 4 the batch call returns, and the counting breaker records a `TripTopic` call for the batch's topic.
     - In test 5, both clocks start at the same instant. A drop at T writes the first `Warning`. A second mediator with the second clock is then rejected. A drop once only the second clock has advanced 60 s writes no new `Warning`, and a drop once the first clock has advanced 60 s writes one.
+    - In test 6 each clear returns with no exception. In test 7 the batch call returns, and the counting breaker records a `TripTopic` call for the batch's topic.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Add `LoggerMessage` entries in `OutboxNotificationChannel`, with the logger from `ApplicationLogging.CreateLogger<OutboxNotificationChannel>()`.
@@ -539,6 +544,7 @@ ADR: steps 5 (close) and 7; sections "How the drop warning stays limited" and "H
     - Make the `itemDropped` delegate compare the `TimeProvider` ticks with the next permitted time and claim the slot with `Interlocked.CompareExchange`. The interval is 60 s and the first drop always logs.
     - Catch every exception in `Raise` and swallow it, which is all test 2 needs. Test 3 then makes the catch log the exception type only.
     - Wrap the batch-raise method that task 9 added in its own guard, which catches every exception and logs the exception type only.
+    - Give the fault log in `Raise`'s catch, and the batch guard's log, each its own catch that swallows, so a logger that throws again goes no further. Tests 6 and 7 need it.
 
 - [ ] **CHARACTERISE: 18 — Born-green tests for delivery, the full buffer and shutdown**
   - Depends on: 11, 15, 16, 17
