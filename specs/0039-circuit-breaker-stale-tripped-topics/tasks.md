@@ -3271,7 +3271,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.32, T3.41, T3.59, T3.74, T3.88
   - References: every `tests/*/test-configuration.json` with a trip store entry.
 
-- [ ] **STRUCTURAL: T3.90 - Apply the retirement rule to the remaining hand-written trip store cases**
+- [x] **STRUCTURAL: T3.90 - Apply the retirement rule to the remaining hand-written trip store cases**
   - **USE COMMAND**: `/refactor:tidy-first apply ADR 0093's retirement rule to the remaining hand-written trip store cases in MSSQL, PostgresSQL, MySQL and Core tests`
   - Change:
     - Re-check the MSSQL, PostgresSQL, MySQL and Core trip store tests that T3.17-T3.19 kept. Delete a case only if a generated case is green on that backend and asserts the same thing.
