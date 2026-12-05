@@ -1178,7 +1178,7 @@ reachable from `Brighter.slnx` or from any CI build. The ADR names the fixtures.
 
 **NFR-8 — Works offline.**
 The survey, the evaluation's measurement and the check run with no network access. Only FR-14's issue
-form uses `gh`.
+form uses `gh`. The API diff script (C-8) runs offline once `Microsoft.CodeAnalysis.CSharp` at the pinned version is in the local NuGet package cache. Any machine that has restored the repository's solution has it, and the README says so. On a machine with an empty cache, the script's first run restores the package and needs the network once.
 
 **NFR-9 — Bounded run time.**
 On the repository at the time of acceptance (95 modules, 38 test projects), with the .NET file-based
@@ -1216,8 +1216,9 @@ This spec adds or changes nothing under `src/` or `tests/`, and it adds no proje
 - **C-7** The owner's decision attaches the marker to a **type**. Whether a member-level marker
   releases that member alone is not decided (Additional Context, open question 2). Until it is, a
   member-level marker releases nothing.
-- **C-8** Mechanism is a design decision, and the analysis is lexical (NFR-2). Roslyn is not an option,
-  because FR-3 forbids package references.
+- **C-8** Mechanism is a design decision.
+  - **The measurement script** is lexical (NFR-2). Roslyn is not an option for it, because FR-3 forbids package references.
+  - **The API diff script (MS-8)** parses with Roslyn's syntax API. It references `Microsoft.CodeAnalysis.CSharp` at the version `Directory.Packages.props` pins, and no other package. It builds syntax trees only: no compilation, no semantic model and no project evaluation. Every member's key and text come from the syntax tree, not from hand-written parsing rules. The ADR decides how the package is referenced and which `#if` branches are parsed.
 - **C-9** Known lexical limitations, which are accepted and documented:
   - `#if` branches are not evaluated, so both branches are read
   - `<Compile Include>` linked files are not attributed to the linking project
