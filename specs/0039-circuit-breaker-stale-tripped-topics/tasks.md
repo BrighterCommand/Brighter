@@ -3261,7 +3261,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
 
 ### Phase 3g - Enforcement, decision records, release notes and Docs
 
-- [ ] **STRUCTURAL: T3.89 - Remove every trip store gap mark whose case is now green**
+- [x] **STRUCTURAL: T3.89 - Remove every trip store gap mark whose case is now green**
   - **USE COMMAND**: `/refactor:tidy-first remove each TrippedTopicStore gap mark in every test-configuration.json whose generated case now passes, and regenerate`
   - Change:
     - For each gap mark set in Phases 3b-3f, remove it if its case passes, then regenerate. Leave any mark whose case still fails, with its issue number.
