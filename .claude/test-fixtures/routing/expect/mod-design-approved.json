@@ -1,0 +1,46 @@
+{
+  "run": [
+    "--spec",
+    "mod-design-approved"
+  ],
+  "exit": 0,
+  "report": {
+    "flow": {
+      "name": "refactor-modules",
+      "source": "slip",
+      "definition_present": true
+    },
+    "valid": true,
+    "tampered": {
+      "value": false
+    },
+    "steps": [
+      {
+        "name": "evaluation",
+        "artefacts_present": true,
+        "approved": true
+      },
+      {
+        "name": "requirements",
+        "artefacts_present": true,
+        "approved": true
+      },
+      {
+        "name": "design",
+        "artefacts": [
+          ".adr-list"
+        ],
+        "artefacts_present": true,
+        "approved": true
+      },
+      {
+        "name": "tasks"
+      }
+    ],
+    "next": {
+      "commands": [
+        "/refactor:modules-tasks"
+      ]
+    }
+  }
+}

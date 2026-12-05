@@ -1,0 +1,43 @@
+{
+  "run": [
+    "--spec",
+    "mod-evaluated"
+  ],
+  "exit": 0,
+  "report": {
+    "flow": {
+      "name": "refactor-modules",
+      "source": "slip",
+      "definition_present": true
+    },
+    "valid": true,
+    "tampered": {
+      "value": false
+    },
+    "steps": [
+      {
+        "name": "evaluation",
+        "artefacts": [
+          "evaluation.md",
+          "baseline.json",
+          "suggestion.md"
+        ],
+        "artefacts_present": true
+      },
+      {
+        "name": "requirements"
+      },
+      {
+        "name": "design"
+      },
+      {
+        "name": "tasks"
+      }
+    ],
+    "next": {
+      "commands": [
+        "/refactor:modules-approve"
+      ]
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "run": ["--definition", "refactor-modules"],
+  "exit": 0,
+  "report": {
+    "schema_version": 1,
+    "mode": "definition",
+    "flow": { "name": "refactor-modules", "source": "definition", "definition_present": true },
+    "valid": true,
+    "violations": [],
+    "stop": null
+  }
+}

@@ -1,0 +1,2217 @@
+# Tasks — 0039 refactor-modules
+
+**Spec**: [requirements.md](requirements.md) · **Design**: [ADR 0093](../../docs/adr/0093-modules-measurement-script.md), [ADR 0094](../../docs/adr/0094-refactor-modules-flow-commands-and-gate.md), [ADR 0095](../../docs/adr/0095-modules-evaluation-document.md), [ADR 0096](../../docs/adr/0096-modules-check.md) (all Accepted) · **Issue**: [#4659](https://github.com/BrighterCommand/Brighter/issues/4659)
+
+## How to read this list
+
+### Test-first for this spec
+
+- **Script-assertable behaviour is `TEST + IMPLEMENT`, test-first, behind the ⛔ gate.** That covers:
+  - every row of `modules_measure_tests.cs` and `modules_api_diff_tests.cs`, with its fixture;
+  - every registration in `spec_text_tests.cs` (canonical blocks, copies, templates, tooling-fault files);
+  - every `mod-*` case and the definition expectation that `resolve_route_tests.cs` discovers.
+
+  Each such task names `/tdd:test-first`. When the test is a data row (a registration, or an expectation file), you write the row, run the script and watch it fail for the stated reason before you write any text or code.
+- **Command procedures are `DOC`, followed by `PROJECT`.** Each `/refactor:modules-*` procedure is a `DOC` task that writes the procedure the ADRs state. A `PROJECT` hand-verification task follows it and names the exact ACs it exercises, as the ADRs' *Implementation Approach* steps describe. A command file whose canonical blocks are registered gets its block-copy task first, as `TEST + IMPLEMENT` (Phase 9).
+- **Characterisation.** Sometimes a new row passes the first time it runs. When that happens, see it fail under the **named mutation** the task gives, applied to production code (`modules_measure.cs`, `modules_api_diff.cs`, a command file or the shipped flow definition) and never to the test. Then revert, and confirm that `git status` shows the production file unmodified. Never commit the mutation to the implementation branch (testing.md *Characterisation*); a task that needs a mutation committed (T9.8, T21.8) commits it on a scratch branch it then deletes (S6). A **Characterise** bullet names the mutation. If a row is unexpectedly green and its task names no mutation, stop and ask.
+- **The gear.** The gear defaults to `review-before`. This list does not encode the gear. Shift it only with `/spec:gear`, which can be scoped to one of the `## Phase N — …` headings below. Keep those headings stable.
+
+### Tags
+
+- `TEST + IMPLEMENT` is a behaviour, with a ⛔ gate.
+- `STRUCTURAL` adds files or entries that nothing reads yet, or copies code that nothing calls yet (Tidy First).
+- `DOC` is command-procedure or README prose with no comparison row.
+- `PROJECT` is a baseline, a hand verification or a repository check. It adds no committed artefact other than the tick, except where it says so.
+
+### Shared rules (cited as S1–S11)
+
+- **S1 — Regression suite.** Before each `test:`/`feat:`/`refactor:` commit, run every one of these that exists, from the repository root:
+  - `dotnet run .claude/commands/spec/resolve_route_tests.cs`
+  - `dotnet run .claude/commands/spec/spec_text_tests.cs`
+  - `dotnet run .claude/commands/spec/show_me_facts_tests.cs`
+  - `dotnet run .claude/commands/refactor/comment_census_tests.cs`
+  - `dotnet run .claude/commands/refactor/comment_only_check_tests.cs`
+  - `dotnet run .claude/commands/refactor/modules_measure_tests.cs`, from T1.2 on
+  - `dotnet run .claude/commands/refactor/modules_api_diff_tests.cs`, from T16.2 on
+
+  Each must be green, apart from the FAIL lines that the task's **Expected red** bullet names and the *Known red windows* table below. Any other FAIL stops the task. Nothing under `src/` or `tests/` changes on the implementation branch, so no solution build or xUnit run is needed. A task that would touch either on the implementation branch must stop and ask (NFR-11); the hand steps that change them do so on a scratch branch (S6).
+- **S2 — Commit shape.** Every task ends with a separate `docs:` commit that ticks its box in this file. The commits before that tick are:
+
+  | Task | Commits before the tick |
+  | --- | --- |
+  | `TEST + IMPLEMENT` | one `feat:` holding the test and the code, after the gate |
+  | registration or expectation task (Phases 7–9) | a `test:` holding the red row, then a `feat:` holding the text or files that answer it |
+  | characterised row | `test:` alone, naming the mutation |
+  | `STRUCTURAL` | `refactor:` |
+  | `DOC` | `docs:` |
+  | `PROJECT` | the tick only, plus any amendment commit the task names |
+- **S3 — Staging by name.** Stage each path with `git add <path>`, never `git add -A`, `git add .` or `git commit -a`. Never stage any of these:
+  - anything under `.work/`
+  - `specs/0039-refactor-modules/baselines.md`
+  - `specs/.current-spec`, when a hand step changed it
+  - a probe file
+- **S4 — Line citations.** ADR line anchors refer to files as they are before this spec. Once an earlier task has edited a file, find the cited text by its content, not its number. This matters most in `spec_text_tests.cs`, `.claude/settings.json` and the refactor README.
+- **S5 — Restart after a command or settings edit.** Restart the Claude Code session after you edit a command file or `.claude/settings.json`, and before any hand step that runs a command or checks for a permission prompt.
+- **S6 — Scratch branches.** Run every hand step that writes under `specs/`, `src/`, `tests/` or `docs/adr/` on a scratch branch:
+  - Create it with `git switch -c scratch/0039-{task}` from the implementation branch's `HEAD`.
+  - Commit each state you need on the scratch branch. Never use `git stash`, `git clean` or `git checkout .`.
+  - Return with `git checkout {implementation branch}`, then delete the branch with `git branch -D scratch/0039-{task}`.
+  - For a change that must be undone, branch again from the state's commit, and delete that branch after use.
+  - Never push or merge a scratch branch into another branch; merging the implementation branch into a kept scratch branch (T21.7) is allowed.
+  - Notes that one task needs go in the session scratchpad. Notes a later session needs go in the untracked `specs/0039-refactor-modules/baselines.md` (S3).
+- **S7 — Fixture names against `.gitignore`.** No path segment under `.claude/test-fixtures/modules/` or `.claude/test-fixtures/modules-api-diff/` may match a root `.gitignore` pattern:
+  - The trap is `*.sqlite` (`.gitignore:255`). With `core.ignorecase=true`, the macOS default, it ignores a directory named like `Acme.Outbox.Sqlite`. `*.db` and `*.log` are similar traps.
+  - `bin/` and `obj/` (`.gitignore:23-24`) are generated by the test scripts and are never tracked.
+  - Before committing a fixture, run `git check-ignore -v --no-index` on every new path, and expect no output. After committing, `git ls-files` must list every file you added.
+- **S8 — No MSBuild file is tracked under `.claude/`.** After any fixture commit, `git ls-files -- '*.csproj' '*.props'` must equal T0.1's snapshot. Fixture project and props files are tracked as `*.csproj.fixture` and `Directory.Build.props.fixture` (`check_solution_projects.sh:35`).
+- **S9 — Script conventions.** Both scripts and both test scripts follow the same rules:
+  - Each is a file-based app at mode `100644`, with no shebang, no `#:package` directive and no project file, using the base class library only.
+  - Child processes run through `ArgumentList`, with `--` after the script path (`show_me_facts_tests.cs:522-524`, `comment_census_tests.cs:133-134`).
+  - Neither script writes to standard output. Every test row asserts that the script's stdout is empty.
+- **S10 — Fixture slips.** Write every `mod-*` case's `.flow` and `.flow.record` with the installation steps (`.claude/commands/spec/README.md:956-964`), run against the shipped `.claude/flows/refactor-modules.flow`. Never write a slip by hand.
+- **S11 — Lexer copies stay in step.** From T18.1 on, `modules_api_diff.cs` carries a copy of `CSharpLexer`. A change to either copy is made to both in the same commit, and the change gets a fixture case in each test script.
+
+### Known red windows
+
+| Script | Red from | Until | FAIL lines expected |
+| --- | --- | --- | --- |
+| `resolve_route_tests.cs` | T7.2 | T9.7 | `definition-refactor-modules` and every `mod-*` expectation, because R4 fires while a step command the definition names does not exist (`resolve_route.cs:359-368`), and R15 while the detour command `/refactor:modules-check` does not (`resolve_route.cs:495-518`) |
+| `spec_text_tests.cs` | T8.2 | T9.7 | `copy missing from .claude/commands/refactor/modules-*.md` for each registered copy whose command file Phase 9 has not created yet |
+
+## Open items needing a ruling (before the phase named)
+
+None. Two items were ruled before this list was approved:
+
+- **O-1 (ruled): two API-candidate kinds get fixture cases.** ADR 0096's *candidate kinds* table defines `type-removed` and `type-header-changed`, which none of its seventeen cases exercises. T19.8 (`type-removed`: an unmarked public type deleted) and T19.9 (`type-header`: a type-parameter constraint changed, and a delegate's signature changed) add them, so the API diff fixtures hold nineteen cases and the fixtures README states that count.
+- **O-2 (ruled): the end-to-end run implements option F in full, with databases.** In T23.7, on the scratch branch, `/spec:implement` carries out every task of the modules spec's `tasks.md` (the six reference removals and the `DOC` task), with the database containers up through `/test-infra:run-tests` so that the affected outbox test projects run. This shows NFR-4's "`/spec:implement` accepts the spec" by a full implementation run.
+
+## Risks and mitigations
+
+| # | Risk | Mitigation (task) |
+| --- | --- | --- |
+| K1 | The mod-* rows' first RED is R4/R15, not the field they pin, so a wrong expectation could pass once the commands exist. | T9.8 characterises each with a named mutation of the definition, re-installed into the affected cases' slips on a scratch branch. |
+| K2 | A fixture path is silently ignored by `*.sqlite` or `*.db` on macOS. | S7 on every fixture task. |
+| K3 | A fixture `.csproj` is tracked and fails CI's solution check. | S8; T1.1, T16.1. |
+| K4 | The requirements' current-tree figures have drifted, for example AC-17's 252 and 131 and AC-41's 131 (ADR 0093 *Risks*). | T23.1 and T23.9 measure them, and T23.12 amends the requirements to the measured figures. |
+| K5 | A permission prompt appears for a script or for the `rm`. | T6.3 and T20.1 check hand-typed invocations; T12.5, T15.1, T21.7, T23.3 and T23.7 check each command's real invocations after S5; T23.11 collects them. |
+| K6 | The lexer copies drift apart (ADR 0093 and ADR 0096 *Negative*). | S11; T22.5 documents the pairing. |
+| K7 | `/spec:design` or `/spec:tasks` renumbers the steps that design and tasks read at run time. | T14.1 and T14.3 name each step by its heading and number. T22.5 documents the dependency for reviewers. |
+| K8 | The fixture slips go stale when the definition changes. | S10. T22.5 tells maintainers to re-run the installation steps for every `mod-*` case. |
+| K9 | The `--all` summary-line or size limit breaks (`resolve_route_tests.cs:352-372`). | The short `mod-` names; T9.8 confirms that the size checks pass. |
+| K10 | A lone CR in the definition crashes the resolver (`resolve_route.cs:230`). | T7.1 checks with `grep -c $'\r'` = 0. T3.12 turns the lone-CR case into a measurement fixture. |
+| K11 | The behaviour of the agent checklists (E1–E13, V1–V9, C1–C12) has no automated test. | Hand verification in T12.5–T12.10, T13.4 and T21.7, each named by AC. Accepted by ADRs 0095 and 0096. |
+| K12 | Some candidate kinds or detection rules have no fixture case. | O-1 ruled: T19.8 and T19.9 add the two kinds the ADR's cases miss. |
+| K13 | Behaviour on Windows is untested (ADR 0093 *Negative*). | Accepted. No task. |
+| K14 | The `.work/.gitignore` of another flow does not ignore `.work/modules/`. | The block never rewrites an existing file. T11.2 confirms that `git status --porcelain` is unchanged. |
+
+---
+
+## Phase 0 — Baselines
+
+*Dependencies: none.*
+
+- [x] **PROJECT: T0.1 — Record baselines before any change**
+  - Do:
+    - Record `BASE=$(git merge-base HEAD master)` in the untracked `specs/0039-refactor-modules/baselines.md` (S3, S6).
+    - Confirm that `dotnet --version` is 10.x (C-10), and that `git config core.ignorecase` is recorded.
+    - Confirm that none of these exists: the seven `modules-*.md` files, `modules_measure*.cs`, `modules_api_diff*.cs`, `.claude/flows/refactor-modules.flow`, `.claude/test-fixtures/modules*`, `.work/`.
+    - Snapshot `git ls-files -- '*.csproj' '*.props' | sort` and the `permissions.allow` entries of `.claude/settings.json` into `baselines.md`.
+    - Run S1 and record that all five existing scripts pass.
+  - Verification: every fact is recorded. Only the tick is committed.
+  - Traces to: NFR-4, NFR-11, AC-57, AC-59 and AC-63 (diff baselines); S8. Depends on: none.
+
+## Phase 1 — Measurement test harness and command line
+
+*ADR 0093 steps 1–2. Depends on T0.1.*
+
+- [x] **STRUCTURAL: T1.1 — Add the `graph`, `faults` and `no-src` fixture trees**
+  - Do:
+    - Under `.claude/test-fixtures/modules/`, add one directory per tree, each with a `README.md` stating its purpose and its hand-computed expectations. Every project file is tracked as `{name}.csproj.fixture`.
+    - `graph`:
+      - `src/A` references `..\B\B.csproj` and `../B/B.csproj`, and `..\C\C.csproj` under an `ItemGroup` with a `Condition`.
+      - `src/B` references `..\C\C.csproj` and `..\..\tests\A.Tests\A.Tests.csproj`.
+      - `src/C` references `..\..\tools\X\X.csproj`, an existing project outside `src/` and `tests/`.
+      - `src/D` is isolated.
+      - `tests/A.Tests` references `..\..\src\A\A.csproj`.
+    - `faults`:
+      - `src/A` and `src/B` reference each other.
+      - `src/B` also references `..\Gone\Gone.csproj`.
+      - `src/C` references `$(Foo)\X.csproj`.
+      - `src/D/D.csproj.fixture` is malformed XML.
+    - `no-src`: a `README.md` and `tests/T/T.csproj.fixture` only.
+  - Acceptance: S7 and S8 hold. Nothing reads the trees yet.
+  - Traces to: ADR 0093 step 1, *The test script and its fixtures*; FR-5 example; NFR-7. Depends on: T0.1.
+
+- [x] **TEST + IMPLEMENT: T1.2 — The test script fails with "the measurement script did not run" when the script cannot run, and the script exists and runs**
+  - **USE COMMAND**: `/tdd:test-first when modules_measure_tests runs and the measurement script is missing or does not run it should print FAIL the measurement script did not run, skip every row and exit 1`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (new; pre-check row `measure-runs`)
+  - Test should verify:
+    - The pre-check runs the script with no arguments. A status outside {0, 2, 3, 70}, or any stdout, gives one `FAIL measure-runs: …`, and every later row is skipped.
+    - A run today, with no script, prints that FAIL, then the summary line, and exits `1`.
+    - With the script present, the pre-check passes.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Create `modules_measure_tests.cs` with `MeasureRun` (it captures exit status, stderr, stdout and the record's raw text), a `FAIL`/`INFO`/`WARN` reporter and a summary (S9).
+    - Create `.claude/commands/refactor/modules_measure.cs` with the exit constants `0`, `2`, `3` and `70`, not `resolve_route.cs:9-11`'s shared `1`, and with an `Invocation` that returns `2` for an empty argument list.
+  - Traces to: ADR 0093 step 2, *The test script* member table; NFR-7. Depends on: T1.1.
+
+- [x] **TEST + IMPLEMENT: T1.3 — `FixtureMaterialiser` copies a tracked tree into a fresh root under `.work/tests/` with every `.fixture` suffix removed, and deletes it afterwards**
+  - **USE COMMAND**: `/tdd:test-first when a fixture tree is materialised it should contain src/A/A.csproj and no file ending .fixture, lie under the repository's .work/tests directory, and be gone after the row`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `materialise-graph`); fixture `graph`
+  - Test should verify:
+    - The materialised root holds `src/A/A.csproj` and `tests/A.Tests/A.Tests.csproj`, and no name ends in `.fixture`.
+    - The root lies under `{repository}/.work/tests/`, not under `Path.GetTempPath()`, and is absent after the row's `finally`.
+    - `.work/.gitignore` exists after the row; when it existed before, its content is unchanged.
+    - A missing fixture name is a `FAIL`.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add `FixtureMaterialiser`, which resolves `.work/tests/` from the repository root (the script's own location), creates `.work/` and `.work/tests/` as needed, writes `.work/.gitignore` holding `*` only when it is absent, creates a fresh, uniquely named subdirectory `.work/tests/{random}` (not `Directory.CreateTempSubdirectory()`), and deletes it in a `finally`. Every later row over a materialised root writes its record under that root's own `.work/modules/`, creating it first, which the output check accepts (ADR 0093 *The test script and its fixtures*).
+  - Traces to: ADR 0093 *The test script and its fixtures*, *Why fixtures are materialised*; ADR 0094 (the `.work/.gitignore` rule); NFR-7. Depends on: T1.2.
+
+- [x] **TEST + IMPLEMENT: T1.4 — A missing option, or an option with no value, is a usage error that writes nothing**
+  - **USE COMMAND**: `/tdd:test-first when the measurement script is run without --root or --out or with an option lacking its value it should exit 2 print modules-measure usage then the usage line and write nothing`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (rows `usage-missing-root`, `usage-missing-out`, `usage-no-value`); fixture `graph`
+  - Test should verify:
+    - Each run exits `2`.
+    - Stderr's first line starts `modules-measure: usage: `, and the usage line follows.
+    - Stdout is empty, and no file exists at the would-be output path (AC-8).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: make `Invocation.Parse` require `--root` and `--out` exactly once, in either order, and make both paths absolute against the current directory (ADR 0093 *The command line and its outcomes*).
+  - Traces to: FR-3; ADR 0093 member table; AC-8. Depends on: T1.3.
+
+- [x] **TEST + IMPLEMENT: T1.5 — An unknown option, or a repeated option, is a usage error**
+  - **USE COMMAND**: `/tdd:test-first when the measurement script gets an unknown option or --root twice it should exit 2 and write nothing`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (rows `usage-unknown-option`, `usage-repeated-root`); fixture `graph`
+  - Test should verify:
+    - `--bogus x` exits `2`.
+    - `--root {root} --out {root}/.work/modules/r.json --root /elsewhere` exits `2`, with `{root}/.work/modules/` created first, so that the repeated option is the only reason.
+    - Neither run writes a file (AC-8).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: reject unknown and repeated options in `Invocation.Parse`. This is the refusal that scopes the allow-list entry (ADR 0093 *Why one allow-list entry*).
+  - Traces to: FR-3; NFR-6; AC-8, AC-59 (support). Depends on: T1.4.
+
+- [x] **TEST + IMPLEMENT: T1.6 — A root that is not an existing directory is a usage error**
+  - **USE COMMAND**: `/tdd:test-first when --root names a missing path or a file it should exit 2 and write nothing`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (rows `usage-root-missing`, `usage-root-file`)
+  - Test should verify: exit `2`, the usage reason names the root, and no file is written.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add the root check after parsing.
+  - Traces to: FR-3; AC-8. Depends on: T1.5.
+
+- [x] **TEST + IMPLEMENT: T1.7 — An output path outside `{root}/specs/` and `{root}/.work/modules/` is a usage error, and the two places are accepted**
+  - **USE COMMAND**: `/tdd:test-first when --out lies outside both the root's specs directory and the root's .work/modules directory, including in the OS temp directory, it should exit 2 and write nothing, and inside each of the two it should pass the output check`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (rows `usage-out-outside`, `out-accepted-*`); fixture `no-src` (so an accepted path reaches the glob and exits `3`, not `2`)
+  - Test should verify:
+    - Refused: `--out {root}/out.json`, `--out {root}/src/x.json` (with `{root}/src/` created first, since `no-src` has none) and `--out {Path.GetTempPath()}/{unique}.json` each exit `2`, and nothing is written at any of them. The materialised root lies under `.work/tests/`, not under the temporary directory, and each parent exists, so confinement is the only reason for each refusal.
+    - Accepted: `{root}/specs/s/r.json` and `{root}/.work/modules/r.json` each exit `3` over `no-src`, with each parent created first.
+    - No file is written in any of these runs.
+  - **Characterise**: once the check is in place, show that each accepted place depends on its own clause. Named mutations, one at a time, each reverted:
+    - (i) remove the `{root}/specs/` clause from the confinement test: the `{root}/specs/s/r.json` accepted row must fail.
+    - (ii) remove the `{root}/.work/modules/` clause: the `{root}/.work/modules/r.json` accepted row must fail.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add the confinement test against `{root}/specs/` and `{root}/.work/modules/` only, after making both paths absolute and normalised. No `Path.GetTempPath()` clause. For the accepted rows to reach exit `3`, also add the minimal no-modules path: a glob of `{root}/src/*/*.csproj` that exits `3` when it matches nothing. T1.9 pins that path's stderr line.
+  - Traces to: FR-3; ADR 0093 *output check*, *Why one allow-list entry, and why the script confines its output*, *The test script and its fixtures* (copies under `.work/tests/`); NFR-6, NFR-7; AC-59 (support). Depends on: T1.6.
+
+- [x] **TEST + IMPLEMENT: T1.8 — The output check refuses a path not ending in `.json`, a missing parent directory, and an existing directory**
+  - **USE COMMAND**: `/tdd:test-first when --out does not end in .json or its parent does not exist or it names an existing directory it should exit 2 and write nothing`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (rows `usage-out-not-json`, `usage-out-no-parent`, `usage-out-directory`)
+  - Test should verify: each run exits `2`, and the directory named in the third row is unchanged. Every path lies under `{root}/.work/modules/`, which confinement accepts, so each row fails only on its own check: `{root}/.work/modules/r.txt` (not `.json`); `{root}/.work/modules/missing/r.json`, with `missing/` absent (no parent); `{root}/.work/modules/d.json`, created first as a directory (existing directory).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add the three refusals to the output check.
+  - Traces to: ADR 0093 *output check* (the three refusals beyond FR-3); AC-8. Depends on: T1.7.
+
+- [x] **TEST + IMPLEMENT: T1.9 — A root with no `src/*/*.csproj` ends in the no-modules outcome and writes nothing**
+  - **USE COMMAND**: `/tdd:test-first when the materialised no-src fixture is measured it should exit 3 print modules-measure no modules root src csproj matched nothing and write no record`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `no-src`); fixture `no-src`
+  - Test should verify:
+    - Exit `3`.
+    - Exactly one stderr line: `modules-measure: no modules: {root as given}/src/*/*.csproj matched nothing.`
+    - No file at `--out`, and stdout empty (AC-7).
+  - **Characterise**: T1.7's accepted rows already exit `3` through the minimal no-modules path, so this row may pass on landing. Named mutation: return `3` without printing the stderr line. The row must fail on the stderr assertion. Revert.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: print the stated line before exiting `3`. The glob itself (only the `.csproj` files directly inside each directory of `{root}/src`, ordinal names) is T1.7's.
+  - Traces to: FR-3; ADR 0093 outcome table; NFR-7 `no-src`; AC-7. Depends on: T1.8.
+
+- [x] **TEST + IMPLEMENT: T1.10 — On success the script writes one deterministic JSON record atomically, in the fixed layout and field order**
+  - **USE COMMAND**: `/tdd:test-first when the graph fixture is measured it should exit 0 and write one UTF-8 LF JSON object with schema refactor-modules-record and schema_version 1 in the fixed top-level order, one array element per line, replacing any previous file atomically`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `record-layout`); fixture `graph`
+  - Test should verify:
+    - Exit `0` and empty stdout.
+    - The raw text has no BOM and no `\r`, and ends in one `\n`.
+    - It parses as one JSON object whose keys are, in order: `schema`, `schema_version`, `totals`, `candidate_rules`, `modules`, `test_projects`, `edges`, `graph_faults`, `types`, `seams`, `test_constructions`, `internals_visible_to`, `candidates`.
+    - Each top-level object value sits on one line, and each array element sits on its own line.
+    - A file placed at `--out` beforehand is replaced, and no `*.tmp` file remains.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Add `RecordWriter`: an indented top level, compact elements written as raw values, the relaxed encoder, `NewLine` set to `"\n"`, and invariant culture.
+    - Write `{out}.tmp`, then move it over `{out}`, after `show_me_facts.cs:356-375`.
+    - Emit empty arrays and zero totals for the quantities later phases fill in.
+  - Traces to: FR-3; NFR-1; ADR 0093 *The record*, *Why one entry per line*. Depends on: T1.9.
+
+## Phase 2 — Project graph and graph faults
+
+*ADR 0093 step 3. Depends on Phase 1.*
+
+- [x] **TEST + IMPLEMENT: T2.1 — The record lists every module and test project, by name and root-relative path, sorted ordinally**
+  - **USE COMMAND**: `/tdd:test-first when the graph fixture is measured modules should list A B C D and test_projects A.Tests with root-relative slash paths sorted by name and tools X should be neither`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `graph-projects`); fixture `graph`
+  - Test should verify:
+    - `modules[].name` is `A, B, C, D`, with `path` `src/A/A.csproj` and so on.
+    - `test_projects[]` holds `A.Tests` with path `tests/A.Tests/A.Tests.csproj`.
+    - `tools/X` is in neither list.
+    - `totals.modules` is 4 and `totals.test_projects` is 1.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add `ProjectCatalogue` for `src/*/*.csproj` and `tests/*/*.csproj`, with each name taken from the file name.
+  - Traces to: FR-4; Definitions (module, test project); ADR 0093 *detection rules* (modules). Depends on: T1.10.
+
+- [x] **TEST + IMPLEMENT: T2.2 — References are resolved with either separator and normalised, and two references to the same module make one edge**
+  - **USE COMMAND**: `/tdd:test-first when A references B as ..\B\B.csproj and ../B/B.csproj it should record both references with their lines and include text and exactly one edge A to B`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `graph-references`); fixture `graph`
+  - Test should verify:
+    - A's `references[]` holds two entries, each with its 1-based `line`, `include` exactly as written, `kind` `module` and `target` `B`, sorted by line then include.
+    - `edges[]` holds `{"from":"A","to":"B"}` once.
+    - Edges are sorted by `from`, then `to`.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Add `ProjectFileReader`, which uses `XDocument` with line information and matches `ProjectReference` by local name.
+    - Add `ReferenceResolver`, which reads `\` as `/`, joins the path to the project's directory, removes `.` and `..` lexically, and matches ordinally.
+    - Add `DependencyGraph`, which holds distinct ordered pairs.
+  - Traces to: FR-5; ADR 0093 *detection rules* (references, resolution); AC-10. Depends on: T2.1.
+
+- [x] **TEST + IMPLEMENT: T2.3 — A `Condition`ed reference counts, and a reference to a test project or to another existing project file is external**
+  - **USE COMMAND**: `/tdd:test-first when a reference sits under a Conditioned ItemGroup it should make an edge, and a reference to a test project or to an existing project outside src and tests should be recorded external with no edge`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `graph-condition-external`); fixture `graph`
+  - Test should verify:
+    - Edge (A, C) exists.
+    - B's test-project reference has `kind` `external` and `target` `tests/A.Tests/A.Tests.csproj`.
+    - C's `tools/X` reference is `external`.
+    - Neither external reference makes an edge (AC-10).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: count elements under any `Condition`, resolve "existing" segment by segment against ordinal directory listings, and make no edge for a self-reference.
+  - Traces to: FR-5; NFR-7 `graph`; AC-10. Depends on: T2.2.
+
+- [x] **TEST + IMPLEMENT: T2.4 — Ce, Ca, Ca_tests and I are computed per module, with I written to exactly two decimals or `null`, plus the totals**
+  - **USE COMMAND**: `/tdd:test-first when the graph fixture is measured I should read 1.00 0.50 0.00 and null as raw text and totals should hold edges 3 and ct 6`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `graph-coupling`); fixture `graph`
+  - Test should verify:
+    - A: `"ce":2,"ca":0,"ca_tests":1,"i":1.00`.
+    - B: `"i":0.50`.
+    - C: `"i":0.00`.
+    - D: `"i":null`.
+    - The values are matched as raw text in the record line, not as parsed numbers.
+    - `totals` holds `"edges":3,"ct":6`.
+    - `A.Tests` holds `"src_modules":1` (AC-10).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: compute I as a `decimal` with `MidpointRounding.AwayFromZero`, formatted `0.00` with the invariant culture, and CT as twice the edge count.
+  - Traces to: FR-4 (`src_modules`), FR-6; NFR-1; AC-10. Depends on: T2.3.
+
+- [x] **TEST + IMPLEMENT: T2.5 — A reference to a missing path is an `unresolved` fault, with its project, line and include, and makes no edge**
+  - **USE COMMAND**: `/tdd:test-first when B references ..\Gone\Gone.csproj it should record an unresolved graph fault naming src/B/B.csproj its line and the include and still exit 0`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `faults-unresolved`); fixture `faults`, extended with a case-mismatched include (`..\a\A.csproj`) and an include that leaves the root
+  - Test should verify:
+    - Exit `0`.
+    - `graph_faults[]` holds `{"kind":"unresolved","project":"src/B/B.csproj","line":{n},"include":"..\\Gone\\Gone.csproj"}`.
+    - The case-mismatched include and the root-leaving include are `unresolved` too.
+    - No edge is made by any of them (AC-11).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add the fault kinds to the graph, sorted by kind order, then project, line and include.
+  - Traces to: FR-5; ADR 0093 *detection rules* (resolution); AC-11. Depends on: T2.4.
+
+- [x] **TEST + IMPLEMENT: T2.6 — An `Include` holding `$(` is an `unevaluated-property` fault and is never resolved**
+  - **USE COMMAND**: `/tdd:test-first when C references $(Foo)\X.csproj it should record an unevaluated-property fault with project line and include and no edge`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `faults-unevaluated`); fixture `faults`
+  - Test should verify: the fault entry, and that C has no edge (AC-11).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: test for `$(` before any resolution.
+  - Traces to: FR-5; AC-11. Depends on: T2.5.
+
+- [x] **TEST + IMPLEMENT: T2.7 — A project file that is not XML is an `unparseable` fault, and its project is still listed with no references**
+  - **USE COMMAND**: `/tdd:test-first when src/D/D.csproj is malformed it should record an unparseable fault with the project and the exception line, list D as a module with no references, and exit 0`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `faults-unparseable`); fixture `faults`
+  - Test should verify:
+    - `{"kind":"unparseable","project":"src/D/D.csproj","line":{n}}`, with no `include` and no localised message text.
+    - D is in `modules[]` with `"references":[]`.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: catch `XmlException` only, and record its `LineNumber`.
+  - Traces to: FR-5; ADR 0093 *detection rules* (unparseable); AC-11. Depends on: T2.6.
+
+- [x] **TEST + IMPLEMENT: T2.8 — Each strongly connected component of two or more modules is a `cycle` fault, its modules sorted, and faults never change the outcome**
+  - **USE COMMAND**: `/tdd:test-first when A and B reference each other it should record one cycle fault with modules A B, count it in totals cycles and graph_faults, and still exit 0`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `faults-cycle`); fixture `faults`
+  - Test should verify:
+    - `{"kind":"cycle","modules":["A","B"]}`, listed first in kind order.
+    - `totals.cycles` is 1, and `totals.graph_faults` equals the number of faults.
+    - Exit `0` (AC-11).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add Tarjan's strongly connected components over `edges` (ADR 0093 *Cycles*).
+  - Traces to: FR-5; ADR 0093 step 3; AC-11. Depends on: T2.7.
+
+- [x] **TEST + IMPLEMENT: T2.9 — An exception after the glob exits 70 with one `fault` line, and a previous record is left unchanged**
+  - **USE COMMAND**: `/tdd:test-first when a materialised project file is unreadable it should exit 70 print modules-measure fault with the exception type and leave the previous record at --out byte-identical`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `internal-fault`); fixture `graph`, with `src/B/B.csproj` set to mode `000` after materialising
+  - Test should verify:
+    - Exit `70`, and one stderr line `modules-measure: fault: {exception type}: {message}`.
+    - A record written at `--out` beforehand is byte-identical afterwards.
+    - The row is skipped with an `INFO` line when the process can still read the file (for example as root).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: wrap the pipeline so that any exception other than the handled `XmlException` exits `70` before the write.
+  - Traces to: FR-3 (outcomes); ADR 0093 outcome table and *invariants* ("an exception at any later step exits 70"). Depends on: T2.8.
+
+## Phase 3 — Source files, lexer and top-level types
+
+*ADR 0093 step 4. Each task adds the part of the `types` fixture its rows need. Depends on Phase 2.*
+
+- [x] **TEST + IMPLEMENT: T3.1 — Counted source files go to the nearest project directory, and `bin`, `obj`, generated names and `<auto-generated` headers are excluded**
+  - **USE COMMAND**: `/tdd:test-first when the types fixture is measured src/A/Sub/Baz.cs should count for A while bin obj .g.cs .g.i.cs .Designer.cs .generated.cs and auto-generated files contribute nothing`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `types-counted-files`); fixture `types` (new)
+  - Test should verify:
+    - A's `source_files` equals the README's count.
+    - The public types declared in these files are absent from `types[]`:
+      - `src/A/bin/Debug/Hidden.cs` and `src/A/obj/Debug/A.AssemblyInfo.cs`, both generated by the test script
+      - `Foo.g.cs`, `Foo.G.I.cs`, `Bar.Designer.cs` and `X.generated.cs`
+      - a file with `<auto-generated` on line 5
+    - A type in a file with the marker on line 6 is present.
+    - A `.cs` file outside every project directory counts for no project (AC-12).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Add `SourceFileFilter`: prune directories named exactly `bin` or `obj`, compare suffixes ignoring case, search the first five LF-separated lines, skip reparse points, and give the files of a directory with two project files to the ordinally first.
+    - Add a minimal declaration scan, `public class` at file scope, sufficient for this row. T3.3 replaces it.
+    - Generate the `bin/` and `obj/` files in the materialiser (S7).
+  - Traces to: FR-7; ADR 0093 *detection rules* (counted source files), generated-files table; AC-12. Depends on: T2.9.
+
+- [x] **TEST + IMPLEMENT: T3.2 — `lines` counts LF bytes, plus one for a final unterminated line, summed over counted files**
+  - **USE COMMAND**: `/tdd:test-first when a module's counted files have known LF counts and one ends without a newline lines should equal the README's sum including one for the unterminated line and 0 for an empty file`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `types-lines`); fixture `types`
+  - Test should verify: `lines` for A and for test project `A.Tests` equal the README's hand counts. An empty file adds 0. A module with no files has `"lines":0`.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: count raw bytes, not decoded lines.
+  - Traces to: FR-4; ADR 0093 *detection rules* (lines). Depends on: T3.1.
+
+- [x] **TEST + IMPLEMENT: T3.3 — Every type kind is recognised as a top-level declaration, whatever the order of its modifiers, and a type keyword elsewhere declares nothing**
+  - **USE COMMAND**: `/tdd:test-first when the types fixture declares class struct interface enum delegate record record class and record struct with modifiers in any order each should be one top-level type of the right kind and where T class or an anonymous delegate should declare nothing`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `types-kinds`); fixture `types`
+  - Test should verify:
+    - `kind` is `class`, `struct`, `interface`, `enum`, `delegate`, `record` (for `record` and `record class`) and `record struct`.
+    - `sealed partial public`, `static public`, `readonly public` and `public ref` each give one type.
+    - `where T : class` and `delegate (int x) { … }` add nothing (NFR-2).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Add `CSharpLexer`: identifiers, keywords and punctuation, with `>>` lexed as two tokens. It never throws (ADR 0093 *The lexer*).
+    - Add `DeclarationScanner`: the declaration-start rule, the modifier run and the type keywords, with a scope stack.
+    - Add `FileFacts`.
+  - Traces to: FR-8; NFR-2; ADR 0093 *The declaration scanner*. Depends on: T3.2.
+
+- [x] **TEST + IMPLEMENT: T3.4 — Comments of every kind never yield a declaration**
+  - **USE COMMAND**: `/tdd:test-first when a public class appears inside a line comment a block comment a triple-slash doc comment a slash-star-star comment and a four-slash line it should not be recorded`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `types-comments`); fixture `types`
+  - Test should verify: the five commented identities are absent, and a declaration directly after a block comment on the same line is present (AC-12).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: lex `//`, `/* */`, `///` and `/** */`, treating four or more slashes as an ordinary comment, and keep consecutive `///` lines as one doc block.
+  - Traces to: FR-8; NFR-2; AC-12. Depends on: T3.3.
+
+- [x] **TEST + IMPLEMENT: T3.5 — String and character literals of every form never yield a declaration, and never disturb nesting**
+  - **USE COMMAND**: `/tdd:test-first when type keywords and braces appear in regular verbatim raw interpolated raw-interpolated and character literals no type should be recorded from them and the type after them should still be top-level`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `types-literals`); fixture `types`
+  - Test should verify:
+    - These literals record no type:
+      - `"class X {"`, with escapes
+      - `@"a "" class Y"`
+      - a multi-line `"""` raw string holding `public class Raw {`
+      - `$"{(a ? "}" : "{")}"`
+      - `$$"""{{x}} { class Z }"""`
+      - `'{'` and `'"'`
+    - A `public class After` declared after them is top-level in the right namespace (AC-12, raw-string case).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Make each literal one `Literal` token.
+    - Lex interpolation holes as code: push a hole for each brace run whose length the dollar count sets, and lex nested strings inside it.
+    - Open a raw string with three or more quotes, and close it with the same count.
+  - Traces to: FR-8; NFR-2; ADR 0093 *The lexer*; AC-12. Depends on: T3.4.
+
+- [x] **TEST + IMPLEMENT: T3.6 — A nested type is never counted, at any depth, and the scope after it returns to the outer level**
+  - **USE COMMAND**: `/tdd:test-first when a public type is nested in an internal type and another is nested three deep neither should be recorded and a type declared after the outer closes should be top-level`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `types-nested`); fixture `types`
+  - Test should verify: the nested identities are absent; the outer internal type is present; the following top-level type is present (AC-12).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: treat a type declaration at type scope as nested, and pop the scope at its closing `}`.
+  - Traces to: FR-8; Definitions (top-level type); NFR-2. Depends on: T3.5.
+
+- [x] **TEST + IMPLEMENT: T3.7 — Visibility follows the `public` modifier, and each module records public and internal counts and `% public` to one decimal, or `null`**
+  - **USE COMMAND**: `/tdd:test-first when types are public internal file and unmodified the last three should be internal, the counts and percent_public should match the README, a module with no types should be null, and 450 public with 33 internal should write 93.2`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `types-visibility`); fixture `types`, plus a generated module `P` (450 public and 33 internal one-line declarations; its README states the arithmetic)
+  - Test should verify:
+    - A `file class` and a class with no modifier have `"visibility":"internal"`.
+    - A's `public`, `internal` and `percent_public` equal the README's values.
+    - An empty module has `"percent_public":null`.
+    - `P` reads `"percent_public":93.2` as raw text (AC-12, AC-13).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Add `TypeCatalogue`: a type is public when any of its declarations says `public`.
+    - Compute `percent_public` as a `decimal`, rounded with `MidpointRounding.AwayFromZero` and formatted `0.0`.
+  - Traces to: FR-8; Definitions (public and internal type); AC-12, AC-13. Depends on: T3.6.
+
+- [x] **TEST + IMPLEMENT: T3.8 — Block-scoped, file-scoped and nested namespace blocks assign each type its namespace, and a type with no namespace has a bare identity**
+  - **USE COMMAND**: `/tdd:test-first when types sit in a block namespace a file-scoped namespace nested namespace blocks and the global namespace their identities and namespace fields should match`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `types-namespaces`); fixture `types`
+  - Test should verify: `Acme.Outer.Inner.T1` from `namespace Acme.Outer { namespace Inner { … } }`; `Acme.File.T2` from `namespace Acme.File;`; `T3` with `"namespace":""` for the global namespace.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: push a namespace scope for each block, joining nested names with `.`, and set the rest of the file's namespace for the file-scoped form.
+  - Traces to: FR-8; NFR-2. Depends on: T3.7.
+
+- [x] **TEST + IMPLEMENT: T3.9 — Identity carries the generic arity, `Foo` and `Foo<T>` are two types, and partial declarations in one module merge into one type**
+  - **USE COMMAND**: `/tdd:test-first when Foo and Foo<T> and a two-file partial are declared the record should hold Foo and Foo backtick 1 and the partial once with both declarations sorted and its state from any declaration`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `types-identity`); fixture `types`
+  - Test should verify:
+    - `Acme.Foo` and ``Acme.Foo`1`` are both present, and `Pair<T,U>` has arity 2.
+    - The partial has one entry, with two `declarations` sorted by path and line.
+    - `abstract` is true when only the second file says it.
+    - The kind and namespace come from the first declaration (AC-12, FR-8 example).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: take the arity as the count of top-level commas plus one; merge by identity within a module whether or not each declaration says `partial`; sort `types[]` by identity, then module.
+  - Traces to: FR-8; Definitions (type identity); AC-12. Depends on: T3.8.
+
+- [x] **TEST + IMPLEMENT: T3.10 — Type headers are read through generic constraints, primary constructors, base-constructor arguments and attribute lists on separate lines**
+  - **USE COMMAND**: `/tdd:test-first when a header has a primary constructor a base list with generic arguments and base-constructor arguments where constraints and attributes on separate lines the base_list entries should be split on top-level commas with whitespace removed`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `types-headers`); fixture `types`, including the `RelationDatabaseOutbox.cs:17` shape (`public abstract partial class R(\n  int a,\n  string b) : B(a), IAmAnX<T1, T2>`)
+  - Test should verify:
+    - `"base_list":["B","IAmAnX<T1,T2>"]`.
+    - A delegate's identity is its last identifier before the parameter list.
+    - The type after a `where` clause and an attribute on its own line is recorded.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: read each header to its `{` or `;`, holding the name, the type parameters, the primary-constructor list, the base list and the constraints.
+  - Traces to: FR-8; NFR-2 (primary constructors, generics, attributes); ADR 0093 step 6 note. Depends on: T3.9.
+
+- [x] **TEST + IMPLEMENT: T3.11 — `#if` groups keep every branch's tokens, and the brace structure after them follows the first branch**
+  - **USE COMMAND**: `/tdd:test-first when an if-directive group whose branches each close one brace precedes a top-level type that type should be top-level in its namespace and a type declared only in the else branch should be recorded`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `types-if-groups`); fixture `types`, holding the `DbMeter.cs:72-76` shape
+  - Test should verify: the type after the group is top-level with the right namespace; the `#else`-only declaration is present; no `}` warning is printed.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Emit `#if`, `#elif`, `#else` and `#endif` as directive tokens, and skip every other directive line.
+    - In the scanner, save the state at `#if`, restore it at the first `#elif` or `#else`, and restore the state at the end of the first branch at `#endif`, keeping the saved states on a stack.
+  - Traces to: FR-8; C-9; ADR 0093 *`#if` groups*, *Why the brace structure follows the first branch*. Depends on: T3.10.
+
+- [x] **TEST + IMPLEMENT: T3.12 — CRLF, a BOM, a lone CR, invalid UTF-8 and unterminated constructs give the same facts or a warning, and never a crash**
+  - **USE COMMAND**: `/tdd:test-first when generated CRLF BOM lone-CR and invalid UTF-8 copies of a file and a file with an unterminated comment are measured the types should match the LF original, the unterminated file should give a warning line, and the outcome should be 0`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `types-defensive-text`); fixture `types`, with generated copies (`.gitattributes` keeps tracked `.cs` files LF)
+  - Test should verify:
+    - The CRLF and BOM copies give the same identities as the LF original.
+    - A line comment ending in a lone CR, followed by a declaration, records that declaration (the lesson of `resolve_route.cs:230`).
+    - An invalid byte does not throw.
+    - An unterminated block comment at end of file, and a stray `}`, each print `modules-measure: warning {path}:{line}: {text}` on stderr, in path and line order.
+    - The exit is `0`.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Decode the text as UTF-8 with the BOM removed and U+FFFD replacement.
+    - End line comments at any C# newline character, but count line numbers by LF only.
+    - Read one character at a time, and never split on a separator and index the parts.
+  - Traces to: NFR-2; ADR 0093 *Text handling is defensive*, *Risks* (new syntax); outcome table (warnings). Depends on: T3.11.
+
+- [x] **TEST + IMPLEMENT: T3.13 — A literal of any form left open at end of file ends the file with a warning, and never a crash**
+  - **USE COMMAND**: `/tdd:test-first when generated files end inside an unterminated verbatim string a raw string an interpolated string and a regular string each should print an unterminated literal warning at the literal's line and the outcome should be 0`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `types-unterminated-literal`); fixture `types`, with the open-literal files generated into the materialised tree, never tracked
+  - Test should verify:
+    - Each generated file prints one `modules-measure: warning {path}:{line}: unterminated literal`, at the line where the literal opens, in path and line order.
+    - A top-level type declared before the open literal in the same file is still recorded.
+    - The exit is `0`, and T3.12's warnings are unchanged.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: when a literal's end search reaches end of file without its closing delimiter, add the warning in `CSharpLexer.Lex`, as the unterminated block comment does. A regular or character literal ended by a newline before end of file stays silent.
+  - Traces to: NFR-2; ADR 0093 *Interfaces* (`Lex`: "An unterminated comment or literal at end of file ends the file and adds a warning"), *Text handling is defensive*. Depends on: T3.12.
+
+- [x] **TEST + IMPLEMENT: T3.14 — A partial type's `base_list` joins every declaration's entries in path-then-line order, each entry once**
+  - **USE COMMAND**: `/tdd:test-first when a partial class names IAmAPair in its first file and IDisposable and IAmAPair in its second its base_list should be IAmAPair then IDisposable`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `types-partial-base-list`); fixture `types`, with a new two-file partial (`public partial class Pair : IAmAPair` in the first file by path, `partial class Pair : IDisposable, IAmAPair` in the second) and its README rows
+  - Test should verify:
+    - `"base_list":["IAmAPair","IDisposable"]` on the one `Pair` entry.
+    - The type's other fields still come from the first declaration, and the existing two-file partial's entry is unchanged.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: in `MeasuredRecord.TypeElements`, build `base_list` from every declaration in path-then-line order, de-duplicated ordinally, instead of from the first declaration alone.
+  - Traces to: FR-8; ADR 0093 *detection rules* (top-level types: `base_list`). Depends on: T3.13.
+
+## Phase 4 — Markers, seams, constructions and InternalsVisibleTo
+
+*ADR 0093 steps 5–8. Depends on Phase 3.*
+
+- [x] **TEST + IMPLEMENT: T4.1 — Each accepted form of `[EditorBrowsable(EditorBrowsableState.Never)]` marks its type**
+  - **USE COMMAND**: `/tdd:test-first when a type carries EditorBrowsable Never in plain qualified Attribute-suffixed global-qualified combined-list or second-partial form it should be marked true`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `marker-forms`); fixture `marker` (new)
+  - Test should verify: `"marked":true` for each of the six forms (AC-15).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: match an attribute in the type's declaration lists whose name, after an optional `global::` and namespace qualification, is `EditorBrowsable` or `EditorBrowsableAttribute`, and whose first argument's tokens are `EditorBrowsableState.Never`, optionally qualified by `System.ComponentModel`.
+  - Traces to: FR-9; ADR 0093 *detection rules* (marker); AC-15. Depends on: T3.12.
+
+- [x] **TEST + IMPLEMENT: T4.2 — `Advanced`, a commented marker and a member-level marker leave their types unmarked**
+  - **USE COMMAND**: `/tdd:test-first when a type carries EditorBrowsableState.Advanced or a commented marker or only a member carries the marker the type should be marked false`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `marker-non-forms`); fixture `marker`
+  - Test should verify: `"marked":false` for the `.Advanced`, `.Always`, commented and member-level cases (AC-15, C-7).
+  - **Characterise**: this may pass with T4.1's rule. Named mutation: make the marker rule accept any `EditorBrowsableState.*` member, or read attributes at member scope too. The row must fail. Revert.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: read only the type declaration's own attribute lists.
+  - Traces to: FR-9; C-7; AC-15. Depends on: T4.1.
+
+- [x] **TEST + IMPLEMENT: T4.3 — Hook counts sum the `protected` `virtual` or `abstract` members of a public, non-sealed class, in any modifier order**
+  - **USE COMMAND**: `/tdd:test-first when a public class declares protected virtual, virtual protected, protected abstract, abstract protected and protected internal virtual members it should count each as a hook, and not private protected virtual, protected override or public virtual`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `seams-hooks`); fixture `seams` (new)
+  - Test should verify:
+    - `seams[]` gives the seam's `hooks` as the README's count, summed across two partial files.
+    - A sealed class with hooks has no seam entry, and neither has an internal class with hooks.
+    - A nested type's hooks do not count for its outer class (AC-16).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add hook counting at type scope directly inside a top-level class body. Add `SeamFinder`: a public, non-sealed class with hooks ≥ 1.
+  - Traces to: FR-10; Definitions (inheritance seam); AC-16 (fixture half). Depends on: T4.2.
+
+- [x] **TEST + IMPLEMENT: T4.4 — Deriving modules are the other modules whose top-level class names the seam first in its base list**
+  - **USE COMMAND**: `/tdd:test-first when classes in other modules name the seam first second and in the same module deriving_modules should list only the other modules naming it first sorted`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `seams-deriving`); fixture `seams`
+  - Test should verify: the seam's `deriving_modules` is the README's sorted list; second-entry and same-module derivations are excluded; `seams[]` is sorted by identity, then module (AC-16).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: match the first base-list entry by simple name and arity.
+  - Traces to: FR-10; ADR 0093 *detection rules* (seams); AC-16. Depends on: T4.3.
+
+- [x] **TEST + IMPLEMENT: T4.5 — Test files that construct a class are counted for its identity, including generic and spaced forms**
+  - **USE COMMAND**: `/tdd:test-first when test files contain new CommandProcessor( new CommandProcessor ( and new OutboxProducerMediator<A, B>( the matching identities should list those files sorted with count equal to their number`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `tests-counted`); fixture `tests` (new)
+  - Test should verify:
+    - `test_constructions[]` for `Acme.CommandProcessor` and ``Acme.OutboxProducerMediator`2`` holds the README's `files` and `count`.
+    - A construction in a `src/` file is not counted (AC-17).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Scan constructions everywhere: `new`, then an identifier, then `(` for arity 0, or `<` and a balanced list.
+    - Add `ConstructionIndex`, which counts each test-project file once per (simple name, arity).
+  - Traces to: FR-11; AC-17 (fixture). Depends on: T4.4.
+
+- [x] **TEST + IMPLEMENT: T4.6 — A near-miss name, a comment, a literal, target-typed `new(`, a qualified `new` and an initializer-only `new` are not counted**
+  - **USE COMMAND**: `/tdd:test-first when test files contain new CommandProcessorBuilder( a commented new CommandProcessor( a string holding it new() new N.Foo( and new Foo { } none should count toward CommandProcessor or Foo`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `tests-not-counted`); fixture `tests`
+  - Test should verify: the counts are unchanged by each near-miss file (AC-17).
+  - **Characterise**: likely green from T4.5. Named mutation: match `new` followed by a name prefix (`StartsWith`) instead of the whole identifier. The row must fail on `CommandProcessorBuilder`. Revert.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: match whole identifier tokens only.
+  - Traces to: FR-11; C-9; ADR 0093 *Known limitations* (FR-11); AC-17. Depends on: T4.5.
+
+- [x] **TEST + IMPLEMENT: T4.7 — Every concrete class has an entry, internal classes included, and same-named classes in two modules get the same count**
+  - **USE COMMAND**: `/tdd:test-first when an internal concrete class is constructed in a test and an unconstructed class and two same-named classes in two modules exist each should have a test_constructions entry with the expected count and modules`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `tests-entries`); fixture `tests`
+  - Test should verify:
+    - An internal class has a count above 0.
+    - An unconstructed class has `"count":0,"files":[]`.
+    - Abstract and static classes, and structs, have no entry.
+    - Two `Acme.Dup` classes declared in modules M1 and M2 have one entry with `"modules":["M1","M2"]`, or two equal-count entries, as the README states (AC-17 second clause).
+  - **Characterise**: likely green from T4.5, whose `ConstructionIndex` already gives every concrete class an entry, internal and count 0 included, with one entry per identity listing every declaring module. Named mutations, one at a time, each reverted, in `ConstructionIndex.Of` and `IsConcrete`: keep only identities with a public declaration; drop entries whose `files` is empty; remove the `!IsAbstract && !IsStatic` test (or accept any kind, for the struct clause); list only the first declaring module. The row must fail under each.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: treat kind `class` or `record` that is not abstract and not static as concrete. List every declaring module, and sort by identity.
+  - Traces to: FR-11; ADR 0093 *Risks* (shared identity); AC-17. Depends on: T4.6.
+
+- [x] **TEST + IMPLEMENT: T4.8 — `InternalsVisibleTo` is counted as an attribute and as an MSBuild item, and a doc-comment mention is not counted**
+  - **USE COMMAND**: `/tdd:test-first when the ivt fixture holds the assembly attribute an InternalsVisibleTo item in a project file and a doc-comment mention exactly two occurrences should be recorded with path line and form`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `ivt`); fixture `ivt` (new)
+  - Test should verify:
+    - `internals_visible_to[]` holds exactly the `attribute` and `msbuild-item` entries, with their paths and lines, sorted.
+    - `totals.internals_visible_to` is 2 (AC-18).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Read file-level `assembly:` attribute lists, matching `InternalsVisibleTo` or `InternalsVisibleToAttribute` with any qualification.
+    - Read the XML element of that local name in project files.
+  - Traces to: FR-12; AC-18. Depends on: T4.7.
+
+- [x] **TEST + IMPLEMENT: T4.9 — Items in the three `Directory.Build.props` files are counted, and XML-commented items and string literals are not**
+  - **USE COMMAND**: `/tdd:test-first when the ivt-props fixture has an item in the root props an XML-commented item in tests props and the word in a string literal exactly one occurrence should be recorded`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `ivt-props`); fixture `ivt-props` (new, props files tracked as `Directory.Build.props.fixture`)
+  - Test should verify: exactly one `msbuild-item` entry, in `Directory.Build.props` at its line.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: read `{root}/Directory.Build.props`, `src/Directory.Build.props` and `tests/Directory.Build.props` when present.
+  - Traces to: FR-12; ADR 0093 `ivt-props`. Depends on: T4.8.
+
+- [x] **TEST + IMPLEMENT: T4.10 — An unparseable props file is recorded as an `unparseable` fault and never hides an occurrence silently**
+  - **USE COMMAND**: `/tdd:test-first when src/Directory.Build.props is malformed it should record an unparseable fault with its path and contribute no occurrence`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `ivt-props-unparseable`); fixture `ivt-props`, plus a generated malformed `src/Directory.Build.props`
+  - Test should verify: a `graph_faults[]` `unparseable` entry naming `src/Directory.Build.props`; T4.9's count is unchanged; the exit is `0`.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: route props parsing through `ProjectFileReader`'s fault path.
+  - Traces to: ADR 0093 *detection rules* note ("An unparseable props file …"); FR-5. Depends on: T4.9.
+
+- [x] **TEST + IMPLEMENT: T4.11 — `seams[]` is sorted by identity, then module**
+  - **USE COMMAND**: `/tdd:test-first when the seams fixture gains a seam whose identity sorts first and a second Acme.Seams.Base in another module seams should be ordered by identity then module`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `seams-order`); fixture `seams`, with two files generated into the materialised tree, never tracked: `src/S/Adapter.cs` (a public `Acme.Seams.Adapter` class with one hook) and `src/D2/Base.cs` (a public `Acme.Seams.Base` class with one hook)
+  - Test should verify: the `identity|module` sequence of `seams[]` is exactly `Acme.Seams.Adapter|S`, `Acme.Seams.Base|D2`, `Acme.Seams.Base|S`. `seams-deriving` and the tracked fixture are unchanged.
+  - **Characterise**: green on arrival, since `SeamFinder.Find` already sorts (T4.3, T4.4). Named mutations, one at a time, each reverted: remove `OrderBy(seam => seam.Identity, …)`; replace `ThenBy(seam => seam.Module, …)` with `ThenByDescending`. The row must fail under each.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add nothing to `modules_measure.cs`. Commit the row as a `test:` naming both mutations (S2).
+  - Traces to: FR-10; AC-16; T4.4's *Test should verify* (the ordering clause its row did not assert). Depends on: T4.10.
+
+## Phase 5 — Candidate suggestions
+
+*ADR 0093 step 9. Depends on Phase 4.*
+
+- [x] **STRUCTURAL: T5.1 — Add the tracked part of the `candidates` fixture and its README with every hand count**
+  - Do:
+    - Add the projects and sources that the hub, seam, by-necessity, spurious and duplicate cases need. Each project file is tracked as `.csproj.fixture`.
+    - Write the README. It states:
+      - H1: 323 public and 81 internal (79.95 raw, recorded `80.0`)
+      - H2: 318 public and 80 internal (79.90 raw, recorded `79.9`)
+      - H3: Ca 9 and 100% public
+      - the 20-file and 19-file pinning classes
+      - the `N`/`N.V2` pair's `differing_lines` hand count
+    - Do not track the files the test script generates.
+  - Acceptance: S7 and S8 hold. No row reads the fixture yet.
+  - Traces to: ADR 0093 `candidates` fixture, generated-files table; NFR-7. Depends on: T4.10.
+
+- [x] **TEST + IMPLEMENT: T5.2 — `hub-module` fires on recorded values at the thresholds, Ca ≥ 10 and % public ≥ 80.0, and never on `null`**
+  - **USE COMMAND**: `/tdd:test-first when H1 records Ca 10 and 80.0 H2 records Ca 10 and 79.9 and H3 has Ca 9 only H1 should be a hub-module candidate with evidence ca ce percent_public and lines`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `candidates-hub`); fixture `candidates`, with generated hub type files
+  - Test should verify:
+    - `hub-module:H1` is present, with evidence `ca`, `ce`, `percent_public`, `lines`.
+    - H2, H3 and a module with `null` % public are absent (AC-21, AC-68).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add `CandidateRules`, which applies its rules to the rounded values as recorded, after serialisation-ready rounding (ADR 0093 invariants).
+  - Traces to: FR-13 (rule and "as recorded"); ADR 0093 *The candidate rules*; AC-21, AC-68. Depends on: T5.1.
+
+- [x] **TEST + IMPLEMENT: T5.3 — `public-by-necessity` fires on a public type whose doc comment holds a listed phrase once tags are removed, whitespace is collapsed and case is ignored**
+  - **USE COMMAND**: `/tdd:test-first when a public type's doc comment or a member's says Internal <b>use</b>   only or not intended for direct application use it should be a public-by-necessity candidate with path line and phrase, and an internal type or a plain comment should not`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `candidates-by-necessity`); fixture `candidates`
+  - Test should verify:
+    - A positive on the type's doc, and a positive on a member's doc.
+    - The evidence `comments[]` holds `{path, line, phrase}`.
+    - Near-misses: an internal type with the phrase, and an ordinary `//` comment with it (AC-21).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: attribute each doc block to the type it precedes or encloses. Remove the `///` or `*` prefixes, then the tags, collapse whitespace, lower-case with the invariant culture, and search ordinally. The phrase list is exactly the ADR's two phrases.
+  - Traces to: FR-13; ADR 0093 *The candidate rules*; AC-21. Depends on: T5.2.
+
+- [x] **TEST + IMPLEMENT: T5.4 — `inheritance-seam` fires on a cross-assembly seam with 10 or more hooks**
+  - **USE COMMAND**: `/tdd:test-first when one seam has 10 hooks and a deriving module another has 9 and a third has 10 hooks and no deriving module only the first should be an inheritance-seam candidate`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `candidates-seam`); fixture `candidates`
+  - Test should verify: the positive has evidence `module`, `hooks`, `deriving_modules`; both near-misses are absent (AC-21).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: apply the rule `hooks >= 10` and at least one deriving module.
+  - Traces to: FR-13; AC-21. Depends on: T5.3.
+
+- [x] **TEST + IMPLEMENT: T5.5 — `test-pinning` fires on a public concrete class constructed in 20 or more test files whose base list names an `IAmA` or `IAmAn` interface**
+  - **USE COMMAND**: `/tdd:test-first when one IAmA-implementing class is constructed in 20 generated test files another in 19 and a third in 20 with no IAmA base only the first should be a test-pinning candidate with count and test projects`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `candidates-pinning`); fixture `candidates`, with 20 and 19 generated test files
+  - Test should verify: the evidence holds `module`, `count` 20 and the sorted distinct `test_projects`; both near-misses are absent (AC-21).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: test the prefix on each base-list entry's simple name.
+  - Traces to: FR-13; AC-21. Depends on: T5.4.
+
+- [x] **TEST + IMPLEMENT: T5.6 — `spurious-reference` fires on an edge whose target A's code never uses, and a mention only in a comment or literal is not a use**
+  - **USE COMMAND**: `/tdd:test-first when module S references T and mentions T's namespace and types only in comments and string literals it should be a spurious-reference candidate S->T with the ProjectReference path and line`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `candidates-spurious`); fixture `candidates`
+  - Test should verify: `spurious-reference:S->T`, with evidence `from`, `to` and `references[]` of `{path, line}` (AC-21).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add `UseEvidence` over code tokens only, and record using directives, dotted-name prefixes and identifier sets in `FileFacts`.
+  - Traces to: FR-13; ADR 0093 *The candidate rules* (U1–U4 preamble); AC-21. Depends on: T5.5.
+
+- [!] **TEST + IMPLEMENT: T5.7 — A using directive (U1) or a qualified name (U2) of a namespace that B declares makes the reference used** <!-- RALPH-FAILED: row candidates-u1-u2 passes on arrival because T5.6 delivered U1 and U2 in UseEvidence; the task names no mutation. Owner: choose a mutation or accept as already complete. The row is saved untracked as specs/0039-refactor-modules/ralph-T5.7-row.patch -->
+  - **USE COMMAND**: `/tdd:test-first when A has using B.Ns or global using or using static or an alias of it or writes global::B.Ns.Type in code the edge A->B should not be a spurious-reference candidate`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `candidates-u1-u2`); fixture `candidates`
+  - Test should verify: one near-miss module per form, none listed. A `using (…)` statement alone does not count as U1 (AC-21, "a reference that is actually used").
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: implement U1 and U2, comparing against the full namespace names declared in B, never against their prefixes.
+  - Traces to: FR-13; ADR 0093 U1, U2; AC-21. Depends on: T5.6.
+
+- [!] **TEST + IMPLEMENT: T5.8 — A simple name of a public type of B (U3, including the name without `Attribute`) or a shared namespace (U4) makes the reference used** <!-- RALPH-FAILED: row candidates-u3-u4 passes on arrival because T5.6 delivered U3 and U4 in UseEvidence; the task names no mutation. Owner: choose a mutation or accept as already complete. The row is saved untracked as specs/0039-refactor-modules/ralph-T5.8-row.patch -->
+  - **USE COMMAND**: `/tdd:test-first when A names B's public type Widget or writes [Marker] for MarkerAttribute or declares a namespace B also declares the edge should not be a spurious-reference candidate`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `candidates-u3-u4`); fixture `candidates`
+  - Test should verify: the three near-misses are absent. A name in A's own namespace declaration does not count as U3.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: implement U3 and U4.
+  - Traces to: FR-13; ADR 0093 U3, U4; AC-21. Depends on: T5.7.
+
+- [x] **TEST + IMPLEMENT: T5.9 — `duplicated-module` pairs `N` with `N.V{digits}`, with a differing-line count equal to the README's hand count**
+  - **USE COMMAND**: `/tdd:test-first when modules N and N.V2 exist with paired and unpaired files and N.Vx also exists one duplicated-module candidate N+N.V2 should carry modules lines and differing_lines equal to the README count`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `candidates-duplicated`); fixture `candidates`
+  - Test should verify:
+    - `duplicated-module:N+N.V2`, with `modules` `[N, N.V2]` and `lines` in the same order.
+    - `differing_lines` equals the hand count, with trailing whitespace trimmed, blank lines dropped, a multiset symmetric difference for paired paths, and every non-blank line for an unpaired path.
+    - `N.Vx` gives no candidate (AC-21; AC-71 item 7).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: read the raw text for this count only.
+  - Traces to: FR-13 (differing-line count); ADR 0093 *The candidate rules*; AC-21, AC-71. Depends on: T5.8.
+
+- [!] **TEST + IMPLEMENT: T5.10 — Candidates are ordered by kind, then subject, carry `{kind}:{subject}` ids, and the record carries the rules it applied** <!-- RALPH-FAILED: row candidates-order-rules passes on arrival (T5.1–T5.9 delivered the order, ids and the candidate_rules line); no named mutation. Also: candidate_rules is still a raw const on MeasuredRecord, duplicating CandidateRules' thresholds (a structural tidy the row cannot see). Row saved untracked as specs/0039-refactor-modules/ralph-T5.10-row.patch -->
+  - **USE COMMAND**: `/tdd:test-first when the candidates fixture is measured candidates should run hub by-necessity seam pinning spurious duplicated each sorted by subject with ids kind colon subject and candidate_rules should hold the ADR thresholds phrases and prefixes`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `candidates-order-rules`); fixture `candidates`
+  - Test should verify:
+    - The kind order is FR-13's, and subjects are in ordinal order within each kind.
+    - Each `id` equals `kind + ":" + subject`.
+    - The raw `candidate_rules` line is exactly: `{"hub_module":{"min_ca":10,"min_percent_public":80.0},"public_by_necessity":{"phrases":["internal use only","not intended for direct application use"]},"inheritance_seam":{"min_hooks":10},"test_pinning":{"min_files":20,"base_prefixes":["IAmA","IAmAn"]}}`
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: hold the thresholds in `CandidateRules` only, and serialise them from there.
+  - Traces to: FR-3 (rules in the record), FR-13; ADR 0093 *Why the record carries … `candidate_rules`*. Depends on: T5.9.
+
+## Phase 6 — Measurement determinism, repository row and allow-list entry
+
+*ADR 0093 steps 10, 11 and 13 (items 1, 2 and 4). Depends on Phase 5.*
+
+- [!] **TEST + IMPLEMENT: T6.1 — Two runs over byte-identical trees give byte-identical records, whatever the creation order, the current directory or the locale** <!-- RALPH-FAILED: row determinism was red only because the candidates fixture held no generic type (no backtick identity); with a tracked Box<T> added to src/K01 it passes with no production change. Bytes were already equal across creation order, cwd and tr_TR. No named mutation. Row, fixture file and README note saved untracked as specs/0039-refactor-modules/ralph-T6.1-row.patch -->
+  - **USE COMMAND**: `/tdd:test-first when the candidates fixture is materialised twice the second in reverse creation order and measured from another directory under .work/tests under tr_TR.UTF-8 the two records should be byte-identical and contain no materialised root path but a literal backtick and arrow`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `determinism`); fixture `candidates`
+  - Test should verify:
+    - Both copies, and the second run's working directory, lie under `{repository}/.work/tests/`.
+    - The bytes are equal.
+    - Neither record contains its materialised root's path.
+    - The raw text holds a literal backtick identity and a literal `->` (the relaxed encoder).
+    - No timestamp-like or sha-like value is present (AC-19).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: fix any ordering, culture or encoder defect that the row exposes. Every sort is `StringComparer.Ordinal`.
+  - Traces to: NFR-1; NFR-7 `determinism` (discharged over `candidates`, ADR 0093); AC-19. Depends on: T5.10.
+
+- [!] **TEST + IMPLEMENT: T6.2 — The repository row measures the real tree, asserts only what holds for any tree, and prints the acceptance figures and the run time** <!-- RALPH-FAILED: row repository passes on arrival (no real-tree defect; ~4 s per run; 95 modules, 149 edges, ct 298; Paramore.Brighter ce 0 ca 76; Extensions.DependencyInjection ca 16; Core.Tests src_modules 8; RelationDatabaseOutbox hooks 73, deriving 5; internals_visible_to 0, as AC-18 expects). No named mutation. Row saved untracked as specs/0039-refactor-modules/ralph-T6.2-row.patch -->
+  - **USE COMMAND**: `/tdd:test-first when the measurement script runs over the repository root it should exit 0 with ct twice the edge count every edge endpoint a module and a byte-identical second run, and print INFO lines for the AC-9 AC-14 AC-16 AC-17 AC-18 figures and a WARN over 60 seconds`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_measure_tests.cs` (row `repository`)
+  - Test should verify:
+    - The four invariants: exit `0`, `ct` equal to twice `edges`, every edge endpoint a module, and a byte-identical second run.
+    - `INFO` lines for `Paramore.Brighter` Ce, Ca and I; `Paramore.Brighter.Extensions.DependencyInjection` Ca; `Paramore.Brighter.Core.Tests` `src_modules`; `CommandProcessor` and ``OutboxProducerMediator`2`` visibility and counts; `RelationDatabaseOutbox` hooks and deriving modules; and `totals.internals_visible_to`.
+    - A `WARN` with the duration when the run exceeds 60 s.
+    - The figures themselves are not asserted.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: write the record to `{repository}/.work/modules/repository-row.json`, an accepted place for `--root {repository}`, after creating `.work/modules/` and, when absent, `.work/.gitignore` holding `*`. Keep the file after the row; each run overwrites it. T23.1 searches it. Suggest's `Delete` (S12) may remove it, which is harmless. Fix any defect the real tree exposes, adding a `types` case first for each new syntax form (ADR 0093 *Risks*).
+  - Traces to: ADR 0093 *Repository* row, step 10; NFR-9; AC-9, AC-14, AC-16, AC-17, AC-18 and AC-62 (support). Depends on: T6.1.
+
+- [x] **STRUCTURAL: T6.3 — Add the measurement script's allow-list entry**
+  - Do: in `.claude/settings.json` `permissions.allow`, add `"Bash(dotnet run .claude/commands/refactor/modules_measure.cs -- --root . --out :*)",` directly after the `show_me_facts.cs` entry (`:42`).
+  - Verify after:
+    - `git diff .claude/settings.json` shows exactly one added line.
+    - After S5, `mkdir -p .work/modules` (T6.2's row has already written `.work/.gitignore`), then `dotnet run .claude/commands/refactor/modules_measure.cs -- --root . --out .work/modules/probe.json` runs with no permission prompt. Then delete `.work/modules/probe.json`.
+  - Traces to: ADR 0093 step 11, *Where each type is touched*; NFR-6; AC-59 (first entry). Depends on: T6.2.
+
+- [!] **PROJECT: T6.4 — Hand-verify the measurement test script (ADR 0093 step 13, items 1, 2 and 4)** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do:
+    - Item 1: S1; `modules_measure_tests.cs` exits `0` (AC-60).
+    - Item 2: change one expected value in one row. The script prints that row's `FAIL` and exits `1`. Revert, and confirm the test file is unmodified (AC-60).
+    - Item 4: in a clone made under `.work/tests/` with `git clone -c core.autocrlf=true . .work/tests/autocrlf-clone`, run `modules_measure_tests.cs` from the clone's root; it exits `0`. Delete the clone.
+  - Items 3 and 5 move to T23.1 and T23.11.
+  - Traces to: ADR 0093 step 13; NFR-7; AC-60. Depends on: T6.3.
+
+## Phase 7 — Flow definition and resolver fixtures
+
+*ADR 0094 steps 1–2. Depends on T0.1. It can run in parallel with Phases 1–6.*
+
+- [x] **STRUCTURAL: T7.1 — Add the `refactor-modules` flow definition and the `evaluation` approval row**
+  - Do:
+    - Add `.claude/flows/refactor-modules.flow`, exactly as ADR 0094 *The flow definition and the approval row* shows: the header, the four-step table, `hand-off: /spec:implement` and `detour: /refactor:modules-check @ hand-off -> hand-off`. Use LF only, with no BOM and no trailing whitespace.
+    - Append `| evaluation | (empty) |` after `.claude/flows/approvals.md:7`.
+  - Acceptance:
+    - `grep -c $'\r' .claude/flows/refactor-modules.flow` prints `0` (K10).
+    - `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --definition refactor-modules` reports `valid: false` and exactly these seven violations, and no other:
+      - R4 `unknown-command` on step `evaluation`, twice: `/refactor:modules-evaluate` (producer) and `/refactor:modules-approve` (marker-writer).
+      - R4 `unknown-command` on step `requirements`, twice: `/refactor:modules-approve` (producer and marker-writer).
+      - R4 `unknown-command` on step `design`: `/refactor:modules-design`.
+      - R4 `unknown-command` on step `tasks`: `/refactor:modules-tasks`.
+      - R15 `bad-detour`, with no step: `Detour /refactor:modules-check at line {n}: command is unknown.`
+    - S1 is unchanged, because no spec uses the flow, so no shared violation arises.
+  - Traces to: ADR 0094 step 1; FR-1 (slip), FR-27 (C8a); C-11; AC-1 (support). Depends on: T0.1.
+
+- [x] **TEST + IMPLEMENT: T7.2 — The shipped definition reports valid, with no violations and no stop (C1b)**
+  - **USE COMMAND**: `/tdd:test-first when resolve_route runs --definition refactor-modules against the shipped flows it should report valid true no violations and stop null`
+  - Test location: ".claude/test-fixtures/routing/"
+  - Test file: `expect/definition-refactor-modules.json` (new; no `"flows"` key), discovered by `resolve_route_tests.cs`
+  - Test should verify: `run: ["--definition","refactor-modules"]`, `exit: 0`, and `report` `{mode: definition, flow: {name: refactor-modules, source: definition, definition_present: true}, valid: true, violations: [], stop: null}`.
+  - **Expected red**: R4/R15 until T9.7 (*Known red windows*).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: nothing beyond the expectation file. The green comes from the command files in Phase 9.
+  - Traces to: ADR 0094 step 2, *The resolver fixtures*; FR-27 (C1b); AC-6. Depends on: T7.1.
+
+- [x] **TEST + IMPLEMENT: T7.3 — `mod-new`: a freshly suggested spec is on `refactor-modules` from its slip, valid and untampered, and next is `/refactor:modules-evaluate`**
+  - **USE COMMAND**: `/tdd:test-first when the mod-new fixture holds README.md suggestion.md and an installed slip the report should show flow refactor-modules from slip valid untampered and next /refactor:modules-evaluate`
+  - Test location: ".claude/test-fixtures/routing/"
+  - Test file: `expect/mod-new.json`; case `specs/mod-new/` (`README.md`, `suggestion.md`, `.flow`, `.flow.record`)
+  - Test should verify:
+    - `flow.name` `refactor-modules` with `source` `slip`; `valid` true; `tampered.value` false.
+    - `steps[0].artefacts_present` false.
+    - `next.commands` `["/refactor:modules-evaluate"]` (C3b).
+  - **Expected red**: R4/R15 until T9.7.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: create the case and its slip and record by S10. `CheckCreationRecords` (`resolve_route_tests.cs:636-672`) verifies the record.
+  - Traces to: ADR 0094 *The resolver fixtures*; FR-27 (C3b, C9); AC-6. Depends on: T7.2.
+
+- [x] **TEST + IMPLEMENT: T7.4 — `mod-evaluated`: with the evaluation artefacts present, next is `/refactor:modules-approve`, with no review step**
+  - **USE COMMAND**: `/tdd:test-first when mod-evaluated adds evaluation.md and baseline.json steps 0 artefacts_present should be true and next should be /refactor:modules-approve`
+  - Test location: ".claude/test-fixtures/routing/"
+  - Test file: `expect/mod-evaluated.json`; case `specs/mod-evaluated/`
+  - Test should verify: `steps[0].artefacts` is `[evaluation.md, baseline.json, suggestion.md]` and `artefacts_present` is true; `next.commands` is `["/refactor:modules-approve"]` (the kind is flow-specific, so no review).
+  - **Expected red**: R4/R15 until T9.7.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: create the case by S10.
+  - Traces to: ADR 0094 *The flow definition* member table; FR-27 (C5b); AC-6. Depends on: T7.3.
+
+- [x] **TEST + IMPLEMENT: T7.5 — `mod-evaluation-approved`: the gate's previous step is approved, and design's precondition names the gate**
+  - **USE COMMAND**: `/tdd:test-first when mod-evaluation-approved adds .evaluation-approved next should still be /refactor:modules-approve, the gate's previous_approved should be true, and the design precondition message should name /refactor:modules-approve`
+  - Test location: ".claude/test-fixtures/routing/"
+  - Test file: `expect/mod-evaluation-approved.json`; case `specs/mod-evaluation-approved/` (the marker holds one provenance line)
+  - Test should verify: `steps[0].approved` true; `steps[1].gate.previous_approved` true; `steps[2].precondition.holds` false, with a message naming `/refactor:modules-approve`.
+  - **Expected red**: R4/R15 until T9.7.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: create the case by S10.
+  - Traces to: ADR 0094 *The resolver fixtures*; FR-27 (C9); AC-6. Depends on: T7.4.
+
+- [x] **TEST + IMPLEMENT: T7.6 — `mod-requirements-written`: next is `/spec:review requirements`, then `/refactor:modules-approve`**
+  - **USE COMMAND**: `/tdd:test-first when mod-requirements-written adds requirements.md next should be /spec:review requirements then /refactor:modules-approve`
+  - Test location: ".claude/test-fixtures/routing/"
+  - Test file: `expect/mod-requirements-written.json`; case `specs/mod-requirements-written/`
+  - Test should verify: `steps[1].artefacts_present` true; `next.commands` `["/spec:review requirements","/refactor:modules-approve"]`.
+  - **Expected red**: R4/R15 until T9.7.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: create the case by S10.
+  - Traces to: ADR 0094 *The resolver fixtures*; AC-6. Depends on: T7.5.
+
+- [x] **TEST + IMPLEMENT: T7.7 — `mod-requirements-approved`: next is `/refactor:modules-design`, and the tasks precondition is false**
+  - **USE COMMAND**: `/tdd:test-first when mod-requirements-approved adds .requirements-approved next should be /refactor:modules-design and the tasks step precondition should not hold`
+  - Test location: ".claude/test-fixtures/routing/"
+  - Test file: `expect/mod-requirements-approved.json`; case `specs/mod-requirements-approved/`
+  - Test should verify: `next.commands` `["/refactor:modules-design"]`; `steps[3].precondition.holds` false (AC-5).
+  - **Expected red**: R4/R15 until T9.7.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: create the case by S10.
+  - Traces to: ADR 0094 *The resolver fixtures*; AC-5, AC-6. Depends on: T7.6.
+
+- [x] **TEST + IMPLEMENT: T7.8 — `mod-design-written`: next is `/spec:review design`, then `/spec:approve design`**
+  - **USE COMMAND**: `/tdd:test-first when mod-design-written adds .adr-list next should be /spec:review design then /spec:approve design`
+  - Test location: ".claude/test-fixtures/routing/"
+  - Test file: `expect/mod-design-written.json`; case `specs/mod-design-written/`
+  - Test should verify: `steps[2].artefacts_present` true; that `next.commands`; the design step's `approval_subflow` is the four `/adr:*` commands.
+  - **Expected red**: R4/R15 until T9.7.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: create the case by S10.
+  - Traces to: ADR 0094 *The resolver fixtures*; FR-27 (design sub-flow); AC-6. Depends on: T7.7.
+
+- [x] **TEST + IMPLEMENT: T7.9 — `mod-design-approved`: next is `/refactor:modules-tasks`**
+  - **USE COMMAND**: `/tdd:test-first when mod-design-approved adds .design-approved next should be /refactor:modules-tasks`
+  - Test location: ".claude/test-fixtures/routing/"
+  - Test file: `expect/mod-design-approved.json`; case `specs/mod-design-approved/`
+  - Test should verify: `steps[2].approved` true; `next.commands` `["/refactor:modules-tasks"]`.
+  - **Expected red**: R4/R15 until T9.7.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: create the case by S10.
+  - Traces to: ADR 0094 *The resolver fixtures*; AC-6. Depends on: T7.8.
+
+- [x] **TEST + IMPLEMENT: T7.10 — `mod-tasks-written`: next is `/spec:review tasks`, then `/spec:approve tasks`**
+  - **USE COMMAND**: `/tdd:test-first when mod-tasks-written adds tasks.md next should be /spec:review tasks then /spec:approve tasks`
+  - Test location: ".claude/test-fixtures/routing/"
+  - Test file: `expect/mod-tasks-written.json`; case `specs/mod-tasks-written/`
+  - Test should verify: `steps[3].artefacts_present` true; that `next.commands`.
+  - **Expected red**: R4/R15 until T9.7.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: create the case by S10.
+  - Traces to: ADR 0094 *The resolver fixtures*; AC-6. Depends on: T7.9.
+
+- [x] **TEST + IMPLEMENT: T7.11 — `mod-done`: next is `/spec:implement`, with the unattended driver and the check detour returning to the hand-off**
+  - **USE COMMAND**: `/tdd:test-first when mod-done adds .tasks-approved next should be /spec:implement with unattended /spec:ralph-implement and one detour /refactor:modules-check returning to hand-off, and the hand-off precondition should hold`
+  - Test location: ".claude/test-fixtures/routing/"
+  - Test file: `expect/mod-done.json`; case `specs/mod-done/`
+  - Test should verify: `next.commands` `["/spec:implement"]`; `next.unattended_driver` `/spec:ralph-implement`; `next.detours` `[{command: /refactor:modules-check, return_to: hand-off}]`; the hand-off precondition holds.
+  - **Expected red**: R4/R15 until T9.7.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: create the case by S10.
+  - Traces to: ADR 0094 *The flow definition* member table; C-11; AC-6. Depends on: T7.10.
+
+- [x] **TEST + IMPLEMENT: T7.12 — `mod-leftover-marker`: `requirements` approved with `requirements.md` absent is reported as such, which is row 5a's state**
+  - **USE COMMAND**: `/tdd:test-first when mod-leftover-marker holds the evaluation artefacts .evaluation-approved and .requirements-approved but no requirements.md steps 1 approved should be true and artefacts_present false`
+  - Test location: ".claude/test-fixtures/routing/"
+  - Test file: `expect/mod-leftover-marker.json`; case `specs/mod-leftover-marker/`
+  - Test should verify: `steps[1].approved` true and `steps[1].artefacts_present` false; `valid` true; not tampered.
+  - **Expected red**: R4/R15 until T9.7.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: create the case by S10.
+  - Traces to: ADR 0094 *The resolver fixtures*, *The gate ladder* row 5a; FR-26; AC-6, AC-72, AC-73 (support). Depends on: T7.11.
+
+## Phase 8 — The flow's canonical texts
+
+*ADR 0094 step 3 and ADR 0095 steps 1–2. Each task is a `test:` commit holding the registration, which is red, then a `feat:` commit holding the canonical block. Depends on Phase 7.*
+
+- [x] **STRUCTURAL: T8.1 — Add the empty `## The modules flow` section to the refactor README**
+  - Do: append `## The modules flow` to `.claude/commands/refactor/README.md`, with a one-paragraph statement of purpose and the line "Every number the flow states comes from the measurement record; the commands judge, the script counts." Phases 8 and 22 fill the section.
+  - Acceptance: S1 is unchanged, and no existing line of the README changes (NFR-4).
+  - Traces to: ADR 0094 *Where each type is touched* (README); NFR-4, NFR-6. Depends on: T7.12.
+
+- [x] **TEST + IMPLEMENT: T8.2 — The `modules-flow-check` block is canonical in the refactor README, and is required in evaluate, approve, design, tasks and check**
+  - **USE COMMAND**: `/tdd:test-first when spec_text_tests registers modules-flow-check with canonical file the refactor README and copies in the five route and check commands it should fail canonical block missing until the block is written`
+  - Test location: ".claude/commands/spec/"
+  - Test file: `spec_text_tests.cs` (`registry` entry `modules-flow-check`)
+  - Test should verify:
+    - Before the block exists: `FAIL modules-flow-check: canonical block missing from .claude/commands/refactor/README.md`, plus five `copy missing` FAILs.
+    - After: only the five `copy missing` FAILs remain (*Known red windows*).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Add the block between `<!-- routing-text:modules-flow-check:begin -->` and `:end -->`, after the `adr-selection-rule` precedent (`.claude/commands/adr/README.md:209-213`).
+    - The block holds the L3 rule (`flow.name` is `refactor-modules`; `feature` for a legacy spec) and FR-2's message verbatim, with `{dir}` as the last path segment of `spec` and `{flow}` as `flow.name`.
+    - It states that L3 comes after L2's stop, violations and tamper cases and before L4.
+  - Traces to: ADR 0094 step 3, *The resolution ladder*, *The registrations*; FR-2; NFR-4, NFR-6. Depends on: T8.1.
+
+- [x] **TEST + IMPLEMENT: T8.3 — The `modules-leftover-marker` block is canonical, and is required in approve and design**
+  - **USE COMMAND**: `/tdd:test-first when spec_text_tests registers modules-leftover-marker with copies in modules-approve and modules-design it should fail canonical block missing until the block is written`
+  - Test location: ".claude/commands/spec/"
+  - Test file: `spec_text_tests.cs` (`registry` entry `modules-leftover-marker`)
+  - Test should verify: the same red-then-copies-missing pattern as T8.2, for two copies.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add the block with row 5a's condition (`steps[requirements].approved` true and `artefacts_present` false, whatever `evaluation`'s state) and the leftover-marker message verbatim from ADR 0094 *The gate ladder*.
+  - Traces to: ADR 0094 *The gate ladder* (row 5a lives as a canonical block); FR-26; AC-72, AC-73 (support). Depends on: T8.2.
+
+- [x] **TEST + IMPLEMENT: T8.4 — The `modules-measure-run` block is canonical, and is required in survey, suggest, evaluate and check**
+  - **USE COMMAND**: `/tdd:test-first when spec_text_tests registers modules-measure-run with copies in survey suggest evaluate and check it should fail canonical block missing until the block is written`
+  - Test location: ".claude/commands/spec/"
+  - Test file: `spec_text_tests.cs` (`registry` entry `modules-measure-run`)
+  - Test should verify: the same red-then-copies-missing pattern as T8.2, for four copies.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add the block, taking every part from ADR 0094 *The measurement run*:
+    - The two preparation steps for a `{out}` under `.work/modules/`: `mkdir -p .work/modules`, then write `.work/.gitignore` holding `*` only when it is absent.
+    - The invocation `dotnet run .claude/commands/refactor/modules_measure.cs -- --root . --out {out}`.
+    - The outcome mapping: exit 0 reads the record with Grep; exit 3 prints the no-modules message; anything else prints the tooling-fault message.
+    - The measurement tooling-fault message verbatim, with the `{outcome}` values.
+    - The rule that each `{out}` is a literal relative path.
+  - Traces to: ADR 0094 *The measurement run*; FR-3 (command half); NFR-6; AC-7, AC-52 (support). Depends on: T8.3.
+
+- [x] **TEST + IMPLEMENT: T8.5 — The `modules-evaluation-forms` block is canonical, and is required in evaluate, approve, design, tasks and check**
+  - **USE COMMAND**: `/tdd:test-first when spec_text_tests registers modules-evaluation-forms with copies in evaluate approve design tasks and check it should fail canonical block missing until the block is written`
+  - Test location: ".claude/commands/spec/"
+  - Test file: `spec_text_tests.cs` (`registry` entry `modules-evaluation-forms`)
+  - Test should verify: `canonical block missing` at `spec_text_tests.cs:110`, then only `copy missing` (`:124`) for five copies.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add the block, taking every part from ADR 0095:
+    - the skeleton and the four conventions (names, the three empty words, citations, the judgement line)
+    - the form, example and field table of each section except the cards and the targets: `## Suggestion` (the field form), `## Baseline` (with the `**Commit**` and `**Record**` lines), `## Moves` (the six kinds, the **Group expansion** and **Fault** lines), `## Dependencies`, `## Public API impact`, `## Package dependency impact`, `## Tests that pin implementation` and `## Verdict`
+  - Traces to: ADR 0095 steps 1–2; FR-15, FR-16, FR-18, FR-20 (forms); NFR-1, NFR-10. Depends on: T8.4.
+
+- [x] **TEST + IMPLEMENT: T8.6 — The `modules-card-form` block is canonical, and is required in evaluate, design, tasks and check**
+  - **USE COMMAND**: `/tdd:test-first when spec_text_tests registers modules-card-form with copies in evaluate design tasks and check it should fail canonical block missing until the block is written`
+  - Test location: ".claude/commands/spec/"
+  - Test file: `spec_text_tests.cs` (`registry` entry `modules-card-form`)
+  - Test should verify: the red-then-copies-missing pattern, for four copies.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add the module card example and its field table from ADR 0095 *The module card*, including the heading rule (H3 in `evaluation.md`, H5 under an ADR's `#### Module cards`, found by its heading text), `none` for an empty field, and the two fixed rule sentences.
+  - Traces to: ADR 0095 steps 1–2; FR-17. Depends on: T8.5.
+
+- [x] **TEST + IMPLEMENT: T8.7 — The `modules-target-form` block is canonical, and is required in evaluate, approve, design and check**
+  - **USE COMMAND**: `/tdd:test-first when spec_text_tests registers modules-target-form with copies in evaluate approve design and check it should fail canonical block missing until the block is written`
+  - Test location: ".claude/commands/spec/"
+  - Test file: `spec_text_tests.cs` (`registry` entry `modules-target-form`)
+  - Test should verify: the red-then-copies-missing pattern, for four copies.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add, from ADR 0095 *The target row*:
+    - the target table example and its one-line rendering
+    - the field table: the thirteen metrics, citing ADR 0093's metric map; the subject kinds; ASCII comparators; the value formats; rationale rules; the ordering
+    - the five rules for what evaluate may write (absolute values, new-module subjects as `absent`, no merged-away subject, type subjects only with a baseline value, anticipating the forward, no duplicates)
+  - Traces to: ADR 0095 steps 1–2; FR-19 (grammar); ADR 0093 metric map; AC-65, AC-79 (support). Depends on: T8.6.
+
+## Phase 9 — Command skeletons and their copies
+
+*ADR 0094 step 4 (with step 3.1's spec-README registrations placed in the command each belongs to) and ADR 0095 step 3. Each task is a `test:` commit holding that command's spec-README registrations, then a `feat:` commit holding the command file. The file has front matter and every marked copy, and no procedure yet. Depends on Phase 8.*
+
+- [x] **TEST + IMPLEMENT: T9.1 — `modules-survey.md` exists with its front matter and the identical `modules-measure-run` copy**
+  - **USE COMMAND**: `/tdd:test-first when modules-survey.md is absent spec_text_tests should report modules-measure-run copy missing from modules-survey.md and pass once the file carries an identical copy`
+  - Test location: ".claude/commands/spec/"
+  - Test file: `spec_text_tests.cs`. The row is already red from T8.4, so this is the RED-first route and needs no new registration.
+  - Test should verify: the `copy missing from .claude/commands/refactor/modules-survey.md` FAIL is present before the file exists and absent after.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Create `.claude/commands/refactor/modules-survey.md` with `allowed-tools: Bash(dotnet run .claude/commands/refactor/modules_measure.cs -- --root . --out :*), Bash(mkdir -p .work/modules), Bash(test:*), Read, Write, Grep, Glob`, a `description` and no `argument-hint`.
+    - Paste the marked copy byte for byte.
+  - Traces to: ADR 0094 step 4, *`/refactor:modules-survey`*; FR-1; NFR-6; AC-1. Depends on: T8.7.
+
+- [x] **TEST + IMPLEMENT: T9.2 — `modules-suggest.md` carries the installation steps, the measurement run, its seven templates and the tooling-fault sentence**
+  - **USE COMMAND**: `/tdd:test-first when spec_text_tests requires modules-suggest.md in installation-steps, a templateRegistry entry of Next-step line Post-check New spec failed Start failed Spec name Spec exists Spec ignored, and the tooling-fault files it should fail until the file carries identical copies`
+  - Test location: ".claude/commands/spec/"
+  - Test file: `spec_text_tests.cs` (`installation-steps` copies + `modules-suggest.md`; a new `templateRegistry` entry; `toolingFaultFiles` + suggest)
+  - Test should verify: red FAILs for the missing copy, the missing templates block and the missing tooling-fault sentence. Green after the file is created. A template outside the seven fails as `unexpected template`.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Create the file with the `allowed-tools` from ADR 0094 *`/refactor:modules-suggest`* and `argument-hint: <candidate-id | issue-number | description>`.
+    - Paste the installation-steps, modules-measure-run and templates copies, and quote the resolver tooling-fault sentence.
+  - Traces to: ADR 0094 *The registrations*, *`/refactor:modules-suggest`*; FR-27 (C2, C3a, C7); NFR-6. Depends on: T9.1.
+
+- [x] **TEST + IMPLEMENT: T9.3 — `modules-evaluate.md` carries the route and closing instructions, the flow check, the measurement run, the three evaluation forms and its three templates**
+  - **USE COMMAND**: `/tdd:test-first when spec_text_tests adds modules-evaluate.md to route-instructions closing-instructions templateRegistry Next-step line Not on the route Another producer and toolingFaultFiles it should fail until the file carries all seven identical copies`
+  - Test location: ".claude/commands/spec/"
+  - Test file: `spec_text_tests.cs` (registrations at `:14-31`, `:47-61`, `:63-77`)
+  - Test should verify: red for each missing copy, then green. A templates block holding any further template fails.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Create the file with the `allowed-tools` from ADR 0094 *`/refactor:modules-evaluate`*.
+    - Paste the copies: route-instructions, modules-flow-check, modules-measure-run, closing-instructions, the three forms, and the templates block with exactly the three templates.
+  - Traces to: ADR 0094 *`/refactor:modules-evaluate`*, *The registrations*; ADR 0095 step 3; FR-27 (C7). Depends on: T9.2.
+
+- [x] **TEST + IMPLEMENT: T9.4 — `modules-approve.md` carries the gate run contract, the sub-flow instructions, the provenance commands, the leftover-marker block and its eleven templates**
+  - **USE COMMAND**: `/tdd:test-first when spec_text_tests makes gate-run-contract require modules-approve.md and adds it to route closing sub-flow provenance templateRegistry and toolingFaultFiles it should fail until the file carries every identical copy`
+  - Test location: ".claude/commands/spec/"
+  - Test file: `spec_text_tests.cs` (`gate-run-contract` changes from `[]` to `[modules-approve.md]`; route, closing, sub-flow-instructions and provenance-commands + approve; a `templateRegistry` entry with the eleven templates named as the canonical README spells them; toolingFault + approve)
+  - Test should verify:
+    - The eleven templates are: Next-step line, Not on the route, Artefacts missing, No usable entry, Sub-flow failed, questions, Sub-flow failed, actions, Step approved, and Gate, first question; Gate, declined; Gate, existing artefact; Gate, second question.
+    - Red for each missing copy, then green.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Create the file with the `allowed-tools` from ADR 0094 *`/refactor:modules-approve`*.
+    - Paste nine marked blocks: route-instructions, modules-flow-check, modules-leftover-marker, gate-run-contract, sub-flow-instructions, provenance-commands, closing-instructions, modules-evaluation-forms and modules-target-form.
+    - Paste the templates block.
+  - Traces to: ADR 0094 *`/refactor:modules-approve`*; FR-27 (C4, C6, C8b); NFR-6. Depends on: T9.3.
+
+- [x] **TEST + IMPLEMENT: T9.5 — `modules-design.md` carries the route and closing instructions, the flow check, the leftover-marker block, the three forms and its three templates**
+  - **USE COMMAND**: `/tdd:test-first when spec_text_tests adds modules-design.md to route closing templateRegistry and toolingFaultFiles it should fail until the file carries every identical copy`
+  - Test location: ".claude/commands/spec/"
+  - Test file: `spec_text_tests.cs`
+  - Test should verify: red, then green.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: create the file with `/spec:design`'s `allowed-tools` copied exactly, and `argument-hint: [focus-area]`; paste the copies.
+  - Traces to: ADR 0094 *`/refactor:modules-design` and `/refactor:modules-tasks`*; NFR-6. Depends on: T9.4.
+
+- [x] **TEST + IMPLEMENT: T9.6 — `modules-tasks.md` carries the route and closing instructions, the flow check, the evaluation forms, the card form and its three templates**
+  - **USE COMMAND**: `/tdd:test-first when spec_text_tests adds modules-tasks.md to route closing templateRegistry and toolingFaultFiles it should fail until the file carries every identical copy`
+  - Test location: ".claude/commands/spec/"
+  - Test file: `spec_text_tests.cs`
+  - Test should verify: red, then green.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: create the file with `/spec:tasks`' `allowed-tools` copied exactly, and no `argument-hint`; paste the copies.
+  - Traces to: ADR 0094 *`/refactor:modules-design` and `/refactor:modules-tasks`*; NFR-6. Depends on: T9.5.
+
+- [x] **TEST + IMPLEMENT: T9.7 — `modules-check.md` carries the flow check, the measurement run, the three forms and the tooling-fault sentence, and carries no route instructions**
+  - **USE COMMAND**: `/tdd:test-first when spec_text_tests adds modules-check.md to toolingFaultFiles and the flow's blocks require it it should fail until the file carries identical copies and the quoted sentence`
+  - Test location: ".claude/commands/spec/"
+  - Test file: `spec_text_tests.cs` (`toolingFaultFiles` + check)
+  - Test should verify:
+    - Red, then green: `spec_text_tests.cs` exits `0`.
+    - `resolve_route_tests.cs` exits `0`, because the five commands the definition names now exist. This closes both *Known red windows*.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: create the file with the front matter given verbatim in ADR 0096 *`/refactor:modules-check`*. Paste the five copies, and quote the resolver tooling-fault sentence.
+  - Traces to: ADR 0094 *`/refactor:modules-check`, route half*, step 4; ADR 0096 front matter; ADR 0095 step 3; AC-6. Depends on: T9.6.
+
+- [!] **PROJECT: T9.8 — Characterise every `mod-*` expectation, and confirm the shared-violations and size checks** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do:
+    - Each of the ten `mod-*` rows went red on R4/R15 only (risk K1), so see each fail under a named mutation of `.claude/flows/refactor-modules.flow`. A spec with a slip resolves from its own installed `.flow`, not from the definition (`resolve_route.cs:889-896`), so a mutation reaches a row only when it is re-installed into that case. For each mutation (a)–(h), which between them name all ten cases, on its own scratch branch (S6):
+      1. Mutate the definition, as named below.
+      2. Re-run the installation steps (S10) for each case the mutation names, writing its `.flow` and `.flow.record` afresh.
+      3. Run `resolve_route_tests.cs` and confirm that each named row fails on its pinned field, not on a tamper or creation-record check (except as (f) states).
+      4. Commit, return with `git checkout`, and delete the branch.
+    - The mutations:
+      - (a) Change design's producer to `/spec:design`. `mod-requirements-approved` must fail.
+      - (b) Delete the `detour:` line. `mod-done` must fail.
+      - (c) Change evaluation's marker-writer to `/spec:approve evaluation`. `mod-evaluation-approved` must fail.
+      - (d) Remove `baseline.json` from the evaluation Artefacts cell. `mod-evaluated` must fail.
+      - (e) Swap the tasks and design rows. `mod-design-approved`, `mod-tasks-written` and `mod-leftover-marker` must each fail on a pinned field.
+      - (f) Change the flow name in the header. `mod-new` must fail on `flow.name`. Its `creation record mod-new` check also fails, because step 4 of the installation steps writes the record's `flow:` as the file stem, `refactor-modules`; that FAIL is expected under (f) only.
+      - (g) Change requirements' Artefacts cell to `requirements.md, reqs.md` (it must still name `requirements.md`, or R7 makes the slip invalid). `mod-requirements-written` must fail on `steps[1].artefacts_present` and `next.commands`.
+      - (h) Change design's Artefacts cell to `.adr-list, adrs.md` (it must still name `.adr-list`, for R7). `mod-design-written` must fail on `steps[2].artefacts_present` and `next.commands`.
+    - Back on the implementation branch, confirm that `git status --porcelain` is empty, then that `CheckSharedViolationsOverFixtureSpecs` (`resolve_route_tests.cs:282-314`) and the size checks (`:352-372`) pass.
+  - Acceptance: every mutation fails its named row on its pinned field. S1 is green at the end.
+  - Traces to: ADR 0094 step 4; FR-27 (C9); AC-6; risks K1, K9. Depends on: T9.7.
+
+## Phase 10 — Route and check ladders
+
+*ADR 0094 step 5. Depends on Phase 9.*
+
+- [x] **DOC: T10.1 — Write the resolution ladder L1–L7 into evaluate, approve, design and tasks**
+  - Do:
+    - In each of the four files, apply the copied route instructions (L1–L2), then the flow check (L3), then L4.
+    - Each command finds its step in its own way: evaluate by kind `evaluation`; approve by `gate.command`; design and tasks by step name, as producer.
+    - L4 prints Not on the route or Another producer.
+    - Leave L5–L7 as named placeholders that Phases 12–14 fill.
+    - State that a stop at L1–L4 writes nothing.
+  - Verification: S1 stays green, because every copy is unchanged.
+  - Traces to: ADR 0094 *The resolution ladder*; FR-1, FR-2. Depends on: T9.8.
+
+- [x] **DOC: T10.2 — Write the check ladder K1–K7 into check**
+  - Do:
+    - K1 is the resolver tooling-fault sentence.
+    - K2 is `stop.reason` starting `current-spec-`, which prints `stop.message`.
+    - K3 is `valid` false, which prints each `violations[].message` in order, before K4, the tamper case.
+    - K5 is the flow check.
+    - K6 and K7 print the no-baseline and no-targets messages verbatim. K7 tests for a target row in ADR 0095's grammar.
+    - K8 hands over to Phase 21's procedure.
+  - Verification: S1 stays green.
+  - Traces to: ADR 0094 *The check ladder*; FR-1, FR-2 (last paragraph), FR-24 (route half). Depends on: T10.1.
+
+- [!] **PROJECT: T10.3 — Hand-verify AC-2, AC-3 and check's half of AC-4 on a feature spec and on `mod-*` copies** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do, after S5 and on a scratch branch (S6):
+    - AC-2: remove `specs/.current-spec`, without committing the removal (S3). Each of evaluate, approve, design, tasks and check prints the resolver's stop recommending `/spec:switch`, and `git status --porcelain` is unchanged.
+    - AC-3: set `.current-spec` to `0037-show-me`. All five print `Spec 0037-show-me is on flow feature, not refactor-modules. …`, not "Another producer" or "Not on the route".
+    - AC-4 (check's items; approve's, design's and tasks' items need text that Phases 13–14 write, so they are T13.4's, T14.4's and T14.5's): copy the `mod-*` cases into `specs/` with their slips and records, commit them on the scratch branch, and select each with `/spec:switch`:
+      - `mod-new` → check prints `Spec mod-new has no baseline record. …`.
+      - `mod-evaluated`, with an `evaluation.md` whose `## Targets` holds no row → check prints `…'s evaluation lists no targets. …`.
+    - FR-2's last paragraph: hand-edit a copied slip so it is invalid, and another so it is tampered. Check prints the violations, or the tamper case.
+    - Before returning, run `/spec:switch 0039-refactor-modules`, so that `specs/.current-spec` matches its committed content again, then delete the branch.
+  - Acceptance: each message matches, and `git status --porcelain` is unchanged after each run.
+  - Traces to: ADR 0094 step 5; FR-1, FR-2; NFR-3; AC-2, AC-3, AC-4 (check). Depends on: T10.2.
+
+## Phase 11 — Survey and suggest
+
+*ADR 0094 step 6. Depends on Phase 10, and on Phase 6 (the working measurement script, its repository row and its allow-list entry), since Phase 7 ran in parallel with Phases 1–6.*
+
+- [x] **DOC: T11.1 — Write `/refactor:modules-survey`'s procedure**
+  - Do:
+    - Apply the measurement-run block with `{out}` `.work/modules/survey-record.json`.
+    - Present, without a sub-agent:
+      - the shape table from `modules[]` (name, Ce, Ca, Ca_tests, I, public, internal, % public, lines), sorted by `ca` descending, then name ordinally
+      - the totals
+      - each graph fault, or `No graph faults.`
+      - the candidates in the record's order
+      - the thresholds and phrase list from `candidate_rules`
+      - U1–U4, quoted from the README
+    - Write the same text to `.work/modules/survey.md`. Remove nothing on any path.
+  - Verification: S1 stays green.
+  - Traces to: ADR 0094 *The measurement run* (survey), *`/refactor:modules-survey`*; FR-13 (presentation), FR-26 (survey row); NFR-3, NFR-5. Depends on: T10.3 and T6.4.
+
+- [!] **PROJECT: T11.2 — Hand-verify survey: AC-7, AC-20, AC-22, AC-52, AC-75 (survey part) and AC-61 (survey)** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do, after S5:
+    - Move any existing `.work/` aside first (`mv .work .work.aside`; earlier tasks' test runs and probes create it), so that survey starts from no `.work/`. `.work.aside` shows as untracked in both `git status` snapshots below, identically. Afterwards, remove the `.work/` survey made and move `.work.aside` back. Then run survey:
+      - `.work/.gitignore` holds the single line `*`.
+      - `survey-record.json` and `survey.md` exist.
+      - `git status --porcelain` is byte-identical before and after (AC-22, AC-75).
+    - AC-20: the report shows the shape table with `Paramore.Brighter` first, the totals, `No graph faults.` or the faults, the five named candidates, exactly seven `duplicated-module` candidates, no `hub-module:Paramore.Brighter.Extensions.DependencyInjection`, and the printed rules.
+    - AC-61: repeat with the network off. It succeeds.
+    - AC-7: on a scratch branch (S6), `git mv src src.moved` and commit. Survey prints `No src modules found: ./src/*/*.csproj matched nothing.`
+    - AC-52: on a scratch branch, rename `modules_measure.cs` and commit. Survey prints the measurement tooling-fault message with `exited 1`. Then run with a `PATH` lacking `dotnet` (`exited 127`). No record is written, and `git status --porcelain` is unchanged. Delete the branches.
+  - Acceptance: each item holds. Record the AC-20 candidate list in `baselines.md` for T23.2.
+  - Traces to: ADR 0094 step 6; FR-3, FR-13; NFR-3, NFR-8; AC-7, AC-20, AC-22, AC-52, AC-61, AC-75. Depends on: T11.1.
+
+- [x] **DOC: T11.3 — Write suggest's validation steps S1–S6**
+  - Do: write each step from ADR 0094 *The starter*:
+    - S1: `--definition refactor-modules` first, stopping on a tooling fault or on `valid` false (C1a).
+    - S2: FR-14's usage line.
+    - S3: classify the argument as form (a), (b) or (c).
+    - S4a: measure into `.work/modules/suggest-record.json`, then `grep -F` for `"id":"{argument}"`, printing the not-in-survey message.
+    - S4b: `gh issue view {n} --json number,title,body,comments`; `Could not read issue #{n}: {reason}.`; `AskUserQuestion` to choose one move.
+    - S4c: restate and confirm.
+    - S5: the not-a-src-module message.
+    - S6: the existing-or-new question with its three outcomes, and the cancelled message.
+    - Every stop before S7 creates no spec.
+  - Verification: S1 stays green.
+  - Traces to: ADR 0094 *The starter* S1–S6; FR-14; FR-27 (C1). Depends on: T11.2.
+
+- [x] **DOC: T11.4 — Write suggest's creation steps S7–S12**
+  - Do: write each step from ADR 0094 *The starter*:
+    - S7: a slug of at most 50 characters of `[a-z0-9-]`; `/spec:new`'s numbering rule; the Spec name template.
+    - S8: `git check-ignore -q --no-index`, then `mkdir` with no `-p`.
+    - S9: `README.md`; the installation steps with `{S}` `.claude/flows/refactor-modules.flow`; `.issue-number` for form (b); `suggestion.md` in the field form; `specs/.current-spec` last. New spec failed names the files written.
+    - S10: the post-check, with the next-step line or the Post-check template using `{target}` `refactor-modules`, undoing no write.
+    - S11: offer `git switch -c "spec/modules-{slug}"`, only after a good post-check.
+    - S12: `Keep` or `Delete` for `.work/modules/`, listing its files. `rm -rf .work/modules` on Delete. Never remove `.work/.gitignore`. Print the failed-removal message on a failure.
+  - Verification: S1 stays green.
+  - Traces to: ADR 0094 *The starter* S7–S12; FR-14, FR-26 (suggest row); FR-27 (C2, C3a, C7); NFR-3. Depends on: T11.3.
+
+- [!] **PROJECT: T11.5 — Hand-verify suggest: AC-23 to AC-28, AC-51 and AC-75 (suggest part)** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do, after S5 and on a scratch branch (S6):
+    - AC-23: `/refactor:modules-suggest spurious-reference:Paramore.Brighter.Outbox.MsSql->Paramore.Brighter.Extensions.DependencyInjection`:
+      - It creates `specs/0041-modules-{slug}/` with `README.md`, `suggestion.md`, `.flow` and `.flow.record`, and the resolver reports `refactor-modules`, valid and not tampered.
+      - `suggestion.md` has the six fields, with Kind `spurious-reference`, Source equal to the id, the two Modules entries, and Evidence naming the `ProjectReference` line.
+      - `.current-spec` names the new spec, and the branch `spec/modules-{slug}` is offered. Decline.
+      - Commit.
+    - AC-24: `hub-module:Paramore.Brighter.Mediator` prints the not-in-survey message and creates no directory.
+    - AC-25: the free text with `Paramore.Brigher` stops naming it. With `Paramore.Brighter`, `Paramore.Brighter.FeatureSwitch` is accepted as `new`.
+    - AC-26: naming `Paramore.Brighter.Mediator` as new asks before creating anything.
+    - AC-27:
+      - `#4659` asks to choose one move, and `.issue-number` holds `4659`.
+      - With `GH_CONFIG_DIR` pointed at an empty directory made under `.work/tests/` and `GH_TOKEN` unset, it prints `Could not read issue #4659: {reason}.` and creates nothing. Delete that directory afterwards.
+    - AC-28: an empty argument prints the usage line.
+    - AC-51:
+      - Rename the definition and commit. Any argument stops before any measurement, `gh` call or question.
+      - With a valid definition, the next-step line names `/refactor:modules-evaluate` before the branch offer.
+      - Hand-tamper the installed slip between S9 and S10 (simulate by editing after a run and re-running the post-check by hand). The Post-check template is printed, and `.current-spec` was written last.
+    - AC-75: after a form (a) run, `Keep` leaves `suggest-record.json`. In another run, `Delete` removes `.work/modules/`, leaves `.work/.gitignore`, and leaves the spec unchanged. The no-prompt clause is T15.1's.
+    - Delete the branch.
+  - Acceptance: each item holds, and no stop creates a directory.
+  - Traces to: ADR 0094 step 6; FR-14, FR-27; NFR-3; AC-23, AC-24, AC-25, AC-26, AC-27, AC-28, AC-51, AC-75. Depends on: T11.4.
+
+## Phase 12 — Evaluate: run, reshape and analysis
+
+*ADR 0094 step 7 and ADR 0095 steps 4–6. Depends on Phase 11.*
+
+- [x] **DOC: T12.1 — Write evaluate's run ladder EV1–EV7**
+  - Do: write each rung, in order, from ADR 0094 *The other commands' ladders*:
+    - EV1: the implemented-tasks stop, by `grep -E '^- \[[xX]\]'`.
+    - EV2: the re-open message.
+    - EV3: the drafted-requirements stop.
+    - EV4: the dependent-files stop, listing the files present.
+    - EV5: the clean-tree stop on `git status --porcelain -- src tests`.
+    - EV6: read the previous verdict, run EV7, then print `Replaced the previous evaluation (verdict {v}).` only when EV7 wrote.
+    - EV7: `git rev-parse HEAD` with the single measurement into `"specs/{dir}/baseline.json"`; the analysis (T12.3); write `evaluation.md` only after a pass (T12.4); otherwise the checklist stop, keeping the new `baseline.json`; present the result; then the closing instructions.
+  - Verification: S1 stays green.
+  - Traces to: ADR 0094 EV1–EV7; FR-15 (run half), FR-26 (evaluate rows); NFR-3. Depends on: T11.5.
+
+- [x] **DOC: T12.2 — Write evaluate's end-of-run question, Accept reshape and Keep as is**
+  - Do: write each part from ADR 0094 and FR-20:
+    - Present the verdict, the moves, the public API impact, the targets and the next step.
+    - On `RESHAPE`, ask `Accept reshape` or `Keep as is`.
+    - Accept reshape:
+      - Apply S5 and S6 to the reshaped Modules field: the not-a-src-module message, or `Reshape stopped: '{name}' already exists and no choice was made. suggestion.md and evaluation.md are unchanged.`
+      - Pass the reshaped fields as text to a new analysis against the existing `baseline.json`. Do not re-measure, and do not run EV5.
+      - After a pass, write `suggestion.md` (the reshaped fields, then `## History`, with the order rules for a later reshape), then `evaluation.md`. A checklist stop writes neither.
+      - Offer the question again on a new `RESHAPE`.
+    - Keep as is prints FR-20's message and writes nothing.
+    - On `NO-GO`, offer no option.
+  - Verification: S1 stays green.
+  - Traces to: ADR 0094 (Accept reshape paragraphs); FR-20 (gate half); AC-36 (support). Depends on: T12.1.
+
+- [x] **DOC: T12.3 — Write evaluate's analysis step: the `Plan` sub-agent's inputs, the classes, the touched-module rule and the verdict ladder**
+  - Do:
+    - Launch `Agent` with `subagent_type: "Plan"` and `model: "opus"`.
+    - The prompt holds:
+      - `suggestion.md`'s six fields, or the reshaped fields
+      - the path of `baseline.json`, not its text, to be read by search one entry per line
+      - the commit sha and the record's SHA-256
+      - the three form blocks
+      - FR-16's seven classes, with the record pass and the source pass
+      - the touched-module rule
+      - the detection table and the five-step verdict ladder: judged findings only rule out `GO`, and signing is a fact, never a finding
+      - E1–E13
+    - End the prompt with "return the draft as text, write no file, ask no question", as `.claude/commands/spec/requirements.md:70-84` does.
+  - Verification: S1 stays green.
+  - Traces to: ADR 0095 step 4, *The verdict ladder*, *`## Public API impact`*; FR-15, FR-16, FR-17, FR-18, FR-19, FR-20 (rules); NFR-5. Depends on: T12.2.
+
+- [x] **DOC: T12.4 — Write evaluate's validation: E1–E13, one revision, the allowed repairs and the checklist stop**
+  - Do:
+    - Run all thirteen checks on every draft, and collect every failure.
+    - Send the draft back once, with the failing ids and each failure's detail.
+    - Apply only the repairs that the last column of *The agent checklist* allows.
+    - Otherwise print `Evaluate stopped: the drafted evaluation still fails checks {ids} after one revision, so evaluation.md was not written. Re-run /refactor:modules-evaluate.`
+    - Compare every value with the record by an exact search (`"identity":"{id}"` or `"name":"{module}"`).
+    - State that this replaces `/spec:requirements`' looser rule (`requirements.md:186-188`).
+  - Verification: S1 stays green.
+  - Traces to: ADR 0095 step 5, *The agent checklist*; NFR-10; FR-15. Depends on: T12.3.
+
+- [!] **PROJECT: T12.5 — Hand-verify evaluate's run half: AC-29, AC-36, AC-49 and AC-59 (evaluate)** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do, after S5 and on a scratch branch (S6), with a modules spec created by suggest:
+    - AC-59: evaluate's first full run measures into `"specs/{dir}/baseline.json"` (EV7) with no permission prompt.
+    - AC-29: with an uncommitted edit under `src/`, evaluate prints the clean-tree stop and changes nothing.
+    - AC-49:
+      - `evaluation.md` and `requirements.md` with no `.evaluation-approved` → the drafted-requirements stop.
+      - `.evaluation-approved` → the re-open message.
+      - An unapproved `NO-GO` → it replaces both files and prints `Replaced the previous evaluation (verdict NO-GO).`
+      - A `tasks.md` holding an `[x]` line, in each of those states → the implemented-tasks stop.
+      - `.evaluation-approved` with an all-`[ ]` `tasks.md` → the re-open message.
+      - `.requirements-approved` or `.adr-list` left behind → the dependent-files stop, naming them.
+    - AC-36:
+      - On a `RESHAPE` (the AC-33 suggestion), Accept reshape writes `suggestion.md` with `## History` and re-runs against the unchanged `baseline.json` (its digest is unchanged).
+      - A reshaped Modules field naming a non-src module stops with FR-14's message, leaving `suggestion.md` unchanged.
+      - Keep as is leaves all three files and prints the message.
+      - To see a checklist-stop path, temporarily remove one form block's copy from the command in the working tree and run. Neither file is written. Restore the copy and confirm that `git status` shows it unmodified.
+    - Delete the branch.
+  - Acceptance: each item holds.
+  - Traces to: ADR 0094 step 7, step 10; FR-15, FR-20, FR-26; NFR-3; AC-29, AC-36, AC-49, AC-59. Depends on: T12.4.
+
+- [!] **PROJECT: T12.6 — Hand-verify AC-31: FR-16's five examples are classified in order** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do: on a scratch branch, evaluate one suggestion for each of FR-16's five examples.
+  - Acceptance: the classes are `unmarked-break`, `unmarked-break`, `addition`, `forwarded-move`, and `marking` with `unmarked-break`.
+  - Traces to: ADR 0095 step 6 item 4; FR-16; AC-31. Depends on: T12.5.
+
+- [!] **PROJECT: T12.7 — Hand-verify AC-32 and AC-33: every listed finding rules out `GO`** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do: on a scratch branch, evaluate each of these:
+    - the AC-33 suggestion
+    - "make `Paramore.Brighter.RelationDatabaseOutbox` internal"
+    - a Statement listing a type the record does not hold
+    - a move to a destination with narrower frameworks
+    - a move whose required reference closes a cycle with the forwarding reference
+  - Acceptance: each verdict is `RESHAPE` or `NO-GO`, with the finding in its table. AC-33's `RESHAPE`, if given, needs no `InternalsVisibleTo`.
+  - Traces to: ADR 0095 step 6 item 5; FR-20; AC-32, AC-33. Depends on: T12.6.
+
+- [!] **PROJECT: T12.8 — Hand-verify AC-71's first six items, and AC-67's move-to-new-module half** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do: on a scratch branch, evaluate one suggestion per item:
+    - (1) A move to a new module: `## Dependencies` states the requirement and names `$(BrighterTargetFrameworks)` (`src/Paramore.Brighter/Paramore.Brighter.csproj:5`), comparing no frameworks. `## Moves` has one `type move` and one `create` row (AC-67).
+    - (2) A cycle finding with `file:line`, and a verdict that is not `GO`.
+    - (3) A listed group "A, B, C" gives exactly three rows, and no row names the group.
+    - (4) An unlisted group gives one row per expanded record type, and the **Group expansion** line.
+    - (5) A missing listed type gives a **Fault** line, and a verdict that is not `GO`.
+    - (6) A reference change in `src/Paramore.Brighter.Analyzer` (`IsPackable` false, `.csproj:8`) does not appear in `## Package dependency impact`.
+  - Acceptance: each item holds.
+  - Traces to: ADR 0095 step 6 items 3 (second half) and 7; FR-13, FR-15, FR-22; AC-67, AC-71. Depends on: T12.7.
+
+- [!] **PROJECT: T12.9 — Hand-verify AC-78: judged findings and signing** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do: on a scratch branch:
+    - Evaluate a removal of a reference that the source shows is used. A judged finding cites the `file:line`, and the verdict is not `GO`.
+    - Confirm that an evaluation with a listed finding keeps it.
+    - Evaluate a move to a differently signed destination. The Signing cell states the fact, and no finding names it.
+  - Acceptance: each item holds.
+  - Traces to: ADR 0095 step 6 item 8; FR-20; AC-78. Depends on: T12.8.
+
+- [!] **PROJECT: T12.10 — Hand-verify AC-79's evaluation half: target subjects and duplicates** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do: on a scratch branch:
+    - Evaluate a merge of `M` into `N`. No target has `M` as its subject.
+    - In every evaluation written in T12.6–T12.9, no two `## Targets` rows share metric, subject and comparator.
+    - Accept the option C reshape. `Ca Paramore.Brighter.Outbox.Relational >= 1` is written, with an `absent` baseline value.
+  - Acceptance: each item holds. Delete the branch.
+  - Traces to: ADR 0095 step 6 item 9; FR-19; AC-79. Depends on: T12.9.
+
+## Phase 13 — The gate: approve
+
+*ADR 0094 step 8. Depends on Phase 12.*
+
+- [x] **DOC: T13.1 — Write approve's step checks, rows 5a and 5b, and the gate run contract as it applies here**
+  - Do:
+    - After L1–L4, check C10: `steps[evaluation].marker_writer` and `steps[requirements].marker_writer` are both `/refactor:modules-approve`.
+    - Row 5a: the copied leftover-marker block.
+    - Row 5b: compute `shasum -a 256 "specs/{dir}/baseline.json"`, or `sha256sum`, and compare it with the `**Record**` digest. Print the stale-record message, with `{recorded}` as `none` when the line is absent. It passes when either file is absent.
+    - Then the copied contract (`.claude/commands/spec/README.md:1083-1102`), mapped onto rows 1–5 of *The gate ladder*.
+    - The `evaluation` provenance line names `evaluation.md,baseline.json,suggestion.md`.
+  - Verification: S1 stays green.
+  - Traces to: ADR 0094 *The gate ladder*; FR-20 (gate half), FR-26 (approve rows); FR-27 (C6, C10). Depends on: T12.10.
+
+- [x] **DOC: T13.2 — Write the gate's first question: the summary, the advisory warning and Cancel**
+  - Do:
+    - Print the summary before `AskUserQuestion`:
+      - the verdict
+      - the `## Moves` table
+      - the non-`none` impact rows
+      - the `## Targets` rows
+      - the FR and NFR titles, derived without drafting: one per Moves row, one per retargeting group, FR-21's fixed NFRs, and the release-note NFR when packages change
+    - Use the canonical "Gate, first question" template, with `Approve` and `Cancel`.
+    - When the verdict is `NO-GO` or `RESHAPE`, open the question with the warning line verbatim, each finding rendered `{Finding}: {Subject} ({Section})`.
+    - Offer no other option and accept no `--force`.
+    - Cancel prints the declined template.
+  - Verification: S1 stays green.
+  - Traces to: ADR 0094 *The first question*; FR-20. Depends on: T13.1.
+
+- [x] **DOC: T13.3 — Write the drafting of `requirements.md`: the `Plan` sub-agent, its inputs and V1–V9**
+  - Do:
+    - Launch `Plan` on `opus`. The prompt holds:
+      - `evaluation.md` and `suggestion.md`, as text
+      - the path of `baseline.json`
+      - the issue number, or the candidate id
+      - the verdict, its findings, and the date from `date +%Y-%m-%d`
+      - the *Requirements Template* and *Declaration form* sections of `.claude/commands/spec/requirements.md`, read at run time
+      - FR-21's rules
+    - Run V1–V9, send the draft back once, then fix it. Never write a file that fails a check.
+    - The bypass record is the `**Evaluation verdict**` line and the `Bypassed findings` list.
+  - Verification: S1 stays green.
+  - Traces to: ADR 0094 *Producing `requirements.md`*; FR-21; NFR-5. Depends on: T13.2.
+
+- [!] **PROJECT: T13.4 — Hand-verify the gate: AC-4 (approve), AC-34, AC-35, AC-37 (gate part), AC-38, AC-39, AC-56, AC-72 and AC-77** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do, after S5 and on a scratch branch (S6). The Phase 12 branches are gone, so build the states here:
+    - For the `GO` items, run suggest (declining its branch offer) with option F's suggestion, removing the six spurious outbox → `Paramore.Brighter.Extensions.DependencyInjection` references (the `GO` worked example), then evaluate. AC-37's `NO-GO` is built on its own branch, as its item says.
+    - AC-4: copy `mod-new` into `specs/` with its slip and record, commit it on the scratch branch, select it with `/spec:switch`, and run approve. It prints the artefacts-missing template from the gate run contract (T13.1) and changes nothing.
+    - AC-34: on the `GO`, Approve twice. The three files exist; each marker holds one provenance line; the evaluation line names the three artefacts; `requirements.md` reads `**Evaluation verdict**: GO`; design then passes its precondition. Commit, and keep this state as `scratch/0039-gate-go` (`git branch scratch/0039-gate-go`) for T14.4 and T14.5; record it in `baselines.md`.
+    - AC-35: Cancel prints the declined message and writes nothing.
+    - AC-37: on its own branch, `scratch/0039-gate-nogo`, cut from the implementation branch, run suggest (declining its branch offer) and evaluate with a suggestion that makes a public type internal: first the hide-``OutboxProducerMediator`2`` suggestion (T23.9's wording), then, if that verdict is not `NO-GO` with an `unmarked-break`, the AC-33 suggestion, choosing Keep as is at evaluate's end-of-run question. With a `NO-GO` whose findings include an `unmarked-break`, run approve: the warning names it. Approve writes the verdict line ending `— approved against this verdict on {date}`, and a `Bypassed findings` list. Commit, record the branch and its suggestion in `baselines.md`, and keep the branch: it is T21.7's spec A.
+    - AC-38: test each of the four marker states.
+    - AC-39:
+      - The headings equal the template's.
+      - Every declaration is a bold lead-in.
+      - The five fixed NFRs are present, plus the release-note NFR when packages change.
+      - Every FR and NFR is cited by an AC.
+      - `dotnet run .claude/commands/spec/show_me_facts.cs -- specs/{dir}` counts at least one declared id. Delete its ledger afterwards.
+    - AC-56: `## Additional Context` links `evaluation.md` and `baseline.json`, and incorporates the cards.
+    - AC-72: in the `mod-leftover-marker` state, it prints the leftover message and asks nothing. After removing the marker, a re-run writes `requirements.md`.
+    - AC-77: re-measure `baseline.json` by hand (re-run the measurement into it) and commit. Approve prints the stale-record message, asks nothing, and leaves `git status --porcelain` unchanged. After evaluate re-runs, approve asks its first question.
+    - Delete the branch, but keep `scratch/0039-gate-go` for T14.4 and T14.5, and `scratch/0039-gate-nogo` for T21.7.
+  - Acceptance: each item holds.
+  - Traces to: ADR 0094 step 8; FR-1, FR-20, FR-21, FR-26; NFR-3, NFR-4; AC-4, AC-34, AC-35, AC-37, AC-38, AC-39, AC-56, AC-72, AC-77. Depends on: T13.3.
+
+## Phase 14 — Design and tasks producers
+
+*ADR 0094 step 9. Depends on Phase 13.*
+
+- [x] **DOC: T14.1 — Write design's ladder D1–D7, and the ADR content it adds to `/spec:design`'s procedure**
+  - Do:
+    - D1: the precondition.
+    - D2: the leftover-marker block.
+    - D3: Finish when pending (T14.2). When only the index is stale, regenerate it silently and go on.
+    - D4: FR-22's already-has-ADRs stop.
+    - D5: add one ADR for a distinct focus.
+    - D6: replace all (T14.2).
+    - D7: the first ADR.
+    - D5 and D7 follow `/spec:design`'s Steps 3–7, read from `design.md` at run time (`design.md:56-422`). Name each step by its heading and its number together (K7).
+    - Add the five H4 subsections under `### Key Components`, with cards in the card form under H5 headings.
+    - Validate that `#### Type forwards` equals `## Moves`' forwarded set, that `#### Measurement targets` equals `## Targets`, and that each card's Allowed dependencies equal the evaluation card's. Find each card by its heading text.
+  - Verification: S1 stays green.
+  - Traces to: ADR 0094 design ladder, *`/refactor:modules-design`* member table; FR-22, FR-26 (design rows); NFR-5. Depends on: T13.4.
+
+- [x] **DOC: T14.2 — Write design's re-open "replace all" and its idempotent Finish procedure**
+  - Do, from ADR 0094 *Re-open: replace all*:
+    - The definitions: linked ADRs found by `Parent Requirement`; live; belongs to the re-open; draft and replacement, told apart by the first non-empty line; the predecessor set.
+    - D6's three steps:
+      - the question listing every predecessor, marking those already drafted
+      - drafting by the named parts of Steps 3–7: the focus fixed, sibling inputs, `## Status` holding `Proposed` then `Supersedes [{p}]({p}.md).`, and `## References` naming no further ADR
+      - Finish
+    - Finish's items 1–7.
+    - The three pending tests (map-row, list and index), verbatim.
+  - Verification: S1 stays green.
+  - Traces to: ADR 0094 *Re-open: replace all*; FR-22, FR-26. Depends on: T14.1.
+
+- [x] **DOC: T14.3 — Write tasks' ladder T1–T4 and FR-23's drafting rules**
+  - Do:
+    - T1: the precondition.
+    - T2: the approved-tasks stop, verbatim.
+    - T3: `Replace` or `Cancel`.
+    - T4: draft by `/spec:tasks`' Steps 2–3, read at run time (`tasks.md:44-211`), plus FR-23's rules:
+      - each pinned path in exactly one task
+      - retargeting tasks before the task that narrows visibility, or in the same section as the move or an earlier one
+      - the task kinds by move type
+      - no test double for a type that is not another module's port, using the highest-numbered ADR card or the evaluation card, found by heading text
+    - Validate the draft, then write it.
+    - End with the closing instructions only, with no hand-written list of commands.
+  - Verification: S1 stays green.
+  - Traces to: ADR 0094 tasks ladder, *`/refactor:modules-tasks`* member table; FR-23, FR-26 (tasks rows); NFR-5. Depends on: T14.2.
+
+- [!] **PROJECT: T14.4 — Hand-verify design: AC-4 (design), AC-42, AC-55 (design part), AC-70, AC-71 (last item), AC-73, AC-74 and AC-81** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do, after S5, on `scratch/0039-gate-go`, T13.4's `GO` spec with requirements approved. Never use spec A (`scratch/0039-gate-nogo`): T21.7 needs it with no ADRs. That branch was cut in Phase 13, so first merge the implementation branch into it (`git merge {implementation branch}`), so that it carries the Phase 14 commands, and select its spec with `/spec:switch`:
+    - AC-4: copy `mod-evaluation-approved` into `specs/` with its slip and record, commit it on the scratch branch, select it with `/spec:switch`, and run design. It prints the design precondition message (D1) and changes nothing.
+    - AC-42: one ADR is written. Its frontmatter passes `write_adr_metadata`'s checks; `.adr-list` names it; `docs/adr/index.md` is regenerated; it has the five H4 subsections; `#### Type forwards` equals the forwarded set. `/spec:approve design` then sets it to `Accepted`. Commit, and record the sha as `{design-approved}` in `baselines.md`; T14.5 branches from it. Run the remaining items on branches cut from `{design-approved}` (S6), so that `scratch/0039-gate-go` keeps that state.
+    - AC-55 and AC-71's last item: a new focus adds one ADR and leaves the others untouched. No argument, or a used focus, prints the stop.
+    - AC-73: in the `mod-leftover-marker` state, it prints the AC-72 message and writes no ADR.
+    - AC-70, AC-74, AC-81:
+      - Build a re-opened copy by hand, with two Accepted predecessors.
+      - Interrupt Finish at each of the ADR's four points: after one replacement and before `.adr-list` (AC-74); after a draft and before its `init`; after `.adr-list` and before the supersessions (AC-81, also run with an unused focus); after the supersessions and before the back-fill.
+      - After each interruption, re-run with no argument. Each re-run must end with both originals `Superseded`, `.adr-list` naming the two replacements, an unchanged regenerated index, and maps with a row for the other replacement and none for either original.
+      - A further run prints the already-has-ADRs stop.
+      - Then add a D5 ADR: the stop still prints, and the maps keep the new ADR's row.
+      - Then make only the index stale: a run regenerates it and prints the stop.
+      - Approving the replacements lets `/spec:implement`'s ADR-status check pass (AC-70).
+    - Delete the branches cut for these items, and keep `scratch/0039-gate-go` for T14.5.
+  - Acceptance: each item holds.
+  - Traces to: ADR 0094 step 9; FR-1, FR-22, FR-26; AC-4, AC-42, AC-55, AC-70, AC-71, AC-73, AC-74, AC-81. Depends on: T14.3.
+
+- [!] **PROJECT: T14.5 — Hand-verify tasks: AC-4 (tasks), AC-50, AC-53 and AC-55 (tasks part)** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do, after S5, on a scratch branch (S6) cut from T14.4's `{design-approved}` commit, selecting its spec with `/spec:switch`:
+    - AC-4: copy `mod-requirements-approved` into `specs/` with its slip and record, commit it on the scratch branch, select it with `/spec:switch`, and run tasks. It prints the tasks precondition message (T1) and changes nothing. Re-select the `{design-approved}` spec afterwards.
+    - AC-53: tasks writes `tasks.md`. Its last printed line is the route report's next-step line, with no hand-written command list.
+    - AC-55: a re-run with Cancel leaves `tasks.md` unchanged.
+    - AC-50: after `/spec:approve tasks`, a run prints `Spec {dir}'s tasks.md is approved; it will not be regenerated.` and changes nothing.
+    - AC-43 and AC-44 are T23.9's.
+    - Delete the branch and `scratch/0039-gate-go`.
+  - Acceptance: each item holds.
+  - Traces to: ADR 0094 step 9; FR-1, FR-23, FR-26; AC-4, AC-50, AC-53, AC-55. Depends on: T14.4.
+
+## Phase 15 — The `rm` allow-list entry
+
+*ADR 0094 step 10. Depends on Phase 14, and on T6.3 (the measurement-script entry the `rm` rule follows).*
+
+- [!] **STRUCTURAL: T15.1 — Add the exact `rm` rule for the working directory** <!-- RALPH-FAILED: adding the rm -rf .work/modules allow-list entry to .claude/settings.json was denied by the auto-mode permission classifier; the owner must add it by hand (directly after the measurement-script entry), then do the S5 verification -->
+  - Do: add `"Bash(rm -rf .work/modules)",` to `.claude/settings.json` `permissions.allow`, directly after the measurement-script entry, with no `:*`.
+  - Verify after (S5):
+    - Run survey and then suggest in form (a), choosing `Delete` on a scratch branch.
+    - No permission prompt appears for the script or for the removal (AC-59 for these two entries, and AC-75's no-prompt clause).
+    - `git diff .claude/settings.json` against T0.1's snapshot shows exactly two added lines so far.
+  - Traces to: ADR 0094 step 10, *The allow-list entries*, *Why … an exact `rm` rule*; NFR-6; AC-59, AC-75. Depends on: T14.5 and T6.3 (the measurement-script entry the rule follows).
+
+## Phase 16 — API diff harness and command line
+
+*ADR 0096 steps 1–2. Depends on T3.13 (the lexer, as ADR 0096 step 4 requires) and on T15.1, for the order of the settings entries.*
+
+- [x] **STRUCTURAL: T16.1 — Add the three AC-47 fixture cases for the API diff script**
+  - Do: under `.claude/test-fixtures/modules-api-diff/`, add `interface-member-removed`, `abstract-member-added` and `multiline-signature`. Each has `base/src/…`, `head/src/…`, a hand-written `baseline.json` holding only `schema`, `schema_version` and the needed `types[]` entries, and a `README.md` stating the expected candidates. Add no project file.
+  - Acceptance: S7 and S8 hold, and `git ls-files -- '*.csproj'` lists no new path.
+  - Traces to: ADR 0096 step 1, *The test script and its fixtures*. Depends on: T15.1.
+
+- [x] **TEST + IMPLEMENT: T16.2 — The API diff test script builds a scratch repository from a case, and fails when the script does not run**
+  - **USE COMMAND**: `/tdd:test-first when modules_api_diff_tests runs and the API diff script is missing it should print FAIL the API diff script did not run skip every row and exit 1, and a scratch repository should commit base and lay head over it`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (new; pre-check `api-diff-runs`, self-check `scratch-repository`)
+  - Test should verify:
+    - The pre-check status is in {0, 2, 70} with empty stdout, or there is one FAIL and exit `1`.
+    - `ScratchRepository` has `base/` committed, `head/` laid over it with files absent from `head/` deleted, an optional head commit, and the root deleted in a `finally`. A `git` failure is a `FAIL`.
+    - The scratch root lies under `{repository}/.work/tests/`, not under `Path.GetTempPath()`, and `.work/.gitignore` exists after the row; when it existed before, its content is unchanged.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Base `ScratchRepository` on `comment_census_tests.cs:149-190`, but build each repository in a fresh, uniquely named subdirectory `.work/tests/{random}`, resolved from the repository root (the script's own location), creating `.work/` and `.work/tests/` as needed and writing `.work/.gitignore` holding `*` only when it is absent.
+    - Make `ApiDiffRun` run the script by absolute path from the scratch root, with `--` (`:133-134`).
+    - Create `modules_api_diff.cs` with the constants `0`, `2` and `70`, returning `2` for no arguments (S9).
+  - Traces to: ADR 0096 step 2, *The test script and its fixtures*; NFR-7 (pattern, and copies under `.work/tests/`); FR-25. Depends on: T16.1.
+
+- [x] **TEST + IMPLEMENT: T16.3 — A missing, repeated, unknown or valueless option is a usage error that writes nothing**
+  - **USE COMMAND**: `/tdd:test-first when the API diff script lacks --out --baseline or --base or repeats --out or gets an unknown option it should exit 2 print modules-api-diff usage and write nothing`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (rows `usage-options-*`)
+  - Test should verify: exit `2`; the stderr line `modules-api-diff: usage: {reason}`, then the usage line; no output file; empty stdout. `--path` may repeat, and `--head` at most once.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add `Invocation.Parse`.
+  - Traces to: ADR 0096 *The API diff script* member table; NFR-6 (the refusal that scopes the entry). Depends on: T16.2.
+
+- [x] **TEST + IMPLEMENT: T16.4 — `--out` is confined to `.work/modules/`, and must be a `.json` file in an existing directory**
+  - **USE COMMAND**: `/tdd:test-first when --out is outside cwd .work/modules, including in the OS temp directory, or does not end .json or its parent is missing or it names a directory the API diff script should exit 2`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (rows `usage-out-*`)
+  - Test should verify:
+    - Each refusal exits `2` and writes nothing. The confinement refusals are `{cwd}/x.json`, `{cwd}/specs/x.json` (with `{cwd}/specs/` created first) and `{Path.GetTempPath()}/{unique}.json`. The scratch root lies under `.work/tests/`, not under the temporary directory, and each parent exists, so confinement is the only reason for each.
+    - The other three refusals use paths under `{cwd}/.work/modules/`, which confinement accepts, so each fails only on its own check: `{cwd}/.work/modules/x.txt` (not `.json`); `{cwd}/.work/modules/missing/x.json`, with `missing/` absent (no parent); `{cwd}/.work/modules/d.json`, created first as a directory.
+    - `{cwd}/.work/modules/x.json`, with its parent created first, passes the check.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add the output check, confining `--out` to `{cwd}/.work/modules/` only, with no `Path.GetTempPath()` clause.
+  - Traces to: ADR 0096 *output check*, *Why the allow-list entry fixes the output path*; AC-59 (support). Depends on: T16.3.
+
+- [x] **TEST + IMPLEMENT: T16.5 — The script refuses to run from a directory that is not the repository's top level**
+  - **USE COMMAND**: `/tdd:test-first when the API diff script runs from a subdirectory of the scratch repository it should exit 2 naming the root check`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `usage-root`)
+  - Test should verify: run from `{scratch root}/src` with `--out {scratch root}/src/.work/modules/x.json`, its parent created first, so that the cwd-relative output check (T16.4) passes, and otherwise valid arguments. Exit `2`, a stderr line naming the root check, and nothing written. The output check runs first, so this setup makes the root check the only reason for the refusal.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: run `git rev-parse --show-toplevel` through `ArgumentList`.
+  - Traces to: ADR 0096 *root check*. Depends on: T16.4.
+
+- [x] **TEST + IMPLEMENT: T16.6 — `--baseline` must be a readable schema-1 measurement record**
+  - **USE COMMAND**: `/tdd:test-first when --baseline is missing unparsable has another schema or has schema_version 2 the API diff script should exit 2`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (rows `usage-baseline-*`)
+  - Test should verify: exit `2` for each of the four cases.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add the baseline check, reading only `schema`, `schema_version` and `types[]`.
+  - Traces to: ADR 0096 *baseline check*. Depends on: T16.5.
+
+- [x] **TEST + IMPLEMENT: T16.7 — An unknown `--base` or `--head` revision is a usage error**
+  - **USE COMMAND**: `/tdd:test-first when --base or --head names no commit the API diff script should exit 2`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (rows `usage-revision-*`)
+  - Test should verify: exit `2`.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: verify each revision with `git rev-parse --verify --quiet {rev}^{commit}`.
+  - Traces to: ADR 0096 *revision check*. Depends on: T16.6.
+
+- [x] **TEST + IMPLEMENT: T16.8 — `--path` accepts exactly the pathspecs that check's `src/` rule produces**
+  - **USE COMMAND**: `/tdd:test-first when --path is tests/ docs/ or ../x the API diff script should exit 2, and src/ ./src/A/ and src/A/X.cs should pass`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (rows `usage-path-*`)
+  - Test should verify: refusals exit `2`, and the accepted forms pass.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: make each path relative to the root, remove a leading `./`, and require `src/` or a path inside it.
+  - Traces to: ADR 0096 *path check*, *The scope*; FR-24 (`src/` rule). Depends on: T16.7.
+
+- [x] **TEST + IMPLEMENT: T16.9 — A scope with no changed `src/` C# file succeeds with an empty candidate file in the fixed layout**
+  - **USE COMMAND**: `/tdd:test-first when the scope has no changed src cs file the API diff script should exit 0 and write schema refactor-modules-api-candidates version 1 with scope base head null paths and empty files not_in_baseline and candidates arrays one entry per line`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `empty-scope`)
+  - Test should verify:
+    - Exit `0`, and empty stdout.
+    - The keys in order: `schema`, `schema_version`, `scope`, `files`, `not_in_baseline`, `candidates`.
+    - UTF-8 with no BOM, LF only, and a final LF.
+    - An earlier file is replaced atomically.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add `CandidateWriter`, after `show_me_facts.cs:356-375`, with `NewLine` LF and the relaxed encoder.
+  - Traces to: ADR 0096 step 2, *The candidate file*; outcome table ("empty scope is a success"). Depends on: T16.8.
+
+## Phase 17 — API diff scope files
+
+*ADR 0096 step 3. The rows assert `files[]` and `scope`. Their candidates are asserted in Phase 19. Depends on Phase 16.*
+
+- [x] **TEST + IMPLEMENT: T17.1 — With no `--head`, `files[]` lists each modified, added and deleted `src/**/*.cs` file against the working tree, sorted**
+  - **USE COMMAND**: `/tdd:test-first when the moves case changes files under src and outside it files should list only the src cs paths with modified added or deleted sorted`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `files-working-tree`); case `moves` (new)
+  - Test should verify: the expected `files[]` and statuses. A changed `.md` file and a changed file under `tests/` are absent.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add `ScopeFiles`, using `git diff --name-status -z --no-renames {base} -- {pathspecs}` through `ArgumentList`, as `comment_census.cs:189-215` does, with `src/` when no `--path` is given.
+  - Traces to: ADR 0096 step 3, *The API diff script* (git commands). Depends on: T16.9.
+
+- [x] **TEST + IMPLEMENT: T17.2 — With no `--head`, untracked `src/**/*.cs` files are read too**
+  - **USE COMMAND**: `/tdd:test-first when the untracked case adds an untracked partial file under src and no --head is given files should include it as added`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `files-untracked`); case `untracked` (new)
+  - Test should verify: the untracked path appears with `added`.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add `git ls-files --others --exclude-standard -z -- {pathspecs}`.
+  - Traces to: ADR 0096 *The scope* (working-tree head). Depends on: T17.1.
+
+- [!] **TEST + IMPLEMENT: T17.3 — With `--head`, the scope is the head commit, not the working tree** <!-- RALPH-FAILED: row files-range was red only because ScratchRepository could not lay a working tree over the head commit; modules_api_diff.cs already scoped --head correctly (from T17.1), and git show {head}:{path} is not yet needed by any row. No named mutation. Row, harness extension and the range case (which T19.10 needs) saved untracked as specs/0039-refactor-modules/ralph-T17.3-row.patch -->
+  - **USE COMMAND**: `/tdd:test-first when the range case's head commit removes a member and the working tree restores it with --head the scope head should be the sha and the file read at head, and without --head the working tree`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `files-range`); case `range` (new)
+  - Test should verify: `scope.head` is the sha with `--head` and `null` without it; `files[]` reflects each side.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: read the head side with `git show {head}:{path}` when `--head` is given.
+  - Traces to: ADR 0096 *The scope* (range). Depends on: T17.2.
+
+- [!] **TEST + IMPLEMENT: T17.4 — `--path` values narrow `files[]` to the named directories** <!-- RALPH-FAILED: row files-paths passes on arrival (T17.1 already passes only the --path values as pathspecs); no named mutation. The paths case (which T19.12 needs) is in the patch. Saved untracked as specs/0039-refactor-modules/ralph-T17.4-row.patch -->
+  - **USE COMMAND**: `/tdd:test-first when the paths case changes two src directories and --path names one files should hold only that directory's paths`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `files-paths`); case `paths` (new)
+  - Test should verify: only the named directory's files are listed, and `scope.paths` echoes the given values.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: pass only the `--path` values as pathspecs, never `src/` beside them.
+  - Traces to: ADR 0096 *The API diff script* (`{pathspecs}`). Depends on: T17.3.
+
+- [x] **TEST + IMPLEMENT: T17.5 — Generated files under `bin`, `obj`, `.g.cs` names and `<auto-generated` headers are not read**
+  - **USE COMMAND**: `/tdd:test-first when the scratch repository holds changed bin obj .g.cs and auto-generated files under src they should be absent from files`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `generated-files`, files part); the files are generated in the scratch repository
+  - Test should verify: none of the four paths appears in `files[]`.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: apply FR-7's exclusions in `ScopeFiles`.
+  - Traces to: ADR 0096 *The lexical rules* (which files), *Generated files* row. Depends on: T17.4.
+
+## Phase 18 — API diff surfaces and baseline filter
+
+*ADR 0096 steps 4–5. The minimal baseline filter lands with the first candidate. Depends on Phase 17.*
+
+- [x] **STRUCTURAL: T18.1 — Copy `CSharpLexer` from `modules_measure.cs` into `modules_api_diff.cs`, unchanged and not yet called**
+  - Do: copy the type verbatim. `diff` of the two regions is empty.
+  - Acceptance: S1 is green, and S11 applies from now on.
+  - Traces to: ADR 0096 step 4, *The lexical rules*; *Negative* (copied lexer). Depends on: T17.5.
+
+- [x] **TEST + IMPLEMENT: T18.2 — Removing an interface member with no access modifier is one `member-removed` candidate**
+  - **USE COMMAND**: `/tdd:test-first when void Spin(int times); is removed from an unmarked public interface it should report one member-removed with member method Spin(int) normalised before text and the base location`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `interface-member-removed`); case `interface-member-removed`
+  - Test should verify: exactly `{"kind":"member-removed","type":"Acme.IWidget","member":"method Spin(int)","before":"void Spin(int times);","after":null,"base":{…line 12…},"head":null}` (AC-47, MS-8 interface case).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Add `SurfaceScanner` and `TypeSurface`, using ADR 0093's declaration-start rule and type identity, merged across the files of one side.
+    - Add member keys, and the public-API member rule, under which an interface member with no modifier is public.
+    - Add `BaselineFilter`: a top-level type passes when it is public and unmarked in `types[]`.
+    - Add the `member-removed` kind.
+  - Traces to: ADR 0096 steps 4–5, *candidate kinds*, *The lexical rules*; FR-25 (MS-8); AC-47. Depends on: T18.1.
+
+- [x] **TEST + IMPLEMENT: T18.3 — A changed line inside a three-line signature is one `member-signature-changed` candidate at the signature's first line**
+  - **USE COMMAND**: `/tdd:test-first when the second line of a three-line public method signature changes a parameter type it should report one member-signature-changed at the first line of the signature`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `multiline-signature`); case `multiline-signature`
+  - Test should verify: one candidate, with `base.line` and `head.line` on the first token after the attributes (AC-47, the multi-line case).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Read member headers up to `{`, `=>`, `;` or a field's `=` at depth 0, with line breaks as whitespace.
+    - Read parameter types without attributes, names or defaults.
+    - Add the pairing rule: exactly one unmatched base key and one head key of the same kind and name.
+  - Traces to: ADR 0096 *Member headers*, `member-signature-changed`; AC-47. Depends on: T18.2.
+
+- [x] **TEST + IMPLEMENT: T18.4 — Changes to comments, string literal text and line breaks give no candidate**
+  - **USE COMMAND**: `/tdd:test-first when the noise case changes only comments string literal text and line breaks there should be no candidates`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `noise`); case `noise` (new)
+  - Test should verify: `"candidates":[]`, and the files are still listed.
+  - **Characterise**: likely green on landing. Named mutation: in `modules_api_diff.cs`'s lexer copy, emit literal contents as tokens instead of one `Literal` token. The row must fail with a `member-signature-changed`. Revert, and confirm the lexer copy equals `modules_measure.cs`'s (S11).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: write literals as `"…"` in the normalised text.
+  - Traces to: ADR 0096 `noise` case, *The lexical rules*. Depends on: T18.3.
+
+- [x] **TEST + IMPLEMENT: T18.5 — A public nested type that loses a public method is a `member-removed` on `Outer+Inner`**
+  - **USE COMMAND**: `/tdd:test-first when a public nested type of an unmarked public type loses a public method it should report one member-removed with type Outer+Inner`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `nested`); case `nested` (new)
+  - Test should verify: one candidate whose `type` ends `+Inner`.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: give nested identity as the outer identity, `+`, then the name and arity. A nested type passes the filter when its outermost type passes and it says `public` or `protected` at the base.
+  - Traces to: ADR 0096 *Which types*, *The baseline filter*. Depends on: T18.4.
+
+- [x] **TEST + IMPLEMENT: T18.6 — A member declared differently in two `#if` branches, with one branch changed, gives the candidates its README states**
+  - **USE COMMAND**: `/tdd:test-first when a member differs between two if-directive branches and one branch changes the candidates should equal the if-directive README's list`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `if-directive`); case `if-directive` (new)
+  - Test should verify: the exact candidate list in the README.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: apply ADR 0093's `#if` rule in `SurfaceScanner`.
+  - Traces to: ADR 0096 *`#if` groups*; *Known limitations* (`#if` item). Depends on: T18.5.
+
+- [x] **TEST + IMPLEMENT: T18.7 — Changes to a marked type, an internal type, a private member or an explicit interface implementation give no candidate**
+  - **USE COMMAND**: `/tdd:test-first when the not-api case changes a baseline-marked type an internal type a private member and an explicit interface implementation there should be no candidates`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `not-api`); case `not-api` (new)
+  - Test should verify: `"candidates":[]`.
+  - **Characterise**: likely green. Named mutation: make `BaselineFilter` ignore `marked`. The row must fail on the marked type. Revert.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: treat a qualified member name as an explicit implementation, which is never public API.
+  - Traces to: ADR 0096 step 5, *The baseline filter*, *Which members*. Depends on: T18.6.
+
+- [x] **TEST + IMPLEMENT: T18.8 — A changed public type that the baseline does not hold gives no candidate, and its identity is listed in `not_in_baseline`**
+  - **USE COMMAND**: `/tdd:test-first when a changed public type is absent from the case's baseline.json there should be no candidate and not_in_baseline should list its identity`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `not-in-baseline`); case `not-in-baseline` (new)
+  - Test should verify: `"not_in_baseline":["Acme.Gadget"]`, and `"candidates":[]`.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: collect the types that are public at the scope base and absent from the baseline.
+  - Traces to: ADR 0096 *The candidate file* (`not_in_baseline`), *Risks* (baseline filter). Depends on: T18.7.
+
+## Phase 19 — API diff candidate kinds
+
+*ADR 0096 steps 6–7. The `obsolete` and `narrowing` cases sit here because each needs both type-level and member-level kinds. Depends on Phase 18. T19.8–T19.9 are O-1's cases.*
+
+- [x] **TEST + IMPLEMENT: T19.1 — Adding an abstract member to an unmarked public class is one `member-added-abstract`**
+  - **USE COMMAND**: `/tdd:test-first when public abstract void Reset(); is added to an unmarked public class it should report one member-added-abstract`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `abstract-member-added`); case `abstract-member-added`
+  - Test should verify: one candidate, with `before` null and a `head` location (AC-47, the abstract case).
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add the `member-added-abstract` kind. A non-abstract addition gives no candidate.
+  - Traces to: ADR 0096 *candidate kinds*; FR-16 (adding an abstract member); AC-47. Depends on: T18.8.
+
+- [x] **TEST + IMPLEMENT: T19.2 — An interface member added with no body is `member-added-abstract`, and one with a default body is not**
+  - **USE COMMAND**: `/tdd:test-first when an interface gains one bodyless member and one with a default body it should report member-added-abstract for the first only`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `interface-member-added`); case `interface-member-added` (new)
+  - Test should verify: exactly one candidate.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: test for a body (`{` or `=>`) on interface members.
+  - Traces to: ADR 0096 `member-added-abstract`; FR-16. Depends on: T19.1.
+
+- [x] **TEST + IMPLEMENT: T19.3 — Adding `sealed` or `static`, or changing `class` to `struct`, is `type-modifiers-changed`**
+  - **USE COMMAND**: `/tdd:test-first when one class gains sealed another gains static and a third changes from class to struct it should report three type-modifiers-changed`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `type-modifiers`); case `type-modifiers` (new)
+  - Test should verify: three candidates, sorted by type.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: compare the modifier sets and kind of each surface, merged over every baseline declaration path of the type, so that an unchanged partial is read whole.
+  - Traces to: ADR 0096 step 6, `type-modifiers-changed`, *Which files*. Depends on: T19.2.
+
+- [x] **TEST + IMPLEMENT: T19.4 — Removing a base-list entry is `type-base-removed`, and adding one to an interface is `interface-base-added`**
+  - **USE COMMAND**: `/tdd:test-first when a class drops IDisposable from its base list and an interface gains a base it should report one type-base-removed and one interface-base-added`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `base-list`); case `base-list` (new)
+  - Test should verify: the two candidates.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: give one candidate per removed entry.
+  - Traces to: ADR 0096 *candidate kinds*; FR-16 (base-list removal). Depends on: T19.3.
+
+- [x] **TEST + IMPLEMENT: T19.5 — Narrowing a member's or a type's access gives `member-modifiers-changed` or `type-visibility-narrowed`**
+  - **USE COMMAND**: `/tdd:test-first when a public method becomes internal a protected one becomes private protected and a public type becomes internal it should report two member-modifiers-changed and one type-visibility-narrowed`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `narrowing`); case `narrowing` (new)
+  - Test should verify: those three candidates.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add both kinds. Narrowing to an access that is not public API still matches the key.
+  - Traces to: ADR 0096 *candidate kinds*; FR-16 (narrowing). Depends on: T19.4.
+
+- [x] **TEST + IMPLEMENT: T19.6 — `[Obsolete(…, true)]` on a type or a public member is an `…-obsolete-error` candidate, and a plain `[Obsolete]` is not**
+  - **USE COMMAND**: `/tdd:test-first when Obsolete x true is added to a type Obsolete x error true to a method and plain Obsolete to another method it should report one type-obsolete-error and one member-obsolete-error only`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `obsolete`); case `obsolete` (new)
+  - Test should verify: exactly those two candidates.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: look for a `true` token in an `Obsolete` attribute's arguments, at the head and not at the base.
+  - Traces to: ADR 0096 *candidate kinds*; FR-16 (`[Obsolete(…, true)]`). Depends on: T19.5.
+
+- [x] **TEST + IMPLEMENT: T19.7 — A file move or a move between partial files is no change, and a move to another module's directory is `type-module-changed`**
+  - **USE COMMAND**: `/tdd:test-first when one type moves to another file in its module one moves to another module's directory and a member moves between partial files it should report one type-module-changed and nothing else`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `moves`, candidates part); case `moves`
+  - Test should verify: exactly one candidate.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: compare the sets of `src/{module}/` directories holding each identity.
+  - Traces to: ADR 0096 `type-module-changed`, *Why the script compares type surfaces*. Depends on: T19.6.
+
+- [x] **TEST + IMPLEMENT: T19.8 — Deleting an unmarked public type is `type-removed` (O-1)**
+  - **USE COMMAND**: `/tdd:test-first when an unmarked public type's only file is deleted it should report one type-removed with a base location and no head`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `type-removed`); case `type-removed` (new, per O-1)
+  - Test should verify: one candidate.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add the `type-removed` kind.
+  - Traces to: ADR 0096 `type-removed`; FR-25 (MS-7 duplicate rule input). Depends on: T19.7.
+
+- [x] **TEST + IMPLEMENT: T19.9 — Changing a type-parameter constraint or a delegate's signature is `type-header-changed` (O-1)**
+  - **USE COMMAND**: `/tdd:test-first when a generic class's constraint changes and a public delegate's parameter type changes it should report two type-header-changed`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `type-header`); case `type-header` (new, per O-1)
+  - Test should verify: two candidates.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: add the `type-header-changed` kind.
+  - Traces to: ADR 0096 `type-header-changed`. Depends on: T19.8.
+
+- [!] **TEST + IMPLEMENT: T19.10 — The `range` case reports the head commit's removal with `--head`, and nothing without it** <!-- RALPH-FAILED: row range passes on arrival (the candidate kinds and --base/--head handling already deliver it); no named mutation. The patch also holds the range case and the LayWorkingTreeOver harness extension from T17.3's patch. Saved untracked as specs/0039-refactor-modules/ralph-T19.10-row.patch -->
+  - **USE COMMAND**: `/tdd:test-first when the range case's head commit removes a member and the working tree restores it it should report one member-removed with --head and none without it`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `range`, candidates part); case `range`
+  - Test should verify: one candidate with `--head`, and none without it.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: nothing beyond the earlier kinds, unless the row exposes a defect.
+  - Traces to: ADR 0096 `range` case; FR-24 (range scope). Depends on: T19.9.
+
+- [x] **TEST + IMPLEMENT: T19.11 — An untracked partial file that adds an abstract member is reported with no `--head`**
+  - **USE COMMAND**: `/tdd:test-first when an untracked partial file adds an abstract member and no --head is given it should report one member-added-abstract`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `untracked`, candidates part); case `untracked`
+  - Test should verify: one candidate.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: nothing beyond the earlier kinds, unless the row exposes a defect.
+  - Traces to: ADR 0096 `untracked` case. Depends on: T19.10.
+
+- [!] **TEST + IMPLEMENT: T19.12 — With `--path` naming one directory, only that directory's changes give candidates** <!-- RALPH-FAILED: row paths passes on arrival (--path scoping already delivers it); no named mutation. The patch also holds the paths case (from T17.4's patch) with its expected candidate. Saved untracked as specs/0039-refactor-modules/ralph-T19.12-row.patch -->
+  - **USE COMMAND**: `/tdd:test-first when two src directories change and --path names one only candidates from the named directory should appear`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `paths`, candidates part); case `paths`
+  - Test should verify: the candidates' `type` and locations are only from the named directory.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: nothing beyond T17.4, unless the row exposes a defect.
+  - Traces to: ADR 0096 `paths` case; FR-24. Depends on: T19.11.
+
+- [x] **TEST + IMPLEMENT: T19.13 — Generated files give no candidate**
+  - **USE COMMAND**: `/tdd:test-first when generated bin obj .g.cs and auto-generated files under src remove public members there should be no candidates`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `generated-files`, candidates part)
+  - Test should verify: `"candidates":[]`.
+  - **Characterise**: green from T17.5. Named mutation: remove the FR-7 exclusion from `ScopeFiles`. The row must fail with candidates. Revert.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: nothing, unless the row exposes a defect.
+  - Traces to: ADR 0096 *Generated files* row. Depends on: T19.12.
+
+- [!] **TEST + IMPLEMENT: T19.14 — Two scratch repositories built from the same case give byte-identical candidate files, whatever the creation order or the locale** <!-- RALPH-FAILED: row determinism passes on arrival (candidate files already byte-identical across creation order and tr_TR); no named mutation. Saved untracked as specs/0039-refactor-modules/ralph-T19.14-row.patch -->
+  - **USE COMMAND**: `/tdd:test-first when one case is built into two scratch repositories the second in reverse creation order and run under tr_TR.UTF-8 the two candidate files should be byte-identical`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (row `determinism`); case `narrowing`
+  - Test should verify: both repositories lie under `{repository}/.work/tests/`; equal bytes, with the shas normalised by building both repositories with fixed author and committer dates, so that the shas match.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: fix any ordering or culture defect, sorting candidates by `type`, then `member`, then `kind`, ordinally.
+  - Traces to: ADR 0096 *Determinism* row; NFR-1. Depends on: T19.13.
+
+- [!] **PROJECT: T19.15 — Hand-verify the API diff test script (ADR 0096 step 11, item 1)** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do: S1; `modules_api_diff_tests.cs` exits `0`. Change one expected candidate: it prints that row's `FAIL` and exits `1`. Revert, and confirm the file is unmodified.
+  - Traces to: ADR 0096 step 11 item 1; FR-25. Depends on: T19.14.
+
+## Phase 20 — API diff allow-list entry
+
+*ADR 0096 step 8. Depends on Phase 19.*
+
+- [!] **STRUCTURAL: T20.1 — Add the API diff script's allow-list entry** <!-- RALPH-FAILED: adding the modules_api_diff.cs allow-list entry to .claude/settings.json was denied by the auto-mode permission classifier; the owner must add it by hand after the rm entry (T15.1), then do the S5 verification -->
+  - Do: add `"Bash(dotnet run .claude/commands/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json :*)",` directly after the `rm` entry.
+  - Verify after (S5):
+    - From the repository root, run `dotnet run .claude/commands/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json --baseline .work/modules/survey-record.json --base HEAD`, after running survey first so that the record exists. No permission prompt appears.
+    - `git diff` of `.claude/settings.json` against T0.1's snapshot shows exactly three added lines.
+  - Traces to: ADR 0096 step 8; ADR 0094 *The allow-list entries*; NFR-6; AC-59. Depends on: T19.15.
+
+## Phase 21 — Check procedure
+
+*ADR 0096 step 9. Depends on Phase 20, and on Phase 10's K1–K7.*
+
+- [x] **DOC: T21.1 — Write check's P1–P5: inputs, the digest and schema stops, scope resolution, and the interim and tree state**
+  - Do:
+    - P1 reads `## Targets`, the cards' Allowed dependencies, `## Moves`, `**Commit**`, `**Record**` and `**Verdict**`; tests whether `.evaluation-approved` exists; and reads the `requirements.md` date when the verdict is not `GO` and the file exists.
+    - P2 compares the SHA-256 of `baseline.json` with `**Record**` first, and only then reads `schema_version`. Both stop messages are verbatim.
+    - P3 resolves the scope with smells' table (`smells.md:41-46`), using `git merge-base` and `rev-parse --verify`, applies the `src/` rule, and prints the scope message verbatim.
+    - P4 counts tasks with `grep -cE '^- \[[ xX!]\]'` and `'^- \[[ !]\]'`.
+    - P5 records `git status --porcelain -- src tests` and `git rev-parse HEAD`.
+    - No step writes.
+  - Verification: S1 stays green.
+  - Traces to: ADR 0096 *The check procedure* P1–P5, *The scope*; FR-24. Depends on: T20.1.
+
+- [x] **DOC: T21.2 — Write check's P6–P7: the API diff run, with its skip rule and caveat, and the measurement into `after.json`**
+  - Do:
+    - P6 prepares `.work/modules/` by the block's two steps, then runs the API diff script with `--out .work/modules/api-candidates.json --baseline "specs/{dir}/baseline.json" --base {sha} [--head {sha}]` and one `--path` per pathspec.
+    - P6 is skipped for a paths scope with no path under `src/`, recording the MS-8 caveat.
+    - P6 prints the API diff tooling-fault message verbatim, with the `{outcome}` mapping.
+    - P7 runs the measurement-run block with `{out}` `"specs/{dir}/after.json"`, computes its SHA-256, then reads `schema_version`. On version ≠ 1, it keeps `after.json` and writes no `check.md`.
+  - Verification: S1 stays green.
+  - Traces to: ADR 0096 P6–P7, *The API diff script*; FR-24, FR-25 (MS-8 input); NFR-3. Depends on: T21.1.
+
+- [x] **DOC: T21.3 — Write check's comparison and its target judgement ladder J1–J8**
+  - Do:
+    - Read only the record diff (`diff "specs/{dir}/baseline.json" "specs/{dir}/after.json"`) and one entry at a time by Grep, through ADR 0093's metric map.
+    - `## Comparison`:
+      - one row per comparable metric and subject whose value differs, plus every target's metric and subject
+      - `absent` rules, with `test-constructions` absent equal to 0
+      - no row for a declaration that only moved
+      - the Delta format, and the row ordering
+    - J1–J8 verbatim, with the two interim lines.
+  - Verification: S1 stays green.
+  - Traces to: ADR 0096 *Reading the records*, *The comparison*, *The target judgement ladder*; FR-19 (judgement half), FR-24; NFR-1, NFR-10. Depends on: T21.2.
+
+- [x] **DOC: T21.4 — Write check's module smells MS-1–MS-8, and the main agent's FR-16 classification of API candidates**
+  - Do:
+    - Write the rule, location and Kind of each smell, from ADR 0096 *The module smells*.
+    - MS-3 and MS-6 read `evaluation.md` whatever the ADRs say.
+    - Add the three no-duplicate, no-drop rules:
+      - a cycle new against every baseline cycle
+      - MS-7 merged with a `type-removed` candidate into one finding
+      - each candidate accounted for exactly once, with `not_in_baseline` in **Worth a look**
+    - A planned break keeps its MS-8 finding, with Evidence naming the evaluation row.
+    - There is no sub-agent.
+  - Verification: S1 stays green.
+  - Traces to: ADR 0096 *The module smells*; FR-25; NFR-5. Depends on: T21.3.
+
+- [x] **DOC: T21.5 — Write `check.md`'s forms, the checklist C1–C12, the single redraft and the checklist stop**
+  - Do:
+    - The skeleton is `# Check`, then the four H2s.
+    - The section forms and field table, including **Fault** lines.
+    - The judgement line on `## Module smells` only.
+    - Findings use smells' finding format (`smells.md:133-139`).
+    - `## Inputs` holds Commit, Working tree, Scope, the MS-8 caveat, the Range caveat, Baseline and After with their digests, and Verdict in its four bypass forms.
+    - C1–C12, one redraft, then the checklist stop verbatim. After a stop, neither smells nor the scheduling question runs.
+    - P11 writes `check.md`, replacing any previous one.
+  - Verification: S1 stays green.
+  - Traces to: ADR 0096 *The document's forms*, *The check checklist*, P10–P11; FR-24; NFR-1, NFR-10. Depends on: T21.4.
+
+- [x] **DOC: T21.6 — Write check's P12–P13: running `/refactor:smells` through the Skill tool, and scheduling the module smells**
+  - Do:
+    - P12 invokes `/refactor:smells` with check's argument exactly as given, after `check.md` is written.
+    - P13 asks only when there are findings, after smells returns, with smells' four options (`smells.md:157-186`).
+    - "Add to `tasks.md`" is offered only when the file exists.
+    - The C-12 statement is made when `.tasks-approved` exists, and earlier findings are marked "already scheduled in Phase {k}".
+    - Re-read `tasks.md`, then draft `## Phase {N}: Module refactoring` with the provenance line, task numbers continuing from the file's last, `DOC` for `public API change` and `STRUCTURAL` otherwise, and `Run with` lines.
+    - Show the exact text, append it with one Edit on approval, and never commit.
+  - Verification: S1 stays green.
+  - Traces to: ADR 0096 P12–P13, *Scheduling*; FR-24, FR-26 (check row); C-12; NFR-3. Depends on: T21.5.
+
+- [!] **PROJECT: T21.7 — Hand-verify check on scratch states: AC-37 (Inputs), AC-46, AC-48, AC-59 (check), AC-55 (check part), AC-64 (check half), AC-65 (check part), AC-66, AC-69, AC-79 (check part) and AC-80 (baseline cases)** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do, after S5, on two built specs, each on its own scratch branch (S6) and each taken to `tasks` approved by running the flow (`/refactor:modules-design`, `/spec:approve design`, `/refactor:modules-tasks`, `/spec:approve tasks`). Commit each built state and record its sha in `baselines.md`. `specs/.current-spec` is never committed (S3), so after every branch switch select that branch's spec with `/spec:switch` before running a command:
+    - **Spec A**, `{built-nogo}`: on `scratch/0039-gate-nogo`, T13.4's `NO-GO` with an `unmarked-break`, approved against the verdict at the gate. That branch was cut in Phase 13, so first merge the implementation branch into it (`git merge {implementation branch}`), so that it carries the Phase 14–21 commands, before running design. T21.8 branches from it.
+    - **Spec B**, `{built-reshape}`: on `scratch/0039-t21-7-reshape`, cut from the implementation branch: suggest (declining its branch offer) with "make `RelationDatabaseOutbox` internal" (requirements' option C example), then evaluate. On `RESHAPE`, choose Accept reshape; if the re-run asks again, choose Keep as is. Then approve, against the verdict if it is not `GO`. If `## Targets` then holds no `Ca Paramore.Brighter.Outbox.Relational >= 1` row (a `NO-GO`, or a reshape other than option C), add that row by hand, in *The target row*'s form with an `absent` baseline value, as a permitted hand edit, and commit before running design.
+  - On spec A:
+    - AC-59: check's first full run invokes the API diff script (P6) and measures into `after.json` (P7) with no permission prompt.
+    - AC-46:
+      - First add, as a permitted hand edit, the AC-69 `test-constructions` target on a type absent from both records to `evaluation.md`'s `## Targets` and commit, so that one target is a `FAULT`. Then edit `tasks.md` to 12 tasks with 3 unchecked. Every `MET` and `MISSED` becomes `INTERIM`, the `FAULT` stays, and the line reads `Interim check: 3 of 12 tasks not complete`.
+      - Remove `tasks.md`. The line reads `Interim check: no tasks.md`.
+    - AC-48:
+      - First commit a change that gives check one structural and one `public API change` module-smell finding: a project reference from a carded module to one that its card's Allowed dependencies does not name (MS-3), and a deleted interface method with no modifier (MS-8).
+      - With no `tasks.md`, the add option is not offered.
+      - Commit a `tasks.md` ending at `## Phase 6` and task 41. Run check, decline `/refactor:smells`' own add option so it appends no phase, then adding one structural and one `public API change` finding shows the exact text first, then appends `## Phase 7: Module refactoring` with the provenance line, task 42 tagged `STRUCTURAL` and task 43 tagged `DOC`. Nothing is committed.
+      - Branch again from the commit holding that `tasks.md` (S6). If smells reports nothing on that state, commit a change it reports first. Run check, accept smells' add option so it appends its phase (Phase 7), and add the same two findings. The module phase is appended after smells' phase, as `## Phase 8: Module refactoring`, with the provenance line, and its two tasks continue from smells' last task number, tagged `STRUCTURAL` and `DOC`. Nothing is committed.
+    - AC-55: a re-run overwrites `check.md` and `after.json`.
+    - AC-64: the judgement line is first in `## Module smells` and nowhere else, and each count matches a record field.
+    - AC-65: `## Targets` has one row per evaluation target, whatever an edited ADR says.
+    - AC-69 and AC-66: unless spec A's `## Moves` already has a `visibility/marker change` row making a type internal that tests construct, add one (the permitted hand edit), for ``OutboxProducerMediator`2``, and commit. Then make the type that row names (the existing row's type, or ``OutboxProducerMediator`2``) internal under `src/` while a test still constructs it, and commit → MS-6 and a count above 0. MS-3 and MS-6 read `evaluation.md`, with and without ADRs (AC-66). The `test-constructions` target on a type absent from both records → `FAULT`, also with `tasks.md` incomplete or absent.
+    - AC-37: `## Inputs`' Verdict reads `NO-GO — bypassed at the gate on {date}`.
+    - AC-80 (baseline cases):
+      - Re-measure `baseline.json` → the stale-baseline stop, with no `after.json`, no `check.md`, and `git status --porcelain` unchanged.
+      - Edit `schema_version` and set the `**Record**` digest to match → the schema stop naming `baseline.json`.
+  - On spec B:
+    - AC-79: run check. `check.md`'s `## Targets` row for `Ca Paramore.Brighter.Outbox.Relational >= 1` shows `absent` as its baseline value.
+  - Keep both branches for T21.8, which deletes them.
+  - Acceptance: each item holds.
+  - Traces to: ADR 0096 step 11 items 3, 5 and 7; FR-19, FR-24, FR-25, FR-26; C-12; AC-37, AC-46, AC-48, AC-55, AC-59, AC-64, AC-65, AC-66, AC-69, AC-79, AC-80. Depends on: T21.6.
+
+- [!] **PROJECT: T21.8 — Hand-verify AC-80's after-record schema stop** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do: on a scratch branch cut from T21.7's `{built-nogo}` commit (`git switch -c scratch/0039-t21-8 {built-nogo}`), select spec A with `/spec:switch`, change the measurement script's schema-version constant to 2 and commit, then run check. It prints the schema message naming `after.json`; `after.json` holds the new record; no `check.md` is written or changed. Delete this branch, `scratch/0039-gate-nogo`, `scratch/0039-t21-7-reshape` and any other branch T21.7 cut, so the mutation is never on the implementation branch.
+  - Traces to: ADR 0096 step 11 item 6; FR-24; AC-80. Depends on: T21.7.
+
+## Phase 22 — Documentation
+
+*ADR 0093 step 12, ADR 0094 step 11 and ADR 0096 step 10. Depends on Phase 21.*
+
+- [x] **DOC: T22.1 — Fill the flow section: the diagram, the command table, the slip, U1–U4, the measurement script and its known limitations**
+  - Do: in `## The modules flow`, add:
+    - the flow diagram
+    - a table of the seven commands with their roles
+    - the slip as Proposed Solution shows it
+    - U1–U4, word for word from ADR 0093
+    - the measurement script: what it emits, how commands invoke it, that users do not invoke it directly, and its outcome table
+    - ADR 0093's *Known limitations* list
+  - Verification: S1 stays green, with the six canonical blocks unchanged, and no existing README line changes.
+  - Traces to: ADR 0093 step 12; ADR 0094 *Where each type is touched* (README); NFR-2, NFR-6. Depends on: T21.8.
+
+- [x] **DOC: T22.2 — Add the API diff script's paragraph and its known limitations**
+  - Do: add what the script emits, how check invokes it, and that users do not run it. Add ADR 0096's six known-limitation items to the flow's list.
+  - Traces to: ADR 0096 step 10, *The lexical rules* (README items); NFR-6. Depends on: T22.1.
+
+- [x] **DOC: T22.3 — Add the model-policy table**
+  - Do: add ADR 0094's seven-row table, in the form of `.claude/commands/spec/README.md`'s *Model policy* table, with the line that every `AskUserQuestion` is in the main agent.
+  - Traces to: ADR 0094 step 11, *The model-policy table*; NFR-5. Depends on: T22.2.
+
+- [!] **PROJECT: T22.4 — Hand-verify AC-58 against the policy table** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do: read evaluate, approve, design and tasks. Each launches a read-only `Plan` sub-agent on `opus`, as the table names. Every `AskUserQuestion` sits in a main-agent step. Survey, suggest and check launch none, and check's `allowed-tools` holds no `Agent`.
+  - Traces to: ADR 0094 step 11; NFR-5; AC-58. Depends on: T22.3.
+
+- [x] **DOC: T22.5 — Add the maintenance and recovery notes**
+  - Do: add these to the flow section:
+    - the two recovery sentences, verbatim from ADR 0094 *Where each type is touched*: after an interrupted re-open, and after an interrupted first design run
+    - re-run the installation steps for every `mod-*` case after editing the definition (K8)
+    - design and tasks depend on named steps of `design.md` and `tasks.md` (K7)
+    - the two lexer copies must change together (S11, K6)
+  - Traces to: ADR 0094 *Risks* (stale fixtures, renumbered steps, interrupted runs); ADR 0093 and ADR 0096 *Negative* (lexer copy). Depends on: T22.4.
+
+- [x] **DOC: T22.6 — Add the catalogue entry to `.claude/commands/README.md`**
+  - Do: add `### 5. Modules refactoring` under `## Available Skills`, listing the seven commands and the flow, and a line under *Development Workflow Skills*. Remove no existing line.
+  - Traces to: ADR 0094 *Where each type is touched*; NFR-4, NFR-6; AC-1. Depends on: T22.5.
+
+- [!] **PROJECT: T22.7 — Walk the starter contract C1–C10 for `refactor-modules`** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do: for each item in `.claude/commands/spec/README.md:1131-1144`, record its evidence (the fixture row or the command-file statement) in the PR description draft (S3):
+    - C1a: suggest S1.
+    - C1b: T7.2.
+    - C2: suggest S7–S9.
+    - C3a: the installation-steps copy.
+    - C3b: T7.3.
+    - C4: approve's provenance commands.
+    - C5a: evaluate writes only `baseline.json`, `evaluation.md` and, on reshape, `suggestion.md`; suggest writes the first `suggestion.md`; no producer writes outside its Artefacts cell.
+    - C5b and C9: T7.3–T7.12.
+    - C6: approve's contract copy.
+    - C7: the route and closing copies, and suggest's post-check.
+    - C8a: T7.1's row.
+    - C8b: approve's sub-flow copy.
+    - C10: T13.1.
+  - Record the accepted deviation: `git diff --stat $(git merge-base HEAD master) -- .claude/commands/spec/` lists only `spec_text_tests.cs`.
+  - Traces to: FR-27; ADR 0094 scope (FR-27). Depends on: T22.6.
+
+## Phase 23 — End-to-end acceptance on a scratch branch
+
+*Owner decision 3; ADR 0093 step 13 items 3 and 5; ADR 0094 step 12; ADR 0095 step 6 items 1–3 and 6; ADR 0096 step 11 items 2, 4, 5 (AC-54) and 7. S5 and S6 apply throughout. Depends on Phase 22.*
+
+- [!] **PROJECT: T23.1 — Measure the real tree, and check AC-9, AC-14, AC-16, AC-17, AC-18 and AC-62** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do:
+    - Run `modules_measure_tests.cs` once to compile. Its repository row writes `.work/modules/repository-row.json` (T6.2), so the file is present even when suggest's `Delete` removed an earlier one; if it is absent, re-run the test script before reading. Read the repository row's `INFO` lines, and Grep `.work/modules/repository-row.json` for each figure:
+      - AC-9: `Paramore.Brighter` Ce 0, Ca 76, I `0.00`; `…Extensions.DependencyInjection` Ca 16; `Paramore.Brighter.Core.Tests` `src_modules` 8; CT equal to twice the edges.
+      - AC-14: `CommandProcessor` once and public; ``OutboxProducerMediator`2`` public.
+      - AC-16: `RelationDatabaseOutbox` hooks 73, with deriving modules including MsSql, MySql, PostgreSql and Sqlite.
+      - AC-17: the counts 131 and 252.
+      - AC-18: `InternalsVisibleTo` total 0.
+    - AC-62: time one compiled run, which takes under 60 s. Record whether a `WARN` appeared.
+  - Acceptance:
+    - Every figure matches, or the drifted figure is recorded in `baselines.md` with its measured value, and T23.12 amends it.
+    - Treat a drift as amendable only when the `tests` fixture proves the rule (ADR 0093 *Risks*). Otherwise stop and ask.
+  - Traces to: ADR 0093 step 13 item 3; FR-4, FR-6, FR-8, FR-10, FR-11, FR-12; NFR-9; AC-9, AC-14, AC-16, AC-17, AC-18, AC-62. Depends on: T22.7.
+
+- [!] **PROJECT: T23.2 — Run survey, then suggest option F, on the end-to-end scratch branch** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do:
+    - `git switch -c scratch/0039-e2e`.
+    - Run survey: AC-20 against T11.2's record, AC-22, and AC-61 with the network off.
+    - Run `/refactor:modules-suggest` with the free text "remove the six spurious outbox → DependencyInjection references", naming all six modules. Decline the branch offer, choose `Keep`, and commit the spec.
+  - Acceptance: the spec is created and on `refactor-modules`, valid. Survey lists the six `spurious-reference` candidates of the option F worked example.
+  - Traces to: FR-13, FR-14; NFR-8; AC-20, AC-22, AC-61. Depends on: T23.1.
+
+- [!] **PROJECT: T23.3 — Evaluate option F: AC-30, AC-76, AC-64 (evaluation half), AC-65 (row form) and AC-67 (six rows)** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do: run evaluate with the network off (AC-61, evaluate part). Commit. Then check:
+    - AC-59: the measurement into `baseline.json` ran with no permission prompt.
+    - AC-30:
+      - `baseline.json` is written, and `evaluation.md` has the ten H2s in order.
+      - `## Baseline` holds the `HEAD` sha and `…DependencyInjection` Ca 16.
+      - Public API impact is `none`.
+      - Six packages are listed, each `release note required`.
+      - There are seven cards with all six fields, and no outbox card's Allowed dependencies names the DependencyInjection module.
+      - The targets include `Ca … = 10` and the two invariants.
+    - AC-76: the first line is `# Evaluation`; `shasum -a 256` of `baseline.json` equals the `**Record**` digest; `grep -c` finds neither the sha nor the digest in `baseline.json`.
+    - AC-64: exactly five sections open with the judgement line; Grep each count in `## Baseline` and `## Tests that pin implementation` against its record field.
+    - AC-65 and AC-67: the target rows follow *The target row*, ending with the invariants, and `## Moves` has six `reference change` rows.
+  - Acceptance: each item holds, and the verdict is `GO`.
+  - Traces to: ADR 0095 step 6 items 1–3; FR-15, FR-17, FR-19; NFR-1, NFR-8, NFR-10; AC-30, AC-59, AC-61, AC-64, AC-65, AC-67, AC-76. Depends on: T23.2.
+
+- [!] **PROJECT: T23.4 — Pass the gate for option F, and check the `/spec:*` commands on a modules spec** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do:
+    - Run approve and Approve twice. Commit.
+    - AC-34: the markers carry provenance lines, and the verdict line reads `GO`.
+    - AC-39 and AC-67: six FRs, one per reference; the five fixed NFRs plus the release-note NFR; `show_me_facts.cs` counts the ids.
+    - AC-56: the context links and the cards.
+    - AC-5: `/spec:status` names `/refactor:modules-design`. `/spec:design` and `/spec:tasks` print "Another producer", naming the modules producers, and write nothing.
+    - AC-40: `/spec:review requirements` completes with no error that a feature spec would not give.
+  - Acceptance: each item holds.
+  - Traces to: FR-20, FR-21, FR-27; NFR-4; AC-5, AC-34, AC-39, AC-40, AC-56, AC-67. Depends on: T23.3.
+
+- [!] **PROJECT: T23.5 — Design option F, and review and approve it with the `/spec:*` commands** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do:
+    - Run `/refactor:modules-design`. Commit.
+    - AC-42: the frontmatter checks pass, `.adr-list` names the ADR, the index is regenerated, the five H4s are present, and Type forwards is `none`, matching `## Moves`.
+    - AC-65: `#### Measurement targets` restates `Ca … = 10` unchanged.
+    - AC-40: `/spec:review design`, then `/spec:approve design` (the ADR becomes `Accepted`); `/spec:status` reports the ADR statuses.
+    - Commit.
+  - Acceptance: each item holds.
+  - Traces to: FR-22; NFR-4; AC-40, AC-42, AC-65. Depends on: T23.4.
+
+- [!] **PROJECT: T23.6 — Write option F's tasks, and review, approve, gear and show-me it** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do:
+    - Run `/refactor:modules-tasks`. Commit.
+    - AC-53: its last line is the next-step line.
+    - The file holds six `PROJECT` tasks and one `DOC` task, as the option F worked example states.
+    - AC-40: `/spec:review tasks`, then `/spec:approve tasks`; `/spec:status` reports task progress and names the hand-off with the `/refactor:modules-check` detour.
+    - `/spec:gear` reports `review-before`.
+    - `/spec:show-me` runs with no error that a feature spec would not give (NFR-4), and `show_me_facts.cs`'s ledger counts the seven tasks by tag: six `PROJECT` and one `DOC`, none `untagged`. Delete the ledger afterwards.
+    - `/spec:ralph-implement` (NFR-4, start-up and gear handshake only: its Step 1 stop comes before it resolves the route, and the full hand-off is shown by `/spec:implement` in T23.7): `touch RALPH_STOP`, then run it with a count of `1`. It sets the `review-after` gear in Step 0 (give a reason when asked), and stops at Step 1's STOP-file check with its summary, `Tasks completed this run: 0`, and no error that a feature spec would not give. Then remove `RALPH_STOP`, the spec's `.current-gear` and the gear pointer line it added to `PROMPT.md`, confirm that `/spec:gear` reports `review-before` again, and that `git status --porcelain` is the same as just before the ralph run.
+    - Commit.
+  - Acceptance: each item holds.
+  - Traces to: FR-23; NFR-4; AC-40, AC-53. Depends on: T23.5.
+
+- [!] **PROJECT: T23.7 — Implement option F in full (O-2), then check it: AC-45 and AC-54** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do:
+    - Bring the database containers up with `/test-infra:run-tests` (it discovers the container runtime).
+    - Run `/spec:implement` on the scratch spec until every task of its `tasks.md` is done (the six reference removals and the `DOC` task), each committed as `/spec:implement` commits it, with the affected outbox test projects passing against their databases. This shows NFR-4's hand-off by a full implementation run.
+    - Run `/refactor:modules-check`. AC-59: the API diff run and the measurement into `after.json` ran with no permission prompt. AC-45:
+      - `after.json` and `check.md` are written.
+      - `## Comparison` shows `…DependencyInjection` Ca 16 → 10.
+      - Every target is `MET`.
+      - There is no MS-1…MS-8 finding.
+      - `/refactor:smells` is invoked with the same argument.
+    - AC-54:
+      - With a range scope `{sha}..HEAD` (`{sha}` as in the NFR-4 item below), `## Inputs` has the range caveat.
+      - With the paths scope `tests/`, `api-candidates.json` is not rewritten (check its mtime), `/refactor:smells` receives `tests/`, and `## Inputs` holds the MS-8 caveat line.
+      - The ordering clause (in a run with findings, `check.md` first, smells second, the scheduling question last) needs findings, which option F does not give (AC-45), so it is T23.8's.
+    - NFR-4: run `/spec:review code --base={sha}`, where `{sha}` is the implementation-branch commit that `scratch/0039-e2e` was cut from in T23.2, so the diff holds only option F's changes. It completes, and grades the diff against the modules spec's `requirements.md`, ADR and `tasks.md`, with no error that a feature spec would not give.
+    - Commit the state.
+  - Acceptance: each item holds.
+  - Traces to: ADR 0096 step 11 items 2 and 5 (AC-54); FR-24, FR-25; NFR-4; AC-45, AC-54. Depends on: T23.6; Docker or another container runtime that `/test-infra:run-tests` can find.
+
+- [!] **PROJECT: T23.8 — Check AC-47's ten synthetic changes, one at a time** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do: for each change, branch from T23.7's last commit (`git switch -c scratch/0039-ac47-{n} {sha}`), commit the change, run check, confirm the named finding, return with `git checkout scratch/0039-e2e`, and delete the branch (S6). The changes:
+    - MS-1: the attribute added.
+    - MS-2: an internal type made public.
+    - MS-3: a reference added from a carded module to one that its card's Allowed dependencies does not name. In this run, also confirm AC-54's ordering clause (if `/refactor:smells` reports nothing on this state, also commit a change it reports): `check.md` is written first, `/refactor:smells` runs second, and the scheduling question comes last.
+    - MS-4: a cycle added.
+    - MS-5: an edge where I(B) > I(A), with no card for A.
+    - MS-6: a test still constructs a type made internal.
+    - MS-7: a namespace changed, which reads as a namespace change of Kind `public API change`.
+    - MS-8, three times: an interface method with no modifier deleted; an abstract member added; a multi-line signature changed.
+  - Acceptance: each run produces at least its named finding.
+  - Traces to: ADR 0096 step 11 items 4 and 5; FR-25; AC-47, AC-54. Depends on: T23.7.
+
+- [!] **PROJECT: T23.9 — Run the hide-`OutboxProducerMediator`2` chain: AC-41, AC-43 and AC-44** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do:
+    - On `scratch/0039-hide-opm`, branched from the implementation branch, run suggest with "hide ``OutboxProducerMediator`2`` behind the command processor facade", then evaluate.
+    - AC-41: `## Tests that pin implementation` lists the record's count of files (131 expected) in one retargeting group, grouped by test project, with `CommandProcessorBuilder` as the facade or the design-gap line. With the gap, the verdict is not `GO`.
+    - Approve. On `NO-GO` or `RESHAPE`, approve against the verdict.
+    - Run design and `/spec:approve design`, then tasks.
+    - AC-43: each pinned path appears in exactly one task; every such task precedes the task that narrows visibility; every task opens with a tag; every `TEST + IMPLEMENT` task carries `/tdd:test-first` and the ⛔ line.
+    - AC-44: the cards' Ports list `IAmAnOutbox` and not ``OutboxProducerMediator`2``, and no task introduces a double of it.
+    - AC-67: `requirements.md` declares exactly one FR for the retargeting group.
+  - Acceptance: each item holds. A count other than 131 is recorded for T23.12 (ADR 0095 step 6 item 6).
+  - Traces to: ADR 0095 step 6 item 6; FR-18, FR-23; AC-41, AC-43, AC-44, AC-67. Depends on: T23.8.
+
+- [!] **PROJECT: T23.10 — Delete the scratch branches and restore the working state** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do: `git checkout {implementation branch}`; `git branch -D` every `scratch/0039-*` branch; confirm that `specs/.current-spec` names `0039-refactor-modules`, that no `specs/0041-*` directory exists, and that `git status --porcelain` is empty. Remove `.work/modules` with the allowed rule if you wish, and leave `.work/.gitignore`.
+  - Traces to: S6; NFR-3, NFR-11. Depends on: T23.9.
+
+- [!] **PROJECT: T23.11 — Run the final repository checks before the PR** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+  - Do:
+    - S1: all seven scripts are green.
+    - AC-57:
+      - `git diff --name-status $(git merge-base HEAD master) -- .claude` shows `M` only for the five NFR-4 files: `approvals.md`, `spec_text_tests.cs`, the refactor README, `.claude/commands/README.md` and `settings.json`.
+      - No `.md` command file in the five command directories shows `M` or `D`, except the refactor README.
+      - Every `A` line is one of the seven commands, the four scripts, the flow definition, or a fixture.
+      - No diff removes an existing registration, row or section.
+      - `git diff --stat … -- .claude/commands/spec/` lists only `spec_text_tests.cs`, and `new.md` is unchanged.
+    - AC-63: `git diff --stat $(git merge-base HEAD master) -- src tests Brighter.slnx` is empty.
+    - AC-1: list `.claude/commands/refactor/`, check each command file's front matter, and check the `.claude/commands/README.md` entry.
+    - AC-59: the `settings.json` diff is exactly three entries. The prompts were checked by hand in T6.3 and T20.1, and in the commands' real invocations in T12.5 (evaluate), T15.1 (survey, suggest and the `rm`), T21.7 (check), T23.3 and T23.7.
+    - NFR-6 and S9:
+      - `git ls-files -s` shows `100644` for the four scripts.
+      - None starts with `#!`.
+      - `grep -n '#:package'` over them is empty.
+    - S8: `git ls-files -- '*.csproj' '*.props'` equals T0.1's snapshot.
+    - The root `.gitignore` and `.gitattributes` are unchanged.
+  - Acceptance: all checks hold. No release-notes task is added, following the spec 0037 and 0040 precedent.
+  - Traces to: ADR 0093 step 13 item 5; ADR 0094 step 12; ADR 0096 step 11 item 7; FR-3, FR-27; NFR-4, NFR-6, NFR-11; AC-1, AC-57, AC-59, AC-63. Depends on: T23.10.
+
+- [!] **DOC: T23.12 — Amend the requirements' drifted current-tree figures to the measured values** <!-- RALPH-SKIPPED: depends on the drift measurements of T23.1 and T23.9, which are hand verifications not yet run -->
+  - Do:
+    - Only when T23.1 or T23.9 recorded a drift, edit `specs/0039-refactor-modules/requirements.md` on the implementation branch. Update every occurrence of the drifted figure consistently: the Problem Statement, FR-11's example, FR-18's example, AC-17, AC-41 and AC-43, as applicable.
+    - Add a line under *Additional Context* → *Measured against #4659* citing the measuring commit.
+    - Leave the ADRs unchanged.
+    - When there is no drift, tick with no edit.
+  - Traces to: owner decision 3; ADR 0093 *Risks* (drift); ADR 0095 step 6 item 6; AC-17, AC-41. Depends on: T23.11.

@@ -1,0 +1,56 @@
+{
+  "run": [
+    "--spec",
+    "mod-design-written"
+  ],
+  "exit": 0,
+  "report": {
+    "flow": {
+      "name": "refactor-modules",
+      "source": "slip",
+      "definition_present": true
+    },
+    "valid": true,
+    "tampered": {
+      "value": false
+    },
+    "steps": [
+      {
+        "name": "evaluation",
+        "artefacts_present": true,
+        "approved": true
+      },
+      {
+        "name": "requirements",
+        "artefacts_present": true,
+        "approved": true
+      },
+      {
+        "name": "design",
+        "artefacts": [
+          ".adr-list"
+        ],
+        "artefacts_present": true,
+        "approval_subflow": [
+          "/adr:accept",
+          "/adr:retire-superseded",
+          "/adr:regenerate-index",
+          "/adr:report-approval"
+        ]
+      },
+      {
+        "name": "tasks",
+        "precondition": {
+          "holds": false,
+          "message": "`/refactor:modules-tasks` needs step `design` approved — run `/spec:approve design`."
+        }
+      }
+    ],
+    "next": {
+      "commands": [
+        "/spec:review design",
+        "/spec:approve design"
+      ]
+    }
+  }
+}

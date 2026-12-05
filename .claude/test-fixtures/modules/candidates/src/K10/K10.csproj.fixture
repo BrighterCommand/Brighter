@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\H1\H1.csproj" />
+    <ProjectReference Include="..\H2\H2.csproj" />
+    <ProjectReference Include="..\NoTypes\NoTypes.csproj" />
+  </ItemGroup>
+</Project>
