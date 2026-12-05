@@ -5,7 +5,7 @@ status: Accepted
 author:
   - "Ian Cooper"
 created: 2026-11-25
-summary: "/refactor:modules-check lists MS-8 candidates with a new lexical API diff script (modules_api_diff.cs, whose candidates the main agent classifies under FR-16), measures the working tree into after.json, and judges the comparison, targets (MET/MISSED/FAULT, then INTERIM) and MS-1 to MS-7 from the two records through ADR 0093's map. check.md is written only after its draft passes checklist C1 to C12; then /refactor:smells runs unmodified through the Skill tool and the module smells are scheduled with smells' four options."
+summary: "/refactor:modules-check lists MS-8 candidates with a new API diff script (modules_api_diff.cs, which reads source with Roslyn syntax trees per ADR 0097, whose candidates the main agent classifies under FR-16), measures the working tree into after.json, and judges the comparison, targets (MET/MISSED/FAULT, then INTERIM) and MS-1 to MS-7 from the two records through ADR 0093's map. check.md is written only after its draft passes checklist C1 to C12; then /refactor:smells runs unmodified through the Skill tool and the module smells are scheduled with smells' four options."
 tags:
   - "meta"
   - "workflow"
@@ -65,6 +65,7 @@ These words have the meanings that [requirements § Definitions](../../specs/003
 | 0094 | the `refactor-modules` flow, its seven command files and the gate: the slip, how each command resolves the route, `/refactor:modules-approve`'s run contract, re-run effects, and the generation of `requirements.md` |
 | 0095 | the evaluation document: `evaluation.md`'s section set, module cards, the target grammar and the verdict rules |
 | **0096** *(this one)* | `/refactor:modules-check`: comparing the after record with the baseline and targets, module smells MS-1…MS-8 (including MS-8's public-API change detection) and follow-up scheduling |
+| 0097 | how the API diff script reads source: Roslyn syntax trees, `#if` symbol sets, member keys and normalised text |
 
 Every number the flow states comes from the measurement record; the commands judge, the script counts.
 
@@ -74,8 +75,8 @@ Every number the flow states comes from the measurement record; the commands jud
 | --- | --- | --- | --- |
 | Did `Paramore.Brighter.Extensions.DependencyInjection`'s Ca fall from 16 to 10? | open two records of one to three megabytes each | no agent holds both, so a value is guessed or recounted | the record diff lists only the changed entries, and each value is read by ADR 0093's map |
 | Is every target met while three tasks are still open? | compare the after value with the target | a half-done refactoring reads as `MISSED`, or as `MET` by chance | every `MET` and `MISSED` becomes `INTERIM`, and the line says how many tasks are open |
-| Was a method removed from an unmarked interface? | the hunk shows `-    void Spin(int times);` | the line has no access modifier, so a search for `public` misses it | the API diff script compares each type's members by token, and interface members are public by default |
-| Did a three-line signature change? | the hunk shows one changed line, `long times,` | the declaration's name is not on any changed line | the script joins each declaration into one token sequence |
+| Was a method removed from an unmarked interface? | the hunk shows `-    void Spin(int times);` | the line has no access modifier, so a search for `public` misses it | the API diff script compares each type's members as parsed declarations (ADR 0097), and interface members are public by default |
+| Did a three-line signature change? | the hunk shows one changed line, `long times,` | the declaration's name is not on any changed line | the script reads each declaration as one syntax node (ADR 0097) |
 | Was an abstract member added to a public class? | the hunk shows `+    public abstract void Reset();` | it reads as an addition, which FR-16 permits | the script reports it as an abstract addition, which FR-16 forbids |
 | Did a type only move to another file? | the hunk shows a deleted file and an added file | it reads as a removal | the script merges declarations by type identity, so a file move is no change |
 | Is the review about the tree that was measured? | assume so | a range scope reviews the range, while the measurement is always of the working tree | `## Inputs` says so (AC-54) |
@@ -83,7 +84,7 @@ Every number the flow states comes from the measurement record; the commands jud
 Three consequences follow from the table:
 
 - The numbers must be read from the records by a rule, and only the entries that changed are worth reading.
-- MS-8 must compare declarations, not lines. That needs a lexer, and a lexer is a script, not a prompt.
+- MS-8 must compare declarations, not lines. That needs a parser, and a parser is a script, not a prompt. ADR 0097 decides which parser.
 - A judgement about an API break needs a person-readable classification with evidence. The script can find every candidate, but only the agent can say which ones FR-16 forbids.
 
 The mechanism behind the failures is the diff hunk. A hunk shows changed lines, not changed declarations, and a record is too large to read except by search.
@@ -93,13 +94,13 @@ The mechanism behind the failures is the diff hunk. A hunk shows changed lines, 
 - **The measurement record holds nothing else.** FR-3 limits the record to FR-4 to FR-13's quantities, and ADR 0093 fixes its CLI, so MS-8's detection cannot live in the measurement script.
 - **The scope decides the review, never the measurement.** FR-24 measures the working tree for every scope form, and MS-8 and `/refactor:smells` review the scope's changes.
 - **The breaks hide from line searches.** AC-47 names an interface member with no access modifier and a multi-line signature as cases that must fire.
-- **No Roslyn and no analyzer.** C-8 rules out Roslyn, and the Out of Scope list rules out `Microsoft.CodeAnalysis.PublicApiAnalyzers`.
+- **No analyzer.** The Out of Scope list rules out `Microsoft.CodeAnalysis.PublicApiAnalyzers`. ADR 0097 decides how the API diff script reads source under C-8.
 - **MS-8's classification and the report run in the main agent** (NFR-5), as `/refactor:smells` runs. Check launches no sub-agent.
 - **`/refactor:smells` runs unmodified, in a fixed order.** `check.md` is written first, smells runs second, and the module-smell question comes last (AC-54).
 - **Check writes three things.** NFR-3 allows `after.json`, `check.md` and an approved `tasks.md` append. Files under `.work/` are not writes in that sense.
 - **The records are large and line-per-entry.** ADR 0093 writes one entry per line so that agents read by search, and the record is deterministic and sorted.
 - **`dotnet run` owns exit status 1 and may write to standard output.** A recompile writes compiler warnings there (`show_me_facts.cs:356-375` writes its ledger to a file for this reason, ADR 0072).
-- **File-based apps cannot share code** without a project file (ADR 0092), so a second script cannot call the measurement script's lexer.
+- **File-based apps cannot share code** without a project file (ADR 0092), so the API diff script shares no code with the measurement script (ADR 0097).
 - **`.tasks-approved` freezes `tasks.md`** (C-12). An append needs the user's consent and a statement that the earlier approval does not cover it.
 
 ## Decision
@@ -391,8 +392,7 @@ The roles from *Invocation* to *Candidate writer* are types inside `modules_api_
 | Holds the after numbers | `after.json` (ADR 0093's record) | Knows every measured value of the working tree at check time | knowing | — |
 | Reads the command line | `Invocation` | Parses the options; confines the output path; checks the repository root | deciding | — |
 | Finds the scope's files | `ScopeFiles` | Lists the changed `src/**/*.cs` files between the scope base and scope head, and reads each side's text | doing | `git` |
-| Tokenises C# | `CSharpLexer` | Turns text into code tokens; a copy of ADR 0093's lexer | doing | — |
-| Scans surfaces | `SurfaceScanner` | Reads one file's tokens into type surfaces | doing | `CSharpLexer` |
+| Reads surfaces from syntax trees | `SurfaceReader`, with `SymbolSets`, `MemberKey` and `DeclarationText` | See ADR 0097 § Key Components | doing | — |
 | Holds one type's surface | `TypeSurface` | Knows a type's header, modifiers, base list, attributes, members and nested types on one side | knowing | — |
 | Filters by the baseline | `BaselineFilter` | Decides whether a type is public and unmarked in the baseline record | deciding | `baseline.json` |
 | Compares surfaces | `SurfaceComparer` | Decides which differences between two surfaces are candidates, and of which kind | deciding | `TypeSurface` |
@@ -457,7 +457,7 @@ The output follows ADR 0093's layout: an indented top-level object, one compact 
     "Acme.Gadget"
   ],
   "candidates": [
-    {"kind":"member-removed","type":"Acme.IWidget","member":"method Spin(int)","before":"void Spin(int times);","after":null,"base":{"path":"src/Acme/IWidget.cs","line":12},"head":null}
+    {"kind":"member-removed","type":"Acme.IWidget","member":"method Spin(int)","before":"void Spin(int times)","after":null,"base":{"path":"src/Acme/IWidget.cs","line":12},"head":null}
   ]
 }
 ```
@@ -469,7 +469,7 @@ The output follows ADR 0093's layout: an indented top-level object, one compact 
 | `not_in_baseline[]` | identities of types public at the scope base whose identity the baseline record does not hold | ordinal |
 | `candidates[]` | `kind`; `type`, the identity, with `+` before a nested type's name; `member`, the member key or `null`; `before` and `after`, the normalised declaration text for a member kind, the text *The candidate kinds* gives for a type-level kind, or `null`; `base` and `head`, a `{path, line}` or `null` | `type`, then `member`, then `kind` |
 
-A member key is the member's kind, its name with a backtick arity for a generic method, and its parameter types: `method Spin(int)`, `ctor .ctor(string,int)`, `indexer this[int]`, `property Count`, `event Changed`, `field Name`, `operator ==(Foo,Foo)`, `enum-member Red`. A declaration's normalised text is its tokens after its attribute lists, with one space before a word-like token (an identifier, keyword or literal) that follows a word-like token or a `>`, `]` or `?`, one after each comma, and no other spaces, with string and character literals written as `"…"`: `void Spin(int times);`, `public void Turn(int degrees, IDictionary<string, int> labels)`, `string? Find(int[] ids)`, `<T> where T:class, new()`. A type header part and a base-list entry are written the same way. A property's or indexer's text ends with its accessor list, without attributes or bodies, each accessor written as its modifiers and keyword followed by `;`: `int Count { get; private set; }`. An accessor with a body reads the same as one without, and an expression-bodied property or indexer reads as a `get` alone, so `string Label => Name;` and `string Label { get => Name; }` both read `string Label { get; }`. An added or removed accessor, or a changed accessor modifier, therefore changes the text. A member key's parameter types carry no spaces: `method Merge(Dictionary<string,int>)`. A tuple in a parameter type is written as its element types alone, since element names are not part of the type: `(int a, int b) at` gives `(int,int)` and `List<(int x, int y)> points` gives `List<(int,int)>`. A key's kind and name, which pairing compares, is the key up to its last bracketed group, so a conversion's target is part of its name: `operator implicit (int,int)(Money)` names `operator implicit (int,int)`. A location's line is the line of the declaration's first token after its attributes, so a multi-line signature reports its first line.
+ADR 0097 states member keys, normalised text, type-level texts and locations.
 
 The file is a transient input, not a record. It lives in the working directory, ADR 0094's self-ignoring `.work/modules/`, and a re-run overwrites it. Suggest's closing question may delete it with the rest of the directory.
 
@@ -508,30 +508,17 @@ A type-level candidate's `member` is `null`. Its `base` and `head` are the type'
 
 The modifiers of a partial type are the union over its declarations on that side.
 
-#### The lexical rules
+#### Which declarations are read
 
-The script lexes each file it reads once, with a copy of ADR 0093's `CSharpLexer`. Comments and the text of string and character literals never reach the token stream, and numeric literals keep their text. The surface scanner then applies these rules:
+ADR 0097 states how the script parses each file. The script then applies these rules:
 
 - **Which files.** The changed and untracked `src/**/*.cs` files of the scope, plus, for each type they touch, every path in that type's baseline `types[].declarations`, read at both the scope base and the scope head. A partial type whose other declarations did not change is therefore read whole on both sides, so a modifier on an unchanged declaration is not reported as added. A file under a `bin` or `obj` segment, a name ending in `.g.cs`, `.g.i.cs`, `.designer.cs` or `.generated.cs`, or a file whose first five lines contain `<auto-generated`, is skipped, as in FR-7.
-- **Which types.** Type declarations are found by ADR 0093's declaration-start rule. Identity is ADR 0093's type identity. A nested type's identity is its outer identity, then `+`, then its own name and arity. Declarations merge by identity across every file read on one side, so a type or member that moves between files is not a change.
+- **Which types.** Type declarations come from the syntax tree (ADR 0097). Identity is ADR 0093's type identity. A nested type's identity is its outer identity, then `+`, then its own name and arity. Declarations merge by identity across every file read on one side, so a type or member that moves between files is not a change.
 - **The baseline filter.** A top-level type passes when its identity has a baseline `types[]` entry that is `public` and not `marked`. A nested type passes when its outermost type passes and it says `public` or `protected` at the scope base.
 - **Which members.** A member at type scope is public API when its modifiers hold `public` or `protected`, without `private`. An interface member with no access modifier is public. Every enum member is public. A member whose name is qualified, such as `IDisposable.Dispose`, is an explicit interface implementation and is never public API.
-- **Member headers.** A member header runs from the declaration start to the first `{`, `=>` or `;`, or the `=` of a field initialiser, at depth 0. Line breaks inside it are whitespace, which is how a multi-line signature becomes one declaration. A parameter's type is its tokens without its attributes, its name and its default value, keeping `ref`, `out`, `in`, `params`, `this` and `scoped`. A `<` or `>` in a default value is an operator, not a generic argument list, so `bool on = 1 < 2, int limit = 0` gives `bool` and `int`.
-- **Operators.** An operator's key is `operator`, then `implicit` or `explicit` for a conversion, then `checked` for a checked form, then its symbol or conversion target with no spaces, then its parameter types: `operator --(Money)`, `operator >>>(Money,int)`, `operator checked +(Money,Money)`, `operator +=(Money)`, `operator ++()`, `operator implicit Cents(Money)`, `operator explicit checked string?(Money)`. A `>` before an operator's parameter list is part of its symbol, never the end of a generic argument list. An operator is qualified when `.` comes just before `operator`.
-- **Parameter lists.** A method's parameter list is the first `(` at depth 0 that is not the header's first token, where `<` and `>` count toward depth as `(` and `)` do. So a tuple return type such as `(int a, int b) Pair(int x)` keys `method Pair(int)`, `Task<(int a, int b)> Pair(int x)` keys `method Pair(int)`, and `HashSet<(int, int)> Seen` is the field `field Seen`. A delegate's parameter list is found the same way, so `delegate Task<(int, int)> Probe(int x);` and `delegate (int, int) Pairer(int x);` declare `Probe` and `Pairer`.
-- **Enum members.** An enum member runs from the first token after its attribute lists to its separating comma or the enum's closing brace, at depth 0. Its key is `enum-member` and its name, and its normalised text includes any `= value`, so `Red = 1` reads `Red=1` and a changed value is a `member-signature-changed`.
-- **Primary constructors.** A primary-constructor parameter list is the member `ctor .ctor(…)`. Its text is the parameter list alone, such as `(int id, string owner)`, and its line is the line of its `(`. It is public API whenever its type is, since C# makes it `public`. A change to the type's header stays with `type-header-changed`.
-- **`#if` groups.** These follow ADR 0093's rule: every branch is read, and the brace structure after a group is the first branch's.
+- **Member keys, texts, operators, parameter types, enum members, primary constructors and `#if` branches.** ADR 0097 states them.
 
-The README's known-limitations list for the flow gains these items, which NFR-2 makes documentation, not defects:
-
-- A change inside a string or character literal, such as an attribute message or a string constant's value, is not seen.
-- Members that a source generator adds are not in any tracked file, so they are not seen.
-- A member that differs between `#if` branches is read in both branches, so a change in one branch shows as one key removed and one added.
-- Two overloads that change together cannot be paired, so they show as removals.
-- Removing or reordering enum members can shift the implicit value of a later member. That shift is not seen: only a removal is reported.
-- A type whose declarations the baseline record does not list, and whose unchanged partial declaration holds a modifier, can report that modifier as added.
-- Extension members and other syntax newer than ADR 0093's lexer covers produce a warning with path and line and no candidate.
+The README's known-limitations list for the API diff script is ADR 0097's.
 
 #### `/refactor:modules-check`
 
@@ -598,7 +585,7 @@ The example is the requirements' option F, after every task is checked, so the `
 
 ```markdown
 ### 1. MS-8 Public API change on an unmarked type — `src/Acme/IWidget.cs:12`
-**Evidence**: `Acme.IWidget` is public and unmarked (`baseline.json#types[Acme.IWidget].marked`). The member `void Spin(int times);` is removed (API candidate `member-removed`, `method Spin(int)`). FR-16 class: unmarked-break.
+**Evidence**: `Acme.IWidget` is public and unmarked (`baseline.json#types[Acme.IWidget].marked`). The member `void Spin(int times)` is removed (API candidate `member-removed`, `method Spin(int)`). FR-16 class: unmarked-break.
 **Refactoring**: Restore the member, or decide the break in an ADR before the next release.
 **Kind**: public API change
 **Size**: small
@@ -687,7 +674,7 @@ The test script does not use the operating system's temporary directory, as ADR 
 | `conversion-target-pairing` | a public class changes the targets of an implicit tuple conversion and an explicit array conversion | two `member-removed`, none paired |
 | `primary-constructor` | a public class's primary constructor changes, and a public struct's is removed | one `member-signature-changed` for `ctor .ctor(int,string)` and one `member-removed` for `ctor .ctor(int,int)` |
 | `enum-members` | a public enum loses a member, changes a member's value, gains `[Obsolete("x", true)]` on a member and gains a member; a public class after it in the same file loses a property | one `member-removed`, one `member-signature-changed` and one `member-obsolete-error` for the enum, none for the added member, and one `member-removed` for the class |
-| `if-directive` | a member declared differently in two `#if` branches, one branch changed | the candidates the README states |
+| `if-directive` | a member declared differently in two `#if` branches, one branch changed | the candidates the README states. ADR 0097 adds the rest of the acceptance suite's cases and re-pins every case's texts |
 | `untracked` | an untracked new partial file adds an abstract member, with no `--head` | one `member-added-abstract` |
 | `range` | the head commit removes a member, and the working tree then restores it | one `member-removed` with `--head`, none without it |
 | `paths` | changes in two directories under `src/`, with `--path` naming one | candidates from the named directory only, because only that path is passed as a pathspec. Check's `src/` rule means it never passes any other path; the usage row covers that guard |
@@ -704,7 +691,7 @@ The script also runs these rows:
 | --- | --- | --- |
 | `.claude/commands/refactor/modules_api_diff.cs` | every type from *Invocation* to *Candidate writer* | **new**, mode `100644` |
 | `.claude/commands/refactor/modules_api_diff_tests.cs` | `ScratchRepository`, `ApiDiffRun`, `Check` rows | **new**, mode `100644` |
-| `.claude/test-fixtures/modules-api-diff/` | seventeen cases and their READMEs | **new** |
+| `.claude/test-fixtures/modules-api-diff/` | seventeen cases and their READMEs (ADR 0097 states the current set) | **new** |
 | `.claude/commands/refactor/modules-check.md` | front matter, and everything after ADR 0094's K8 | **new** file, shared with ADR 0094's route half |
 | `.claude/settings.json` | `permissions.allow` | **one entry**: `Bash(dotnet run .claude/commands/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json :*)`, after the measurement-script and `rm` entries that ADR 0094 lists |
 | `.claude/commands/refactor/README.md` | ADR 0094's flow section | a paragraph on the API diff script (what it emits, how check invokes it, that users do not run it directly) and its known limitations |
@@ -726,11 +713,11 @@ FR-3 limits the measurement record to FR-4 to FR-13 and forbids the measurement 
 
 #### Why the script reports candidates and the agent classifies them
 
-FR-25 says that the agent classifies each candidate per FR-16. Several FR-16 distinctions need reading that a lexer cannot do well: whether a moved type is forwarded by `[TypeForwardedTo]` in its origin, whether a modifier change narrows anything a consumer can reach, and whether a parameter rename matters. The script's job is recall: every change to a public, unmarked surface becomes a candidate. The agent's job is precision, with evidence. NFR-1 marks MS-8 as judgement for this reason, and ADR 0073's raise-only rule has the same shape: the mechanical layer cannot be argued away, because every candidate must be accounted for in `check.md` (C9).
+FR-25 says that the agent classifies each candidate per FR-16. Several FR-16 distinctions need reading that a syntax tree cannot settle: whether a moved type is forwarded by `[TypeForwardedTo]` in its origin, whether a modifier change narrows anything a consumer can reach, and whether a parameter rename matters. The script's job is recall: every change to a public, unmarked surface becomes a candidate. The agent's job is precision, with evidence. NFR-1 marks MS-8 as judgement for this reason, and ADR 0073's raise-only rule has the same shape: the mechanical layer cannot be argued away, because every candidate must be accounted for in `check.md` (C9).
 
 #### Why the script compares type surfaces, not diff hunks
 
-A hunk shows lines, so a multi-line signature, a member without an access modifier and a file move all read wrongly. Comparing each type's merged surface on two sides makes a file move no change, joins a signature into one token run, and lets the interface rule make an unmodified member public. Reading every baseline declaration path of a touched type makes the comparison whole for partial types, at the cost of reading a few unchanged files.
+A hunk shows lines, so a multi-line signature, a member without an access modifier and a file move all read wrongly. Comparing each type's merged surface on two sides makes a file move no change, reads a signature as one declaration, and lets the interface rule make an unmodified member public. Reading every baseline declaration path of a touched type makes the comparison whole for partial types, at the cost of reading a few unchanged files.
 
 #### Why the candidates go to the working directory, not to standard output or the spec directory
 
@@ -763,7 +750,7 @@ Numbered in commit order. Each behavioural step is test-first: the fixture case 
 1. **Structural.** Add `.claude/test-fixtures/modules-api-diff/` with the `interface-member-removed`, `abstract-member-added` and `multiline-signature` cases, each with `base/`, `head/`, `baseline.json` and `README.md`. Confirm that `git ls-files -- '*.csproj'` lists no new path.
 2. **Behavioural.** Add `modules_api_diff_tests.cs`'s harness. `ScratchRepository` follows `comment_census_tests.cs:149-190`, but builds under `.work/tests/` rather than `Path.GetTempPath()` and stops at the first `git` failure, so no `git` command can run against the enclosing repository, and `ApiDiffRun` runs the script by absolute path from the scratch root with `--`, as `comment_census_tests.cs:133-134` does. Add the usage rows. Then add the script's skeleton: `Invocation`, the constants `0`, `2` and `70`, and `CandidateWriter`'s atomic write after `show_me_facts.cs:356-375`, with `NewLine` set to LF.
 3. **Behavioural.** Add `ScopeFiles`, which reads `git` output with `ArgumentList` as `comment_census.cs:189-215` does, and the `range`, `untracked` and `paths` rows.
-4. **Behavioural.** Copy `CSharpLexer` from `modules_measure.cs`. Add `SurfaceScanner`, `TypeSurface` and the `noise`, `multiline-signature`, `nested` and `if-directive` cases.
+4. **Behavioural.** Copy `CSharpLexer` from `modules_measure.cs` (replaced by ADR 0097's Implementation Approach). Add `SurfaceScanner`, `TypeSurface` and the `noise`, `multiline-signature`, `nested` and `if-directive` cases.
 5. **Behavioural.** Add `BaselineFilter`, reading only `schema`, `schema_version` and `types[]`, and the `not-api` and `not-in-baseline` cases.
 6. **Behavioural.** Add `SurfaceComparer`'s type-level kinds, with the `type-modifiers`, `base-list`, `obsolete`, `narrowing` and `moves` cases.
 7. **Behavioural.** Add the member-level kinds, the pairing rule and the remaining cases, including AC-47's three. Add the generated-files and determinism rows.
@@ -795,7 +782,7 @@ Numbered in commit order. Each behavioural step is test-first: the fixture case 
 ### Negative
 
 - The flow gains a second script of perhaps 1,200 lines, with its own test script and seventeen fixtures, and a third allow-list entry.
-- The lexer is copied from ADR 0093's script and is not pinned, so the two copies can drift. A fix in one must be made in both.
+- Retired by ADR 0097: the API diff script carries no lexer, so there is no copy to drift.
 - The API diff script runs `git`, so it depends on the repository's state, unlike the measurement script.
 - The checklist is run by an agent, not by a test. A check that the main agent skips passes silently.
 - A stop at P7's schema check or at P10 leaves a new `after.json` beside the previous `check.md` until the next run. The digest shows it, but nothing removes it.
@@ -806,7 +793,7 @@ Numbered in commit order. Each behavioural step is test-first: the fixture case 
 
 ### Risks and Mitigations
 
-- **Risk: the API diff lexer misreads new C# syntax**, such as extension blocks. Mitigation: an unbalanced brace or an unterminated construct writes a warning with path and line, check lists the warnings under **Worth a look**, and a new form gets a fixture case before the fix.
+- **Risk: the parser's pinned version lags new C# syntax.** Mitigation: ADR 0097's parse warnings, which check lists under **Worth a look**.
 - **Risk: a candidate is classified wrongly.** Mitigation: every MS-8 finding and every **Worth a look** entry names its FR-16 class and its `file:line`, and a reviewer can read the candidate's before and after text in `check.md`'s Evidence.
 - **Risk: the baseline filter hides a break** on a type that was public at the scope base but internal at baseline. Mitigation: such a type is not shipped API under C-3's baseline rule. A type public at the scope base and absent from the baseline is listed in `not_in_baseline` and in **Worth a look**.
 - **Risk: the record diff is misread.** Mitigation: C3 rechecks every value by an exact search for one entry and one field, as ADR 0095's E4 does.
@@ -823,9 +810,9 @@ Numbered in commit order. Each behavioural step is test-first: the fixture case 
 
 No script would be needed. The problem table shows what the hunks hide: an interface member with no access modifier, a multi-line signature and a file move. These are AC-47's cases, and an instruction to "look carefully" is not a detection rule.
 
-### Alternative 3: `Microsoft.CodeAnalysis.PublicApiAnalyzers` or Roslyn
+### Alternative 3: `Microsoft.CodeAnalysis.PublicApiAnalyzers`
 
-An analyzer would track the public API exactly. Its adoption is out of scope, and C-8 rules out Roslyn, which also needs a package restore and the network (NFR-8).
+An analyzer would track the public API exactly. Its adoption is out of scope. Roslyn's syntax API, without an analyzer, is adopted by ADR 0097.
 
 ### Alternative 4: A line-based diff script
 
@@ -845,7 +832,7 @@ A tracked candidate file would let a reviewer see the script's raw output. It is
 
 ### Alternative 8: Pin the lexer copy with a `spec_text_tests.cs` registration
 
-`spec_text_tests.cs` can compare a marked region in any file, so the lexer in both scripts could be pinned. The canonical text would then live in a `.cs` file rather than in the refactor README's flow section, where NFR-4 keeps the flow's canonical texts, and both scripts would carry marker comments. The fixtures' `noise` and `multiline-signature` cases test the behaviour that matters instead.
+`spec_text_tests.cs` can compare a marked region in any file, so the lexer in both scripts could be pinned. The canonical text would then live in a `.cs` file rather than in the refactor README's flow section, where NFR-4 keeps the flow's canonical texts, and both scripts would carry marker comments. The fixtures' `noise` and `multiline-signature` cases test the behaviour that matters instead. Moot since ADR 0097: there is no copy.
 
 ### Alternative 9: Run MS-1 to MS-7 against the scope rather than the whole tree
 
@@ -859,7 +846,8 @@ A planning sub-agent could draft `check.md`. NFR-5 puts MS-8 and the report in t
 
 - Parent: [specs/0039-refactor-modules/requirements.md](../../specs/0039-refactor-modules/requirements.md)
 - Related ADRs (this ADR supersedes none of them):
-  - [0093-modules-measurement-script](0093-modules-measurement-script.md): the record that check compares, its one-entry-per-line layout, the metric map, the lexer that the API diff script copies, and exit statuses 0, 2 and 70
+  - [0093-modules-measurement-script](0093-modules-measurement-script.md): the record that check compares, its one-entry-per-line layout, the metric map, and exit statuses 0, 2 and 70
+  - [0097-modules-api-diff-roslyn-syntax](0097-modules-api-diff-roslyn-syntax.md): how the API diff script reads source
   - [0094-refactor-modules-flow-commands-and-gate](0094-refactor-modules-flow-commands-and-gate.md): check's K1 to K8, the measurement-run block with `{out}` `after.json`, the working directory `.work/modules/`, EV4, which stops evaluate once `after.json` exists, and row 5b, which check's digest stop follows
   - [0095-modules-evaluation-document](0095-modules-evaluation-document.md): the target row, the module card, `## Moves`, and the `**Commit**`, `**Record**` and `**Verdict**` lines; E1 to E13, the checklist style that C1 to C12 follow
   - [0072-show-me-command-resolution-and-output](0072-show-me-command-resolution-and-output.md): the seam between a script that counts and a command that judges, and output to a file rather than standard output
@@ -870,4 +858,4 @@ A planning sub-agent could draft `check.md`. NFR-5 puts MS-8 and the report in t
   - [0071-tdd-review-gear](0071-tdd-review-gear.md): the `tasks.md` and `.tasks-approved` that check appends to
   - [0089-slips-resolver-and-routing](0089-slips-resolver-and-routing.md) and [0091-slip-creation-tamper-detection-and-route-change](0091-slip-creation-tamper-detection-and-route-change.md): the route report and the tamper cases that ADR 0094's check ladder reads
 - Code and configuration: `.claude/commands/refactor/smells.md`, `.claude/commands/refactor/comment_census.cs`, `.claude/commands/refactor/comment_census_tests.cs`, `.claude/commands/spec/show_me_facts.cs`, `.claude/commands/spec/show_me_facts_tests.cs`, `.claude/commands/spec/resolve_route.cs`, `.claude/settings.json`
-- External references: [C# lexical structure](https://learn.microsoft.com/dotnet/csharp/language-reference/language-specification/lexical-structure); [Interface members, default interface methods](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/interface); [Breaking change rules for .NET](https://learn.microsoft.com/dotnet/core/compatibility/library-change-rules); [file-based apps](https://learn.microsoft.com/dotnet/core/sdk/file-based-apps); `sysexits.h` (`EX_SOFTWARE`)
+- External references: [C# lexical structure](https://learn.microsoft.com/dotnet/csharp/language-reference/language-specification/lexical-structure); [Interface members, default interface methods](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/interface); [Breaking change rules for .NET](https://learn.microsoft.com/dotnet/core/compatibility/library-change-rules); [file-based apps](https://learn.microsoft.com/dotnet/core/sdk/file-based-apps); `sysexits.h` (`EX_SOFTWARE`); [Roslyn syntax API overview](https://learn.microsoft.com/dotnet/csharp/roslyn-sdk/work-with-syntax)

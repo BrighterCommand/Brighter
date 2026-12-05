@@ -65,6 +65,7 @@ These words have the meanings that [requirements § Definitions](../../specs/003
 | 0094 | the `refactor-modules` flow, its seven command files and the gate: the slip, how each command resolves the route, `/refactor:modules-approve`'s run contract, re-run effects, and the generation of `requirements.md` |
 | **0095** *(this one)* | the evaluation document: `evaluation.md`'s section set, module cards, the target grammar and the verdict rules |
 | 0096 | `/refactor:modules-check`: comparing the after record with the baseline and targets, module smells MS-1…MS-8 (including MS-8's public-API change detection) and follow-up scheduling |
+| 0097 | how the API diff script reads source: Roslyn syntax trees, `#if` symbol sets, member keys and normalised text |
 
 Every number the flow states comes from the measurement record; the commands judge, the script counts.
 
