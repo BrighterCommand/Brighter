@@ -3283,7 +3283,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.89
   - References: `tests/Paramore.Brighter.Core.Tests/CircuitBreaker/Distributed/`.
 
-- [ ] **TEST + IMPLEMENT: T3.91 - The trip store audit reports an unconfigured or doubly configured outbox by exact namespace, excluding Hosting**
+- [x] **TEST + IMPLEMENT: T3.91 - The trip store audit reports an unconfigured or doubly configured outbox by exact namespace, excluding Hosting**
   - **USE COMMAND**: `/tdd:test-first when the trip store audit compares synthetic outbox directories with configured store types should report a directory with no store type in exactly its namespace, one with two, and never Paramore.Brighter.Outbox.Hosting`
   - Test location: "tests/Paramore.Brighter.Test.Generator.Tests/GeneratedFileAudit"
   - Test file: `When_auditing_synthetic_trip_store_configuration_should_report_unconfigured_and_doubly_configured_outboxes.cs`
