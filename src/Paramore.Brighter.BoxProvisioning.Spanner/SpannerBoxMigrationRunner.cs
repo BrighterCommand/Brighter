@@ -183,6 +183,7 @@ public class SpannerBoxMigrationRunner : IAmABoxMigrationRunner
     {
         BoxType.Outbox => VLatestOutbox,
         BoxType.Inbox => VLatestInbox,
+        BoxType.TrippedTopics => 1,
         _ => throw new ArgumentOutOfRangeException(nameof(boxType), boxType, "Unsupported box type")
     };
 
@@ -210,6 +211,7 @@ public class SpannerBoxMigrationRunner : IAmABoxMigrationRunner
             SpannerOutboxBuilder.GetCausationIndexDDL(tableName)
         ],
         BoxType.Inbox => [SpannerInboxBuilder.GetDDL(tableName)],
+        BoxType.TrippedTopics => [SpannerTrippedTopicStore.GetDDL(tableName), SpannerTrippedTopicStore.GetIndexDDL(tableName)],
         _ => throw new ArgumentOutOfRangeException(nameof(boxType), boxType, "Unsupported box type")
     };
 

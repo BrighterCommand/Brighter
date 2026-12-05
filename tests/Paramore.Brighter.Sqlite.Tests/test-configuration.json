@@ -13,5 +13,11 @@
       "Category": "Sqlite",
       "CollectionName": "SqliteBinaryOutbox"
     }
+  },
+  "TrippedTopicStore": {
+    "StoreType": "Paramore.Brighter.Outbox.Sqlite.SqliteTrippedTopicStore",
+    "StoreProvider": "Paramore.Brighter.Sqlite.Tests.CircuitBreaker.SqliteTrippedTopicStoreProvider",
+    "Category": "Sqlite",
+    "CollectionName": "SqliteTrippedTopicStore"
   }
 }

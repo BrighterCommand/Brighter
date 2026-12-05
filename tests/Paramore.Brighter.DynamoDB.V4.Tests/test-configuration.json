@@ -9,5 +9,11 @@
     "OutstandingCountReadConsistencyTimeoutInMilliseconds": 10000,
     "OutstandingCountBelowScanConcurrency": true,
     "SupportsTopicCounting": true
+  },
+  "TrippedTopicStore": {
+    "StoreType": "Paramore.Brighter.Outbox.DynamoDB.V4.DynamoDbTrippedTopicStore",
+    "StoreProvider": "Paramore.Brighter.DynamoDB.V4.Tests.CircuitBreaker.DynamoDbTrippedTopicStoreProvider",
+    "Category": "DynamoDB",
+    "CollectionName": "DynamoDB"
   }
 }

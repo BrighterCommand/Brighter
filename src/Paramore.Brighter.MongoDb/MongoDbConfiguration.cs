@@ -62,6 +62,9 @@ public class MongoDbConfiguration : IAmAMongoDbConfiguration
     public MongoDbCollectionConfiguration? Locking { get; set; }
 
     /// <inheritdoc />
+    public MongoDbCollectionConfiguration? TrippedTopics { get; set; }
+
+    /// <inheritdoc />
     /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is not greater than zero or is more than 2147483 seconds.</exception>
     public TimeSpan? OutstandingCountTimeout
     {

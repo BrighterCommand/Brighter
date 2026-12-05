@@ -1,0 +1,55 @@
+#region Licence
+/* The MIT License (MIT)
+Copyright © 2026 Ian Cooper <ian_hammond_cooper@yahoo.co.uk>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE. */
+#endregion
+
+#nullable enable
+using System;
+using Paramore.Brighter.Firestore;
+using Paramore.Brighter.Gcp.Tests.TestDoubles;
+using Paramore.Brighter.Outbox.Firestore;
+using Xunit;
+
+namespace Paramore.Brighter.Gcp.Tests.Firestore.CircuitBreaker;
+
+[Trait("Category", "Firestore")]
+public class FirestoreTrippedTopicStoreZeroTtlTests
+{
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void When_the_firestore_trip_store_ttl_is_zero_should_throw(bool throughConfigurationConstructor)
+    {
+        // Arrange
+        var configuration = Configuration.CreateTrippedTopics("trips");
+        configuration.TrippedTopics = new FirestoreCollection { Name = "trips", Ttl = TimeSpan.Zero };
+        var connectionProvider = new CountingFirestoreConnectionProvider();
+
+        // Act
+        var thrown = Record.Exception(() => throughConfigurationConstructor
+            ? new FirestoreTrippedTopicStore(configuration)
+            : new FirestoreTrippedTopicStore(connectionProvider, configuration));
+
+        // Assert
+        Assert.IsType<ConfigurationException>(thrown);
+        Assert.Equal(0, connectionProvider.Requests);
+    }
+}

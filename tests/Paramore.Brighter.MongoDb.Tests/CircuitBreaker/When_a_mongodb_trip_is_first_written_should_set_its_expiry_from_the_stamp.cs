@@ -1,0 +1,98 @@
+﻿#region Licence
+/* The MIT License (MIT)
+Copyright © 2026 Ian Cooper <ian_hammond_cooper@yahoo.co.uk>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE. */
+#endregion
+
+#nullable enable
+using System;
+using System.Threading.Tasks;
+using MongoDB.Bson;
+using MongoDB.Driver;
+using Paramore.Brighter.CircuitBreaker;
+using Paramore.Brighter.MongoDb;
+using Paramore.Brighter.Outbox.MongoDb;
+using Xunit;
+
+namespace Paramore.Brighter.MongoDb.Tests.CircuitBreaker;
+
+[Trait("Category", "MongoDB")]
+public class When_a_mongodb_trip_is_first_written_should_set_its_expiry_from_the_stamp : IDisposable
+{
+    private readonly string _databaseName = $"brighter_trip_stamp_{Guid.NewGuid():N}";
+    private readonly string _collectionName = $"trips_{Guid.NewGuid():N}";
+    private readonly IMongoDatabase _database;
+
+    public When_a_mongodb_trip_is_first_written_should_set_its_expiry_from_the_stamp()
+    {
+        _database = Const.Client.GetDatabase(_databaseName);
+    }
+
+    [Fact]
+    public async Task When_a_first_trip_is_written_with_a_ttl_should_set_time_stamp_to_the_stamp()
+    {
+        // Arrange
+        var store = CreateStore(TimeSpan.FromDays(7));
+        var stamp = new DateTimeOffset(2026, 3, 4, 5, 6, 7, 891, TimeSpan.Zero).AddTicks(1234);
+
+        // Act
+        await store.WriteAsync([new TopicTrip(new RoutingKey("orders"), stamp)]);
+
+        // Assert
+        await AssertTimeStampAsync("orders", stamp);
+    }
+
+    [Fact]
+    public async Task When_a_first_trip_is_written_with_no_ttl_should_set_time_stamp_to_the_stamp()
+    {
+        // Arrange
+        var store = CreateStore(null);
+        var stamp = new DateTimeOffset(2026, 3, 4, 5, 6, 7, 891, TimeSpan.Zero).AddTicks(1234);
+
+        // Act
+        await store.WriteAsync([new TopicTrip(new RoutingKey("orders"), stamp)]);
+
+        // Assert
+        await AssertTimeStampAsync("orders", stamp);
+    }
+
+    private MongoDbTrippedTopicStore CreateStore(TimeSpan? ttl) =>
+        new(new MongoDbConfiguration(Const.Client, _databaseName)
+        {
+            TrippedTopics = new MongoDbCollectionConfiguration
+            {
+                Name = _collectionName,
+                MakeCollection = OnResolvingACollection.CreateIfNotExists,
+                TimeToLive = ttl
+            }
+        });
+
+    private async Task AssertTimeStampAsync(string topic, DateTimeOffset stamp)
+    {
+        var raw = await _database.GetCollection<BsonDocument>(_collectionName)
+            .Find(new BsonDocument("_id", topic)).SingleAsync();
+
+        var timeStamp = raw["TimeStamp"];
+        Assert.Equal(BsonType.DateTime, timeStamp.BsonType);
+        Assert.Equal(stamp.ToUnixTimeMilliseconds(), timeStamp.AsBsonDateTime.MillisecondsSinceEpoch);
+    }
+
+    public void Dispose() => Const.Client.DropDatabase(_databaseName);
+}
