@@ -101,7 +101,7 @@ namespace Paramore.Brighter.DynamoDb
             string? lastEvaluatedTableName = null;
             do
             {
-                var tablesResponse = await _client.ListTablesAsync(ct);
+                var tablesResponse = await _client.ListTablesAsync(new ListTablesRequest { ExclusiveStartTableName = lastEvaluatedTableName }, ct);
 
                 foreach (var tableName in tablesResponse.TableNames)
                 {

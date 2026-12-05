@@ -23,7 +23,6 @@ THE SOFTWARE. */
 
 using System.Collections.Generic;
 using System.IO;
-using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Test.Generator.Configuration;
 
@@ -35,42 +34,8 @@ namespace Paramore.Brighter.Test.Generator.Generators;
 /// <param name="logger">The logger instance used for diagnostic output during generation.</param>
 public class TrippedTopicStoreGenerator(ILogger<TrippedTopicStoreGenerator> logger) : BaseGenerator(logger)
 {
-    /// <summary>
-    /// Generates the trip store test files for the configured trip store in the provided <paramref name="configuration"/>.
-    /// </summary>
-    /// <param name="configuration">The root test configuration containing trip store settings and destination folder.</param>
-    public async Task GenerateAsync(TestConfiguration configuration)
-    {
-        foreach (var suite in Suites(configuration))
-        {
-            await GenerateAsync(
-                configuration,
-                suite.Prefix,
-                suite.TemplateFolderName,
-                suite.Model,
-                suite.Ignore
-            );
-        }
-    }
-
-    /// <summary>
-    /// Computes every file <see cref="GenerateAsync(TestConfiguration)"/> would write for
-    /// <paramref name="configuration"/>, without writing any of them.
-    /// </summary>
-    /// <param name="configuration">The root test configuration containing trip store settings and destination folder.</param>
-    /// <returns>The trip store test files this configuration owns.</returns>
-    public IReadOnlyList<PlannedFile> Plan(TestConfiguration configuration)
-    {
-        var planned = new List<PlannedFile>();
-        foreach (var suite in Suites(configuration))
-        {
-            planned.AddRange(Plan(configuration, suite.Prefix, suite.TemplateFolderName, suite.Ignore));
-        }
-
-        return planned;
-    }
-
-    private IReadOnlyList<GenerationSuite> Suites(TestConfiguration configuration)
+    /// <inheritdoc />
+    protected override IReadOnlyList<GenerationSuite> Suites(TestConfiguration configuration)
     {
         var suites = new List<GenerationSuite>();
 

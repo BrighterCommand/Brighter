@@ -51,8 +51,7 @@ namespace Paramore.Brighter.Test.Generator.Tests.GeneratedFileAudit;
 /// <see cref="Generators.MessagingGatewayGenerator.Plan"/>,
 /// <see cref="Generators.GatewayConformanceGenerator.Plan"/> and
 /// <see cref="Generators.TrippedTopicStoreGenerator.Plan"/>, rather than from a description of them
-/// kept here. A second description would be a second thing to keep in step, and would agree with
-/// the generator exactly until the day it mattered.
+/// kept here that would have to be kept in step.
 /// </para>
 /// <para>
 /// Scope is the <c>Generated/</c> tree, which is generator-owned in full. The shared files a
@@ -70,7 +69,6 @@ public sealed class GeneratedTreeAudit
     private const string GENERATED_FOLDER_NAME = "Generated";
     private const string SOLUTION_FILE_NAME = "Brighter.slnx";
 
-    // Directories whose contents are build output rather than source, and so are never audited.
     private static readonly string[] s_buildOutputFolderNames = ["bin", "obj"];
 
     private GeneratedTreeAudit(IReadOnlySet<string> expected, IReadOnlySet<string> onDisk)
@@ -85,10 +83,6 @@ public sealed class GeneratedTreeAudit
     /// <summary>
     /// Audits the test projects that are direct children of <paramref name="testsRoot"/>.
     /// </summary>
-    /// <remarks>
-    /// The reading of configurations and the walk of the tree happen here rather than in a
-    /// constructor, so that a failure in either is attributable to an operation with a name.
-    /// </remarks>
     /// <param name="testsRoot">
     /// The directory holding the test projects - the repository's <c>tests</c> folder, which is
     /// what <c>generate-test.sh</c> walks.
@@ -149,11 +143,6 @@ public sealed class GeneratedTreeAudit
             $"{SOLUTION_FILE_NAME} and a tests folder.");
     }
 
-    /// <summary>
-    /// Asks each generator what it would write for every configuration under
-    /// <paramref name="testsRoot"/>, keeping only the files that land in a <c>Generated/</c>
-    /// directory.
-    /// </summary>
     private static IReadOnlySet<string> ExpectedFilesUnder(string testsRoot)
     {
         var outboxGenerator = new Generators.OutboxGenerator(
@@ -175,12 +164,7 @@ public sealed class GeneratedTreeAudit
                 continue;
             }
 
-            // generate-test.sh runs the generator from the project folder, so the folder the
-            // generator would default its destination to is that project's folder. Loaded through
-            // the generator's own loader, so that the audit cannot read a configuration by
-            // different rules from the run it is auditing.
-            var configuration = TestConfigurationLoader.Load(
-                configurationFile, defaultDestinationFolder: projectFolder);
+            var configuration = LoadAsGenerateTestWould(configurationFile, projectFolder);
             if (configuration == null)
             {
                 continue;
@@ -197,15 +181,14 @@ public sealed class GeneratedTreeAudit
         return expected;
     }
 
-    /// <summary>
-    /// Every file on disk under a <c>Generated/</c> directory, anywhere beneath
-    /// <paramref name="testsRoot"/>.
-    /// </summary>
-    /// <remarks>
-    /// Scanning the whole tree rather than only the projects that carry a configuration is
-    /// deliberate: a project whose configuration was deleted is exactly the case where the output
-    /// left behind should be reported, not overlooked.
-    /// </remarks>
+    // generate-test.sh runs the generator from the project folder, so that is the default
+    // destination; the generator's own loader means the audit cannot read a configuration by
+    // different rules from the run it is auditing.
+    private static TestConfiguration? LoadAsGenerateTestWould(string configurationFile, string projectFolder) =>
+        TestConfigurationLoader.Load(configurationFile, defaultDestinationFolder: projectFolder);
+
+    // Scans the whole tree, not only the projects that carry a configuration, so that the output a
+    // deleted configuration leaves behind is reported.
     private static IReadOnlySet<string> GeneratedFilesUnder(string testsRoot)
     {
         var onDisk = new HashSet<string>(StringComparer.Ordinal);
@@ -213,15 +196,8 @@ public sealed class GeneratedTreeAudit
         return onDisk;
     }
 
-    /// <summary>
-    /// Adds every file at or below <paramref name="directory"/> that sits under a
-    /// <c>Generated/</c> directory, descending past build output rather than into it.
-    /// </summary>
-    /// <remarks>
-    /// Pruning on the way down rather than filtering the results is what keeps the walk cheap: a
-    /// Release build leaves a copy of much of the tree under <c>bin</c> and <c>obj</c>, and the
-    /// audit runs after one in CI.
-    /// </remarks>
+    // Prunes bin and obj on the way down rather than filtering afterwards: the audit runs after a
+    // Release build in CI, which leaves a copy of much of the tree there.
     private static void Collect(DirectoryInfo directory, bool underGeneratedFolder, ISet<string> onDisk)
     {
         foreach (var child in directory.EnumerateDirectories())
@@ -242,27 +218,22 @@ public sealed class GeneratedTreeAudit
             return;
         }
 
-        // Every file, not only *.cs: the expected set admits whatever extension a template
-        // produces, and the first *.json.liquid or *.sql.liquid template would otherwise be
-        // reported missing for ever - including immediately after a successful regeneration,
-        // with a message telling the reader to run the thing they just ran.
+        AddEveryFile(directory, onDisk);
+    }
+
+    // Every file, not only *.cs: the expected set admits whatever extension a template produces,
+    // and a *.json.liquid or *.sql.liquid template's output would otherwise be reported missing for
+    // ever, even straight after a regeneration.
+    private static void AddEveryFile(DirectoryInfo directory, ISet<string> onDisk)
+    {
         foreach (var file in directory.EnumerateFiles())
         {
             onDisk.Add(Path.GetFullPath(file.FullName));
         }
     }
 
-    /// <summary>
-    /// Whether <paramref name="path"/> lands under a <c>Generated/</c> directory somewhere beneath
-    /// <paramref name="testsRoot"/>.
-    /// </summary>
-    /// <remarks>
-    /// The question is asked of the path relative to <paramref name="testsRoot"/>, because that is
-    /// the only part of it the walk that builds the on-disk set ever sees. Asked of the absolute
-    /// path instead, a checkout that happened to live under a directory named <c>Generated</c>
-    /// would answer yes for every planned file - so the expected set would claim files the walk
-    /// never collects, and the audit would report them missing on a tree that is perfectly correct.
-    /// </remarks>
+    // Asks of the path relative to testsRoot, the only part the on-disk walk sees: a checkout under
+    // a directory named Generated would otherwise expect files the walk never collects.
     private static bool IsUnderAGeneratedFolder(string path, string testsRoot) =>
         Segments(Path.GetRelativePath(testsRoot, path))
             .SkipLast(1)

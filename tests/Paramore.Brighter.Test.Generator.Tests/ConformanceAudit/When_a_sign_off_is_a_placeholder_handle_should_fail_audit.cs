@@ -3,19 +3,19 @@ using Xunit;
 namespace Paramore.Brighter.Test.Generator.Tests.ConformanceAudit;
 
 /// <summary>
-/// A Deferred ledger cell records that a behaviour is knowingly not conformant, and the sign-off
-/// token names the maintainer who accepted that deferral (ADR 0067). A placeholder
-/// handle satisfies the shape of a sign-off without naming anybody, so it lets a deferral enter
-/// the ledger with no accountable owner — the gap the sign-off exists to close.
-///
-/// These tests specify that the audit accepts a real handle and rejects a placeholder one.
+/// Audit tests enforcing that a Deferred cell's sign-off names a real maintainer (ADR 0067,
+/// <em>Key Components</em>).
 /// </summary>
+/// <remarks>
+/// A placeholder handle has the shape of a sign-off while naming nobody, so the deferral would have
+/// no accountable owner.
+/// </remarks>
 public class LedgerSignOffHandleTests
 {
     [Fact]
     public void When_a_sign_off_is_a_placeholder_handle_should_fail_audit()
     {
-        // Arrange — a well-formed cell whose sign-off names nobody
+        // Arrange
         const string cell = "Deferred -> #4240 (sign-off: @maintainer)";
 
         // Act
@@ -29,7 +29,7 @@ public class LedgerSignOffHandleTests
     [Fact]
     public void When_a_sign_off_is_an_abbreviated_handle_should_fail_audit()
     {
-        // Arrange — '@m' is the abbreviation the generator's own fixtures used
+        // Arrange
         const string cell = "Deferred -> #4240 (sign-off: @m)";
 
         // Act
@@ -43,7 +43,7 @@ public class LedgerSignOffHandleTests
     [Fact]
     public void When_a_sign_off_is_a_real_handle_should_pass_audit()
     {
-        // Arrange — the handle every Deferred cell in the live ledger actually carries
+        // Arrange
         const string cell = "Deferred -> #4240 (sign-off: @iancooper)";
 
         // Act

@@ -98,10 +98,10 @@ public class MessagePumpRequeueFailureTests
         IAmAMessagePump pump = useProactor
             ? new ServiceActivator.Proactor(processor, _ => typeof(TRequest), mappers,
                 new EmptyMessageTransformerFactoryAsync(), contextFactory,
-                new ChannelAsync(channelName, topic, consumer)) { RequeueCount = -1, DontAckDelay = TimeSpan.Zero }
+                new ChannelAsync(channelName, topic, consumer)) { EmptyChannelDelay = TimeSpan.FromMilliseconds(10), RequeueCount = -1, DontAckDelay = TimeSpan.Zero }
             : new ServiceActivator.Reactor(processor, _ => typeof(TRequest), mappers,
                 new EmptyMessageTransformerFactory(), contextFactory,
-                new Channel(channelName, topic, consumer)) { RequeueCount = -1, DontAckDelay = TimeSpan.Zero };
+                new Channel(channelName, topic, consumer)) { EmptyChannelDelay = TimeSpan.FromMilliseconds(10), RequeueCount = -1, DontAckDelay = TimeSpan.Zero };
 
         //Act
         var exception = Record.Exception(pump.Run);
