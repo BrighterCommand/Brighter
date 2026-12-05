@@ -546,7 +546,7 @@ ADR: steps 5 (close) and 7; sections "How the drop warning stays limited" and "H
     - Wrap the batch-raise method that task 9 added in its own guard, which catches every exception and logs the exception type only.
     - Give the fault log in `Raise`'s catch, and the batch guard's log, each its own catch that swallows, so a logger that throws again goes no further. Tests 6 and 7 need it.
 
-- [ ] **CHARACTERISE: 18 — Born-green tests for delivery, the full buffer and shutdown**
+- [x] **CHARACTERISE: 18 — Born-green tests for delivery, the full buffer and shutdown**
   - Depends on: 11, 15, 16, 17
   - 13 items, in order. Each item, and each file of an item that lists several, goes through its own `/tdd:test-first`, its own RED mutation and its own approval gate, as the CHARACTERISE rules in the header say. The task ends in one `test:` commit.
   - **18.1 — A confirmation raised while producers are disposed is delivered**
