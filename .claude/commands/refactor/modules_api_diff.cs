@@ -993,7 +993,22 @@ static class SurfaceComparer
         return unmatchedBase == 1 && sameName.Count == 1 ? sameName[0] : null;
     }
 
-    static string KindAndName(string key) => key.IndexOfAny(['(', '[']) is var open and >= 0 ? key[..open] : key;
+    static string KindAndName(string key) => key.EndsWith(')') || key.EndsWith(']') ? key[..ParameterListStart(key)] : key;
+
+    static int ParameterListStart(string key)
+    {
+        var depth = 0;
+        for (var position = key.Length - 1; position > 0; position--)
+        {
+            depth += key[position] is ')' or ']' ? 1 : key[position] is '(' or '[' ? -1 : 0;
+            if (depth == 0)
+            {
+                return position;
+            }
+        }
+
+        return 0;
+    }
 }
 
 static class SurfaceScanner
@@ -1118,6 +1133,7 @@ static class SurfaceScanner
             var arity = ReadArity();
             var surface = Declare(namespaceName, outer, kind, name, arity, modifiers, line, obsoleteError);
             AddHeaderPart(surface, parameterList, index);
+            ReadPrimaryConstructor(surface);
             ReadHeader(surface);
             if (index >= tokens.Count)
             {
@@ -1144,11 +1160,7 @@ static class SurfaceScanner
         void ReadDelegate(string namespaceName, TypeSurface? outer, IReadOnlyList<string> modifiers, int line, bool obsoleteError)
         {
             var signature = index + 1;
-            var parameters = signature;
-            while (parameters < tokens.Count && tokens[parameters].Text is not ("(" or ";"))
-            {
-                parameters++;
-            }
+            var parameters = DelegateParameterListOpen(signature);
 
             var nameEnd = parameters;
             if (nameEnd > signature && tokens[nameEnd - 1].Text == ">")
@@ -1162,6 +1174,24 @@ static class SurfaceScanner
             var surface = Declare(namespaceName, outer, "delegate", name, arity, modifiers, line, obsoleteError);
             SkipPast(";");
             AddHeaderPart(surface, signature, index - 1);
+        }
+
+        int DelegateParameterListOpen(int signature)
+        {
+            var depth = 0;
+            var position = signature;
+            for (; position < tokens.Count; position++)
+            {
+                var text = tokens[position].Text;
+                if (depth == 0 && (text == ";" || (text == "(" && position > signature)))
+                {
+                    break;
+                }
+
+                depth += text is "(" or "<" ? 1 : text is ")" or ">" ? -1 : 0;
+            }
+
+            return position;
         }
 
         int IndexOfOpeningAngle(int closing)
@@ -1304,6 +1334,37 @@ static class SurfaceScanner
             {
                 surface.BaseList.Add(Join(tokens.Skip(start).Take(end - start)));
             }
+        }
+
+        void ReadPrimaryConstructor(TypeSurface type)
+        {
+            if (!At("("))
+            {
+                return;
+            }
+
+            var open = index;
+            var close = ClosingParenthesis(open);
+            var parameterList = tokens.Skip(open).Take(close + 1 - open).ToList();
+            var text = Join(parameterList);
+            AddMember(type, new MemberSurface(MemberKey.PrimaryConstructor(parameterList), ["public"], text, new SourceLocation(path, tokens[open].Line), false, false, true));
+            index = close + 1;
+        }
+
+        int ClosingParenthesis(int open)
+        {
+            var depth = 0;
+            var position = open;
+            for (; position < tokens.Count; position++)
+            {
+                depth += tokens[position].Text == "(" ? 1 : tokens[position].Text == ")" ? -1 : 0;
+                if (depth == 0)
+                {
+                    break;
+                }
+            }
+
+            return position;
         }
 
         void ReadMember(TypeSurface type, int first, int headerStart, IReadOnlyList<string> modifiers, bool obsoleteError)
@@ -1777,6 +1838,9 @@ static class MemberKey
         return open >= 0 ? Callable(header, open, typeName) : Named(hasAccessors ? "property" : "field", header, header.Count);
     }
 
+    public static string PrimaryConstructor(IReadOnlyList<Token> parameterList) =>
+        $"ctor .ctor({string.Join(",", ParameterTypes(parameterList, 0))})";
+
     static int ParameterListOpen(IReadOnlyList<Token> header)
     {
         var depth = 0;
@@ -1788,7 +1852,7 @@ static class MemberKey
                 return position;
             }
 
-            depth += text == "(" ? 1 : text == ")" ? -1 : 0;
+            depth += text is "(" or "<" ? 1 : text is ")" or ">" ? -1 : 0;
         }
 
         return -1;
@@ -1874,17 +1938,20 @@ static class MemberKey
     static IEnumerable<string> ParameterTypes(IReadOnlyList<Token> header, int open)
     {
         var depth = 0;
+        var inDefaultValue = false;
         var current = new List<Token>();
         var parameters = new List<List<Token>>();
         for (var position = open; position < header.Count; position++)
         {
             var text = header[position].Text;
-            depth += text is "(" or "[" or "<" or "{" ? 1 : text is ")" or "]" or ">" or "}" ? -1 : 0;
+            var isAngle = text is "<" or ">";
+            depth += isAngle && inDefaultValue ? 0 : text is "(" or "[" or "<" or "{" ? 1 : text is ")" or "]" or ">" or "}" ? -1 : 0;
             if (depth == 0)
             {
                 break;
             }
 
+            inDefaultValue = depth == 1 ? (inDefaultValue || text == "=") && text != "," : inDefaultValue;
             if (depth == 1 && text == ",")
             {
                 parameters.Add(current);
@@ -1909,8 +1976,60 @@ static class MemberKey
         var tokens = WithoutAttributes(parameter);
         var equals = tokens.FindIndex(token => token.Text == "=");
         var declared = equals >= 0 ? tokens[..equals] : tokens;
-        return SurfaceScanner.JoinCompact(declared.Count > 1 ? declared[..^1] : declared);
+        return SurfaceScanner.JoinCompact(WithoutTupleElementNames(declared.Count > 1 ? declared[..^1] : declared));
     }
+
+    static List<Token> WithoutTupleElementNames(List<Token> type)
+    {
+        var tokens = new List<Token>();
+        var position = 0;
+        while (position < type.Count)
+        {
+            if (type[position].Text == "(")
+            {
+                position = AppendTupleElementTypes(type, position, tokens);
+                continue;
+            }
+
+            tokens.Add(type[position]);
+            position++;
+        }
+
+        return tokens;
+    }
+
+    static int AppendTupleElementTypes(List<Token> type, int open, List<Token> tokens)
+    {
+        tokens.Add(type[open]);
+        var depth = 0;
+        var element = new List<Token>();
+        var position = open + 1;
+        for (; position < type.Count; position++)
+        {
+            var text = type[position].Text;
+            if (depth == 0 && text is "," or ")")
+            {
+                tokens.AddRange(WithoutTupleElementNames(WithoutElementName(element)));
+                tokens.Add(type[position]);
+                element = [];
+                if (text == ")")
+                {
+                    return position + 1;
+                }
+
+                continue;
+            }
+
+            depth += text is "(" or "<" or "[" ? 1 : text is ")" or ">" or "]" ? -1 : 0;
+            element.Add(type[position]);
+        }
+
+        tokens.AddRange(element);
+        return position;
+    }
+
+    static List<Token> WithoutElementName(List<Token> element) =>
+        element.Count > 1 && element[^1].IsIdentifier && element[^2].Text is not ("." or ":") ? element[..^1] : element;
 
     static List<Token> WithoutAttributes(List<Token> parameter)
     {
