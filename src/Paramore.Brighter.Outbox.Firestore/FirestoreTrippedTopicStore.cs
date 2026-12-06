@@ -99,9 +99,8 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
         var runOut = unmarked.Where(trip => trip.TripTime <= window.Cutoff).Select(trip => trip.Topic.Value).ToList();
 
         var ended = new List<TopicTrip>();
-        for (var start = 0; start < runOut.Count; start += BatchSize)
+        foreach (var batch in InBatches(runOut))
         {
-            var batch = runOut.Skip(start).Take(BatchSize).ToList();
             ended.AddRange(await EndBatchRetryingOnceAsync(client, batch, window, cancellationToken).ConfigureAwait(false));
         }
 
@@ -127,9 +126,8 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
         var client = await _connectionProvider.GetFirestoreClientAsync(cancellationToken).ConfigureAwait(false);
 
         var results = new List<TripWriteResult>(inOrdinalTopicOrder.Count);
-        for (var start = 0; start < inOrdinalTopicOrder.Count; start += BatchSize)
+        foreach (var batch in InBatches(inOrdinalTopicOrder))
         {
-            var batch = inOrdinalTopicOrder.Skip(start).Take(BatchSize).ToList();
             results.AddRange(await WriteBatchAsync(client, batch, cancellationToken).ConfigureAwait(false));
         }
 
@@ -336,6 +334,18 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
 
     private static string ToDocumentId(string topic) =>
         Convert.ToBase64String(Encoding.UTF8.GetBytes(topic)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    private static IEnumerable<List<T>> InBatches<T>(IReadOnlyList<T> items)
+    {
+        for (var start = 0; start < items.Count; start += BatchSize)
+        {
+            var end = Math.Min(start + BatchSize, items.Count);
+            var batch = new List<T>(end - start);
+            for (var index = start; index < end; index++)
+                batch.Add(items[index]);
+            yield return batch;
+        }
+    }
 
     private static List<TopicTrip> InOrdinalTopicOrder(IReadOnlyList<TopicTrip> trips)
     {
