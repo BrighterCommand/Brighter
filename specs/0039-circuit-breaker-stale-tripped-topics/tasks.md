@@ -3476,7 +3476,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Kind: structural. Size: small.
   - Depends on: T3.102
 
-- [ ] **STRUCTURAL: T3.104 - Rename FirestoreTrippedTopicStore.Apply to say it decides a write's outcome, removing a Mysterious Name**
+- [x] **STRUCTURAL: T3.104 - Rename FirestoreTrippedTopicStore.Apply to say it decides a write's outcome, removing a Mysterious Name**
   - Smell: Mysterious Name — `src/Paramore.Brighter.Outbox.Firestore/FirestoreTrippedTopicStore.cs:169`. `Apply(TopicTrip, StoredTrip?)` changes nothing. It decides the `TripWriteResult` and returns the `Write` to commit, or null when the stored stamp wins. `WriteBatchAsync` then commits the writes.
   - Refactoring: Change Function Declaration. Rename it `OutcomeOf(TopicTrip trip, StoredTrip? existing)`. The method is private, so only its one caller in `WriteBatchAsync` changes.
   - Run with: `/refactor:tidy-first rename FirestoreTrippedTopicStore.Apply to OutcomeOf`
