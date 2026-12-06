@@ -3460,7 +3460,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Kind: structural, test project only. Size: small.
   - Depends on: T3.96
 
-- [ ] **STRUCTURAL: T3.102 - Extract the timestamp-or-null field value in FirestoreTrippedTopicStore.ToWrite to remove Duplicated Code**
+- [x] **STRUCTURAL: T3.102 - Extract the timestamp-or-null field value in FirestoreTrippedTopicStore.ToWrite to remove Duplicated Code**
   - Smell: Duplicated Code — `src/Paramore.Brighter.Outbox.Firestore/FirestoreTrippedTopicStore.cs:319-328`. The `EndedAt` and `Ttl` fields each build either `new Value { TimestampValue = Timestamp.FromDateTimeOffset(…) }` or `new Value { NullValue = Google.Protobuf.WellKnownTypes.NullValue.NullValue }`. `Ttl` is also set after the object initializer rather than inside it.
   - Refactoring: Extract Function. Add a private static `TimestampOrNull(DateTimeOffset? value)`, use it for both fields, and move `Ttl` into the `Fields` initializer. Both fields are still always written, an explicit null when unset, so the `EndedAt == null` query and the null `Ttl` keep working.
   - Run with: `/refactor:tidy-first extract TimestampOrNull for the EndedAt and Ttl fields in FirestoreTrippedTopicStore.ToWrite`
