@@ -50,6 +50,7 @@ namespace Paramore.Brighter
         private readonly InstrumentationOptions _instrumentationOptions;
         private readonly Publication[] _publications;
         private readonly OutboxMaxAges _maxAges;
+        private readonly OutboxNotificationRegistry? _notifications;
         private readonly TimeProvider _timeProvider;
         private const string TopicArgsKey = "Topic";
 
@@ -66,10 +67,12 @@ namespace Paramore.Brighter
             IAmABrighterTracer? tracer = null,
             InstrumentationOptions instrumentationOptions = InstrumentationOptions.All,
             IAmAProducerRegistry? producerRegistry = null,
+            OutboxNotificationRegistry? notifications = null,
             TimeProvider? timeProvider = null)
         {
             _publications = producerRegistry?.Producers.Select(producer => producer.Publication).ToArray() ?? [];
             _maxAges = OutboxMaxAges.From(_publications);
+            _notifications = notifications;
             _timeProvider = timeProvider ?? TimeProvider.System;
             _archiveProvider = archiveProvider;
             _archiveBatchSize = archiveBatchSize;
@@ -247,6 +250,7 @@ namespace Paramore.Brighter
             {
                 MarkExpired(message);
                 _archiveProvider.ArchiveMessage(message);
+                _notifications?.RaiseExpired(message, _maxAges.ByTopic[topic], _timeProvider.GetUtcNow());
             }
 
             outbox.Delete(messages.Select(e => e.Id).ToArray(), requestContext);
@@ -281,6 +285,7 @@ namespace Paramore.Brighter
             {
                 MarkExpired(message);
                 await _archiveProvider.ArchiveMessageAsync(message, cancellationToken);
+                _notifications?.RaiseExpired(message, _maxAges.ByTopic[topic], _timeProvider.GetUtcNow());
             }
 
             await outbox.DeleteAsync(messages.Select(e => e.Id).ToArray(), requestContext,

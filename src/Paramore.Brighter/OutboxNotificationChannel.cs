@@ -45,7 +45,7 @@ public sealed partial class OutboxNotificationChannel : IAmAnOutboxNotificationC
     private readonly OutboxNotificationKind _kinds;
     private long _droppedCount;
     private long _nextWarningTicks;
-    private TimeProvider? _clock;
+    private TimeProvider _clock = TimeProvider.System;
 
     internal OutboxNotificationChannel(ProducerKey key, OutboxNotificationOptions options)
     {
@@ -131,7 +131,7 @@ public sealed partial class OutboxNotificationChannel : IAmAnOutboxNotificationC
 
     private void WarnIfDue(long droppedCount)
     {
-        var now = _clock!.GetUtcNow().UtcTicks;
+        var now = _clock.GetUtcNow().UtcTicks;
         var next = Interlocked.Read(ref _nextWarningTicks);
         if (now < next || Interlocked.CompareExchange(ref _nextWarningTicks, now + s_warningInterval.Ticks, next) != next)
             return;

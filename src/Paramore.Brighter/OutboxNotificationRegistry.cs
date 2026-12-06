@@ -25,6 +25,7 @@ THE SOFTWARE. */
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 
 namespace Paramore.Brighter;
@@ -135,6 +136,21 @@ public sealed class OutboxNotificationRegistry : IAmAnOutboxNotificationRegistry
 
     internal OutboxNotificationChannel? ChannelFor(IAmAMessageProducer producer)
         => _channelsByProducer.TryGetValue(producer, out var channel) ? channel : null;
+
+    internal void RaiseExpired(Message message, TimeSpan appliedAge, DateTimeOffset occurredAt)
+    {
+        var channel = _channels.TryGetValue(new ProducerKey(message.ProducerLookupTopic(), message.Header.Type), out var typed)
+            ? typed
+            : FallbackFor(message.Header.Topic, appliedAge);
+        channel?.Raise(message.Id, message.Header.Topic, OutboxNotificationKind.Expired, null, occurredAt);
+    }
+
+    private OutboxNotificationChannel? FallbackFor(RoutingKey storedTopic, TimeSpan appliedAge) =>
+        _channelsByProducer
+            .Where(entry => entry.Value.Key.RoutingKey == storedTopic && entry.Key.Publication.MaxAge == appliedAge)
+            .Select(entry => entry.Value)
+            .OrderBy(channel => channel.Key.ToString(), StringComparer.Ordinal)
+            .FirstOrDefault();
 
     /// <inheritdoc />
     public IReadOnlyCollection<ProducerKey> Keys => _channels.Keys;
