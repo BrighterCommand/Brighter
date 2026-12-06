@@ -3452,7 +3452,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Kind: structural. Size: small.
   - Depends on: T3.96
 
-- [ ] **STRUCTURAL: T3.101 - Extract the configuration over a message handler in FirestoreTrippedTopicStoreProvider to remove Duplicated Code**
+- [x] **STRUCTURAL: T3.101 - Extract the configuration over a message handler in FirestoreTrippedTopicStoreProvider to remove Duplicated Code**
   - Smell: Duplicated Code — `tests/Paramore.Brighter.Gcp.Tests/Firestore/CircuitBreaker/FirestoreTrippedTopicStoreProvider.cs:70-78`, `:87-95` and `:136-145`. `CreateStoreOver`, `CreateClientOverAsync` and `CreateCountingStore` each build a `CreateTrippedTopics` configuration, keep its `Configure`, and wrap it to set `builder.GrpcAdapter = GrpcNetClientAdapter.Default.WithAdditionalOptions(options => options.HttpHandler = handler)`.
   - Refactoring: Extract Function. Add a private `ConfigurationOver(HttpMessageHandler handler)` that returns the wrapped configuration, and have all three methods call it. `CreateCountingStore` passes its `CountingHandler`.
   - Run with: `/refactor:tidy-first extract ConfigurationOver(handler) from the three handler-wrapping methods of FirestoreTrippedTopicStoreProvider`
