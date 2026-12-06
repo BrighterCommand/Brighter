@@ -3403,7 +3403,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Kind: public API change. Size: medium.
   - Depends on: T3.96
 
-- [ ] **TEST + IMPLEMENT: T3.97a - TripTimeToLive holds the document trip stores' 7-day TTL floor and rejects a shorter TTL**
+- [x] **TEST + IMPLEMENT: T3.97a - TripTimeToLive holds the document trip stores' 7-day TTL floor and rejects a shorter TTL**
   - **USE COMMAND**: `/tdd:test-first when a trip time to live is checked should reject one under seven days and accept seven days, longer or none`
   - Test location: "tests/Paramore.Brighter.Core.Tests/CircuitBreaker"
   - Test file: `When_a_trip_time_to_live_is_checked_should_reject_one_under_seven_days.cs`
