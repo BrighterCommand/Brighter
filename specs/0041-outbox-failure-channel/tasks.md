@@ -936,18 +936,20 @@ ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback cha
        - **USE COMMAND**: `/tdd:test-first when archiving with a max age async should move expired messages marked as expired`
     2. `When_archiving_with_a_max_age_should_move_expired_messages_marked_as_expired.cs` (AC-49, sync)
        - **USE COMMAND**: `/tdd:test-first when archiving with a max age should move expired messages marked as expired`
-    3. `When_a_store_ignores_the_only_expired_key_should_move_and_delete_nothing_that_is_not_expired.cs` (ADR further test 9; new double `ExpiryIgnoringOutbox`)
+    3. `When_a_store_ignores_the_only_expired_key_async_should_move_and_delete_nothing_that_is_not_expired.cs` (ADR further test 9, async; new double `ExpiryIgnoringOutbox`)
+       - **USE COMMAND**: `/tdd:test-first when a store ignores the only expired key async should move and delete nothing that is not expired`
+    4. `When_a_store_ignores_the_only_expired_key_should_move_and_delete_nothing_that_is_not_expired.cs` (ADR further test 9, sync; new double `SyncExpiryIgnoringOutbox`)
        - **USE COMMAND**: `/tdd:test-first when a store ignores the only expired key should move and delete nothing that is not expired`
   - Test should verify:
     - The provider receives `m1` with `Message.ExpiredAtHeaderName` in the bag, formatted "O", and `d1` without it.
     - `m1` and `d1` leave the outbox, and `m2`, `a1` and `b1` stay undispatched.
-    - With a store that ignores the key, nothing unexpired is moved or deleted.
+    - With a store that ignores the key, nothing unexpired is moved or deleted, on `ArchiveAsync` and on `Archive`. A message exactly at its max age is not expired.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Add `Message.ExpiredAtHeaderName`.
     - Add two trailing optional parameters after `instrumentationOptions`: `IAmAProducerRegistry? producerRegistry` and `TimeProvider? timeProvider`. The ages come from the producer registry's publications. Task 31 adds `notifications` between them, so the tests of both tasks pass these parameters by name.
     - Add the expired pass after the dispatched pass. Per topic it queries with `OnlyExpiredArgsKey`, `dispatchedSince` zero, page 1 and `"Topic"` = `topic.Value`, then sets the bag entry and archives each message.
-    - Write the first test's code to trust the page. The in-memory check of stored topic and age is the third test's code.
+    - Write the first test's code to trust the page. The in-memory check of stored topic and age is the third test's code, on the async pass. The fourth test's code applies the same check to the sync pass.
     - Delete the archived ids in one call.
 
 - [ ] **TEST + IMPLEMENT: 31 — The archiver raises `Expired` on the channel that sent the message, with a fallback**
