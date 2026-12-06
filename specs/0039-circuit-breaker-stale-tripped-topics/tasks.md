@@ -3428,7 +3428,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Kind: structural. Size: small.
   - Depends on: T3.97a
 
-- [ ] **STRUCTURAL: T3.98 - Extract the shared naming count and configuration loading from the two conformance audits to remove Duplicated Code**
+- [x] **STRUCTURAL: T3.98 - Extract the shared naming count and configuration loading from the two conformance audits to remove Duplicated Code**
   - Smell: Duplicated Code — `tests/Paramore.Brighter.Test.Generator.Tests/GeneratedFileAudit/TrippedTopicStoreAudit.cs:86-167` against `GatewayConformanceAudit.cs:106-178`. The naming-count loop in `Of`, the `OfRepository` pipeline (repository root, then `src` directories, then `TestConfigurationLoader.Load` over every project), `ContainingNamespace` and `Sorted` are near-identical. `Sorted` is also in `GeneratedTreeAudit.cs:246`. The audits differ only in the directory glob, how each configuration is projected to type names, and the Hosting exclusion.
   - Refactoring: Extract Function. Put the exact-namespace naming count and the loading of every project's `test-configuration.json` in one place, for example `ExactNamespaceNamingCount` and `LoadEveryTestConfiguration(testsRoot)`. Each audit keeps its own glob and projection, and `TrippedTopicStoreAudit` keeps the Hosting exclusion.
   - Run with: `/refactor:tidy-first extract the exact-namespace naming count and the test configuration loading shared by GatewayConformanceAudit and TrippedTopicStoreAudit`
