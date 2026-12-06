@@ -813,7 +813,7 @@ ADR: steps 8, 9 and 10; Key Components `Publication.MaxAge` and `OutboxMaxAges`;
 ## Phase 7: Store queries
 ADR: steps 11, 12 and 13; Key Component `IRelationalDatabaseOutboxExpiryQueries`; test group "Store queries"; P-7; FR-18 departure on DynamoDB
 
-- [ ] **GENERATE: 23 — Two outbox templates for the max-age bounds, seen failing on every store**
+- [x] **GENERATE: 23 — Two outbox templates for the max-age bounds, seen failing on every store**
   - Depends on: 21
   - GENERATED TEST — do NOT use `/tdd:test-first`.
   - This is the first task that touches a real backend:
