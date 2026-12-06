@@ -70,7 +70,7 @@ These words have the meanings that [requirements § Definitions](../../specs/003
 | **0094** *(this one)* | the `refactor-modules` flow, its seven command files and the gate: the slip, how each command resolves the route, `/refactor:modules-approve`'s run contract, re-run effects, and the generation of `requirements.md` |
 | 0095 | the evaluation document: `evaluation.md`'s section set, module cards, the target grammar and the verdict rules |
 | 0096 | `/refactor:modules-check`: comparing the after record with the baseline and targets, module smells MS-1…MS-8 (including MS-8's public-API change detection) and follow-up scheduling |
-| 0097 | how the API diff script reads source: Roslyn syntax trees, `#if` symbol sets, member keys and normalised text |
+| 0097 | how the API diff script reads source and compares it per `#if` symbol set: Roslyn syntax trees, symbol sets, member keys, normalised text and the candidates' `conditions` |
 
 Every number the flow states comes from the measurement record; the commands judge, the script counts.
 
@@ -819,6 +819,6 @@ One more marked copy would be pinned. The route instructions print `stop.message
   - [0071-tdd-review-gear](0071-tdd-review-gear.md): the review gear the hand-off honours, unchanged
   - [0078-spec-family-machine-readable-forms](0078-spec-family-machine-readable-forms.md): the declaration and task forms that the generated `requirements.md` and `tasks.md` use
   - [0072-show-me-command-resolution-and-output](0072-show-me-command-resolution-and-output.md): the tooling-fault message precedent, and the single path-scoped allow-list entry
-  - [0093-modules-measurement-script](0093-modules-measurement-script.md), [0095-modules-evaluation-document](0095-modules-evaluation-document.md) and [0096-modules-check](0096-modules-check.md): the sibling ADRs in *Where this ADR sits*
+  - [0093-modules-measurement-script](0093-modules-measurement-script.md), [0095-modules-evaluation-document](0095-modules-evaluation-document.md), [0096-modules-check](0096-modules-check.md) and [0097-modules-api-diff-roslyn-syntax](0097-modules-api-diff-roslyn-syntax.md): the sibling ADRs in *Where this ADR sits*
 - Code and configuration: `.claude/flows/feature.flow`, `.claude/flows/approvals.md`, `.claude/commands/spec/README.md`, `.claude/commands/spec/resolve_route.cs`, `.claude/commands/spec/resolve_route_tests.cs`, `.claude/commands/spec/spec_text_tests.cs`, `.claude/commands/spec/new.md`, `.claude/commands/spec/approve.md`, `.claude/commands/spec/design.md`, `.claude/commands/spec/tasks.md`, `.claude/commands/spec/requirements.md`, `.claude/commands/bugfix/confirm.md`, `.claude/commands/refactor/smells.md`, `.claude/commands/README.md`, `.claude/settings.json`, `.claude/test-fixtures/routing/`
 - External references: [Claude Code permission rules](https://docs.claude.com/en/docs/claude-code/iam); [gitignore pattern format](https://git-scm.com/docs/gitignore)

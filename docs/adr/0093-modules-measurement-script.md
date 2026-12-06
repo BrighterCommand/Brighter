@@ -73,7 +73,7 @@ These words have the meanings that [requirements § Definitions](../../specs/003
 | 0094 | the `refactor-modules` flow, its seven command files and the gate: the slip, how each command resolves the route, `/refactor:modules-approve`'s run contract, re-run effects, and the generation of `requirements.md` |
 | 0095 | the evaluation document: `evaluation.md`'s section set, module cards, the target grammar and the verdict rules |
 | 0096 | `/refactor:modules-check`: comparing the after record with the baseline and targets, module smells MS-1…MS-8 (including MS-8's public-API change detection) and follow-up scheduling |
-| 0097 | how the API diff script reads source: Roslyn syntax trees, `#if` symbol sets, member keys and normalised text |
+| 0097 | how the API diff script reads source and compares it per `#if` symbol set: Roslyn syntax trees, symbol sets, member keys, normalised text and the candidates' `conditions` |
 
 Every number the flow states comes from the measurement record; the commands judge, the script counts.
 
@@ -634,6 +634,6 @@ Expectation files keep a growing set of cases out of a script. This fixture set 
   - [0089-slips-resolver-and-routing](0089-slips-resolver-and-routing.md): strictly parsed inputs in a read-only file-based app
   - [0078-spec-family-machine-readable-forms](0078-spec-family-machine-readable-forms.md): machine-readable forms in the `/spec` family
   - [0065-add-frontmatter-to-adrs](0065-add-frontmatter-to-adrs.md): the frontmatter this ADR will carry
-  - [0094-refactor-modules-flow-commands-and-gate](0094-refactor-modules-flow-commands-and-gate.md), [0095-modules-evaluation-document](0095-modules-evaluation-document.md) and [0096-modules-check](0096-modules-check.md): the sibling ADRs in *Where this ADR sits*
+  - [0094-refactor-modules-flow-commands-and-gate](0094-refactor-modules-flow-commands-and-gate.md), [0095-modules-evaluation-document](0095-modules-evaluation-document.md), [0096-modules-check](0096-modules-check.md) and [0097-modules-api-diff-roslyn-syntax](0097-modules-api-diff-roslyn-syntax.md): the sibling ADRs in *Where this ADR sits*
 - Code and configuration: `.claude/commands/spec/show_me_facts.cs`, `.claude/commands/spec/show_me_facts_tests.cs`, `.claude/commands/spec/resolve_route.cs`, `.claude/commands/refactor/comment_census.cs`, `.claude/settings.json`, `check_solution_projects.sh`, `.github/workflows/ci.yml`, `.gitignore`, `.gitattributes`
 - External references: [C# lexical structure](https://learn.microsoft.com/dotnet/csharp/language-reference/language-specification/lexical-structure); [raw string literals](https://learn.microsoft.com/dotnet/csharp/language-reference/tokens/raw-string); [file-based apps](https://learn.microsoft.com/dotnet/core/sdk/file-based-apps); Tarjan, R. E., "Depth-first search and linear graph algorithms", *SIAM Journal on Computing* 1(2), 1972; `sysexits.h` (`EX_SOFTWARE`)

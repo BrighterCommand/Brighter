@@ -65,7 +65,7 @@ These words have the meanings that [requirements § Definitions](../../specs/003
 | 0094 | the `refactor-modules` flow, its seven command files and the gate: the slip, how each command resolves the route, `/refactor:modules-approve`'s run contract, re-run effects, and the generation of `requirements.md` |
 | 0095 | the evaluation document: `evaluation.md`'s section set, module cards, the target grammar and the verdict rules |
 | **0096** *(this one)* | `/refactor:modules-check`: comparing the after record with the baseline and targets, module smells MS-1…MS-8 (including MS-8's public-API change detection) and follow-up scheduling |
-| 0097 | how the API diff script reads source: Roslyn syntax trees, `#if` symbol sets, member keys and normalised text |
+| 0097 | how the API diff script reads source and compares it per `#if` symbol set: Roslyn syntax trees, symbol sets, member keys, normalised text and the candidates' `conditions` |
 
 Every number the flow states comes from the measurement record; the commands judge, the script counts.
 
@@ -153,7 +153,7 @@ After ADR 0094's K8, check applies these steps in order. A step that stops print
 | P3 | Resolve the scope to a scope base, a scope head and paths, and map each scope path to its pathspec by *The scope*'s `src/` rule | the scope message | nothing |
 | P4 | Read the interim state: whether `tasks.md` exists, and its counts of open and all top-level tasks | — | nothing |
 | P5 | Record the working-tree state, `git status --porcelain -- src tests`, and `git rev-parse HEAD` | — | nothing |
-| P6 | Prepare `.work/modules/` by the measurement-run block's two preparation steps, then run the API diff script into `.work/modules/api-candidates.json`, with one `--path` per pathspec that P3's `src/` rule gave. For a paths scope in which no path lies under `src/`, skip this step: the script does not run, and MS-8 has no candidates. A candidate file whose `schema` is not `refactor-modules-api-candidates`, or whose `schema_version` is not `2`, is a tooling fault | the API diff tooling-fault message | `.work/modules/api-candidates.json`, and `.work/.gitignore` when absent; nothing when the step is skipped |
+| P6 | Prepare `.work/modules/` by the measurement-run block's two preparation steps, then run the API diff script into `.work/modules/api-candidates.json`, with one `--path` per pathspec that P3's `src/` rule gave. For a paths scope in which no path lies under `src/`, skip this step: the script does not run, and MS-8 has no candidates. A candidate file whose `schema` is not `refactor-modules-api-candidates`, or whose `schema_version` is not `2`, is a tooling fault. Hold every output line that begins `modules-api-diff: warning ` | the API diff tooling-fault message | `.work/modules/api-candidates.json`, and `.work/.gitignore` when absent; nothing when the step is skipped |
 | P7 | Run the measurement-run block with `{out}` as `"specs/{dir}/after.json"`. On exit 0, compute the SHA-256 of `after.json` with `shasum -a 256`, or `sha256sum` where `shasum` is absent, as P2 does, then Grep `after.json`'s `schema_version` | the block's no-modules or tooling-fault message, or the schema message | `after.json`, only on exit 0 |
 | P8 | Build `## Comparison` and `## Targets` from the record diff and the target rows | — | nothing |
 | P9 | Apply MS-1 to MS-7 to the records and `## Moves`. Classify each API candidate under FR-16 by reading its declaration | — | nothing |
@@ -284,7 +284,7 @@ Three rules keep the list free of duplicates and silent drops:
 
 - A cycle whose module set differs from every baseline cycle is new. When it shares modules with a baseline cycle, its Evidence says so.
 - A type that MS-7 reports and that also has a `type-removed` API candidate gets one finding. Its title names both ids, and its Evidence carries the candidate's classification.
-- Each API candidate is accounted for exactly once: as an MS-8 finding, inside an MS-7 finding, or as one line of **Worth a look** naming its FR-16 class and its evidence. Candidates whose type the baseline record does not hold appear in **Worth a look** as one line listing them.
+- Each API candidate is accounted for exactly once: as an MS-8 finding, inside an MS-7 finding, or as one line of **Worth a look** naming its FR-16 class and its evidence. Candidates whose type the baseline record does not hold appear in **Worth a look** as one line listing them. Each `modules-api-diff: warning` line of P6's run appears in **Worth a look** as one line, quoting the text after that prefix.
 
 An `unmarked-break` that `evaluation.md`'s `## Public API impact` already lists is still an MS-8 finding. Its Evidence names the evaluation row, so a reviewer sees that the break was planned and approved, possibly against the verdict.
 
@@ -467,7 +467,7 @@ The output follows ADR 0093's layout: an indented top-level object, one compact 
 | `scope` | `base` sha, `head` sha or `null` for the working tree, `paths` as given | — |
 | `files[]` | each changed or untracked `src/**/*.cs` path the script read, and `modified`, `added` or `deleted` | `path` |
 | `not_in_baseline[]` | identities of types public at the scope base whose identity the baseline record does not hold | ordinal |
-| `candidates[]` | `kind`; `type`, the identity, with `+` before a nested type's name; `member`, the member key or `null`; `before` and `after`, the normalised declaration text for a member kind, the text *The candidate kinds* gives for a type-level kind, or `null`; `base` and `head`, a `{path, line}` or `null`; `conditions`, `null` or the `#if` symbol sets the candidate holds under | `type`, then `member`, then `kind`, then `conditions` |
+| `candidates[]` | `kind`; `type`, the identity, with `+` before a nested type's name; `member`, the member key or `null`; `before` and `after`, the normalised declaration text for a member kind, the text *The candidate kinds* gives for a type-level kind, or `null`; `base` and `head`, a `{path, line}` or `null`; `conditions`, `null` or the `#if` symbol sets the candidate holds under | `type`, then `member`, then `kind`, then `conditions`, then `before`, then `after`, with `null` first (ADR 0097) |
 
 ADR 0097 states member keys, normalised text, type-level texts, locations and `conditions`.
 
@@ -591,7 +591,7 @@ The example is the requirements' option F, after every task is checked, so the `
 **Size**: small
 ```
 
-When a candidate's `conditions` is not `null`, its Evidence quotes the `conditions` array verbatim, for example `conditions ["NETSTANDARD2_0"]`. The entry `(none)` names the symbol set with no conditional symbol defined. A **Worth a look** entry does the same.
+When a candidate's `conditions` is not `null`, its Evidence quotes the `conditions` array verbatim, for example `conditions ["!NET8_0_OR_GREATER"]`, and names the target frameworks of the type's project that its entries select, here `netstandard2.0` for a project that builds `$(BrighterTargetFrameworks)`, or says that they select none. Each entry names every symbol of the type's symbol universe, with `!` before an undefined one (ADR 0097). A **Worth a look** entry does the same.
 
 | Section | Field | Form | Read by | Rule |
 | --- | --- | --- | --- | --- |
@@ -603,7 +603,7 @@ When a candidate's `conditions` is not `null`, its Evidence quotes the `conditio
 | `## Module smells` | judgement line | the line above, first in the section | C7; AC-64 | NFR-1 |
 | `## Module smells` | a finding | `### {n}. {id} {name} — `{path:lines}``, then **Evidence**, **Refactoring**, **Kind**, **Size** | C7, C8, C9; the scheduling question | ordered by smell id, then subject ordinally. Kind is `structural` or `public API change`. Size is `small`, `medium` or `large` |
 | `## Module smells` | empty | `No module smells.` | AC-45 | — |
-| `## Module smells` | **Worth a look** | `none`, or one list item per entry, each naming the candidate, its FR-16 class, its evidence and the question that would settle it | C9 | — |
+| `## Module smells` | **Worth a look** | `none`, or one list item per entry, each naming the candidate, its FR-16 class, its evidence and the question that would settle it, and one list item per warning line that P6 held, quoting the text after `modules-api-diff: warning ` | C9 | — |
 | `## Inputs` | **Commit** | 40 hexadecimal digits | C11 | `git rev-parse HEAD` at P5 |
 | `## Inputs` | **Working tree** | `clean`, or `dirty — {n} paths under src or tests` | C11 | `git status --porcelain -- src tests` at P5, before the measurement |
 | `## Inputs` | **Scope** | the argument, or `none`, then the scope base sha and the scope head | C11 | *The scope* |
@@ -626,7 +626,7 @@ The main agent runs every check on every draft and collects every failure before
 | C6 | Interim line | the line is present when J8 does not apply, or absent when it does; its text differs from the two forms; `{n}` or `{m}` differs from the two counts |
 | C7 | Smell form | the judgement line is missing or not first; a finding breaks smells' format; a Kind or Size is not a fixed value; **Worth a look** is missing |
 | C8 | Mechanical smells | a firing of MS-1 to MS-7 that the records and `evaluation.md` support is missing; a finding has no such support; MS-4's pre-existing label or MS-7's namespace-change label or Kind disagrees with its rule |
-| C9 | API candidates | when P6 ran, a candidate in the `api-candidates.json` that P6 wrote is not accounted for exactly once; P6 was skipped and the draft accounts for any API candidate, such as one in an `api-candidates.json` left by an earlier run; an MS-8 finding's class is not `unmarked-break`; a **Worth a look** entry for a candidate names no FR-16 class; when P6 ran, the file P6 wrote has a non-empty `not_in_baseline` and **Worth a look** does not list it |
+| C9 | API candidates | when P6 ran, a candidate in the `api-candidates.json` that P6 wrote is not accounted for exactly once; P6 was skipped and the draft accounts for any API candidate, such as one in an `api-candidates.json` left by an earlier run; an MS-8 finding's class is not `unmarked-break`; a **Worth a look** entry for a candidate names no FR-16 class; when P6 ran, the file P6 wrote has a non-empty `not_in_baseline` and **Worth a look** does not list it; when P6 ran, a warning line that P6 held is not listed in **Worth a look** |
 | C10 | Citations and counts | a cited path does not exist or has fewer lines than the cited line; a cited record field does not resolve; a count in the document is not a record field (NFR-10) |
 | C11 | Inputs | the commit, the working-tree state, the scope, either digest or the verdict differs from what P1, P2, P3, P5 and P7 read; the bypass text disagrees with what P1 read, including a date given when P1 read none; the range caveat is missing for a range or present otherwise; the MS-8 caveat is missing for a paths scope in which no path lies under `src/`, or present otherwise |
 | C12 | Scope of claims | a finding names an id other than MS-1 to MS-8; a finding's title names a smell from `/refactor:smells`' catalogue |
@@ -752,7 +752,7 @@ Numbered in commit order. Each behavioural step is test-first: the fixture case 
 1. **Structural.** Add `.claude/test-fixtures/modules-api-diff/` with the `interface-member-removed`, `abstract-member-added` and `multiline-signature` cases, each with `base/`, `head/`, `baseline.json` and `README.md`. Confirm that `git ls-files -- '*.csproj'` lists no new path.
 2. **Behavioural.** Add `modules_api_diff_tests.cs`'s harness. `ScratchRepository` follows `comment_census_tests.cs:149-190`, but builds under `.work/tests/` rather than `Path.GetTempPath()` and stops at the first `git` failure, so no `git` command can run against the enclosing repository, and `ApiDiffRun` runs the script by absolute path from the scratch root with `--`, as `comment_census_tests.cs:133-134` does. Add the usage rows. Then add the script's skeleton: `Invocation`, the constants `0`, `2` and `70`, and `CandidateWriter`'s atomic write after `show_me_facts.cs:356-375`, with `NewLine` set to LF.
 3. **Behavioural.** Add `ScopeFiles`, which reads `git` output with `ArgumentList` as `comment_census.cs:189-215` does, and the `range`, `untracked` and `paths` rows.
-4. **Behavioural.** Add the syntax-tree reading that ADR 0097 states, `TypeSurface` and the `noise`, `multiline-signature`, `nested` and `if-directive` cases.
+4. **Behavioural.** Copy `CSharpLexer` from `modules_measure.cs`. Add `SurfaceScanner`, `TypeSurface` and the `noise`, `multiline-signature`, `nested` and `if-directive` cases. ADR 0097's Implementation Approach replaces this lexical reading with syntax trees.
 5. **Behavioural.** Add `BaselineFilter`, reading only `schema`, `schema_version` and `types[]`, and the `not-api` and `not-in-baseline` cases.
 6. **Behavioural.** Add `SurfaceComparer`'s type-level kinds, with the `type-modifiers`, `base-list`, `obsolete`, `narrowing` and `moves` cases.
 7. **Behavioural.** Add the member-level kinds, the pairing rule and the remaining cases, including AC-47's three. Add the generated-files and determinism rows.
@@ -848,7 +848,7 @@ A planning sub-agent could draft `check.md`. NFR-5 puts MS-8 and the report in t
 - Parent: [specs/0039-refactor-modules/requirements.md](../../specs/0039-refactor-modules/requirements.md)
 - Related ADRs (this ADR supersedes none of them):
   - [0093-modules-measurement-script](0093-modules-measurement-script.md): the record that check compares, its one-entry-per-line layout, the metric map, and exit statuses 0, 2 and 70
-  - [0097-modules-api-diff-roslyn-syntax](0097-modules-api-diff-roslyn-syntax.md): how the API diff script reads source
+  - [0097-modules-api-diff-roslyn-syntax](0097-modules-api-diff-roslyn-syntax.md): how the API diff script reads source and compares it per `#if` symbol set
   - [0094-refactor-modules-flow-commands-and-gate](0094-refactor-modules-flow-commands-and-gate.md): check's K1 to K8, the measurement-run block with `{out}` `after.json`, the working directory `.work/modules/`, EV4, which stops evaluate once `after.json` exists, and row 5b, which check's digest stop follows
   - [0095-modules-evaluation-document](0095-modules-evaluation-document.md): the target row, the module card, `## Moves`, and the `**Commit**`, `**Record**` and `**Verdict**` lines; E1 to E13, the checklist style that C1 to C12 follow
   - [0072-show-me-command-resolution-and-output](0072-show-me-command-resolution-and-output.md): the seam between a script that counts and a command that judges, and output to a file rather than standard output
