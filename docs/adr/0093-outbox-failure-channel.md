@@ -408,7 +408,7 @@ public sealed class OutboxNotificationRegistry : IAmAnOutboxNotificationRegistry
     public void Dispose();
     internal void Attach(IAmAProducerRegistry producerRegistry, TimeProvider timeProvider);
     internal OutboxNotificationChannel? ChannelFor(IAmAMessageProducer producer);
-    internal void RaiseExpired(Message message, DateTimeOffset occurredAt);
+    internal void RaiseExpired(Message message, TimeSpan appliedAge, DateTimeOffset occurredAt);
     internal void Close();
 }
 ```
@@ -421,7 +421,7 @@ public sealed class OutboxNotificationRegistry : IAmAnOutboxNotificationRegistry
 | `Dispose` | None | Calls `Close` | None |
 | `Attach` | The mediator's producer registry and clock | Stores the clock for the drop warnings | `ConfigurationException` if a mediator already attached, or if a producer of the mediator has no channel |
 | `ChannelFor` | A producer | Its channel, by reference | None. Null for an unknown producer |
-| `RaiseExpired` | The archived message, the archiver's time | Raises `Expired` on the channel the routing table above picks | None. Guarded as `Raise` is |
+| `RaiseExpired` | The archived message, the age applied to its stored topic, the archiver's time | Raises `Expired` on the channel the routing table above picks | None. Guarded as `Raise` is |
 | `Close` | None | Closes every channel | None |
 
 The constructor reads the producers once and keeps the keys, so `LookupBy` still works after the mediator's `Dispose` has cleared the producer registry. For each producer it asks the producer registry which key finds it: first the publication's topic and type, then the topic alone. `ProducerRegistry.LookupBy` throws `ConfigurationException` for a key it lacks, so the probe catches that exception and compares the producer found by reference. A producer registry built from a dictionary of topics therefore yields keys with an empty type, as its own lookup does. When neither key finds the same producer, as a third-party producer registry may do, the constructor throws `ConfigurationException` naming the publication. Before `Attach`, the drop warnings use `TimeProvider.System`.
