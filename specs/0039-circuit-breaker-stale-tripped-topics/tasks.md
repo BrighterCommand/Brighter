@@ -3420,7 +3420,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Kind: public API change (new type). Size: small.
   - Depends on: T3.97
 
-- [ ] **STRUCTURAL: T3.97b - Move the four document trip stores onto TripTimeToLive to remove Duplicated Code**
+- [x] **STRUCTURAL: T3.97b - Move the four document trip stores onto TripTimeToLive to remove Duplicated Code**
   - Smell: Duplicated Code / Primitive Obsession, as given in T3.97.
   - Refactoring: Replace Primitive with Object. Each store drops its `s_minimumTtl`/`s_minimumTimeToLive` field and its private check, and calls `TripTimeToLive.AssertAtLeastTheMinimum(ttl, "collection")` (Firestore, MongoDb) or `(ttl, "table")` (DynamoDB, DynamoDB.V4). The message text and the place where it throws stay the same.
   - Run with: `/refactor:tidy-first move the Firestore, MongoDb, DynamoDB and DynamoDB.V4 trip stores' 7-day TTL check onto TripTimeToLive.AssertAtLeastTheMinimum`
