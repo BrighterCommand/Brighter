@@ -21,6 +21,25 @@ Writing these pages is tracked separately. This PR changes behaviour that the pa
 - The new `tripped_topics_store_unavailable` condition and its `exception_type` (the exception's short type name, or `timeout`).
 - The changed applies-when rule for `tripped_topics`: the sweeper is active, or the sweeper is running and the breaker shares trips.
 
+### Trip stores for every outbox (Phase 3)
+
+Each outbox backend now has a trip store. These pages need the following.
+
+- **Construction, per backend:**
+  - `SqliteTrippedTopicStore` and `SpannerTrippedTopicStore`: over an `IAmARelationalDbConnectionProvider` or an `IAmARelationalDatabaseConfiguration`, with an optional table name and command timeout.
+  - `MongoDbTrippedTopicStore`: over an `IAmAMongoDbConfiguration`.
+  - `DynamoDbTrippedTopicStore` (V3 and V4): over an `IAmazonDynamoDB`, with an optional table name (default `brighter_tripped_topics`) and an optional `timeToLive`.
+  - `FirestoreTrippedTopicStore`: over a `FirestoreConfiguration`.
+- **Provisioning:**
+  - `AddSqliteTrippedTopics` and `AddSpannerTrippedTopics`.
+  - The DynamoDB `TrippedTopicItem` table definition, passed to `DynamoDbTableFactory.GenerateCreateTableRequest` and `DynamoDbTableBuilder.Build` as for `MessageItem`.
+  - The MongoDb and Firestore collections, named by the new `TrippedTopics` property on `IAmAMongoDbConfiguration` / `MongoDbConfiguration` and on `FirestoreConfiguration`. Firestore needs no composite index.
+- **The 7-day TTL minimum** on the document stores. A shorter TTL makes the store's constructor throw a `ConfigurationException`. A Firestore `Ttl` of `TimeSpan.Zero` is rejected too, although the outbox reads zero as no TTL.
+- **Switching TTL on and off, beside the table definition and the collection name.** On DynamoDB, enable TTL on the table's `ExpiresAt` attribute. On Firestore, create a TTL policy on the collection group's `Ttl` field. Brighter cannot do either or detect it. Until you do, the database removes nothing.
+- **MongoDb:** resolving the collection creates the index `brighter_ttl_{name}`. Drop it before changing or removing the TTL.
+- **The purge for each document store when there is no TTL**, with its cutoff. Each deletes only rows marked ended before the cutoff and re-checks `EndedAt` as it deletes. The cutoff is UTC ticks on MongoDb (at least a day old) and on DynamoDB, and a `Timestamp` on Firestore. The tested snippets are in `release_notes.md`.
+- **The relational purges:** the `GetPurgeSql` cutoff `@EndedBefore` is a timestamp on Spanner and UTC ticks on Sqlite.
+
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_01GcetE2hjJheqtQvHoVF1at
