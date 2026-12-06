@@ -843,7 +843,7 @@ ADR: steps 11, 12 and 13; Key Component `IRelationalDatabaseOutboxExpiryQueries`
     - Commit the templates and the regenerated files as `test:`.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once the generated tests are seen failing, before committing them** *(fires in the `review-before` gear, which is the default)*
 
-- [ ] **TEST + IMPLEMENT: 24 — Relational outboxes compose the expiry role, and Sqlite applies it**
+- [x] **TEST + IMPLEMENT: 24 — Relational outboxes compose the expiry role, and Sqlite applies it**
   - Depends on: 23
   - Runs against: Sqlite on a local file.
   - Test location: "tests/Paramore.Brighter.Extensions.Tests/Outbox" for the hand-written tests (test 1 reuses `StubSqlOutbox` and `StubRelationDatabaseOutboxQueries` from `TestDoubles`; the stub queries lack the role. Test 2 adds two doubles to `TestDoubles`, one class per file: a connection provider that counts its `GetConnection` calls and then throws, and queries without the role whose `PagedOutstandingCommand` is SQL text with `{1}`. `StubRelationDatabaseOutboxQueries` stays as it is)
