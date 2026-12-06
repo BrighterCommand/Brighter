@@ -58,6 +58,7 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
     private readonly IAmAFirestoreConnectionProvider _connectionProvider;
     private readonly FirestoreConfiguration _configuration;
     private readonly string _collectionName;
+    private readonly TimeSpan? _timeToLive;
 
     /// <summary>
     /// Creates a store over the trip collection a configuration names.
@@ -76,6 +77,7 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
         _connectionProvider = connectionProvider;
         _configuration = configuration;
         _collectionName = configuration.TrippedTopics.Name;
+        _timeToLive = configuration.TrippedTopics.Ttl;
     }
 
     /// <summary>
@@ -308,7 +310,7 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
                 [TopicField] = new Value { StringValue = topic },
                 [TripTimeField] = new Value { TimestampValue = Timestamp.FromDateTimeOffset(tripTime) },
                 [EndedAtField] = TimestampOrNull(endedAt),
-                [TtlField] = TimestampOrNull(tripTime + _configuration.TrippedTopics!.Ttl)
+                [TtlField] = TimestampOrNull(tripTime + _timeToLive)
             }
         };
 
