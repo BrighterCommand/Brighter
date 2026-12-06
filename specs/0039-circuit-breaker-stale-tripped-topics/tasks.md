@@ -3356,7 +3356,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.93
   - References: `release_notes.md:168`.
 
-- [ ] **DOC: T3.95 - List the Phase 3 BrighterCommand/Docs changes in the PR description**
+- [x] **DOC: T3.95 - List the Phase 3 BrighterCommand/Docs changes in the PR description**
   - In the Phase 3 PR description, list the Docs changes (writing them is tracked separately):
     - per-backend construction of each store;
     - provisioning: `AddSqliteTrippedTopics` and `AddSpannerTrippedTopics`, the DynamoDB `TrippedTopicItem` table definition, and the MongoDb and Firestore collections (`TrippedTopics` on each configuration, no composite index);
