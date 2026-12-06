@@ -44,8 +44,8 @@ namespace Paramore.Brighter.Outbox.Firestore;
 /// <remarks>
 /// The store keeps one document per topic, named by the base64url of the topic's UTF-8 bytes because a topic can contain a slash, keeps the later of the stored and written stamps, and marks a document ended
 /// rather than deleting it. Every document carries an <c>EndedAt</c> field, an explicit null while unmarked, so that one
-/// query on <c>EndedAt == null</c> finds the unmarked documents. A write and the ending of expired trips each run in
-/// transactions that read the documents they change before they commit.
+/// query on <c>EndedAt == null</c> finds the unmarked documents. Writes read the current stamps in a transaction.
+/// Ending expired trips uses atomic commits conditioned on the document versions returned by the query.
 /// </remarks>
 public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
 {
@@ -54,6 +54,8 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
     private const string EndedAtField = "EndedAt";
     private const string TtlField = "Ttl";
     private const int BatchSize = 500;
+    private const int MAX_END_COMMIT_ATTEMPTS = 5;
+    private static readonly RetrySettings s_singleAttempt = RetrySettings.FromConstantBackoff(1, TimeSpan.Zero, _ => false);
     private static readonly TimeSpan s_minimumTtl = TimeSpan.FromDays(7);
 
     private readonly IAmAFirestoreConnectionProvider _connectionProvider;
@@ -97,13 +99,13 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
         var client = await _connectionProvider.GetFirestoreClientAsync(cancellationToken).ConfigureAwait(false);
 
         var unmarked = await QueryUnmarkedAsync(client, cancellationToken).ConfigureAwait(false);
-        var runOut = unmarked.Where(trip => trip.TripTime <= window.Cutoff).Select(trip => trip.Topic.Value).ToList();
+        var runOut = unmarked.Where(trip => trip.TripTime <= window.Cutoff).ToList();
 
         var ended = new List<TopicTrip>();
         for (var start = 0; start < runOut.Count; start += BatchSize)
         {
             var batch = runOut.Skip(start).Take(BatchSize).ToList();
-            ended.AddRange(await EndBatchRetryingOnceAsync(client, batch, window, cancellationToken).ConfigureAwait(false));
+            ended.AddRange(await EndBatchAsync(client, batch, window, cancellationToken).ConfigureAwait(false));
         }
 
         return ended;
@@ -117,7 +119,7 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
 
         var unmarked = await QueryUnmarkedAsync(client, cancellationToken).ConfigureAwait(false);
 
-        return unmarked.Where(trip => trip.TripTime > window.Cutoff).ToList();
+        return unmarked.Where(trip => trip.TripTime > window.Cutoff).Select(trip => trip.ToTopicTrip()).ToList();
     }
 
     /// <inheritdoc />
@@ -162,14 +164,14 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
                 writes.Add(write);
         }
 
-        await CommitAsync(client, transaction, writes, cancellationToken).ConfigureAwait(false);
+        await CommitAsync(client, transaction, writes, CallSettings.FromCancellationToken(cancellationToken)).ConfigureAwait(false);
         return results;
     }
 
     private (TripWriteResult Result, Write? Write) Apply(TopicTrip trip, StoredTrip? existing)
     {
         if (existing is null)
-            return (new TripWriteResult(trip.Topic, null, trip.TripTime, false), ToWrite(trip.Topic.Value, trip.TripTime, null));
+            return (new TripWriteResult(trip.Topic, null, trip.TripTime, false), ToWrite(trip.Topic.Value, trip.TripTime));
 
         var wins = trip.TripTime > existing.TripTime;
         var leftEnded = existing.EndedAt != null && !wins;
@@ -178,66 +180,41 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
 
         return (
             new TripWriteResult(trip.Topic, prior, stored, leftEnded),
-            wins ? ToWrite(trip.Topic.Value, trip.TripTime, null) : null);
-    }
-
-    private async Task<IReadOnlyList<TopicTrip>> EndBatchRetryingOnceAsync(
-        FirestoreClient client, List<string> topics, TripWindow window, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await EndBatchAsync(client, topics, window, cancellationToken).ConfigureAwait(false);
-        }
-        catch (RpcException exception) when (exception.StatusCode == StatusCode.Aborted)
-        {
-            return await EndBatchAsync(client, topics, window, cancellationToken).ConfigureAwait(false);
-        }
+            wins ? ToWrite(trip.Topic.Value, trip.TripTime) : null);
     }
 
     private async Task<IReadOnlyList<TopicTrip>> EndBatchAsync(
-        FirestoreClient client, List<string> topics, TripWindow window, CancellationToken cancellationToken)
+        FirestoreClient client, List<StoredTrip> batch, TripWindow window, CancellationToken cancellationToken)
     {
-        var transaction = await BeginTransactionAsync(client, cancellationToken).ConfigureAwait(false);
-        var stored = await GetStoredAsync(client, transaction, topics, cancellationToken).ConfigureAwait(false);
-
-        var ended = new List<TopicTrip>();
-        var writes = new List<Write>();
-        foreach (var topic in topics)
+        var retriedAbort = false;
+        var commitSettings = CallSettings.FromCancellationToken(cancellationToken).WithRetry(s_singleAttempt);
+        for (var attempt = 1; batch.Count > 0; attempt++)
         {
-            if (!stored.TryGetValue(topic, out var existing) || existing.EndedAt != null || existing.TripTime > window.Cutoff)
-                continue;
+            var writes = batch.Select(trip => MarkEnded(trip, window.Now)).ToList();
+            try
+            {
+                await CommitAsync(client, ByteString.Empty, writes, commitSettings).ConfigureAwait(false);
+                return batch.Select(trip => trip.ToTopicTrip()).ToList();
+            }
+            catch (RpcException exception) when (attempt < MAX_END_COMMIT_ATTEMPTS &&
+                (exception.StatusCode is StatusCode.FailedPrecondition or StatusCode.NotFound ||
+                 (exception.StatusCode == StatusCode.Aborted && !retriedAbort)))
+            {
+                var current = await GetStoredAsync(client, null, batch.Select(trip => trip.Topic), cancellationToken)
+                    .ConfigureAwait(false);
+                if (exception.StatusCode == StatusCode.Aborted)
+                    retriedAbort = true;
+                else if (batch.All(trip => current.TryGetValue(trip.Topic, out var stored) && stored.UpdateTime == trip.UpdateTime))
+                    throw;
 
-            ended.Add(new TopicTrip(new RoutingKey(topic), existing.TripTime));
-            writes.Add(ToWrite(topic, existing.TripTime, window.Now));
+                batch = current.Values.Where(trip => trip.EndedAt == null && trip.TripTime <= window.Cutoff).ToList();
+            }
         }
 
-        try
-        {
-            await CommitAsync(client, transaction, writes, cancellationToken).ConfigureAwait(false);
-        }
-        catch (RpcException exception) when (exception.StatusCode == StatusCode.Aborted)
-        {
-            await TryRollbackAsync(client, transaction, cancellationToken).ConfigureAwait(false);
-            throw;
-        }
-
-        return ended;
+        return [];
     }
 
-    private async Task TryRollbackAsync(FirestoreClient client, ByteString transaction, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await client.RollbackAsync(
-                new RollbackRequest { Database = _configuration.DatabasePath, Transaction = transaction },
-                CallSettings.FromCancellationToken(cancellationToken)).ConfigureAwait(false);
-        }
-        catch (RpcException)
-        {
-        }
-    }
-
-    private async Task<List<TopicTrip>> QueryUnmarkedAsync(FirestoreClient client, CancellationToken cancellationToken)
+    private async Task<List<StoredTrip>> QueryUnmarkedAsync(FirestoreClient client, CancellationToken cancellationToken)
     {
         var request = new RunQueryRequest
         {
@@ -256,15 +233,14 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
             }
         };
 
-        var trips = new List<TopicTrip>();
+        var trips = new List<StoredTrip>();
         using var response = client.RunQuery(request, CallSettings.FromCancellationToken(cancellationToken));
         await foreach (var item in response.GetResponseStream().WithCancellation(cancellationToken).ConfigureAwait(false))
         {
             if (item.Document == null)
                 continue;
 
-            var stored = ToStoredTrip(item.Document);
-            trips.Add(new TopicTrip(new RoutingKey(stored.Topic), stored.TripTime));
+            trips.Add(ToStoredTrip(item.Document));
         }
 
         return trips;
@@ -280,9 +256,11 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
     }
 
     private async Task<Dictionary<string, StoredTrip>> GetStoredAsync(
-        FirestoreClient client, ByteString transaction, IEnumerable<string> topics, CancellationToken cancellationToken)
+        FirestoreClient client, ByteString? transaction, IEnumerable<string> topics, CancellationToken cancellationToken)
     {
-        var request = new BatchGetDocumentsRequest { Database = _configuration.DatabasePath, Transaction = transaction };
+        var request = new BatchGetDocumentsRequest { Database = _configuration.DatabasePath };
+        if (transaction != null)
+            request.Transaction = transaction;
         request.Documents.AddRange(topics.Select(topic => _configuration.GetDocumentName(_collectionName, ToDocumentId(topic))));
 
         var stored = new Dictionary<string, StoredTrip>(StringComparer.Ordinal);
@@ -300,15 +278,26 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
     }
 
     private async Task CommitAsync(
-        FirestoreClient client, ByteString transaction, List<Write> writes, CancellationToken cancellationToken)
+        FirestoreClient client, ByteString transaction, List<Write> writes, CallSettings callSettings)
     {
         var request = new CommitRequest { Database = _configuration.DatabasePath, Transaction = transaction };
         request.Writes.AddRange(writes);
 
-        await client.CommitAsync(request, CallSettings.FromCancellationToken(cancellationToken)).ConfigureAwait(false);
+        await client.CommitAsync(request, callSettings).ConfigureAwait(false);
     }
 
-    private Write ToWrite(string topic, DateTimeOffset tripTime, DateTimeOffset? endedAt)
+    private Write MarkEnded(StoredTrip trip, DateTimeOffset endedAt) => new()
+    {
+        Update = new Document
+        {
+            Name = _configuration.GetDocumentName(_collectionName, ToDocumentId(trip.Topic)),
+            Fields = { [EndedAtField] = new Value { TimestampValue = Timestamp.FromDateTimeOffset(endedAt) } }
+        },
+        UpdateMask = new DocumentMask { FieldPaths = { EndedAtField } },
+        CurrentDocument = new Precondition { UpdateTime = trip.UpdateTime }
+    };
+
+    private Write ToWrite(string topic, DateTimeOffset tripTime)
     {
         var document = new Document
         {
@@ -317,9 +306,7 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
             {
                 [TopicField] = new Value { StringValue = topic },
                 [TripTimeField] = new Value { TimestampValue = Timestamp.FromDateTimeOffset(tripTime) },
-                [EndedAtField] = endedAt is { } ended
-                    ? new Value { TimestampValue = Timestamp.FromDateTimeOffset(ended) }
-                    : new Value { NullValue = Google.Protobuf.WellKnownTypes.NullValue.NullValue }
+                [EndedAtField] = new Value { NullValue = Google.Protobuf.WellKnownTypes.NullValue.NullValue }
             }
         };
 
@@ -339,7 +326,8 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
         return new StoredTrip(
             document.Fields[TopicField].StringValue,
             document.Fields[TripTimeField].TimestampValue.ToDateTimeOffset(),
-            endedAt);
+            endedAt,
+            document.UpdateTime);
     }
 
     private static string ToDocumentId(string topic) =>
@@ -357,5 +345,8 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
         return trips.OrderBy(trip => trip.Topic.Value, StringComparer.Ordinal).ToList();
     }
 
-    private sealed record StoredTrip(string Topic, DateTimeOffset TripTime, DateTimeOffset? EndedAt);
+    private sealed record StoredTrip(string Topic, DateTimeOffset TripTime, DateTimeOffset? EndedAt, Timestamp UpdateTime)
+    {
+        public TopicTrip ToTopicTrip() => new(new RoutingKey(Topic), TripTime);
+    }
 }
