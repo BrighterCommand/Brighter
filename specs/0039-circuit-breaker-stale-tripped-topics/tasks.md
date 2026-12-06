@@ -3390,6 +3390,74 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.95
   - References: `src/Directory.Build.props:41-47`, `docs/adr/0093-trip-stores-for-every-outbox.md:436-463`.
 
+### Phase 3h - Refactoring
+
+*Scheduled by `/refactor:smells` against `e2e5c2e74..HEAD` (Phases 3f and 3g) on 2026-12-06.*
+
+- [ ] **DOC: T3.97 - Decide where the document trip stores' 7-day TTL floor lives**
+  - Smell: Duplicated Code / Primitive Obsession — `src/Paramore.Brighter.Outbox.Firestore/FirestoreTrippedTopicStore.cs:57,140-145`, `src/Paramore.Brighter.Outbox.MongoDb/MongoDbTrippedTopicStore.cs:47,76-77`, `src/Paramore.Brighter.Outbox.DynamoDB/DynamoDbTrippedTopicStore.cs:56,88-90`, `src/Paramore.Brighter.Outbox.DynamoDB.V4/DynamoDbTrippedTopicStore.cs:56,88-90`. Each store holds its own `TimeSpan.FromDays(7)`, its own check and its own `ConfigurationException` message for one ADR 0093 rule.
+  - Refactoring: Replace Primitive with Object. A shared type, for example `TripTimeToLive` in `Paramore.Brighter.CircuitBreaker`, would hold the floor and its check. It must be public, because `InternalsVisibleTo` across packages is forbidden.
+  - Decide: whether to add the public type, or to keep four private copies so each package stays self-contained. Record the decision in ADR 0093 (*How trip rows are removed*, rule 3), through `/adr` if it needs a new record.
+  - If the type is added, the code change is a later `TEST + IMPLEMENT` task for the new type and a `STRUCTURAL` task that moves the four stores onto it. Add both only after this decision.
+  - Kind: public API change. Size: medium.
+  - Depends on: T3.96
+
+- [ ] **STRUCTURAL: T3.98 - Extract the shared naming count and configuration loading from the two conformance audits to remove Duplicated Code**
+  - Smell: Duplicated Code — `tests/Paramore.Brighter.Test.Generator.Tests/GeneratedFileAudit/TrippedTopicStoreAudit.cs:86-167` against `GatewayConformanceAudit.cs:106-178`. The naming-count loop in `Of`, the `OfRepository` pipeline (repository root, then `src` directories, then `TestConfigurationLoader.Load` over every project), `ContainingNamespace` and `Sorted` are near-identical. `Sorted` is also in `GeneratedTreeAudit.cs:246`. The audits differ only in the directory glob, how each configuration is projected to type names, and the Hosting exclusion.
+  - Refactoring: Extract Function. Put the exact-namespace naming count and the loading of every project's `test-configuration.json` in one place, for example `ExactNamespaceNamingCount` and `LoadEveryTestConfiguration(testsRoot)`. Each audit keeps its own glob and projection, and `TrippedTopicStoreAudit` keeps the Hosting exclusion.
+  - Run with: `/refactor:tidy-first extract the exact-namespace naming count and the test configuration loading shared by GatewayConformanceAudit and TrippedTopicStoreAudit`
+  - Green before and after: `tests/Paramore.Brighter.Test.Generator.Tests`, both frameworks (362 tests).
+  - Kind: structural, test project only. Size: medium.
+  - Depends on: T3.96
+
+- [ ] **STRUCTURAL: T3.99 - Give TrippedTopicStoreAudit the same reporting shape as GatewayConformanceAudit to remove Alternative Classes with Different Interfaces**
+  - Smell: Alternative Classes with Different Interfaces — `tests/Paramore.Brighter.Test.Generator.Tests/GeneratedFileAudit/TrippedTopicStoreAudit.cs` exposes `NamingCounts` (`IReadOnlyDictionary<string, int>`), and `GatewayConformanceAudit.cs` exposes `AuditedGateways` (`IReadOnlyList<string>`). Their XML docs give both the same job: to pin that a real set was read.
+  - Refactoring: Change Function Declaration. Replace `NamingCounts` with `AuditedOutboxes` (a sorted `IReadOnlyList<string>`), following the gateway audit's established shape. Rewrite the assertions of `When_auditing_trip_store_configuration_should_find_every_outbox_named_exactly_once` to match. "Each of the nine named exactly once" becomes "`AuditedOutboxes` equals the nine, `Unconfigured` and `ConfiguredMoreThanOnce` are empty", which says the same thing. Keep the test's name and its RED mutation, and re-observe RED under T3.92's prefix-match mutation after the change.
+  - Run with: `/refactor:tidy-first replace TrippedTopicStoreAudit.NamingCounts with AuditedOutboxes to match GatewayConformanceAudit.AuditedGateways`
+  - Green before and after: `tests/Paramore.Brighter.Test.Generator.Tests`, both frameworks.
+  - Kind: structural, test project only. Size: small.
+  - Depends on: T3.98
+
+- [ ] **STRUCTURAL: T3.100 - Extract the 500-topic batching loop in FirestoreTrippedTopicStore to remove Duplicated Code**
+  - Smell: Duplicated Code — `src/Paramore.Brighter.Outbox.Firestore/FirestoreTrippedTopicStore.cs:103-107` and `:131-135`. `EndExpiredAsync` and `WriteAsync` each run `for (var start = 0; …; start += BatchSize) { var batch = x.Skip(start).Take(BatchSize).ToList(); … }`. The repeated `Skip` also walks the list from its start for every batch.
+  - Refactoring: Extract Function. Add a private static `InBatches<T>(IReadOnlyList<T>)` that yields `BatchSize`-long lists, and have both methods loop over it. `Enumerable.Chunk` is not available on `netstandard2.0`, so the helper is hand-written. Batch order and contents stay the same.
+  - Run with: `/refactor:tidy-first extract the 500-topic batching in FirestoreTrippedTopicStore.EndExpiredAsync and WriteAsync into one InBatches helper`
+  - Green before and after: Gcp.Tests `Category=Firestore` against the emulator. That includes the 501-topic write and end cases and the generated `TrippedTopics` suite; the known failures are listed in PROMPT.md. Build `Outbox.Firestore` for every target, `netstandard2.0` included.
+  - Kind: structural. Size: small.
+  - Depends on: T3.96
+
+- [ ] **STRUCTURAL: T3.101 - Extract the configuration over a message handler in FirestoreTrippedTopicStoreProvider to remove Duplicated Code**
+  - Smell: Duplicated Code — `tests/Paramore.Brighter.Gcp.Tests/Firestore/CircuitBreaker/FirestoreTrippedTopicStoreProvider.cs:70-78`, `:87-95` and `:136-145`. `CreateStoreOver`, `CreateClientOverAsync` and `CreateCountingStore` each build a `CreateTrippedTopics` configuration, keep its `Configure`, and wrap it to set `builder.GrpcAdapter = GrpcNetClientAdapter.Default.WithAdditionalOptions(options => options.HttpHandler = handler)`.
+  - Refactoring: Extract Function. Add a private `ConfigurationOver(HttpMessageHandler handler)` that returns the wrapped configuration, and have all three methods call it. `CreateCountingStore` passes its `CountingHandler`.
+  - Run with: `/refactor:tidy-first extract ConfigurationOver(handler) from the three handler-wrapping methods of FirestoreTrippedTopicStoreProvider`
+  - Green before and after: Gcp.Tests `Category=Firestore` against the emulator; the known failures are listed in PROMPT.md.
+  - Kind: structural, test project only. Size: small.
+  - Depends on: T3.96
+
+- [ ] **STRUCTURAL: T3.102 - Extract the timestamp-or-null field value in FirestoreTrippedTopicStore.ToWrite to remove Duplicated Code**
+  - Smell: Duplicated Code — `src/Paramore.Brighter.Outbox.Firestore/FirestoreTrippedTopicStore.cs:319-328`. The `EndedAt` and `Ttl` fields each build either `new Value { TimestampValue = Timestamp.FromDateTimeOffset(…) }` or `new Value { NullValue = Google.Protobuf.WellKnownTypes.NullValue.NullValue }`. `Ttl` is also set after the object initializer rather than inside it.
+  - Refactoring: Extract Function. Add a private static `TimestampOrNull(DateTimeOffset? value)`, use it for both fields, and move `Ttl` into the `Fields` initializer. Both fields are still always written, an explicit null when unset, so the `EndedAt == null` query and the null `Ttl` keep working.
+  - Run with: `/refactor:tidy-first extract TimestampOrNull for the EndedAt and Ttl fields in FirestoreTrippedTopicStore.ToWrite`
+  - Green before and after: Gcp.Tests `Category=Firestore` against the emulator, including the no-TTL null `Ttl` case and the revived null `EndedAt` case; the known failures are listed in PROMPT.md. Build `Outbox.Firestore` for every target.
+  - Kind: structural. Size: small.
+  - Depends on: T3.100
+
+- [ ] **STRUCTURAL: T3.103 - Capture the time to live in FirestoreTrippedTopicStore's constructor to remove a Message Chain**
+  - Smell: Message Chain / Temporary Field — `src/Paramore.Brighter.Outbox.Firestore/FirestoreTrippedTopicStore.cs:326`. The constructor validates `configuration.TrippedTopics` and caches `_collectionName` from it. But each write still reaches through `_configuration.TrippedTopics!.Ttl`, with a null-forgiving `!` the constructor has already made unnecessary.
+  - Refactoring: Encapsulate Variable. Add `private readonly TimeSpan? _timeToLive`, set it in the constructor beside `_collectionName`, and read it in `ToWrite`. The TTL a store uses stays fixed when it is built, as it is now in practice.
+  - Run with: `/refactor:tidy-first capture TrippedTopics.Ttl in a readonly _timeToLive field in the FirestoreTrippedTopicStore constructor`
+  - Green before and after: Gcp.Tests `Category=Firestore` against the emulator, including the expiry cases; the known failures are listed in PROMPT.md. Build `Outbox.Firestore` for every target.
+  - Kind: structural. Size: small.
+  - Depends on: T3.102
+
+- [ ] **STRUCTURAL: T3.104 - Rename FirestoreTrippedTopicStore.Apply to say it decides a write's outcome, removing a Mysterious Name**
+  - Smell: Mysterious Name — `src/Paramore.Brighter.Outbox.Firestore/FirestoreTrippedTopicStore.cs:169`. `Apply(TopicTrip, StoredTrip?)` changes nothing. It decides the `TripWriteResult` and returns the `Write` to commit, or null when the stored stamp wins. `WriteBatchAsync` then commits the writes.
+  - Refactoring: Change Function Declaration. Rename it `OutcomeOf(TopicTrip trip, StoredTrip? existing)`. The method is private, so only its one caller in `WriteBatchAsync` changes.
+  - Run with: `/refactor:tidy-first rename FirestoreTrippedTopicStore.Apply to OutcomeOf`
+  - Green before and after: Gcp.Tests `Category=Firestore` against the emulator; the known failures are listed in PROMPT.md.
+  - Kind: structural. Size: small.
+  - Depends on: T3.103
+
 ---
 
 ## Coverage cross-reference
