@@ -54,7 +54,6 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
     private const string EndedAtField = "EndedAt";
     private const string TtlField = "Ttl";
     private const int BatchSize = 500;
-    private static readonly TimeSpan s_minimumTtl = TimeSpan.FromDays(7);
 
     private readonly IAmAFirestoreConnectionProvider _connectionProvider;
     private readonly FirestoreConfiguration _configuration;
@@ -72,7 +71,7 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
         if (configuration.TrippedTopics == null || string.IsNullOrEmpty(configuration.TrippedTopics.Name))
             throw new ArgumentException("TrippedTopics collection can't be null or empty", nameof(configuration));
         BoxProvisioning.Identifiers.AssertSafe(configuration.TrippedTopics.Name, nameof(FirestoreConfiguration.TrippedTopics));
-        AssertTtlAtLeastTheMinimum(configuration.TrippedTopics.Ttl);
+        TripTimeToLive.AssertAtLeastTheMinimum(configuration.TrippedTopics.Ttl, "collection");
 
         _connectionProvider = connectionProvider;
         _configuration = configuration;
@@ -135,13 +134,6 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
         }
 
         return results;
-    }
-
-    private static void AssertTtlAtLeastTheMinimum(TimeSpan? ttl)
-    {
-        if (ttl < s_minimumTtl)
-            throw new ConfigurationException(
-                $"The trip collection's time to live must be at least {s_minimumTtl.TotalDays} days, but is {ttl}");
     }
 
     private async Task<List<TripWriteResult>> WriteBatchAsync(

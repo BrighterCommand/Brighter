@@ -53,7 +53,6 @@ public class DynamoDbTrippedTopicStore : IAmATrippedTopicStore
     private const string ExpiresAtAttribute = nameof(TrippedTopicItem.ExpiresAt);
     private const int MinimumTableNameLength = 3;
     private const int MaximumTableNameLength = 255;
-    private static readonly TimeSpan s_minimumTimeToLive = TimeSpan.FromDays(7);
 
     private readonly IAmazonDynamoDB _client;
     private readonly string _tableName;
@@ -70,7 +69,7 @@ public class DynamoDbTrippedTopicStore : IAmATrippedTopicStore
     {
         Identifiers.AssertSafe(tableName, nameof(tableName));
         AssertLengthInRange(tableName);
-        AssertTimeToLiveAtLeastTheMinimum(timeToLive);
+        TripTimeToLive.AssertAtLeastTheMinimum(timeToLive, "table");
         _client = client;
         _tableName = tableName;
         _timeToLive = timeToLive;
@@ -81,13 +80,6 @@ public class DynamoDbTrippedTopicStore : IAmATrippedTopicStore
         if (tableName.Length is < MinimumTableNameLength or > MaximumTableNameLength)
             throw new ConfigurationException(
                 $"The trip table's name must be {MinimumTableNameLength} to {MaximumTableNameLength} characters, but is {tableName.Length}");
-    }
-
-    private static void AssertTimeToLiveAtLeastTheMinimum(TimeSpan? timeToLive)
-    {
-        if (timeToLive < s_minimumTimeToLive)
-            throw new ConfigurationException(
-                $"The trip table's time to live must be at least {s_minimumTimeToLive.TotalDays} days, but is {timeToLive}");
     }
 
     /// <inheritdoc />
