@@ -3444,7 +3444,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Kind: structural, test project only. Size: small.
   - Depends on: T3.98
 
-- [ ] **STRUCTURAL: T3.100 - Extract the 500-topic batching loop in FirestoreTrippedTopicStore to remove Duplicated Code**
+- [x] **STRUCTURAL: T3.100 - Extract the 500-topic batching loop in FirestoreTrippedTopicStore to remove Duplicated Code**
   - Smell: Duplicated Code — `src/Paramore.Brighter.Outbox.Firestore/FirestoreTrippedTopicStore.cs:103-107` and `:131-135`. `EndExpiredAsync` and `WriteAsync` each run `for (var start = 0; …; start += BatchSize) { var batch = x.Skip(start).Take(BatchSize).ToList(); … }`. The repeated `Skip` also walks the list from its start for every batch.
   - Refactoring: Extract Function. Add a private static `InBatches<T>(IReadOnlyList<T>)` that yields `BatchSize`-long lists, and have both methods loop over it. `Enumerable.Chunk` is not available on `netstandard2.0`, so the helper is hand-written. Batch order and contents stay the same.
   - Run with: `/refactor:tidy-first extract the 500-topic batching in FirestoreTrippedTopicStore.EndExpiredAsync and WriteAsync into one InBatches helper`
