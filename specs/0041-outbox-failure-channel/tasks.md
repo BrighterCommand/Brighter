@@ -1001,7 +1001,7 @@ ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback cha
 
 - [ ] **CHARACTERISE: 33 — Born-green tests for the archiver's expired pass**
   - Depends on: 10-12, 16, 30, 31
-  - 10 items, in order. Each item, and each file of an item that lists several, goes through its own `/tdd:test-first`, its own RED mutation and its own approval gate, as the CHARACTERISE rules in the header say. The task ends in one `test:` commit.
+  - 11 items, in order. Each item, and each file of an item that lists several, goes through its own `/tdd:test-first`, its own RED mutation and its own approval gate, as the CHARACTERISE rules in the header say. The task ends in one `test:` commit.
   - **33.1 — No positive max age means the archiver works as today**
     - Test location: "tests/Paramore.Brighter.Core.Tests/Archiving"
     - Test file: `When_no_positive_max_age_is_set_should_archive_as_today_and_let_the_sweep_send.cs` (AC-45; a theory over none, zero and -1 minute; reuse the public `CountingOutbox` in `tests/Paramore.Brighter.Core.Tests/Observability/TestDoubles`, which counts the outbox calls)
@@ -1022,7 +1022,7 @@ ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback cha
     - Test file: `When_the_archive_provider_fails_on_the_second_message_should_raise_expired_for_the_first_in_both_runs.cs` (AC-51; new double `ScriptedFailingArchiveProvider`, which keeps each message it accepts in a list, throws on a chosen message until the test turns the failure off, and accepts a message it already holds. `InMemoryArchiveProvider` does not fit, because its dictionary throws when the second run archives the first message again)
     - **USE COMMAND**: `/tdd:test-first when the archive provider fails on the second message should raise expired for the first in both runs`
     - Test should verify: `Expired` for the first in both runs and for the second once, and neither is in the outbox after the second run.
-    - 🔁 Characterisation — green on first run: the raise follows each accepted archive. RED mutation: raise after the delete. Confirm the test fails on the first run's notifications.
+    - 🔁 Characterisation — green on first run: the raise follows each accepted archive. RED mutation: raise after the delete. Confirm the test fails on the first run's notifications. Then revert it and apply a second RED mutation: raise before the archive call. Confirm the test fails on the second message's notification count.
     - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
   - **33.4 — With the feature off, or `Expired` not chosen, the archiver still moves expired messages**
     - Test location: "tests/Paramore.Brighter.Core.Tests/Archiving"
@@ -1076,6 +1076,15 @@ ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback cha
     - **USE COMMAND**: `/tdd:test-first when archiving with a max age async should ask the store for only that topic's expired messages`
     - Test should verify: with `orders` and `audit` each given a max age, the expired query for `orders` carries the string `"orders"` under `"Topic"`, and its `OnlyExpiredArgsKey` value holds only `orders` and its age.
     - 🔁 Characterisation — green on first run: task 30 builds these args for each topic. RED mutation: leave `"Topic"` out of the args. Confirm the test fails on the missing `"Topic"`. Then revert it and apply a second RED mutation: leave `OnlyExpiredArgsKey` out of the args. Confirm the test fails on the missing key. Then revert it and apply a third RED mutation: pass `topic` instead of `topic.Value`. Confirm the test fails on the type of the `"Topic"` value.
+    - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
+  - **33.11 — `Expired` follows a reply's lookup topic, and its fallback the stored topic**
+    - Test location: "tests/Paramore.Brighter.Core.Tests/Archiving"
+    - Test files (FR-14; the ADR's `Expired` routing, steps 1 and 2. Each message is stored on `replies` and carries `orders` under `Message.ProducerTopicHeaderName`, as a reply does, and `replies` and `orders` each have an untyped publication with a max age of 10 minutes. No other test gives an expired message a lookup topic that differs from its stored topic):
+      - `When_an_expired_reply_has_a_publication_for_its_lookup_topic_should_raise_on_that_publications_channel.cs` — the message has no type. Mutation: in step 1, look the channel up by `MessageHeader.Topic` instead of `Message.ProducerLookupTopic()`.
+      - `When_an_expired_replys_key_has_no_publication_should_raise_on_its_stored_topics_publication.cs` — the message has the type `order.shipped`, which no publication has. Mutation: in step 2, look for publications on `Message.ProducerLookupTopic()` instead of `MessageHeader.Topic`.
+    - **USE COMMAND**: `/tdd:test-first when an expired reply has a publication for its lookup topic should raise on that publication's channel` (and the matching phrase for the second file)
+    - Test should verify: in the first file the only notification is on the channel of `orders`, and in the second it is on the channel of `replies`. In both, the other channel gets nothing.
+    - 🔁 Characterisation — green on first run: task 31 routes by the lookup topic first and falls back to the stored topic's publications. Confirm each mutation fails its test on the expected channel getting nothing.
     - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
 
 ## Phase 9: Dependency injection and hosting
@@ -1273,7 +1282,7 @@ ADR: step 17; NFR-11; AC-40
 | FR-11 | 16, 18.7, 18.8, 18.9, 18.13, 34 |
 | FR-12 | 18.9, 18.10 |
 | FR-13 | 15, 18.1, 16 |
-| FR-14 | 5, 6.2, 7, 8, 13.6, 13.7, 13.9, 13.11, 14.8, 18.4, 31, 35 |
+| FR-14 | 5, 6.2, 7, 8, 13.6, 13.7, 13.9, 13.11, 14.8, 18.4, 31, 33.11, 35 |
 | FR-15 | 34, 35, 36.2, 36.3 |
 | FR-16 | Withdrawn |
 | FR-17 | 19, 20, 22.4, 22.5, 22.11, 22.12, 33.1, 33.2 |
@@ -1340,7 +1349,7 @@ ADR: step 17; NFR-11; AC-40
 
 | Step | Tasks |
 | --- | --- |
-| 1 `Message.ProducerLookupTopic()` | 1 (used by 31) |
+| 1 `Message.ProducerLookupTopic()` | 1 (used by 31 and 33.11) |
 | 2 `TryExecute` helpers | 2 |
 | 3 Archiver dispatched-pass extract | 3 |
 | 4 Types, validation, keys, lookups, reads, close | 4, 5, 7, 15, 16 |
@@ -1353,7 +1362,7 @@ ADR: step 17; NFR-11; AC-40
 | 11 Generated templates | 23 |
 | 12 `IRelationalDatabaseOutboxExpiryQueries` and five dialects | 24, 25 |
 | 13 DynamoDB, DynamoDB.V4, MongoDb, Firestore | 26, 27, 28, 29 |
-| 14 Archiver parameters and expired pass | 30, 31, 32, 33.9, 33.10 |
+| 14 Archiver parameters and expired pass | 30, 31, 32, 33.9, 33.10, 33.11 |
 | 15 `UseOutboxNotifications`, helper, FR-21 check | 34, 35 |
 | 16 `UseOutboxArchiver` wiring | 35 |
 | 17 XML docs and release notes | 37 |
@@ -1395,11 +1404,11 @@ Reading notes:
 | Behaviour unchanged | 14.5, 14.6, 22.9 |
 | Delivery, order, full buffer | 16, 18.3, 17, 18.5, 18.6, 18.7, 18.8, 18.12, 18.13 |
 | Never blocks, shutdown | 15, 18.1, 16, 18.9, 18.10 |
-| Scope and routing | 6.2, 13.6, 13.7, 13.9, 13.11, 14.8, 18.4, 18.11, 31 |
+| Scope and routing | 6.2, 13.6, 13.7, 13.9, 13.11, 14.8, 18.4, 18.11, 31, 33.11 |
 | Success raises nothing | 14.7, 36.6 |
 | Hosted | 34, 35, 36.2 |
 | Max age on the sweep | 20, 22.1, 22.2, 22.3, 22.4, 22.5, 22.6, 33.1 |
-| Archiver | 30-32, 33.1, 33.2, 33.3, 33.4, 33.5, 33.6, 33.7, 33.8, 33.9, 33.10 |
+| Archiver | 30-32, 33.1, 33.2, 33.3, 33.4, 33.5, 33.6, 33.7, 33.8, 33.9, 33.10, 33.11 |
 | Store queries | 23-29 |
 | Content and documents | 18.3 (a notification holds no message), 17, 37 |
 
@@ -1440,7 +1449,7 @@ Reading notes:
 - P-7 as changed: 26-29.
 - P-8: 30, 33.9.
 - P-9: 30.
-- Fallback channel: 31.
+- Fallback channel: 31, 33.11.
 - No `Error` finding: 36.5.
 - Q-6: header and 11.
 - Q-8: 13.5, 13.8.
@@ -1454,7 +1463,7 @@ These tasks go beyond the criteria, each as risk mitigation:
 - 36.8, NFR-8 baseline: NFR-8 maps to no AC. This makes C-2's ban on interface members executable.
 - 22.8, causation replay keeps its stamp: pins the release-notes behaviour line on `InMemoryOutbox`, which implements causation tracking.
 - 28, CI step for the Firestore index: the query of task 29 needs the index in the GCP project the CI uses (C-4).
-- 5 (constructor probe, test 3), 11 (kind filter, test 3), 13.11 (shared producer), 14.6 (the four logger files), 17 (atomic clock, test 5), 18.13 (competing readers), 20 (stamp not write time, test 2; no registry, test 3), 21 (four query edge cases), 23 (several topics throw; a max age shorter than the minimum age), 24 (`NotSupportedException`), 26 (an empty page without a query), 31 (another producer registry, test 6), 33.4 (Expired not chosen, second file), 33.10 (the args of the expired query): each pins an ADR decision with no AC of its own.
+- 5 (constructor probe, test 3), 11 (kind filter, test 3), 13.11 (shared producer), 14.6 (the four logger files), 17 (atomic clock, test 5), 18.13 (competing readers), 20 (stamp not write time, test 2; no registry, test 3), 21 (four query edge cases), 23 (several topics throw; a max age shorter than the minimum age), 24 (`NotSupportedException`), 26 (an empty page without a query), 31 (another producer registry, test 6), 33.4 (Expired not chosen, second file), 33.10 (the args of the expired query), 33.11 (a reply's lookup topic and stored topic): each pins an ADR decision with no AC of its own.
 
 No other ADR amendment is needed. Every decision maps to a task.
 
@@ -1464,7 +1473,7 @@ No other ADR amendment is needed. Every decision maps to a task.
 
 The rest of the list:
 - 3 STRUCTURAL;
-- 7 CHARACTERISE, one per phase that has born-green tests (6, 13, 14, 18, 22, 33 and 36), holding 65 items. Seven slice tests, task 7 test 2, task 17 test 5, task 20 tests 2 and 3, task 21 test 4 and task 31 tests 3 and 6, are expected RED, with a fallback to their phase's CHARACTERISE task if they are green on arrival;
+- 7 CHARACTERISE, one per phase that has born-green tests (6, 13, 14, 18, 22, 33 and 36), holding 66 items. Seven slice tests, task 7 test 2, task 17 test 5, task 20 tests 2 and 3, task 21 test 4 and task 31 tests 3 and 6, are expected RED, with a fallback to their phase's CHARACTERISE task if they are green on arrival;
 - 1 GENERATE;
 - 1 PROJECT;
 - 1 DOC.
