@@ -5,7 +5,7 @@ status: Proposed
 author:
   - "Ian Cooper"
 created: 2026-12-05
-summary: "modules_api_diff.cs reads C# with Roslyn syntax trees instead of a copied lexer: a version-less #:package Microsoft.CodeAnalysis.CSharp pinned by Directory.Packages.props, one parse per symbol set its own #if directives can select (capped at four symbols) merged into per-key variants, and every member key and normalised text (NormalizeWhitespace, no trailing ;, const values only, literals blanked) taken from the syntax tree. ADR 0096's CLI, candidate contract and comparison stay."
+summary: "modules_api_diff.cs reads C# with Roslyn syntax trees instead of a copied lexer, through a version-less #:package Microsoft.CodeAnalysis.CSharp that Directory.Packages.props pins. Every member key and normalised text comes from the tree (NormalizeWhitespace, no trailing ;, const values only, literals blanked). ADR 0096's comparison runs once per #if symbol set chosen from both sides' directives, capped at four symbols. Each candidate gains a conditions field naming the symbol sets it holds under, and the candidate file moves to schema version 2."
 tags:
   - "meta"
   - "workflow"
@@ -28,8 +28,9 @@ Proposed
 
 - **API candidate**, **scope base**, **scope head**: [0096 § Terms](0096-modules-check.md#terms).
 - **Member key** and **normalised text**: *Member keys* and *Member text* below state them. They replace ADR 0096's statement of both.
-- **Symbol set**: the set of conditional-compilation symbols that the script treats as defined for one parse of a file. *Which `#if` branches are read* states how the script chooses a file's symbol sets.
-- **Variant**: one distinct normalised text of a member key on one side. *How parses merge* states when one key has several variants.
+- **Symbol set**: the set of conditional-compilation symbols that the script treats as defined for one parse or one comparison. *Which `#if` branches are read* states how the script chooses them.
+- **Symbol universe**: the conditional symbols that a type's files name in their `#if` and `#elif` directives, on either side. *Which `#if` branches are read* states it.
+- **Conditions**: the candidate field that names the symbol sets a candidate holds under. The main agent maps those symbol sets to target frameworks when it classifies the candidate. *How the two sides are compared* states the field.
 
 ### Scope
 
@@ -38,20 +39,21 @@ Proposed
 **In scope**:
 
 - C-8, API diff half: the script references `Microsoft.CodeAnalysis.CSharp` through a `#:package` directive with no version, and central package management supplies the pinned version. It builds syntax trees only, and takes every member key and text from them.
-- C-8, the `#if` question: the script parses each file once per symbol set that its directives can select, and merges the results.
+- C-8, the `#if` question: the script parses each file under every symbol set that its directives can select, and compares the scope base with the scope head under each symbol set.
+- C-8, known limitations: the API diff script's known limitations change, and the refactor README documents the new list.
 - NFR-8, API diff half: the script runs offline once the package is in the local NuGet cache. The refactor README says so.
-- FR-25, MS-8, contributing: a syntax tree replaces the hand-written reading rules, so the detection that ADR 0096 owns sees const values, every declarator, array parameter types and every `#if` branch.
-- NFR-2 and C-9, contributing: the API diff script's known limitations change, and the refactor README documents the new list.
+- FR-25, MS-8, contributing: a syntax tree replaces the hand-written reading rules, so the detection that ADR 0096 owns sees const values, every declarator, array parameter types, and a change confined to one `#if` branch.
+- FR-25, MS-8, contributing: the comparison per symbol set, the candidate file's `conditions` field and its schema version 2, and the abstractness, public-API and obsolete-as-error flags read from syntax.
 - NFR-6 and AC-59, contributing: the existing allow-list entry for the script covers the new reading. No entry is added.
 - NFR-11: nothing under `src/` or `tests/` changes, and no project is added to `Brighter.slnx`.
 - AC-47: the three AC-47 fixture cases keep their keys. Only their texts are re-pinned.
-- Untagged: the acceptance suite's re-pinned texts and new cases, and the retirement of the lexer copy and of `tasks.md`'s rule S11 for this script.
+- Untagged: the acceptance suite's re-pinned texts and new cases. This ADR replaces ADR 0096's scanning sections, and retires the lexer copy and `tasks.md`'s rule S11 for this script.
 
 **Out of scope**:
 
-- The script's CLI, `--out` confinement, exit statuses `0`, `2` and `70`, the candidate file's shape, the candidate kinds, the comparison and pairing rules, the baseline filter, `not_in_baseline`, and which files are read. ADR 0096 decides them, and this ADR keeps them.
-- Check's procedure P1 to P13, MS-1 to MS-8, `check.md`, checklist C1 to C12, and the baseline SHA-256. ADR 0096 decides them.
-- The measurement script, its lexer and its record. ADR 0093 decides them, and this ADR changes nothing in them.
+- The script's CLI, `--out` confinement and exit statuses `0`, `2` and `70`. The meaning of every candidate-file field other than `conditions`. The candidate kinds, and the comparison and pairing rules for one declaration per key. The baseline filter, and which files are read. ADR 0096 decides all of these, and this ADR applies them under each symbol set. This ADR decides `conditions` and the value of `schema_version`, which is `2`.
+- The order of check's steps P1 to P13, MS-1 to MS-8, `check.md`'s sections, checklist C1 to C12, and the baseline SHA-256. ADR 0096 decides them. This ADR adds two rules to check: P6 verifies the candidate file's schema version, and an Evidence quotes a candidate's `conditions`.
+- The measurement script, its lexer and its record. ADR 0093 decides them, and this ADR changes none of them. This ADR removes one sentence from ADR 0093's consequences: the API diff script carries no copy of the measurement script's lexer.
 - The flow's commands, `.work/modules/` and the README's flow blocks. ADR 0094 decides them.
 - `evaluation.md`'s forms. ADR 0095 decides them.
 
@@ -59,10 +61,10 @@ Proposed
 
 | ADR | Decides |
 | --- | --- |
-| 0093 | `modules_measure.cs` and its JSON record: CLI, exit statuses, lexical rules, the metric-to-field map, and the lexer this ADR stops copying |
-| 0094 | the `refactor-modules` flow definition, seven command files, ladders, the approve gate, `requirements.md` generation, `.work/modules/`, README blocks |
-| 0095 | `evaluation.md`'s forms, the module card, the target row, the verdict ladder, E1 to E13, `suggestion.md` |
-| 0096 | check: the API diff script's CLI, candidate file and candidate kinds, comparison and pairing, MS-1 to MS-8, `check.md`'s checklist C1 to C12, baseline SHA-256. This ADR replaces its scanning sections |
+| 0093 | the measurement script and the record it emits: CLI, outcomes and exit statuses, the lexical rules for every measured quantity and candidate, the JSON record schema, its test script and fixtures |
+| 0094 | the `refactor-modules` flow, its seven command files and the gate: the slip, how each command resolves the route, `/refactor:modules-approve`'s run contract, re-run effects, and the generation of `requirements.md` |
+| 0095 | the evaluation document: `evaluation.md`'s section set, module cards, the target grammar and the verdict rules |
+| 0096 | `/refactor:modules-check`: comparing the after record with the baseline and targets, module smells MS-1…MS-8 (including MS-8's public-API change detection) and follow-up scheduling |
 | **0097** *(this one)* | how the API diff script reads source: Roslyn syntax trees, `#if` symbol sets, member keys and normalised text |
 
 Every number the flow states comes from the measurement record; the commands judge, the script counts.
@@ -78,7 +80,7 @@ Every number the flow states comes from the measurement record; the commands jud
 | `public (int, int) Pair()` → `internal (int, int) Pair()` | text `public(int, int)Pair()`, with the modifier glued to the tuple | a spurious `member-signature-changed` beside the narrowing | bugfix 0067, *Fix*, older defect 2 |
 | `int M();` → `int M() => 5;` in an interface | the `;` leaves the text | adding a default implementation reads as a signature change | bugfix 0068, *Scope Notes* |
 | `static int X;` added to an interface | no body, so abstract | a false `member-added-abstract` | bugfix 0068, *Scope Notes* |
-| a member declared differently in two `#if` branches | each branch as a separate token stream | the member shows as one key removed and one added | ADR 0096's known limitations |
+| a member declared differently in two `#if` branches | each branch as a separate token stream | the member shows as one key removed and one added | `.claude/commands/refactor/README.md`, *Known limitations of the two scripts* |
 | syntax newer than the lexer | tokens that no rule recognises | the warning that ADR 0096 promises is never written, because the scanner discards the lexer's warnings | `modules_api_diff.cs:1034` |
 
 These consequences follow:
@@ -95,18 +97,19 @@ The mechanism is the gap between tokens and structure. The lexer knows where a c
 - **FR-3 still binds the measurement script.** That script stays lexical and keeps its lexer (ADR 0093).
 - **NFR-8 allows one restore.** The script must run offline once the package is cached. A first run on an empty cache may use the network once.
 - **The allow-list is fixed.** NFR-6 and AC-59 allow exactly three entries. The API diff script's entry, at `.claude/settings.json:45`, must cover the new reading unchanged.
-- **Check consumes ADR 0096's candidate contract.** The candidate file's shape, kinds and pairing must not move, because C9 accounts for every candidate by them.
-- **`#if` is common and narrow.** 44 files under `src/` use `#if`. The symbols are mostly target frameworks, such as `NETSTANDARD2_0`, `NET8_0_OR_GREATER`, `NETSTANDARD` and `NET`. No file names more than two distinct symbols, and no file uses `#elif`.
+- **Check consumes ADR 0096's candidate contract.** The candidate kinds and the pairing rule must not move, because C9 accounts for every candidate by them.
+- **Brighter ships one assembly per target framework.** `$(BrighterTargetFrameworks)` builds `netstandard2.0`, `net8.0`, `net9.0` and `net10.0` (`src/Directory.Build.props:42`). A caller binds to one of them, so a member that leaves one framework's branch is a break for that framework's callers.
+- **`#if` is common and narrow.** 46 tracked files under `src/` use `#if`. The symbols are mostly target frameworks, such as `NETSTANDARD2_0`, `NET8_0_OR_GREATER`, `NETSTANDARD` and `NET`. No file names more than two distinct symbols, and no file uses `#elif`.
 - **Roslyn reads an inactive branch as disabled text.** With no symbols defined, a member under `#if DEBUG` is not a member of the tree.
 - **Output must be deterministic.** ADR 0096's determinism row compares two runs byte for byte, the second under `tr_TR.UTF-8`.
 - **Standard output must stay empty.** ADR 0072 found that a recompile writes there, and the test script's pre-check asserts it (`modules_api_diff_tests.cs:849-860`).
-- **File-based apps cannot share code** without a project file (ADR 0092). This is why the lexer was copied, and it is why nothing should be copied now.
+- **File-based apps cannot share code** without a project file (ADR 0092). This is why the lexer was copied, and it is why nothing should be copied.
 
 ## Decision
 
-**The API diff script reads each C# file with Roslyn's syntax parser, referenced through a version-less `#:package` directive that central package management pins, parses the file once per symbol set its `#if` directives can select, and takes every member key and normalised text from the syntax trees.**
+**The API diff script parses each C# file with Roslyn's syntax API, takes every member key and normalised text from the syntax trees, and compares the two sides once per `#if` symbol set.**
 
-The script keeps everything that ADR 0096 decides about what a change is. Only the reading changes. A syntax tree replaces the lexer copy, the declaration scanner, the key builder and the token joiner. Roslyn's `NormalizeWhitespace` writes each declaration's text after the script removes attributes, comments, bodies and initialisers. String and character literal contents stay blanked, as before. No text ends with `;`. Members from different parses of one file merge by key and text. A key with several texts on one side is compared as a set of variants.
+The script references Roslyn through a version-less `#:package` directive that central package management pins. Its symbol sets are those that the files' `#if` directives can select. The script keeps everything that ADR 0096 decides about what a change is, and applies it under each symbol set. A syntax tree replaces the lexer copy, the declaration scanner, the key builder and the token joiner. Roslyn's `NormalizeWhitespace` writes each declaration's text after the script removes attributes, comments, bodies and initialisers. String and character literal contents stay blanked. No text ends with `;`. Each candidate names the symbol sets it holds under in its `conditions` field. The field is `null` when the candidate holds under every symbol set, which is always the case for code without `#if`.
 
 ### The mechanism, end to end
 
@@ -119,23 +122,29 @@ sequenceDiagram
     participant RP as Roslyn parser
     participant MK as MemberKey and DeclarationText
     participant SC as SurfaceComparer
+    participant CM as ConditionMerger
     participant CW as CandidateWriter
     EP->>SF: changed src files, base and head text readers
-    EP->>SR: read the scope base side, then the scope head side
-    loop each file on one side, in ordinal path order
-        SR->>SS: which symbol sets does this file need
-        SS->>RP: parse with no symbols, collect conditional symbols
-        SS-->>SR: ordered symbol sets, and a bound warning when capped
-        loop each symbol set
+    EP->>SR: read the scope base and the scope head
+    loop each file, in ordinal path order
+        SR->>SS: which symbols does this file name
+        SS->>RP: parse each side with no symbols, collect every if and elif condition
+        SS-->>SR: the file's symbols, from both sides
+        loop each side, and each symbol set the file needs
             SR->>RP: parse text with these symbols, language version Preview
             RP-->>SR: syntax tree and its diagnostics
-            SR->>MK: key, text, signature and flags for each member
-            SR->>SR: merge members by key and text into the type surface
+            SR->>MK: key, text, signature, modifiers and flags for each member
         end
     end
-    SR-->>EP: type surfaces per side, and warnings
-    EP->>SC: compare base and head surfaces, ADR 0096 rules plus the variant rule
-    SC-->>EP: candidates
+    SR->>SS: symbol sets for each type, from its symbol universe
+    SS-->>SR: ordered symbol sets, and a bound warning when capped
+    SR-->>EP: each type's surface per side and symbol set, and warnings
+    loop each type, and each of its symbol sets
+        EP->>SC: compare base and head surfaces by ADR 0096's rules
+        SC-->>EP: candidates under that symbol set
+    end
+    EP->>CM: merge equal candidates across symbol sets
+    CM-->>EP: candidates with conditions
     EP->>CW: write the candidate file atomically
     EP->>EP: write each warning line to standard error, then exit 0
 ```
@@ -143,55 +152,67 @@ sequenceDiagram
 These invariants follow from the sequence:
 
 - The script never builds a compilation or a semantic model, and never reads a project file. Each tree depends only on one file's text and one symbol set.
-- Every key, text, signature, location and flag comes from a syntax node. No string is re-parsed after it is built. The pairing rule reads the kind and name that the key holds, and never searches the key string.
-- A file without `#if` is parsed once per side. A file with `#if` is parsed under each of its symbol sets, and its members merge by the rules in *How parses merge*.
+- Every key, text, signature, location and flag comes from a syntax node. No string is parsed again after it is built. The pairing rule reads the kind and name that the key holds, and never searches the key string.
+- Both sides of a type are compared under the same symbol sets, chosen from both sides' directives.
+- Each comparison under one symbol set is ADR 0096's comparison, unchanged. Code without `#if` has one symbol set, the empty one, so it gives ADR 0096's candidates with `conditions` set to `null`.
 - A diagnostic never stops the run. Roslyn recovers, the script reads members from the recovered tree, and the diagnostic becomes a warning.
-- A key with one variant on each side is compared exactly as ADR 0096 says. The variant rule changes nothing for code without `#if`.
 
 #### Which `#if` branches are read
 
-The script reads the union of branches. `SymbolSets` chooses a file's symbol sets from the file's own directives.
+The script reads every branch, and compares each combination of branches separately. `SymbolSets` chooses the symbol sets from the files' own directives.
 
 | # | Step | Result |
 | --- | --- | --- |
-| S1 | Parse the file with no symbols defined | the first tree, which is also the first symbol set's tree |
-| S2 | Collect every identifier in the condition of every `#if` and `#elif` directive in the tree. `true` and `false` are literals, not symbols | the symbol set `S` |
-| S3 | Parse again with every symbol in `S` defined, and collect again. Repeat until no new symbol appears | `S` is complete even when an `#if` sits inside a disabled branch |
-| S4 | When `S` holds four symbols or fewer, use every subset of `S` | at most 16 parses |
-| S5 | When `S` holds more than four symbols, use the empty set, the full set, each single symbol alone, and each set with one symbol left out. Write one warning at the line of the file's first conditional directive: `{n} conditional symbols; parsed under {m} symbol sets, not every combination` | `2 × |S| + 2` parses |
+| S1 | Parse the file's text on each side with no symbols defined. Collect every identifier in the condition of every `#if` and `#elif` directive, active or inactive. `true` and `false` are literals, not symbols | the file's symbols, `S`, from both sides |
+| S2 | Parse the file's text on each side under every subset of `S` when `S` holds four symbols or fewer, and otherwise under the sets that S5 chooses from `S` | the file's trees |
+| U1 | Take the union of `S` over every file whose trees declare the type, on either side | the type's symbol universe, `U` |
+| S4 | When `U` holds four symbols or fewer, use every subset of `U` | at most 16 symbol sets |
+| S5 | When `U` holds more than four symbols, use the empty set, the full set, each single symbol alone, and each set with one symbol left out. Write one warning at the type's earliest declaration over its symbol sets at the scope head, or at the scope base when the head has none: `{type}: {n} conditional symbols; compared under {m} symbol sets, not every combination` | `2 × \|U\| + 2` symbol sets |
 | S6 | Order the sets by size, then by their symbols joined in ordinal order | a deterministic order |
 
-S4's subsets select every branch that any condition over `S` can select. That covers `#if !X`, `#else`, `#elif` and nested groups. The bound in S5 never applies to today's `src/`, where no file names more than two symbols. A `#define` or `#undef` in the file applies in every parse, because Roslyn honours it after the parse options.
+S1 finds every symbol in one parse, because Roslyn keeps a directive inside disabled text as directive trivia whose `IsActive` is false. A file that is present on one side only takes its symbols from that side.
 
-#### How parses merge
+A file's tree under a symbol set is the same as its tree under that set's intersection with the file's own `S`. Only the symbols that the file's directives name can change which of its branches are active. The type's surface under a symbol set of `U` therefore takes each file's tree under the intersection. S2 has already parsed every intersection that S4 or S5 can need, because S5's sets for `U`, cut down to `S`, are among S5's sets for `S`. A file is parsed at most 16 times per side when `S` holds four symbols or fewer.
 
-Every parse of every file on one side adds to the same set of type surfaces, keyed by type identity, as ADR 0096's declaration merge does across files.
+S4's subsets select every branch that any condition over `U` can select. That covers `#if !X`, `#else`, `#elif` and nested groups. The bound in S5 never applies to today's `src/`, where no type's files name more than two symbols. No file names more than two, and each of the six `#if` files that holds a partial type is that type's only file. A `#define` or `#undef` in the file applies in every parse, because Roslyn honours it after the parse options.
 
-| # | Situation on one side | Result |
+#### What one symbol set yields
+
+For each type, each side and each symbol set, `SurfaceReader` builds one surface from the trees of the type's files under that symbol set. The surface holds what ADR 0096's surface holds: the type's kind, modifiers, base list, header parts and location, and its members. Each member carries its key, kind and name, text, signature, modifiers, flags and location.
+
+| # | Situation under one symbol set, on one side | Result |
 | --- | --- | --- |
-| M1 | Two parses, or two declarations, give the same member key and the same normalised text | one variant. Its location is the earliest, by path ordinally and then by line |
-| M2 | They give the same key with different texts, for example a member whose signature differs per framework | one key with several variants. Each variant keeps its own location, modifiers and flags |
-| M3 | They give different keys | different members, as today |
-| M4 | A type's modifiers, base-list entries and header parts differ between parses | the union over all parses, as ADR 0096 already takes over partial declarations |
-| M5 | A type's location | the earliest declaration, by path ordinally and then by line, over all parses |
+| P1 | No tree declares the type | the type is absent under that symbol set |
+| P2 | Several declarations of the type, in one file or several | they merge by identity as ADR 0096 states. The type's modifiers, base-list entries and header parts are the union over the declarations |
+| P3 | Two declarations give the same member key | the earliest, by path ordinally and then by line, is the member. The others are not compared |
+| P4 | The type's location | its earliest declaration, by path ordinally and then by line |
 
-A line number never depends on the symbol set, because Roslyn keeps disabled text in the tree as trivia. A declaration therefore has one line in every parse that reads it.
+`src/Paramore.Brighter.Locking.MySql/MySqlLockingProvider.cs:104-125` shows the result. Under `NETSTANDARD2_0`, `method DisposeAsync()` reads `public ValueTask DisposeAsync()`. Under the empty symbol set it reads `public async ValueTask DisposeAsync()`. Each surface holds one declaration for the key.
 
-`src/Paramore.Brighter.Locking.MySql/MySqlLockingProvider.cs:104-125` is the M2 case. `DisposeAsync()` reads `public ValueTask DisposeAsync()` under `NETSTANDARD2_0` and `public async ValueTask DisposeAsync()` otherwise. One key, `method DisposeAsync()`, has two variants on each side.
+#### How the two sides are compared
 
-#### How a key with several variants is compared
-
-This rule extends ADR 0096's comparison to variant sets. It changes nothing when each side has one variant.
-
-| # | Situation for one key | Candidates |
+| # | Step | Result |
 | --- | --- | --- |
-| V1 | the key is on both sides with the same set of variant texts | no `member-signature-changed` and no `member-modifiers-changed` |
-| V2 | the key is on both sides; exactly one variant is base-only and exactly one is head-only | ADR 0096's rules on that pair: `member-signature-changed` when the signatures differ, and `member-modifiers-changed` when the modifier sets differ. Texts and locations are the pair's |
-| V3 | the key is on both sides with any other difference | one `member-signature-changed`. `before` is every base variant and `after` is every head variant, each sorted ordinally and joined with LF. The base location is the earliest base-only variant, or the earliest base variant when none is base-only. The head location follows the same rule |
-| V4 | the key is on one side only | ADR 0096's removal, pairing and abstract-addition rules. The member's text is its variants joined as in V3, and its location is its earliest variant. It is abstract when any variant is abstract |
-| V5 | some head variant is obsolete as an error, and no base variant is | one `member-obsolete-error` |
+| C1 | For each type and each of its symbol sets, compare the scope base surface with the scope head surface by ADR 0096's rules, unchanged: the baseline filter, the type-level kinds, removal, signature and modifier changes, pairing, abstract addition and obsolete-as-error. A type that is absent on one side is absent as ADR 0096 means it | the candidates under that symbol set |
+| C2 | Merge candidates from different symbol sets that are equal in kind, type, member, `before`, `after`, `base` and `head` | one candidate, holding the symbol sets it came from |
+| C3 | The candidate holds under every symbol set of its type | `conditions` is `null` |
+| C4 | The candidate holds under some of its type's symbol sets | `conditions` is an array with one string per symbol set: the set's symbols joined with `+` in ordinal order, or `(none)` for the empty set. The array is sorted ordinally |
 
-A key is public API on a side when any of its variants is public API. A variant that is public in one branch and `internal` in another therefore keeps the key public, and a narrowing in one branch reaches V2. JSON writes the LF as `\n`, so each candidate stays on one line of the candidate file.
+A line number never depends on the symbol set, because Roslyn keeps disabled text in the tree as trivia. One declaration therefore has the same location under every symbol set that reads it. Two per-set candidates with equal texts and different locations come from different declarations, and C2 keeps them apart.
+
+Flags are read per declaration, under each symbol set, so they never merge. A member is abstract, obsolete as an error or public API under a symbol set when its declaration under that set is. `not_in_baseline` lists a type when it is public at the scope base under any of its symbol sets.
+
+These examples show the result:
+
+- `DisposeAsync()` unchanged on both sides gives no candidate, because each symbol set compares one declaration with an equal one.
+- Making the `NETSTANDARD2_0` branch of `DisposeAsync()` `async` gives one `member-modifiers-changed` with `conditions` `["NETSTANDARD2_0"]`. The signature is unchanged, and `async` is a modifier.
+- Moving a member under `#if NET8_0_OR_GREATER` gives one `member-removed` with `conditions` `["(none)"]`. The `netstandard2.0` assembly has lost the member.
+
+The candidate file carries `conditions` as the last field of each candidate, after `head`. Candidates that tie on ADR 0096's sort keys, `type`, `member` and `kind`, are ordered by `conditions`: `null` first, then the entries joined with `,`, ordinally.
+
+```json
+{"kind":"member-modifiers-changed","type":"Paramore.Brighter.Locking.MySql.MySqlLockingProvider","member":"method DisposeAsync()","before":"public ValueTask DisposeAsync()","after":"public async ValueTask DisposeAsync()","base":{"path":"src/Paramore.Brighter.Locking.MySql/MySqlLockingProvider.cs","line":105},"head":{"path":"src/Paramore.Brighter.Locking.MySql/MySqlLockingProvider.cs","line":105},"conditions":["NETSTANDARD2_0"]}
+```
 
 #### Member keys
 
@@ -209,7 +230,7 @@ The key keeps every form that ADR 0096 and the current fixtures pin. The kind an
 | operator | `operator`, then `checked` for a checked form, then the symbol, then `(Types)`: `operator checked +(Money,Money)`, `operator >>>(Money,int)`, `operator +=(Money)` | the key without `(Types)` |
 | conversion | `operator implicit` or `operator explicit`, then `checked` for a checked form, then the target type, then `(Types)`: `operator implicit (int,int)(Money)` | the key without `(Types)`, so the target is part of the name |
 | enum member | `enum-member Name` | the same |
-| member of an extension block | the member's key, prefixed by `extension(Receiver) ` | the prefix and the member's kind and name |
+| member of an extension block | `extension`, then `` `n `` for a block with `n` type parameters, then the receiver parameter's compact type in parentheses, then one space and the member's key: `extension(string) method Foo(int)`, ``extension`1(IEnumerable<T>) method Bar()`` | the prefix, then the member's kind and name |
 
 `Types` is each parameter's type, comma-joined. A parameter's type is built from its syntax in this way:
 
@@ -219,7 +240,7 @@ The key keeps every form that ADR 0096 and the current fixtures pin. The kind an
 - Array ranks, pointer markers and nullable markers are kept: `string[]`, `int[,]`, `string?`.
 - The tokens are joined with no space, except one space between two words: `this IServiceCollection`, `Dictionary<string,int>`.
 
-The same compact form writes a conversion's target type.
+The same compact form writes a conversion's target type and an extension block's receiver. The receiver's parameter name is not part of the key, so renaming it changes no key.
 
 A declaration with an explicit interface specifier, such as `IDisposable.Dispose`, is qualified and is never public API. A static constructor and a finaliser carry no access modifier, so ADR 0096's public-API rule already excludes them.
 
@@ -246,7 +267,7 @@ A member's normalised text is built from its declaration node in these steps, in
 | operator or conversion | modifiers, return type, `operator`, symbol or target, parameters | `public static Money operator >>>(Money a, int b)` |
 | enum member | name and any `= value` | `Red = 1` |
 
-A member's signature is the same text built without step 1's modifiers. ADR 0096 compares signatures for `member-signature-changed`. Building the signature from syntax, rather than by removing leading words from the text, means a modifier can never stay glued to a tuple return type.
+A member's modifiers are the tokens of its declaration's modifier list: `public`, `protected`, `internal`, `private`, `file`, `static`, `abstract`, `virtual`, `override`, `sealed`, `new`, `async`, `extern`, `unsafe`, `readonly`, `ref`, `const`, `volatile`, `required`, `fixed` and `partial`. These are the modifiers whose set ADR 0096's `member-modifiers-changed` compares. A member's signature is the same text built without those modifier tokens. ADR 0096 compares signatures for `member-signature-changed`. Building the signature from syntax, rather than by removing leading words from the text, means a modifier can never stay glued to a tuple return type.
 
 `NormalizeWhitespace` has quirks, and they are accepted. For example, it writes `public Task<(bool, string? )> V(string q, int c = 1 < 2 ? 1 : 0)`, with a space before the `)`. The scope base and the scope head go through the same normaliser at the same package version, so a quirk never makes a difference between the two sides.
 
@@ -264,7 +285,7 @@ The access and tracked-modifier texts of `type-visibility-narrowed`, `type-modif
 
 #### Abstractness, public API and obsolete-as-error
 
-The script decides each flag from syntax when it reads the member, and stores it on the variant.
+The script decides each flag from syntax for each declaration it reads, under each symbol set.
 
 - **Abstract.** A member is abstract when it carries `abstract`. An interface member is also abstract when it is a method, property, indexer or event with no body, and is not `static`. A property or indexer has a body when any accessor has a block or an expression body, or when the property has an expression body. An interface field or constant is never abstract.
 - **Public API.** ADR 0096's rule applies unchanged: `public` or `protected` without `private`, an interface member with no access modifier, and every enum member. A qualified declaration is never public API.
@@ -278,7 +299,9 @@ A location's line is the 1-based line of the declaration's first token after its
 
 Every parse uses `LanguageVersion.Preview`, `DocumentationMode.None` and regular source. C# 14 syntax, such as extension blocks and compound assignment operators, therefore parses without a diagnostic.
 
-Each error-severity diagnostic of a parse becomes one standard-error line in ADR 0096's form, `modules-api-diff: warning {path}:{line}: {id}: {message}`. The message is formatted in the invariant culture. Warnings are deduplicated by path, line and text across parses and sides, and are written in that order after the candidate file. The exit status stays `0`, and candidates still come from the recovered tree. ADR 0096's risk mitigation already lists these warnings under **Worth a look**.
+Each error-severity diagnostic of a parse becomes one standard-error line in ADR 0096's form, `modules-api-diff: warning {path}:{line}: {id}: {message}`. The message is formatted in the invariant culture. Every warning, from the bound in S5 or from a parse, is deduplicated by path, line and text across parses and sides. The warnings are written after the candidate file, ordered by path, then line, then text. The exit status stays `0`, and candidates still come from the recovered tree. ADR 0096's risk mitigation already lists these warnings under **Worth a look**.
+
+A stray `#endif`, `#else` or `#elif` with no open `#if` is a Roslyn error diagnostic, so it gives one warning line. Members after it are still read from the recovered tree.
 
 #### String and character literals
 
@@ -290,7 +313,8 @@ String and character literal contents stay blanked to `"…"`, as ADR 0096 decid
 
 - **Keys stay.** Every key that an existing README pins is unchanged.
 - **Texts are re-pinned.** Every `before` and `after` text and type-level text is re-pinned to the form above. The cases most affected are those whose texts held a trailing `;`, a default value, an enum value, a tuple, an operator or a constraint: `interface-member-removed`, `interface-member-added`, `abstract-member-added`, `untracked`, `range`, `paths`, `property-field-event-removed`, `default-value-comparison`, `enum-members`, `tuple-return`, `tuple-parameter`, `tuple-in-generic`, `delegate-tuple-return`, `conversion-target-pairing`, `operator-keys`, `operator-greater-than` and `type-header`.
-- **`if-directive` keeps its expectation.** It still expects one `member-signature-changed` for `method Turn(long)` at line 11. The symbol sets now produce that result, where the token-stream branches did before.
+- **Conditions are pinned.** Every expected candidate line gains `"conditions":null`, except a line whose candidate holds under only some of its type's symbol sets. Only `if-directive` cases have such lines.
+- **`if-directive` gives one candidate under the empty symbol set.** Its file names `NET8_0_OR_GREATER`. Under that symbol set both sides read `Turn(int speed)`, so there is no candidate. Under the empty set, `method Turn(long)` and `method Turn(long,bool)` pair by ADR 0096's pairing rule. The case expects one `member-signature-changed` for `method Turn(long)` at line 11 on both sides, from `public void Turn(long speed)` to `public void Turn(long speed, bool fast)`, with `conditions` `["(none)"]`.
 
 New cases:
 
@@ -303,25 +327,33 @@ New cases:
 | `default-interface-implementation` | `int M();` → `int M() => 5;` in a public interface | none | bugfix 0068, *Scope Notes* |
 | `array-parameter` | a class declares `Fill(string items)` and `Fill(string[] items)`, and the head removes the array overload | one `member-removed` for `method Fill(string[])` | bugfix 0067, *Fix*, older defect 1 |
 | `tuple-first-narrowing` | `public (int, int) Pair()` → `internal (int, int) Pair()` | one `member-modifiers-changed`, and no `member-signature-changed` | bugfix 0067, *Fix*, older defect 2 |
-| `if-directive-variants` | one key with two framework variants; the head changes the return type in the `#else` branch; a second type's variants are unchanged | one `member-signature-changed` from V2, and none for the second type | V1, V2 |
-| `if-directive-nested` | an `#if !NETSTANDARD` group whose `#else` holds a nested `#if NET8_0_OR_GREATER`; the head removes a member from the nested branch | one `member-removed` | S1 to S4 |
+| `if-directive-branch-removal` | a public method `M()` with no `#if` at the base is wrapped in `#if NET8_0_OR_GREATER` at the head | one `member-removed` for `method M()`, `conditions` `["(none)"]` | C1, C4 |
+| `if-directive-branch-narrowing` | a public method `M()` with no `#if` at the base is `internal` under `#if NETSTANDARD2_0` and `public` under `#else` at the head | one `member-modifiers-changed` for `method M()`, `conditions` `["NETSTANDARD2_0"]`, and no `member-signature-changed` | C1, C4 |
+| `if-directive-unchanged-branches` | a `DisposeAsync()` declared as `public ValueTask DisposeAsync()` under `#if NETSTANDARD2_0` and `public async ValueTask DisposeAsync()` under `#else`, unchanged; a comment elsewhere in the file changes | none | C1, C2 |
+| `if-directive-abstract-branch` | a public interface gains `void M()`, with a default body under `#if NET` and no body under `#else` | one `member-added-abstract` for `method M()`, `conditions` `["(none)"]` | C1, *Abstractness* |
+| `if-directive-obsolete-branch` | a public method gains `[Obsolete("x", true)]` inside `#if NETSTANDARD2_0` | one `member-obsolete-error`, `conditions` `["NETSTANDARD2_0"]`, and no `member-signature-changed` | C1, *Abstractness* |
+| `if-directive-type-branch` | class `Widget`'s base-list entry `IDisposable` moves inside `#if NET8_0_OR_GREATER`; class `Gadget` is wrapped in `#if NET8_0_OR_GREATER` | one `type-base-removed` for `Widget`, `before` `IDisposable`, and one `type-removed` for `Gadget`, each with `conditions` `["(none)"]` | C1, P1 |
+| `if-directive-many-symbols` | the file of public class `Acme.Widget` names five symbols, `A` to `E`, and the head removes a member that has no `#if` | one `member-removed` with `conditions` `null`, and one warning: `Acme.Widget: 5 conditional symbols; compared under 12 symbol sets, not every combination` | S5 |
+| `if-directive-nested` | an `#if !NETSTANDARD` group whose `#else` holds a nested `#if NET8_0_OR_GREATER`; the head removes a member from the nested branch | one `member-removed`, `conditions` `["NET8_0_OR_GREATER+NETSTANDARD"]` | S1, S4, C4 |
 | `parse-diagnostics` | the head holds a syntax error in one method body and removes another public method | exit `0`, one warning line naming the path and line, and one `member-removed` | *Parse warnings* |
-| `extension-block` | a public static class's extension block loses a member | one `member-removed` keyed with the `extension(…)` prefix, and no warning | *Member keys* |
+| `stray-directive` | the head holds a stray `#endif` before public method `N()`, unchanged, and removes public method `M()` | exit `0`, one warning line naming the path and line of the `#endif`, one `member-removed` for `method M()`, and no candidate for `method N()`, which shows that the member after the stray directive is still read | *Parse warnings* |
+| `extension-block` | a public static class's `extension(string text)` block loses `public int Words()` | one `member-removed` for `extension(string) method Words()`, and no warning | *Member keys* |
 
-The determinism row runs unchanged. It now also covers the invariant-culture diagnostic text.
+The determinism row runs unchanged. It also covers the invariant-culture diagnostic text, and `conditions`, whose entries are ordered ordinally.
 
 #### Known limitations of the API diff script
 
-These lines replace the API diff items of the refactor README's known-limitations list. NFR-2 makes them documentation, not defects.
+These lines replace the API diff items of the refactor README's known-limitations list. C-8 makes them documentation, not defects.
 
 - A change inside a string or character literal is not seen. This includes a string constant's value, a string default value and an attribute message.
 - Members that a source generator adds are not in any tracked file, so the script does not see them.
-- A file that names more than four conditional symbols is parsed under a bounded number of symbol sets, and a warning says so. A member found only under a combination the bound skips is not seen.
-- A symbol combination that no build uses is still parsed, and can produce a warning.
+- A type whose symbol universe holds more than four symbols is compared under a bounded number of symbol sets, and a warning says so. A change that holds only under a combination the bound skips is not seen.
+- A symbol combination that no build uses is still compared. It can produce a warning, and a candidate whose `conditions` name only symbols that no shipped build defines.
 - Two overloads that change together cannot be paired, so they show as removals.
 - Removing or reordering enum members can shift the implicit value of a later member. That shift is not seen: only the removal is reported.
 - A type whose declarations the baseline record does not list, and whose unchanged partial declaration holds a modifier, can report that modifier as added.
 - Positional record parameters are read as the primary constructor only. The properties that C# generates from them have no key of their own.
+- Converting a classic extension method, such as `Foo(this string s, int n)`, into an extension-block member keeps the compiled method, so callers do not break. The script reads it as `member-removed` of `method Foo(this string,int)`.
 - Roslyn counts a lone CR, U+2028 and U+2029 as line breaks. In a file that uses them, a reported line can differ from `git`'s line.
 - On a machine whose NuGet cache does not hold `Microsoft.CodeAnalysis.CSharp` at the pinned version, the first run restores it and needs the network.
 
@@ -335,7 +367,7 @@ flowchart LR
         MS["modules_measure.cs<br/>unchanged, keeps its lexer"]
     end
     subgraph FIX[".claude/test-fixtures/modules-api-diff/"]
-        FX["case trees and READMEs<br/>texts re-pinned, eleven new cases"]
+        FX["case trees and READMEs<br/>texts re-pinned, eighteen new cases"]
     end
     subgraph ROOT["repository root"]
         DPP["Directory.Packages.props<br/>unchanged, pins 5.9.0"]
@@ -358,7 +390,7 @@ flowchart LR
     SET -->|permits| AD
 ```
 
-The API diff script now depends on one package, and nothing else in the repository depends on the script. The analyzer project restores the same package at the same version, so any machine that has restored `Brighter.slnx` already holds it in its cache. The measurement script is not on this diagram's dependency path: it keeps its lexer, and no code passes between the two scripts.
+The API diff script depends on one package, and nothing else in the repository depends on the script. The analyzer project restores the same package at the same version, so any machine that has restored `Brighter.slnx` already holds it in its cache. The measurement script is not on this diagram's dependency path: it keeps its lexer, and no code passes between the two scripts.
 
 ### Key Components
 
@@ -366,24 +398,28 @@ The API diff script now depends on one package, and nothing else in the reposito
 
 | Role | Type | Responsibilities | Responsibility classifier | Collaborators |
 | --- | --- | --- | --- | --- |
-| Chooses symbol sets | `SymbolSets` (new) | Collects a file's conditional symbols; decides the ordered symbol sets; warns when it caps them | deciding | Roslyn's parser |
-| Reads surfaces from syntax | `SurfaceReader` (new, replaces `SurfaceScanner`) | Parses each file under its symbol sets; walks namespaces, types and members; merges parses by M1 to M5; reads the baseline declaration paths of touched types; turns diagnostics into warnings | doing | `SymbolSets`, `MemberKey`, `DeclarationText`, `TypeSurface`, `BaselineFilter` |
-| Names a member | `MemberKey` (rewritten, now a record) | Knows a member's key and its kind and name; builds both from a declaration node | knowing, doing | `DeclarationText`, for compact parameter types |
+| Chooses symbol sets | `SymbolSets` (new) | Collects a file's conditional symbols from both sides; decides a type's ordered symbol sets from its symbol universe; warns when it bounds them | deciding | Roslyn's parser |
+| Reads surfaces from syntax | `SurfaceReader` (new, replaces `SurfaceScanner`) | Parses each file on each side under the symbol sets it needs; walks namespaces, types and members; builds each type's surface per symbol set by P1 to P4; reads the baseline declaration paths of touched types; turns diagnostics into warnings | doing | `SymbolSets`, `MemberKey`, `DeclarationText`, `TypeSurface`, `BaselineFilter` |
+| Names a member | `MemberKey` (rewritten as a record) | Knows a member's key and its kind and name; builds both from a declaration node | knowing, doing | `DeclarationText`, for compact parameter types |
 | Writes a declaration's text | `DeclarationText` (new) | Builds a member's normalised text and signature, a type's header parts and base entries, and compact parameter types | doing | Roslyn's `NormalizeWhitespace` |
-| Holds one type's surface | `TypeSurface` (changed) | Knows a type's kind, modifiers, base list, header parts, location and member variants on one side | knowing | `MemberSurface` |
-| Holds one member variant | `MemberSurface` (changed) | Knows one variant's key, kind and name, modifiers, text, signature, location and flags; decides whether it is public API in its owner | knowing, deciding | `TypeSurface` |
-| Compares surfaces | `SurfaceComparer` (changed) | Decides the candidates by ADR 0096's rules and the variant rule V1 to V5 | deciding | `TypeSurface`, `MemberSurface` |
+| Holds one type's surface | `TypeSurface` (changed) | Knows a type's kind, modifiers, base list, header parts, location and members on one side under one symbol set | knowing | `MemberSurface` |
+| Holds one member | `MemberSurface` (changed) | Knows one declaration's key, kind and name, modifiers, text, signature, location and flags; decides whether it is public API in its owner | knowing, deciding | `TypeSurface` |
+| Compares surfaces | `SurfaceComparer` (changed) | Decides the candidates under each symbol set by ADR 0096's rules | deciding | `TypeSurface`, `MemberSurface` |
+| Merges candidates by conditions | `ConditionMerger` (new) | Merges equal candidates from different symbol sets by C2; decides each candidate's `conditions` by C3 and C4 | doing, deciding | `ApiCandidate` |
+| Holds one candidate | `ApiCandidate` (changed: gains `Conditions`) | Knows one candidate's kind, type, member, texts, locations and conditions | knowing | `SourceLocation` |
+| Writes the candidates | `CandidateWriter` (changed) | Sorts the merged candidates after `ConditionMerger`, and writes them atomically, with `conditions` and schema version 2 | doing | — |
 | Holds a warning | `Warning` (changed: gains its path) | Knows one warning's path, line and text | knowing | — |
 
-`Invocation`, `OutputCheck`, `RootCheck`, `PathCheck`, `BaselineCheck`, `RevisionCheck`, `ScopeFiles`, `BaselineFilter`, `CandidateWriter`, `ApiCandidate` and `SourceLocation` keep ADR 0096's roles unchanged.
+`Invocation`, `OutputCheck`, `RootCheck`, `PathCheck`, `BaselineCheck`, `RevisionCheck`, `ScopeFiles`, `BaselineFilter` and `SourceLocation` keep ADR 0096's roles unchanged.
 
 ```mermaid
 classDiagram
     class SurfaceReader {
-        +ReadWholeTypes(files, read, readOtherSide, filter) SideSurfaces
+        +ReadWholeTypes(files, readBase, readHead, filter) TypeSurfaces
     }
     class SymbolSets {
-        +For(path, text) SymbolSetChoice
+        +ForFile(path, baseText, headText) FileSymbols
+        +ForType(identity, universe) SymbolSetChoice
     }
     class MemberKey {
         +Key string
@@ -400,25 +436,30 @@ classDiagram
     class TypeSurface
     class MemberSurface
     class SurfaceComparer
+    class ConditionMerger {
+        +Merge(perSetCandidates, symbolSets) candidates
+    }
     SurfaceReader --> SymbolSets : asks for symbol sets
     SurfaceReader --> MemberKey : names members with
     SurfaceReader --> DeclarationText : writes texts with
-    SurfaceReader --> TypeSurface : fills
-    TypeSurface --> MemberSurface : holds variants
+    SurfaceReader --> TypeSurface : fills, one per side and symbol set
+    TypeSurface --> MemberSurface : holds
     SurfaceComparer --> TypeSurface : compares
+    ConditionMerger --> SurfaceComparer : merges the candidates of
 ```
 
 #### `SymbolSets`
 
 | Member | Input | Output | Error conditions |
 | --- | --- | --- | --- |
-| `For(path, text)` | a file's repository-relative path and decoded text | the ordered symbol sets, the first always empty, and an optional bound warning at the first conditional directive's line | never throws. A file with no conditional directive gives one empty set |
+| `ForFile(path, baseText, headText)` | a file's repository-relative path, and its decoded text on each side, or nothing on a side where the file is absent | the file's symbols `S`, and the symbol sets under which S2 parses it | never throws. A file with no conditional directive gives one empty set |
+| `ForType(identity, universe)` | a type's identity and its symbol universe `U` | the ordered symbol sets by S4 to S6, the first always empty, and an optional bound warning | never throws |
 
 #### `SurfaceReader`
 
 | Member | Input | Output | Error conditions |
 | --- | --- | --- | --- |
-| `ReadWholeTypes(files, read, readOtherSide, filter)` | the changed files, a text reader for this side and one for the other side, and the baseline filter | this side's type surfaces by identity, and its warnings | never throws on malformed C#: a diagnostic becomes a warning. A `git` failure inside a reader propagates to the entry point's internal fault, status `70` |
+| `ReadWholeTypes(files, readBase, readHead, filter)` | the changed files, a text reader for each side, and the baseline filter | each type's surface per side and symbol set, each type's symbol sets, and the warnings | never throws on malformed C#: a diagnostic becomes a warning. A `git` failure inside a reader propagates to the entry point's internal fault, status `70` |
 
 The files that it reads are ADR 0096's: the changed and untracked files, plus every baseline declaration path of each touched type, read on both sides. Generated files are skipped by ADR 0096's rule.
 
@@ -433,7 +474,7 @@ The files that it reads are ADR 0096's: the changed and untracked files, plus ev
 | Member | Input | Output | Error conditions |
 | --- | --- | --- | --- |
 | `MemberText(declaration)` | a member node, or one declarator with its shared modifiers and type | the normalised text by steps 1 to 6 | none |
-| `Signature(declaration)` | the same | the text without the modifiers | none |
+| `Signature(declaration)` | the same | the text without the modifier tokens | none |
 | `HeaderParts(type)` | a type or delegate declaration | its type-parameter list, its constraint clauses and, for a delegate, its signature | none |
 | `BaseEntry(baseType)` | one base-list entry | the base type's normalised text | none |
 | `ParameterType(parameter)` | one parameter | the compact type with its modifiers | none |
@@ -442,29 +483,38 @@ The files that it reads are ADR 0096's: the changed and untracked files, plus ev
 
 | Member | Input | Output | Error conditions |
 | --- | --- | --- | --- |
-| `Compare(before, after, filter)` | both sides' surfaces and the baseline filter | the candidates, sorted as ADR 0096 states | none. Pairing reads `KindAndName` from the member and never searches a key string |
-| `NotInBaseline(before, after, filter)` | the same | the identities, unchanged from ADR 0096 | none |
+| `Compare(before, after, filter)` | both sides' surfaces of one type under one symbol set, and the baseline filter | the candidates under that symbol set, by ADR 0096's rules | none. Pairing reads `KindAndName` from the member and never searches a key string |
+| `NotInBaseline(before, after, filter)` | every type's surfaces | the identities that are public at the scope base under any symbol set | none |
+
+#### `ConditionMerger`
+
+| Member | Input | Output | Error conditions |
+| --- | --- | --- | --- |
+| `Merge(perSetCandidates, symbolSets)` | each type's candidates, keyed by symbol set, and each type's symbol sets | the candidates with `conditions`, by C2 to C4 | none |
 
 #### Where each type is touched
 
 | File | Type or section | Change |
 | --- | --- | --- |
 | `.claude/commands/refactor/modules_api_diff.cs` | directives at the top | **new**: `#:package Microsoft.CodeAnalysis.CSharp`, with no version, and the `Microsoft.CodeAnalysis` usings |
-| `.claude/commands/refactor/modules_api_diff.cs` | `SymbolSets`, `SurfaceReader`, `DeclarationText` | **new** |
-| `.claude/commands/refactor/modules_api_diff.cs` | `MemberKey` (`:1811-2049`), `MemberSurface` (`:760-771`), `TypeSurface` (`:773-835`), `SurfaceComparer` (`:873-1012`), `Warning` (`:753`) | **changed** as the roles table states |
-| `.claude/commands/refactor/modules_api_diff.cs` | the entry point (`:11-42`) | **changed**: it calls `SurfaceReader` and writes warnings after the candidate file |
+| `.claude/commands/refactor/modules_api_diff.cs` | `SymbolSets`, `SurfaceReader`, `DeclarationText`, `ConditionMerger` | **new** |
+| `.claude/commands/refactor/modules_api_diff.cs` | `MemberKey` (`:1811-2049`), `MemberSurface` (`:760-771`), `TypeSurface` (`:773-835`), `SurfaceComparer` (`:873-1012`), `Warning` (`:753`), `ApiCandidate` (`:758`), `CandidateWriter` (`:293-359`, `SCHEMA_VERSION` at `:296`) | **changed** as the roles table states |
+| `.claude/commands/refactor/modules_api_diff.cs` | the entry point (`:11-42`) | **changed**: it compares per symbol set, calls `ConditionMerger`, passes the merged candidates to `CandidateWriter`, which sorts them, and writes warnings after the candidate file |
 | `.claude/commands/refactor/modules_api_diff.cs` | `Token`, `DocBlock`, `LexedFile`, `CSharpLexer` (`:398-751`), `SurfaceScanner` (`:1014-1713`), `DirectiveBranches` (`:1715-1807`), `MemberName` (`:1809`) | **removed** |
-| `.claude/commands/refactor/modules_api_diff_tests.cs` | `RunRows` | **eleven new** case rows |
-| `.claude/test-fixtures/modules-api-diff/` | case READMEs | texts **re-pinned**, eleven **new** cases |
-| `.claude/commands/refactor/README.md` | *The API diff script* (`:816-835`) and *Known limitations of the two scripts* (`:837-856`) | **changed**: the script is no longer dependency-free, the offline sentence is added, and the limitations follow this ADR |
+| `.claude/commands/refactor/modules_api_diff_tests.cs` | `RunRows`, and the expected header's `schema_version` (`:539`) | **eighteen new** case rows; the header expects `2` |
+| `.claude/test-fixtures/modules-api-diff/` | case READMEs | texts **re-pinned**, `conditions` added, eighteen **new** cases |
+| `.claude/commands/refactor/README.md` | *The API diff script* (`:816-835`), *Known limitations of the two scripts* (`:837-856`), and the maintainers' note on the two lexer copies (`:882`) | **changed**: the script depends on one package, the offline sentence is added, the limitations follow this ADR, and the note is removed |
+| `.claude/commands/refactor/modules-check.md` | P6 (`:78-89`), the classification step (`:156`) and the finding example (`:212-218`) | **changed**: P6 verifies that the candidate file's `schema` is `refactor-modules-api-candidates` and its `schema_version` is `2`, and treats any other value as a tooling fault, with the outcome `candidates are not schema version 2`. The classification step and the finding form quote a non-null `conditions` in the Evidence. The example's text `void Spin(int times);` loses its `;` |
+| `docs/adr/0096-modules-check.md` | the candidate file's shape and example, `member-added-abstract`, the `TypeSurface` and `SurfaceComparer` roles, P6 and its outcomes, the finding's evidence, and Alternative 8 | **changed**: `conditions`, schema version 2 and its check at P6, and pointers to this ADR |
+| `docs/adr/0093-modules-measurement-script.md` | the Negative consequences | **changed**: the sentence that the API diff script carries a copy of `CSharpLexer` is removed |
 
 These are deliberately unchanged:
 
 - `modules_measure.cs`, its `CSharpLexer` (`modules_measure.cs:805`), its CLI, its record and its allow-list entry (ADR 0093).
 - `.claude/settings.json`. The entry at `:45` already permits `dotnet run` of the script with any arguments after `--out .work/modules/api-candidates.json`.
 - `Directory.Packages.props` and `src/Paramore.Brighter.Analyzer/Paramore.Brighter.Analyzer.csproj`.
-- The candidate file's schema, `refactor-modules-api-candidates`, and its `schema_version` of `1`.
-- ADR 0096's CLI, outcomes, kinds, pairing rule, baseline filter, check procedure and checklist.
+- The candidate file's schema name, `refactor-modules-api-candidates`, and the meaning of every field other than `conditions`. The value of `schema_version` is `2`, which this ADR decides.
+- ADR 0096's CLI, the script's outcomes, the kinds, the pairing rule, the baseline filter, the order of check's steps and check's checklist.
 - Every file under `src/` and `tests/`, and `Brighter.slnx` (NFR-11).
 
 ### Technology Choices
@@ -473,7 +523,7 @@ These are deliberately unchanged:
 
 ADR 0093's reasons still hold for the measurement script. FR-3 forbids that script any package. Its quantities, such as lines, references and type declarations, need only token-level precision, and a lexer gives that.
 
-The API diff script needs more. It compares declarations, so it must know where each declaration ends, what each parameter's type is, and which branch of an `#if` a member is in. Those are grammar questions, and the five bugfix records show that the hand-written answers stay partial. C-8 now allows the syntax API for this script alone. A syntax tree needs no references and no build, so the script keeps ADR 0096's model: read two texts, compare two surfaces.
+The API diff script needs more. It compares declarations, so it must know where each declaration ends, what each parameter's type is, and which branch of an `#if` a member is in. Those are grammar questions, and the five bugfix records show that the hand-written answers stay partial. C-8 allows the syntax API for this script alone. A syntax tree needs no references and no build, so the script keeps ADR 0096's model: read two texts, compare two surfaces.
 
 #### Why a version-less `#:package` directive
 
@@ -481,11 +531,17 @@ C-8 asks for the version that `Directory.Packages.props` pins. A file-based app 
 
 The package brings its own dependencies, such as `Microsoft.CodeAnalysis.Common`. The script names no other package and no `#:project`.
 
-#### Why the union of branches, parsed per symbol set
+#### Why every branch is parsed, per symbol set
 
 A member that exists only under `NETSTANDARD2_0` is still shipped API in the `netstandard2.0` assembly, so the script must read every branch. Roslyn reads only the active branch of each group. Parsing once per symbol set gives one well-formed tree per combination. Each tree has its own correct brace structure, which the lexer's single structure could not give.
 
-The symbols come from the file itself, because C-8 forbids project evaluation. A target-framework list such as `$(BrighterTargetFrameworks)` lives in `src/Directory.Build.props:42`, and reading it would mean evaluating MSBuild. Every subset of a file's own symbols selects every branch that any build could select, plus combinations that no build uses. Reading extra combinations costs a few parses. Missing a real combination would cost a missed break.
+The symbols come from the files themselves, because C-8 forbids project evaluation. A target-framework list such as `$(BrighterTargetFrameworks)` lives in `src/Directory.Build.props:42`, and reading it would mean evaluating MSBuild. Every subset of a type's symbol universe selects every branch that any build could select, plus combinations that no build uses. Reading extra combinations costs a few parses. Missing a real combination would cost a missed break.
+
+#### Why compare per symbol set rather than over the union
+
+ADR 0093's measurement reads every branch together, because a reference in any branch is coupling that some build has. An API break is different. Each target framework ships its own assembly, and a caller binds to one of them. A member that leaves the `netstandard2.0` branch is a break for `netstandard2.0` callers, even though the `net8.0` assembly still has it.
+
+A union of branches hides that break. The member is still present in the union at the head, so nothing seems removed. Comparing under each symbol set compares one possible assembly with the same assembly at the head. The `conditions` field names the symbol sets that a candidate holds under. The main agent maps those symbol sets to target frameworks when it classifies the candidate under FR-16.
 
 #### Why `NormalizeWhitespace` rather than a hand-written joiner
 
@@ -493,7 +549,7 @@ C-8 requires the text to come from the syntax tree, not from hand-written rules.
 
 #### Why no member text ends with `;`
 
-A `;` carries no contract. In the old texts, it marked only whether a declaration happened to have a body or an initialiser. That gave false `member-signature-changed` candidates when a field gained an initialiser, when an interface method gained a default body, and when a field-like event became an accessor event. Without the `;`, those changes leave the text unchanged. Whether a member is abstract is a separate fact, and the script reads it from the syntax.
+A `;` carries no contract. In the lexer's texts, it marked only whether a declaration happened to have a body or an initialiser. That gave false `member-signature-changed` candidates when a field gained an initialiser, when an interface method gained a default body, and when a field-like event became an accessor event. Without the `;`, those changes leave the text unchanged. Whether a member is abstract is a separate fact, and the script reads it from the syntax.
 
 #### Why string and character literal contents stay blanked
 
@@ -505,48 +561,59 @@ The cost is real. A public string constant's value is copied into callers when t
 
 The repository compiles with `<LangVersion>latest</LangVersion>` (`Directory.Build.props:3`). A parse at `Preview` accepts everything that the pinned compiler knows, including C# 14's extension blocks and compound assignment operators. A parse at an older version would report newer syntax as diagnostics and could mis-shape the tree. The pinned package fixes what `Preview` means, so the parse is reproducible.
 
-#### Why the candidate file keeps schema version 1
+#### Why the candidate file moves to schema version 2
 
-The file is transient. Check reads it in the same run that writes it, and a re-run overwrites it. Its fields and their meanings do not change. Only the text form changes, and check uses the texts as evidence, not as keys. A version bump would protect no reader.
+The new field changes what a candidate means. One type, member and kind can appear more than once, each under different conditions, and a candidate with conditions holds under some symbol sets only. A reader that ignores `conditions` would read such candidates as duplicates, or as changes under every symbol set. Check must read the field, so the version is `2`. Check's P6 verifies that the candidate file's `schema` is `refactor-modules-api-candidates` and its `schema_version` is `2`, and treats any other value as a tooling fault. The file is transient, and check reads it in the run that writes it, so no stored file needs migrating.
 
 ### Implementation Approach
 
 Numbered in commit order. Each behavioural step is test-first: its rows and fixtures land red, then the code makes them green. Run `tasks.md`'s S1 before each commit.
 
-1. **Documentation.** Amend ADR 0096's scanning sections to point here, and amend `specs/0039-refactor-modules/tasks.md`: S9 (`:68`) no longer forbids `#:package` for `modules_api_diff.cs`, and S11 (`:72`) no longer applies to it.
+1. **Documentation.** Implementing this ADR needs a new phase in `specs/0039-refactor-modules/tasks.md`, holding steps 2 to 8, and a fresh tasks approval. `.tasks-approved` freezes `tasks.md`'s content, and the spec workflow changes an approved `tasks.md` only through `/spec:tasks` and a new `/spec:approve tasks`. The same approval covers these amendments:
+    - S9 (`:68`) gains an exception for `modules_api_diff.cs`: it may carry the version-less `#:package` directive, and it uses `Microsoft.CodeAnalysis.CSharp` beside the base class library.
+    - S11 (`:72`) applies to `modules_measure.cs` only, and risk K6 (`:97`) retires with it.
+    - T18.10 retires. *Parse warnings* replaces its no-warning rule: a stray `#endif`, `#else` or `#elif` gives one warning line, and the `stray-directive` case pins it. T18.11 keeps its behaviour and loses its dependency on T18.10.
+    - T24.5, T24.6, T24.15, T24.18 and T24.20 retire, because the code they refactor is deleted.
+    - T24.16, T24.17 and T24.19 name code that this ADR rewrites or deletes. Each is re-scoped to the code that remains, or retired when nothing remains. A re-scoped task drops its dependencies on retired tasks, such as T24.17's on T24.5 and T24.19's on T24.6 and T24.15.
+    - T16.9 (`:1633`) expects schema version `2`.
+    - T22.5's note that the two lexer copies must change together is removed from the README in step 7.
 2. **Structural.** Add `#:package Microsoft.CodeAnalysis.CSharp` and the `Microsoft.CodeAnalysis` and `Microsoft.CodeAnalysis.CSharp` usings at the top of `modules_api_diff.cs`, with no caller. Confirm that all 72 rows stay green, and that the pre-check row (`modules_api_diff_tests.cs:849-860`) still sees empty standard output after a cold restore. If a restore writes to standard output, make the pre-check run `dotnet build` on the script first, so that every later row starts warm.
 3. **Behavioural.** Land the new cases `const-field-values`, `field-declarators`, `event-declarators`, `interface-static-field`, `default-interface-implementation`, `array-parameter` and `tuple-first-narrowing`, and re-pin every existing README's texts, all red. Add `DeclarationText`, `MemberKey` as a record, the new `MemberSurface` fields (`KindAndName`, `Signature`, `IsAbstract`), and `SurfaceReader`, with a single empty symbol set for now. Switch the entry point from `SurfaceScanner.ScanWholeTypes` (`:1016`) to `SurfaceReader.ReadWholeTypes`. `SurfaceComparer` reads `KindAndName` and `IsAbstract` instead of `KindAndName(key)` (`:996`) and `IsAbstractIn` (`:767`). Use `comment_census.cs`'s `ArgumentList` pattern for any new process call, and none should be needed.
 4. **Structural.** Delete `Token`, `DocBlock`, `LexedFile`, `CSharpLexer`, `SurfaceScanner`, `MemberName` and the old `MemberKey` body, which step 3 left with no caller. All rows stay green.
-5. **Behavioural.** Land `if-directive-variants` and `if-directive-nested`, red. Add `SymbolSets`, the merge rules M1 to M5 in `SurfaceReader`, and the variant rule V1 to V5 in `SurfaceComparer`, through a `TypeSurface.Variants(key)` that replaces `Member(key)` (`:834`). Delete `DirectiveBranches`. Confirm that `if-directive` keeps its expectation.
-6. **Behavioural.** Land `parse-diagnostics` and `extension-block`, red. Set `LanguageVersion.Preview` and `DocumentationMode.None`, give `Warning` its path, collect error diagnostics with the invariant culture, and write the warning lines after `CandidateWriter.Write`.
-7. **Documentation.** Update the refactor README. Replace "a second dependency-free C# file-based app" and "with a copy of the measurement script's lexer" (`:818`). Add NFR-8's offline sentence. Replace the API diff items of the known-limitations list (`:839`, `:850-856`) with this ADR's list.
+5. **Behavioural.** Land the eight `if-directive-*` cases, add `"conditions":null` to every other README's expected lines, and set the test script's expected `schema_version` to `2`, all red. Rewrite the `if-directive` README's prose to the per-set explanation that *The acceptance suite* gives, and give its expected line `conditions` `["(none)"]`. Add `SymbolSets` with S1, S2, U1 and S4 to S6, and the per-symbol-set surfaces P1 to P4 in `SurfaceReader`. Add the per-symbol-set comparison C1 in the entry point, and `ConditionMerger` with C2 to C4. Add `ApiCandidate.Conditions`, and `CandidateWriter`'s `conditions` field, tie-break and schema version 2. Delete `DirectiveBranches`.
+6. **Behavioural.** Land `parse-diagnostics`, `stray-directive` and `extension-block`, red. Set `LanguageVersion.Preview` and `DocumentationMode.None`, give `Warning` its path, collect error diagnostics with the invariant culture, and write the warning lines after `CandidateWriter.Write`.
+7. **Documentation.** Update the refactor README. Replace "a second dependency-free C# file-based app" and "with a copy of the measurement script's lexer" (`:818`). Add NFR-8's offline sentence and one sentence on `conditions`. Replace the API diff items of the known-limitations list (`:839`, `:850-856`) with this ADR's list. Remove the note that the two lexer copies must change together (`:882`). In `modules-check.md`, make P6 verify the candidate file's `schema` and `schema_version` `2`, with the tooling-fault outcome `candidates are not schema version 2`. Make the classification step and the finding form quote a non-null `conditions` in the Evidence. Remove the `;` from the example's `void Spin(int times);`.
 8. **Verification, by hand.**
     1. Run every S1 script; each exits `0`.
     2. With the network off and the package cached, run the test script; it exits `0`.
-    3. Repeat bugfix 0067's smoke run over all 907 files under `src/`, with every public member narrowed to `internal` at the head. Confirm exit `0`, no `[]` lost from any key, no modifier glued to a tuple, and no warning other than ones that name real syntax errors. Record the wall time beside the lexer run's measured 88 seconds, which included `git`.
-    4. Run the script against `MySqlLockingProvider.cs` unchanged on both sides, and confirm that `DisposeAsync()`'s two variants give no candidate.
+    3. Repeat bugfix 0067's smoke run over all 907 files under `src/`, with every public member narrowed to `internal` at the head. Confirm exit `0`, no `[]` lost from any key, no modifier glued to a tuple, and no warning other than ones that name real syntax errors. Record the wall time.
+    4. Run the script against `MySqlLockingProvider.cs` unchanged on both sides, and confirm that `DisposeAsync()` gives no candidate. Make its `NETSTANDARD2_0` branch `async` on a scratch branch, and confirm one `member-modifiers-changed` with `conditions` `["NETSTANDARD2_0"]`.
 
 ## Consequences
 
 ### Positive
 
-- Every bugfix 0068 ruling holds: const values are seen, each declarator is its own member, and initialisers, default interface bodies and event forms give no spurious candidate (FR-25, MS-8).
-- Array parameter types keep `[]`, so overloads no longer collide, and narrowing a tuple-first method gives only `member-modifiers-changed`.
-- Every `#if` branch is read with a correct brace structure, and a member that differs per framework is compared as variants, not as a removal and an addition (C-8).
+- Bugfix 0068's rulings keep their intent: const values are seen, each declarator is its own member, and initialisers, default interface bodies and event forms give no spurious candidate (FR-25, MS-8). *Why no member text ends with `;`* replaces the rulings' trailing-`;` text form.
+- Array parameter types keep `[]`, so two overloads that differ only in an array parameter have different keys, and narrowing a tuple-first method gives only `member-modifiers-changed`.
+- Every `#if` branch is read with a correct brace structure (C-8).
+- A change confined to one target framework's branch is seen: a removal, a narrowing, an abstract addition, an obsolete error, a type removal or a base-list removal. Its `conditions` names the symbol sets that select the branch (FR-25, MS-8).
+- A member that differs per framework and is unchanged gives no candidate.
 - The 1,100-odd lines of hand-written lexing and scanning leave the script, and so does the duty to keep two lexer copies in step. S11 retires for this script.
-- New C# syntax parses when the pinned package knows it, and malformed or unknown syntax now produces the warning that ADR 0096 promised.
-- The allow-list, the CLI, the candidate file and check's procedure are unchanged (NFR-6, AC-59).
+- New C# syntax parses when the pinned package knows it, and malformed or unknown syntax produces the warning that ADR 0096 promised.
+- The allow-list and the CLI are unchanged (NFR-6, AC-59). Check's P6 verifies the candidate file's schema version `2`, and check's Evidence quotes a candidate's `conditions`. The order of check's steps and its checklist are otherwise unchanged.
 - The measurement script and its record are untouched (FR-3, ADR 0093).
 
 ### Negative
 
-- The script now needs a NuGet restore. A machine with an empty cache needs the network once, and an offline first run fails with `dotnet run`'s status `1`, which check reports as a tooling fault (NFR-8).
+- The script needs a NuGet restore. A machine with an empty cache needs the network once, and an offline first run fails with `dotnet run`'s status `1`, which check reports as a tooling fault (NFR-8).
 - The script's first build after an edit is slower, because it restores and compiles against the package. Roslyn's assemblies also add start-up time to every run. Neither cost is measured yet.
 - Every fixture text is re-pinned. A reviewer must check the new texts against the rules once, because the printer's output is pinned and not derived by hand.
 - `NormalizeWhitespace` quirks, such as `string? )`, appear in `check.md`'s evidence.
 - A string constant's value change is not seen, although it is binary-relevant.
-- A key with several variants that changes in more than one branch gives one candidate with LF-joined texts, which is harder to read than a pair.
-- Symbol combinations that no build uses are parsed too, and can produce warnings that describe no real build.
+- One change can give several candidates when it differs per symbol set, so the candidate count can grow with the number of branches.
+- The candidate file moves to schema version 2, and every expected candidate line in the fixtures gains `conditions`.
+- Symbol combinations that no build uses are compared too. They can produce warnings, and candidates whose `conditions` describe no shipped build. For example, a member under `#if DEBUG_CONTEXT` that is removed gives a candidate whose `conditions` name `DEBUG_CONTEXT`, although no shipped build defines it.
+- Converting a classic extension method into an extension-block member reads as a removal, although callers do not break.
 - Bumping Roslyn in `Directory.Packages.props` for the analyzer also changes the script's printer. A printer change would alter texts on both sides alike, but it can break the fixture expectations.
 
 ### Risks and Mitigations
@@ -554,14 +621,13 @@ Numbered in commit order. Each behavioural step is test-first: its rows and fixt
 - **Risk: a restore writes to standard output**, which ADR 0096 and the test script forbid. Mitigation: step 2 checks a cold restore. The pre-check row warms the build before any other row, and check reads the candidates from a file, never from standard output.
 - **Risk: the pinned package lags the SDK's compiler**, so syntax that builds gives a parse diagnostic. Mitigation: the diagnostic becomes a warning, candidates still come from the recovered tree, and the fix is a version bump in `Directory.Packages.props`.
 - **Risk: central package management stops supplying the version**, for example if `ManagePackageVersionsCentrally` is turned off or the script is copied out of the repository. Mitigation: the restore then fails with a NuGet error, and check reports `exited 1` as a tooling fault. Nothing runs at an unpinned version.
-- **Risk: a nested `#if` inside disabled text is not reported as a directive.** Mitigation: S3 re-parses with every symbol defined until no new symbol appears, and `if-directive-nested` pins the behaviour.
 - **Risk: Roslyn's text output changes between package versions.** Mitigation: the version is pinned, both sides use one version in one run, and a bump runs the fixture suite under S1.
 
 ## Alternatives Considered
 
 ### Alternative 1: Keep the lexer and fix each defect
 
-This is the do-nothing option. Each of bugfix 0068's rulings, and both of 0067's older defects, would get its own rule and fixture. No package and no restore would be needed. But each rule would again cover only the forms someone thought of, as the five bugfix records show. The `#if` brace-structure problem has no lexical fix at all. C-8 now requires keys and texts to come from a syntax tree.
+This is the do-nothing option. Each of bugfix 0068's rulings, and both of 0067's older defects, would get its own rule and fixture. No package and no restore would be needed. But each rule would again cover only the forms someone thought of, as the five bugfix records show. The `#if` brace-structure problem has no lexical fix at all. C-8 requires keys and texts to come from a syntax tree.
 
 ### Alternative 2: `Microsoft.CodeAnalysis.PublicApiAnalyzers`
 
@@ -577,7 +643,7 @@ The .NET SDK ships `Microsoft.CodeAnalysis.CSharp.dll`, so no restore would be n
 
 ### Alternative 5: A `#:package` directive with an explicit version
 
-`#:package Microsoft.CodeAnalysis.CSharp@5.9.0` states the version in the file. It duplicates the pin, so the analyzer and the script can drift apart. Under central package management, a version on a reference is either refused or treated as an override, and neither is the pinned version that C-8 asks for.
+`#:package Microsoft.CodeAnalysis.CSharp@5.9.0` states the version in the file. It duplicates the pin, so the analyzer and the script can drift apart. Under central package management, NuGet refuses it with NU1008.
 
 ### Alternative 6: `#:project` on the analyzer project
 
@@ -591,36 +657,39 @@ One parse per file would be simplest. Every member under `#if NETSTANDARD2_0` or
 
 The symbols that a build defines would select exactly the real branches. They come from `<TargetFrameworks>` values such as `$(BrighterTargetFrameworks)`, which need MSBuild evaluation, and C-8 forbids it. A file can also be compiled into several projects.
 
-### Alternative 9: A hand-written joiner over Roslyn's tokens
+### Alternative 9: Compare the union of branches
+
+Each side's surface would be the union of every symbol set's surface, and a key with several texts would be compared as a set of texts. This gives one candidate per change and no `conditions` field. But a member that leaves the `netstandard2.0` branch and stays in the others is still in the union at the head, so its removal is never a candidate. The same holds for a narrowing, an abstract addition or a base-list entry in one branch. Brighter ships a `netstandard2.0` assembly, so the union would miss the breaks that `#if` makes likely.
+
+### Alternative 10: A hand-written joiner over Roslyn's tokens
 
 Joining the tree's tokens with ADR 0096's spacing rule would keep every existing fixture text. It would also keep a second printer to maintain beside Roslyn's own. `NormalizeWhitespace` already gives one canonical text, and re-pinning the fixtures is a one-time cost.
 
-### Alternative 10: Every member text ends with `;`
+### Alternative 11: Every member text ends with `;`
 
 A uniform `;` would also remove the field-initialiser noise. A default interface body and an accessor event have no `;`, so those changes would still read as signature changes. Removing the `;` from every text handles all three cases with one rule.
 
-### Alternative 11: Show string and character literal contents
+### Alternative 12: Show string and character literal contents
 
 A string constant's value change would become visible. Every wording edit in a string default value would become a candidate as well, and the `noise` fixture's meaning would change. *Why string and character literal contents stay blanked* gives the trade-off.
 
 ## References
 
 - Parent: [specs/0039-refactor-modules/requirements.md](../../specs/0039-refactor-modules/requirements.md)
-  - C-8, the API diff script's mechanism
+  - C-8, the API diff script's mechanism and its documented limitations
   - NFR-8, offline once the package is cached
   - FR-25, MS-8's detection
   - FR-16, the classes that the candidates feed
-  - NFR-2 and C-9, documented limitations
   - NFR-6 and AC-59, the three allow-list entries
   - AC-47, the three MS-8 fixture cases
   - NFR-11, no product change
 - Related ADRs (this ADR supersedes none of them):
   - [0096-modules-check](0096-modules-check.md): the API diff script's CLI, candidate file, kinds, comparison and pairing, and check. This ADR replaces its scanning sections and leaves it Accepted
-  - [0093-modules-measurement-script](0093-modules-measurement-script.md): the measurement script, whose lexer stays, and whose reasons for a lexer still hold there
+  - [0093-modules-measurement-script](0093-modules-measurement-script.md): the measurement script, whose lexer stays, and which reads every `#if` branch together
   - [0037-provide-roslyn-analyzers-for-brighter](0037-provide-roslyn-analyzers-for-brighter.md) and [0054-roslyn-analyzer-extensions-for-pipeline-validation](0054-roslyn-analyzer-extensions-for-pipeline-validation.md): the analyzer that already restores `Microsoft.CodeAnalysis.CSharp` at the pinned version
   - [0094-refactor-modules-flow-commands-and-gate](0094-refactor-modules-flow-commands-and-gate.md): the working directory `.work/modules/` and the README's flow section
   - [0072-show-me-command-resolution-and-output](0072-show-me-command-resolution-and-output.md): why a script's contract never uses standard output
   - [0092-routing-fixtures-and-test-scripts](0092-routing-fixtures-and-test-scripts.md): file-based apps cannot share code
 - Bugfix records: `bugfixes/0068-api-diff-const-field-values/bugfix.md`; `bugfixes/0067-api-diff-tuple-in-generic-keys/bugfix.md`, *Fix*; `bugfixes/0063-api-diff-removed-property-crash/`, `bugfixes/0065-api-diff-enum-members-unscanned/`, `bugfixes/0066-api-diff-operator-keys/`
-- Code and configuration: `.claude/commands/refactor/modules_api_diff.cs`, `.claude/commands/refactor/modules_api_diff_tests.cs`, `.claude/test-fixtures/modules-api-diff/`, `.claude/commands/refactor/modules_measure.cs`, `.claude/commands/refactor/README.md`, `.claude/settings.json`, `Directory.Packages.props`, `Directory.Build.props`, `src/Directory.Build.props`, `src/Paramore.Brighter.Analyzer/Paramore.Brighter.Analyzer.csproj`, `specs/0039-refactor-modules/tasks.md`
-- External references: [Roslyn syntax API overview](https://learn.microsoft.com/dotnet/csharp/roslyn-sdk/work-with-syntax); [`SyntaxNode.NormalizeWhitespace`](https://learn.microsoft.com/dotnet/api/microsoft.codeanalysis.syntaxnodeextensions.normalizewhitespace); [`CSharpParseOptions`](https://learn.microsoft.com/dotnet/api/microsoft.codeanalysis.csharp.csharpparseoptions); [C# preprocessor directives](https://learn.microsoft.com/dotnet/csharp/language-reference/preprocessor-directives); [file-based apps](https://learn.microsoft.com/dotnet/core/sdk/file-based-apps); [central package management](https://learn.microsoft.com/nuget/consume-packages/central-package-management); [Breaking change rules for .NET](https://learn.microsoft.com/dotnet/core/compatibility/library-change-rules)
+- Code and configuration: `.claude/commands/refactor/modules_api_diff.cs`, `.claude/commands/refactor/modules_api_diff_tests.cs`, `.claude/test-fixtures/modules-api-diff/`, `.claude/commands/refactor/modules_measure.cs`, `.claude/commands/refactor/README.md`, `.claude/settings.json`, `Directory.Packages.props`, `Directory.Build.props`, `src/Directory.Build.props`, `src/Paramore.Brighter.Locking.MySql/MySqlLockingProvider.cs`, `src/Paramore.Brighter.Analyzer/Paramore.Brighter.Analyzer.csproj`, `specs/0039-refactor-modules/tasks.md`
+- External references: [Roslyn syntax API overview](https://learn.microsoft.com/dotnet/csharp/roslyn-sdk/work-with-syntax); [`SyntaxNode.NormalizeWhitespace`](https://learn.microsoft.com/dotnet/api/microsoft.codeanalysis.syntaxnodeextensions.normalizewhitespace); [`CSharpParseOptions`](https://learn.microsoft.com/dotnet/api/microsoft.codeanalysis.csharp.csharpparseoptions); [`DirectiveTriviaSyntax.IsActive`](https://learn.microsoft.com/dotnet/api/microsoft.codeanalysis.csharp.syntax.directivetriviasyntax.isactive); [C# preprocessor directives](https://learn.microsoft.com/dotnet/csharp/language-reference/preprocessor-directives); [file-based apps](https://learn.microsoft.com/dotnet/core/sdk/file-based-apps); [central package management](https://learn.microsoft.com/nuget/consume-packages/central-package-management); [Breaking change rules for .NET](https://learn.microsoft.com/dotnet/core/compatibility/library-change-rules)

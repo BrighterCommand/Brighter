@@ -1218,7 +1218,7 @@ This spec adds or changes nothing under `src/` or `tests/`, and it adds no proje
   member-level marker releases nothing.
 - **C-8** Mechanism is a design decision.
   - **The measurement script** is lexical (NFR-2). Roslyn is not an option for it, because FR-3 forbids package references.
-  - **The API diff script (MS-8)** parses with Roslyn's syntax API. It references `Microsoft.CodeAnalysis.CSharp` at the version `Directory.Packages.props` pins, and no other package. It builds syntax trees only: no compilation, no semantic model and no project evaluation. Every member's key and text come from the syntax tree, not from hand-written parsing rules. The ADR decides how the package is referenced and which `#if` branches are parsed.
+  - **The API diff script (MS-8)** parses with Roslyn's syntax API. It references `Microsoft.CodeAnalysis.CSharp` at the version `Directory.Packages.props` pins, and no other package. It builds syntax trees only: no compilation, no semantic model and no project evaluation. Every member's key and text come from the syntax tree, not from hand-written parsing rules. The ADR decides how the package is referenced and which `#if` branches are parsed. The API diff script's known limitations are listed in `.claude/commands/refactor/README.md` and are not defects.
 - **C-9** Known lexical limitations, which are accepted and documented:
   - `#if` branches are not evaluated, so both branches are read
   - `<Compile Include>` linked files are not attributed to the linking project

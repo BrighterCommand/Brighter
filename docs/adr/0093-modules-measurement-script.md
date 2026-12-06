@@ -580,7 +580,6 @@ Numbered in commit order. Each behavioural step is test-first: the fixture and i
 - A person cannot point the script at a tracked fixture directory. The test script, or a hand copy that strips the `.fixture` suffixes, is the only way to run a fixture.
 - The `candidates` fixture's hub modules and pinning test files are generated, so a reader sees their arithmetic in a README, not their files.
 - The acceptance figures are not a regression test. After acceptance, nothing fails when the lexer drifts on the real tree in a way no fixture covers.
-- ADR 0096's API diff script carries a copy of `CSharpLexer`, so a lexer fix must be made in both files.
 - The output-path refusals mean a person who wants a record elsewhere must write it to the working directory and copy it.
 - Behaviour on Windows is untested. In particular, whether the confinement check accepts `{root}/specs/` and `{root}/.work/modules/` with `\` separators has not been checked there.
 

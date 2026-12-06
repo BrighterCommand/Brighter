@@ -153,7 +153,7 @@ After ADR 0094's K8, check applies these steps in order. A step that stops print
 | P3 | Resolve the scope to a scope base, a scope head and paths, and map each scope path to its pathspec by *The scope*'s `src/` rule | the scope message | nothing |
 | P4 | Read the interim state: whether `tasks.md` exists, and its counts of open and all top-level tasks | — | nothing |
 | P5 | Record the working-tree state, `git status --porcelain -- src tests`, and `git rev-parse HEAD` | — | nothing |
-| P6 | Prepare `.work/modules/` by the measurement-run block's two preparation steps, then run the API diff script into `.work/modules/api-candidates.json`, with one `--path` per pathspec that P3's `src/` rule gave. For a paths scope in which no path lies under `src/`, skip this step: the script does not run, and MS-8 has no candidates | the API diff tooling-fault message | `.work/modules/api-candidates.json`, and `.work/.gitignore` when absent; nothing when the step is skipped |
+| P6 | Prepare `.work/modules/` by the measurement-run block's two preparation steps, then run the API diff script into `.work/modules/api-candidates.json`, with one `--path` per pathspec that P3's `src/` rule gave. For a paths scope in which no path lies under `src/`, skip this step: the script does not run, and MS-8 has no candidates. A candidate file whose `schema` is not `refactor-modules-api-candidates`, or whose `schema_version` is not `2`, is a tooling fault | the API diff tooling-fault message | `.work/modules/api-candidates.json`, and `.work/.gitignore` when absent; nothing when the step is skipped |
 | P7 | Run the measurement-run block with `{out}` as `"specs/{dir}/after.json"`. On exit 0, compute the SHA-256 of `after.json` with `shasum -a 256`, or `sha256sum` where `shasum` is absent, as P2 does, then Grep `after.json`'s `schema_version` | the block's no-modules or tooling-fault message, or the schema message | `after.json`, only on exit 0 |
 | P8 | Build `## Comparison` and `## Targets` from the record diff and the target rows | — | nothing |
 | P9 | Apply MS-1 to MS-7 to the records and `## Moves`. Classify each API candidate under FR-16 by reading its declaration | — | nothing |
@@ -193,7 +193,7 @@ Could not resolve the scope {argument}: {git's first error line}. Nothing was wr
 Check stopped: the drafted check.md still fails checks {ids} after one revision, so check.md was not written. after.json was replaced; re-run /refactor:modules-check.
 ```
 
-`{outcome}` follows ADR 0094's mapping: `usage error` for `2`, `internal fault` for `70`, `candidates do not parse` for an unreadable file, and `exited {n}` otherwise. `{recorded}` is `none` when the `**Record**` line is absent. The schema message names `baseline.json` at P2 and `after.json` at P7.
+`{outcome}` follows ADR 0094's mapping: `usage error` for `2`, `internal fault` for `70`, `candidates do not parse` for an unreadable file, `candidates are not schema version 2` for another schema or version, and `exited {n}` otherwise. `{recorded}` is `none` when the `**Record**` line is absent. The schema message names `baseline.json` at P2 and `after.json` at P7.
 
 #### The scope
 
@@ -393,9 +393,9 @@ The roles from *Invocation* to *Candidate writer* are types inside `modules_api_
 | Reads the command line | `Invocation` | Parses the options; confines the output path; checks the repository root | deciding | — |
 | Finds the scope's files | `ScopeFiles` | Lists the changed `src/**/*.cs` files between the scope base and scope head, and reads each side's text | doing | `git` |
 | Reads surfaces from syntax trees | `SurfaceReader`, with `SymbolSets`, `MemberKey` and `DeclarationText` | See ADR 0097 § Key Components | doing | — |
-| Holds one type's surface | `TypeSurface` | Knows a type's header, modifiers, base list, attributes, members and nested types on one side | knowing | — |
+| Holds one type's surface | `TypeSurface` | Knows a type's header, modifiers, base list, attributes, members and nested types on one side, under one symbol set (ADR 0097) | knowing | — |
 | Filters by the baseline | `BaselineFilter` | Decides whether a type is public and unmarked in the baseline record | deciding | `baseline.json` |
-| Compares surfaces | `SurfaceComparer` | Decides which differences between two surfaces are candidates, and of which kind | deciding | `TypeSurface` |
+| Compares surfaces | `SurfaceComparer` | Decides which differences between two surfaces are candidates, and of which kind, under each symbol set. ADR 0097's `ConditionMerger` merges the results | deciding | `TypeSurface` |
 | Writes the candidates | `CandidateWriter` | Sorts and writes the candidates atomically, one per line | doing | — |
 | Builds a scratch repository | `ScratchRepository` | Commits a fixture's base tree, lays its head tree over it, and optionally commits it | doing | `git` |
 | Runs the script | `ApiDiffRun` | Runs the API diff script as a child; captures its exit status, standard error and output | doing | — |
@@ -448,7 +448,7 @@ The output follows ADR 0093's layout: an indented top-level object, one compact 
 ```json
 {
   "schema": "refactor-modules-api-candidates",
-  "schema_version": 1,
+  "schema_version": 2,
   "scope": {"base":"3f2c…","head":null,"paths":[]},
   "files": [
     {"path":"src/Acme/IWidget.cs","status":"modified"}
@@ -457,7 +457,7 @@ The output follows ADR 0093's layout: an indented top-level object, one compact 
     "Acme.Gadget"
   ],
   "candidates": [
-    {"kind":"member-removed","type":"Acme.IWidget","member":"method Spin(int)","before":"void Spin(int times)","after":null,"base":{"path":"src/Acme/IWidget.cs","line":12},"head":null}
+    {"kind":"member-removed","type":"Acme.IWidget","member":"method Spin(int)","before":"void Spin(int times)","after":null,"base":{"path":"src/Acme/IWidget.cs","line":12},"head":null,"conditions":null}
   ]
 }
 ```
@@ -467,9 +467,9 @@ The output follows ADR 0093's layout: an indented top-level object, one compact 
 | `scope` | `base` sha, `head` sha or `null` for the working tree, `paths` as given | — |
 | `files[]` | each changed or untracked `src/**/*.cs` path the script read, and `modified`, `added` or `deleted` | `path` |
 | `not_in_baseline[]` | identities of types public at the scope base whose identity the baseline record does not hold | ordinal |
-| `candidates[]` | `kind`; `type`, the identity, with `+` before a nested type's name; `member`, the member key or `null`; `before` and `after`, the normalised declaration text for a member kind, the text *The candidate kinds* gives for a type-level kind, or `null`; `base` and `head`, a `{path, line}` or `null` | `type`, then `member`, then `kind` |
+| `candidates[]` | `kind`; `type`, the identity, with `+` before a nested type's name; `member`, the member key or `null`; `before` and `after`, the normalised declaration text for a member kind, the text *The candidate kinds* gives for a type-level kind, or `null`; `base` and `head`, a `{path, line}` or `null`; `conditions`, `null` or the `#if` symbol sets the candidate holds under | `type`, then `member`, then `kind`, then `conditions` |
 
-ADR 0097 states member keys, normalised text, type-level texts and locations.
+ADR 0097 states member keys, normalised text, type-level texts, locations and `conditions`.
 
 The file is a transient input, not a record. It lives in the working directory, ADR 0094's self-ignoring `.work/modules/`, and a re-run overwrites it. Suggest's closing question may delete it with the rest of the directory.
 
@@ -484,11 +484,11 @@ The file is a transient input, not a record. It lives in the working directory, 
 | `type-header-changed` | the type-parameter list or its constraints differ, or a delegate's signature differs |
 | `type-base-removed` | a base-list entry at the scope base is absent at the scope head, one candidate per entry |
 | `interface-base-added` | an interface's base list gains an entry |
-| `type-obsolete-error` | an `Obsolete` attribute whose arguments hold the token `true` is on the type at the scope head and not at the scope base |
+| `type-obsolete-error` | an `Obsolete` attribute whose arguments hold the literal `true` is on the type at the scope head and not at the scope base |
 | `member-removed` | a public-API member key at the scope base has no match at the scope head and is not paired |
 | `member-signature-changed` | a key matches but the normalised text differs other than in modifiers; or exactly one base key and one head key of the same kind and name are unmatched, and they are paired |
 | `member-modifiers-changed` | a key matches and its modifier set differs, including narrowing to an access that is not public API |
-| `member-added-abstract` | a head key absent at the scope base is `abstract`, or is an interface member with no body |
+| `member-added-abstract` | a head key absent at the scope base is abstract by ADR 0097's rule: it is `abstract`, or it is an interface method, property, indexer or event that has no body and is not `static` |
 | `member-obsolete-error` | as `type-obsolete-error`, on a public-API member |
 
 Additions of non-abstract members, new public types and `[Obsolete]` without `true` give no candidate, because FR-16 permits them as `addition` and `deprecation`.
@@ -506,7 +506,7 @@ A type-level candidate's `member` is `null`. Its `base` and `head` are the type'
 | `interface-base-added` | `null` | the base-list entry |
 | `type-obsolete-error` | `null` | the access text, as for `type-visibility-narrowed`, at the scope head |
 
-The modifiers of a partial type are the union over its declarations on that side.
+The modifiers of a partial type are the union over its declarations on that side, under one symbol set (ADR 0097).
 
 #### Which declarations are read
 
@@ -516,7 +516,7 @@ ADR 0097 states how the script parses each file. The script then applies these r
 - **Which types.** Type declarations come from the syntax tree (ADR 0097). Identity is ADR 0093's type identity. A nested type's identity is its outer identity, then `+`, then its own name and arity. Declarations merge by identity across every file read on one side, so a type or member that moves between files is not a change.
 - **The baseline filter.** A top-level type passes when its identity has a baseline `types[]` entry that is `public` and not `marked`. A nested type passes when its outermost type passes and it says `public` or `protected` at the scope base.
 - **Which members.** A member at type scope is public API when its modifiers hold `public` or `protected`, without `private`. An interface member with no access modifier is public. Every enum member is public. A member whose name is qualified, such as `IDisposable.Dispose`, is an explicit interface implementation and is never public API.
-- **Member keys, texts, operators, parameter types, enum members, primary constructors and `#if` branches.** ADR 0097 states them.
+- **Member keys, texts, operators, parameter types, enum members, primary constructors, `#if` branches and the comparison per symbol set.** ADR 0097 states them.
 
 The README's known-limitations list for the API diff script is ADR 0097's.
 
@@ -590,6 +590,8 @@ The example is the requirements' option F, after every task is checked, so the `
 **Kind**: public API change
 **Size**: small
 ```
+
+When a candidate's `conditions` is not `null`, its Evidence quotes the `conditions` array verbatim, for example `conditions ["NETSTANDARD2_0"]`. The entry `(none)` names the symbol set with no conditional symbol defined. A **Worth a look** entry does the same.
 
 | Section | Field | Form | Read by | Rule |
 | --- | --- | --- | --- | --- |
@@ -691,7 +693,7 @@ The script also runs these rows:
 | --- | --- | --- |
 | `.claude/commands/refactor/modules_api_diff.cs` | every type from *Invocation* to *Candidate writer* | **new**, mode `100644` |
 | `.claude/commands/refactor/modules_api_diff_tests.cs` | `ScratchRepository`, `ApiDiffRun`, `Check` rows | **new**, mode `100644` |
-| `.claude/test-fixtures/modules-api-diff/` | seventeen cases and their READMEs (ADR 0097 states the current set) | **new** |
+| `.claude/test-fixtures/modules-api-diff/` | one directory per case, each with its README | **new** |
 | `.claude/commands/refactor/modules-check.md` | front matter, and everything after ADR 0094's K8 | **new** file, shared with ADR 0094's route half |
 | `.claude/settings.json` | `permissions.allow` | **one entry**: `Bash(dotnet run .claude/commands/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json :*)`, after the measurement-script and `rm` entries that ADR 0094 lists |
 | `.claude/commands/refactor/README.md` | ADR 0094's flow section | a paragraph on the API diff script (what it emits, how check invokes it, that users do not run it directly) and its known limitations |
@@ -745,12 +747,12 @@ FR-24 requires smells to run unmodified with the same argument. The Skill tool r
 
 ### Implementation Approach
 
-Numbered in commit order. Each behavioural step is test-first: the fixture case and its row land first and fail, and then the script or command text makes them pass. Step 4 depends on ADR 0093's step 4, which lands the lexer.
+Numbered in commit order. Each behavioural step is test-first: the fixture case and its row land first and fail, and then the script or command text makes them pass.
 
 1. **Structural.** Add `.claude/test-fixtures/modules-api-diff/` with the `interface-member-removed`, `abstract-member-added` and `multiline-signature` cases, each with `base/`, `head/`, `baseline.json` and `README.md`. Confirm that `git ls-files -- '*.csproj'` lists no new path.
 2. **Behavioural.** Add `modules_api_diff_tests.cs`'s harness. `ScratchRepository` follows `comment_census_tests.cs:149-190`, but builds under `.work/tests/` rather than `Path.GetTempPath()` and stops at the first `git` failure, so no `git` command can run against the enclosing repository, and `ApiDiffRun` runs the script by absolute path from the scratch root with `--`, as `comment_census_tests.cs:133-134` does. Add the usage rows. Then add the script's skeleton: `Invocation`, the constants `0`, `2` and `70`, and `CandidateWriter`'s atomic write after `show_me_facts.cs:356-375`, with `NewLine` set to LF.
 3. **Behavioural.** Add `ScopeFiles`, which reads `git` output with `ArgumentList` as `comment_census.cs:189-215` does, and the `range`, `untracked` and `paths` rows.
-4. **Behavioural.** Copy `CSharpLexer` from `modules_measure.cs` (replaced by ADR 0097's Implementation Approach). Add `SurfaceScanner`, `TypeSurface` and the `noise`, `multiline-signature`, `nested` and `if-directive` cases.
+4. **Behavioural.** Add the syntax-tree reading that ADR 0097 states, `TypeSurface` and the `noise`, `multiline-signature`, `nested` and `if-directive` cases.
 5. **Behavioural.** Add `BaselineFilter`, reading only `schema`, `schema_version` and `types[]`, and the `not-api` and `not-in-baseline` cases.
 6. **Behavioural.** Add `SurfaceComparer`'s type-level kinds, with the `type-modifiers`, `base-list`, `obsolete`, `narrowing` and `moves` cases.
 7. **Behavioural.** Add the member-level kinds, the pairing rule and the remaining cases, including AC-47's three. Add the generated-files and determinism rows.
@@ -781,8 +783,7 @@ Numbered in commit order. Each behavioural step is test-first: the fixture case 
 
 ### Negative
 
-- The flow gains a second script of perhaps 1,200 lines, with its own test script and seventeen fixtures, and a third allow-list entry.
-- Retired by ADR 0097: the API diff script carries no lexer, so there is no copy to drift.
+- The flow gains a second script, with its own test script and fixture cases, and a third allow-list entry.
 - The API diff script runs `git`, so it depends on the repository's state, unlike the measurement script.
 - The checklist is run by an agent, not by a test. A check that the main agent skips passes silently.
 - A stop at P7's schema check or at P10 leaves a new `after.json` beside the previous `check.md` until the next run. The digest shows it, but nothing removes it.
@@ -832,7 +833,7 @@ A tracked candidate file would let a reviewer see the script's raw output. It is
 
 ### Alternative 8: Pin the lexer copy with a `spec_text_tests.cs` registration
 
-`spec_text_tests.cs` can compare a marked region in any file, so the lexer in both scripts could be pinned. The canonical text would then live in a `.cs` file rather than in the refactor README's flow section, where NFR-4 keeps the flow's canonical texts, and both scripts would carry marker comments. The fixtures' `noise` and `multiline-signature` cases test the behaviour that matters instead. Moot since ADR 0097: there is no copy.
+`spec_text_tests.cs` can compare a marked region in any file, so the lexer copy that a lexical API diff script would carry could be pinned to the measurement script's lexer. The canonical text would then live in a `.cs` file rather than in the refactor README's flow section, where NFR-4 keeps the flow's canonical texts, and both scripts would carry marker comments. The fixtures' `noise` and `multiline-signature` cases test the behaviour that matters instead.
 
 ### Alternative 9: Run MS-1 to MS-7 against the scope rather than the whole tree
 
