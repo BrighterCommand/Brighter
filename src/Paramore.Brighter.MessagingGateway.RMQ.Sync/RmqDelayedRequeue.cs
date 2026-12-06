@@ -28,30 +28,42 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync;
 
 internal static class RmqDelayedRequeue
 {
-    internal static string ExchangeName(RmqMessagingGatewayConnection connection)
-        => $"{connection.Exchange!.Name}.requeue";
-
-    internal static void EnsureTopology(
-        IModel channel,
-        RmqMessagingGatewayConnection connection,
-        ChannelName queueName,
-        OnMissingChannel makeChannels)
+    internal static void EnsureTopology(IModel channel, string prefix, ChannelName queue, OnMissingChannel mode)
     {
-        if (makeChannels == OnMissingChannel.Assume)
+        if (mode == OnMissingChannel.Assume)
             return;
 
-        var exchangeName = ExchangeName(connection);
-        if (makeChannels == OnMissingChannel.Validate)
+        var deliveryExchange = prefix + ".delivery";
+        if (mode == OnMissingChannel.Validate)
         {
-            channel.ExchangeDeclarePassive(exchangeName);
+            channel.ExchangeDeclarePassive(deliveryExchange);
+            for (var level = 0; level < RmqRetry.LEVELS; level++)
+            {
+                channel.ExchangeDeclarePassive(RmqRetry.Stage(prefix, level));
+                channel.QueueDeclarePassive(RmqRetry.Stage(prefix, level));
+            }
             return;
         }
 
-        channel.ExchangeDeclare(
-            exchangeName, "x-delayed-message", connection.Exchange!.Durable,
-            autoDelete: false,
-            arguments: new Dictionary<string, object> { ["x-delayed-type"] = ExchangeType.Direct });
-        channel.QueueBind(
-            queueName.Value, exchangeName, queueName.Value);
+        channel.ExchangeDeclare(deliveryExchange, ExchangeType.Topic, durable: true);
+        channel.QueueBind(queue.Value, deliveryExchange, "#." + RmqRetry.Destination(queue.Value));
+        var next = deliveryExchange;
+        for (var level = 0; level < RmqRetry.LEVELS; level++)
+        {
+            var stage = RmqRetry.Stage(prefix, level);
+            channel.ExchangeDeclare(stage, ExchangeType.Topic, durable: true);
+            var arguments = new Dictionary<string, object>
+            {
+                ["x-queue-type"] = "quorum",
+                ["x-message-ttl"] = 1000 * (1 << level),
+                ["x-overflow"] = "reject-publish",
+                ["x-dead-letter-strategy"] = "at-least-once",
+                ["x-dead-letter-exchange"] = next
+            };
+            channel.QueueDeclare(stage, durable: true, exclusive: false, autoDelete: false, arguments: arguments);
+            channel.QueueBind(stage, stage, RmqRetry.Binding(level, "1"));
+            channel.ExchangeBind(next, stage, RmqRetry.Binding(level, "0"));
+            next = stage;
+        }
     }
 }
