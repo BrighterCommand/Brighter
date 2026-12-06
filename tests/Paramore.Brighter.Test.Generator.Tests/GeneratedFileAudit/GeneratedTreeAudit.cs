@@ -76,8 +76,8 @@ public sealed class GeneratedTreeAudit
         Expected = expected;
         OnDisk = onDisk;
 
-        Orphans = Sorted(onDisk.Except(expected, StringComparer.Ordinal));
-        Missing = Sorted(expected.Except(onDisk, StringComparer.Ordinal));
+        Orphans = AuditSupport.Sorted(onDisk.Except(expected, StringComparer.Ordinal));
+        Missing = AuditSupport.Sorted(expected.Except(onDisk, StringComparer.Ordinal));
     }
 
     /// <summary>
@@ -242,7 +242,4 @@ public sealed class GeneratedTreeAudit
     private static string[] Segments(string path) =>
         path.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
             StringSplitOptions.RemoveEmptyEntries);
-
-    private static IReadOnlyList<string> Sorted(IEnumerable<string> paths) =>
-        paths.OrderBy(path => path, StringComparer.Ordinal).ToList();
 }

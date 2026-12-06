@@ -25,7 +25,6 @@ THE SOFTWARE. */
 
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using Paramore.Brighter.Test.Generator.Configuration;
 
@@ -86,23 +85,13 @@ public sealed class TrippedTopicStoreAudit
     public static TrippedTopicStoreAudit Of(
         IEnumerable<string> outboxDirectories, IEnumerable<string> configuredStoreTypes)
     {
-        var namingCount = outboxDirectories
-            .Where(directory => !string.Equals(directory, HostingDirectory, StringComparison.Ordinal))
-            .Distinct(StringComparer.Ordinal)
-            .ToDictionary(directory => directory, _ => 0, StringComparer.Ordinal);
+        var namingCount = AuditSupport.ExactNamespaceNamingCount(
+            outboxDirectories.Where(directory => !string.Equals(directory, HostingDirectory, StringComparison.Ordinal)),
+            configuredStoreTypes);
 
-        foreach (var storeType in configuredStoreTypes)
-        {
-            var namedOutbox = ContainingNamespace(storeType);
-            if (namingCount.ContainsKey(namedOutbox))
-            {
-                namingCount[namedOutbox]++;
-            }
-        }
-
-        var unconfigured = Sorted(namingCount.Where(count => count.Value == 0).Select(count => count.Key));
+        var unconfigured = AuditSupport.Sorted(namingCount.Where(count => count.Value == 0).Select(count => count.Key));
         var configuredMoreThanOnce =
-            Sorted(namingCount.Where(count => count.Value > 1).Select(count => count.Key));
+            AuditSupport.Sorted(namingCount.Where(count => count.Value > 1).Select(count => count.Key));
 
         return new TrippedTopicStoreAudit(namingCount, unconfigured, configuredMoreThanOnce);
     }
@@ -121,27 +110,11 @@ public sealed class TrippedTopicStoreAudit
     /// <returns>The audit of the real repository tree.</returns>
     public static TrippedTopicStoreAudit OfRepository(string testsRoot)
     {
-        var repositoryRoot = Path.GetDirectoryName(testsRoot)
-            ?? throw new InvalidOperationException(
-                $"Could not determine the repository root from tests folder {testsRoot}.");
-        var srcRoot = Path.Combine(repositoryRoot, "src");
+        var outboxDirectories = AuditSupport.SourceDirectoryNames(testsRoot, "Paramore.Brighter.Outbox.*");
 
-        var outboxDirectories = Directory
-            .EnumerateDirectories(srcRoot, "Paramore.Brighter.Outbox.*")
-            .Select(Path.GetFileName)!;
+        var configuredStoreTypes = AuditSupport.LoadEveryTestConfiguration(testsRoot).SelectMany(StoreTypesOf);
 
-        var configuredStoreTypes = Directory.EnumerateDirectories(testsRoot)
-            .Select(projectFolder => (
-                projectFolder,
-                configurationFile: Path.Combine(
-                    projectFolder, TestConfigurationLoader.ConfigurationFileName)))
-            .Where(project => File.Exists(project.configurationFile))
-            .Select(project => TestConfigurationLoader.Load(
-                project.configurationFile, defaultDestinationFolder: project.projectFolder))
-            .Where(configuration => configuration != null)
-            .SelectMany(configuration => StoreTypesOf(configuration!));
-
-        return Of(outboxDirectories!, configuredStoreTypes);
+        return Of(outboxDirectories, configuredStoreTypes);
     }
 
     private static IEnumerable<string> StoreTypesOf(TestConfiguration configuration)
@@ -156,13 +129,4 @@ public sealed class TrippedTopicStoreAudit
             yield return store.StoreType;
         }
     }
-
-    private static string ContainingNamespace(string fullyQualifiedTypeName)
-    {
-        var lastDot = fullyQualifiedTypeName.LastIndexOf('.');
-        return lastDot < 0 ? string.Empty : fullyQualifiedTypeName[..lastDot];
-    }
-
-    private static IReadOnlyList<string> Sorted(IEnumerable<string> values) =>
-        values.OrderBy(value => value, StringComparer.Ordinal).ToList();
 }
