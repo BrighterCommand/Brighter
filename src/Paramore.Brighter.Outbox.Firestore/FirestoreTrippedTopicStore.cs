@@ -307,18 +307,18 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
             {
                 [TopicField] = new Value { StringValue = topic },
                 [TripTimeField] = new Value { TimestampValue = Timestamp.FromDateTimeOffset(tripTime) },
-                [EndedAtField] = endedAt is { } ended
-                    ? new Value { TimestampValue = Timestamp.FromDateTimeOffset(ended) }
-                    : new Value { NullValue = Google.Protobuf.WellKnownTypes.NullValue.NullValue }
+                [EndedAtField] = TimestampOrNull(endedAt),
+                [TtlField] = TimestampOrNull(tripTime + _configuration.TrippedTopics!.Ttl)
             }
         };
 
-        document.Fields[TtlField] = _configuration.TrippedTopics!.Ttl is { } ttl
-            ? new Value { TimestampValue = Timestamp.FromDateTimeOffset(tripTime + ttl) }
-            : new Value { NullValue = Google.Protobuf.WellKnownTypes.NullValue.NullValue };
-
         return new Write { Update = document };
     }
+
+    private static Value TimestampOrNull(DateTimeOffset? value) =>
+        value is { } timestamp
+            ? new Value { TimestampValue = Timestamp.FromDateTimeOffset(timestamp) }
+            : new Value { NullValue = Google.Protobuf.WellKnownTypes.NullValue.NullValue };
 
     private static StoredTrip ToStoredTrip(Document document)
     {
