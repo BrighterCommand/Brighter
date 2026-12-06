@@ -201,7 +201,7 @@ For each type, each side and each symbol set, `SurfaceReader` builds one surface
 
 A line number never depends on the symbol set, because Roslyn keeps disabled text in the tree as trivia. One declaration therefore has the same location under every symbol set that reads it. Two per-set candidates with equal texts and different locations come from different declarations, and C2 keeps them apart.
 
-Flags and modifiers are read per declaration, under each symbol set, so they never merge. The one exception is a primary constructor's modifiers, which read the type's merged modifiers (*Member text*). A member is abstract, obsolete as an error or public API under a symbol set when its declaration under that set is. `not_in_baseline` lists a type when it is public at the scope base under any of its symbol sets.
+A member's flags and modifiers are read per declaration, under each symbol set, so they never merge. The one exception is a primary constructor's modifiers, which read the type's modifiers merged by P2 (*Member text*). A member is abstract, obsolete as an error or public API under a symbol set when its declaration under that set is. `not_in_baseline` lists a type when it is public at the scope base under any of its symbol sets.
 
 These examples show the result:
 
@@ -291,7 +291,7 @@ The access and tracked-modifier texts of `type-visibility-narrowed`, `type-modif
 The script decides each flag from syntax for each declaration it reads, under each symbol set.
 
 - **Abstract.** A member is abstract when it carries `abstract`. An interface member is also abstract when it is a method, property, indexer or event with no body, and is not `static`. A property or indexer has a body when any accessor has a block or an expression body, or when the property has an expression body. An interface field or constant is never abstract.
-- **Public API.** ADR 0096's rule applies, with the additions below: `public` or `protected` without `private`, an interface member with no access modifier, and every enum member. A static constructor and a finaliser are never public API. A primary constructor's modifiers are `public`, or `protected` in an abstract type, so it is public API in a type that is public API. Making such a type `abstract` therefore also gives a `member-modifiers-changed` for its `ctor .ctor(…)`, whose `before` and `after` texts are equal, because the change is in the modifiers alone. A qualified declaration is never public API.
+- **Public API.** ADR 0096's rule applies (`public` or `protected` without `private`, an interface member with no access modifier, and every enum member), with these additions. A static constructor and a finaliser are never public API. A primary constructor's modifiers are `public`, or `protected` in an abstract type, so it is public API in a type that is public API. Making such a type `abstract` therefore also gives a `member-modifiers-changed` for its `ctor .ctor(…)`, whose `before` and `after` texts are equal, because the change is in the modifiers alone. A qualified declaration is never public API.
 - **Obsolete as error.** An attribute named `Obsolete` or `ObsoleteAttribute`, with any qualifier, whose arguments include the literal `true`, whether positional or named `error`.
 
 #### Locations
