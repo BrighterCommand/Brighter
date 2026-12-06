@@ -3436,7 +3436,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Kind: structural, test project only. Size: medium.
   - Depends on: T3.96
 
-- [ ] **STRUCTURAL: T3.99 - Give TrippedTopicStoreAudit the same reporting shape as GatewayConformanceAudit to remove Alternative Classes with Different Interfaces**
+- [x] **STRUCTURAL: T3.99 - Give TrippedTopicStoreAudit the same reporting shape as GatewayConformanceAudit to remove Alternative Classes with Different Interfaces**
   - Smell: Alternative Classes with Different Interfaces — `tests/Paramore.Brighter.Test.Generator.Tests/GeneratedFileAudit/TrippedTopicStoreAudit.cs` exposes `NamingCounts` (`IReadOnlyDictionary<string, int>`), and `GatewayConformanceAudit.cs` exposes `AuditedGateways` (`IReadOnlyList<string>`). Their XML docs give both the same job: to pin that a real set was read.
   - Refactoring: Change Function Declaration. Replace `NamingCounts` with `AuditedOutboxes` (a sorted `IReadOnlyList<string>`), following the gateway audit's established shape. Rewrite the assertions of `When_auditing_trip_store_configuration_should_find_every_outbox_named_exactly_once` to match. "Each of the nine named exactly once" becomes "`AuditedOutboxes` equals the nine, `Unconfigured` and `ConfiguredMoreThanOnce` are empty", which says the same thing. Keep the test's name and its RED mutation, and re-observe RED under T3.92's prefix-match mutation after the change.
   - Run with: `/refactor:tidy-first replace TrippedTopicStoreAudit.NamingCounts with AuditedOutboxes to match GatewayConformanceAudit.AuditedGateways`
