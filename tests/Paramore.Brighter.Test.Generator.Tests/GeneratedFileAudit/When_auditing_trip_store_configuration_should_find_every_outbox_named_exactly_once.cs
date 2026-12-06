@@ -23,7 +23,6 @@ THE SOFTWARE. */
 
 #endregion
 
-using System;
 using System.Linq;
 using Xunit;
 
@@ -50,18 +49,10 @@ public class RealTreeTrippedTopicStoreAuditTests
         var audit = TrippedTopicStoreAudit.OfRepository(testsRoot);
 
         // Assert
+        Assert.Equal(
+            AuditSupport.Sorted(expectedBackends.Select(backend => $"Paramore.Brighter.Outbox.{backend}")),
+            audit.AuditedOutboxes);
         Assert.Empty(audit.Unconfigured);
         Assert.Empty(audit.ConfiguredMoreThanOnce);
-
-        var namedOnce = audit.NamingCounts
-            .Where(count => count.Value == 1)
-            .Select(count => count.Key)
-            .OrderBy(name => name, StringComparer.Ordinal);
-        Assert.Equal(
-            expectedBackends.Select(backend => $"Paramore.Brighter.Outbox.{backend}")
-                .OrderBy(name => name, StringComparer.Ordinal),
-            namedOnce);
-        Assert.Equal(expectedBackends.Length, audit.NamingCounts.Count);
-        Assert.Equal(1, audit.NamingCounts["Paramore.Brighter.Outbox.DynamoDB"]);
     }
 }

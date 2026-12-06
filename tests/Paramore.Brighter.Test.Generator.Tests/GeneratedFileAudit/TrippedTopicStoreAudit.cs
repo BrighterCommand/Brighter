@@ -47,22 +47,21 @@ public sealed class TrippedTopicStoreAudit
     private const string HostingDirectory = "Paramore.Brighter.Outbox.Hosting";
 
     private TrippedTopicStoreAudit(
-        IReadOnlyDictionary<string, int> namingCounts,
+        IReadOnlyList<string> auditedOutboxes,
         IReadOnlyList<string> unconfigured,
         IReadOnlyList<string> configuredMoreThanOnce)
     {
-        NamingCounts = namingCounts;
+        AuditedOutboxes = auditedOutboxes;
         Unconfigured = unconfigured;
         ConfiguredMoreThanOnce = configuredMoreThanOnce;
     }
 
     /// <summary>
-    /// Every outbox directory the audit considered, with the number of store types that name it.
-    /// Pins that a real set of outboxes was read - <see cref="Unconfigured"/> and
-    /// <see cref="ConfiguredMoreThanOnce"/> being empty is the passing case, so neither can tell
-    /// "nothing to report" apart from "nothing was audited".
+    /// Every outbox directory the audit considered. Pins that a real set of outboxes was read -
+    /// <see cref="Unconfigured"/> and <see cref="ConfiguredMoreThanOnce"/> being empty is the passing
+    /// case, so neither can be used to tell "nothing to report" apart from "nothing was audited".
     /// </summary>
-    public IReadOnlyDictionary<string, int> NamingCounts { get; }
+    public IReadOnlyList<string> AuditedOutboxes { get; }
 
     /// <summary>
     /// Outbox directories no configured store type names.
@@ -89,11 +88,12 @@ public sealed class TrippedTopicStoreAudit
             outboxDirectories.Where(directory => !string.Equals(directory, HostingDirectory, StringComparison.Ordinal)),
             configuredStoreTypes);
 
+        var auditedOutboxes = AuditSupport.Sorted(namingCount.Keys);
         var unconfigured = AuditSupport.Sorted(namingCount.Where(count => count.Value == 0).Select(count => count.Key));
         var configuredMoreThanOnce =
             AuditSupport.Sorted(namingCount.Where(count => count.Value > 1).Select(count => count.Key));
 
-        return new TrippedTopicStoreAudit(namingCount, unconfigured, configuredMoreThanOnce);
+        return new TrippedTopicStoreAudit(auditedOutboxes, unconfigured, configuredMoreThanOnce);
     }
 
     /// <summary>
