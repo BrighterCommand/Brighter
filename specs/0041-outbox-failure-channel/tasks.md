@@ -1001,7 +1001,7 @@ ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback cha
 
 - [ ] **CHARACTERISE: 33 — Born-green tests for the archiver's expired pass**
   - Depends on: 10-12, 16, 30, 31
-  - 8 items, in order. Each item, and each file of an item that lists several, goes through its own `/tdd:test-first`, its own RED mutation and its own approval gate, as the CHARACTERISE rules in the header say. The task ends in one `test:` commit.
+  - 10 items, in order. Each item, and each file of an item that lists several, goes through its own `/tdd:test-first`, its own RED mutation and its own approval gate, as the CHARACTERISE rules in the header say. The task ends in one `test:` commit.
   - **33.1 — No positive max age means the archiver works as today**
     - Test location: "tests/Paramore.Brighter.Core.Tests/Archiving"
     - Test file: `When_no_positive_max_age_is_set_should_archive_as_today_and_let_the_sweep_send.cs` (AC-45; a theory over none, zero and -1 minute; reuse the public `CountingOutbox` in `tests/Paramore.Brighter.Core.Tests/Observability/TestDoubles`, which counts the outbox calls)
@@ -1060,6 +1060,22 @@ ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback cha
     - **USE COMMAND**: `/tdd:test-first when the default kinds apply should raise one notification of each kind`
     - Test should verify: one each of `SendFailed`, `ConfirmationFailed`, `MarkDispatchedFailed` and `Expired`.
     - 🔁 Characterisation — green on first run: `Kinds` defaults to `All`. RED mutation: default `Kinds` to `All & ~Expired`. Confirm the test fails on the missing `Expired`.
+    - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
+  - **33.9 — The archive provider receives a message already marked as expired**
+    - Test location: "tests/Paramore.Brighter.Core.Tests/Archiving"
+    - Test files (P-8; new double `BagCopyingArchiveProvider`, which copies the bag of each message when it receives it, as a provider that uploads the message would. `InMemoryArchiveProvider` keeps the message itself, so it also sees a marker set after it received the message):
+      - `When_archiving_with_a_max_age_async_should_mark_a_message_before_the_provider_receives_it.cs` — mutation: in the async pass, set the marker after `ArchiveMessageAsync`.
+      - `When_archiving_with_a_max_age_should_mark_a_message_before_the_provider_receives_it.cs` — mutation: in the sync pass, set the marker after `ArchiveMessage`.
+    - **USE COMMAND**: `/tdd:test-first when archiving with a max age async should mark a message before the provider receives it` (and the matching phrase for the second file)
+    - Test should verify: the bag the provider copied for `m1` holds `Message.ExpiredAtHeaderName`.
+    - 🔁 Characterisation — green on first run: task 30 sets the marker before it archives the message. Confirm each mutation fails its test on the missing marker.
+    - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
+  - **33.10 — The expired query names its topic and asks only for expired messages**
+    - Test location: "tests/Paramore.Brighter.Core.Tests/Archiving"
+    - Test file: `When_archiving_with_a_max_age_async_should_ask_the_store_for_only_that_topics_expired_messages.cs` (ADR step 14; new double `ArgsRecordingOutbox`, an async-only outbox over `InMemoryOutbox` that keeps the args of each `OutstandingMessagesAsync` call. `InMemoryOutbox` ignores `"Topic"`, and the archiver's own check of stored topic and age hides a missing `OnlyExpiredArgsKey`, so no other test checks these args. Both passes build these args with the same method, so one async file covers them)
+    - **USE COMMAND**: `/tdd:test-first when archiving with a max age async should ask the store for only that topic's expired messages`
+    - Test should verify: with `orders` and `audit` each given a max age, the expired query for `orders` carries the string `"orders"` under `"Topic"`, and its `OnlyExpiredArgsKey` value holds only `orders` and its age.
+    - 🔁 Characterisation — green on first run: task 30 builds these args for each topic. RED mutation: leave `"Topic"` out of the args. Confirm the test fails on the missing `"Topic"`. Then revert it and apply a second RED mutation: leave `OnlyExpiredArgsKey` out of the args. Confirm the test fails on the missing key. Then revert it and apply a third RED mutation: pass `topic` instead of `topic.Value`. Confirm the test fails on the type of the `"Topic"` value.
     - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
 
 ## Phase 9: Dependency injection and hosting
@@ -1262,7 +1278,7 @@ ADR: step 17; NFR-11; AC-40
 | FR-16 | Withdrawn |
 | FR-17 | 19, 20, 22.4, 22.5, 22.11, 22.12, 33.1, 33.2 |
 | FR-18 | 20, 22.1, 22.2, 22.3, 22.4, 22.5, 22.6, 23-29 |
-| FR-19 | 21, 22.13, 23-30, 31, 32, 33.2 |
+| FR-19 | 21, 22.13, 23-30, 31, 32, 33.2, 33.9, 33.10 |
 | FR-20 | 31, 33.3, 33.4, 33.5, 33.6 |
 | FR-21 | 35, 37 |
 | FR-22 | 4, 11, 33.4, 33.7, 33.8, 36.5 |
@@ -1304,7 +1320,7 @@ ADR: step 17; NFR-11; AC-40
 | AC-15 | 14.2 | AC-46 | 20, 22.1, 22.2 |
 | AC-16 | 14.3 | AC-47 | 22.4, 22.5, 33.2 |
 | AC-17 | 14.4 | AC-48 | 22.6 |
-| AC-18 | 13.3 | AC-49 | 30, 31 |
+| AC-18 | 13.3 | AC-49 | 30, 31, 33.9 |
 | AC-19 | 13.4 | AC-50 | 32, 23-29 |
 | AC-20 | 14.5, 22.9 | AC-51 | 33.3 |
 | AC-21 | 14.6 | AC-52 | 33.4, 33.5 |
@@ -1337,7 +1353,7 @@ ADR: step 17; NFR-11; AC-40
 | 11 Generated templates | 23 |
 | 12 `IRelationalDatabaseOutboxExpiryQueries` and five dialects | 24, 25 |
 | 13 DynamoDB, DynamoDB.V4, MongoDb, Firestore | 26, 27, 28, 29 |
-| 14 Archiver parameters and expired pass | 30, 31, 32 |
+| 14 Archiver parameters and expired pass | 30, 31, 32, 33.9, 33.10 |
 | 15 `UseOutboxNotifications`, helper, FR-21 check | 34, 35 |
 | 16 `UseOutboxArchiver` wiring | 35 |
 | 17 XML docs and release notes | 37 |
@@ -1383,7 +1399,7 @@ Reading notes:
 | Success raises nothing | 14.7, 36.6 |
 | Hosted | 34, 35, 36.2 |
 | Max age on the sweep | 20, 22.1, 22.2, 22.3, 22.4, 22.5, 22.6, 33.1 |
-| Archiver | 30-32, 33.1, 33.2, 33.3, 33.4, 33.5, 33.6, 33.7, 33.8 |
+| Archiver | 30-32, 33.1, 33.2, 33.3, 33.4, 33.5, 33.6, 33.7, 33.8, 33.9, 33.10 |
 | Store queries | 23-29 |
 | Content and documents | 18.3 (a notification holds no message), 17, 37 |
 
@@ -1415,14 +1431,14 @@ Reading notes:
 | `UseOutboxNotifications`, `OutboxNotifications(IServiceProvider)` | 34, 36.4 |
 | `Publication.MaxAge`, `OutboxMaxAges` | 19, 20, 21, 22.10, 22.11, 22.12, 22.13, 23-27, 29 |
 | `IRelationalDatabaseOutboxExpiryQueries` | 24, 25 |
-| `Message.ExpiredAtHeaderName` | 30 |
+| `Message.ExpiredAtHeaderName` | 30, 33.9 |
 
 **Open-item outcomes this list depends on**
 - P-3 drop-oldest: 16.
 - P-4 one warning per 60 s: 17.
 - P-5 competing readers: 18.13.
 - P-7 as changed: 26-29.
-- P-8: 30.
+- P-8: 30, 33.9.
 - P-9: 30.
 - Fallback channel: 31.
 - No `Error` finding: 36.5.
@@ -1438,7 +1454,7 @@ These tasks go beyond the criteria, each as risk mitigation:
 - 36.8, NFR-8 baseline: NFR-8 maps to no AC. This makes C-2's ban on interface members executable.
 - 22.8, causation replay keeps its stamp: pins the release-notes behaviour line on `InMemoryOutbox`, which implements causation tracking.
 - 28, CI step for the Firestore index: the query of task 29 needs the index in the GCP project the CI uses (C-4).
-- 5 (constructor probe, test 3), 11 (kind filter, test 3), 13.11 (shared producer), 14.6 (the four logger files), 17 (atomic clock, test 5), 18.13 (competing readers), 20 (stamp not write time, test 2; no registry, test 3), 21 (four query edge cases), 23 (several topics throw; a max age shorter than the minimum age), 24 (`NotSupportedException`), 26 (an empty page without a query), 31 (another producer registry, test 6), 33.4 (Expired not chosen, second file): each pins an ADR decision with no AC of its own.
+- 5 (constructor probe, test 3), 11 (kind filter, test 3), 13.11 (shared producer), 14.6 (the four logger files), 17 (atomic clock, test 5), 18.13 (competing readers), 20 (stamp not write time, test 2; no registry, test 3), 21 (four query edge cases), 23 (several topics throw; a max age shorter than the minimum age), 24 (`NotSupportedException`), 26 (an empty page without a query), 31 (another producer registry, test 6), 33.4 (Expired not chosen, second file), 33.10 (the args of the expired query): each pins an ADR decision with no AC of its own.
 
 No other ADR amendment is needed. Every decision maps to a task.
 
@@ -1448,7 +1464,7 @@ No other ADR amendment is needed. Every decision maps to a task.
 
 The rest of the list:
 - 3 STRUCTURAL;
-- 7 CHARACTERISE, one per phase that has born-green tests (6, 13, 14, 18, 22, 33 and 36), holding 63 items. Seven slice tests, task 7 test 2, task 17 test 5, task 20 tests 2 and 3, task 21 test 4 and task 31 tests 3 and 6, are expected RED, with a fallback to their phase's CHARACTERISE task if they are green on arrival;
+- 7 CHARACTERISE, one per phase that has born-green tests (6, 13, 14, 18, 22, 33 and 36), holding 65 items. Seven slice tests, task 7 test 2, task 17 test 5, task 20 tests 2 and 3, task 21 test 4 and task 31 tests 3 and 6, are expected RED, with a fallback to their phase's CHARACTERISE task if they are green on arrival;
 - 1 GENERATE;
 - 1 PROJECT;
 - 1 DOC.
