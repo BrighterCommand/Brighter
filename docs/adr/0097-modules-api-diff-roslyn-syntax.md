@@ -44,6 +44,7 @@ Proposed
 - NFR-8, API diff half: the script runs offline once the package is in the local NuGet cache. The refactor README says so.
 - FR-25, MS-8, contributing: a syntax tree replaces the hand-written reading rules, so the detection that ADR 0096 owns sees const values, every declarator, array parameter types, and a change confined to one `#if` branch.
 - FR-25, MS-8, contributing: the comparison per symbol set, the candidate file's `conditions` field and its schema version 2, and the abstractness, public-API and obsolete-as-error flags read from syntax.
+- FR-16 and MS-8, contributing: three rules in check, which this ADR requires and ADR 0096 records. P6 verifies the candidate file's schema version and holds the API diff's warning lines, an Evidence quotes a candidate's `conditions` and names the target frameworks it selects, and **Worth a look** lists every warning line, which C9 verifies.
 - NFR-6 and AC-59, contributing: the existing allow-list entry for the script covers the new reading. No entry is added.
 - NFR-11: nothing under `src/` or `tests/` changes, and no project is added to `Brighter.slnx`.
 - AC-47: the three AC-47 fixture cases keep their keys. Only their texts are re-pinned.
@@ -52,7 +53,7 @@ Proposed
 **Out of scope**:
 
 - The script's CLI, `--out` confinement and exit statuses `0`, `2` and `70`. The meaning of every candidate-file field other than `conditions`. The candidate kinds, and the comparison and pairing rules for one declaration per key. The baseline filter, and which files are read. ADR 0096 decides all of these, and this ADR applies them under each symbol set. This ADR decides `conditions` and the value of `schema_version`, which is `2`.
-- The order of check's steps P1 to P13, MS-1 to MS-8, `check.md`'s sections, checklist C1 to C12, and the baseline SHA-256. ADR 0096 decides them. This ADR adds three rules to check: P6 verifies the candidate file's schema version, an Evidence quotes a candidate's `conditions` and names the target frameworks it selects, and **Worth a look** lists every warning line of the API diff run, which C9 verifies.
+- The order of check's steps P1 to P13, MS-1 to MS-8, `check.md`'s sections, checklist C1 to C12, and the baseline SHA-256. ADR 0096 decides them. The three check rules under In scope change P6, the Evidence, **Worth a look** and C9, and change none of that order, the sections or the checklist's numbering.
 - The measurement script, its lexer and its record. ADR 0093 decides them, and this ADR changes none of them. This ADR removes one sentence from ADR 0093's consequences: the API diff script carries no copy of the measurement script's lexer.
 - The flow's commands, `.work/modules/` and the README's flow blocks. ADR 0094 decides them.
 - `evaluation.md`'s forms. ADR 0095 decides them.
@@ -137,7 +138,7 @@ sequenceDiagram
         end
     end
     SR->>SS: symbol sets for each type, from its symbol universe
-    SS-->>SR: ordered symbol sets, and a bound warning when capped
+    SS-->>SR: ordered symbol sets, and whether they were bounded
     SR-->>EP: each type's surface per side and symbol set, and warnings
     loop each type, and each of its symbol sets
         EP->>SC: compare base and head surfaces by ADR 0096's rules
@@ -167,7 +168,7 @@ The script reads every branch, and compares each combination of branches separat
 | S2 | Parse the file's text on each side under every subset of `S` when `S` holds four symbols or fewer, and otherwise under the sets that S5 chooses from `S` | the file's trees |
 | U1 | Take the union of `S` over every file whose trees declare the type, on either side | the type's symbol universe, `U` |
 | S4 | When `U` holds four symbols or fewer, use every subset of `U` | at most 16 symbol sets |
-| S5 | When `U` holds more than four symbols, use the empty set, the full set, each single symbol alone, and each set with one symbol left out. Write one warning at the type's earliest declaration over its symbol sets at the scope head, or at the scope base when the head has none: `{type}: {n} conditional symbols; compared under {m} symbol sets, not every combination` | `2 × \|U\| + 2` symbol sets |
+| S5 | When `U` holds more than four symbols, use the empty set, the full set, each single symbol alone, and each set with one symbol left out. When the type passes the baseline filter and is public at the scope base or the scope head under any of its symbol sets, `SurfaceReader` writes one warning at the type's earliest declaration over its symbol sets at the scope head, or at the scope base when the head has none: `{type}: {n} conditional symbols; compared under {m} symbol sets, not every combination` | `2 × \|U\| + 2` symbol sets |
 | S6 | Order the sets by size, then by their symbols joined in ordinal order | a deterministic order |
 
 S1 finds every symbol in one parse, because Roslyn keeps a directive inside disabled text as directive trivia whose `IsActive` is false. A file that is present on one side only takes its symbols from that side.
@@ -187,7 +188,7 @@ For each type, each side and each symbol set, `SurfaceReader` builds one surface
 | P3 | Two declarations give the same member key | the earliest, by path ordinally and then by line, is the member. The others are not compared |
 | P4 | The type's location | its earliest declaration, by path ordinally and then by line |
 
-`src/Paramore.Brighter.Locking.MySql/MySqlLockingProvider.cs:104-125` shows the result. Under `NETSTANDARD2_0`, `method DisposeAsync()` reads `public ValueTask DisposeAsync()`. Under the empty symbol set it reads `public async ValueTask DisposeAsync()`. Each surface holds one declaration for the key.
+`src/Paramore.Brighter.Locking.MySql/MySqlLockingProvider.cs:104-125` shows the result. Under `NETSTANDARD2_0`, `method DisposeAsync()` reads `public ValueTask DisposeAsync()`. Under the empty symbol set it reads `public async ValueTask DisposeAsync()`. Each surface holds one declaration for the key. The project builds `$(BrighterCoreTargetFrameworks)`, so no shipped build compiles the `NETSTANDARD2_0` branch. The example shows the mechanism, and check's Evidence for a candidate from that branch says that its entries select no target framework of the project.
 
 #### How the two sides are compared
 
@@ -222,6 +223,8 @@ The key keeps every form that ADR 0096 and the current fixtures pin. The kind an
 | --- | --- | --- |
 | method | `method Name(Types)`, with `` `n `` after the name for `n` type parameters: ``method TryCallAsync`1(Func<T>)`` | `method Name`, with its arity |
 | constructor | `ctor .ctor(Types)` | `ctor .ctor` |
+| static constructor | `ctor .cctor()` | `ctor .cctor` |
+| finaliser | `method Finalize()` | `method Finalize` |
 | primary constructor parameter list | `ctor .ctor(Types)` | `ctor .ctor` |
 | property | `property Name` | the same |
 | indexer | `indexer this[Types]` | `indexer this` |
@@ -242,7 +245,7 @@ The key keeps every form that ADR 0096 and the current fixtures pin. The kind an
 
 The same compact form writes a conversion's target type and an extension block's receiver. The receiver's parameter name is not part of the key, so renaming it changes no key.
 
-A declaration with an explicit interface specifier, such as `IDisposable.Dispose`, is qualified and is never public API. A static constructor and a finaliser carry no access modifier, so ADR 0096's public-API rule already excludes them.
+A declaration with an explicit interface specifier, such as `IDisposable.Dispose`, is qualified and is never public API. A static constructor and a finaliser have keys of their own, so neither can share a key with a public constructor or method under P3. Neither is public API, in a class or in an interface.
 
 #### Member text
 
@@ -267,7 +270,7 @@ A member's normalised text is built from its declaration node in these steps, in
 | operator or conversion | modifiers, return type, `operator`, symbol or target, parameters | `public static Money operator >>>(Money a, int b)` |
 | enum member | name and any `= value` | `Red = 1` |
 
-A member's modifiers are the tokens of its declaration's modifier list. A primary constructor has no modifier list, and its modifiers are `public`, because C# makes a primary constructor public. The tracked modifier tokens are `public`, `protected`, `internal`, `private`, `file`, `static`, `abstract`, `virtual`, `override`, `sealed`, `new`, `async`, `extern`, `unsafe`, `readonly`, `ref`, `const`, `volatile`, `required`, `fixed` and `partial`. These are the modifiers whose set ADR 0096's `member-modifiers-changed` compares. A member's signature is the same text built without those modifier tokens. ADR 0096 compares signatures for `member-signature-changed`. Building the signature from syntax, rather than by removing leading words from the text, means a modifier can never stay glued to a tuple return type.
+A member's modifiers are the tokens of its declaration's modifier list. A primary constructor has no modifier list. Its modifiers are `public`, or `protected` in an abstract type, as C# gives it. The tracked modifier tokens are `public`, `protected`, `internal`, `private`, `file`, `static`, `abstract`, `virtual`, `override`, `sealed`, `new`, `async`, `extern`, `unsafe`, `readonly`, `ref`, `const`, `volatile`, `required`, `fixed` and `partial`. These are the modifiers whose set ADR 0096's `member-modifiers-changed` compares. A member's signature is its declaration printed by the same steps with the declaration's own modifier list left out. Every other token stays, including an accessor's modifiers, `ref` and `readonly` on a return type, and parameter modifiers, so `{ get; set; }` → `{ get; private set; }` and `ref readonly int P` → `int P` each change the signature. ADR 0096 compares signatures for `member-signature-changed`. Building the signature from syntax, rather than by removing leading words from the text, means a modifier can never stay glued to a tuple return type.
 
 `NormalizeWhitespace` has quirks, and they are accepted. For example, it writes `public Task<(bool, string? )> V(string q, int c = 1 < 2 ? 1 : 0)`, with a space before the `)`. The scope base and the scope head go through the same normaliser at the same package version, so a quirk never makes a difference between the two sides.
 
@@ -288,7 +291,7 @@ The access and tracked-modifier texts of `type-visibility-narrowed`, `type-modif
 The script decides each flag from syntax for each declaration it reads, under each symbol set.
 
 - **Abstract.** A member is abstract when it carries `abstract`. An interface member is also abstract when it is a method, property, indexer or event with no body, and is not `static`. A property or indexer has a body when any accessor has a block or an expression body, or when the property has an expression body. An interface field or constant is never abstract.
-- **Public API.** ADR 0096's rule applies unchanged: `public` or `protected` without `private`, an interface member with no access modifier, and every enum member. A primary constructor's modifiers are `public`, so it is public API in a type that is public API. A qualified declaration is never public API.
+- **Public API.** ADR 0096's rule applies, with the additions below: `public` or `protected` without `private`, an interface member with no access modifier, and every enum member. A static constructor and a finaliser are never public API. A primary constructor's modifiers are `public`, or `protected` in an abstract type, so it is public API in a type that is public API. Making such a type `abstract` therefore also gives a `member-modifiers-changed` for its `ctor .ctor(…)`, whose `before` and `after` texts are equal, because the change is in the modifiers alone. A qualified declaration is never public API.
 - **Obsolete as error.** An attribute named `Obsolete` or `ObsoleteAttribute`, with any qualifier, whose arguments include the literal `true`, whether positional or named `error`.
 
 #### Locations
@@ -297,9 +300,9 @@ A location's line is the 1-based line of the declaration's first token after its
 
 #### Parse warnings and the language version
 
-Every parse uses `LanguageVersion.Preview`, `DocumentationMode.None` and regular source. C# 14 syntax, such as extension blocks and compound assignment operators, therefore parses without a diagnostic.
+Every parse uses `LanguageVersion.Preview`, `DocumentationMode.None` and regular source. C# 14 syntax, such as extension blocks and compound assignment operators, parses without a diagnostic, as it does at the package's default.
 
-Each error-severity diagnostic of a parse becomes one standard-error line in ADR 0096's form, `modules-api-diff: warning {path}:{line}: {id}: {message}`. The message is formatted in the invariant culture. Every warning, from the bound in S5 or from a parse, is deduplicated by path, line and text across parses and sides. The warnings are written after the candidate file, ordered by path, then line, then text. The exit status stays `0`, and candidates still come from the recovered tree. Check's P6 holds every line of the run's output that begins `modules-api-diff: warning `, and `check.md`'s **Worth a look** lists each one, quoted after that prefix. Check's C9 fails a draft that leaves one out.
+Each error-severity diagnostic of a parse becomes one standard-error line in ADR 0096's form, `modules-api-diff: warning {path}:{line}: {id}: {message}`. The message is formatted in the invariant culture. Every warning, from the bound in S5 or from a parse, is deduplicated by path, line and text across parses and sides. The warnings are written after the candidate file, ordered by path ordinally, then by line, then by text ordinally. The exit status stays `0`, and candidates still come from the recovered tree. Check's P6 holds every line of the run's output that begins `modules-api-diff: warning `, and `check.md`'s **Worth a look** lists each one, quoted after that prefix. Check's C9 fails a draft that leaves one out.
 
 A stray `#endif`, `#else` or `#elif` with no open `#if` is a Roslyn error diagnostic, so it gives one warning line. Members after it are still read from the recovered tree.
 
@@ -311,7 +314,7 @@ String and character literal contents stay blanked to `"…"`, as ADR 0096 decid
 
 `modules_api_diff_tests.cs` has 72 rows: the `api-diff-runs` pre-check and 71 `Row` calls. The case rows read their expected candidates from each fixture README's JSON block under `.claude/test-fixtures/modules-api-diff/`. There are 33 case directories.
 
-- **Keys stay.** Every key that an existing README pins is unchanged. The `primary-constructor` case keeps its candidates' kinds as well, because a primary constructor's modifiers are `public`.
+- **Keys stay.** Every key that an existing README pins is unchanged. The `primary-constructor` case keeps its candidates' kinds as well, because a primary constructor's modifiers are `public` in a type that is not abstract.
 - **Texts are re-pinned.** Every `before` and `after` text and type-level text is re-pinned to the form above. The cases most affected are those whose texts held a trailing `;`, a default value, an enum value, a tuple, an operator or a constraint: `interface-member-removed`, `interface-member-added`, `abstract-member-added`, `untracked`, `range`, `paths`, `property-field-event-removed`, `default-value-comparison`, `enum-members`, `tuple-return`, `tuple-parameter`, `tuple-in-generic`, `delegate-tuple-return`, `conversion-target-pairing`, `operator-keys`, `operator-greater-than` and `type-header`.
 - **Warnings are pinned.** A case README may hold a fenced `warnings` block with one line per expected warning: the whole text after `modules-api-diff: warning `, starting with `{path}:{line}: `. `CaseCandidatesFailures` compares the standard-error lines that begin with that prefix with the block, line for line and in order. A README with no `warnings` block expects no warning.
 - **Conditions are pinned.** Every expected candidate line gains `"conditions":null`, except a line whose candidate holds under only some of its type's symbol sets. Only `if-directive` cases have such lines.
@@ -326,6 +329,7 @@ New cases:
 | `event-declarators` | `public event Action A, B;` → `public event Action B;`; a field-like event `E` rewritten with `add` and `remove` accessors | one `member-removed` for `event A`, and none for `E` | bugfix 0068, *Scope Notes* |
 | `interface-static-field` | `public static int X;` added to a public interface | none | bugfix 0068, *Scope Notes* |
 | `default-interface-implementation` | `int M();` → `int M() => 5;` in a public interface | none | bugfix 0068, *Scope Notes* |
+| `static-constructor` | a public class declares `static Widget()` before `public Widget()`, and the head removes `public Widget()` | one `member-removed` for `ctor .ctor()`, and nothing for `ctor .cctor()` | *Member keys* |
 | `array-parameter` | a class declares `Fill(string items)` and `Fill(string[] items)`, and the head removes the array overload | one `member-removed` for `method Fill(string[])` | bugfix 0067, *Fix*, older defect 1 |
 | `tuple-first-narrowing` | `public (int, int) Pair()` → `internal (int, int) Pair()` | one `member-modifiers-changed`, and no `member-signature-changed` | bugfix 0067, *Fix*, older defect 2 |
 | `if-directive-branch-removal` | a public method `M()` with no `#if` at the base is wrapped in `#if NET8_0_OR_GREATER` at the head | one `member-removed` for `method M()`, `conditions` `["!NET8_0_OR_GREATER"]` | C1, C4 |
@@ -338,9 +342,10 @@ New cases:
 | `if-directive-nested` | an `#if !NETSTANDARD` group whose `#else` holds a nested `#if NET8_0_OR_GREATER`; the head removes a member from the nested branch | one `member-removed`, `conditions` `["NET8_0_OR_GREATER+NETSTANDARD"]` | S1, S4, C4 |
 | `parse-diagnostics` | the head holds a syntax error in one method body and removes another public method | exit `0`, one warning line naming the path and line, and one `member-removed` | *Parse warnings* |
 | `stray-directive` | the head holds a stray `#endif` before public method `N()`, unchanged, and removes public method `M()` | exit `0`, one warning line naming the path and line of the `#endif`, one `member-removed` for `method M()`, and no candidate for `method N()`, which shows that the member after the stray directive is still read | *Parse warnings* |
+| `accessor-narrowing` | a public class's `public int Count { get; set; }` → `public int Count { get; private set; }`, and `public ref readonly int P` → `public int P` | one `member-signature-changed` each for `property Count` and `property P`, and no `member-modifiers-changed` | *Member text* |
 | `extension-block` | a public static class's `extension(string text)` block loses `public int Words()` | one `member-removed` for `extension(string) method Words()`, and no warning | *Member keys* |
 
-There is one determinism row per case for `narrowing`, `if-directive-nested`, `if-directive-many-symbols` and `stray-directive`, four in all. Each compares the two runs' standard error as well as their candidate files. Together they cover the invariant-culture diagnostic text, the bound warning's text and the symbol order within a `conditions` entry. No case yields two warnings or a `conditions` array of two entries, so the order of several warnings and of several entries rests on the sort rules, not on the determinism rows.
+There is one determinism row per case for `narrowing`, `if-directive-nested`, `if-directive-many-symbols` and `stray-directive`, four in all. Each compares the two runs' standard error as well as their candidate files. Together they cover the invariant-culture diagnostic text and the bound warning's text. No case yields two warnings or a `conditions` array of two entries, so the order of several warnings, of several entries and of the symbols within an entry rests on the ordinal sort rules and the README expectations, not on the determinism rows.
 
 #### Known limitations of the API diff script
 
@@ -348,7 +353,7 @@ These lines replace the API diff items of the refactor README's known-limitation
 
 - A change inside a string or character literal is not seen. This includes a string constant's value, a string default value and an attribute message.
 - Members that a source generator adds are not in any tracked file, so the script does not see them.
-- A type whose symbol universe holds more than four symbols is compared under a bounded number of symbol sets, and a warning says so. A change that holds only under a combination the bound skips is not seen.
+- A type whose symbol universe holds more than four symbols is compared under a bounded number of symbol sets. A warning says so when the type passes the baseline filter and is public at either side. A change that holds only under a combination the bound skips is not seen.
 - A symbol combination that no build uses is still compared. It can produce a warning, and a candidate whose `conditions` describe no shipped build.
 - Two overloads that change together cannot be paired, so they show as removals.
 - Removing or reordering enum members can shift the implicit value of a later member. That shift is not seen: only the removal is reported.
@@ -368,7 +373,7 @@ flowchart LR
         MS["modules_measure.cs<br/>unchanged, keeps its lexer"]
     end
     subgraph FIX[".claude/test-fixtures/modules-api-diff/"]
-        FX["case trees and READMEs<br/>texts re-pinned, eighteen new cases"]
+        FX["case trees and READMEs<br/>texts re-pinned, twenty new cases"]
     end
     subgraph ROOT["repository root"]
         DPP["Directory.Packages.props<br/>unchanged, pins 5.9.0"]
@@ -399,8 +404,8 @@ The API diff script depends on one package, and nothing else in the repository d
 
 | Role | Type | Responsibilities | Responsibility classifier | Collaborators |
 | --- | --- | --- | --- | --- |
-| Chooses symbol sets | `SymbolSets` (new) | Collects a file's conditional symbols from both sides; decides a type's ordered symbol sets from its symbol universe; warns when it bounds them | deciding | Roslyn's parser |
-| Reads surfaces from syntax | `SurfaceReader` (new, replaces `SurfaceScanner`) | Parses each file on each side under the symbol sets it needs; walks namespaces, types and members; builds each type's surface per symbol set by P1 to P4; reads the baseline declaration paths of touched types; turns diagnostics into warnings | doing | `SymbolSets`, `MemberKey`, `DeclarationText`, `TypeSurface`, `BaselineFilter` |
+| Chooses symbol sets | `SymbolSets` (new) | Collects a file's conditional symbols from both sides; decides a type's ordered symbol sets from its symbol universe, and whether S5 bounded them | deciding | Roslyn's parser |
+| Reads surfaces from syntax | `SurfaceReader` (new, replaces `SurfaceScanner`) | Parses each file on each side under the symbol sets it needs; walks namespaces, types and members; builds each type's surface per symbol set by P1 to P4; reads the baseline declaration paths of touched types; turns diagnostics, and S5's bound for a type that passes the baseline filter and is public at the scope base or the scope head under any of its symbol sets, into warnings | doing | `SymbolSets`, `MemberKey`, `DeclarationText`, `TypeSurface`, `BaselineFilter` |
 | Names a member | `MemberKey` (rewritten as a record) | Knows a member's key and its kind and name; builds both from a declaration node | knowing, doing | `DeclarationText`, for compact parameter types |
 | Writes a declaration's text | `DeclarationText` (new) | Builds a member's normalised text and signature, a type's header parts and base entries, and compact parameter types | doing | Roslyn's `NormalizeWhitespace` |
 | Holds one type's surface | `TypeSurface` (changed) | Knows a type's kind, modifiers, base list, header parts, location and members on one side under one symbol set | knowing | `MemberSurface` |
@@ -454,7 +459,7 @@ classDiagram
 | Member | Input | Output | Error conditions |
 | --- | --- | --- | --- |
 | `ForFile(path, baseText, headText)` | a file's repository-relative path, and its decoded text on each side, or nothing on a side where the file is absent | the file's symbols `S`, and the symbol sets under which S2 parses it | never throws. A file with no conditional directive gives one empty set |
-| `ForType(identity, universe)` | a type's identity and its symbol universe `U` | the ordered symbol sets by S4 to S6, the first always empty, and an optional bound warning | never throws |
+| `ForType(identity, universe)` | a type's identity and its symbol universe `U` | the ordered symbol sets by S4 to S6, the first always empty, and whether S5 bounded them | never throws |
 
 #### `SurfaceReader`
 
@@ -468,14 +473,14 @@ The files that it reads are ADR 0096's: the changed and untracked files, plus ev
 
 | Member | Input | Output | Error conditions |
 | --- | --- | --- | --- |
-| `Of(declaration)` | a member declaration node, a variable declarator of a field or event, an enum member, or a primary constructor's parameter list | the key, its kind and name, and whether it is qualified | returns nothing for an incomplete member that Roslyn's error recovery creates |
+| `Of(declaration)` | a member declaration node, including a static constructor and a finaliser, a variable declarator of a field or event, an enum member, or a primary constructor's parameter list | the key, its kind and name, and whether it is qualified | returns nothing for an incomplete member that Roslyn's error recovery creates |
 
 #### `DeclarationText`
 
 | Member | Input | Output | Error conditions |
 | --- | --- | --- | --- |
 | `MemberText(declaration)` | a member node, or one declarator with its shared modifiers and type | the normalised text by steps 1 to 6 | none |
-| `Signature(declaration)` | the same | the text without the modifier tokens | none |
+| `Signature(declaration)` | the same | the text printed without the declaration's own modifier list | none |
 | `HeaderParts(type)` | a type or delegate declaration | its type-parameter list, its constraint clauses and, for a delegate, its signature | none |
 | `BaseEntry(baseType)` | one base-list entry | the base type's normalised text | none |
 | `ParameterType(parameter)` | one parameter | the compact type with its modifiers | none |
@@ -502,10 +507,10 @@ The files that it reads are ADR 0096's: the changed and untracked files, plus ev
 | `.claude/commands/refactor/modules_api_diff.cs` | `MemberKey` (`:1811-2049`), `MemberSurface` (`:760-771`), `TypeSurface` (`:773-835`), `SurfaceComparer` (`:873-1012`), `Warning` (`:753`), `ApiCandidate` (`:758`), `CandidateWriter` (`:293-359`, `SCHEMA_VERSION` at `:296`) | **changed** as the roles table states |
 | `.claude/commands/refactor/modules_api_diff.cs` | the entry point (`:11-42`) | **changed**: it compares per symbol set, calls `ConditionMerger`, passes the merged candidates to `CandidateWriter`, which sorts them, and writes warnings after the candidate file |
 | `.claude/commands/refactor/modules_api_diff.cs` | `Token`, `DocBlock`, `LexedFile`, `CSharpLexer` (`:398-751`), `SurfaceScanner` (`:1014-1713`), `DirectiveBranches` (`:1715-1807`), `MemberName` (`:1809`) | **removed** |
-| `.claude/commands/refactor/modules_api_diff_tests.cs` | `RunRows`, `CaseCandidatesFailures`, `DeterminismFailures` (`:232-258`), the determinism row (`:117`), replaced by four, and the expected header's `schema_version` (`:539`) | **eighteen new** case rows; the header expects `2`; case rows compare a README's `warnings` block with standard error; one determinism row per case for four cases, each comparing standard error too |
-| `.claude/test-fixtures/modules-api-diff/` | case READMEs | texts **re-pinned**, `conditions` added, eighteen **new** cases, `warnings` blocks where a case expects a warning |
+| `.claude/commands/refactor/modules_api_diff_tests.cs` | `RunRows`, `CaseCandidatesFailures`, `DeterminismFailures` (`:232-258`), the determinism row (`:117`), replaced by four, and the expected header's `schema_version` (`:539`) | **twenty new** case rows; the header expects `2`; case rows compare a README's `warnings` block with standard error; one determinism row per case for four cases, each comparing standard error too |
+| `.claude/test-fixtures/modules-api-diff/` | case READMEs | texts **re-pinned**, `conditions` added, twenty **new** cases, `warnings` blocks where a case expects a warning |
 | `.claude/commands/refactor/README.md` | *The API diff script* (`:816-835`), *Known limitations of the two scripts* (`:837-856`), and the maintainers' note on the two lexer copies (`:882`) | **changed**: the script depends on one package, the offline sentence is added, the limitations follow this ADR, and the note is removed |
-| `.claude/commands/refactor/modules-check.md` | P6 (`:78-89`), the classification step (`:156`), the finding example (`:212-218`), the duplicates and silent-drops rule (`:160`), the **Worth a look** form (`:232`) and C9 (`:255`) | **changed**: P6 verifies that the candidate file's `schema` is `refactor-modules-api-candidates` and its `schema_version` is `2`, and treats any other value as a tooling fault, with the outcome `candidates are not schema version 2`. P6 also holds every output line that begins `modules-api-diff: warning `. The classification step and the finding form quote a non-null `conditions` in the Evidence and name the target frameworks of the type's project that its entries select, or say that they select none. **Worth a look** gains one item per held warning line, quoting the text after the prefix. C9 fails a draft that leaves a held warning line out. The example's text `void Spin(int times);` loses its `;` |
+| `.claude/commands/refactor/modules-check.md` | P6 (`:78-89`), the classification step (`:156`), the finding example (`:212-218`), the duplicates and silent-drops rule (`:160`), the **Worth a look** form (`:232`) and C9 (`:255`) | **changed**: P6 verifies that the candidate file's `schema` is `refactor-modules-api-candidates` and its `schema_version` is `2`, and treats any other value as a tooling fault, with the outcome `candidates are not schema version 2`. P6 also holds every output line that begins `modules-api-diff: warning `. The classification step and the finding form quote a non-null `conditions` in the Evidence and name the target frameworks of the type's project that its entries select, or say that they select none. The type's project is the `.csproj` in the declaration's `src/{module}/` directory, read through its `<TargetFrameworks>`, `src/Directory.Build.props` and the SDK's implicit symbols, and the mapping is judgement that no checklist rule verifies. **Worth a look** gains one item per held warning line, quoting the text after the prefix. C9 fails a draft that leaves a held warning line out. The example's text `void Spin(int times);` loses its `;` |
 | `docs/adr/0096-modules-check.md` | the candidate file's shape and example, `member-added-abstract`, the `TypeSurface` and `SurfaceComparer` roles, P6 and its outcomes, the candidate sort order, the finding's evidence, the duplicates and silent-drops rules, the **Worth a look** form, C9, Implementation Approach step 4, the map row, References and Alternative 8 | **changed**: `conditions`, the `before` and `after` tie-breaks, schema version 2 and its check at P6, the warning lines in **Worth a look** and C9, and pointers to this ADR |
 | `docs/adr/0093-modules-measurement-script.md` | the Negative consequences | **changed**: the sentence that the API diff script carries a copy of `CSharpLexer` is removed |
 
@@ -542,7 +547,7 @@ The symbols come from the files themselves, because C-8 forbids project evaluati
 
 ADR 0093's measurement reads every branch together, because a reference in any branch is coupling that some build has. An API break is different. Each target framework ships its own assembly, and a caller binds to one of them. A member that leaves the `netstandard2.0` branch is a break for `netstandard2.0` callers, even though the `net8.0` assembly still has it.
 
-A union of branches hides that break. The member is still present in the union at the head, so nothing seems removed. Comparing under each symbol set compares one possible assembly with the same assembly at the head. The `conditions` field names the symbol sets that a candidate holds under, each as every symbol of the type's universe, defined or undefined. The main agent maps the entries to the target frameworks of the project that compiles the type, from its `<TargetFrameworks>` as `src/Directory.Build.props` defines them, when it classifies the candidate under FR-16, and names them in the Evidence. An entry needs no source read to map: in a project that builds `$(BrighterTargetFrameworks)`, `["!NET8_0_OR_GREATER"]` is `netstandard2.0`.
+A union of branches hides that break. The member is still present in the union at the head, so nothing seems removed. Comparing under each symbol set compares one possible assembly with the same assembly at the head. The `conditions` field names the symbol sets that a candidate holds under, each as every symbol of the type's universe, defined or undefined. The main agent maps the entries to the target frameworks of the type's project, the `.csproj` in the declaration's `src/{module}/` directory, from its `<TargetFrameworks>` as `src/Directory.Build.props` defines them and the SDK's implicit symbols for each target framework, when it classifies the candidate under FR-16, and names them in the Evidence. The mapping is the main agent's judgement, and no checklist rule verifies it. An entry needs no source read to map: in a project that builds `$(BrighterTargetFrameworks)`, `["!NET8_0_OR_GREATER"]` is `netstandard2.0`.
 
 #### Why `NormalizeWhitespace` rather than a hand-written joiner
 
@@ -560,7 +565,7 @@ The cost is real. A public string constant's value is copied into callers when t
 
 #### Why `LanguageVersion.Preview`
 
-The repository compiles with `<LangVersion>latest</LangVersion>` (`Directory.Build.props:3`). A parse at `Preview` accepts everything that the pinned compiler knows, including C# 14's extension blocks and compound assignment operators. A parse at an older version would report newer syntax as diagnostics and could mis-shape the tree. The pinned package fixes what `Preview` means, so the parse is reproducible.
+The repository compiles with `<LangVersion>latest</LangVersion>` (`Directory.Build.props:3`). A parse at `Preview` accepts everything that the pinned compiler knows, including C# 14's extension blocks and compound assignment operators. The pinned package's default, C# 14, already parses today's syntax, so no case tells `Preview` from the default. `Preview` keeps the script reading syntax that the pinned compiler knows but has not yet made default, which would otherwise give diagnostics and a mis-shaped tree. The pinned package fixes what `Preview` means, so the parse is reproducible.
 
 #### Why the candidate file moves to schema version 2
 
@@ -579,15 +584,15 @@ Numbered in commit order. Each behavioural step is test-first: its rows and fixt
     - T16.9 (`:1633`) expects schema version `2`.
     - T22.5's note that the two lexer copies must change together is removed from the README in step 7.
 2. **Structural.** Add `#:package Microsoft.CodeAnalysis.CSharp` and the `Microsoft.CodeAnalysis` and `Microsoft.CodeAnalysis.CSharp` usings at the top of `modules_api_diff.cs`, with no caller. Confirm that all 72 rows stay green, and that the pre-check row (`modules_api_diff_tests.cs:849-860`) still sees empty standard output after a cold restore. If a restore writes to standard output, make the pre-check run `dotnet build` on the script first, so that every later row starts warm.
-3. **Behavioural.** Land the new cases `const-field-values`, `field-declarators`, `event-declarators`, `interface-static-field`, `default-interface-implementation`, `array-parameter` and `tuple-first-narrowing`, and re-pin every existing README's texts, all red. Add `DeclarationText` and `SurfaceReader`. Convert `MemberKey` to a record in place, keeping its token-based static members for `SurfaceScanner` until step 4, and add the new `MemberSurface` fields (`KindAndName`, `Signature`, `IsAbstract`), which `SurfaceScanner` fills from its own values until step 4. `SurfaceReader` starts with a single empty symbol set for now. Switch the entry point from `SurfaceScanner.ScanWholeTypes` (`:1016`) to `SurfaceReader.ReadWholeTypes`. `SurfaceComparer` reads `KindAndName` and `IsAbstract` instead of `KindAndName(key)` (`:996`) and `IsAbstractIn` (`:767`). Use `comment_census.cs`'s `ArgumentList` pattern for any new process call, and none should be needed.
+3. **Behavioural.** Land the new cases `const-field-values`, `field-declarators`, `event-declarators`, `interface-static-field`, `default-interface-implementation`, `array-parameter`, `tuple-first-narrowing`, `static-constructor` and `accessor-narrowing`, and re-pin every existing README's texts, all red. Add `DeclarationText` and `SurfaceReader`. Convert `MemberKey` to a record in place, keeping its token-based static members for `SurfaceScanner` until step 4, and add the new `MemberSurface` fields (`KindAndName`, `Signature`, `IsAbstract`), which `SurfaceScanner` fills from its own values until step 4. `SurfaceReader` starts with a single empty symbol set for now, and skips extension blocks until step 6. Switch the entry point from `SurfaceScanner.ScanWholeTypes` (`:1016`) to `SurfaceReader.ReadWholeTypes`. `SurfaceComparer` reads `KindAndName` and `IsAbstract` instead of `KindAndName(key)` (`:996`) and `IsAbstractIn` (`:767`). Use `comment_census.cs`'s `ArgumentList` pattern for any new process call, and none should be needed.
 4. **Structural.** Delete `Token`, `DocBlock`, `LexedFile`, `CSharpLexer`, `SurfaceScanner`, `DirectiveBranches`, `MemberName` and the old `MemberKey` members, which step 3 left with no caller. All rows stay green.
-5. **Behavioural.** Land the eight `if-directive-*` cases, add `"conditions":null` to every other README's expected lines, and set the test script's expected `schema_version` to `2`, all red. Add the `warnings` block comparison to `CaseCandidatesFailures`, and the `warnings` block of `if-directive-many-symbols`. Give `Warning` its path, and write the warning lines after `CandidateWriter.Write`, ordered and deduplicated by *Parse warnings*. Rewrite the `if-directive` README's prose to the per-set explanation that *The acceptance suite* gives, and give its expected line `conditions` `["!NET8_0_OR_GREATER"]`. Add `SymbolSets` with S1, S2, U1 and S4 to S6, and the per-symbol-set surfaces P1 to P4 in `SurfaceReader`. Add the per-symbol-set comparison C1 in the entry point, and `ConditionMerger` with C2 to C4. Add `ApiCandidate.Conditions`, and `CandidateWriter`'s `conditions` field, tie-breaks and schema version 2.
-6. **Behavioural.** Land `parse-diagnostics`, `stray-directive` and `extension-block`, red. Set `LanguageVersion.Preview` and `DocumentationMode.None`, and collect each parse's error diagnostics, formatted in the invariant culture, as warnings. Replace the determinism row with one row per case for `narrowing`, `if-directive-nested`, `if-directive-many-symbols` and `stray-directive`, each comparing standard error as well. Give `parse-diagnostics` and `stray-directive` their `warnings` blocks.
-7. **Documentation.** Update the refactor README. Replace "a second dependency-free C# file-based app" and "with a copy of the measurement script's lexer" (`:818`). Add NFR-8's offline sentence and one sentence on `conditions`. Replace the API diff items of the known-limitations list (`:839`, `:850-856`) with this ADR's list. Remove the note that the two lexer copies must change together (`:882`). In `modules-check.md`, make P6 verify the candidate file's `schema` and `schema_version` `2`, with the tooling-fault outcome `candidates are not schema version 2`. Make the classification step and the finding form quote a non-null `conditions` in the Evidence and name the target frameworks of the type's project that its entries select. Make P6 hold the `modules-api-diff: warning` lines, add one **Worth a look** item per line to the duplicates and silent-drops rule (`:160`) and the **Worth a look** form, and add C9's clause for them. Remove the `;` from the example's `void Spin(int times);`.
+5. **Behavioural.** Land the eight `if-directive-*` cases, add `"conditions":null` to every other README's expected lines, and set the test script's expected `schema_version` to `2`, all red. Add the `warnings` block comparison to `CaseCandidatesFailures`, and the `warnings` block of `if-directive-many-symbols`. `SurfaceReader` writes S5's bound warning. Give `Warning` its path, and write the warning lines after `CandidateWriter.Write`, ordered and deduplicated by *Parse warnings*. Rewrite the `if-directive` README's prose to the per-set explanation that *The acceptance suite* gives, and give its expected line `conditions` `["!NET8_0_OR_GREATER"]`. Add `SymbolSets` with S1, S2, U1 and S4 to S6, and the per-symbol-set surfaces P1 to P4 in `SurfaceReader`. Add the per-symbol-set comparison C1 in the entry point, and `ConditionMerger` with C2 to C4. Add `ApiCandidate.Conditions`, and `CandidateWriter`'s `conditions` field, tie-breaks and schema version 2.
+6. **Behavioural.** Land `parse-diagnostics`, `stray-directive` and `extension-block`, red. Walk extension blocks and build the `extension…` key prefix, which turns `extension-block` green. Set `LanguageVersion.Preview` and `DocumentationMode.None` as parse settings that no row distinguishes, and collect each parse's error diagnostics, formatted in the invariant culture, as warnings. Replace the determinism row with one row per case for `narrowing`, `if-directive-nested`, `if-directive-many-symbols` and `stray-directive`, each comparing standard error as well. Give `parse-diagnostics` and `stray-directive` their `warnings` blocks.
+7. **Documentation.** Update the refactor README. Replace "a second dependency-free C# file-based app" and "with a copy of the measurement script's lexer" (`:818`). Add NFR-8's offline sentence and one sentence on `conditions`. Replace the API diff items of the known-limitations list (`:839`, `:850-856`) with this ADR's list. Remove the note that the two lexer copies must change together (`:882`). In `modules-check.md`, make P6 verify the candidate file's `schema` and `schema_version` `2`, with the tooling-fault outcome `candidates are not schema version 2`. Make the classification step and the finding form quote a non-null `conditions` in the Evidence and name the target frameworks of the type's project, the `.csproj` in the declaration's `src/{module}/` directory, that its entries select, or say that they select none. Make P6 hold the `modules-api-diff: warning` lines, add one **Worth a look** item per line to the duplicates and silent-drops rule (`:160`) and the **Worth a look** form, and add C9's clause for them. Remove the `;` from the example's `void Spin(int times);`.
 8. **Verification, by hand.**
     1. Run every S1 script; each exits `0`.
     2. With the network off and the package cached, run the test script; it exits `0`.
-    3. Repeat bugfix 0067's smoke run over all 907 files under `src/`, with every public member narrowed to `internal` at the head. Confirm exit `0`, no `[]` lost from any key, no modifier glued to a tuple, and no warning other than ones that name real syntax errors. Record the wall time.
+    3. Repeat bugfix 0067's smoke run over every `.cs` file under `src/`, with every public member narrowed to `internal` at the head. Confirm exit `0`, no `[]` lost from any key, no modifier glued to a tuple, and no warning other than ones that name real syntax errors. Record the wall time.
     4. Run the script against `MySqlLockingProvider.cs` unchanged on both sides, and confirm that `DisposeAsync()` gives no candidate. Make its `NETSTANDARD2_0` branch `async` on a scratch branch, and confirm one `member-modifiers-changed` with `conditions` `["NETSTANDARD2_0"]`.
 
 ## Consequences
