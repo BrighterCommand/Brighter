@@ -1,4 +1,4 @@
-#region Licence
+﻿#region Licence
 /* The MIT License (MIT)
 Copyright © 2026 Ian Cooper <ian_hammond_cooper@yahoo.co.uk>
 
@@ -20,6 +20,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE. */
 #endregion
+
+#nullable enable
 
 using System;
 using System.Threading;
@@ -52,19 +54,22 @@ public sealed class TrippedTopicStoreCancellationSetup : IAsyncDisposable
     /// How long a held backend stays held. When given, the setup releases the backend on its own after that time, if
     /// it has not been disposed by then.
     /// </param>
+    /// <param name="callHeld">Completes when the store call reaches the hold, if the provider can observe it.</param>
     public TrippedTopicStoreCancellationSetup(
         IAmATrippedTopicStore store,
         bool storeHeld,
         Func<ValueTask> release,
         TrippedTopicStoreOperationCounter operationCounter,
         Type? clientCancellationException = null,
-        TimeSpan? holdFor = null)
+        TimeSpan? holdFor = null,
+        Task? callHeld = null)
     {
         Store = store;
         StoreHeld = storeHeld;
         _release = release;
         OperationCounter = operationCounter;
         ClientCancellationException = clientCancellationException;
+        CallHeld = callHeld;
 
         if (holdFor.HasValue)
         {
@@ -76,6 +81,11 @@ public sealed class TrippedTopicStoreCancellationSetup : IAsyncDisposable
     public IAmATrippedTopicStore Store { get; }
 
     public bool StoreHeld { get; }
+
+    /// <summary>
+    /// Completes when the store call reaches the hold, if the provider can observe it.
+    /// </summary>
+    public Task? CallHeld { get; }
 
     public TrippedTopicStoreOperationCounter OperationCounter { get; }
 

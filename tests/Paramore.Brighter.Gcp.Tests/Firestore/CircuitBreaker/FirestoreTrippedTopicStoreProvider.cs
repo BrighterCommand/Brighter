@@ -1,4 +1,4 @@
-#region Licence
+﻿#region Licence
 /* The MIT License (MIT)
 Copyright © 2026 Ian Cooper <ian_hammond_cooper@yahoo.co.uk>
 
@@ -25,7 +25,6 @@ THE SOFTWARE. */
 using System;
 using System.Linq;
 using System.Net.Http;
-using System.Threading;
 using System.Threading.Tasks;
 using Google.Api.Gax.Grpc;
 using Google.Cloud.Firestore.V1;
@@ -62,55 +61,46 @@ public sealed class FirestoreTrippedTopicStoreProvider : IAmATrippedTopicStorePr
     public IAmATrippedTopicStore CreateStoreOverTheSameTable() =>
         new FirestoreTrippedTopicStore(new FirestoreConnectionProvider(_configuration), _configuration);
 
+    /// <inheritdoc />
     public Task<IAmATrippedTopicStore> CreateCountingStoreAsync(TrippedTopicStoreOperationCounter counter) =>
-        Task.FromResult(CreateCountingStore(counter));
+        Task.FromResult(CreateStoreOver(new TripStoreCountingHandler(counter)));
 
-    public IAmATrippedTopicStore CreateStoreOver(HttpMessageHandler handler)
-    {
-        var configuration = Configuration.CreateTrippedTopics(_collection);
-        var configure = configuration.Configure;
-        configuration.Configure = builder =>
-        {
-            configure?.Invoke(builder);
-            builder.GrpcAdapter = GrpcNetClientAdapter.Default.WithAdditionalOptions(options => options.HttpHandler = handler);
-        };
-
-        return new FirestoreTrippedTopicStore(new FirestoreConnectionProvider(configuration), configuration);
-    }
+    /// <summary>Creates a trip store that sends Firestore RPCs through the supplied handler.</summary>
+    /// <param name="handler">The HTTP handler for the store's gRPC channel.</param>
+    /// <returns>A store over this provider's trip collection.</returns>
+    public IAmATrippedTopicStore CreateStoreOver(HttpMessageHandler handler) =>
+        new FirestoreTrippedTopicStore(CreateConfigurationOver(handler));
 
     public string DatabasePath => _configuration.DatabasePath;
 
     public string Collection => _collection;
 
-    public Task<FirestoreClient> CreateClientOverAsync(HttpMessageHandler handler)
-    {
-        var configuration = Configuration.CreateTrippedTopics(_collection);
-        var configure = configuration.Configure;
-        configuration.Configure = builder =>
-        {
-            configure?.Invoke(builder);
-            builder.GrpcAdapter = GrpcNetClientAdapter.Default.WithAdditionalOptions(options => options.HttpHandler = handler);
-        };
-
-        return new FirestoreConnectionProvider(configuration).GetFirestoreClientAsync();
-    }
+    /// <summary>Creates a Firestore client that sends RPCs through the supplied handler.</summary>
+    /// <param name="handler">The HTTP handler for the client's gRPC channel.</param>
+    /// <returns>The configured <see cref="FirestoreClient"/>.</returns>
+    public Task<FirestoreClient> CreateClientOverAsync(HttpMessageHandler handler) =>
+        new FirestoreConnectionProvider(CreateConfigurationOver(handler)).GetFirestoreClientAsync();
 
     public async Task<int> CountRowsAsync() => (await ListDocumentNamesAsync()).Count;
 
-    /// <summary>
-    /// Reports the backend as not held: held-backend cancellation on Firestore is not tested, because the emulator has no
-    /// way to hold a transaction's lock for a set time; tracked in issue #4812.
-    /// </summary>
-    /// <param name="holdFor">How long a held backend would stay held; unused because the backend is not held.</param>
-    public Task<TrippedTopicStoreCancellationSetup> PrepareCancellationAsync(TimeSpan holdFor)
+    /// <inheritdoc />
+    public async Task<TrippedTopicStoreCancellationSetup> PrepareCancellationAsync(TimeSpan holdFor)
     {
-        var counter = new TrippedTopicStoreOperationCounter();
+        var store = await CreateStoreAsync();
+        await store.WriteAsync([new TopicTrip(new RoutingKey("expired"), DateTimeOffset.UnixEpoch)]);
 
-        return Task.FromResult(new TrippedTopicStoreCancellationSetup(
-            CreateCountingStore(counter),
-            storeHeld: false,
-            release: () => ValueTask.CompletedTask,
-            counter));
+        var counter = new TrippedTopicStoreOperationCounter();
+        var hold = new HoldingFirestoreRequestHandler();
+        var configuration = CreateConfigurationOver(
+            new TripStoreCountingHandler(counter, hold), throwOperationCanceledOnCancellation: true);
+
+        return new TrippedTopicStoreCancellationSetup(
+            new FirestoreTrippedTopicStore(configuration),
+            storeHeld: true,
+            release: hold.ReleaseAsync,
+            counter,
+            holdFor: holdFor,
+            callHeld: hold.CallHeld);
     }
 
     public async Task DeleteStoreAsync()
@@ -131,18 +121,21 @@ public sealed class FirestoreTrippedTopicStoreProvider : IAmATrippedTopicStorePr
         }
     }
 
-    private IAmATrippedTopicStore CreateCountingStore(TrippedTopicStoreOperationCounter counter)
+    private FirestoreConfiguration CreateConfigurationOver(HttpMessageHandler handler, bool throwOperationCanceledOnCancellation = false)
     {
         var configuration = Configuration.CreateTrippedTopics(_collection);
         var configure = configuration.Configure;
         configuration.Configure = builder =>
         {
             configure?.Invoke(builder);
-            builder.GrpcAdapter = GrpcNetClientAdapter.Default.WithAdditionalOptions(
-                options => options.HttpHandler = new CountingHandler(counter));
+            builder.GrpcAdapter = GrpcNetClientAdapter.Default.WithAdditionalOptions(options =>
+            {
+                options.HttpHandler = handler;
+                options.ThrowOperationCanceledOnCancellation = throwOperationCanceledOnCancellation;
+            });
         };
 
-        return new FirestoreTrippedTopicStore(new FirestoreConnectionProvider(configuration), configuration);
+        return configuration;
     }
 
     public async Task<Document> ReadDocumentAsync(string documentId)
@@ -175,14 +168,5 @@ public sealed class FirestoreTrippedTopicStoreProvider : IAmATrippedTopicStorePr
         }
 
         return names;
-    }
-
-    private sealed class CountingHandler(TrippedTopicStoreOperationCounter counter) : DelegatingHandler(new SocketsHttpHandler())
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            counter.Increment();
-            return base.SendAsync(request, cancellationToken);
-        }
     }
 }
