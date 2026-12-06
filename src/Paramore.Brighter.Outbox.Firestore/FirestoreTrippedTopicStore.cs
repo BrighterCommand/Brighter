@@ -148,7 +148,7 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
         foreach (var trip in batch)
         {
             stored.TryGetValue(trip.Topic.Value, out var existing);
-            var (result, write) = Apply(trip, existing);
+            var (result, write) = OutcomeOf(trip, existing);
             results.Add(result);
             if (write != null)
                 writes.Add(write);
@@ -158,7 +158,7 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
         return results;
     }
 
-    private (TripWriteResult Result, Write? Write) Apply(TopicTrip trip, StoredTrip? existing)
+    private (TripWriteResult Result, Write? Write) OutcomeOf(TopicTrip trip, StoredTrip? existing)
     {
         if (existing is null)
             return (new TripWriteResult(trip.Topic, null, trip.TripTime, false), ToWrite(trip.Topic.Value, trip.TripTime, null));
