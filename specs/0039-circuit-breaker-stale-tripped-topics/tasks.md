@@ -3334,7 +3334,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.92
   - References: `docs/adr/0089-distributed-outbox-circuit-breaker.md:22-42,:122-127`, `docs/adr/0093-trip-stores-for-every-outbox.md:68-80`.
 
-- [ ] **DOC: T3.94 - Replace the 0039 release notes section with the Phase 3 content**
+- [x] **DOC: T3.94 - Replace the 0039 release notes section with the Phase 3 content**
   - Run `/spec:write_release_notes` to replace the `<!-- spec: 0039-circuit-breaker-stale-tripped-topics -->` section (`release_notes.md:168`). Keep its Phase 1-2 content and add the following.
   - Each new store with its constructor and its provisioning:
     - `SqliteTrippedTopicStore` with `AddSqliteTrippedTopics`, `GetDDL` and `GetPurgeSql`;
