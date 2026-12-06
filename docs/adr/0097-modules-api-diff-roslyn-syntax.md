@@ -1,7 +1,7 @@
 ---
 id: 0097-modules-api-diff-roslyn-syntax
 title: "The API Diff Script Reads C# with Roslyn Syntax Trees"
-status: Proposed
+status: Accepted
 author:
   - "Ian Cooper"
 created: 2026-12-05
@@ -18,7 +18,7 @@ Date: 2026-12-05
 
 ## Status
 
-Proposed
+Accepted
 
 ## Context
 

@@ -1,1 +1,2 @@
 approved: step=design artefacts=docs/adr/0093-modules-measurement-script.md,docs/adr/0094-refactor-modules-flow-commands-and-gate.md,docs/adr/0095-modules-evaluation-document.md,docs/adr/0096-modules-check.md sha=56e0c6e4ce09a9c1dc8e38996cb061306491f4e8
+approved: step=design artefacts=docs/adr/0093-modules-measurement-script.md,docs/adr/0094-refactor-modules-flow-commands-and-gate.md,docs/adr/0095-modules-evaluation-document.md,docs/adr/0096-modules-check.md,docs/adr/0097-modules-api-diff-roslyn-syntax.md sha=e284362950a1dc72be6522a94e30457eebf1c889
