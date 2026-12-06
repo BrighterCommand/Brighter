@@ -59,6 +59,13 @@ namespace Paramore.Brighter
         public const string ProducerTopicHeaderName = "paramore.brighter.ProducerTopic";
 
         /// <summary>
+        /// Bag key (not a typed header property; it lives in <see cref="MessageHeader.Bag"/>)
+        /// that the outbox archiver sets on a message it archives because the message is past its topic's max age.
+        /// Its value is the archiver's time when it marks the message, in round-trip "O" format.
+        /// </summary>
+        public const string ExpiredAtHeaderName = "paramore.brighter.ExpiredAt";
+
+        /// <summary>
         /// Gets the header.
         /// </summary>
         /// <value>The header.</value>

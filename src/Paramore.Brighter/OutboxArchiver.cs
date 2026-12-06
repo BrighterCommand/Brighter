@@ -23,6 +23,7 @@ THE SOFTWARE. */
 #endregion
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -47,6 +48,10 @@ namespace Paramore.Brighter
         private readonly int _archiveBatchSize;
         private readonly IAmABrighterTracer? _tracer;
         private readonly InstrumentationOptions _instrumentationOptions;
+        private readonly Publication[] _publications;
+        private readonly OutboxMaxAges _maxAges;
+        private readonly TimeProvider _timeProvider;
+        private const string TopicArgsKey = "Topic";
 
         /// <summary>
         /// Used to archive messages from an Outbox
@@ -59,8 +64,13 @@ namespace Paramore.Brighter
             IAmARequestContextFactory? requestContextFactory = null,
             int archiveBatchSize = 100,
             IAmABrighterTracer? tracer = null,
-            InstrumentationOptions instrumentationOptions = InstrumentationOptions.All)
+            InstrumentationOptions instrumentationOptions = InstrumentationOptions.All,
+            IAmAProducerRegistry? producerRegistry = null,
+            TimeProvider? timeProvider = null)
         {
+            _publications = producerRegistry?.Producers.Select(producer => producer.Publication).ToArray() ?? [];
+            _maxAges = OutboxMaxAges.From(_publications);
+            _timeProvider = timeProvider ?? TimeProvider.System;
             _archiveProvider = archiveProvider;
             _archiveBatchSize = archiveBatchSize;
             _tracer = tracer;
@@ -108,6 +118,7 @@ namespace Paramore.Brighter
                 if (_archiveProvider is null) throw new ArgumentException(NoArchiveProviderError);
 
                 ArchiveDispatched(_outBox, dispatchedSince, requestContext);
+                ArchiveExpired(_outBox, requestContext);
             }
             catch (Exception e)
             {
@@ -144,6 +155,7 @@ namespace Paramore.Brighter
                 if (_archiveProvider is null) throw new ArgumentException(NoArchiveProviderError);
 
                 await ArchiveDispatchedAsync(_asyncOutbox, dispatchedSince, requestContext, cancellationToken);
+                await ArchiveExpiredAsync(_asyncOutbox, requestContext, cancellationToken);
             }
             catch (Exception e)
             {
@@ -207,6 +219,87 @@ namespace Paramore.Brighter
                 );
             }
         }
+
+        private void ArchiveExpired(
+            IAmAnOutboxSync<TMessage, TTransaction> outbox,
+            RequestContext requestContext)
+        {
+            foreach (var topic in _maxAges.ByTopic.Keys)
+            {
+                ArchiveExpiredOfTopic(outbox, topic, requestContext);
+            }
+        }
+
+        private void ArchiveExpiredOfTopic(
+            IAmAnOutboxSync<TMessage, TTransaction> outbox,
+            RoutingKey topic,
+            RequestContext requestContext)
+        {
+            var messages = outbox
+                .OutstandingMessages(TimeSpan.Zero, requestContext, pageNumber: 1, args: OnlyExpiredArgs(topic))
+                .Where(message => IsExpiredOn(topic, message))
+                .ToArray();
+
+            if (messages.Length <= 0)
+                return;
+
+            foreach (var message in messages)
+            {
+                MarkExpired(message);
+                _archiveProvider.ArchiveMessage(message);
+            }
+
+            outbox.Delete(messages.Select(e => e.Id).ToArray(), requestContext);
+        }
+
+        private async Task ArchiveExpiredAsync(
+            IAmAnOutboxAsync<TMessage, TTransaction> outbox,
+            RequestContext requestContext,
+            CancellationToken cancellationToken)
+        {
+            foreach (var topic in _maxAges.ByTopic.Keys)
+            {
+                await ArchiveExpiredOfTopicAsync(outbox, topic, requestContext, cancellationToken);
+            }
+        }
+
+        private async Task ArchiveExpiredOfTopicAsync(
+            IAmAnOutboxAsync<TMessage, TTransaction> outbox,
+            RoutingKey topic,
+            RequestContext requestContext,
+            CancellationToken cancellationToken)
+        {
+            var messages = (await outbox.OutstandingMessagesAsync(
+                TimeSpan.Zero, requestContext, pageNumber: 1,
+                args: OnlyExpiredArgs(topic), cancellationToken: cancellationToken
+            )).Where(message => IsExpiredOn(topic, message)).ToArray();
+
+            if (messages.Length <= 0)
+                return;
+
+            foreach (var message in messages)
+            {
+                MarkExpired(message);
+                await _archiveProvider.ArchiveMessageAsync(message, cancellationToken);
+            }
+
+            await outbox.DeleteAsync(messages.Select(e => e.Id).ToArray(), requestContext,
+                cancellationToken: cancellationToken
+            );
+        }
+
+        private Dictionary<string, object> OnlyExpiredArgs(RoutingKey topic) => new()
+        {
+            [OutboxMaxAges.OnlyExpiredArgsKey] = OutboxMaxAges.From(_publications.Where(publication => publication.Topic == topic)),
+            [TopicArgsKey] = topic.Value
+        };
+
+        private bool IsExpiredOn(RoutingKey topic, Message message) =>
+            message.Header.Topic == topic
+            && _timeProvider.GetUtcNow() - message.Header.TimeStamp > _maxAges.ByTopic[topic];
+
+        private void MarkExpired(Message message) =>
+            message.Header.Bag[Message.ExpiredAtHeaderName] = _timeProvider.GetUtcNow().ToString("O");
 
         private static partial class Log
         {
