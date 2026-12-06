@@ -3394,13 +3394,39 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
 
 *Scheduled by `/refactor:smells` against `e2e5c2e74..HEAD` (Phases 3f and 3g) on 2026-12-06.*
 
-- [ ] **DOC: T3.97 - Decide where the document trip stores' 7-day TTL floor lives**
+- [x] **DOC: T3.97 - Decide where the document trip stores' 7-day TTL floor lives**
   - Smell: Duplicated Code / Primitive Obsession — `src/Paramore.Brighter.Outbox.Firestore/FirestoreTrippedTopicStore.cs:57,140-145`, `src/Paramore.Brighter.Outbox.MongoDb/MongoDbTrippedTopicStore.cs:47,76-77`, `src/Paramore.Brighter.Outbox.DynamoDB/DynamoDbTrippedTopicStore.cs:56,88-90`, `src/Paramore.Brighter.Outbox.DynamoDB.V4/DynamoDbTrippedTopicStore.cs:56,88-90`. Each store holds its own `TimeSpan.FromDays(7)`, its own check and its own `ConfigurationException` message for one ADR 0093 rule.
   - Refactoring: Replace Primitive with Object. A shared type, for example `TripTimeToLive` in `Paramore.Brighter.CircuitBreaker`, would hold the floor and its check. It must be public, because `InternalsVisibleTo` across packages is forbidden.
   - Decide: whether to add the public type, or to keep four private copies so each package stays self-contained. Record the decision in ADR 0093 (*How trip rows are removed*, rule 3), through `/adr` if it needs a new record.
   - If the type is added, the code change is a later `TEST + IMPLEMENT` task for the new type and a `STRUCTURAL` task that moves the four stores onto it. Add both only after this decision.
+  - Decision (owner, 2026-12-06): add the public type `TripTimeToLive` in `Paramore.Brighter.CircuitBreaker`. Recorded in ADR 0093 rule 3; T3.97a and T3.97b follow.
   - Kind: public API change. Size: medium.
   - Depends on: T3.96
+
+- [ ] **TEST + IMPLEMENT: T3.97a - TripTimeToLive holds the document trip stores' 7-day TTL floor and rejects a shorter TTL**
+  - **USE COMMAND**: `/tdd:test-first when a trip time to live is checked should reject one under seven days and accept seven days, longer or none`
+  - Test location: "tests/Paramore.Brighter.Core.Tests/CircuitBreaker"
+  - Test file: `When_a_trip_time_to_live_is_checked_should_reject_one_under_seven_days.cs`
+  - Test should verify:
+    - `TripTimeToLive.Minimum` is 7 days.
+    - `AssertAtLeastTheMinimum(TimeSpan.FromDays(7) - TimeSpan.FromSeconds(1), "table")` throws `ConfigurationException`, and its message names "table".
+    - `TimeSpan.Zero` throws.
+    - 7 days, 30 days and null are accepted.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Add `public static class TripTimeToLive` in `src/Paramore.Brighter/CircuitBreaker/TripTimeToLive.cs`, with `public static TimeSpan Minimum` and `public static void AssertAtLeastTheMinimum(TimeSpan? timeToLive, string storeKind)`. The message is "The trip {storeKind}'s time to live must be at least {Minimum.TotalDays} days, but is {timeToLive}". It has XML docs that cite ADR 0093 rule 3 and the MIT licence header.
+    - Build `Paramore.Brighter` for every target, `netstandard2.0` included.
+  - Covers: ADR 0093 *How trip rows are removed*, rule 3. Decided by T3.97.
+  - Kind: public API change (new type). Size: small.
+  - Depends on: T3.97
+
+- [ ] **STRUCTURAL: T3.97b - Move the four document trip stores onto TripTimeToLive to remove Duplicated Code**
+  - Smell: Duplicated Code / Primitive Obsession, as given in T3.97.
+  - Refactoring: Replace Primitive with Object. Each store drops its `s_minimumTtl`/`s_minimumTimeToLive` field and its private check, and calls `TripTimeToLive.AssertAtLeastTheMinimum(ttl, "collection")` (Firestore, MongoDb) or `(ttl, "table")` (DynamoDB, DynamoDB.V4). The message text and the place where it throws stay the same.
+  - Run with: `/refactor:tidy-first move the Firestore, MongoDb, DynamoDB and DynamoDB.V4 trip stores' 7-day TTL check onto TripTimeToLive.AssertAtLeastTheMinimum`
+  - Green before and after: the guard test classes `FirestoreTrippedTopicStoreTtlGuardTests`, `FirestoreTrippedTopicStoreZeroTtlTests`, `MongoDbTrippedTopicStoreTimeToLiveGuardTests` and `DynamoDbTrippedTopicStoreTimeToLiveGuardTests` (V3 and V4), filtered by class name; then the four stores' expiry cases against their backends. Build each of the four src projects for every target.
+  - Kind: structural. Size: small.
+  - Depends on: T3.97a
 
 - [ ] **STRUCTURAL: T3.98 - Extract the shared naming count and configuration loading from the two conformance audits to remove Duplicated Code**
   - Smell: Duplicated Code — `tests/Paramore.Brighter.Test.Generator.Tests/GeneratedFileAudit/TrippedTopicStoreAudit.cs:86-167` against `GatewayConformanceAudit.cs:106-178`. The naming-count loop in `Of`, the `OfRepository` pipeline (repository root, then `src` directories, then `TestConfigurationLoader.Load` over every project), `ContainingNamespace` and `Sorted` are near-identical. `Sorted` is also in `GeneratedTreeAudit.cs:246`. The audits differ only in the directory glob, how each configuration is projected to type names, and the Hosting exclusion.
