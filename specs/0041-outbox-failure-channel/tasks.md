@@ -928,7 +928,7 @@ ADR: steps 11, 12 and 13; Key Component `IRelationalDatabaseOutboxExpiryQueries`
 ## Phase 8: The archiver moves expired messages and raises `Expired`
 ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback channel"; test group "Archiver"; further tests 9 and 10
 
-- [ ] **TEST + IMPLEMENT: 30 — The archiver marks and moves expired messages after the dispatched pass**
+- [x] **TEST + IMPLEMENT: 30 — The archiver marks and moves expired messages after the dispatched pass**
   - Depends on: 3, 21
   - Test location: "tests/Paramore.Brighter.Core.Tests/Archiving"
   - Test files, in order:
