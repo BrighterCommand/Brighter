@@ -13,7 +13,7 @@
 - Each TEST + IMPLEMENT task is one slice of behaviour. Most slices hold more than one test.
 - Each test in a slice is written and seen failing one at a time, through its own `/tdd:test-first`. Only then is the production code for that test written.
 - The test files of a slice are listed in the order they are written. Each one fails before its own production code exists.
-- No slice test is known in advance to be green on arrival. A test that the code already written will make pass belongs to its phase's CHARACTERISE task. Tasks 7, 17, 20, 21 and 31 name the slice tests that may still turn out green on arrival. Each such test leaves its slice and moves to its phase's CHARACTERISE task with the RED mutation its task names. Its file is deleted before the slice's commit, and the CHARACTERISE task writes it again as its last item, or as its last items in slice order. The item counts below leave these fallback items out. If any other slice test turns out green on arrival, it has no named RED mutation, so stop and ask, as `.agent_instructions/testing.md` says.
+- No slice test is known in advance to be green on arrival. A test that the code already written will make pass belongs to its phase's CHARACTERISE task. Phase 7 has none, so task 24 test 2, which test 1's code makes pass, stays out of the slice's commit: task 24 writes it after that code, with the RED mutation it names, and commits it alone as `test:` after the slice's `feat:`. Tasks 7, 17, 20, 21 and 31 name the slice tests that may still turn out green on arrival. Each such test leaves its slice and moves to its phase's CHARACTERISE task with the RED mutation its task names. Its file is deleted before the slice's commit, and the CHARACTERISE task writes it again as its last item, or as its last items in slice order. The item counts below leave these fallback items out. If any other slice test turns out green on arrival, it has no named RED mutation, so stop and ask, as `.agent_instructions/testing.md` says.
 - Generated store tests are the other exception. A template cannot be written through `/tdd:test-first`. Its generated tests are seen failing on every store in the GENERATE task, and each store slice then makes them pass. Until a store's new generated max-age tests pass, every full-suite run leaves them out, because they are known to fail. The run filters them by name, with `--filter "FullyQualifiedName!~It_Should_Exclude_Expired_Messages&FullyQualifiedName!~It_Should_Return_Only_A_Topics_Expired_Messages"` on the projects of the stores not yet done. `Paramore.Brighter.Gcp.Tests` holds Spanner and Firestore, so once Spanner is done and until Firestore is, it runs with `--filter "(FullyQualifiedName!~It_Should_Exclude_Expired_Messages|FullyQualifiedName!~Outbox.Firestore)&(FullyQualifiedName!~It_Should_Return_Only_A_Topics_Expired_Messages|FullyQualifiedName!~Outbox.Firestore)"`. Task 25 counts each of its four dialects as done once that dialect's tests pass. Task 29 counts Firestore as done once its tests pass against the Firestore emulator, and the filter ends there. In a full-suite run, `Paramore.Brighter.Gcp.Tests` runs only its outbox suites, with `FullyQualifiedName~Paramore.Brighter.Gcp.Tests.Outbox` as its filter, joined with `&` to a filter above while one still applies. It runs against the Spanner and Firestore emulators, with `GOOGLE_CLOUD_PROJECT=brighter-tests`. Any task that runs those suites starts the Spanner emulator (`docker compose -f docker-compose-spanner.yaml up -d --wait`, with `SPANNER_EMULATOR_HOST=localhost:9010`) and the Firestore emulator (as in task 23) first, and stops both afterwards. Its other tests need the GCP project the CI uses: spec 0038 saw the Firestore inbox tests fail with `Unauthenticated` against the emulator, because only `CreateOutbox()` points at it. Every other test must pass.
 
 **Points this list follows from ADR 0093-outbox-failure-channel.** Q-6 and Q-8 are still marked Open there. The list follows the ADR's reading of both.
@@ -66,7 +66,7 @@ The rule that `Attach` is atomic is tested in tasks 8 and 17. The rule that an u
 **Paths.**
 - New Core tests go in `tests/Paramore.Brighter.Core.Tests/OutboxNotifications` (raising and delivery), `tests/Paramore.Brighter.Core.Tests/OutboxMaxAge` (sweep and `InMemoryOutbox` queries), and the existing `tests/Paramore.Brighter.Core.Tests/Archiving`.
 - New DI tests go in `tests/Paramore.Brighter.Extensions.AspNetCore.Tests/OutboxNotifications`.
-- The hand-written test of task 24 goes in `tests/Paramore.Brighter.Extensions.Tests/Outbox`.
+- The hand-written tests of task 24 go in `tests/Paramore.Brighter.Extensions.Tests/Outbox`.
 - Generated store tests are cited by their parent folder. They land in the folders where each store's generated outbox tests already live, for example `Sqlite.Tests/Outbox/Binary/Generated`, `DynamoDB.Tests/Outbox/Generated` and `Gcp.Tests/Outbox/Firestore/Generated`.
 
 ---
@@ -846,13 +846,18 @@ ADR: steps 11, 12 and 13; Key Component `IRelationalDatabaseOutboxExpiryQueries`
 - [ ] **TEST + IMPLEMENT: 24 — Relational outboxes compose the expiry role, and Sqlite applies it**
   - Depends on: 23
   - Runs against: Sqlite on a local file.
-  - Test location: "tests/Paramore.Brighter.Extensions.Tests/Outbox" for the hand-written test (reuse `StubSqlOutbox` and `StubRelationDatabaseOutboxQueries` from `TestDoubles`; the stub queries lack the role)
+  - Test location: "tests/Paramore.Brighter.Extensions.Tests/Outbox" for the hand-written tests (test 1 reuses `StubSqlOutbox` and `StubRelationDatabaseOutboxQueries` from `TestDoubles`; the stub queries lack the role. Test 2 adds two doubles to `TestDoubles`, one class per file: a connection provider that counts its `GetConnection` calls and then throws, and queries without the role whose `PagedOutstandingCommand` is SQL text with `{1}`. `StubRelationDatabaseOutboxQueries` stays as it is)
   - Test files, in order:
     1. `When_a_relational_dialect_lacks_the_expiry_role_should_throw_not_supported_for_an_expiry_key.cs` (release-notes behaviour line, third-party dialect)
        - **USE COMMAND**: `/tdd:test-first when a relational dialect lacks the expiry role should throw not supported for an expiry key`
-    2. Sqlite generated files from task 23, in `tests/Paramore.Brighter.Sqlite.Tests/Outbox/Binary` and `Text` (AC-50, AC-56). GENERATED — no `/tdd:test-first`; RED was seen in task 23.
+    2. `When_a_relational_dialect_lacks_the_expiry_role_should_read_the_store_without_an_expiry_key.cs` (release-notes behaviour line, "once a max age is set")
+       - **USE COMMAND**: `/tdd:test-first when a relational dialect lacks the expiry role should read the store without an expiry key`
+       - 🔁 Characterisation — green on first run: test 1's code checks the role only when `args` carries an expiry key, and no other test holds that, because every dialect in the repository has the role after tasks 24 and 25. RED mutation: check the role without looking at the keys. Confirm the test fails because the store is never asked, revert the mutation, and confirm green.
+       - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed under the mutation, before committing** *(fires in the `review-before` gear, which is the default)*
+    3. Sqlite generated files from task 23, in `tests/Paramore.Brighter.Sqlite.Tests/Outbox/Binary` and `Text` (AC-50, AC-56). GENERATED — no `/tdd:test-first`; RED was seen in task 23.
   - Test should verify:
     - With either key and no role, `OutstandingMessages` and `OutstandingMessagesAsync` throw `NotSupportedException` before touching the store.
+    - With `args` that carry no expiry key, a dialect without the role reads the store on both paths, as before.
     - The generated Sqlite tests pass.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
@@ -1463,7 +1468,7 @@ These tasks go beyond the criteria, each as risk mitigation:
 - 36.8, NFR-8 baseline: NFR-8 maps to no AC. This makes C-2's ban on interface members executable.
 - 22.8, causation replay keeps its stamp: pins the release-notes behaviour line on `InMemoryOutbox`, which implements causation tracking.
 - 28, CI step for the Firestore index: the query of task 29 needs the index in the GCP project the CI uses (C-4).
-- 5 (constructor probe, test 3), 11 (kind filter, test 3), 13.11 (shared producer), 14.6 (the four logger files), 17 (atomic clock, test 5), 18.13 (competing readers), 20 (stamp not write time, test 2; no registry, test 3), 21 (four query edge cases), 23 (several topics throw; a max age shorter than the minimum age), 24 (`NotSupportedException`), 26 (an empty page without a query), 31 (another producer registry, test 6), 33.4 (Expired not chosen, second file), 33.10 (the args of the expired query), 33.11 (a reply's lookup topic and stored topic): each pins an ADR decision with no AC of its own.
+- 5 (constructor probe, test 3), 11 (kind filter, test 3), 13.11 (shared producer), 14.6 (the four logger files), 17 (atomic clock, test 5), 18.13 (competing readers), 20 (stamp not write time, test 2; no registry, test 3), 21 (four query edge cases), 23 (several topics throw; a max age shorter than the minimum age), 24 (`NotSupportedException`, test 1; the store still read without an expiry key, test 2), 26 (an empty page without a query), 31 (another producer registry, test 6), 33.4 (Expired not chosen, second file), 33.10 (the args of the expired query), 33.11 (a reply's lookup topic and stored topic): each pins an ADR decision with no AC of its own.
 
 No other ADR amendment is needed. Every decision maps to a task.
 
@@ -1473,7 +1478,7 @@ No other ADR amendment is needed. Every decision maps to a task.
 
 The rest of the list:
 - 3 STRUCTURAL;
-- 7 CHARACTERISE, one per phase that has born-green tests (6, 13, 14, 18, 22, 33 and 36), holding 66 items. Seven slice tests, task 7 test 2, task 17 test 5, task 20 tests 2 and 3, task 21 test 4 and task 31 tests 3 and 6, are expected RED, with a fallback to their phase's CHARACTERISE task if they are green on arrival;
+- 7 CHARACTERISE, one per phase that has born-green tests (6, 13, 14, 18, 22, 33 and 36), holding 66 items. Seven slice tests, task 7 test 2, task 17 test 5, task 20 tests 2 and 3, task 21 test 4 and task 31 tests 3 and 6, are expected RED, with a fallback to their phase's CHARACTERISE task if they are green on arrival. Task 24 test 2 is green on first run and phase 7 has no CHARACTERISE task, so task 24 commits it alone as `test:` after its `feat:`, with its RED mutation;
 - 1 GENERATE;
 - 1 PROJECT;
 - 1 DOC.
