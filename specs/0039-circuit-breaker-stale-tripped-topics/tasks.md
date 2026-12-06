@@ -3468,7 +3468,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Kind: structural. Size: small.
   - Depends on: T3.100
 
-- [ ] **STRUCTURAL: T3.103 - Capture the time to live in FirestoreTrippedTopicStore's constructor to remove a Message Chain**
+- [x] **STRUCTURAL: T3.103 - Capture the time to live in FirestoreTrippedTopicStore's constructor to remove a Message Chain**
   - Smell: Message Chain / Temporary Field — `src/Paramore.Brighter.Outbox.Firestore/FirestoreTrippedTopicStore.cs:326`. The constructor validates `configuration.TrippedTopics` and caches `_collectionName` from it. But each write still reaches through `_configuration.TrippedTopics!.Ttl`, with a null-forgiving `!` the constructor has already made unnecessary.
   - Refactoring: Encapsulate Variable. Add `private readonly TimeSpan? _timeToLive`, set it in the constructor beside `_collectionName`, and read it in `ToWrite`. The TTL a store uses stays fixed when it is built, as it is now in practice.
   - Run with: `/refactor:tidy-first capture TrippedTopics.Ttl in a readonly _timeToLive field in the FirestoreTrippedTopicStore constructor`
