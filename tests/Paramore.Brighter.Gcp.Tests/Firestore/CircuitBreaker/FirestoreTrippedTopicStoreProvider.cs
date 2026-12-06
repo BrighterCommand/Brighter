@@ -67,13 +67,7 @@ public sealed class FirestoreTrippedTopicStoreProvider : IAmATrippedTopicStorePr
 
     public IAmATrippedTopicStore CreateStoreOver(HttpMessageHandler handler)
     {
-        var configuration = Configuration.CreateTrippedTopics(_collection);
-        var configure = configuration.Configure;
-        configuration.Configure = builder =>
-        {
-            configure?.Invoke(builder);
-            builder.GrpcAdapter = GrpcNetClientAdapter.Default.WithAdditionalOptions(options => options.HttpHandler = handler);
-        };
+        var configuration = ConfigurationOver(handler);
 
         return new FirestoreTrippedTopicStore(new FirestoreConnectionProvider(configuration), configuration);
     }
@@ -84,13 +78,7 @@ public sealed class FirestoreTrippedTopicStoreProvider : IAmATrippedTopicStorePr
 
     public Task<FirestoreClient> CreateClientOverAsync(HttpMessageHandler handler)
     {
-        var configuration = Configuration.CreateTrippedTopics(_collection);
-        var configure = configuration.Configure;
-        configuration.Configure = builder =>
-        {
-            configure?.Invoke(builder);
-            builder.GrpcAdapter = GrpcNetClientAdapter.Default.WithAdditionalOptions(options => options.HttpHandler = handler);
-        };
+        var configuration = ConfigurationOver(handler);
 
         return new FirestoreConnectionProvider(configuration).GetFirestoreClientAsync();
     }
@@ -133,16 +121,22 @@ public sealed class FirestoreTrippedTopicStoreProvider : IAmATrippedTopicStorePr
 
     private IAmATrippedTopicStore CreateCountingStore(TrippedTopicStoreOperationCounter counter)
     {
+        var configuration = ConfigurationOver(new CountingHandler(counter));
+
+        return new FirestoreTrippedTopicStore(new FirestoreConnectionProvider(configuration), configuration);
+    }
+
+    private FirestoreConfiguration ConfigurationOver(HttpMessageHandler handler)
+    {
         var configuration = Configuration.CreateTrippedTopics(_collection);
         var configure = configuration.Configure;
         configuration.Configure = builder =>
         {
             configure?.Invoke(builder);
-            builder.GrpcAdapter = GrpcNetClientAdapter.Default.WithAdditionalOptions(
-                options => options.HttpHandler = new CountingHandler(counter));
+            builder.GrpcAdapter = GrpcNetClientAdapter.Default.WithAdditionalOptions(options => options.HttpHandler = handler);
         };
 
-        return new FirestoreTrippedTopicStore(new FirestoreConnectionProvider(configuration), configuration);
+        return configuration;
     }
 
     public async Task<Document> ReadDocumentAsync(string documentId)
