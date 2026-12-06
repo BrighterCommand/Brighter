@@ -31,18 +31,9 @@ using Paramore.Brighter.Test.Generator.Configuration;
 
 namespace Paramore.Brighter.Test.Generator.Tests.GeneratedFileAudit;
 
-/// <summary>
-/// The naming count, repository reading and ordering the conformance audits share.
-/// </summary>
 internal static class AuditSupport
 {
-    /// <summary>
-    /// Counts, for each of <paramref name="candidates"/>, the <paramref name="namingTypes"/> whose
-    /// containing namespace equals it exactly - an exact comparison, not a prefix match.
-    /// </summary>
-    /// <param name="candidates">The names to count, de-duplicated by ordinal comparison.</param>
-    /// <param name="namingTypes">The fully-qualified type names that may name a candidate.</param>
-    /// <returns>Each candidate with the number of types that name it.</returns>
+    // Exact equality, not a prefix match: under a prefix, DynamoDB.V4's types would also name DynamoDB.
     public static Dictionary<string, int> ExactNamespaceNamingCount(
         IEnumerable<string> candidates, IEnumerable<string> namingTypes)
     {
@@ -62,13 +53,6 @@ internal static class AuditSupport
         return namingCount;
     }
 
-    /// <summary>
-    /// Names the directories under the repository's <c>src</c> folder that match
-    /// <paramref name="directoryPattern"/>.
-    /// </summary>
-    /// <param name="testsRoot">The repository's <c>tests</c> folder.</param>
-    /// <param name="directoryPattern">The directory glob.</param>
-    /// <returns>The matching directory names.</returns>
     public static IEnumerable<string> SourceDirectoryNames(string testsRoot, string directoryPattern)
     {
         var repositoryRoot = Path.GetDirectoryName(testsRoot)
@@ -79,12 +63,6 @@ internal static class AuditSupport
         return Directory.EnumerateDirectories(srcRoot, directoryPattern).Select(Path.GetFileName)!;
     }
 
-    /// <summary>
-    /// Loads the <c>test-configuration.json</c> of every project that is a direct child of
-    /// <paramref name="testsRoot"/>.
-    /// </summary>
-    /// <param name="testsRoot">The repository's <c>tests</c> folder.</param>
-    /// <returns>The configurations that loaded.</returns>
     public static IEnumerable<TestConfiguration> LoadEveryTestConfiguration(string testsRoot) =>
         Directory.EnumerateDirectories(testsRoot)
             .Select(projectFolder => (
@@ -97,11 +75,6 @@ internal static class AuditSupport
             .Where(configuration => configuration != null)
             .Select(configuration => configuration!);
 
-    /// <summary>
-    /// Orders <paramref name="values"/> by ordinal comparison.
-    /// </summary>
-    /// <param name="values">The values to order.</param>
-    /// <returns>The ordered values.</returns>
     public static IReadOnlyList<string> Sorted(IEnumerable<string> values) =>
         values.OrderBy(value => value, StringComparer.Ordinal).ToList();
 

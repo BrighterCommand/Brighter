@@ -87,7 +87,7 @@ public sealed class FirestoreTrippedTopicStoreProvider : IAmATrippedTopicStorePr
 
     /// <summary>
     /// Reports the backend as not held: held-backend cancellation on Firestore is not tested, because the emulator has no
-    /// way to hold a transaction's lock for a set time; tracked in issue #4812.
+    /// way to hold a transaction's lock for a set time.
     /// </summary>
     /// <param name="holdFor">How long a held backend would stay held; unused because the backend is not held.</param>
     public Task<TrippedTopicStoreCancellationSetup> PrepareCancellationAsync(TimeSpan holdFor)

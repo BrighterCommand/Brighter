@@ -29,9 +29,6 @@ using System.Threading.Tasks;
 
 namespace Paramore.Brighter.Gcp.Tests.TestDoubles;
 
-/// <summary>
-/// Runs an action before it forwards the first BeginTransaction call of Firestore, and passes every other call through.
-/// </summary>
 internal sealed class ReviveBeforeFirstTransactionHandler(Func<Task> beforeFirstTransaction) : DelegatingHandler(new SocketsHttpHandler())
 {
     private const string BeginTransactionPath = "/google.firestore.v1.Firestore/BeginTransaction";
