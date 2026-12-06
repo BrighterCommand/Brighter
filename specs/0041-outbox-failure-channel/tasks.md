@@ -952,7 +952,7 @@ ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback cha
     - Write the first test's code to trust the page. The in-memory check of stored topic and age is the third test's code, on the async pass. The fourth test's code applies the same check to the sync pass.
     - Delete the archived ids in one call.
 
-- [ ] **TEST + IMPLEMENT: 31 — The archiver raises `Expired` on the channel that sent the message, with a fallback**
+- [x] **TEST + IMPLEMENT: 31 — The archiver raises `Expired` on the channel that sent the message, with a fallback**
   - Depends on: 1, 17, 30
   - Test location: "tests/Paramore.Brighter.Core.Tests/Archiving"
   - Test files, in order:
