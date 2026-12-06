@@ -3370,7 +3370,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.94
   - References: ADR 0093 *How trip rows are removed*.
 
-- [ ] **PROJECT: T3.96 - Phase 3 verification: every touched project on every target, every backend's suites, and NFR-11**
+- [x] **PROJECT: T3.96 - Phase 3 verification: every touched project on every target, every backend's suites, and NFR-11**
   - Build every touched `src` project for every target framework, `netstandard2.0`, `net472` and `net462` included where they apply. `Core.Tests` never builds `netstandard2.0`. The touched projects are:
     - `Paramore.Brighter` (if T3.34a ran);
     - `Outbox.Sqlite`, `BoxProvisioning.Sqlite`, `Outbox.Spanner`, `BoxProvisioning.Spanner`;
