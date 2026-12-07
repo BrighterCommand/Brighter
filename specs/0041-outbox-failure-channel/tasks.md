@@ -965,6 +965,15 @@ ADR: steps 11, 12 and 13; Key Component `IRelationalDatabaseOutboxExpiryQueries`
     - In `FirestoreOutbox.OutstandingMessagesAsync`, query by topic and stamp for `OnlyExpiredArgsKey`, and throw `ArgumentException` when it holds more than one topic.
     - For `ExcludeExpiredArgsKey`, filter the page in memory and read further pages until it is full or the store is exhausted (P-7 as changed).
 
+- [ ] **GENERATE: 29A — The exclude template's cases that read every topic ignore what other tests leave in a shared store**
+  - Depends on: 24, 25, 26, 27 and 29, because the regenerated tests must pass on every store.
+  - GENERATED TEST — do NOT use `/tdd:test-first`. It is numbered 29A so that the tasks after it keep their numbers.
+  - Why: the first two cases of `When_Retrieving_Outstanding_Messages_It_Should_Exclude_Expired_Messages` (sync and async) read every topic. The first asks for a page of 6, newest first on Firestore. Firestore and DynamoDB keep every test's messages in one fixed collection or table, and the generated `CausationTrackingOutboxTests` leave outstanding messages there, because they call `DeleteStore([])`. Once those messages are older than the case's minimum age and newer than its oldest message, they fill the page and the case fails. Task 29 saw this on the Firestore emulator, and task 26 on DynamoDB Local. `gcp-ci` runs against a Firestore database that keeps its data between runs.
+  - Template change, in `When_Retrieving_Outstanding_Messages_It_Should_Exclude_Expired_Messages.cs.liquid` and `_Async.cs.liquid`, in those two cases only: the minimum age becomes 3650 days, and every stamp of the two cases moves back by the same 3650 days, so the intervals between them stay the criteria's. The first case's max ages move back with them. The second case's max ages, `TimeSpan.MaxValue` and a thousand years, stay as they are, since both already reach past every stamp. A message another test left is younger than the minimum age, so it cannot enter the page. The two cases that pass `"Topic"` do not change.
+  - RED for this task: on a store that holds leftovers, the old cases fail and the new ones pass. On the Firestore emulator, run the generated causation tests, wait more than a minute, then run the exclude tests before and after the template change.
+  - Then regenerate as task 23 did, keep the generated-tree audit green, run each store suite on net10.0 and net9.0, and commit the templates and the regenerated files as `test:`.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once the changed cases are seen failing and passing as above, before committing them** *(fires in the `review-before` gear, which is the default)*
+
 ## Phase 8: The archiver moves expired messages and raises `Expired`
 ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback channel"; test group "Archiver"; further tests 9 and 10
 
@@ -1503,6 +1512,7 @@ These tasks go beyond the criteria, each as risk mitigation:
 - 36.8, NFR-8 baseline: NFR-8 maps to no AC. This makes C-2's ban on interface members executable.
 - 22.8, causation replay keeps its stamp: pins the release-notes behaviour line on `InMemoryOutbox`, which implements causation tracking.
 - 28, CI step for the Firestore index: the query of task 29 needs the index in the GCP project the CI uses (C-4).
+- 29A, the exclude template's cases that read every topic move behind a large minimum age: a store shared between tests, or between CI runs, cannot fill their page.
 - 5 (constructor probe, test 3), 11 (kind filter, test 3), 13.11 (shared producer), 14.6 (the four logger files), 17 (atomic clock, test 5), 18.13 (competing readers), 20 (stamp not write time, test 2; no registry, test 3), 21 (four query edge cases), 23 (several topics throw; a max age shorter than the minimum age), 24 (`NotSupportedException`, test 1; the store still read without an expiry key, test 2), 25 (the topic matches exactly on MsSql and MySql, tests 2 and 3), 26 (an empty page without a query; the key's topic without `"Topic"` and the strict cutoff, tests 2 and 3; a key with no topic, tests 4 and 5), 27 (a max age near the limit behind UTC, test 2), 31 (another producer registry, test 6), 33.4 (Expired not chosen, second file), 33.10 (the args of the expired query), 33.11 (a reply's lookup topic and stored topic): each pins an ADR decision with no AC of its own.
 
 No other ADR amendment is needed. Every decision maps to a task.
@@ -1514,7 +1524,7 @@ No other ADR amendment is needed. Every decision maps to a task.
 The rest of the list:
 - 3 STRUCTURAL;
 - 7 CHARACTERISE, one per phase that has born-green tests (6, 13, 14, 18, 22, 33 and 36), holding 66 items. Seven slice tests, task 7 test 2, task 17 test 5, task 20 tests 2 and 3, task 21 test 4 and task 31 tests 3 and 6, are expected RED, with a fallback to their phase's CHARACTERISE task if they are green on arrival. Task 24 test 2 is green on first run and phase 7 has no CHARACTERISE task, so task 24 commits it alone as `test:` after its `feat:`, with its RED mutation;
-- 1 GENERATE;
+- 2 GENERATE, 23 and 29A;
 - 1 PROJECT;
 - 1 DOC.
 
