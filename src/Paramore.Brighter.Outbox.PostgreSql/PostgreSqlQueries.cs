@@ -1,6 +1,8 @@
-﻿namespace Paramore.Brighter.Outbox.PostgreSql
+﻿using System;
+
+namespace Paramore.Brighter.Outbox.PostgreSql
 {
-    public class PostgreSqlQueries : IRelationDatabaseOutboxQueries, IRelationalDatabaseOutboxCountQueries, IRelationalDatabaseOutboxTopicCountQueries, IRelationalDatabaseOutboxCausationQueries, IRelationalDatabaseOutboxDataRefQueries
+    public class PostgreSqlQueries : IRelationDatabaseOutboxQueries, IRelationalDatabaseOutboxCountQueries, IRelationalDatabaseOutboxTopicCountQueries, IRelationalDatabaseOutboxExpiryQueries, IRelationalDatabaseOutboxCausationQueries, IRelationalDatabaseOutboxDataRefQueries
     {
         // All column are created with lower case because during table creating we didn't scape colum
         public string PagedDispatchedCommand { get; } = "SELECT * FROM {0} WHERE \"dispatched\" IS NOT NULL AND \"dispatched\" < @DispatchedSince ORDER BY \"timestamp\" DESC LIMIT @Take OFFSET @Skip";
@@ -31,6 +33,12 @@
 
         /// <inheritdoc />
         public string GetOutstandingMessageCountByTopicCommand => "SELECT COUNT(1) FROM (SELECT 1 FROM {0} WHERE \"dispatched\" IS NULL AND \"timestamp\" < @TimestampSince AND \"topic\" = @Topic LIMIT @Take) AS OutstandingMessages";
+
+        /// <inheritdoc />
+        public string ExpiredMessageFragment => "(\"topic\" IS NOT NULL AND \"timestamp\" IS NOT NULL AND \"topic\" = {0} AND \"timestamp\" < {1})";
+
+        /// <inheritdoc />
+        public DateTimeOffset EarliestTimestamp => DateTimeOffset.MinValue;
 
         public string GetNumberOfOutstandingMessagesCommand { get; } = "SELECT COUNT(1) FROM {0} WHERE \"dispatched\" IS NULL";
 
