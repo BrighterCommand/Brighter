@@ -153,6 +153,12 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
         FirestoreClient client, List<TopicTrip> batch, CancellationToken cancellationToken)
     {
         var transaction = await BeginTransactionAsync(client, cancellationToken).ConfigureAwait(false);
+        return await WriteInTransactionAsync(client, transaction, batch, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<List<TripWriteResult>> WriteInTransactionAsync(
+        FirestoreClient client, ByteString transaction, List<TopicTrip> batch, CancellationToken cancellationToken)
+    {
         var stored = await GetStoredAsync(
             client, transaction, batch.Select(trip => trip.Topic.Value), cancellationToken).ConfigureAwait(false);
 
@@ -212,6 +218,12 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
         FirestoreClient client, List<string> topics, TripWindow window, CancellationToken cancellationToken)
     {
         var transaction = await BeginTransactionAsync(client, cancellationToken).ConfigureAwait(false);
+        return await EndInTransactionAsync(client, transaction, topics, window, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<IReadOnlyList<TopicTrip>> EndInTransactionAsync(
+        FirestoreClient client, ByteString transaction, List<string> topics, TripWindow window, CancellationToken cancellationToken)
+    {
         var stored = await GetStoredAsync(client, transaction, topics, cancellationToken).ConfigureAwait(false);
 
         var ended = new List<TopicTrip>();
