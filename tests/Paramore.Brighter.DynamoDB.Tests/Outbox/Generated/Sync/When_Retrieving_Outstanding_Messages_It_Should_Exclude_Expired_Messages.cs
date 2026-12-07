@@ -41,6 +41,7 @@ namespace Paramore.Brighter.DynamoDB.Tests.Outbox.Sync;
 public class WhenRetrievingOutstandingMessagesItShouldExcludeExpiredMessages : IDisposable
 {
     private const string PARTITION_KEY_ON_SHARD_MINUS_TWO = "partition-19";
+    private static readonly TimeSpan s_olderThanOtherTestsMessages = TimeSpan.FromDays(3650);
 
     private readonly IAmAnOutboxProviderSync _outboxProvider;
     private readonly RequestContext _context = new();
@@ -71,18 +72,20 @@ public class WhenRetrievingOutstandingMessagesItShouldExcludeExpiredMessages : I
         //Arrange
         var shortLived = NewTopic();
         var longLived = NewTopic();
-        var longLivedOlderThanTheBacklog = NewMessage(longLived, TimeSpan.FromMinutes(40));
+        var longLivedOlderThanTheBacklog = NewMessage(longLived, s_olderThanOtherTestsMessages + TimeSpan.FromMinutes(40));
         var backlog = Enumerable.Range(0, 6)
-            .Select(minutes => NewMessage(shortLived, TimeSpan.FromMinutes(20 + minutes)))
+            .Select(minutes => NewMessage(shortLived, s_olderThanOtherTestsMessages + TimeSpan.FromMinutes(20 + minutes)))
             .ToArray();
-        var longLivedNewerThanTheBacklog = NewMessage(longLived, TimeSpan.FromMinutes(15));
+        var longLivedNewerThanTheBacklog = NewMessage(longLived, s_olderThanOtherTestsMessages + TimeSpan.FromMinutes(15));
         var outbox = _outboxProvider.CreateOutbox();
         outbox.Add([longLivedOlderThanTheBacklog, ..backlog, longLivedNewerThanTheBacklog], _context);
 
         //Act
         var page = outbox
-            .OutstandingMessages(TimeSpan.FromMinutes(1), _context, pageSize: backlog.Length,
-                args: ExcludeExpired((shortLived, TimeSpan.FromMinutes(10)), (longLived, TimeSpan.FromHours(2))))
+            .OutstandingMessages(s_olderThanOtherTestsMessages, _context, pageSize: backlog.Length,
+                args: ExcludeExpired(
+                    (shortLived, s_olderThanOtherTestsMessages + TimeSpan.FromMinutes(10)),
+                    (longLived, s_olderThanOtherTestsMessages + TimeSpan.FromHours(2))))
             .Select(message => message.Id)
             .ToArray();
 
@@ -97,14 +100,14 @@ public class WhenRetrievingOutstandingMessagesItShouldExcludeExpiredMessages : I
         //Arrange
         var largestAge = NewTopic();
         var aThousandYears = NewTopic();
-        var keptByTheLargestAge = NewMessage(largestAge, TimeSpan.FromMinutes(20));
-        var keptByAThousandYears = NewMessage(aThousandYears, TimeSpan.FromMinutes(20));
+        var keptByTheLargestAge = NewMessage(largestAge, s_olderThanOtherTestsMessages + TimeSpan.FromMinutes(20));
+        var keptByAThousandYears = NewMessage(aThousandYears, s_olderThanOtherTestsMessages + TimeSpan.FromMinutes(20));
         var outbox = _outboxProvider.CreateOutbox();
         outbox.Add([keptByTheLargestAge, keptByAThousandYears], _context);
 
         //Act
         var page = outbox
-            .OutstandingMessages(TimeSpan.FromMinutes(1), _context,
+            .OutstandingMessages(s_olderThanOtherTestsMessages, _context,
                 args: ExcludeExpired((largestAge, TimeSpan.MaxValue), (aThousandYears, TimeSpan.FromDays(365 * 1000))))
             .Select(message => message.Id)
             .ToArray();
