@@ -70,6 +70,7 @@
   - Neither script writes to standard output. Every test row asserts that the script's stdout is empty.
 - **S10 — Fixture slips.** Write every `mod-*` case's `.flow` and `.flow.record` with the installation steps (`.claude/commands/spec/README.md:956-964`), run against the shipped `.claude/flows/refactor-modules.flow`. Never write a slip by hand.
 - **S11 — Lexer copies stay in step.** From T18.1 until T25.14, `modules_api_diff.cs` carries a copy of `CSharpLexer`. While both copies exist, a change to either copy is made to both in the same commit, and the change gets a fixture case in each test script. From T25.3 on, the API diff script no longer calls its copy, and no task between T25.3 and T25.14 changes either copy. The rule stops applying to `modules_api_diff.cs` at T25.14's commit, which deletes that copy (ADR 0097 step 4). From then on `CSharpLexer` exists only in `modules_measure.cs`, and a change to it gets a fixture case in `modules_measure_tests.cs` alone.
+- **ADR 0097's step labels.** Inside Phase 25, wherever `SymbolSets`, symbol sets or a symbol universe are discussed, S1–S6 name ADR 0097's steps in *Which `#if` branches are read*, not these shared rules. Elsewhere, S1–S11 are always the shared rules. The ADR's steps U1, P1–P4 and C1–C4 do not clash.
 
 ### Known red windows
 
@@ -2330,7 +2331,7 @@ None. Two items were ruled before this list was approved:
     - If the cold restore writes to standard output, make the pre-check run `dotnet build {apiDiffPath}` through `ArgumentList` before its `dotnet run`, so that every later row starts warm, and repeat the cold run. Make no other change to the test script.
   - Acceptance:
     - S1 is green, and `modules_api_diff_tests.cs` passes its 72 rows: the pre-check and 71 `Row` calls.
-    - `git diff -- .claude/settings.json Directory.Packages.props src/Paramore.Brighter.Analyzer/` is empty (NFR-6, AC-59).
+    - Before the `refactor:` commit, `git diff HEAD -- .claude/settings.json Directory.Packages.props src/Paramore.Brighter.Analyzer/` is empty (NFR-6, AC-59).
     - `modules_measure.cs` and both test scripts still have no `#:package` (S9).
     - One `refactor:` commit.
   - Traces to: ADR 0097 step 2, *Why a version-less `#:package` directive*, *Where each type is touched* (directives row), *Risks and Mitigations* (restore output, central package management); C-8 (API diff half: the package at the pinned version, and no other); NFR-8 (one restore); NFR-6, AC-59 (the entry at `.claude/settings.json:45` is unchanged). Depends on: T18.11.
@@ -2617,7 +2618,7 @@ None. Two items were ruled before this list was approved:
   - **Expected red**: `FAIL if-directive-many-symbols: expected warnings src/Acme/Widget.cs:{n}: Acme.Widget: 5 conditional symbols; …, got ` with nothing after `got`.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
-    - Add S5 to `SymbolSets`. When a set holds more than four symbols, S5's sets are the empty set, the full set, each single symbol alone, and each set with one symbol left out (`2 × |U| + 2`). `ForType` returns whether it bounded the sets, and `ForFile` applies S2 with S5's sets taken from `S`.
+    - Add S5 to `SymbolSets`. When the type's universe `U` holds more than four symbols (and, for S2, when a file's `S` does), S5's sets are the empty set, the full set, each single symbol alone, and each set with one symbol left out (`2 × |U| + 2`). `ForType` returns whether it bounded the sets, and `ForFile` applies S2 with S5's sets taken from `S`.
     - Give `Warning` (`:753`) its path: `Warning(Path, Line, Text)`.
     - In `SurfaceReader`, write S5's warning when the type passes the baseline filter and is public at the scope base or the scope head under any of its symbol sets. Place it at the type's earliest declaration over its symbol sets at the scope head, or at the scope base when the head has none.
     - In the entry point, write the warning lines `modules-api-diff: warning {path}:{line}: {text}` to standard error after `CandidateWriter.Write`, deduplicated by path, line and text, and ordered by path ordinally, then line, then text ordinally. The exit status stays `0`.
@@ -2677,7 +2678,7 @@ None. Two items were ruled before this list was approved:
 - [ ] **DOC: T25.30 — Document the Roslyn-based API diff in the refactor README and check's procedure**
   - Do:
     - In `.claude/commands/refactor/README.md`, *The API diff script* (`:816-835`):
-      - Replace "a second dependency-free C# file-based app" and "with a copy of the measurement script's lexer" (`:818`). The new text says that the script reads C# with Roslyn's syntax API through a version-less `#:package Microsoft.CodeAnalysis.CSharp`, which `Directory.Packages.props` pins.
+      - Rewrite the paragraph's first two sentences (`:818`), which call the script "a second dependency-free C# file-based app" and say "It lexes … with a copy of the measurement script's lexer". The new text says that the script is a C# file-based app that reads the changed and untracked `src/**/*.cs` files of the check's scope with Roslyn's syntax API, through a version-less `#:package Microsoft.CodeAnalysis.CSharp`, which `Directory.Packages.props` pins, and compares each public type's surface at the scope base with its surface at the scope head.
       - Add NFR-8's offline sentence: the script runs offline once the package is in the local NuGet cache, which any machine that has restored the solution has; on an empty cache the first run restores it and needs the network once.
       - Add one sentence on `conditions`: each candidate names the `#if` symbol sets it holds under, and the value is `null` when it holds under all of them.
     - In *Known limitations of the two scripts* (`:837-856`):
@@ -2693,7 +2694,7 @@ None. Two items were ruled before this list was approved:
     - Restart the session after the edits (S5).
   - Verification:
     - S1 stays green. Every edited line lies outside the `routing-text` blocks (README `:406-781`; check `:13-19`, `:302-646`), so `spec_text_tests.cs` is unchanged.
-    - `grep -n "copy of the measurement script's lexer\|lexer copies must change together" .claude/commands/refactor/README.md` prints nothing.
+    - `grep -n "copy of the measurement script's lexer\|lexer copies must change together\|It lexes\|dependency-free C# file-based app" .claude/commands/refactor/README.md` prints nothing.
     - `grep -c 'void Spin(int times);' .claude/commands/refactor/modules-check.md` = 0.
     - `grep -n 'candidates are not schema version 2' .claude/commands/refactor/modules-check.md` finds P6.
   - Traces to: ADR 0097 step 7, *Known limitations of the API diff script*, *Where each type is touched* (README and `modules-check.md` rows), In scope (three check rules); C-8 (the known limitations are documented); NFR-8 (the README says so); FR-16 (Evidence quotes `conditions` and names target frameworks); FR-25 (MS-8: P6, **Worth a look**, C9). Depends on: T25.29, T21.9, T21.10.
@@ -2720,10 +2721,10 @@ None. Two items were ruled before this list was approved:
 - [ ] **PROJECT: T25.32 — Offer the owner a `/refactor:smells` run over Phase 25's range, and schedule its findings into Phase 24**
   - Do:
     - Ask the owner whether to run `/refactor:smells {T25.1's parent}..HEAD` now. The run is opt-in, so it never runs unasked (CLAUDE.md).
-    - If the owner agrees, run it and accept its add option. Then move the phase it appends into Phase 24, as tasks numbered on from T24.20, each depending on T25.31. Re-check every open Phase 24 task that touches `modules_api_diff.cs` or `modules_api_diff_tests.cs` (T24.2, T24.3, T24.4, T24.10, T24.19) against the findings, and give any overlap one task, not two.
+    - If the owner agrees, run it and accept its add option. Then move the phase it appends into Phase 24, as tasks numbered from T24.21, each depending on T25.31. Re-check every open Phase 24 task that touches `modules_api_diff.cs` or `modules_api_diff_tests.cs` (T24.2, T24.3, T24.4, T24.10, T24.19) against the findings, and give any overlap one task, not two.
     - If the owner agrees and tasks are added, commit the edit to this file as one `docs:` commit, then run `/spec:approve tasks` before any added task starts, because ADR 0097 step 1 changes an approved `tasks.md` only with a new approval.
     - If the owner declines, tick with no edit.
-  - Verification: Phase 24 holds one task per accepted finding, each tagged `STRUCTURAL` with its `Run with` command, and the tasks step is re-approved.
+  - Verification: if the owner accepts, Phase 24 holds one task per accepted finding, each tagged `STRUCTURAL` with its `Run with` command, and the tasks step is re-approved. If the owner declines, only the tick is committed.
   - Traces to: T24.16 and T24.17 (retired in favour of this run); ADR 0097 step 1 (Phase 24 tasks that name rewritten code). Depends on: T25.31.
 
 ## Phase 24 — Refactoring
@@ -2815,11 +2816,11 @@ None. Two items were ruled before this list was approved:
   - Refactoring: Extract Function
 
 - [x] **STRUCTURAL: T24.16 — Extract matched-member pairs to remove Long Function in `SurfaceComparer.MemberCandidates` — retired by owner ruling (2026-12-07), deferred to T25.32**
-  - **Retired** (owner ruling, 2026-12-07): this departs from ADR 0097 step 1, which retires a task only when none of its code remains; `MemberCandidates` remains. The re-scope could only predict the shape of code Phase 25 has not written. T25.2 makes pairing read `MemberSurface`'s stored fields, T25.16 runs the comparison once per symbol set, and T25.24 adds `ConditionMerger`'s C2 around it. T25.32 re-runs `/refactor:smells` over Phase 25's range, and any finding on `MemberCandidates` or `TypeCandidates` is scheduled then.
+  - **Retired** (owner ruling, 2026-12-07): this departs from ADR 0097 step 1, which retires a task only when none of its code remains; `MemberCandidates` remains. The re-scope could only predict the shape of code Phase 25 has not written. T25.2 makes pairing read `MemberSurface`'s stored fields, T25.16 runs the comparison once per symbol set, and T25.24 adds `ConditionMerger`'s C2 around it. T25.32 offers a `/refactor:smells` re-run over Phase 25's range. If the owner accepts, any finding on `MemberCandidates` or `TypeCandidates` is scheduled then; if not, this finding is dropped by the owner's choice.
   - Smell: Long Function / Duplicated Code — `SurfaceComparer.MemberCandidates` in `.claude/commands/refactor/modules_api_diff.cs`. Three loops each walk the base side's public-API members and look up the head member by key: one for the signature, one for the modifiers and one for obsolete-as-error. `TypeCandidates` builds each type-level candidate by hand.
 
 - [x] **STRUCTURAL: T24.17 — Encapsulate `TypeSurface`'s state to remove Mutable Data and Feature Envy — retired by owner ruling (2026-12-07), deferred to T25.32**
-  - **Retired** (owner ruling, 2026-12-07): this departs from ADR 0097 step 1, which retires a task only when none of its code remains; `TypeSurface` remains. The original finding cited `SurfaceScanner`'s merging code, which T25.14 deletes. The re-scope described how `SurfaceReader` would fill `TypeSurface` before T25.3 and T25.16 write that code, and it moved P2's and P3's merging into `TypeSurface`, which ADR 0097 *Key Components* gives to `SurfaceReader` while `TypeSurface` only knows. T25.32 re-runs `/refactor:smells` over Phase 25's range, and any finding on `TypeSurface` is scheduled then, within ADR 0097's split of roles.
+  - **Retired** (owner ruling, 2026-12-07): this departs from ADR 0097 step 1, which retires a task only when none of its code remains; `TypeSurface` remains. The original finding cited `SurfaceScanner`'s merging code, which T25.14 deletes. The re-scope described how `SurfaceReader` would fill `TypeSurface` before T25.3 and T25.16 write that code, and it moved P2's and P3's merging into `TypeSurface`, which ADR 0097 *Key Components* gives to `SurfaceReader` while `TypeSurface` only knows. T25.32 offers a `/refactor:smells` re-run over Phase 25's range. If the owner accepts, any finding on `TypeSurface` is scheduled then, within ADR 0097's split of roles; if not, this finding is dropped by the owner's choice.
   - Smell: Mutable Data / Feature Envy — `TypeSurface` in `.claude/commands/refactor/modules_api_diff.cs`: the `Location` and `IsObsoleteError` setters and the mutable `Members`, `Modifiers`, `BaseList`, `HeaderParts` and `Modules` collections, filled from outside; `TrackedText` and `AccessText` repeat one describing pattern.
 
 - [x] **STRUCTURAL: T24.18 — Replace the member key string with a `MemberName` object to remove Primitive Obsession — retired by ADR 0097**
