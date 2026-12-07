@@ -10,4 +10,11 @@ namespace Acme
     public class Gadget
     {
     }
+
+    public sealed class Doohickey
+    {
+        public void Twiddle()
+        {
+        }
+    }
 }

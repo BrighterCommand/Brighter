@@ -25,7 +25,7 @@ try
     var before = SurfaceScanner.ScanWholeTypes(files, readBase, readHead, filter);
     var after = SurfaceScanner.ScanWholeTypes(files, readHead, readBase, filter);
     var candidates = SurfaceComparer.Compare(before, after, filter);
-    var notInBaseline = SurfaceComparer.NotInBaseline(before, after, filter);
+    var notInBaseline = SurfaceComparer.NotInBaseline(before, filter);
     CandidateWriter.Write(invocation.Out, CandidateWriter.Serialise(scopeBase, scopeHead, invocation.Paths, files, notInBaseline, candidates));
     return ExitStatus.Success;
 }
@@ -881,15 +881,12 @@ static class SurfaceComparer
             .ThenBy(candidate => candidate.Kind, StringComparer.Ordinal)
             .ToList();
 
-    public static IReadOnlyList<string> NotInBaseline(IReadOnlyDictionary<string, TypeSurface> before, IReadOnlyDictionary<string, TypeSurface> after, BaselineFilter filter) =>
+    public static IReadOnlyList<string> NotInBaseline(IReadOnlyDictionary<string, TypeSurface> before, BaselineFilter filter) =>
         before.Values
-            .Where(type => !type.IsNested && type.Modifiers.Contains("public") && filter.Lacks(type) && IsChanged(type, after))
+            .Where(type => !type.IsNested && type.Modifiers.Contains("public") && filter.Lacks(type))
             .Select(type => type.Identity)
             .Order(StringComparer.Ordinal)
             .ToList();
-
-    static bool IsChanged(TypeSurface before, IReadOnlyDictionary<string, TypeSurface> after) =>
-        !after.TryGetValue(before.Identity, out var head) || !before.Members.Select(member => member.Text).Order(StringComparer.Ordinal).SequenceEqual(head.Members.Select(member => member.Text).Order(StringComparer.Ordinal));
 
     static ApiCandidate RemovedCandidate(TypeSurface type) =>
         new("type-removed", type.Identity, null, null, null, type.Location, null);

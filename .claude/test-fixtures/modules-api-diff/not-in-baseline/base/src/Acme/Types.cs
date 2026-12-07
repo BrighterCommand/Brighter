@@ -13,4 +13,11 @@ namespace Acme
         {
         }
     }
+
+    public class Doohickey
+    {
+        public void Twiddle()
+        {
+        }
+    }
 }
