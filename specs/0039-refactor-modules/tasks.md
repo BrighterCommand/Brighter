@@ -2382,7 +2382,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: in `DeclarationText` step 2, keep a field's `= value` when the field carries `const`. Every other field and property initialiser stays removed, and step 4 still blanks the string constant to `"…"`.
   - Traces to: ADR 0097 *Member text* (step 2; field row), *String and character literals*, *The acceptance suite* (`const-field-values`); bugfix 0068 *Evidence*; FR-25 (MS-8). Depends on: T25.3.
 
-- [ ] **TEST + IMPLEMENT: T25.5 — Each declarator of a multi-declarator field is its own member**
+- [x] **TEST + IMPLEMENT: T25.5 — Each declarator of a multi-declarator field is its own member**
   - **USE COMMAND**: `/tdd:test-first when public const int A = 1, B = 2; becomes public const int A = 1; and public int C, D; becomes public int D; it should report member-removed for field B and field C`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `field-declarators`); case `field-declarators` (new)
