@@ -29,10 +29,8 @@ using Xunit;
 namespace Paramore.Brighter.Test.Generator.Tests.GeneratedFileAudit;
 
 /// <summary>
-/// The generator writes files and never removes one it previously wrote. A flipped capability
-/// flag, a renamed or deleted template, or a dropped generation code path therefore leaves output
-/// on disk that still compiles and still runs, while no longer being anything the configuration
-/// asks for. This audit is what notices.
+/// Every file under a <c>Generated/</c> directory is one the configuration asks for; the generator
+/// never removes a file, so stale output still compiles and runs. See <see cref="GeneratedTreeAudit.Orphans"/>.
 /// </summary>
 [Collection(RepositoryTreeAuditCollection.NAME)]
 public class GeneratedTreeOrphanAuditTests(RepositoryTreeAudit repository)
@@ -46,11 +44,9 @@ public class GeneratedTreeOrphanAuditTests(RepositoryTreeAudit repository)
         // Act
         var orphans = audit.Orphans;
 
-        // Assert - an audit that planned nothing would satisfy the emptiness below trivially, so
-        // pin that it found work to do before reading its answer
+        // Assert
         Assert.NotEmpty(audit.Expected);
 
-        // Assert - every file under a Generated/ directory is one the generator would write
         Assert.True(orphans.Count == 0,
             "File(s) under a Generated/ directory that the current configuration would not " +
             "produce. The generator never deletes, so these have to go by hand - confirm the " +

@@ -13,6 +13,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
     public class DispatcherAddNewConnectionTests : IDisposable
     {
         private readonly Dispatcher _dispatcher;
+        private readonly DrainSignal _drain = new();
         private readonly Subscription _newSubscription;
         private readonly InternalBus _bus;
         private readonly RoutingKey _routingKey = new("MyEvent");
@@ -30,14 +31,16 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
             messageMapperRegistry.Register<MyEvent, MyEventMessageMapper>();
 
             Subscription subscription = new Subscription<MyEvent>(
-                new SubscriptionName("test"), noOfPerformers: 1, timeOut: TimeSpan.FromMilliseconds(1000), 
-                channelFactory: new InMemoryChannelFactory(_bus, TimeProvider.System), channelName: new ChannelName("fakeChannel"), 
+                new SubscriptionName("test"), noOfPerformers: 1, timeOut: TimeSpan.FromMilliseconds(1000),
+                emptyChannelDelay: TimeSpan.FromMilliseconds(10),
+                channelFactory: _drain.ChannelFactory(_bus, TimeProvider.System), channelName: new ChannelName("fakeChannel"), 
                 messagePumpType: MessagePumpType.Reactor, routingKey: _routingKey
             );
             
             _newSubscription = new Subscription<MyEvent>(
-                new SubscriptionName("newTest"), noOfPerformers: 1, timeOut: TimeSpan.FromMilliseconds(1000), 
-                channelFactory: new InMemoryChannelFactory(_bus, TimeProvider.System), 
+                new SubscriptionName("newTest"), noOfPerformers: 1, timeOut: TimeSpan.FromMilliseconds(1000),
+                emptyChannelDelay: TimeSpan.FromMilliseconds(10),
+                channelFactory: _drain.ChannelFactory(_bus, TimeProvider.System), 
                 channelName: new ChannelName("fakeChannelTwo"), messagePumpType: MessagePumpType.Reactor, routingKey: _routingKeyTwo);
             _dispatcher = new Dispatcher(commandProcessor, new List<Subscription> { subscription }, messageMapperRegistry);
 
@@ -59,7 +62,8 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
             var message = new MyEventMessageMapper().MapToMessage(@event, new Publication{Topic = _routingKeyTwo});
             _bus.Enqueue(message);
 
-            await Task.Delay(1000);
+            await _drain.WhenDrainedAsync(_routingKey);
+            await _drain.WhenDrainedAsync(_routingKeyTwo);
 
             Assert.Empty(_bus.Stream(_routingKey));
             Assert.Equal(DispatcherState.DS_RUNNING, _dispatcher.State);

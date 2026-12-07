@@ -12,10 +12,10 @@ namespace Paramore.Brighter.Test.Generator.Tests.ConformanceAudit;
 /// </summary>
 /// <remarks>
 /// <para>
-/// This pair guards the audit itself rather than the repository: one test proves the scan reports a
-/// helper that retries internally, the other proves it stays quiet on a helper that does not. Both
-/// halves are needed. A scan that reported everything would pass the first test while being
-/// worthless, and a scan that reported nothing would pass the second.
+/// One test proves the scan reports a helper that retries internally, the other that it stays quiet
+/// on one that does not: a scan that reported everything, or nothing, would pass only one of them.
+/// The compliant helper's doc comment mentions a <c>while</c> loop and <c>Task.Delay</c>, so a scan
+/// that read comments as code would report it.
 /// </para>
 /// <para>
 /// The repository-facing test is <see cref="RealTreePollContractTests"/>.
@@ -34,8 +34,7 @@ public class DeadLetterPollContractAuditTests : IDisposable
     [Fact]
     public void When_a_provider_helper_retries_internally_should_fail_audit()
     {
-        // Arrange — a helper shaped the way every provider in the tree was shaped before this
-        // contract existed: its own bounded loop, with a sleep between attempts
+        // Arrange
         WriteProvider("Pollster", """
             public class PollsterMessageGatewayProvider
             {
@@ -60,7 +59,7 @@ public class DeadLetterPollContractAuditTests : IDisposable
         // Act
         var result = DeadLetterPollContractAudit.Audit(_testDirectory);
 
-        // Assert — both faults are named, so the report says what to remove
+        // Assert
         Assert.Equal(1, result.HelpersScanned);
         Assert.Contains(result.Violations, v => v.Kind == "InternalRetryLoop");
         Assert.Contains(result.Violations, v => v.Kind == "InternalPollBackoff");
@@ -70,9 +69,7 @@ public class DeadLetterPollContractAuditTests : IDisposable
     [Fact]
     public void When_a_provider_helper_makes_a_single_bounded_receive_should_pass_audit()
     {
-        // Arrange — the shape the contract asks for: one bounded receive, no loop, no sleep.
-        // The `while` and the `Task.Delay` in the doc comment are the point of this fixture: a scan
-        // that read comments as code would report this compliant helper.
+        // Arrange
         WriteProvider("SingleShot", """
             public class SingleShotMessageGatewayProvider
             {
@@ -95,7 +92,7 @@ public class DeadLetterPollContractAuditTests : IDisposable
         // Act
         var result = DeadLetterPollContractAudit.Audit(_testDirectory);
 
-        // Assert — scanned, and cleared
+        // Assert
         Assert.Equal(1, result.HelpersScanned);
         Assert.True(result.Violations.Count == 0,
             "a single bounded receive is the shape the contract asks for, but the audit reported: "
@@ -104,9 +101,6 @@ public class DeadLetterPollContractAuditTests : IDisposable
 
     // ── helpers ───────────────────────────────────────────────────────────────
 
-    /// <summary>
-    /// Writes a provider into the synthetic tree at the path the audit walks.
-    /// </summary>
     private void WriteProvider(string name, string source)
     {
         var directory = Path.Combine(_testDirectory, "tests", $"Fake.{name}.Tests", "MessagingGateway");

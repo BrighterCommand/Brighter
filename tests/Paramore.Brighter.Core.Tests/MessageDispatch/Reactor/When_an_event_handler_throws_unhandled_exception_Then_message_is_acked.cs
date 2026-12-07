@@ -14,6 +14,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
     public class MessagePumpEventProcessingExceptionTests
     {
         private const string Topic = "MyEvent";
+        private readonly DrainSignal _drain = new();
         private const string Channel = "MyChannel";
         private readonly IAmAMessagePump _messagePump;
         private readonly int _requeueCount = 5;
@@ -30,7 +31,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
             
             _channel = new Channel(
                 new (Channel), _routingKey, 
-                new InMemoryMessageConsumer(_routingKey, _bus, _timeProvider, ackTimeout: TimeSpan.FromMilliseconds(1000))
+                _drain.Observe(new InMemoryMessageConsumer(_routingKey, _bus, _timeProvider, ackTimeout: TimeSpan.FromMilliseconds(1000)))
             );
             var messageMapperRegistry = new MessageMapperRegistry(
                 new SimpleMessageMapperFactory(_ => new MyEventMessageMapper()),
@@ -41,7 +42,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
             _messagePump = new ServiceActivator.Reactor(commandProcessor, (message) => typeof(MyEvent), 
                 messageMapperRegistry, null, requestContextFactory, _channel)
             {
-                Channel = _channel, TimeOut = TimeSpan.FromMilliseconds(5000), RequeueCount = _requeueCount
+                Channel = _channel, TimeOut = TimeSpan.FromMilliseconds(5000), EmptyChannelDelay = TimeSpan.FromMilliseconds(10), RequeueCount = _requeueCount
             };
 
             var transformPipelineBuilder = new TransformPipelineBuilder(messageMapperRegistry, null);
@@ -59,7 +60,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
             using (TestCorrelator.CreateContext())
             {
                 var task = Task.Factory.StartNew(() => _messagePump.Run(), TaskCreationOptions.LongRunning);
-                await Task.Delay(1000);
+                await _drain.WhenDrainedAsync(_routingKey, task);
                 
                 _timeProvider.Advance(TimeSpan.FromSeconds(2)); //This will trigger requeue of not acked/rejected messages
 

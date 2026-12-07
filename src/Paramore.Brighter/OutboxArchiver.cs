@@ -160,6 +160,11 @@ namespace Paramore.Brighter
                 await ArchiveDispatchedAsync(_asyncOutbox, dispatchedSince, requestContext, cancellationToken);
                 await ArchiveExpiredAsync(_asyncOutbox, requestContext, cancellationToken);
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                BrighterTracer.RecordCancellation(span);
+                throw;
+            }
             catch (Exception e)
             {
                 Log.ErrorArchivingFromOutbox(s_logger, e);

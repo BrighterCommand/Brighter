@@ -37,7 +37,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
             _messagePump = new ServiceActivator.Proactor(_commandProcessor, (message) => typeof(MyCommand), 
                 messageMapperRegistry, new EmptyMessageTransformerFactoryAsync(), new InMemoryRequestContextFactory(), channel)
             {
-                Channel = channel, TimeOut = TimeSpan.FromMilliseconds(500), RequeueCount = -1
+                Channel = channel, TimeOut = TimeSpan.FromMilliseconds(500), EmptyChannelDelay = TimeSpan.FromMilliseconds(10), RequeueCount = -1
             };
 
             var command = new MyCommand();
