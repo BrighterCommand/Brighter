@@ -1,5 +1,8 @@
+#:package Microsoft.CodeAnalysis.CSharp
 #nullable enable
 
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Encodings.Web;
