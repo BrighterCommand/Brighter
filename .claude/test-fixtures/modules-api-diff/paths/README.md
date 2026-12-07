@@ -7,5 +7,5 @@ Expected files, with `--path src/Alpha`: `src/Alpha/IAlpha.cs` with `modified`, 
 Expected candidates, with `--path src/Alpha`: exactly one, a `member-removed` for `Spin` on `Alpha.IAlpha`.
 
 ```json
-{"kind":"member-removed","type":"Alpha.IAlpha","member":"method Spin(int)","before":"void Spin(int times);","after":null,"base":{"path":"src/Alpha/IAlpha.cs","line":7},"head":null}
+{"kind":"member-removed","type":"Alpha.IAlpha","member":"method Spin(int)","before":"void Spin(int times)","after":null,"base":{"path":"src/Alpha/IAlpha.cs","line":7},"head":null}
 ```

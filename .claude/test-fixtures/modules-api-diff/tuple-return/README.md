@@ -5,5 +5,5 @@ The unmarked public class `Acme.Pairing` loses its public method `Pair`, whose r
 Expected candidates: exactly one `member-removed`.
 
 ```json
-{"kind":"member-removed","type":"Acme.Pairing","member":"method Pair(int)","before":"public(int a, int b)Pair(int x)","after":null,"base":{"path":"src/Acme/Pairing.cs","line":5},"head":null}
+{"kind":"member-removed","type":"Acme.Pairing","member":"method Pair(int)","before":"public (int a, int b) Pair(int x)","after":null,"base":{"path":"src/Acme/Pairing.cs","line":5},"head":null}
 ```

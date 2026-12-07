@@ -5,6 +5,6 @@ The unmarked public class `Acme.Valve` loses two public methods whose first para
 Expected candidates: exactly two `member-removed`.
 
 ```json
-{"kind":"member-removed","type":"Acme.Valve","member":"method Open(bool,int)","before":"public void Open(bool on=1<2, int limit=0)","after":null,"base":{"path":"src/Acme/Valve.cs","line":5},"head":null}
-{"kind":"member-removed","type":"Acme.Valve","member":"method Shut(bool,int)","before":"public void Shut(bool on=2> 1, int limit=0)","after":null,"base":{"path":"src/Acme/Valve.cs","line":7},"head":null}
+{"kind":"member-removed","type":"Acme.Valve","member":"method Open(bool,int)","before":"public void Open(bool on = 1 < 2, int limit = 0)","after":null,"base":{"path":"src/Acme/Valve.cs","line":5},"head":null}
+{"kind":"member-removed","type":"Acme.Valve","member":"method Shut(bool,int)","before":"public void Shut(bool on = 2 > 1, int limit = 0)","after":null,"base":{"path":"src/Acme/Valve.cs","line":7},"head":null}
 ```

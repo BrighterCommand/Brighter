@@ -5,5 +5,5 @@
 Expected candidates: exactly one.
 
 ```json
-{"kind":"member-added-abstract","type":"Acme.Gadget","member":"method Reset()","before":null,"after":"public abstract void Reset();","base":null,"head":{"path":"src/Acme/Gadget.cs","line":7}}
+{"kind":"member-added-abstract","type":"Acme.Gadget","member":"method Reset()","before":null,"after":"public abstract void Reset()","base":null,"head":{"path":"src/Acme/Gadget.cs","line":7}}
 ```

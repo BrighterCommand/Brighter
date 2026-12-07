@@ -3,11 +3,13 @@
 
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 const string USAGE_LINE = "usage: dotnet run .claude/commands/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json --baseline specs/{dir}/baseline.json --base {sha} [--head {sha}] [--path {path}]...";
 
@@ -25,8 +27,8 @@ try
     var filter = BaselineFilter.From(invocation.Baseline);
     Func<ChangedFile, string> readBase = file => ScopeFiles.BaseText(file, scopeBase);
     Func<ChangedFile, string> readHead = file => ScopeFiles.HeadText(file, scopeHead);
-    var before = SurfaceScanner.ScanWholeTypes(files, readBase, readHead, filter);
-    var after = SurfaceScanner.ScanWholeTypes(files, readHead, readBase, filter);
+    var before = SurfaceReader.ReadWholeTypes(files, readBase, readHead, filter);
+    var after = SurfaceReader.ReadWholeTypes(files, readHead, readBase, filter);
     var candidates = SurfaceComparer.Compare(before, after, filter);
     var notInBaseline = SurfaceComparer.NotInBaseline(before, filter);
     CandidateWriter.Write(invocation.Out, CandidateWriter.Serialise(scopeBase, scopeHead, invocation.Paths, files, notInBaseline, candidates));
@@ -1806,8 +1808,48 @@ static class DirectiveBranches
 
 sealed record MemberName(string Key, bool IsQualified);
 
-static class MemberKey
+sealed record MemberKey(string Key, string KindAndName, bool IsQualified)
 {
+    public static MemberKey? Of(MemberDeclarationSyntax declaration, VariableDeclaratorSyntax? declarator = null) => declaration switch
+    {
+        MethodDeclarationSyntax method => Callable("method", method.Identifier.Text, Arity(method.TypeParameterList), method.ParameterList, method.ExplicitInterfaceSpecifier is not null),
+        ConstructorDeclarationSyntax constructor => Callable("ctor", ".ctor", 0, constructor.ParameterList, false),
+        DestructorDeclarationSyntax => Callable("method", "Finalize", 0, null, false),
+        PropertyDeclarationSyntax property => Named("property", property.Identifier.Text, property.ExplicitInterfaceSpecifier is not null),
+        IndexerDeclarationSyntax indexer => Callable("indexer", "this", 0, indexer.ParameterList, indexer.ExplicitInterfaceSpecifier is not null, '['),
+        FieldDeclarationSyntax => Named("field", declarator!.Identifier.Text, false),
+        EventFieldDeclarationSyntax => Named("event", declarator!.Identifier.Text, false),
+        OperatorDeclarationSyntax @operator => Operator(["operator", .. @operator.CheckedKeyword.IsKind(SyntaxKind.None) ? [] : new[] { "checked" }, @operator.OperatorToken.Text], @operator.ParameterList, @operator.ExplicitInterfaceSpecifier is not null),
+        ConversionOperatorDeclarationSyntax conversion => Operator(["operator", conversion.ImplicitOrExplicitKeyword.Text, .. conversion.CheckedKeyword.IsKind(SyntaxKind.None) ? [] : new[] { "checked" }, DeclarationText.CompactType(conversion.Type)], conversion.ParameterList, conversion.ExplicitInterfaceSpecifier is not null),
+        EnumMemberDeclarationSyntax enumMember => Named("enum-member", enumMember.Identifier.Text, false),
+        _ => null,
+    };
+
+    public static string PrimaryConstructor(ParameterListSyntax parameterList) =>
+        $"ctor .ctor({ParameterTypes(parameterList)})";
+
+    static int Arity(TypeParameterListSyntax? list) => list?.Parameters.Count ?? 0;
+
+    static string ParameterTypes(BaseParameterListSyntax parameterList) =>
+        string.Join(",", parameterList.Parameters.Select(DeclarationText.ParameterType));
+
+    static MemberKey Named(string kind, string name, bool isQualified) =>
+        new($"{kind} {name}", $"{kind} {name}", isQualified);
+
+    static MemberKey Callable(string kind, string name, int arity, BaseParameterListSyntax? parameters, bool isQualified, char opener = '(')
+    {
+        var suffix = arity > 0 ? $"`{arity}" : "";
+        var types = parameters is null ? "" : ParameterTypes(parameters);
+        var closer = opener == '[' ? ']' : ')';
+        return new($"{kind} {name}{suffix}{opener}{types}{closer}", $"{kind} {name}{suffix}", isQualified);
+    }
+
+    static MemberKey Operator(IEnumerable<string> words, ParameterListSyntax parameters, bool isQualified)
+    {
+        var name = string.Join(' ', words);
+        return new($"{name}({ParameterTypes(parameters)})", name, isQualified);
+    }
+
     public static MemberName? Of(IReadOnlyList<Token> header, string typeName, bool hasAccessors)
     {
         if (header.Count == 0)
@@ -2043,5 +2085,347 @@ static class MemberKey
         }
 
         return tokens;
+    }
+}
+
+static class DeclarationText
+{
+    public static string MemberText(MemberDeclarationSyntax declaration, VariableDeclaratorSyntax? declarator = null) =>
+        WithoutSemicolon(Print(Shape(declaration, declarator).Declaration));
+
+    public static string Signature(MemberDeclarationSyntax declaration, VariableDeclaratorSyntax? declarator = null) =>
+        WithoutSemicolon(Print(Shape(declaration, declarator).WithoutModifiers));
+
+    static string WithoutSemicolon(string text) => text.EndsWith(';') ? text[..^1].TrimEnd() : text;
+
+    public static string Print(SyntaxNode node)
+    {
+        var bare = node.ReplaceTokens(node.DescendantTokens(), (token, _) => token.WithoutTrivia());
+        var blanked = new TextRewriter().Visit(bare)!;
+        var normalised = blanked.NormalizeWhitespace("", "\n").ToFullString();
+        return Regex.Replace(normalised, @"\s*[\r\n]+\s*", " ").Trim();
+    }
+
+    public static string BaseEntry(BaseTypeSyntax entry) => Print(entry.Type);
+
+    public static string ParameterType(ParameterSyntax parameter) =>
+        Compact(parameter.Modifiers.Concat(new TupleNameRemover().Visit(parameter.Type!)!.DescendantTokens()));
+
+    public static string CompactType(TypeSyntax type) =>
+        Compact(new TupleNameRemover().Visit(type)!.DescendantTokens());
+
+    public static string Compact(IEnumerable<SyntaxToken> tokens)
+    {
+        var compact = new StringBuilder();
+        foreach (var token in tokens)
+        {
+            var text = token.Text;
+            compact.Append(compact.Length > 0 && IsWordCharacter(compact[^1]) && IsWordCharacter(text[0]) ? " " : "").Append(text);
+        }
+
+        return compact.ToString();
+    }
+
+    public static string DelegateSignature(DelegateDeclarationSyntax declaration) =>
+        $"{Print(declaration.ReturnType)} {declaration.Identifier.Text}{(declaration.TypeParameterList is null ? "" : Print(declaration.TypeParameterList))}{Print(declaration.ParameterList)}";
+
+    static bool IsWordCharacter(char character) => char.IsLetterOrDigit(character) || character is '_' or '@';
+
+    static (SyntaxNode Declaration, SyntaxNode WithoutModifiers) Shape(MemberDeclarationSyntax declaration, VariableDeclaratorSyntax? declarator)
+    {
+        MemberDeclarationSyntax shaped = declaration switch
+        {
+            MethodDeclarationSyntax method => method.WithAttributeLists(default).WithBody(null).WithExpressionBody(null).WithSemicolonToken(default),
+            ConstructorDeclarationSyntax constructor => constructor.WithAttributeLists(default).WithInitializer(null).WithBody(null).WithExpressionBody(null).WithSemicolonToken(default),
+            DestructorDeclarationSyntax destructor => destructor.WithAttributeLists(default).WithBody(null).WithExpressionBody(null).WithSemicolonToken(default),
+            OperatorDeclarationSyntax @operator => @operator.WithAttributeLists(default).WithBody(null).WithExpressionBody(null).WithSemicolonToken(default),
+            ConversionOperatorDeclarationSyntax conversion => conversion.WithAttributeLists(default).WithBody(null).WithExpressionBody(null).WithSemicolonToken(default),
+            PropertyDeclarationSyntax property => property.WithAttributeLists(default).WithAccessorList(Accessors(property.AccessorList)).WithExpressionBody(null).WithInitializer(null).WithSemicolonToken(default),
+            IndexerDeclarationSyntax indexer => indexer.WithAttributeLists(default).WithAccessorList(Accessors(indexer.AccessorList)).WithExpressionBody(null).WithSemicolonToken(default),
+            FieldDeclarationSyntax field => field.WithAttributeLists(default).WithDeclaration(Single(field.Declaration, declarator!)),
+            EventFieldDeclarationSyntax eventField => eventField.WithAttributeLists(default).WithDeclaration(Single(eventField.Declaration, declarator!)),
+            EnumMemberDeclarationSyntax enumMember => enumMember.WithAttributeLists(default),
+            _ => throw new InvalidOperationException($"no text for {declaration.Kind()}"),
+        };
+        return (shaped, shaped.WithModifiers(default));
+    }
+
+    static VariableDeclarationSyntax Single(VariableDeclarationSyntax declaration, VariableDeclaratorSyntax declarator) =>
+        declaration.WithVariables(SyntaxFactory.SingletonSeparatedList(declarator.WithInitializer(null)));
+
+    static AccessorListSyntax Accessors(AccessorListSyntax? list) =>
+        list is null
+            ? SyntaxFactory.AccessorList(SyntaxFactory.SingletonList(Bare(SyntaxFactory.AccessorDeclaration(SyntaxKind.GetAccessorDeclaration))))
+            : list.WithAccessors(SyntaxFactory.List(list.Accessors.Select(Bare)));
+
+    static AccessorDeclarationSyntax Bare(AccessorDeclarationSyntax accessor) =>
+        accessor.WithAttributeLists(default).WithBody(null).WithExpressionBody(null).WithSemicolonToken(SyntaxFactory.Token(SyntaxKind.SemicolonToken));
+
+    sealed class TextRewriter : CSharpSyntaxRewriter
+    {
+        static readonly SyntaxToken Blank = SyntaxFactory.Token(default, SyntaxKind.StringLiteralToken, "\"…\"", "…", default);
+
+        public override SyntaxNode? VisitAttributeList(AttributeListSyntax node) => null;
+
+        public override SyntaxNode? VisitLiteralExpression(LiteralExpressionSyntax node) =>
+            node.Kind() is SyntaxKind.StringLiteralExpression or SyntaxKind.CharacterLiteralExpression or SyntaxKind.Utf8StringLiteralExpression
+                ? SyntaxFactory.LiteralExpression(SyntaxKind.StringLiteralExpression, Blank)
+                : base.VisitLiteralExpression(node);
+
+        public override SyntaxNode? VisitInterpolatedStringExpression(InterpolatedStringExpressionSyntax node) =>
+            SyntaxFactory.LiteralExpression(SyntaxKind.StringLiteralExpression, Blank);
+    }
+
+    sealed class TupleNameRemover : CSharpSyntaxRewriter
+    {
+        public override SyntaxNode? VisitTupleElement(TupleElementSyntax node) =>
+            base.VisitTupleElement(node.WithIdentifier(default));
+    }
+}
+
+static class SurfaceReader
+{
+    public static IReadOnlyDictionary<string, TypeSurface> ReadWholeTypes(IEnumerable<ChangedFile> files, Func<ChangedFile, string> read, Func<ChangedFile, string> readOtherSide, BaselineFilter filter)
+    {
+        var changed = files.ToList();
+        var touched = ReadSide(changed, read).Values.Concat(ReadSide(changed, readOtherSide).Values).Select(type => type.OutermostIdentity).Distinct().ToList();
+        var known = changed.Select(file => file.Path).ToHashSet(StringComparer.Ordinal);
+        var unchanged = touched
+            .SelectMany(filter.DeclarationPathsOf)
+            .Distinct(StringComparer.Ordinal)
+            .Where(path => !known.Contains(path))
+            .Select(path => new ChangedFile(path, "modified"));
+        return ReadSide(changed.Concat(unchanged), read);
+    }
+
+    static IReadOnlyDictionary<string, TypeSurface> ReadSide(IEnumerable<ChangedFile> files, Func<ChangedFile, string> read)
+    {
+        var surfaces = new Dictionary<string, TypeSurface>(StringComparer.Ordinal);
+        foreach (var file in files.OrderBy(file => file.Path, StringComparer.Ordinal))
+        {
+            var tree = CSharpSyntaxTree.ParseText(read(file));
+            new FileRead(file.Path, surfaces).ReadMembers(tree.GetCompilationUnitRoot().Members, "", null);
+        }
+
+        return surfaces;
+    }
+
+    sealed class FileRead(string path, Dictionary<string, TypeSurface> surfaces)
+    {
+        public void ReadMembers(SyntaxList<MemberDeclarationSyntax> members, string namespaceName, TypeSurface? outer)
+        {
+            foreach (var member in members)
+            {
+                ReadMember(member, namespaceName, outer);
+            }
+        }
+
+        void ReadMember(MemberDeclarationSyntax member, string namespaceName, TypeSurface? outer)
+        {
+            switch (member)
+            {
+                case BaseNamespaceDeclarationSyntax @namespace when outer is null:
+                    var name = string.Concat(@namespace.Name.DescendantTokens().Select(token => token.Text));
+                    ReadMembers(@namespace.Members, namespaceName.Length == 0 ? name : $"{namespaceName}.{name}", null);
+                    break;
+                case TypeDeclarationSyntax type when IsTypeKind(type):
+                    ReadType(type, namespaceName, outer);
+                    break;
+                case EnumDeclarationSyntax enumeration:
+                    ReadEnum(enumeration, namespaceName, outer);
+                    break;
+                case DelegateDeclarationSyntax @delegate:
+                    ReadDelegate(@delegate, namespaceName, outer);
+                    break;
+                case var other when outer is not null:
+                    ReadTypeMember(outer, other);
+                    break;
+            }
+        }
+
+        static bool IsTypeKind(TypeDeclarationSyntax type) =>
+            type.Kind() is SyntaxKind.ClassDeclaration or SyntaxKind.StructDeclaration or SyntaxKind.InterfaceDeclaration or SyntaxKind.RecordDeclaration or SyntaxKind.RecordStructDeclaration;
+
+        void ReadType(TypeDeclarationSyntax type, string namespaceName, TypeSurface? outer)
+        {
+            var surface = Declare(type, type.Identifier.Text, KindOf(type), type.TypeParameterList, type.Modifiers, type.AttributeLists, namespaceName, outer);
+            AddTypeParameterParts(surface, type.TypeParameterList, type.ConstraintClauses);
+            foreach (var entry in type.BaseList?.Types ?? [])
+            {
+                surface.BaseList.Add(DeclarationText.BaseEntry(entry));
+            }
+
+            if (type.ParameterList is not null)
+            {
+                AddPrimaryConstructor(surface, type.ParameterList);
+            }
+
+            foreach (var member in type.Members)
+            {
+                ReadMember(member, namespaceName, surface);
+            }
+        }
+
+        static string KindOf(TypeDeclarationSyntax type) => type.Kind() switch
+        {
+            SyntaxKind.StructDeclaration => "struct",
+            SyntaxKind.InterfaceDeclaration => "interface",
+            SyntaxKind.RecordDeclaration => "record",
+            SyntaxKind.RecordStructDeclaration => "record struct",
+            _ => "class",
+        };
+
+        void ReadEnum(EnumDeclarationSyntax enumeration, string namespaceName, TypeSurface? outer)
+        {
+            var surface = Declare(enumeration, enumeration.Identifier.Text, "enum", null, enumeration.Modifiers, enumeration.AttributeLists, namespaceName, outer);
+            foreach (var member in enumeration.Members)
+            {
+                AddMember(surface, member, null);
+            }
+        }
+
+        void ReadDelegate(DelegateDeclarationSyntax declaration, string namespaceName, TypeSurface? outer)
+        {
+            var surface = Declare(declaration, declaration.Identifier.Text, "delegate", declaration.TypeParameterList, declaration.Modifiers, declaration.AttributeLists, namespaceName, outer);
+            surface.HeaderParts.Add(DeclarationText.DelegateSignature(declaration));
+            foreach (var clause in declaration.ConstraintClauses)
+            {
+                surface.HeaderParts.Add(DeclarationText.Print(clause));
+            }
+        }
+
+        TypeSurface Declare(MemberDeclarationSyntax declaration, string name, string kind, TypeParameterListSyntax? typeParameters, SyntaxTokenList modifiers, SyntaxList<AttributeListSyntax> attributes, string namespaceName, TypeSurface? outer)
+        {
+            var identity = IdentityOf(namespaceName, outer, name, typeParameters?.Parameters.Count ?? 0);
+            if (!surfaces.TryGetValue(identity, out var surface))
+            {
+                surface = new TypeSurface(identity, kind, name);
+                surfaces[identity] = surface;
+            }
+
+            surface.Modifiers.UnionWith(modifiers.Select(modifier => modifier.Text));
+            surface.Location ??= new SourceLocation(path, LineOf(FirstToken(declaration, attributes)));
+            surface.Modules.Add(ModuleOf(path));
+            surface.IsObsoleteError |= IsObsoleteError(attributes);
+            return surface;
+        }
+
+        static void AddTypeParameterParts(TypeSurface surface, TypeParameterListSyntax? typeParameters, SyntaxList<TypeParameterConstraintClauseSyntax> clauses)
+        {
+            if (typeParameters is not null)
+            {
+                surface.HeaderParts.Add(DeclarationText.Print(typeParameters));
+            }
+
+            foreach (var clause in clauses)
+            {
+                surface.HeaderParts.Add(DeclarationText.Print(clause));
+            }
+        }
+
+        void AddPrimaryConstructor(TypeSurface surface, ParameterListSyntax parameterList)
+        {
+            var text = DeclarationText.Print(parameterList);
+            var location = new SourceLocation(path, LineOf(parameterList.OpenParenToken));
+            Add(surface, new MemberSurface(MemberKey.PrimaryConstructor(parameterList), "ctor .ctor", ["public"], text, text, location, false, false, false));
+        }
+
+        void ReadTypeMember(TypeSurface owner, MemberDeclarationSyntax member)
+        {
+            switch (member)
+            {
+                case FieldDeclarationSyntax field:
+                    foreach (var declarator in field.Declaration.Variables)
+                    {
+                        AddMember(owner, field, declarator);
+                    }
+
+                    break;
+                case EventFieldDeclarationSyntax eventField:
+                    foreach (var declarator in eventField.Declaration.Variables)
+                    {
+                        AddMember(owner, eventField, declarator);
+                    }
+
+                    break;
+                default:
+                    AddMember(owner, member, null);
+                    break;
+            }
+        }
+
+        void AddMember(TypeSurface owner, MemberDeclarationSyntax member, VariableDeclaratorSyntax? declarator)
+        {
+            var key = MemberKey.Of(member, declarator);
+            if (key is null)
+            {
+                return;
+            }
+
+            var modifiers = member.Modifiers.Select(modifier => modifier.Text).ToList();
+            var location = new SourceLocation(path, LineOf(member is EnumMemberDeclarationSyntax enumMember ? enumMember.Identifier : FirstToken(member, member.AttributeLists)));
+            var surface = new MemberSurface(key.Key, key.KindAndName, modifiers, DeclarationText.MemberText(member, declarator), DeclarationText.Signature(member, declarator), location, key.IsQualified, IsObsoleteError(member.AttributeLists), IsAbstract(owner, member, modifiers));
+            Add(owner, surface);
+        }
+
+        static void Add(TypeSurface owner, MemberSurface member)
+        {
+            if (owner.Member(member.Key) is null)
+            {
+                owner.Members.Add(member);
+            }
+        }
+
+        static bool IsAbstract(TypeSurface owner, MemberDeclarationSyntax member, IReadOnlyList<string> modifiers) =>
+            modifiers.Contains("abstract") || (owner.IsInterface && !modifiers.Contains("static") && IsBodyless(member));
+
+        static bool IsBodyless(MemberDeclarationSyntax member) => member switch
+        {
+            MethodDeclarationSyntax method => method.Body is null && method.ExpressionBody is null,
+            PropertyDeclarationSyntax property => property.ExpressionBody is null && !HasAccessorBody(property.AccessorList),
+            IndexerDeclarationSyntax indexer => indexer.ExpressionBody is null && !HasAccessorBody(indexer.AccessorList),
+            EventFieldDeclarationSyntax => true,
+            _ => false,
+        };
+
+        static bool HasAccessorBody(AccessorListSyntax? list) =>
+            list is not null && list.Accessors.Any(accessor => accessor.Body is not null || accessor.ExpressionBody is not null);
+
+        static SyntaxToken FirstToken(SyntaxNode declaration, SyntaxList<AttributeListSyntax> attributes) =>
+            attributes.Count == 0 ? declaration.GetFirstToken() : attributes.Last().GetLastToken().GetNextToken();
+
+        static int LineOf(SyntaxToken token) => token.SyntaxTree!.GetLineSpan(token.Span).StartLinePosition.Line + 1;
+
+        static bool IsObsoleteError(SyntaxList<AttributeListSyntax> attributes) =>
+            attributes.SelectMany(list => list.Attributes)
+                .Any(attribute => SimpleName(attribute.Name) is "Obsolete" or "ObsoleteAttribute" && ArgumentsHoldTrue(attribute));
+
+        static bool ArgumentsHoldTrue(AttributeSyntax attribute) =>
+            attribute.ArgumentList?.Arguments.Any(argument => argument.Expression.IsKind(SyntaxKind.TrueLiteralExpression)) ?? false;
+
+        static string SimpleName(NameSyntax name) => name switch
+        {
+            QualifiedNameSyntax qualified => SimpleName(qualified.Right),
+            AliasQualifiedNameSyntax alias => alias.Name.Identifier.Text,
+            SimpleNameSyntax simple => simple.Identifier.Text,
+            _ => "",
+        };
+
+        static string ModuleOf(string filePath)
+        {
+            var segments = filePath.Split('/');
+            return segments.Length > 2 && segments[0] == "src" ? segments[1] : "";
+        }
+
+        static string IdentityOf(string namespaceName, TypeSurface? outer, string name, int arity)
+        {
+            var simple = arity > 0 ? $"{name}`{arity}" : name;
+            if (outer is not null)
+            {
+                return $"{outer.Identity}+{simple}";
+            }
+
+            return namespaceName.Length == 0 ? simple : $"{namespaceName}.{simple}";
+        }
     }
 }

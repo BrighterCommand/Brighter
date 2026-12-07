@@ -8,5 +8,5 @@ Expected candidates: exactly two `member-removed`, sorted by member.
 
 ```json
 {"kind":"member-removed","type":"Acme.Money","member":"method Cents(Money)","before":"public Cents Cents(Money m)","after":null,"base":{"path":"src/Acme/Money.cs","line":27},"head":null}
-{"kind":"member-removed","type":"Acme.Money","member":"operator --(Money)","before":"public static Money operator--(Money a)","after":null,"base":{"path":"src/Acme/Money.cs","line":11},"head":null}
+{"kind":"member-removed","type":"Acme.Money","member":"operator --(Money)","before":"public static Money operator --(Money a)","after":null,"base":{"path":"src/Acme/Money.cs","line":11},"head":null}
 ```
