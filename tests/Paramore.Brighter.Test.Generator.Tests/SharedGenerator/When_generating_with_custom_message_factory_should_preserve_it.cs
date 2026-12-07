@@ -24,8 +24,7 @@ public class WhenGeneratingWithCustomMessageFactoryShouldPreserveIt : IDisposabl
     [Fact]
     public async Task When_generating_with_custom_message_factory_should_preserve_it()
     {
-        // Arrange - through the loader, so that this asserts the defaulting leaves a configured
-        // value alone rather than asserting a property nothing writes to
+        // Arrange
         var configurationFile = Path.Combine(_testDirectory, TestConfigurationLoader.ConfigurationFileName);
         File.WriteAllText(configurationFile, """
             {
@@ -40,7 +39,7 @@ public class WhenGeneratingWithCustomMessageFactoryShouldPreserveIt : IDisposabl
         // Act
         await generator.GenerateAsync(configuration);
 
-        // Assert - the configured builder survives, and only the unset assertion is defaulted
+        // Assert
         Assert.Equal("TestMessageBuilder", configuration.MessageBuilder);
         Assert.Equal("DefaultMessageAssertion", configuration.MessageAssertion);
     }

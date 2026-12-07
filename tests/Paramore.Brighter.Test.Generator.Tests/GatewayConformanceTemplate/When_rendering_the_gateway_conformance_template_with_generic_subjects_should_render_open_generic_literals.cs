@@ -23,9 +23,7 @@ public class WhenRenderingTheGatewayConformanceTemplateWithGenericSubjectsShould
     public async Task When_rendering_the_gateway_conformance_template_with_generic_subjects_should_render_open_generic_literals()
     {
         // Arrange
-        // Evident Data: two generic AdditionalExpectedSubjects, written with the arity backtick
-        // exactly as Type.FullName reports it, alongside a non-generic SubscriptionType - the
-        // union both sides of which the rendered expected set must carry.
+        // The generic subjects carry the arity backtick exactly as Type.FullName reports it.
         var repositoryRoot = Directory.GetParent(GeneratedTreeAudit.LocateTestsRoot())!.FullName;
         var templatePath = Path.Combine(
             repositoryRoot, "tools", "Paramore.Brighter.Test.Generator", "Templates", "GatewayConformance",
