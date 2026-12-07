@@ -899,7 +899,7 @@ ADR: steps 11, 12 and 13; Key Component `IRelationalDatabaseOutboxExpiryQueries`
     - In MsSql compare the topic with `COLLATE Latin1_General_100_BIN2`, and in MySql with `CAST(... AS BINARY)`, as each dialect's outstanding count by topic does. PostgreSql and Spanner compare text exactly already.
     - MsSql's paged command holds `{1}` twice, so its fragment appears twice and one cutoff parameter serves both.
 
-- [ ] **TEST + IMPLEMENT: 26 — DynamoDB and DynamoDB.V4 apply both bounds**
+- [x] **TEST + IMPLEMENT: 26 — DynamoDB and DynamoDB.V4 apply both bounds**
   - Depends on: 23
   - Runs against: DynamoDB Local in Docker (`docker-compose-dynamodb.yaml`).
   - Test location: "tests/Paramore.Brighter.DynamoDB.Tests/Outbox" and "tests/Paramore.Brighter.DynamoDB.V4.Tests/Outbox" for the hand-written tests, beside each package's `When_a_topic_message_hashes_to_a_negative_shard_should_count_it`, set up as that test is, each with its own table and a `FakeTimeProvider`
