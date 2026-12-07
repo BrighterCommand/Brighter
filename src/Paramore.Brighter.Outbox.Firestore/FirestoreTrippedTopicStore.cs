@@ -130,10 +130,23 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
         var results = new List<TripWriteResult>(inOrdinalTopicOrder.Count);
         foreach (var batch in InBatches(inOrdinalTopicOrder))
         {
-            results.AddRange(await WriteBatchAsync(client, batch, cancellationToken).ConfigureAwait(false));
+            results.AddRange(await WriteBatchRetryingOnceAsync(client, batch, cancellationToken).ConfigureAwait(false));
         }
 
         return results;
+    }
+
+    private async Task<List<TripWriteResult>> WriteBatchRetryingOnceAsync(
+        FirestoreClient client, List<TopicTrip> batch, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await WriteBatchAsync(client, batch, cancellationToken).ConfigureAwait(false);
+        }
+        catch (RpcException exception) when (exception.StatusCode == StatusCode.Aborted)
+        {
+            return await WriteBatchAsync(client, batch, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private async Task<List<TripWriteResult>> WriteBatchAsync(
@@ -154,7 +167,16 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
                 writes.Add(write);
         }
 
-        await CommitAsync(client, transaction, writes, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await CommitAsync(client, transaction, writes, cancellationToken).ConfigureAwait(false);
+        }
+        catch (RpcException exception) when (exception.StatusCode == StatusCode.Aborted)
+        {
+            await TryRollbackAsync(client, transaction, cancellationToken).ConfigureAwait(false);
+            throw;
+        }
+
         return results;
     }
 
