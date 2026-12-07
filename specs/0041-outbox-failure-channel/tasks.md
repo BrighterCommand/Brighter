@@ -66,7 +66,7 @@ The rule that `Attach` is atomic is tested in tasks 8 and 17. The rule that an u
 **Paths.**
 - New Core tests go in `tests/Paramore.Brighter.Core.Tests/OutboxNotifications` (raising and delivery), `tests/Paramore.Brighter.Core.Tests/OutboxMaxAge` (sweep and `InMemoryOutbox` queries), and the existing `tests/Paramore.Brighter.Core.Tests/Archiving`.
 - New DI tests go in `tests/Paramore.Brighter.Extensions.AspNetCore.Tests/OutboxNotifications`.
-- The hand-written tests of task 24 go in `tests/Paramore.Brighter.Extensions.Tests/Outbox`, and those of task 25 in `tests/Paramore.Brighter.MSSQL.Tests/Outbox` and `tests/Paramore.Brighter.MySQL.Tests/Outbox`, and those of task 26 in `tests/Paramore.Brighter.DynamoDB.Tests/Outbox` and `tests/Paramore.Brighter.DynamoDB.V4.Tests/Outbox`.
+- The hand-written tests of task 24 go in `tests/Paramore.Brighter.Extensions.Tests/Outbox`, and those of task 25 in `tests/Paramore.Brighter.MSSQL.Tests/Outbox` and `tests/Paramore.Brighter.MySQL.Tests/Outbox`, and those of task 26 in `tests/Paramore.Brighter.DynamoDB.Tests/Outbox` and `tests/Paramore.Brighter.DynamoDB.V4.Tests/Outbox`, and the one of task 27 in `tests/Paramore.Brighter.MongoDb.Tests/Outbox`.
 - Generated store tests are cited by their parent folder. They land in the folders where each store's generated outbox tests already live, for example `Sqlite.Tests/Outbox/Binary/Generated`, `DynamoDB.Tests/Outbox/Generated` and `Gcp.Tests/Outbox/Firestore/Generated`.
 
 ---
@@ -932,10 +932,18 @@ ADR: steps 11, 12 and 13; Key Component `IRelationalDatabaseOutboxExpiryQueries`
 - [ ] **TEST + IMPLEMENT: 27 — MongoDb applies both bounds**
   - Depends on: 23
   - Runs against: MongoDb in Docker (`docker-compose-mongodb.yaml`).
-  - Test files: the generated files from task 23 in `tests/Paramore.Brighter.MongoDb.Tests/Outbox/Generated` (AC-50, AC-56). GENERATED — no `/tdd:test-first`; RED was seen in task 23.
-  - Test should verify: every generated test passes, sync and async.
+  - Test location: "tests/Paramore.Brighter.MongoDb.Tests/Outbox" for the hand-written test, beside `When_counting_outstanding_messages_should_count_on_the_server`, with its own collection and a `FakeTimeProvider` whose local time zone is behind UTC
+  - Test files, in order:
+    1. The generated files from task 23 in `tests/Paramore.Brighter.MongoDb.Tests/Outbox/Generated` (AC-50, AC-56). GENERATED — no `/tdd:test-first`; RED was seen in task 23.
+    2. `When_mongodb_reads_only_expired_messages_behind_utc_with_an_age_near_the_limit_should_return_an_empty_page.cs` in `tests/Paramore.Brighter.MongoDb.Tests/Outbox` (with the local time zone behind UTC, a max age whose cutoff falls just after `DateTimeOffset.MinValue` gives an empty page)
+       - **USE COMMAND**: `/tdd:test-first when mongodb reads only expired messages behind utc with an age near the limit should return an empty page`
+
+    The hand-written test is written once the generated files pass. It fails at that point, because the cutoff is the local time minus the age, and behind UTC that falls before `DateTimeOffset.MinValue`, so the read throws `ArgumentOutOfRangeException`.
+  - Test should verify:
+    - Every generated test passes, sync and async.
+    - With the local time zone behind UTC, reading only the expired messages with a max age a minute short of now minus `DateTimeOffset.MinValue` returns an empty page.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
-  - Implementation should: read both keys beside the `"Topic"` read in `OutstandingMessages` and `OutstandingMessagesAsync` of `MongoDbOutbox`, add the bound to the server-side filter, and throw `ArgumentException` when `OnlyExpiredArgsKey` holds more than one topic.
+  - Implementation should: read both keys beside the `"Topic"` read in `OutstandingMessages` and `OutstandingMessagesAsync` of `MongoDbOutbox`, add the bound to the server-side filter, and throw `ArgumentException` when `OnlyExpiredArgsKey` holds more than one topic. Take the cutoff from the same `TimeProvider` reading as the minimum age, in UTC.
 
 - [ ] **PROJECT: 28 — The gcp-ci job creates the Firestore composite index**
   - Depends on: 29, and PR #4790, the separate `ci:` pull request that adds the step "Create the Firestore indexes the tests need" to `gcp-ci`
@@ -1495,7 +1503,7 @@ These tasks go beyond the criteria, each as risk mitigation:
 - 36.8, NFR-8 baseline: NFR-8 maps to no AC. This makes C-2's ban on interface members executable.
 - 22.8, causation replay keeps its stamp: pins the release-notes behaviour line on `InMemoryOutbox`, which implements causation tracking.
 - 28, CI step for the Firestore index: the query of task 29 needs the index in the GCP project the CI uses (C-4).
-- 5 (constructor probe, test 3), 11 (kind filter, test 3), 13.11 (shared producer), 14.6 (the four logger files), 17 (atomic clock, test 5), 18.13 (competing readers), 20 (stamp not write time, test 2; no registry, test 3), 21 (four query edge cases), 23 (several topics throw; a max age shorter than the minimum age), 24 (`NotSupportedException`, test 1; the store still read without an expiry key, test 2), 25 (the topic matches exactly on MsSql and MySql, tests 2 and 3), 26 (an empty page without a query; the key's topic without `"Topic"` and the strict cutoff, tests 2 and 3; a key with no topic, tests 4 and 5), 31 (another producer registry, test 6), 33.4 (Expired not chosen, second file), 33.10 (the args of the expired query), 33.11 (a reply's lookup topic and stored topic): each pins an ADR decision with no AC of its own.
+- 5 (constructor probe, test 3), 11 (kind filter, test 3), 13.11 (shared producer), 14.6 (the four logger files), 17 (atomic clock, test 5), 18.13 (competing readers), 20 (stamp not write time, test 2; no registry, test 3), 21 (four query edge cases), 23 (several topics throw; a max age shorter than the minimum age), 24 (`NotSupportedException`, test 1; the store still read without an expiry key, test 2), 25 (the topic matches exactly on MsSql and MySql, tests 2 and 3), 26 (an empty page without a query; the key's topic without `"Topic"` and the strict cutoff, tests 2 and 3; a key with no topic, tests 4 and 5), 27 (a max age near the limit behind UTC, test 2), 31 (another producer registry, test 6), 33.4 (Expired not chosen, second file), 33.10 (the args of the expired query), 33.11 (a reply's lookup topic and stored topic): each pins an ADR decision with no AC of its own.
 
 No other ADR amendment is needed. Every decision maps to a task.
 
@@ -1510,4 +1518,4 @@ The rest of the list:
 - 1 PROJECT;
 - 1 DOC.
 
-The store slices 27 and 29 hold only generated tests, which were seen failing in task 23. Slices 25 and 26 also hold hand-written tests: one for MsSql and one for MySql in 25, and two for DynamoDB and two for DynamoDB.V4 in 26.
+The store slice 29 holds only generated tests, which were seen failing in task 23. Slices 25, 26 and 27 also hold hand-written tests: one for MsSql and one for MySql in 25, two for DynamoDB and two for DynamoDB.V4 in 26, and one for MongoDb in 27.
