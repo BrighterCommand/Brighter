@@ -43,13 +43,16 @@ public class WhenOutboxConfigurationMissingNamespaceShouldUseParentNamespace : I
         await generator.GenerateAsync(configuration);
 
         // Assert
-        // The generator does not write per-render values back onto the configuration, so assert on a
-        // named generated file; an enumeration's order is the filesystem's choice.
-        var generated = File.ReadAllText(Path.Combine(_testDirectory, "Outbox", "SqlServer",
-            "Generated", "Sync", "When_Adding_A_Message_It_Should_Be_Stored_With_All_Properties.cs"));
+        var generated = ReadGeneratedSyncStoredMessageTest();
         // The whole line: a prefix such as "namespace MyApp.Tests.Outbox" would also match MyApp.Tests.OutboxAnythingElse
         Assert.Contains("namespace MyApp.Tests.OutboxSqlServer.Sync;", generated);
     }
+
+    // The generator does not write per-render values back onto the configuration, so assert on a
+    // named generated file; an enumeration's order is the filesystem's choice.
+    private string ReadGeneratedSyncStoredMessageTest() =>
+        File.ReadAllText(Path.Combine(_testDirectory, "Outbox", "SqlServer",
+            "Generated", "Sync", "When_Adding_A_Message_It_Should_Be_Stored_With_All_Properties.cs"));
 
     public void Dispose()
     {

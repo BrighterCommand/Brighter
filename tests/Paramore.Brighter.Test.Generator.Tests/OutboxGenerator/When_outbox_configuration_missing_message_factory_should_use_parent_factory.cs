@@ -43,13 +43,16 @@ public class WhenOutboxConfigurationMissingMessageFactoryShouldUseParentFactory 
         await generator.GenerateAsync(configuration);
 
         // Assert
-        // The generator does not write per-render values back onto the configuration, so assert on a
-        // named generated file that renders the builder; IAmAnOutboxProviderSync.cs never mentions it.
-        var generated = File.ReadAllText(Path.Combine(_testDirectory, "Outbox", "SqlServer",
-            "Generated", "Sync", "When_Adding_A_Message_It_Should_Be_Stored_With_All_Properties.cs"));
+        var generated = ReadGeneratedSyncStoredMessageTest();
         // The construction site: the bare name would match a comment or a using
         Assert.Contains("new TestMessageBuilder()", generated);
     }
+
+    // The generator does not write per-render values back onto the configuration, so assert on a
+    // named generated file that renders the builder; IAmAnOutboxProviderSync.cs never mentions it.
+    private string ReadGeneratedSyncStoredMessageTest() =>
+        File.ReadAllText(Path.Combine(_testDirectory, "Outbox", "SqlServer",
+            "Generated", "Sync", "When_Adding_A_Message_It_Should_Be_Stored_With_All_Properties.cs"));
 
     public void Dispose()
     {

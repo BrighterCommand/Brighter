@@ -109,20 +109,10 @@ public class WhenLegacyTemplatesDeletedShouldLeaveNoTemplateOrGeneratedCopy
             var baseName = Path.GetFileNameWithoutExtension(
                 Path.GetFileNameWithoutExtension(templatePath));
 
-            var isDelayedRequeue = DELAYED_REQUEUE_NAME_INDICATORS
-                .Any(indicator => baseName.Contains(indicator, System.StringComparison.OrdinalIgnoreCase));
-
-            if (!isDelayedRequeue)
+            if (!NameImpliesDelayedRequeue(baseName))
                 continue;
 
-            var content = File.ReadAllText(templatePath);
-
-            var hasRequeue = content.Contains("Requeue(") || content.Contains("RequeueAsync(");
-            if (!hasRequeue)
-                continue;
-
-            // File-level content, not individual call sites: a file that calls Requeue and mentions TimeSpan conforms.
-            if (!content.Contains("TimeSpan"))
+            if (CallsRequeueWithoutTimeSpan(File.ReadAllText(templatePath)))
             {
                 violations.Add(
                     $"  {templatePath}\n    → calls Requeue/RequeueAsync without a non-null TimeSpan (AC-12)");
@@ -136,6 +126,14 @@ public class WhenLegacyTemplatesDeletedShouldLeaveNoTemplateOrGeneratedCopy
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
+
+    private static bool NameImpliesDelayedRequeue(string baseName) =>
+        DELAYED_REQUEUE_NAME_INDICATORS
+            .Any(indicator => baseName.Contains(indicator, StringComparison.OrdinalIgnoreCase));
+
+    // File-level content, not individual call sites: a file that calls Requeue and mentions TimeSpan conforms.
+    private static bool CallsRequeueWithoutTimeSpan(string content) =>
+        (content.Contains("Requeue(") || content.Contains("RequeueAsync(")) && !content.Contains("TimeSpan");
 
     private static string? FindRepoRoot(string startDir)
     {
