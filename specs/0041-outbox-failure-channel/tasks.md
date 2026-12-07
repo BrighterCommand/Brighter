@@ -965,7 +965,7 @@ ADR: steps 11, 12 and 13; Key Component `IRelationalDatabaseOutboxExpiryQueries`
     - In `FirestoreOutbox.OutstandingMessagesAsync`, query by topic and stamp for `OnlyExpiredArgsKey`, and throw `ArgumentException` when it holds more than one topic.
     - For `ExcludeExpiredArgsKey`, filter the page in memory and read further pages until it is full or the store is exhausted (P-7 as changed).
 
-- [ ] **GENERATE: 29A — The exclude template's cases that read every topic ignore what other tests leave in a shared store**
+- [x] **GENERATE: 29A — The exclude template's cases that read every topic ignore what other tests leave in a shared store**
   - Depends on: 24, 25, 26, 27 and 29, because the regenerated tests must pass on every store.
   - GENERATED TEST — do NOT use `/tdd:test-first`. It is numbered 29A so that the tasks after it keep their numbers.
   - Why: the first two cases of `When_Retrieving_Outstanding_Messages_It_Should_Exclude_Expired_Messages` (sync and async) read every topic. The first asks for a page of 6, newest first on Firestore. Firestore and DynamoDB keep every test's messages in one fixed collection or table, and the generated `CausationTrackingOutboxTests` leave outstanding messages there, because they call `DeleteStore([])`. Once those messages are older than the case's minimum age and newer than its oldest message, they fill the page and the case fails. Task 29 saw this on the Firestore emulator, and task 26 on DynamoDB Local. `gcp-ci` runs against a Firestore database that keeps its data between runs.
