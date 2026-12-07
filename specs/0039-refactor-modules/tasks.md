@@ -2336,7 +2336,7 @@ None. Two items were ruled before this list was approved:
     - One `refactor:` commit.
   - Traces to: ADR 0097 step 2, *Why a version-less `#:package` directive*, *Where each type is touched* (directives row), *Risks and Mitigations* (restore output, central package management); C-8 (API diff half: the package at the pinned version, and no other); NFR-8 (one restore); NFR-6, AC-59 (the entry at `.claude/settings.json:45` is unchanged). Depends on: T18.11.
 
-- [ ] **STRUCTURAL: T25.2 — `MemberSurface` stores its kind and name, signature and abstractness, and `SurfaceComparer` reads them**
+- [x] **STRUCTURAL: T25.2 — `MemberSurface` stores its kind and name, signature and abstractness, and `SurfaceComparer` reads them**
   - Do:
     - Give `MemberSurface` (`:760-771`) the fields `KindAndName`, `Signature` (stored, replacing the computed property at `:765`) and `IsAbstract`.
     - Make `SurfaceScanner` fill them from today's values: `KindAndName` from `SurfaceComparer.KindAndName(key)` (`:991-996`), made `internal` so that the scanner can call it (T25.14 deletes it), `Signature` from what the computed property returns today, and `IsAbstract` from `IsAbstractIn(owner.IsInterface)` (`:767-768`), with the owning type's `IsInterface` as `SurfaceComparer` passes it today (`:983`). Every value is therefore unchanged.
