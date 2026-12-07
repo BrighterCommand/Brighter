@@ -304,8 +304,8 @@ namespace Paramore.Brighter
                 cancellationToken
             ).ConfigureAwait(continueOnCapturedContext);
 
-            if (!written)
-                throw new ChannelFailureException($"Could not write request {message.Id} to the outbox");
+            if (!written.Succeeded)
+                throw written.WriteFailure($"Could not write request {message.Id} to the outbox");
 
             RecordAdded(message);
         }
@@ -459,7 +459,7 @@ namespace Paramore.Brighter
 
             var parentSpan = requestContext.Span;
 
-            var childSpans = new ConcurrentDictionary<string, Activity>();
+            var batchSpan = parentSpan?.GetCustomProperty(BrighterTracer.ActiveClearBatchProperty) is true ? parentSpan : null;
             try
             {
                 // Get all the messages being cleared in a batch to keep db operations down
@@ -475,17 +475,15 @@ namespace Paramore.Brighter
 
                 foreach (var message in messages)
                 {
-                    var span = _tracer?.CreateClearSpan(CommandProcessorSpanOperation.Clear, requestContext.Span,
+                    var span = _tracer?.CreateClearSpan(CommandProcessorSpanOperation.Clear, parentSpan,
                         message.Id, _instrumentationOptions);
                     if (span != null)
-                    {
-                        childSpans.TryAdd(message.Id.Value, span);
                         requestContext.Span = span;
-                    }
 
                     try
                     {
-                        await DispatchAsync([message], requestContext, OutboxClearSource.Explicit, continueOnCapturedContext, cancellationToken);
+                        await DispatchAsync([message], requestContext, OutboxClearSource.Explicit, continueOnCapturedContext,
+                            cancellationToken, new DispatchSpans(span, batchSpan));
                     }
                     finally
                     {
@@ -690,8 +688,8 @@ namespace Paramore.Brighter
                 cancellationToken: cancellationToken
             );
 
-            if (!written)
-                throw new ChannelFailureException($"Could not write batch {batchId} to the outbox");
+            if (!written.Succeeded)
+                throw written.WriteFailure($"Could not write batch {batchId} to the outbox");
 
             foreach (var message in batch)
                 RecordAdded(message);
@@ -775,19 +773,24 @@ namespace Paramore.Brighter
                     // the sweep stays off a starved thread pool. A caller without a context is unaffected.
                     if (useBulk)
                     {
-                        await BulkDispatchAsync(messages, requestContext, OutboxClearSource.Sweeper, true, cancellationToken);
+                        await BulkDispatchAsync(messages, requestContext, OutboxClearSource.Sweeper, true, cancellationToken, new DispatchSpans(span));
                     }
                     else
                     {
-                        await DispatchAsync(messages, requestContext, OutboxClearSource.Sweeper, true, cancellationToken);
+                        await DispatchAsync(messages, requestContext, OutboxClearSource.Sweeper, true, cancellationToken, new DispatchSpans(span));
                     }
 
                     Log.MessagesHaveBeenCleared(s_logger);
                 }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    BrighterTracer.RecordCancellation(span);
+                    throw;
+                }
                 catch (Exception e)
                 {
                     Log.ErrorWhileDispatchingFromOutbox(s_logger, e);
-                    requestContext.Span?.SetStatus(ActivityStatusCode.Error, "Error while dispatching from outbox");
+                    span?.SetStatus(ActivityStatusCode.Error, "Error while dispatching from outbox");
                     throw;
                 }
                 finally
@@ -941,7 +944,7 @@ namespace Paramore.Brighter
                             },
                             dispatchedContext
                         );
-                        if (marked && dispatchedAt.HasValue)
+                        if (marked.Succeeded && dispatchedAt.HasValue)
                             RecordClearedOnConfirmation(result, dispatchedAt.Value);
                         else
                             UntrackPendingConfirmation(result.MessageId);
@@ -1198,7 +1201,8 @@ namespace Paramore.Brighter
             RequestContext requestContext,
             OutboxClearSource clearSource,
             bool continueOnCapturedContext,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            DispatchSpans dispatchSpans)
         {
             var parentSpan = requestContext.Span;
             var producerSpans = new ConcurrentDictionary<string, Activity>();
@@ -1226,8 +1230,12 @@ namespace Paramore.Brighter
                         producerSpans.TryAdd(Uuid.NewAsString(), span);
                     }
 
-                    if (producer is IAmABulkMessageProducerAsync bulkMessageProducer)
+                    var spans = dispatchSpans with { Producer = span };
+                    try
                     {
+                        if (producer is not IAmABulkMessageProducerAsync bulkMessageProducer)
+                            throw new InvalidOperationException("No async bulk message producer defined.");
+
                         var messages = topicBatch.ToArray();
 
                         Log.BulkDispatchingMessages(s_logger, messages.Length, topicBatch.Key.WireTopic.Value);
@@ -1240,7 +1248,8 @@ namespace Paramore.Brighter
                                 createdAtById[m.Id.Value] = m.Header.TimeStamp;
                         }
 
-                        foreach (var batch in await bulkMessageProducer.CreateBatchesAsync(messages, cancellationToken))
+                        var batches = await bulkMessageProducer.CreateBatchesAsync(messages, cancellationToken);
+                        foreach (var batch in batches)
                         {
                             // register before sending: the confirmation can arrive before SendAsync returns
                             if (producer is ISupportPublishConfirmation && _outboxMeter is { Enabled: true })
@@ -1258,11 +1267,11 @@ namespace Paramore.Brighter
                                         .ConfigureAwait(continueOnCapturedContext),
                                     requestContext,
                                     continueOnCapturedContext,
-                                    cancellationToken
+                                    cancellationToken, spans
                                 )
                                 .ConfigureAwait(continueOnCapturedContext);
 
-                            if (producer is not ISupportPublishConfirmation && sent)
+                            if (producer is not ISupportPublishConfirmation && sent.Succeeded)
                             {
                                 foreach (var successfulMessage in batch.Ids())
                                 {
@@ -1276,9 +1285,9 @@ namespace Paramore.Brighter
                                             );
                                         },
                                         requestContext,
-                                        cancellationToken: cancellationToken
+                                        cancellationToken: cancellationToken, dispatchSpans: spans
                                     );
-                                    if (marked && dispatchedAt.HasValue)
+                                    if (marked.Succeeded && dispatchedAt.HasValue)
                                     {
                                         createdAtById?.TryGetValue(successfulMessage.Value, out var createdAt);
                                         RecordCleared(
@@ -1290,16 +1299,22 @@ namespace Paramore.Brighter
                                 }
                             }
 
-                            if (!sent)
+                            if (!sent.Succeeded)
                             {
                                 foreach (var id in batch.Ids()) UntrackPendingConfirmation(id);
-                                TripTopic(batch.RoutingKey);
+                                if (sent.Failed) TripTopic(batch.RoutingKey);
                             }
                         }
                     }
-                    else
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                     {
-                        throw new InvalidOperationException("No async bulk message producer defined.");
+                        spans.RecordCancellation();
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        spans.RecordError(_tracer, ex);
+                        throw;
                     }
                 }
             }
@@ -1315,7 +1330,8 @@ namespace Paramore.Brighter
             RequestContext requestContext,
             OutboxClearSource clearSource,
             bool continueOnCapturedContext,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            DispatchSpans dispatchSpans)
         {
             var parentSpan = requestContext.Span;
             var producerSpans = new ConcurrentDictionary<string, Activity>();
@@ -1336,6 +1352,7 @@ namespace Paramore.Brighter
                     producer.Span = span;
                     if (span != null) producerSpans.TryAdd(message.Id.Value, span);
 
+                    var spans = dispatchSpans with { Producer = span };
                     if (producer is IAmAMessageProducerAsync producerAsync)
                     {
                         // register before sending: the confirmation can arrive before SendAsync returns
@@ -1347,13 +1364,13 @@ namespace Paramore.Brighter
                                     .ConfigureAwait(continueOnCapturedContext),
                                 requestContext,
                                 continueOnCapturedContext,
-                                cancellationToken
+                                cancellationToken, spans
                             )
                             .ConfigureAwait(continueOnCapturedContext);
 
-                        if (!sent) UntrackPendingConfirmation(message.Id);
+                        if (!sent.Succeeded) UntrackPendingConfirmation(message.Id);
 
-                        if (producer is not ISupportPublishConfirmation && sent)
+                        if (producer is not ISupportPublishConfirmation && sent.Succeeded)
                         {
                             DateTimeOffset? dispatchedAt = null;
                             var marked = await ExecuteWithResiliencePipelineAsync(
@@ -1366,13 +1383,13 @@ namespace Paramore.Brighter
                                     );
                                 },
                                 requestContext,
-                                cancellationToken: cancellationToken
+                                cancellationToken: cancellationToken, dispatchSpans: spans
                             );
-                            if (marked && dispatchedAt.HasValue)
+                            if (marked.Succeeded && dispatchedAt.HasValue)
                                 RecordCleared(message.Header.Topic, clearSource, message.Header.TimeStamp, dispatchedAt.Value);
                         }
 
-                        if(!sent) TripTopic(message.Header.Topic);
+                        if (sent.Failed) TripTopic(message.Header.Topic);
                     }
                     else
                         throw new InvalidOperationException("No async message producer defined.");
@@ -1559,20 +1576,24 @@ namespace Paramore.Brighter
             }
         }
 
-        private async Task<bool> ExecuteWithResiliencePipelineAsync(
+        private async Task<OutboxAttempt> ExecuteWithResiliencePipelineAsync(
             Func<CancellationToken, Task> send,
             RequestContext? requestContext,
             bool continueOnCapturedContext = true,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            DispatchSpans dispatchSpans = default)
         {
             var resiliencePipeline = _resiliencePipelineRegistry.GetPipeline(CommandProcessor.OutboxProducer);
 
+            var suppliedContext = requestContext?.ResilienceContext;
+            var callerToken = suppliedContext?.CancellationToken ?? cancellationToken;
+
             try
             {
-                if (requestContext?.ResilienceContext != null)
+                if (suppliedContext != null)
                 {
                     await resiliencePipeline
-                        .ExecuteAsync(async context => await send(context.CancellationToken), requestContext.ResilienceContext)
+                        .ExecuteAsync(async context => await send(context.CancellationToken), suppliedContext)
                         .ConfigureAwait(continueOnCapturedContext);
                 }
                 else
@@ -1591,13 +1612,46 @@ namespace Paramore.Brighter
                     }
                 }
                 
-                return true;
+                return new OutboxAttempt(true);
+            }
+            catch (OperationCanceledException ex) when (callerToken.IsCancellationRequested)
+            {
+                dispatchSpans.RecordCancellation();
+                CheckOutstandingMessages(requestContext);
+                return new OutboxAttempt(false, ex);
             }
             catch (Exception ex)
             {
                 Log.ExceptionWhilstTryingToPublishMessage(s_logger, ex);
                 CheckOutstandingMessages(requestContext);
-                return false;
+                dispatchSpans.RecordError(_tracer, ex);
+                return new OutboxAttempt(false);
+            }
+        }
+
+        private readonly record struct OutboxAttempt(bool Succeeded, OperationCanceledException? Cancellation = null)
+        {
+            public bool Failed => !Succeeded && Cancellation is null;
+
+            public ChannelFailureException WriteFailure(string message) => Cancellation is null
+                ? new ChannelFailureException(message)
+                : new ChannelFailureException(message, Cancellation);
+        }
+
+        private readonly record struct DispatchSpans(Activity? Clear, Activity? Batch = null, Activity? Producer = null)
+        {
+            public void RecordCancellation()
+            {
+                BrighterTracer.RecordCancellation(Producer);
+                BrighterTracer.RecordCancellation(Clear);
+                BrighterTracer.RecordCancellation(Batch);
+            }
+
+            public void RecordError(IAmABrighterTracer? tracer, Exception error)
+            {
+                if (Producer is not null) tracer?.AddExceptionToSpan(Producer, [error]);
+                if (Clear is not null) tracer?.AddExceptionToSpan(Clear, [error]);
+                if (Batch is not null) tracer?.AddExceptionToSpan(Batch, [error]);
             }
         }
 
