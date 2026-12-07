@@ -740,6 +740,9 @@ namespace Paramore.Brighter.Outbox.DynamoDB.V4
         /// <param name="trippedTopics">Collection of tripped topics</param>
         /// <param name="args"></param>
         /// <returns>A list of messages that are outstanding for dispatch</returns>
+        /// <exception cref="ArgumentException">
+        /// The <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/> entry of <paramref name="args"/> has more than one topic.
+        /// </exception>
         public IEnumerable<Message> OutstandingMessages(
             TimeSpan dispatchedSince, 
             RequestContext? requestContext,
@@ -764,6 +767,9 @@ namespace Paramore.Brighter.Outbox.DynamoDB.V4
         /// <param name="args"></param>
         /// <param name="cancellationToken">Async Cancellation Token</param>
         /// <returns>A list of messages that are outstanding for dispatch</returns>
+        /// <exception cref="ArgumentException">
+        /// The <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/> entry of <paramref name="args"/> has more than one topic.
+        /// </exception>
         /// <remarks>
         /// All-topic scans with tripped topics read at most one batch per segment and may return a partial or empty page.
         /// Subsequent calls continue from the saved scan position, including calls requesting page 1.
@@ -791,18 +797,24 @@ namespace Paramore.Brighter.Outbox.DynamoDB.V4
             {
                 var excludedTopics = new HashSet<string>(
                     trippedTopics?.Select(topic => topic.Value) ?? Enumerable.Empty<string>(), StringComparer.Ordinal);
+                var expiry = OutstandingExpiry.From(args);
                 IEnumerable<Message> result;
-                if (args == null || !args.TryGetValue("Topic", out var topicArg))
+                var topic = TopicToRead(args, expiry);
+                if (topic == null && expiry.ReadsOnlyExpired)
                 {
-                    result = await OutstandingMessagesForAllTopicsAsync(dispatchedSince, pageSize, pageNumber, excludedTopics, cancellationToken);
+                    result = Array.Empty<Message>();
                 }
-                else if (excludedTopics.Contains((string)topicArg))
+                else if (topic == null)
+                {
+                    result = await OutstandingMessagesForAllTopicsAsync(dispatchedSince, pageSize, pageNumber, excludedTopics, expiry, cancellationToken);
+                }
+                else if (excludedTopics.Contains(topic))
                 {
                     result = Array.Empty<Message>();
                 }
                 else
                 {
-                    result = await OutstandingMessagesForTopicAsync(dispatchedSince, pageSize, pageNumber, (string)topicArg, cancellationToken);
+                    result = await OutstandingMessagesForTopicAsync(dispatchedSince, pageSize, pageNumber, topic, expiry, cancellationToken);
                 }
 
                 span?.AddTag("db.response.returned_rows", result.Count());
@@ -1008,14 +1020,18 @@ namespace Paramore.Brighter.Outbox.DynamoDB.V4
             }
         }
 
+        private static string? TopicToRead(Dictionary<string, object>? args, OutstandingExpiry expiry) =>
+            args != null && args.TryGetValue("Topic", out var topicArg) ? (string)topicArg : expiry.OnlyExpiredTopic;
+
         private async Task<IEnumerable<Message>> OutstandingMessagesForAllTopicsAsync(TimeSpan dispatchedSince, int pageSize, int pageNumber,
-            HashSet<string> excludedTopics, CancellationToken cancellationToken)
+            HashSet<string> excludedTopics, OutstandingExpiry expiry, CancellationToken cancellationToken)
         {
             // Only allow one outstanding messages scan at a time to ensure consistency of pagination tokens
             await _outstandingAllTopicsScanContext.Lock(cancellationToken);
             try
             {
-                var olderThan = _timeProvider.GetUtcNow() - dispatchedSince;
+                var now = _timeProvider.GetUtcNow();
+                var olderThan = now - dispatchedSince;
 
                 // Validate that this is a query for a page we can actually retrieve
                 if (pageNumber != 1 && _outstandingAllTopicsScanContext.NextPage != pageNumber)
@@ -1030,7 +1046,8 @@ namespace Paramore.Brighter.Outbox.DynamoDB.V4
                 var segmentPageSizes = GetSegmentPageSizes(pageSize);
                 for (var segmentNumber = 0; segmentNumber < _configuration.ScanConcurrency; segmentNumber++)
                 {
-                    tasks.Add(ScanOutstandingIndexSegmentForMessages(olderThan, segmentPageSizes[segmentNumber], pageNumber, segmentNumber, excludedTopics, cancellationToken));
+                    tasks.Add(ScanOutstandingIndexSegmentForMessages(olderThan, segmentPageSizes[segmentNumber], pageNumber, segmentNumber, excludedTopics,
+                        expiry, now, cancellationToken));
                 }
 
                 var segments = await Task.WhenAll(tasks);
@@ -1075,6 +1092,8 @@ namespace Paramore.Brighter.Outbox.DynamoDB.V4
             int pageNumber, 
             int segmentNumber,
             HashSet<string> excludedTopics,
+            OutstandingExpiry expiry,
+            DateTimeOffset now,
             CancellationToken cancellationToken)
         {
             string? paginationToken = _outstandingAllTopicsScanContext.GetPagingToken(segmentNumber);
@@ -1110,7 +1129,7 @@ namespace Paramore.Brighter.Outbox.DynamoDB.V4
                 var scan = _context.FromScanAsync<MessageItem>(scanConfig, _fromScanConfig);
 
                 segmentMessages.AddRange((await scan.GetNextSetAsync(cancellationToken))
-                    .Where(message => !excludedTopics.Contains(message.Topic ?? string.Empty)));
+                    .Where(message => !excludedTopics.Contains(message.Topic ?? string.Empty) && !expiry.Excludes(message, now)));
 
                 paginationToken = scan.IsDone ? null : scan.PaginationToken;
                 // Return a partial page instead of scanning through an unbounded tripped-topic backlog.
@@ -1120,14 +1139,15 @@ namespace Paramore.Brighter.Outbox.DynamoDB.V4
         }
 
         private async Task<IEnumerable<Message>> OutstandingMessagesForTopicAsync(TimeSpan dispatchedSince, int pageSize, int pageNumber,
-            string topicName, CancellationToken cancellationToken)
+            string topicName, OutstandingExpiry expiry, CancellationToken cancellationToken)
         {
             var context = _outstandingTopicQueryContexts.GetOrAdd(topicName, new TopicQueryContext());
 
             await context.Lock(cancellationToken);
             try
             {
-                var olderThan = _timeProvider.GetUtcNow() - dispatchedSince;
+                var now = _timeProvider.GetUtcNow();
+                var olderThan = now - dispatchedSince;
 
                 // Validate that this is a query for a page we can actually retrieve
                 if (pageNumber != 1 && context.NextPage != pageNumber)
@@ -1137,9 +1157,12 @@ namespace Paramore.Brighter.Outbox.DynamoDB.V4
                     throw new ArgumentOutOfRangeException(nameof(pageNumber), errorMessage);
                 }
 
+                if (!expiry.TryGetKeyExpression(topicName, now, olderThan, out var keyExpression, out var createdBefore))
+                    return Array.Empty<Message>();
+
                 // Query as much as possible up to the max page (batch) size
                 string? paginationToken = null;
-                int initialShardNumber = 0;
+                int initialShardNumber = expiry.ReadsOnlyExpired ? -(Math.Max(1, _configuration.NumberOfShards) - 1) : 0;
                 if (pageNumber != 1)
                 {
                     paginationToken = context.LastEvaluatedKey;
@@ -1147,12 +1170,12 @@ namespace Paramore.Brighter.Outbox.DynamoDB.V4
                 }
 
                 var queryResult = await PageIndexQueryToBatchSize(topicName, 
-                    olderThan, 
+                    createdBefore,
                     pageSize, 
                     initialShardNumber, 
                     paginationToken, 
                     _configuration.OutstandingIndexName, 
-                    new KeyTopicOutstandingCreatedTimeExpression(), 
+                    keyExpression,
                     cancellationToken);
 
                 // Store the progress for this topic if there are further pages
