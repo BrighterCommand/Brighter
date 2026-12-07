@@ -945,7 +945,7 @@ ADR: steps 11, 12 and 13; Key Component `IRelationalDatabaseOutboxExpiryQueries`
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should: read both keys beside the `"Topic"` read in `OutstandingMessages` and `OutstandingMessagesAsync` of `MongoDbOutbox`, add the bound to the server-side filter, and throw `ArgumentException` when `OnlyExpiredArgsKey` holds more than one topic. Take the cutoff from the same `TimeProvider` reading as the minimum age, in UTC.
 
-- [ ] **PROJECT: 28 — The gcp-ci job creates the Firestore composite index**
+- [x] **PROJECT: 28 — The gcp-ci job creates the Firestore composite index**
   - Depends on: 29, and PR #4790, the separate `ci:` pull request that adds the step "Create the Firestore indexes the tests need" to `gcp-ci`
   - Brighter has no box provisioning for Firestore, so the index is created by the CI job that runs the Firestore tests.
   - In that step of `.github/workflows/ci.yml`, add a `create_index` call for collection group `outbox` in database `brighter-firestore-database`, with the fields of the query task 29 built. The expected fields are `IsDispatched` ascending, `Topic` ascending and `TimeStamp` descending, matching the store's existing order by `TimeStamp`.
