@@ -929,7 +929,7 @@ ADR: steps 11, 12 and 13; Key Component `IRelationalDatabaseOutboxExpiryQueries`
     - With `ExcludeExpiredArgsKey` on the per-topic path, when the cutoff is not earlier than now minus the minimum age, return an empty page for the topic without a query.
     - On the scan (`ScanOutstandingIndexSegmentForMessages`), apply the bound in the same `Where` as the tripped-topic filter. The short page while a topic is tripped is the accepted departure from FR-18.
 
-- [ ] **TEST + IMPLEMENT: 27 — MongoDb applies both bounds**
+- [x] **TEST + IMPLEMENT: 27 — MongoDb applies both bounds**
   - Depends on: 23
   - Runs against: MongoDb in Docker (`docker-compose-mongodb.yaml`).
   - Test location: "tests/Paramore.Brighter.MongoDb.Tests/Outbox" for the hand-written test, beside `When_counting_outstanding_messages_should_count_on_the_server`, with its own collection and a `FakeTimeProvider` whose local time zone is behind UTC
