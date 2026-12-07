@@ -760,15 +760,10 @@ sealed record SourceLocation(string Path, int Line);
 
 sealed record ApiCandidate(string Kind, string Type, string? Member, string? Before, string? After, SourceLocation? Base, SourceLocation? Head);
 
-sealed record MemberSurface(string Key, IReadOnlyList<string> Modifiers, string Text, SourceLocation Location, bool IsQualified, bool IsObsoleteError, bool HasBody)
+sealed record MemberSurface(string Key, string KindAndName, IReadOnlyList<string> Modifiers, string Text, string Signature, SourceLocation Location, bool IsQualified, bool IsObsoleteError, bool IsAbstract)
 {
     public bool IsPublicApi(TypeSurface owner) =>
         !IsQualified && (owner.IsEnum || Modifiers.Contains("public") || (Modifiers.Contains("protected") && !Modifiers.Contains("private")) || (owner.IsInterface && !HasAccessModifier));
-
-    public string Signature => string.Join(' ', Text.Split(' ').SkipWhile(Modifiers.Contains));
-
-    public bool IsAbstractIn(bool inInterface) =>
-        inInterface ? !HasBody : Modifiers.Contains("abstract");
 
     bool HasAccessModifier => Modifiers.Any(modifier => modifier is "public" or "internal" or "private" or "protected");
 }
@@ -980,7 +975,7 @@ static class SurfaceComparer
             }
         }
 
-        foreach (var member in added.Where(member => member.IsAbstractIn(after.IsInterface) && !paired.Contains(member)))
+        foreach (var member in added.Where(member => member.IsAbstract && !paired.Contains(member)))
         {
             yield return new ApiCandidate("member-added-abstract", before.Identity, member.Key, null, member.Text, null, member.Location);
         }
@@ -988,12 +983,12 @@ static class SurfaceComparer
 
     static MemberSurface? PairedWith(MemberSurface member, IReadOnlyList<MemberSurface> removed, IReadOnlyList<MemberSurface> added)
     {
-        var sameName = added.Where(candidate => KindAndName(candidate.Key) == KindAndName(member.Key)).ToList();
-        var unmatchedBase = removed.Count(candidate => KindAndName(candidate.Key) == KindAndName(member.Key));
+        var sameName = added.Where(candidate => candidate.KindAndName == member.KindAndName).ToList();
+        var unmatchedBase = removed.Count(candidate => candidate.KindAndName == member.KindAndName);
         return unmatchedBase == 1 && sameName.Count == 1 ? sameName[0] : null;
     }
 
-    static string KindAndName(string key) => key.EndsWith(')') || key.EndsWith(']') ? key[..ParameterListStart(key)] : key;
+    internal static string KindAndName(string key) => key.EndsWith(')') || key.EndsWith(']') ? key[..ParameterListStart(key)] : key;
 
     static int ParameterListStart(string key)
     {
@@ -1347,7 +1342,7 @@ static class SurfaceScanner
             var close = ClosingParenthesis(open);
             var parameterList = tokens.Skip(open).Take(close + 1 - open).ToList();
             var text = Join(parameterList);
-            AddMember(type, new MemberSurface(MemberKey.PrimaryConstructor(parameterList), ["public"], text, new SourceLocation(path, tokens[open].Line), false, false, true));
+            AddMember(type, Surface(type, MemberKey.PrimaryConstructor(parameterList), ["public"], text, new SourceLocation(path, tokens[open].Line), false, false, true));
             index = close + 1;
         }
 
@@ -1381,7 +1376,7 @@ static class SurfaceScanner
                 {
                     text = $"{text} {AccessorList(terminator)}";
                 }
-                AddMember(type, new MemberSurface(key.Key, modifiers, text, new SourceLocation(path, tokens[first].Line), key.IsQualified, obsoleteError, HasBody(key, terminator)));
+                AddMember(type, Surface(type, key.Key, modifiers, text, new SourceLocation(path, tokens[first].Line), key.IsQualified, obsoleteError, HasBody(key, terminator)));
             }
 
             index = terminator;
@@ -1406,7 +1401,7 @@ static class SurfaceScanner
             if (end > first)
             {
                 var text = Join(tokens.Skip(first).Take(end - first));
-                AddMember(type, new MemberSurface($"enum-member {tokens[first].Text}", [], text, new SourceLocation(path, tokens[first].Line), false, obsoleteError, false));
+                AddMember(type, Surface(type, $"enum-member {tokens[first].Text}", [], text, new SourceLocation(path, tokens[first].Line), false, obsoleteError, false));
             }
 
             index = end < tokens.Count && tokens[end].Text == "," ? end + 1 : end;
@@ -1424,6 +1419,9 @@ static class SurfaceScanner
 
             return end;
         }
+
+        static MemberSurface Surface(TypeSurface type, string key, IReadOnlyList<string> modifiers, string text, SourceLocation location, bool isQualified, bool isObsoleteError, bool hasBody) =>
+            new(key, SurfaceComparer.KindAndName(key), modifiers, text, string.Join(' ', text.Split(' ').SkipWhile(modifiers.Contains)), location, isQualified, isObsoleteError, type.IsInterface ? !hasBody : modifiers.Contains("abstract"));
 
         static void AddMember(TypeSurface type, MemberSurface member)
         {
