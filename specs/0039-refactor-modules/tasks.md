@@ -2372,7 +2372,7 @@ None. Two items were ruled before this list was approved:
     - Commit only when every row is green and every difference has been ruled.
   - Traces to: ADR 0097 step 3, *Member keys*, *Member text*, *Type-level texts*, *Abstractness, public API and obsolete-as-error*, *Locations*, *String and character literals*, *What one symbol set yields* (P2–P4 under one set), *The acceptance suite* (keys stay; texts are re-pinned), *Key Components* (`SurfaceReader`, `MemberKey`, `DeclarationText`, `MemberSurface`, `SurfaceComparer`); C-8 (keys and texts come from the syntax tree, with no compilation, semantic model or project evaluation); FR-25 (MS-8); AC-47 (three cases keep their keys). Depends on: T25.2.
 
-- [ ] **TEST + IMPLEMENT: T25.4 — A `const` field's value is part of its text, and no other field initialiser is**
+- [x] **TEST + IMPLEMENT: T25.4 — A `const` field's value is part of its text, and no other field initialiser is**
   - **USE COMMAND**: `/tdd:test-first when a public const int changes from 5 to 6 a plain field gains an initialiser a string const changes and a static readonly value changes it should report one member-signature-changed for field Max and nothing else`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `const-field-values`); case `const-field-values` (new)
