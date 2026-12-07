@@ -96,7 +96,7 @@ None. Two items were ruled before this list was approved:
 | K3 | A fixture `.csproj` is tracked and fails CI's solution check. | S8; T1.1, T16.1. |
 | K4 | The requirements' current-tree figures have drifted, for example AC-17's 252 and 131 and AC-41's 131 (ADR 0093 *Risks*). | T23.1 and T23.9 measure them, and T23.12 amends the requirements to the measured figures. |
 | K5 | A permission prompt appears for a script or for the `rm`. | T6.3 and T20.1 check hand-typed invocations; T12.5, T15.1, T21.7, T23.3 and T23.7 check each command's real invocations after S5; T23.11 collects them. |
-| K6 | *Retired by ADR 0097.* The lexer copies drift apart (ADR 0093 and ADR 0096 *Negative*). | S11 until T25.14, which deletes the API diff script's copy. T25.29 removes T22.5's pairing note from the README. No second copy remains to drift. |
+| K6 | *Retired by ADR 0097.* The lexer copies drift apart (ADR 0093 and ADR 0096 *Negative*). | S11 until T25.14, which deletes the API diff script's copy. T25.30 removes T22.5's pairing note from the README. No second copy remains to drift. |
 | K7 | `/spec:design` or `/spec:tasks` renumbers the steps that design and tasks read at run time. | T14.1 and T14.3 name each step by its heading and number. T22.5 documents the dependency for reviewers. |
 | K8 | The fixture slips go stale when the definition changes. | S10. T22.5 tells maintainers to re-run the installation steps for every `mod-*` case. |
 | K9 | The `--all` summary-line or size limit breaks (`resolve_route_tests.cs:352-372`). | The short `mod-` names; T9.8 confirms that the size checks pass. |
@@ -106,10 +106,10 @@ None. Two items were ruled before this list was approved:
 | K13 | Behaviour on Windows is untested (ADR 0093 *Negative*). | Accepted. No task. |
 | K14 | The `.work/.gitignore` of another flow does not ignore `.work/modules/`. | The block never rewrites an existing file. T11.2 confirms that `git status --porcelain` is unchanged. |
 | K15 | A cold restore of `Microsoft.CodeAnalysis.CSharp` writes to standard output, which S9 and every row forbid (ADR 0097 *Risks*). | T25.1 runs the test script once against an empty NuGet package directory and checks the `api-diff-runs` pre-check. If the restore writes to standard output, the pre-check runs `dotnet build` on the script first, so every later row starts warm. |
-| K16 | The pinned package lags the SDK's compiler, so syntax that builds gives a parse diagnostic (ADR 0097 *Risks*). | T25.25 turns each error diagnostic into a warning line and still reads members from the recovered tree. T25.26 pins this for a stray directive. The fix is a version bump in `Directory.Packages.props`, which S1's fixture suite then checks. |
-| K17 | Central package management stops supplying the version, for example when `ManagePackageVersionsCentrally` is off or the script is copied out of the repository (ADR 0097 *Risks*). | The restore then fails with a NuGet error, and check reports `exited 1` as a tooling fault. T25.1 confirms that the version-less directive restores exactly the version `Directory.Packages.props` pins. T25.30 item 2 runs offline from the cache. |
+| K16 | The pinned package lags the SDK's compiler, so syntax that builds gives a parse diagnostic (ADR 0097 *Risks*). | T25.26 turns each error diagnostic into a warning line and still reads members from the recovered tree. T25.27 pins this for a stray directive. The fix is a version bump in `Directory.Packages.props`, which S1's fixture suite then checks. |
+| K17 | Central package management stops supplying the version, for example when `ManagePackageVersionsCentrally` is off or the script is copied out of the repository (ADR 0097 *Risks*). | The restore then fails with a NuGet error, and check reports `exited 1` as a tooling fault. T25.1 confirms that the version-less directive restores exactly the version `Directory.Packages.props` pins. T25.31 item 2 runs offline from the cache. |
 | K18 | `NormalizeWhitespace`'s output changes between package versions and breaks the fixture texts (ADR 0097 *Risks*, *Negative*). | The version is pinned, and both sides of one run use one version. T25.3 stops after implementing, whatever the gear, and the owner reviews every text where the printer differs from the hand-derived form against the rules before the `feat:` commit. A package bump runs the fixture suite under S1. |
-| K19 | Some ADR 0097 decisions have no fixture row, because ADR 0097 *The acceptance suite* names no case for them: `not_in_baseline` holds a type public at the scope base under any of its symbol sets (T25.16); `record class` reads as `record` in type-level texts (T25.3); a `#define` or `#undef` applies in every parse (T25.16); warnings are deduplicated across parses and sides (T25.24). A finaliser being never public API (T25.11) cannot be told apart by any row, because a finaliser carries no access modifier and an interface cannot declare one. | Accepted. T25.30's smoke run over `src/` reads `record class` declarations and files with `#if`, and checks that no warning line appears twice. |
+| K19 | Some ADR 0097 decisions have no fixture row, because ADR 0097 *The acceptance suite* names no case for them: `not_in_baseline` holds a type public at the scope base under any of its symbol sets (T25.16); `record class` reads as `record` in type-level texts (T25.3); a `#define` or `#undef` applies in every parse (T25.16); warnings are deduplicated across parses and sides (T25.25). A finaliser being never public API (T25.11) cannot be told apart by any row, because a finaliser carries no access modifier and an interface cannot declare one. | Accepted with no targeted check. T25.31's smoke run over `src/` reads files with `#if` and fails on any warning line that appears twice, but it sees `record class` texts only if a type-level text changes, and it tests deduplication only if `src/` holds a syntax error. |
 
 ---
 
@@ -1802,7 +1802,7 @@ None. Two items were ruled before this list was approved:
   - **Note**: T25.3 re-pins these texts to Roslyn's `NormalizeWhitespace` output (ADR 0097 *Member text*, *Type-level texts*). For example, `type-header`'s after becomes `<T> where T : class, new()`. Member keys stay compact. T25.14 deletes `SurfaceScanner.Join`. This task stays ticked.
 
 - [x] **TEST + IMPLEMENT: T18.10 — A stray `#endif`, `#else` or `#elif` with no open `#if` is skipped, and scanning continues after it — retired by ADR 0097**
-  - **Retired**: ADR 0097 *Parse warnings* replaces this task's no-warning rule. A stray `#endif`, `#else` or `#elif` is a Roslyn error diagnostic that gives one warning line, and the members after it are still read from the recovered tree. `DirectiveBranches`, which this task would have changed, is deleted by T25.14. Replaced by T25.26 (case `stray-directive`, with a `warnings` block). Its command, test and gate lines are removed, so nothing reads it as a TDD task still to run; the box is ticked because the task list has no other closed state.
+  - **Retired**: ADR 0097 *Parse warnings* replaces this task's no-warning rule. A stray `#endif`, `#else` or `#elif` is a Roslyn error diagnostic that gives one warning line, and the members after it are still read from the recovered tree. `DirectiveBranches`, which this task would have changed, is deleted by T25.14. Replaced by T25.27 (case `stray-directive`, with a `warnings` block). Its command, test and gate lines are removed, so nothing reads it as a TDD task still to run; the box is ticked because the task list has no other closed state.
   - Traces to: ADR 0096 *Which files* (follows ADR 0093's directive rule); ADR 0093 (the scanner never throws); batch review of T18.6, 2026-12-03. Depends on: T18.9.
 
 - [ ] **TEST + IMPLEMENT: T18.11 — `not_in_baseline` lists every public type at the scope base that the baseline lacks, changed or not**
@@ -1944,7 +1944,7 @@ None. Two items were ruled before this list was approved:
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should: fix any ordering or culture defect, sorting candidates by `type`, then `member`, then `kind`, ordinally.
   - Traces to: ADR 0096 *Determinism* row; NFR-1. Depends on: T19.13.
-  - **Note**: T25.28 replaces the `determinism` row with four per-case rows that also compare standard error. In those rows the first run uses `en_US.UTF-8` and the second `tr_TR.UTF-8`. This task stays ticked.
+  - **Note**: T25.29 replaces the `determinism` row with four per-case rows that also compare standard error. In those rows the first run uses `en_US.UTF-8` and the second `tr_TR.UTF-8`. This task stays ticked.
 
 - [x] **TEST + IMPLEMENT: T19.16 — An interface property added with only `get;`/`set;` accessors is `member-added-abstract`, and one with a default accessor body is not**
   - **USE COMMAND**: `/tdd:test-first when an interface gains a property with only bodyless accessors and one whose accessor has a body it should report member-added-abstract for the first only`
@@ -2061,7 +2061,7 @@ None. Two items were ruled before this list was approved:
   - Verification: S1 stays green.
   - Traces to: ADR 0096 P12–P13, *Scheduling*; FR-24, FR-26 (check row); C-12; NFR-3. Depends on: T21.5.
 
-- [!] **PROJECT: T21.7 — Hand-verify check on scratch states: AC-37 (Inputs), AC-46, AC-47 (MS-8 under `#if`), AC-48, AC-59 (check), AC-55 (check part), AC-64 (check half), AC-65 (check part), AC-66, AC-69, AC-79 (check part) and AC-80 (baseline cases)** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+- [!] **PROJECT: T21.7 — Hand-verify check on scratch states: AC-37 (Inputs), AC-46, AC-48, AC-59 (check), AC-55 (check part), AC-64 (check half), AC-65 (check part), AC-66, AC-69, AC-79 (check part) and AC-80 (baseline cases)** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do, after S5, on two built specs, each on its own scratch branch (S6) and each taken to `tasks` approved by running the flow (`/refactor:modules-design`, `/spec:approve design`, `/refactor:modules-tasks`, `/spec:approve tasks`). Commit each built state and record its sha in `baselines.md`. `specs/.current-spec` is never committed (S3), so after every branch switch select that branch's spec with `/spec:switch` before running a command:
     - **Spec A**, `{built-nogo}`: on `scratch/0039-gate-nogo`, T13.4's `NO-GO` with an `unmarked-break`, approved against the verdict at the gate. That branch was cut in Phase 13, so first merge the implementation branch into it (`git merge {implementation branch}`), so that it carries the Phase 14–21 commands and Phase 25's API diff, before running design. T21.8 branches from it.
     - **Spec B**, `{built-reshape}`: on `scratch/0039-t21-7-reshape`, cut from the implementation branch: suggest (declining its branch offer) with "make `RelationDatabaseOutbox` internal" (requirements' option C example), then evaluate. On `RESHAPE`, choose Accept reshape; if the re-run asks again, choose Keep as is. Then approve, against the verdict if it is not `GO`. If `## Targets` then holds no `Ca Paramore.Brighter.Outbox.Relational >= 1` row (a `NO-GO`, or a reshape other than option C), add that row by hand, in *The target row*'s form with an `absent` baseline value, as a permitted hand edit, and commit before running design.
@@ -2083,17 +2083,17 @@ None. Two items were ruled before this list was approved:
     - AC-80 (baseline cases):
       - Re-measure `baseline.json` → the stale-baseline stop, with no `after.json`, no `check.md`, and `git status --porcelain` unchanged.
       - Edit `schema_version` and set the `**Record**` digest to match → the schema stop naming `baseline.json`.
-    - ADR 0097's check rules (T25.29), each from a commit on spec A's branch, with a re-run of check after each:
-      - FR-16, FR-25 (MS-8): make one public member of an unmarked public type in the module that spec A's scope covers `internal` inside an `#if NETSTANDARD2_0` branch only, keeping the `#else` branch `public`. The `public API change` finding's Evidence quotes `"conditions":["NETSTANDARD2_0"]` verbatim and names the target frameworks of the type's project that the entry selects, or says that it selects none.
+    - ADR 0097's check rules (T25.30). The AC-80 baseline cases above leave check stopping at P2, before P6, so start from `{built-nogo}`: cut `scratch/0039-t21-7-api` from it (`git switch -c scratch/0039-t21-7-api {built-nogo}`), select spec A with `/spec:switch`, then commit each change below in turn and re-run check after each:
+      - FR-16, FR-25 (MS-8): choose a public member of an unmarked public type in the module that spec A's scope covers, none of whose files holds an `#if` directive, so that the type's symbol universe is `NETSTANDARD2_0` alone. Duplicate its declaration into `#if NETSTANDARD2_0`, with a copy narrowed to `internal`, then `#else`, with the original `public` declaration, then `#endif`. The `public API change` finding's Evidence quotes `"conditions":["NETSTANDARD2_0"]` verbatim and names the target frameworks of the type's project that the entry selects, or says that it selects none.
       - FR-25 (P6, **Worth a look**, C9): add a stray `#endif` before an unchanged public member in a file in scope. `check.md`'s **Worth a look** holds one item quoting the warning line's text after `modules-api-diff: warning `, and the draft passes C9.
   - On spec B:
     - AC-79: run check. `check.md`'s `## Targets` row for `Ca Paramore.Brighter.Outbox.Relational >= 1` shows `absent` as its baseline value.
-  - Keep both branches for T21.8, which deletes them.
+  - Keep every branch this task cuts for T21.8, which deletes them.
   - Acceptance: each item holds.
-  - Traces to: ADR 0096 step 11 items 3, 5 and 7; ADR 0097 step 7 (check's three rules); FR-16, FR-19, FR-24, FR-25, FR-26; C-12; AC-37, AC-46, AC-47, AC-48, AC-55, AC-59, AC-64, AC-65, AC-66, AC-69, AC-79, AC-80. Depends on: T21.6, T25.30. It runs after Phase 25, so that it verifies check against the Roslyn-based API diff and T25.29's procedure.
+  - Traces to: ADR 0096 step 11 items 3, 5 and 7; ADR 0097 step 7 (check's three rules); FR-16, FR-19, FR-24, FR-25 (MS-8 under `#if`, P6, **Worth a look**, C9), FR-26; C-12; AC-37, AC-46, AC-48, AC-55, AC-59, AC-64, AC-65, AC-66, AC-69, AC-79, AC-80. Depends on: T21.6, T25.31. It runs after Phase 25, so that it verifies check against the Roslyn-based API diff and T25.30's procedure.
 
 - [!] **PROJECT: T21.8 — Hand-verify AC-80's after-record schema stop** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
-  - Do: on a scratch branch cut from T21.7's `{built-nogo}` commit (`git switch -c scratch/0039-t21-8 {built-nogo}`), select spec A with `/spec:switch`, change the measurement script's schema-version constant to 2 and commit, then run check. It prints the schema message naming `after.json`; `after.json` holds the new record; no `check.md` is written or changed. Then, on a second scratch branch cut from `{built-nogo}` (`git switch -c scratch/0039-t21-8-api {built-nogo}`), select spec A, set `CandidateWriter`'s `SCHEMA_VERSION` in `modules_api_diff.cs` to `1` and commit, then run check. It stops with the tooling fault whose outcome is `candidates are not schema version 2` (T25.29's P6), with no `check.md` written or changed. Delete both of this task's branches, `scratch/0039-gate-nogo`, `scratch/0039-t21-7-reshape` and any other branch T21.7 cut, so neither mutation is ever on the implementation branch.
+  - Do: on a scratch branch cut from T21.7's `{built-nogo}` commit (`git switch -c scratch/0039-t21-8 {built-nogo}`), select spec A with `/spec:switch`, change the measurement script's schema-version constant to 2 and commit, then run check. It prints the schema message naming `after.json`; `after.json` holds the new record; no `check.md` is written or changed. Then, on a second scratch branch cut from `{built-nogo}` (`git switch -c scratch/0039-t21-8-api {built-nogo}`), select spec A, set `CandidateWriter`'s `SCHEMA_VERSION` in `modules_api_diff.cs` to `1` and commit, then run check. It stops with the tooling fault whose outcome is `candidates are not schema version 2` (T25.30's P6), with no `check.md` written or changed. Delete both of this task's branches, `scratch/0039-gate-nogo`, `scratch/0039-t21-7-reshape`, `scratch/0039-t21-7-api` and any other branch T21.7 cut, so neither mutation is ever on the implementation branch.
   - Traces to: ADR 0096 step 11 item 6; ADR 0097 step 7 (P6's schema version 2); FR-24, FR-25; AC-80. Depends on: T21.7.
 
 - [ ] **DOC: T21.9 — DOC follow-ups carry a `Decision:` line, and a run with no argument is "the current branch"**
@@ -2139,6 +2139,7 @@ None. Two items were ruled before this list was approved:
     - re-run the installation steps for every `mod-*` case after editing the definition (K8)
     - design and tasks depend on named steps of `design.md` and `tasks.md` (K7)
     - the two lexer copies must change together (S11, K6)
+  - **Note**: T25.30 removes the lexer-copies note from the README, because T25.14 deletes the API diff script's copy and K6 retires. This task stays ticked.
   - Traces to: ADR 0094 *Risks* (stale fixtures, renumbered steps, interrupted runs); ADR 0093 and ADR 0096 *Negative* (lexer copy). Depends on: T22.4.
 
 - [x] **DOC: T22.6 — Add the catalogue entry to `.claude/commands/README.md`**
@@ -2165,7 +2166,7 @@ None. Two items were ruled before this list was approved:
 
 ## Phase 23 — End-to-end acceptance on a scratch branch
 
-*Owner decision 3; ADR 0093 step 13 items 3 and 5; ADR 0094 step 12; ADR 0095 step 6 items 1–3 and 6; ADR 0096 step 11 items 2, 4, 5 (AC-54) and 7. S5 and S6 apply throughout. Depends on Phase 22 and Phase 25 (T25.30), so that every end-to-end run, including AC-47's three MS-8 changes in T23.8, exercises the Roslyn-based API diff, and T23.11's checks are final.*
+*Owner decision 3; ADR 0093 step 13 items 3 and 5; ADR 0094 step 12; ADR 0095 step 6 items 1–3 and 6; ADR 0096 step 11 items 2, 4, 5 (AC-54) and 7. S5 and S6 apply throughout. Depends on Phase 22 and Phase 25 (T25.31), so that every end-to-end run, including AC-47's three MS-8 changes in T23.8, exercises the Roslyn-based API diff, and T23.11's checks are final.*
 
 - [!] **PROJECT: T23.1 — Measure the real tree, and check AC-9, AC-14, AC-16, AC-17, AC-18 and AC-62** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do:
@@ -2179,7 +2180,7 @@ None. Two items were ruled before this list was approved:
   - Acceptance:
     - Every figure matches, or the drifted figure is recorded in `baselines.md` with its measured value, and T23.12 amends it.
     - Treat a drift as amendable only when the `tests` fixture proves the rule (ADR 0093 *Risks*). Otherwise stop and ask.
-  - Traces to: ADR 0093 step 13 item 3; FR-4, FR-6, FR-8, FR-10, FR-11, FR-12; NFR-9; AC-9, AC-14, AC-16, AC-17, AC-18, AC-62. Depends on: T22.7, T25.30.
+  - Traces to: ADR 0093 step 13 item 3; FR-4, FR-6, FR-8, FR-10, FR-11, FR-12; NFR-9; AC-9, AC-14, AC-16, AC-17, AC-18, AC-62. Depends on: T22.7, T25.31.
 
 - [!] **PROJECT: T23.2 — Run survey, then suggest option F, on the end-to-end scratch branch** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do:
@@ -2319,12 +2320,13 @@ None. Two items were ruled before this list was approved:
 
 ## Phase 25 — The API diff reads Roslyn syntax trees (ADR 0097)
 
-*ADR 0097 steps 2–8. Step 1 is this phase together with the amendments to this list. Depends on T18.11. Runs before every open `PROJECT` hand verification that runs check or the API diff (T21.7 and T21.8, and Phase 23, which depend on T25.30), so that none of them verifies the lexer-based script or the old P6; T25.31, which changes no script, may run after them. Runs before Phase 24: of Phase 24's tasks, those that touch `modules_api_diff.cs` depend on T25.27 and those that touch `modules_api_diff_tests.cs` depend on T25.28. S11 stops applying to the API diff script at T25.14. Each task's red rows turn green in its own commit, so the phase adds no Known red window. Every new case directory has `base/src/…`, `head/src/…`, a hand-written `baseline.json` that lists each type the case changes as public and unmarked, and a `README.md` with the expected candidates in a ```` ```json ```` block, plus a ```` ```warnings ```` block from T25.24 on. S7 and S8 apply to every fixture commit.*
+*ADR 0097 steps 2–8. Step 1 is this phase together with the amendments to this list. Depends on T18.11. Runs before every open `PROJECT` hand verification of check (T21.7 and T21.8, and Phase 23, which depend on T25.31). T19.15 and T20.1, which run the API diff's test script and the script itself, hold whichever script runs, so they may run either side of Phase 25. Phase 25 comes first so that no hand verification of check verifies the lexer-based script or the old P6; T25.32, which changes no script, may run after those verifications. Runs before Phase 24: of Phase 24's tasks, those that touch `modules_api_diff.cs` depend on T25.28, those that touch `modules_api_diff_tests.cs` depend on T25.29, and each of those also depends on T25.32, so that its overlap check comes first. S11 stops applying to the API diff script at T25.14. Each task's red rows turn green in its own commit, so the phase adds no Known red window. Every new case directory has `base/src/…`, `head/src/…`, a hand-written `baseline.json` that lists each type the case changes as public and unmarked, and a `README.md` with the expected candidates in a ```` ```json ```` block, plus a ```` ```warnings ```` block from T25.25 on. S7 and S8 apply to every fixture commit.*
 
 - [ ] **STRUCTURAL: T25.1 — Reference `Microsoft.CodeAnalysis.CSharp` through a version-less `#:package` directive, with no caller**
   - Do:
     - At the very top of `.claude/commands/refactor/modules_api_diff.cs`, before `#nullable enable`, add `#:package Microsoft.CodeAnalysis.CSharp` with no version. Add `using Microsoft.CodeAnalysis;` and `using Microsoft.CodeAnalysis.CSharp;` beside the existing usings (`:3-7`). Nothing calls Roslyn yet.
     - Cold restore (K15, K17): run `NUGET_PACKAGES={session scratchpad}/nuget-cold dotnet run .claude/commands/refactor/modules_api_diff_tests.cs` once, with the network on, from an empty `nuget-cold` directory. The `api-diff-runs` pre-check (`modules_api_diff_tests.cs:23-27`, `PreCheckFailures` at `:849-860`) must not report `standard output is not empty`. `{scratchpad}/nuget-cold/microsoft.codeanalysis.csharp/` must hold exactly one version, the one `Directory.Packages.props` pins.
+    - The cold run must restore. `dotnet run` reuses a file-based app's cached build when its inputs are unchanged, so make it the first run after the edit to the directive, before any S1 run. If `{scratchpad}/nuget-cold/microsoft.codeanalysis.csharp/` is absent after it, the API diff script's restore was skipped: run `dotnet clean .claude/commands/refactor/modules_api_diff.cs`, empty `nuget-cold`, and repeat.
     - If the cold restore writes to standard output, make the pre-check run `dotnet build {apiDiffPath}` through `ArgumentList` before its `dotnet run`, so that every later row starts warm, and repeat the cold run. Make no other change to the test script.
   - Acceptance:
     - S1 is green, and `modules_api_diff_tests.cs` passes its 72 rows: the pre-check and 71 `Row` calls.
@@ -2358,8 +2360,8 @@ None. Two items were ruled before this list was approved:
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Add `DeclarationText`: `MemberText` and `Signature` by steps 1–6, with every field and property initialiser removed (T25.4 adds the `const` exception) and the body, expression body, constructor initialiser and trailing `;` removed. Add `HeaderParts` (type-parameter list, constraint clauses, delegate signature), `BaseEntry` (the base type alone, without primary-constructor arguments) and `ParameterType`: compact, with attributes, names and defaults dropped; `ref`/`out`/`in`/`params`/`this`/`scoped`/`ref readonly` kept; tuple element names dropped at every depth; array ranks and pointer and nullable markers kept; one space only between two words. `Signature` prints the declaration without its own modifier list. Accessor modifiers and `ref readonly` on a return type stay.
-    - Convert `MemberKey` (`:1811-2049`) to a record in place, with `Key`, `KindAndName`, `IsQualified` and `Of(declaration)`. Build every row of ADR 0097 *Member keys* except the static constructor (T25.11) and extension blocks (T25.27). Keep its token-based static members for `SurfaceScanner` until T25.14.
-    - Add `SurfaceReader.ReadWholeTypes(files, readBase, readHead, filter)`. It reads ADR 0096's files (the changed and untracked files, plus every baseline declaration path of each touched type, on both sides, with generated files skipped) through `ScopeFiles.BaseText`/`HeadText`. It parses each file once per side with no preprocessor symbols, which is one empty symbol set. It walks block and file-scoped namespaces, types (with `record class` read as `record` and `record struct` as itself) and nested types (`Outer+Inner`, with arity). It reads members: methods, constructors, the finaliser (`method Finalize()`), primary-constructor parameter lists, properties, indexers, fields (one member per declarator), field-like events (one per declarator; accessor events are T25.6's), operators, conversions and enum members. It merges a type's declarations by P2, keeps the earliest of two members with one key by P3, and places the type by P4. Locations follow ADR 0097 *Locations*. Obsolete-as-error follows *Abstractness, public API and obsolete-as-error*. Extension blocks are skipped until T25.27.
+    - Convert `MemberKey` (`:1811-2049`) to a record in place, with `Key`, `KindAndName`, `IsQualified` and `Of(declaration)`. Build every row of ADR 0097 *Member keys* except the static constructor (T25.11) and extension blocks (T25.28). Keep its token-based static members for `SurfaceScanner` until T25.14.
+    - Add `SurfaceReader.ReadWholeTypes(files, readBase, readHead, filter)`. It reads ADR 0096's files (the changed and untracked files, plus every baseline declaration path of each touched type, on both sides, with generated files skipped) through `ScopeFiles.BaseText`/`HeadText`. It parses each file once per side with no preprocessor symbols, which is one empty symbol set. It walks block and file-scoped namespaces, types (with `record class` read as `record` and `record struct` as itself) and nested types (`Outer+Inner`, with arity). It reads members: methods, constructors, the finaliser (`method Finalize()`), primary-constructor parameter lists, properties, indexers, fields (one member per declarator), field-like events (one per declarator; accessor events are T25.6's), operators, conversions and enum members. It merges a type's declarations by P2, keeps the earliest of two members with one key by P3, and places the type by P4. Locations follow ADR 0097 *Locations*. Obsolete-as-error follows *Abstractness, public API and obsolete-as-error*. Extension blocks are skipped until T25.28.
     - Make `SurfaceReader` fill `MemberSurface`'s stored `KindAndName`, `Signature` and `IsAbstract` (T25.2) from syntax. A member is abstract when it carries `abstract`, or when it is an interface method, property, indexer or event with no body that is not `static`. A primary constructor's modifiers are `public` (T25.13 adds `protected`). A qualified declaration is never public API. `SurfaceScanner` keeps filling them from its own values until T25.14.
     - Switch the entry point (`:25-26`) from `SurfaceScanner.ScanWholeTypes` to `SurfaceReader.ReadWholeTypes`.
     - Add no process call. If one were needed, it would follow `comment_census.cs`'s `ArgumentList` pattern.
@@ -2476,7 +2478,7 @@ None. Two items were ruled before this list was approved:
   - Traces to: ADR 0097 *Member text* (primary constructor modifiers), *Abstractness, public API and obsolete-as-error* (primary constructor), *How the two sides are compared* (the primary-constructor exception to "never merge"), *The acceptance suite* (`abstract-primary-constructor`); FR-25 (MS-8). Depends on: T25.12.
 
 - [ ] **STRUCTURAL: T25.14 — Delete the lexer copy and the token scanner, which nothing calls now**
-  - Do: from `modules_api_diff.cs`, delete `Token`, `DocBlock`, `LexedFile`, `CSharpLexer`, `SurfaceScanner`, `DirectiveBranches`, `MemberName` and `MemberKey`'s token-based static members. Also delete each member that only those types called: `MemberSurface.IsAbstractIn` and `HasBody`, and `SurfaceComparer.KindAndName(string)` and `ParameterListStart`. Keep `Warning`, which T25.24 changes.
+  - Do: from `modules_api_diff.cs`, delete `Token`, `DocBlock`, `LexedFile`, `CSharpLexer`, `SurfaceScanner`, `DirectiveBranches`, `MemberName` and `MemberKey`'s token-based static members. Also delete each member that only those types called: `MemberSurface.IsAbstractIn` and `HasBody`, and `SurfaceComparer.KindAndName(string)` and `ParameterListStart`. Keep `Warning`, which T25.25 changes.
   - Acceptance:
     - S1 is green, with every row unchanged.
     - `grep -nE 'CSharpLexer|SurfaceScanner|DirectiveBranches|MemberName|LexedFile|DocBlock|record Token' .claude/commands/refactor/modules_api_diff.cs` prints nothing.
@@ -2510,9 +2512,9 @@ None. Two items were ruled before this list was approved:
   - **Expected red**: `FAIL if-directive: expected candidates …"conditions":["!NET8_0_OR_GREATER"]}, got …"conditions":null}`.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
-    - Implement only what the `if-directive` row needs. Three rules are held back so that later rows start red: symbols named only in inactive directives (T25.23), a type absent under a symbol set (P1, T25.22), and merging equal candidates across symbol sets (C2, T25.24).
+    - Implement what the `if-directive` row needs, plus the two of K19's decisions that fall to this task (`NotInBaseline` under any symbol set, and `#define`/`#undef`, which needs no code). Three rules are held back so that later rows start red: symbols named only in inactive directives (T25.23), a type absent under a symbol set (P1, T25.22), and merging equal candidates across symbol sets (C2, T25.24).
     - Add `SymbolSets.ForFile(path, baseText, headText)`. S1: parse each side with no symbols, and collect every identifier in the condition of every active `#if` and `#elif` directive (`DirectiveTriviaSyntax.IsActive` true), excluding `true` and `false`. T25.23 adds inactive directives. A file present on one side only takes its symbols from that side. S2: parse under every subset of the file's `S`.
-    - Add `SymbolSets.ForType(universe)`: U1 is the union over the type's files on both sides; S4 uses every subset; S6 orders the sets by size, then by their symbols joined ordinally, with the empty set first. S5's bound is T25.24's. Until then, every subset is used at any size.
+    - Add `SymbolSets.ForType(universe)`: U1 is the union over the type's files on both sides; S4 uses every subset; S6 orders the sets by size, then by their symbols joined ordinally, with the empty set first. S5's bound is T25.25's. Until then, every subset is used at any size.
     - In `SurfaceReader`, build each type's surface per side and per symbol set from each file's tree under the set's intersection with that file's `S`, by P2, P3 and P4. Flags and modifiers are read per declaration under each set, because each set's tree holds only that set's declarations. A primary constructor reads the P2-merged type modifiers under the same set. A type with no declaration at all on one side is compared as absent there, as today (`type-removed` and the other existing rows). Until T25.22, a symbol set under which the type has no declaration on a side that declares it under another of its sets is left out of that type's comparison.
     - A `#define` or `#undef` in a file applies in every parse of it. Roslyn's parser does this, so nothing is added (K19).
     - In the entry point (`:21-29`), compare per type and per symbol set by ADR 0096's unchanged rules (C1).
@@ -2570,7 +2572,7 @@ None. Two items were ruled before this list was approved:
   - Test file: `modules_api_diff_tests.cs` (row `if-directive-obsolete-branch`); case `if-directive-obsolete-branch` (new)
   - Test should verify: exactly one `member-obsolete-error`, with `"conditions":["NETSTANDARD2_0"]`, and no `member-signature-changed` (ADR 0097 *The acceptance suite*).
   - **Expected red**: none on arrival, from T25.16. See Characterise.
-  - **Characterise**: named mutation: in `DeclarationText` step 3, keep directive and disabled-text trivia. The row must fail with a `member-signature-changed` under the empty symbol set. Revert, confirm that `git status` shows `modules_api_diff.cs` unmodified, and commit `test:` naming the mutation (S2).
+  - **Characterise**: named mutation: in `SurfaceReader`, read obsolete-as-error from each declaration's tree under the empty symbol set only, and use that value under every set. The `[Obsolete("x", true)]` inside `#if NETSTANDARD2_0` is then never seen, and the row must fail with no candidate. Revert, confirm that `git status` shows `modules_api_diff.cs` unmodified, and commit `test:` naming the mutation (S2).
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should: nothing beyond T25.16, unless the row exposes a defect.
   - Traces to: ADR 0097 C1, *Member text* (steps 1 and 3), *Abstractness, public API and obsolete-as-error* (obsolete as error), *The acceptance suite* (`if-directive-obsolete-branch`); FR-25 (MS-8). Depends on: T25.20.
@@ -2595,24 +2597,33 @@ None. Two items were ruled before this list was approved:
   - Implementation should: in `SymbolSets.ForFile`, collect the identifiers of every `#if` and `#elif` condition, active or inactive (`DirectiveTriviaSyntax.IsActive` false included), as S1 states.
   - Traces to: ADR 0097 S1 (inactive directives), S4, C4 (ordinal symbol order, `+`), *The acceptance suite* (`if-directive-nested`); FR-25 (MS-8). Depends on: T25.22.
 
-- [ ] **TEST + IMPLEMENT: T25.24 — A candidate that holds under every symbol set is written once with `conditions` null, and a type with more than four conditional symbols is compared under a bounded set of symbol sets, with a warning, and case rows compare a README's `warnings` block**
-  - **USE COMMAND**: `/tdd:test-first when public class Acme.Widget's file names five conditional symbols A to E and the head removes a member with no if it should report one member-removed with conditions null and one warning at the class's declaration Acme.Widget: 5 conditional symbols; compared under 12 symbol sets, not every combination`
+- [ ] **TEST + IMPLEMENT: T25.24 — A candidate that holds under every symbol set of its type is written once, with `conditions` null**
+  - **USE COMMAND**: `/tdd:test-first when public class Acme.Widget's file names five conditional symbols A to E and the head removes a member outside every if it should report exactly one member-removed with conditions null`
   - Test location: ".claude/commands/refactor/"
-  - Test file: `modules_api_diff_tests.cs` (`CaseCandidatesFailures`, all case rows; row `if-directive-many-symbols`); case `if-directive-many-symbols` (new, with a ```` ```warnings ```` block)
+  - Test file: `modules_api_diff_tests.cs` (row `if-directive-many-symbols`); case `if-directive-many-symbols` (new, with no ```` ```warnings ```` block yet)
+  - Test should verify: exactly one `member-removed` for the removed member, with `"conditions":null` (ADR 0097 *The acceptance suite*). The harness does not compare warnings until T25.25, so the row passes whatever this task writes to standard error.
+  - **Expected red**: `FAIL if-directive-many-symbols: expected candidates {…"conditions":null}, got …`, where `got` holds 32 `member-removed` lines, each with a one-entry `conditions`. The removed member arises under each of the type's 32 symbol sets, and T25.16 writes it once per set.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: in `ConditionMerger`, apply C2. Merge the candidates of one type that are equal in kind, type, member, `before`, `after`, `base` and `head` across its symbol sets. C3 gives `null` when the merged candidate holds under every set of its type, and C4 otherwise gives one entry per set it holds under. The array is sorted ordinally and not simplified.
+  - Traces to: ADR 0097 step 5, C2, C3 (a candidate under every set of several), C4, *The acceptance suite* (`if-directive-many-symbols`), *Key Components* (`ConditionMerger`); FR-25 (MS-8). Depends on: T25.23.
+
+- [ ] **TEST + IMPLEMENT: T25.25 — A type with more than four conditional symbols is compared under a bounded set of symbol sets, with a warning, and case rows compare a README's `warnings` block**
+  - **USE COMMAND**: `/tdd:test-first when if-directive-many-symbols gains a warnings block the API diff script should write one warning at the class's declaration Acme.Widget: 5 conditional symbols; compared under 12 symbol sets, not every combination, and every case row should compare its README's warnings block with the script's warning lines`
+  - Test location: ".claude/commands/refactor/"
+  - Test file: `modules_api_diff_tests.cs` (`CaseCandidatesFailures`, all case rows; row `if-directive-many-symbols`); case `if-directive-many-symbols` (gains a ```` ```warnings ```` block)
   - Test should verify:
     - `CaseCandidatesFailures` (`:276-322`) compares the standard-error lines that begin `modules-api-diff: warning ` with the README's ```` ```warnings ```` block, line for line and in order, each line being the whole text after that prefix. A README with no `warnings` block expects no warning line. Every existing case row stays green.
-    - `if-directive-many-symbols` expects exactly one `member-removed`, with `"conditions":null`, and the single warning line `src/Acme/Widget.cs:{n}: Acme.Widget: 5 conditional symbols; compared under 12 symbol sets, not every combination`, where `{n}` is the line of the class declaration at the scope head (ADR 0097 *The acceptance suite*).
-  - **Expected red**: the row FAILs on its candidates first. The removed member arises under each of the 32 symbol sets, and T25.16 writes it once per set, so `got` holds 32 `member-removed` lines, each with a one-entry `conditions`, where one line with `"conditions":null` is expected. Once the candidates match, it FAILs with `expected warnings src/Acme/Widget.cs:{n}: Acme.Widget: 5 conditional symbols; …, got ` with nothing after `got`.
+    - `if-directive-many-symbols` keeps its one `member-removed` with `"conditions":null`, and expects the single warning line `src/Acme/Widget.cs:{n}: Acme.Widget: 5 conditional symbols; compared under 12 symbol sets, not every combination`, where `{n}` is the line of the class declaration at the scope head (ADR 0097 *The acceptance suite*).
+  - **Expected red**: `FAIL if-directive-many-symbols: expected warnings src/Acme/Widget.cs:{n}: Acme.Widget: 5 conditional symbols; …, got ` with nothing after `got`.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
-    - In `ConditionMerger`, apply C2: merge the candidates of one type that are equal in kind, type, member, `before`, `after`, `base` and `head`, across its symbol sets. C3 gives `null` when the merged candidate holds under every set of its type, and C4 otherwise gives one entry per set it holds under. The array is sorted ordinally and not simplified.
     - Add S5 to `SymbolSets`. When a set holds more than four symbols, S5's sets are the empty set, the full set, each single symbol alone, and each set with one symbol left out (`2 × |U| + 2`). `ForType` returns whether it bounded the sets, and `ForFile` applies S2 with S5's sets taken from `S`.
     - Give `Warning` (`:753`) its path: `Warning(Path, Line, Text)`.
     - In `SurfaceReader`, write S5's warning when the type passes the baseline filter and is public at the scope base or the scope head under any of its symbol sets. Place it at the type's earliest declaration over its symbol sets at the scope head, or at the scope base when the head has none.
     - In the entry point, write the warning lines `modules-api-diff: warning {path}:{line}: {text}` to standard error after `CandidateWriter.Write`, deduplicated by path, line and text, and ordered by path ordinally, then line, then text ordinally. The exit status stays `0`.
-  - Traces to: ADR 0097 step 5 (warnings), C2, C3 (a candidate under every set of several), S2 (more than four symbols), S5, *Parse warnings and the language version* (deduplication, order, written after the candidate file), *The acceptance suite* (warnings are pinned; `if-directive-many-symbols`), *Key Components* (`Warning`, `SymbolSets.ForType`); C-8; FR-25 (MS-8). Depends on: T25.23.
+  - Traces to: ADR 0097 step 5 (warnings), S2 (more than four symbols), S5, *Parse warnings and the language version* (deduplication, order, written after the candidate file), *The acceptance suite* (warnings are pinned; `if-directive-many-symbols`), *Key Components* (`Warning`, `SymbolSets.ForType`); C-8; FR-25 (MS-8). Depends on: T25.24.
 
-- [ ] **TEST + IMPLEMENT: T25.25 — A syntax error becomes a warning line, and candidates still come from the recovered tree**
+- [ ] **TEST + IMPLEMENT: T25.26 — A syntax error becomes a warning line, and candidates still come from the recovered tree**
   - **USE COMMAND**: `/tdd:test-first when the head holds a syntax error in one method body and removes another public method the API diff script should exit 0 write one warning line naming the path and line and report one member-removed`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `parse-diagnostics`); case `parse-diagnostics` (new, with a ```` ```warnings ```` block)
@@ -2621,22 +2632,22 @@ None. Two items were ruled before this list was approved:
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Parse with `CSharpParseOptions` set to `LanguageVersion.Preview`, `DocumentationMode.None` and `SourceCodeKind.Regular`, with the symbol set's preprocessor symbols. No row tells these settings from the defaults (ADR 0097 *Why `LanguageVersion.Preview`*).
-    - Turn each error-severity diagnostic of each parse into a `Warning`: the 1-based line from the tree's line map, and the text `{id}: {message}`, with the message from `GetMessage(CultureInfo.InvariantCulture)`. It is then deduplicated and ordered as T25.24 does.
+    - Turn each error-severity diagnostic of each parse into a `Warning`: the 1-based line from the tree's line map, and the text `{id}: {message}`, with the message from `GetMessage(CultureInfo.InvariantCulture)`. It is then deduplicated and ordered as T25.25 does.
     - Skip a member that `MemberKey.Of` cannot name, such as an incomplete member created by error recovery.
-  - Traces to: ADR 0097 step 6, *Parse warnings and the language version*, *Why `LanguageVersion.Preview`*, *Key Components* (`MemberKey.Of` returns nothing for an incomplete member), *The acceptance suite* (`parse-diagnostics`), *Risks and Mitigations* (the package lags the SDK, K16); FR-25 (MS-8); FR-16 (the warning that check lists). Depends on: T25.24.
+  - Traces to: ADR 0097 step 6, *Parse warnings and the language version*, *Why `LanguageVersion.Preview`*, *Key Components* (`MemberKey.Of` returns nothing for an incomplete member), *The acceptance suite* (`parse-diagnostics`), *Risks and Mitigations* (the package lags the SDK, K16); FR-25 (MS-8); FR-16 (the warning that check lists). Depends on: T25.25.
 
-- [ ] **TEST + IMPLEMENT: T25.26 — A stray `#endif` gives one warning, and the members after it are still read**
+- [ ] **TEST + IMPLEMENT: T25.27 — A stray `#endif` gives one warning, and the members after it are still read**
   - **USE COMMAND**: `/tdd:test-first when the head holds a stray endif before unchanged public method N() and removes public method M() the API diff script should exit 0 write one warning at the endif's line report member-removed for method M() and nothing for method N()`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `stray-directive`); case `stray-directive` (new, with a ```` ```warnings ```` block; it replaces T18.10's planned case of the same name)
   - Test should verify: exit `0`; one warning line naming the path and the line of the `#endif`, with Roslyn's diagnostic id and invariant message; exactly one `member-removed`, for `method M()`; and no candidate for `method N()`. That last point shows that the member after the stray directive is still read (ADR 0097 *The acceptance suite*).
-  - **Expected red**: none on arrival, from T25.25. See Characterise. If the row is red because recovery loses `N()`, implement instead and say so at the gate.
+  - **Expected red**: none on arrival, from T25.26. See Characterise. If the row is red because recovery loses `N()`, stop and ask before implementing, whatever the gear.
   - **Characterise**: named mutation: in `SurfaceReader`, drop each diagnostic whose location falls inside a directive trivia's span. The row must fail with no warning line. Revert, confirm that `git status` shows `modules_api_diff.cs` unmodified, and commit `test:` naming the mutation (S2).
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
-  - Implementation should: nothing beyond T25.25, unless the row exposes a defect.
-  - Traces to: ADR 0097 *Parse warnings and the language version* (stray `#endif`, `#else` or `#elif`), *The acceptance suite* (`stray-directive`), step 1 (T18.10 retires); FR-25 (MS-8). Depends on: T25.25.
+  - Implementation should: nothing beyond T25.26, unless the row exposes a defect.
+  - Traces to: ADR 0097 *Parse warnings and the language version* (stray `#endif`, `#else` or `#elif`), *The acceptance suite* (`stray-directive`), step 1 (T18.10 retires); FR-25 (MS-8). Depends on: T25.26.
 
-- [ ] **TEST + IMPLEMENT: T25.27 — A member of an extension block is keyed with the block's receiver, and no warning is written**
+- [ ] **TEST + IMPLEMENT: T25.28 — A member of an extension block is keyed with the block's receiver, and no warning is written**
   - **USE COMMAND**: `/tdd:test-first when a public static class's extension(string text) block loses public int Words() it should report one member-removed for extension(string) method Words() and write no warning`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `extension-block`); case `extension-block` (new; no `warnings` block)
@@ -2644,9 +2655,9 @@ None. Two items were ruled before this list was approved:
   - **Expected red**: `FAIL extension-block: expected candidates {…"extension(string) method Words()"…}, got ` with nothing after `got`, because T25.3 skips extension blocks.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should: walk extension blocks inside a type. Key each member `extension`, then `` `n `` for a block with `n` type parameters, then the receiver parameter's compact type (`DeclarationText.ParameterType`, without its name) in parentheses, then one space, then the member's own key. Its `KindAndName` is that prefix followed by the member's kind and name. The member belongs to the enclosing type, and its text is its own declaration's text.
-  - Traces to: ADR 0097 step 6, *Member keys* (extension block row; the receiver's name is not in the key), *Parse warnings and the language version* (C# 14 parses without a diagnostic), *The acceptance suite* (`extension-block`); FR-25 (MS-8). Depends on: T25.26.
+  - Traces to: ADR 0097 step 6, *Member keys* (extension block row; the receiver's name is not in the key), *Parse warnings and the language version* (C# 14 parses without a diagnostic), *The acceptance suite* (`extension-block`); FR-25 (MS-8). Depends on: T25.27.
 
-- [ ] **TEST + IMPLEMENT: T25.28 — Four per-case determinism rows compare both candidate files and both standard errors across creation order and locale**
+- [ ] **TEST + IMPLEMENT: T25.29 — Four per-case determinism rows compare both candidate files and both standard errors across creation order and locale**
   - **USE COMMAND**: `/tdd:test-first when each of narrowing if-directive-nested if-directive-many-symbols and stray-directive is built into two scratch repositories the second in reverse creation order and run under tr_TR.UTF-8 the candidate files and the standard errors should be identical`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (rows `determinism-narrowing`, `determinism-if-directive-nested`, `determinism-if-directive-many-symbols`, `determinism-stray-directive`, replacing row `determinism` at `:117`; `DeterminismFailures` and `CandidateFileBytes`, `:232-274`)
@@ -2654,16 +2665,16 @@ None. Two items were ruled before this list was approved:
     - For each of the four cases, both repositories lie under `{repository}/.work/tests/`, the two candidate files are byte-identical, and the two runs' standard error is identical.
     - The first run uses `LANG`/`LC_ALL` `en_US.UTF-8` and the second `tr_TR.UTF-8`. Today both runs set `tr_TR.UTF-8` (`:264-270`), so a defect that depends on the current culture gives identical bytes in both runs and no determinism row can fail on it. ADR 0096's determinism row sets only the second run's locale. Pinning the first to `en_US.UTF-8` makes that row's intent testable, and is what lets the mutations below fail.
     - The test script now has 95 `Row` calls and the pre-check.
-  - **Expected red**: none on arrival, because T25.15, T25.24 and T25.25 already sort ordinally and format invariantly. See Characterise.
+  - **Expected red**: none on arrival, because T25.15, T25.24, T25.25 and T25.26 already sort ordinally and format invariantly. See Characterise.
   - **Characterise**: two named mutations, each reverted after use.
     - (1) In `CandidateWriter`, write the `schema` value through `ToUpper()` in the current culture. All four rows must fail on candidate bytes, because under `tr_TR` the `i` becomes `İ`.
     - (2) In the entry point, write each warning line's text through `ToUpper()` in the current culture. `determinism-if-directive-many-symbols` and `determinism-stray-directive` must fail on standard error.
     - Confirm that `git status` shows `modules_api_diff.cs` unmodified, and commit `test:` naming both mutations (S2).
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should: change only the test script. Make `CandidateFileBytes` take the run's locale and also return standard error, and register the four rows. Add nothing to `modules_api_diff.cs` unless a row exposes a defect.
-  - Traces to: ADR 0097 step 6 (the determinism rows), *The acceptance suite* (one determinism row per case for four cases, each comparing standard error), *The forces* (output must be deterministic; the second run under `tr_TR.UTF-8`); ADR 0096 *Determinism* row; NFR-1 (as T19.14). Depends on: T25.27.
+  - Traces to: ADR 0097 step 6 (the determinism rows), *The acceptance suite* (one determinism row per case for four cases, each comparing standard error), *The forces* (output must be deterministic; the second run under `tr_TR.UTF-8`); ADR 0096 *Determinism* row; NFR-1 (as T19.14). Depends on: T25.28.
 
-- [ ] **DOC: T25.29 — Document the Roslyn-based API diff in the refactor README and check's procedure**
+- [ ] **DOC: T25.30 — Document the Roslyn-based API diff in the refactor README and check's procedure**
   - Do:
     - In `.claude/commands/refactor/README.md`, *The API diff script* (`:816-835`):
       - Replace "a second dependency-free C# file-based app" and "with a copy of the measurement script's lexer" (`:818`). The new text says that the script reads C# with Roslyn's syntax API through a version-less `#:package Microsoft.CodeAnalysis.CSharp`, which `Directory.Packages.props` pins.
@@ -2685,35 +2696,35 @@ None. Two items were ruled before this list was approved:
     - `grep -n "copy of the measurement script's lexer\|lexer copies must change together" .claude/commands/refactor/README.md` prints nothing.
     - `grep -c 'void Spin(int times);' .claude/commands/refactor/modules-check.md` = 0.
     - `grep -n 'candidates are not schema version 2' .claude/commands/refactor/modules-check.md` finds P6.
-  - Traces to: ADR 0097 step 7, *Known limitations of the API diff script*, *Where each type is touched* (README and `modules-check.md` rows), In scope (three check rules); C-8 (the known limitations are documented); NFR-8 (the README says so); FR-16 (Evidence quotes `conditions` and names target frameworks); FR-25 (MS-8: P6, **Worth a look**, C9). Depends on: T25.28, T21.9, T21.10.
+  - Traces to: ADR 0097 step 7, *Known limitations of the API diff script*, *Where each type is touched* (README and `modules-check.md` rows), In scope (three check rules); C-8 (the known limitations are documented); NFR-8 (the README says so); FR-16 (Evidence quotes `conditions` and names target frameworks); FR-25 (MS-8: P6, **Worth a look**, C9). Depends on: T25.29, T21.9, T21.10.
 
-- [ ] **PROJECT: T25.30 — Hand-verify ADR 0097 step 8: the suite, the offline run, the smoke run and the `#if` example**
+- [ ] **PROJECT: T25.31 — Hand-verify ADR 0097 step 8: the suite, the offline run, the smoke run and the `#if` example**
   - Do (S5, S6; notes in the untracked `baselines.md`, S3):
     1. Run every S1 script; each exits `0`.
     2. With the network off and the package cached, run `dotnet run .claude/commands/refactor/modules_api_diff_tests.cs`; it exits `0` (NFR-8).
-    3. Cut `scratch/0039-t25-30` from the implementation `HEAD` (S6), and repeat bugfix 0067's smoke run on it:
-       - Before changing anything, measure the implementation `HEAD`: `dotnet run .claude/commands/refactor/modules_measure.cs -- --root . --out .work/modules/t25-30-baseline.json`. This record is the baseline for items 3 and 4.
+    3. Cut `scratch/0039-t25-31` from the implementation `HEAD` (S6), and repeat bugfix 0067's smoke run on it:
+       - Before changing anything, run `mkdir -p .work/modules` (the measurement script refuses an `--out` whose parent directory does not exist), then measure the implementation `HEAD`: `dotnet run .claude/commands/refactor/modules_measure.cs -- --root . --out .work/modules/t25-31-baseline.json`. This record is the baseline for items 3 and 4.
        - Commit a head that narrows every public member of every `.cs` file under `src/` to `internal`.
-       - Run `dotnet run .claude/commands/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json --baseline .work/modules/t25-30-baseline.json --base {implementation HEAD} --head {scratch commit}`.
+       - Run `dotnet run .claude/commands/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json --baseline .work/modules/t25-31-baseline.json --base {implementation HEAD} --head {scratch commit}`.
        - Confirm exit `0`; no `[]` lost from any key that has an array parameter; no modifier glued to a tuple (no text with a modifier keyword directly followed by `(`); no warning except those that name real syntax errors; and no warning line that appears twice (K19).
        - Record the wall time.
-    4. Return to the implementation branch and cut a second branch, `scratch/0039-t25-30-mysql`, from the implementation `HEAD` (S6):
-       - Confirm that `.work/modules/t25-30-baseline.json` lists `Paramore.Brighter.Locking.MySql.MySqlLockingProvider` as public and unmarked. If it does not, stop and ask, because the no-candidate check below would then pass vacuously.
+    4. Return to the implementation branch and cut a second branch, `scratch/0039-t25-31-mysql`, from the implementation `HEAD` (S6):
+       - Confirm that `.work/modules/t25-31-baseline.json` lists `Paramore.Brighter.Locking.MySql.MySqlLockingProvider` as public and unmarked. If it does not, stop and ask, because the no-candidate check below would then pass vacuously.
        - Give `src/Paramore.Brighter.Locking.MySql/MySqlLockingProvider.cs` a comment-only change and commit it, so that the file is in scope while its declarations are unchanged. Run the script as in item 3, with `--head` that commit and `--path src/Paramore.Brighter.Locking.MySql`, and confirm that `method DisposeAsync()` gives no candidate.
        - Then make its `NETSTANDARD2_0` branch of `DisposeAsync()` `async`, commit, and run again with `--head` the new commit. Confirm one `member-modifiers-changed` with `"conditions":["NETSTANDARD2_0"]`.
-    5. Confirm that Phase 25 changed nothing under `src/` or `tests/`, in `Brighter.slnx`, `Directory.Packages.props`, `src/Paramore.Brighter.Analyzer/`, `.claude/settings.json` or `modules_measure.cs`: `git diff --stat {T25.1's parent}..HEAD` over those paths is empty (NFR-11, NFR-6, AC-59).
-    6. Return, and delete both scratch branches (S6).
+    5. Return to the implementation branch (`git checkout {implementation branch}`). Then confirm that Phase 25 changed nothing under `src/` or `tests/`, in `Brighter.slnx`, `Directory.Packages.props`, `src/Paramore.Brighter.Analyzer/`, `.claude/settings.json` or `modules_measure.cs`: `git diff --stat {T25.1's parent}..HEAD` over those paths is empty (NFR-11, NFR-6, AC-59).
+    6. Delete both scratch branches (S6).
   - Verification: each fact and the wall time are recorded in `baselines.md`. Only the tick is committed.
-  - Traces to: ADR 0097 step 8 items 1–4, *Negative* (start-up cost not yet measured); C-8; NFR-8; NFR-6, AC-59; NFR-11; FR-25 (MS-8). Depends on: T25.29.
+  - Traces to: ADR 0097 step 8 items 1–4, *Negative* (start-up cost not yet measured); C-8; NFR-8; NFR-6, AC-59; NFR-11; FR-25 (MS-8). Depends on: T25.30.
 
-- [ ] **PROJECT: T25.31 — Offer the owner a `/refactor:smells` run over Phase 25's range, and schedule its findings into Phase 24**
+- [ ] **PROJECT: T25.32 — Offer the owner a `/refactor:smells` run over Phase 25's range, and schedule its findings into Phase 24**
   - Do:
     - Ask the owner whether to run `/refactor:smells {T25.1's parent}..HEAD` now. The run is opt-in, so it never runs unasked (CLAUDE.md).
-    - If the owner agrees, run it and accept its add option. Then move the phase it appends into Phase 24, as tasks numbered on from T24.20, each depending on T25.30. Re-check every open Phase 24 task that touches `modules_api_diff.cs` or `modules_api_diff_tests.cs` (T24.2, T24.3, T24.4, T24.10, T24.19) against the findings, and give any overlap one task, not two.
+    - If the owner agrees, run it and accept its add option. Then move the phase it appends into Phase 24, as tasks numbered on from T24.20, each depending on T25.31. Re-check every open Phase 24 task that touches `modules_api_diff.cs` or `modules_api_diff_tests.cs` (T24.2, T24.3, T24.4, T24.10, T24.19) against the findings, and give any overlap one task, not two.
     - If the owner agrees and tasks are added, commit the edit to this file as one `docs:` commit, then run `/spec:approve tasks` before any added task starts, because ADR 0097 step 1 changes an approved `tasks.md` only with a new approval.
     - If the owner declines, tick with no edit.
   - Verification: Phase 24 holds one task per accepted finding, each tagged `STRUCTURAL` with its `Run with` command, and the tasks step is re-approved.
-  - Traces to: T24.16 and T24.17 (retired in favour of this run); ADR 0097 step 1 (Phase 24 tasks that name rewritten code). Depends on: T25.30.
+  - Traces to: T24.16 and T24.17 (retired in favour of this run); ADR 0097 step 1 (Phase 24 tasks that name rewritten code). Depends on: T25.31.
 
 ## Phase 24 — Refactoring
 
@@ -2728,19 +2739,19 @@ None. Two items were ruled before this list was approved:
   - Smell: Mysterious Name — `.claude/commands/refactor/modules_api_diff_tests.cs:1029, 1099-1130`
   - Refactoring: Rename Class
   - Run with: `/refactor:tidy-first rename ApiDiffRun to ProcessRun in modules_api_diff_tests.cs since it also runs git`
-  - Depends on: T25.28, the last Phase 25 task that edits `modules_api_diff_tests.cs`. The cited lines have already moved (`ApiDiffRun` is now at `:1151`) and Phase 25 moves them again, so find the code by its content (S4).
+  - Depends on: T25.29, the last Phase 25 task that edits `modules_api_diff_tests.cs`, and T25.32, whose overlap check runs first. The cited lines have already moved (`ApiDiffRun` is now at `:1151`) and Phase 25 moves them again, so find the code by its content (S4).
 
 - [ ] **STRUCTURAL: T24.3 — Extract `Git.Run` to remove Duplicated Code in `modules_api_diff.cs`**
   - Smell: Duplicated Code — `.claude/commands/refactor/modules_api_diff.cs:80-92, 162-176, 262-285` (the git process sequence three times)
   - Refactoring: Extract Function
   - Run with: `/refactor:tidy-first extract a Git.Run helper returning exit code and stdout from RootCheck, RevisionCheck and ScopeFiles.Git`
-  - Depends on: T25.27, the last Phase 25 task that edits `modules_api_diff.cs`. Phase 25 keeps `RootCheck`, `RevisionCheck` and `ScopeFiles.Git`, but T25.1's directive and usings move their lines, so find the code by its content (S4).
+  - Depends on: T25.28, the last Phase 25 task that edits `modules_api_diff.cs`, and T25.32, whose overlap check runs first. Phase 25 keeps `RootCheck`, `RevisionCheck` and `ScopeFiles.Git`, but T25.1's directive and usings move their lines, so find the code by its content (S4).
 
 - [ ] **STRUCTURAL: T24.4 — Substitute `ContentOf`'s reading with `BaseText`/`HeadText` to remove Duplicated Code in `modules_api_diff.cs`**
   - Smell: Duplicated Code — `.claude/commands/refactor/modules_api_diff.cs:205-208, 234-242`
   - Refactoring: Substitute Algorithm
   - Run with: `/refactor:tidy-first make ContentOf choose BaseText or HeadText by status instead of re-reading without ShowOrEmpty`
-  - Depends on: T25.27, the last Phase 25 task that edits `modules_api_diff.cs`. `ScopeFiles.ContentOf`, `BaseText` and `HeadText` survive Phase 25 unchanged, but their lines move, so find the code by its content (S4).
+  - Depends on: T25.28, the last Phase 25 task that edits `modules_api_diff.cs`, and T25.32, whose overlap check runs first. `ScopeFiles.ContentOf`, `BaseText` and `HeadText` survive Phase 25 unchanged, but their lines move, so find the code by its content (S4).
 
 - [x] **STRUCTURAL: T24.5 — Introduce `DeclarationHead` to remove a Data Clump in `SurfaceScanner.FileScan` — retired by ADR 0097**
   - **Retired**: ADR 0097 replaces `SurfaceScanner` with `SurfaceReader`, which reads modifiers, lines and obsolete-as-error from syntax nodes, and T25.14 deletes `SurfaceScanner.FileScan` with its 8-parameter `Declare`; replaced by T25.3 and T25.14.
@@ -2773,7 +2784,7 @@ None. Two items were ruled before this list was approved:
   - Refactoring: Extract Function (`Section`, `SequenceFailures`, `RefusedFailures`, `FixtureRepository`, `SyntheticRepository`)
   - Run with: `/refactor:tidy-first extract Section, SequenceFailures, RefusedFailures, FixtureRepository and SyntheticRepository helpers in modules_api_diff_tests.cs`
   - Note: every row must still fail under its recorded mutation; spot-check two.
-  - Depends on: T25.28, the last Phase 25 task that edits `modules_api_diff_tests.cs`. Phase 25 adds twenty-one case rows, the `warnings` block comparison in `CaseCandidatesFailures`, and four determinism rows, so the cited lines move and the helpers have new callers. Find the code by its content (S4).
+  - Depends on: T25.29, the last Phase 25 task that edits `modules_api_diff_tests.cs`, and T25.32, whose overlap check runs first. Phase 25 adds twenty-one case rows, the `warnings` block comparison in `CaseCandidatesFailures`, and four determinism rows, so the cited lines move and the helpers have new callers. Find the code by its content (S4).
 
 - [ ] **STRUCTURAL: T24.11 — Extract `RunMeasured` and `EvidenceFailures` to remove Duplicated Code in `modules_measure_tests.cs`**
   - Smell: Duplicated Code — `.claude/commands/refactor/modules_measure_tests.cs:1269-1819` (about 25 lines of run-and-parse per row; the parse failure text 41 times; `CandidatesUsingAndQualifiedFailures` has lost its empty-stdout check)
@@ -2803,12 +2814,12 @@ None. Two items were ruled before this list was approved:
   - Smell: Duplicated Code — `.claude/commands/refactor/modules_api_diff.cs:1165, 1232, 1266, 1282, 1394, 1436, 1476, 1488, 1515, 1549, 1768, 1807`; `1388-1400` vs `1512-1518`
   - Refactoring: Extract Function
 
-- [x] **STRUCTURAL: T24.16 — Extract matched-member pairs to remove Long Function in `SurfaceComparer.MemberCandidates` — retired by owner ruling (2026-12-07), deferred to T25.31**
-  - **Retired** (owner ruling, 2026-12-07): this departs from ADR 0097 step 1, which retires a task only when none of its code remains; `MemberCandidates` remains. The re-scope could only predict the shape of code Phase 25 has not written. T25.2 makes pairing read `MemberSurface`'s stored fields, T25.16 runs the comparison once per symbol set, and T25.24 adds `ConditionMerger`'s C2 around it. T25.31 re-runs `/refactor:smells` over Phase 25's range, and any finding on `MemberCandidates` or `TypeCandidates` is scheduled then.
+- [x] **STRUCTURAL: T24.16 — Extract matched-member pairs to remove Long Function in `SurfaceComparer.MemberCandidates` — retired by owner ruling (2026-12-07), deferred to T25.32**
+  - **Retired** (owner ruling, 2026-12-07): this departs from ADR 0097 step 1, which retires a task only when none of its code remains; `MemberCandidates` remains. The re-scope could only predict the shape of code Phase 25 has not written. T25.2 makes pairing read `MemberSurface`'s stored fields, T25.16 runs the comparison once per symbol set, and T25.24 adds `ConditionMerger`'s C2 around it. T25.32 re-runs `/refactor:smells` over Phase 25's range, and any finding on `MemberCandidates` or `TypeCandidates` is scheduled then.
   - Smell: Long Function / Duplicated Code — `SurfaceComparer.MemberCandidates` in `.claude/commands/refactor/modules_api_diff.cs`. Three loops each walk the base side's public-API members and look up the head member by key: one for the signature, one for the modifiers and one for obsolete-as-error. `TypeCandidates` builds each type-level candidate by hand.
 
-- [x] **STRUCTURAL: T24.17 — Encapsulate `TypeSurface`'s state to remove Mutable Data and Feature Envy — retired by owner ruling (2026-12-07), deferred to T25.31**
-  - **Retired** (owner ruling, 2026-12-07): this departs from ADR 0097 step 1, which retires a task only when none of its code remains; `TypeSurface` remains. The original finding cited `SurfaceScanner`'s merging code, which T25.14 deletes. The re-scope described how `SurfaceReader` would fill `TypeSurface` before T25.3 and T25.16 write that code, and it moved P2's and P3's merging into `TypeSurface`, which ADR 0097 *Key Components* gives to `SurfaceReader` while `TypeSurface` only knows. T25.31 re-runs `/refactor:smells` over Phase 25's range, and any finding on `TypeSurface` is scheduled then, within ADR 0097's split of roles.
+- [x] **STRUCTURAL: T24.17 — Encapsulate `TypeSurface`'s state to remove Mutable Data and Feature Envy — retired by owner ruling (2026-12-07), deferred to T25.32**
+  - **Retired** (owner ruling, 2026-12-07): this departs from ADR 0097 step 1, which retires a task only when none of its code remains; `TypeSurface` remains. The original finding cited `SurfaceScanner`'s merging code, which T25.14 deletes. The re-scope described how `SurfaceReader` would fill `TypeSurface` before T25.3 and T25.16 write that code, and it moved P2's and P3's merging into `TypeSurface`, which ADR 0097 *Key Components* gives to `SurfaceReader` while `TypeSurface` only knows. T25.32 re-runs `/refactor:smells` over Phase 25's range, and any finding on `TypeSurface` is scheduled then, within ADR 0097's split of roles.
   - Smell: Mutable Data / Feature Envy — `TypeSurface` in `.claude/commands/refactor/modules_api_diff.cs`: the `Location` and `IsObsoleteError` setters and the mutable `Members`, `Modifiers`, `BaseList`, `HeaderParts` and `Modules` collections, filled from outside; `TrackedText` and `AccessText` repeat one describing pattern.
 
 - [x] **STRUCTURAL: T24.18 — Replace the member key string with a `MemberName` object to remove Primitive Obsession — retired by ADR 0097**
@@ -2821,7 +2832,7 @@ None. Two items were ruled before this list was approved:
   - Smell: Long Function (more than one level of indentation) — two methods remain. One is `Invocation.Parse` in `.claude/commands/refactor/modules_api_diff.cs` (the option loop's nested checks); re-measure its lines when the task starts (S4). The other is `NameScanner.InterpolationHoles` at `.claude/commands/refactor/modules_measure.cs:1269-1304`, which Phase 25 does not change. The other methods the original finding named (`SurfaceScanner.ScanSide`, `ReadHeader`, `ReadMember`, `FindTerminator`, `DirectiveBranches.OtherBranches`) are deleted by T25.14.
   - Refactoring: Extract Function
   - Run with: `/refactor:tidy-first extract the inner blocks of Invocation.Parse and InterpolationHoles`
-  - Depends on: T25.27.
+  - Depends on: T25.28, and T25.32, whose overlap check runs first.
 
 - [x] **STRUCTURAL: T24.20 — Extract `TokenCursor`, `AttributeReader`, `AccessorReader` and `TokenText` to remove Large Class in `SurfaceScanner.FileScan` — retired by ADR 0097**
   - **Retired**: `SurfaceScanner.FileScan`, with its `Join` and `JoinCompact`, is deleted by T25.14. Its jobs pass to `SurfaceReader`, `MemberKey` and `DeclarationText`, which read syntax nodes; replaced by T25.3 and T25.14.
