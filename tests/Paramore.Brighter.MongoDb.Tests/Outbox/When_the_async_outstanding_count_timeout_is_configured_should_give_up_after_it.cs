@@ -27,6 +27,7 @@ using System.Diagnostics;
 using System.Threading.Tasks;
 using MongoDB.Driver;
 using Paramore.Brighter.MongoDb.Tests.TestDoubles;
+using Paramore.Brighter.Observability;
 using Paramore.Brighter.Outbox.MongoDb;
 using Xunit;
 
@@ -61,6 +62,16 @@ public class ConfiguredOutstandingCountTimeoutAsyncTests : IDisposable
     {
         //Arrange
         await _outbox.GetOutstandingMessageCountAsync(TimeSpan.FromMinutes(5), new RequestContext(), 100, null);
+        using var tracer = new BrighterTracer();
+        Activity? stoppedSpan = null;
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source == tracer.ActivitySource,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+            ActivityStopped = span => stoppedSpan = span
+        };
+        ActivitySource.AddActivityListener(listener);
+        _outbox.Tracer = tracer;
         _proxy.HoldReplies();
         var stopwatch = Stopwatch.StartNew();
 
@@ -72,6 +83,10 @@ public class ConfiguredOutstandingCountTimeoutAsyncTests : IDisposable
         //Assert
         Assert.InRange(stopwatch.Elapsed, TimeSpan.FromSeconds(2.5), TimeSpan.FromSeconds(6));
         Assert.IsAssignableFrom<OperationCanceledException>(exception);
+        Assert.NotNull(stoppedSpan);
+        Assert.Equal(ActivityStatusCode.Error, stoppedSpan.Status);
+        Assert.Contains(stoppedSpan.Events, e => e.Name == "exception");
+        Assert.DoesNotContain(stoppedSpan.Events, e => e.Name == BrighterSemanticConventions.CancelledEvent);
     }
 
     public void Dispose()
