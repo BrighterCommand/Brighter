@@ -1031,17 +1031,24 @@ public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, I
             .ConfigureAwait(ContinueOnCapturedContext);
         
         var messages = new List<Message>(pageSize);
+        var documents = await ReadDocumentsAsync(client, request).ConfigureAwait(ContinueOnCapturedContext);
+        messages.AddRange(documents.Select(ToMessage));
+        return messages;
+    }
 
+    private static async Task<List<Document>> ReadDocumentsAsync(FirestoreClient client, RunQueryRequest request)
+    {
+        var documents = new List<Document>();
         using var response = client.RunQuery(request);
         await foreach (var doc in response.GetResponseStream())
         {
             if (doc.Document != null)
             {
-                messages.Add(ToMessage(doc.Document));
+                documents.Add(doc.Document);
             }
         }
-        
-        return messages;
+
+        return documents;
     }
 
     /// <summary>
