@@ -176,6 +176,11 @@ namespace Paramore.Brighter
                     );
                 }
             }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                BrighterTracer.RecordCancellation(span);
+                throw;
+            }
             catch (Exception e)
             {
                 Log.ErrorArchivingFromOutbox(s_logger, e);

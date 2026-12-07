@@ -189,40 +189,7 @@ namespace Paramore.Brighter.Outbox.DynamoDB.V4
         {
             using var timeout = CreateTimeoutSource(outBoxTimeout);
             using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
-            cancellationToken = linkedCancellation.Token;
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var dbAttributes = new Dictionary<string, string>()
-            {
-                {"db.operation.parameter.message.id", message.Id.Value}
-            };
-            var span = Tracer?.CreateDbSpan(
-                new BoxSpanInfo(DbSystem.Dynamodb, DYNAMO_DB_NAME, BoxDbOperation.Add, _configuration.TableName, dbAttributes: dbAttributes),
-                requestContext?.Span,
-                options: _instrumentationOptions);
-
-            try
-            {
-                var shard = GetShardNumber(message.Header.PartitionKey);
-                var expiresAt = GetExpirationTime();
-                var messageToStore = new MessageItem(message, shard, expiresAt)
-                {
-                    CausationId = ReadCausationId(requestContext)
-                };
-
-                if (transactionProvider != null)
-                {
-                    await AddToTransactionWrite(messageToStore, (DynamoDbUnitOfWork)transactionProvider, cancellationToken);
-                }
-                else
-                {
-                    await WriteMessageToOutbox(cancellationToken, messageToStore);
-                }
-            }
-            finally
-            {
-                Tracer?.EndSpan(span);
-            }            
+            await AddMessageAsync(message, requestContext, transactionProvider, linkedCancellation.Token, cancellationToken);
         }
 
         /// <summary>
@@ -242,12 +209,11 @@ namespace Paramore.Brighter.Outbox.DynamoDB.V4
         {
             using var timeout = CreateTimeoutSource(outBoxTimeout);
             using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
-            cancellationToken = linkedCancellation.Token;
-            cancellationToken.ThrowIfCancellationRequested();
+            linkedCancellation.Token.ThrowIfCancellationRequested();
 
             foreach (var message in messages)
             {
-                await AddAsync(message, requestContext, 0, transactionProvider, cancellationToken);
+                await AddMessageAsync(message, requestContext, transactionProvider, linkedCancellation.Token, cancellationToken);
             }
         }
 
@@ -1438,6 +1404,50 @@ namespace Paramore.Brighter.Outbox.DynamoDB.V4
             }
 
             return new IndexQueryResult(results, nextShardNumber, paginationToken, queryComplete);
+        }
+
+        private async Task AddMessageAsync(Message message, RequestContext? requestContext,
+            IAmABoxTransactionProvider<TransactWriteItemsRequest>? transactionProvider,
+            CancellationToken cancellationToken, CancellationToken callerToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var dbAttributes = new Dictionary<string, string>()
+            {
+                {"db.operation.parameter.message.id", message.Id.Value}
+            };
+            var span = Tracer?.CreateDbSpan(
+                new BoxSpanInfo(DbSystem.Dynamodb, DYNAMO_DB_NAME, BoxDbOperation.Add, _configuration.TableName, dbAttributes: dbAttributes),
+                requestContext?.Span,
+                options: _instrumentationOptions);
+
+            try
+            {
+                var shard = GetShardNumber(message.Header.PartitionKey);
+                var expiresAt = GetExpirationTime();
+                var messageToStore = new MessageItem(message, shard, expiresAt)
+                {
+                    CausationId = ReadCausationId(requestContext)
+                };
+
+                if (transactionProvider != null)
+                {
+                    await AddToTransactionWrite(messageToStore, (DynamoDbUnitOfWork)transactionProvider, cancellationToken);
+                }
+                else
+                {
+                    await WriteMessageToOutbox(cancellationToken, messageToStore);
+                }
+            }
+            catch (Exception ex)
+            {
+                Tracer?.RecordException(span, ex, callerToken);
+                throw;
+            }
+            finally
+            {
+                Tracer?.EndSpan(span);
+            }
         }
 
         private async Task WriteMessageToOutbox(CancellationToken cancellationToken, MessageItem messageToStore)
