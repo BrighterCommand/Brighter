@@ -111,6 +111,7 @@ void RunRows()
     Row("if-directive", () => CaseCandidatesFailures("if-directive", ["    {\"path\":\"src/Acme/Sprocket.cs\",\"status\":\"modified\"}"]));
     Row("not-api", () => CaseCandidatesFailures("not-api"));
     Row("not-in-baseline", () => CaseCandidatesFailures("not-in-baseline"));
+    Row("const-field-values", () => CaseCandidatesFailures("const-field-values"));
     Row("files-range", FilesRangeFailures);
     Row("files-paths", FilesPathsFailures);
     Row("range", RangeCandidatesFailures);

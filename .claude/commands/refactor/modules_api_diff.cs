@@ -2142,16 +2142,16 @@ static class DeclarationText
             ConversionOperatorDeclarationSyntax conversion => conversion.WithAttributeLists(default).WithBody(null).WithExpressionBody(null).WithSemicolonToken(default),
             PropertyDeclarationSyntax property => property.WithAttributeLists(default).WithAccessorList(Accessors(property.AccessorList)).WithExpressionBody(null).WithInitializer(null).WithSemicolonToken(default),
             IndexerDeclarationSyntax indexer => indexer.WithAttributeLists(default).WithAccessorList(Accessors(indexer.AccessorList)).WithExpressionBody(null).WithSemicolonToken(default),
-            FieldDeclarationSyntax field => field.WithAttributeLists(default).WithDeclaration(Single(field.Declaration, declarator!)),
-            EventFieldDeclarationSyntax eventField => eventField.WithAttributeLists(default).WithDeclaration(Single(eventField.Declaration, declarator!)),
+            FieldDeclarationSyntax field => field.WithAttributeLists(default).WithDeclaration(Single(field.Declaration, declarator!, field.Modifiers.Any(SyntaxKind.ConstKeyword))),
+            EventFieldDeclarationSyntax eventField => eventField.WithAttributeLists(default).WithDeclaration(Single(eventField.Declaration, declarator!, false)),
             EnumMemberDeclarationSyntax enumMember => enumMember.WithAttributeLists(default),
             _ => throw new InvalidOperationException($"no text for {declaration.Kind()}"),
         };
         return (shaped, shaped.WithModifiers(default));
     }
 
-    static VariableDeclarationSyntax Single(VariableDeclarationSyntax declaration, VariableDeclaratorSyntax declarator) =>
-        declaration.WithVariables(SyntaxFactory.SingletonSeparatedList(declarator.WithInitializer(null)));
+    static VariableDeclarationSyntax Single(VariableDeclarationSyntax declaration, VariableDeclaratorSyntax declarator, bool keepsValue) =>
+        declaration.WithVariables(SyntaxFactory.SingletonSeparatedList(keepsValue ? declarator : declarator.WithInitializer(null)));
 
     static AccessorListSyntax Accessors(AccessorListSyntax? list) =>
         list is null
