@@ -13,7 +13,7 @@
 - Each TEST + IMPLEMENT task is one slice of behaviour. Most slices hold more than one test.
 - Each test in a slice is written and seen failing one at a time, through its own `/tdd:test-first`. Only then is the production code for that test written.
 - The test files of a slice are listed in the order they are written. Each one fails before its own production code exists.
-- No slice test is known in advance to be green on arrival. A test that the code already written will make pass belongs to its phase's CHARACTERISE task. Phase 7 has none, so task 24 test 2, which test 1's code makes pass, stays out of the slice's commit: task 24 writes it after that code, with the RED mutation it names, and commits it alone as `test:` after the slice's `feat:`. Tasks 7, 17, 20, 21 and 31 name the slice tests that may still turn out green on arrival. Each such test leaves its slice and moves to its phase's CHARACTERISE task with the RED mutation its task names. Its file is deleted before the slice's commit, and the CHARACTERISE task writes it again as its last item, or as its last items in slice order. The item counts below leave these fallback items out. If any other slice test turns out green on arrival, it has no named RED mutation, so stop and ask, as `.agent_instructions/testing.md` says.
+- No slice test is known in advance to be green on arrival. A test that the code already written will make pass belongs to its phase's CHARACTERISE task. Phase 7 had none when task 24 ran, so task 24 test 2, which test 1's code makes pass, stays out of the slice's commit: task 24 writes it after that code, with the RED mutation it names, and commits it alone as `test:` after the slice's `feat:`. Phase 7's CHARACTERISE task, 29B, was added after its slices, for lines they left without a failing test. Tasks 7, 17, 20, 21 and 31 name the slice tests that may still turn out green on arrival. Each such test leaves its slice and moves to its phase's CHARACTERISE task with the RED mutation its task names. Its file is deleted before the slice's commit, and the CHARACTERISE task writes it again as its last item, or as its last items in slice order. The item counts below leave these fallback items out. If any other slice test turns out green on arrival, it has no named RED mutation, so stop and ask, as `.agent_instructions/testing.md` says.
 - Generated store tests are the other exception. A template cannot be written through `/tdd:test-first`. Its generated tests are seen failing on every store in the GENERATE task, and each store slice then makes them pass. Until a store's new generated max-age tests pass, every full-suite run leaves them out, because they are known to fail. The run filters them by name, with `--filter "FullyQualifiedName!~It_Should_Exclude_Expired_Messages&FullyQualifiedName!~It_Should_Return_Only_A_Topics_Expired_Messages"` on the projects of the stores not yet done. `Paramore.Brighter.Gcp.Tests` holds Spanner and Firestore, so once Spanner is done and until Firestore is, it runs with `--filter "(FullyQualifiedName!~It_Should_Exclude_Expired_Messages|FullyQualifiedName!~Outbox.Firestore)&(FullyQualifiedName!~It_Should_Return_Only_A_Topics_Expired_Messages|FullyQualifiedName!~Outbox.Firestore)"`. Task 25 counts each of its four dialects as done once that dialect's tests pass. Task 29 counts Firestore as done once its tests pass against the Firestore emulator, and the filter ends there. In a full-suite run, `Paramore.Brighter.Gcp.Tests` runs only its outbox suites, with `FullyQualifiedName~Paramore.Brighter.Gcp.Tests.Outbox` as its filter, joined with `&` to a filter above while one still applies. It runs against the Spanner and Firestore emulators, with `GOOGLE_CLOUD_PROJECT=brighter-tests`. Any task that runs those suites starts the Spanner emulator (`docker compose -f docker-compose-spanner.yaml up -d --wait`, with `SPANNER_EMULATOR_HOST=localhost:9010`) and the Firestore emulator (as in task 23) first, and stops both afterwards. Its other tests need the GCP project the CI uses: spec 0038 saw the Firestore inbox tests fail with `Unauthenticated` against the emulator, because only `CreateOutbox()` points at it. Every other test must pass.
 
 **Points this list follows from ADR 0093-outbox-failure-channel.** Q-6 and Q-8 are still marked Open there. The list follows the ADR's reading of both.
@@ -974,6 +974,33 @@ ADR: steps 11, 12 and 13; Key Component `IRelationalDatabaseOutboxExpiryQueries`
   - Then regenerate as task 23 did, keep the generated-tree audit green, run each store suite on net10.0 and net9.0, and commit the templates and the regenerated files as `test:`.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once the changed cases are seen failing and passing as above, before committing them** *(fires in the `review-before` gear, which is the default)*
 
+- [ ] **CHARACTERISE: 29B — Born-green tests for store-query lines that no test fails without**
+  - Depends on: 24, 27 and 29
+  - Runs against: Sqlite on a local file, MongoDb in Docker (`docker-compose-mongodb.yaml`), and the Firestore emulator, started as in task 23.
+  - Why: the slices of this phase left some production lines that no test fails without. Each item pins one of them with its RED mutation.
+  - 3 items, in order. Each item goes through its own `/tdd:test-first`, its own RED mutation and its own approval gate, as the CHARACTERISE rules in the header say. An item with several mutations applies and reverts each one on its own. The task ends in one `test:` commit.
+  - **29B.1 — An only-expired key with no topic gives an empty page on the relational stores**
+    - Test location: "tests/Paramore.Brighter.Sqlite.Tests/Outbox", with its own table through `SqliteTextOutboxProvider`
+    - Test file: `When_sqlite_reads_only_expired_messages_with_no_topic_should_return_an_empty_page.cs`
+    - **USE COMMAND**: `/tdd:test-first when sqlite reads only expired messages with no topic should return an empty page`
+    - Test should verify: with an outstanding message stamped an hour ago, `OutstandingMessagesAsync` with an `OnlyExpiredArgsKey` value that holds no topic returns an empty page.
+    - 🔁 Characterisation — green on first run: `RelationDatabaseOutbox` gives an empty page when the key holds no topic. RED mutation: drop `OnlyExpired.ByTopic.Count == 0 ||` from `ExpiryBounds.GiveAnEmptyPage`. Confirm the test fails on the empty page, because the read then has no clause and returns the message.
+    - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
+  - **29B.2 — The sync MongoDb read takes its cutoff in UTC**
+    - Test location: "tests/Paramore.Brighter.MongoDb.Tests/Outbox", beside task 27's test and set up as that test is
+    - Test file: `When_mongodb_reads_only_expired_messages_synchronously_behind_utc_with_an_age_near_the_limit_should_return_an_empty_page.cs`
+    - **USE COMMAND**: `/tdd:test-first when mongodb reads only expired messages synchronously behind utc with an age near the limit should return an empty page`
+    - Test should verify: what task 27's test verifies, through `OutstandingMessages`.
+    - 🔁 Characterisation — green on first run: `OutstandingMessages` takes the cutoff from `now.ToUniversalTime()`. RED mutation: drop `.ToUniversalTime()` from the cutoff in `OutstandingMessages`. Confirm the test fails with the `ArgumentOutOfRangeException` that task 27 saw on the async read.
+    - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
+  - **29B.3 — A Firestore page that expired messages leave short is filled from further reads, once each**
+    - Test location: "tests/Paramore.Brighter.Gcp.Tests/Outbox/Firestore", in the `FirestoreOutbox` xUnit collection, on the `outbox_outstanding_count` collection, which `FirestoreOutboxProvider` clears before and after the test. No other test's messages reach the page, and the index `gcp-ci` creates on that collection serves the query.
+    - Test file: `When_expired_messages_leave_a_firestore_page_short_should_fill_it_from_further_reads.cs`
+    - **USE COMMAND**: `/tdd:test-first when expired messages leave a firestore page short should fill it from further reads`
+    - Test should verify: with a page of 3 and, newest first, `k1` on a kept topic a minute old, `e1` on an expiring topic two hours old with a max age of one hour, then `k2` to `k5` on the kept topic three to six hours old, `OutstandingMessagesAsync` with `ExcludeExpiredArgsKey` returns `k1`, `k2` and `k3`, in that order.
+    - 🔁 Characterisation — green on first run: a further read starts after the last document of the read before, and takes only what the page still lacks. RED mutations: start the further read after the first document of the read before, which repeats `k2`; set the cursor's `Before` to true, which repeats `k2`; drop `.Take(pageSize - messages.Count)`, which returns five messages. Confirm the test fails on the page's ids under each.
+    - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
+
 ## Phase 8: The archiver moves expired messages and raises `Expired`
 ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback channel"; test group "Archiver"; further tests 9 and 10
 
@@ -1458,7 +1485,7 @@ Reading notes:
 | Hosted | 34, 35, 36.2 |
 | Max age on the sweep | 20, 22.1, 22.2, 22.3, 22.4, 22.5, 22.6, 33.1 |
 | Archiver | 30-32, 33.1, 33.2, 33.3, 33.4, 33.5, 33.6, 33.7, 33.8, 33.9, 33.10, 33.11 |
-| Store queries | 23-29 |
+| Store queries | 23-29, 29A, 29B |
 | Content and documents | 18.3 (a notification holds no message), 17, 37 |
 
 **Further tests**
@@ -1495,7 +1522,7 @@ Reading notes:
 - P-3 drop-oldest: 16.
 - P-4 one warning per 60 s: 17.
 - P-5 competing readers: 18.13.
-- P-7 as changed: 26-29.
+- P-7 as changed: 26-29, 29B.3.
 - P-8: 30, 33.9.
 - P-9: 30.
 - Fallback channel: 31, 33.11.
@@ -1513,7 +1540,7 @@ These tasks go beyond the criteria, each as risk mitigation:
 - 22.8, causation replay keeps its stamp: pins the release-notes behaviour line on `InMemoryOutbox`, which implements causation tracking.
 - 28, CI step for the Firestore index: the query of task 29 needs the index in the GCP project the CI uses (C-4).
 - 29A, the exclude template's cases that read every topic move behind a large minimum age: a store shared between tests, or between CI runs, cannot fill their page.
-- 5 (constructor probe, test 3), 11 (kind filter, test 3), 13.11 (shared producer), 14.6 (the four logger files), 17 (atomic clock, test 5), 18.13 (competing readers), 20 (stamp not write time, test 2; no registry, test 3), 21 (four query edge cases), 23 (several topics throw; a max age shorter than the minimum age), 24 (`NotSupportedException`, test 1; the store still read without an expiry key, test 2), 25 (the topic matches exactly on MsSql and MySql, tests 2 and 3), 26 (an empty page without a query; the key's topic without `"Topic"` and the strict cutoff, tests 2 and 3; a key with no topic, tests 4 and 5), 27 (a max age near the limit behind UTC, test 2), 31 (another producer registry, test 6), 33.4 (Expired not chosen, second file), 33.10 (the args of the expired query), 33.11 (a reply's lookup topic and stored topic): each pins an ADR decision with no AC of its own.
+- 5 (constructor probe, test 3), 11 (kind filter, test 3), 13.11 (shared producer), 14.6 (the four logger files), 17 (atomic clock, test 5), 18.13 (competing readers), 20 (stamp not write time, test 2; no registry, test 3), 21 (four query edge cases), 23 (several topics throw; a max age shorter than the minimum age), 24 (`NotSupportedException`, test 1; the store still read without an expiry key, test 2), 25 (the topic matches exactly on MsSql and MySql, tests 2 and 3), 26 (an empty page without a query; the key's topic without `"Topic"` and the strict cutoff, tests 2 and 3; a key with no topic, tests 4 and 5), 27 (a max age near the limit behind UTC, test 2), 29B (a key with no topic on Sqlite; the sync MongoDb read behind UTC; a Firestore page filled from further reads), 31 (another producer registry, test 6), 33.4 (Expired not chosen, second file), 33.10 (the args of the expired query), 33.11 (a reply's lookup topic and stored topic): each pins an ADR decision with no AC of its own.
 
 No other ADR amendment is needed. Every decision maps to a task.
 
@@ -1523,7 +1550,7 @@ No other ADR amendment is needed. Every decision maps to a task.
 
 The rest of the list:
 - 3 STRUCTURAL;
-- 7 CHARACTERISE, one per phase that has born-green tests (6, 13, 14, 18, 22, 33 and 36), holding 66 items. Seven slice tests, task 7 test 2, task 17 test 5, task 20 tests 2 and 3, task 21 test 4 and task 31 tests 3 and 6, are expected RED, with a fallback to their phase's CHARACTERISE task if they are green on arrival. Task 24 test 2 is green on first run and phase 7 has no CHARACTERISE task, so task 24 commits it alone as `test:` after its `feat:`, with its RED mutation;
+- 8 CHARACTERISE, one per phase that has born-green tests (6, 13, 14, 18, 22, 29B, 33 and 36), holding 69 items. Seven slice tests, task 7 test 2, task 17 test 5, task 20 tests 2 and 3, task 21 test 4 and task 31 tests 3 and 6, are expected RED, with a fallback to their phase's CHARACTERISE task if they are green on arrival. Task 24 test 2 is green on first run and phase 7 had no CHARACTERISE task when task 24 ran, so task 24 commits it alone as `test:` after its `feat:`, with its RED mutation;
 - 2 GENERATE, 23 and 29A;
 - 1 PROJECT;
 - 1 DOC.
