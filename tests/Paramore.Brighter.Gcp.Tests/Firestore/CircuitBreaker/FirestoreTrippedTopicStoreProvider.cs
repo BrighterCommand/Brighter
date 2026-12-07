@@ -121,7 +121,7 @@ public sealed class FirestoreTrippedTopicStoreProvider : IAmATrippedTopicStorePr
 
     private IAmATrippedTopicStore CreateCountingStore(TrippedTopicStoreOperationCounter counter)
     {
-        var configuration = ConfigurationOver(new CountingHandler(counter));
+        var configuration = ConfigurationOver(new CountingRequestHandler(counter));
 
         return new FirestoreTrippedTopicStore(new FirestoreConnectionProvider(configuration), configuration);
     }
@@ -169,14 +169,5 @@ public sealed class FirestoreTrippedTopicStoreProvider : IAmATrippedTopicStorePr
         }
 
         return names;
-    }
-
-    private sealed class CountingHandler(TrippedTopicStoreOperationCounter counter) : DelegatingHandler(new SocketsHttpHandler())
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            counter.Increment();
-            return base.SendAsync(request, cancellationToken);
-        }
     }
 }
