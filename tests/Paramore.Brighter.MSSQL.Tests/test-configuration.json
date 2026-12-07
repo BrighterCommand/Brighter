@@ -14,6 +14,12 @@
       "CollectionName": "MSSQLBinaryOutbox"
     }
   },
+  "TrippedTopicStore": {
+    "StoreType": "Paramore.Brighter.Outbox.MsSql.MsSqlTrippedTopicStore",
+    "StoreProvider": "Paramore.Brighter.MSSQL.Tests.CircuitBreaker.MsSqlTrippedTopicStoreProvider",
+    "Category": "MSSQL",
+    "CollectionName": "MSSQLTrippedTopicStore"
+  },
   "MessagingGateway": {
     "MessageGatewayProvider": "Paramore.Brighter.MSSQL.Tests.MessagingGateway.MsSqlMessageGatewayProvider",
     "Publication": "Paramore.Brighter.Publication",

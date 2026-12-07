@@ -154,6 +154,29 @@ public static class SpannerBoxProvisioningExtensions
         return options;
     }
 
+    /// <summary>
+    /// Register Spanner trip table provisioning with an explicit configuration.
+    /// </summary>
+    /// <param name="options">The box provisioning options.</param>
+    /// <param name="configuration">Supplies the connection string.</param>
+    /// <param name="tableName">The name of the trip table.</param>
+    public static BoxProvisioningOptions AddSpannerTrippedTopics(
+        this BoxProvisioningOptions options,
+        IAmARelationalDatabaseConfiguration configuration,
+        string tableName = "BrighterTrippedTopics")
+    {
+        options.Add(services =>
+        {
+            RegisterSharedRoleImpls(services);
+            services.AddSingleton<IAmABoxProvisioner>(sp =>
+                TrippedTopicsProvisioner.Create(tableName, null, configuration, _ =>
+                    new SpannerBoxMigrationRunner(
+                        sp.GetRequiredService<SpannerBoxDetectionHelper>(), configuration,
+                        tracer: sp.GetService<IAmABrighterTracer>())));
+        });
+        return options;
+    }
+
     // TryAddSingleton lets both AddSpannerOutbox and AddSpannerInbox be called; the runner and
     // the provisioner share the one detection helper.
     private static void RegisterSharedRoleImpls(IServiceCollection services)

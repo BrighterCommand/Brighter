@@ -193,6 +193,37 @@ public static class SqliteBoxProvisioningExtensions
         return options;
     }
 
+    /// <summary>
+    /// Register provisioning of the SQLite tripped topics table that distributed circuit-breaker
+    /// instances share. Pass the same table name to <c>SqliteTrippedTopicStore</c>.
+    /// </summary>
+    /// <param name="options">The box provisioning options.</param>
+    /// <param name="configuration">Supplies the connection string.</param>
+    /// <param name="tableName">The name of the trip table.</param>
+    /// <param name="enableWalMode">
+    /// When <see langword="true"/> (default) the runner issues
+    /// <c>PRAGMA journal_mode=WAL</c> on each migration call. Set to <see langword="false"/>
+    /// if the host application manages SQLite journal mode itself.
+    /// </param>
+    public static BoxProvisioningOptions AddSqliteTrippedTopics(
+        this BoxProvisioningOptions options,
+        IAmARelationalDatabaseConfiguration configuration,
+        string tableName = "BrighterTrippedTopics",
+        bool enableWalMode = true)
+    {
+        options.Add(services =>
+        {
+            RegisterSharedRoleImpls(services);
+            services.AddSingleton<IAmABoxProvisioner>(sp =>
+                TrippedTopicsProvisioner.Create(tableName, null, configuration, _ =>
+                    new SqliteBoxMigrationRunner(
+                        new SqliteTrippedTopicsMigrationCatalog(tableName),
+                        configuration, options.MigrationLockTimeout, enableWalMode,
+                        tracer: sp.GetService<IAmABrighterTracer>(), scope: options.MigrationHistoryScope)));
+        });
+        return options;
+    }
+
     // Shared by the outbox and inbox registrations; TryAdd makes calling both safe.
     private static void RegisterSharedRoleImpls(IServiceCollection services)
     {

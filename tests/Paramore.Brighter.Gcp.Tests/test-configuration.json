@@ -68,6 +68,21 @@
       "CollectionName": "Spanner"
     }
   },
+  "TrippedTopicStores": {
+    "Spanner": {
+      "StoreType": "Paramore.Brighter.Outbox.Spanner.SpannerTrippedTopicStore",
+      "StoreProvider": "Paramore.Brighter.Gcp.Tests.Spanner.CircuitBreaker.SpannerTrippedTopicStoreProvider",
+      "Category": "Spanner",
+      "CollectionName": "Spanner"
+    },
+    "Firestore": {
+      "StoreType": "Paramore.Brighter.Outbox.Firestore.FirestoreTrippedTopicStore",
+      "StoreProvider": "Paramore.Brighter.Gcp.Tests.Firestore.CircuitBreaker.FirestoreTrippedTopicStoreProvider",
+      "Category": "Firestore",
+      "CollectionName": "Firestore",
+      "RacingEndGap": 4813
+    }
+  },
   "GatewayConformance": {
     "SubscriptionType": "Paramore.Brighter.MessagingGateway.GcpPubSub.GcpPubSubSubscription"
   }

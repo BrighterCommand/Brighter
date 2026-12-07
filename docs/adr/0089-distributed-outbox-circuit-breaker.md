@@ -5,7 +5,7 @@ status: Accepted
 author:
   - "Ian Cooper"
 created: 2026-10-25
-summary: "Every outbox circuit-breaker trip now ends after a fixed elapsed time. Phase 1 gives InMemoryOutboxCircuitBreaker a 5-minute MaximumTripDuration on an injected TimeProvider. Phase 2 adds an opt-in DistributedOutboxCircuitBreaker that shares trips through a provisioned table beside the outbox (MsSql, PostgreSql and MySql first), ends each trip one trip length (a 50-second CooldownDuration plus an optional ClockSkewLeeway) after its latest stamp, coalesces writes per dispatch call, falls back to its own view when the store fails, and is refreshed by every running sweeper, without changing IAmAnOutboxCircuitBreaker."
+summary: "Every outbox circuit-breaker trip now ends after a fixed elapsed time. Phase 1 gives InMemoryOutboxCircuitBreaker a 5-minute MaximumTripDuration on an injected TimeProvider. Phase 2 adds an opt-in DistributedOutboxCircuitBreaker that shares trips through a provisioned table beside the outbox (MsSql, PostgreSql and MySql first, then Sqlite, Spanner, MongoDb, DynamoDB, DynamoDB V4 and Firestore through ADR 0093), ends each trip one trip length (a 50-second CooldownDuration plus an optional ClockSkewLeeway) after its latest stamp, coalesces writes per dispatch call, falls back to its own view when the store fails, and is refreshed by every running sweeper, without changing IAmAnOutboxCircuitBreaker."
 tags:
   - "circuit-breaker"
   - "outbox"
@@ -23,6 +23,24 @@ Accepted
 
 This ADR amends ADR 0028 (`0028-support-circuit-breaking-of-topics.md`), ADR 0085 (`0085-track-outbox-sweeper-state-and-publish-gauges.md`) and ADR 0086 (`0086-sweeper-remedy-health-checks.md`). It also amends ADR 0058 (`0058-outbox-circuit-breaker-trip-logging.md`): the Reset log names its cause, and the distributed breaker has its own announcer rules and span tag. *Scope* lists exactly which parts change.
 
+Amended 2026-11-07: the three SQL trip stores derive from a public abstract class, `RelationDatabaseTrippedTopicStore`, in `Paramore.Brighter`, modelled on `RelationDatabaseOutbox`. A smells review of the first three stores found the same rules written out three times. See *The shared base class for the SQL stores*. No decision above changes: the roles, the table, the SQL operations and the constructors are as written.
+
+Amended 2026-11-09: the store's one `ReadAsync`, which marked expired rows ended and returned both the marked rows and the live rows, is split into `EndExpiredAsync` and `ReadLiveAsync`. A review of the SQL stores found that a read that changes the table hides its side effect: a second call returns different rows, and nothing in the name or the contract says so. `EndExpiredAsync` is the one atomic claim and keeps the guarantee that each ended row goes to exactly one caller. `ReadLiveAsync` changes nothing. The breaker makes both calls under one `StoreTimeout`, so a sweep's worst case does not change. See *How a read ends trips*, *`IAmATrippedTopicStore`* and alternative 16. Every other decision stands: the roles, the table, the write, the ended marker, soft delete and the constructors.
+
+Amended 2026-11-14: `EndExpiredAsync` and `ReadLiveAsync` take one `TripWindow` in place of the pair `(now, tripLength)`. A smells review found the pair a data clump that every store, and the breaker, carried together and combined the same way (`now - tripLength`). `TripWindow` is a public `readonly record struct TripWindow(DateTimeOffset Now, TimeSpan TripLength)` in `Paramore.Brighter.CircuitBreaker` with a computed `Cutoff`, which is `Now - TripLength`. The types are unreleased, so the signature changes before release. Behaviour is unchanged.
+
+Amended 2026-11-15: the three trip stores gain a constructor that takes the `IAmARelationalDatabaseConfiguration` the trip table was provisioned with, and use its `SchemaName` when `schemaName` is null. `Add{Backend}TrippedTopics` already created the table in the configuration's schema when `schemaName` was null, so a store built without the configuration looked for it in the connection's default schema and every call failed. The existing constructor is unchanged.
+
+Amended 2026-11-15: the store timeout is enforced by one timer, not two (see `IAmATrippedTopicStore`), and the Phase 2 *Ended rows are always announced* rule records the one case it does not cover, an `EndExpiredAsync` call that times out. No decision above changes.
+
+Amended 2026-11-15: `SqlBoxProvisioner`'s constructor throws `ArgumentOutOfRangeException` for a box type other than Outbox or Inbox. Its protected constructor used to accept any `BoxType` and its ternaries mapped every other value to the inbox table, so the new `BoxType.TrippedTopics` would have provisioned the wrong table. Trip tables are provisioned by `TrippedTopicsProvisioner`, not by this class. No decision above changes.
+
+Amended 2026-11-16: a live row that a read returns with a stamp later than the reader's clock plus `ClockSkewLeeway` is treated as skewed. The breaker does not list the topic from it, and logs a Warning naming the topic and the stamp. The store keeps the later of two stamps, so one host with a fast clock would otherwise hold a topic on every instance for the skew plus the trip length, and no correctly clocked instance could overwrite it. The store keeps the later stamp, so a correctly clocked instance cannot overwrite the row: it stays until its trip length runs out, and a reader honours it again once its own clock reaches the stamp less the leeway. The writer applies the same rule to the stamp a write returns: when `StoredTripTime` is later than its clock plus the leeway, it logs the same Warning and holds the topic from the stamp it wrote, not the stored one. A skewed host therefore costs a late, bounded trip, not a long one. The stores are unchanged. Two limits are deliberate: the distributed breaker does not apply `MaximumTripDuration`, because the trip length is the cooldown plus the leeway on every instance, and a trip an instance holds only because the store is unreachable is judged by the wall clock, so hosts must run NTP, as the risk table says.
+
+Amended 2026-11-16: a failed store read logs a Warning with the exception only when its failure type differs from the one already recorded, which is when the instance enters fallback or the failure changes. A repeat of the same type logs at Debug. A trip table that was never provisioned fails every read on every instance, and the Warning would otherwise carry a stack trace on every sweeper tick. A read timeout follows the same rule, with `timeout` as its failure type: the first logs a Warning and a repeat logs at Debug. A skewed row is logged once for each topic and stamp. Write failures and write timeouts log as before.
+
+Amended 2026-11-20: ADR 0093 (`0093-trip-stores-for-every-outbox.md`) adds a trip store for each outbox backend that lacked one: Sqlite, Spanner, MongoDb, DynamoDB, DynamoDB V4 and Firestore. Each is provisioned by the route its outbox already uses. Sqlite and Spanner use Box Provisioning, MongoDb and Firestore use their configuration's `TrippedTopics` collection, and DynamoDB uses a `TrippedTopicItem` table definition. The store contract suite is now generated, and one generated suite tests every store. A document store may let its database delete rows by TTL. The TTL has a floor of 7 days, and FR-4.4 records one exception: a Reset that no instance announces when the database deletes a row before any call ends it. Everything else in this ADR stands. The edits ADR 0093 lists are made below.
+
 ## Context
 
 The outbox sweeper leaves a circuit-broken topic out of its sweeps until the topic's cooldown ends. Today the cooldown is a count of sweeps, kept in each process, and it advances only on a sweep that obtained the distributed lock. An instance that stops obtaining the lock keeps its trips for ever, and when it next obtains the lock it holds back messages for a topic whose broker recovered long ago. No other instance can see or end those trips, and the health signals hide them rather than end them.
@@ -32,7 +50,7 @@ The outbox sweeper leaves a circuit-broken topic out of its sweeps until the top
 The requirements' *Definitions* section defines **instance**, **deployment**, **sweeper instance**, **running sweeper**, **active sweeper**, **trip**, **re-trip**, **tripped topic**, **cooldown cycle**, **cooldown count**, **maximum trip duration (D)**, **cooldown duration (C)**, **trip end (reset)**, **distributed circuit breaker**, **shared trip store**, **store failure**, **view**, **dispatch call**, **unshared trip** and **fallback view**. This ADR uses them exactly as defined there. ADR 0085's *Terms* block defines **the record** and **snapshot**. Five words are this ADR's own.
 
 - **Trip length**: C plus `ClockSkewLeeway`. A distributed trip is live while the time since its stamp is less than the trip length. Every rule below that says a trip "has ended" or "has run out" means this. *Why a user-set leeway for clock skew* gives the leeway.
-- **Trip table**: the shared trip store as this ADR builds it, one table beside the outbox. *The trip table and the SQL stores* gives its schema.
+- **Trip table**: the shared trip store as this ADR builds it, one table or collection in the outbox's database. *The trip table and the SQL stores* gives the schema of the SQL tables, and ADR 0093 gives the others.
 - **Stamp**: the wall-clock time at which an instance recorded a trip, cut down to a whole number of microseconds when it is taken. Every store holds at least microsecond precision, so the trip table stores the stamp unchanged and a stamp read back equals the stamp written.
 - **Trip batch**: the object that holds one dispatch call's trips and writes them once. *`IAmAnOutboxCircuitBreakerAsync` and `IAmATripBatch`* gives its contract.
 - **Refresh**: a store read that the sweeper starts and no sweep awaits. *Refresh on every running sweeper* gives its rules.
@@ -57,12 +75,12 @@ The requirements' *Definitions* section defines **instance**, **deployment**, **
 - **FR-3.5, FR-3.6, FR-3.7, NFR-2, NFR-3**: the mediator uses the new async role. A trip batch updates the view at once and makes one batched store write per dispatch call, in a `finally`, before the sweep returns. Confirmation callbacks use a pending write per topic that runs off the callback thread.
 - **FR-3.9, FR-5.2**: a failed write logs a Warning and leaves the trip unshared. Nothing throws to the caller.
 - **FR-4, FR-4.1, FR-4.2, FR-4.3**: every instance judges a distributed trip by its own clock against the stored stamp. Cooldown cycles do nothing to a distributed trip.
-- **FR-4.4**: one read operation marks ended entries as ended with a conditional update that returns the marked rows. Only the instance whose update marked a row announces its Reset. A write over an unmarked row whose trip length has run out announces it too (row 4 of *How a write is announced*).
+- **FR-4.4**: one operation, `EndExpiredAsync`, marks ended entries as ended with a conditional update that returns the marked rows. The read of live entries, `ReadLiveAsync`, changes nothing. Only the instance whose update marked a row announces its Reset. A write over an unmarked row whose trip length has run out announces it too (row 4 of *How a write is announced*).
 - **FR-4A, NFR-4 (freshness)**: `TimedOutboxSweeper` starts a refresh on every tick before its lock attempt, and from a timer while a sweep overruns. A refresh is never awaited, and the breaker waits on at most one refresh at a time.
 - **FR-5, FR-5.1, FR-5.3 to FR-5.8**: a store failure or timeout leaves the breaker on its fallback view. The view is bounded by the trip length, and the fallback state follows the read-failed and unshared rules exactly.
 - **FR-6, FR-6.1, FR-6.2**: unchanged per-topic exclusion through `OutstandingMessagesAsync`.
 - **FR-7.1, FR-7.3**: Brighter still registers no breaker. The user registers the distributed breaker as a singleton.
-- **FR-7.4, NFR-7**: `InMemoryTrippedTopicStore` in core. `MsSqlTrippedTopicStore`, `PostgreSqlTrippedTopicStore` and `MySqlTrippedTopicStore` in the existing Outbox packages, with provisioning in the existing BoxProvisioning packages.
+- **FR-7.4, NFR-7**: `InMemoryTrippedTopicStore` in core. `MsSqlTrippedTopicStore`, `PostgreSqlTrippedTopicStore` and `MySqlTrippedTopicStore` in the existing Outbox packages, deriving from `RelationDatabaseTrippedTopicStore` in core, with provisioning in the existing BoxProvisioning packages. ADR 0093 covers the six other stores: Sqlite, Spanner, MongoDb, DynamoDB, DynamoDB V4 and Firestore.
 - **NFR-6 (C half)**: stamps are instance time taken when the trip occurs. Every judgement that a trip has ended uses the trip length.
 - **FR-8.6 (distributed)**: the announcer rules in *How a write is announced* and *How a read ends trips*. The counter's attribute set does not change.
 - **FR-8.1, FR-8.2, FR-8.5, FR-8.7**: a breaker that implements `IAmASharedOutboxCircuitBreaker` is reported on every running sweeper from its view, without `IsActive` gating.
@@ -75,7 +93,7 @@ The requirements' *Definitions* section defines **instance**, **deployment**, **
 
 - **One batched write per dispatch call (FR-3.5, FR-3.7, NFR-2, NFR-3, AC-36).** The store takes all of a call's topics in one operation. "One write per distinct topic" counts topic entries written, not store calls.
 - **A new breaker reads before it lists (AC-12).** A recreated breaker lists a stored trip after its first read or refresh, because `TrippedTopics` never touches the store.
-- **Ending a trip marks a row and never deletes it (FR-4.4).** Wherever a requirement says an ended entry is removed, finds it gone or is not yet removed, it means marks the entry ended and finds it already ended. The view and `TrippedTopics` never list an ended row.
+- **Ending a trip marks a row and never deletes it (FR-4.4).** Wherever a requirement says an ended entry is removed, finds it gone or is not yet removed, it means marks the entry ended and finds it already ended. The view and `TrippedTopics` never list an ended row. On a document store with a TTL, the database may delete a row once its expiry has passed. The store itself still never deletes one.
 - **`CooldownCount` stays live (FR-2.1, AC-6).** "Options are read once at construction" applies to D, C, the leeway and the store timeout. The in-memory breaker keeps reading `CooldownCount` at each trip, as it does today (NFR-1).
 - **"In flight" means a write the breaker is waiting on (FR-3.7, NFR-2, AC-30).** A write abandoned after four times `StoreTimeout` no longer counts, so two writes of one topic can run at once in the database after a guard release.
 - **Store timeout of at least one second (NFR-3).** NFR-3 asks for a positive store timeout. The drivers' command timeouts are whole seconds, so the floor is one second.
@@ -88,8 +106,8 @@ The requirements' *Definitions* section defines **instance**, **deployment**, **
   - "On each sweep the OnTick method will be called to decrement the CoolDownCount". The cooldown no longer advances only on the lock holder's sweep. An in-memory trip also ends at D. A distributed trip ends one trip length after its latest stamp.
   - "If a topic exceeds a configurable failure threshold within a time window" and "reset failure count on success". These were never built. As built, a single failed publish trips a topic, and a success does not end a trip. This ADR records that rule and does not change it.
   ADR 0028's problem statement, the `trippedTopics` filter on `OutstandingMessagesAsync` and the bulk-dispatch change stand.
-- **ADR 0085**: the decision "reading the DI-registered `IAmAnOutboxCircuitBreaker` only while the sweeper is active" now holds only for breakers that do not implement `IAmASharedOutboxCircuitBreaker`. For a shared breaker, the tripped-topics gauge reads the breaker on every running sweeper. ADR 0085's statement that `TimedOutboxSweeper`'s schedule and lock protocol stay unchanged still holds. The sweeper gains one optional constructor parameter and starts refreshes.
-- **ADR 0086**: the `tripped_topics` row's "applies when" becomes "the sweeper is active, or the sweeper is running and the breaker shares trips". The invariant "an inactive sweeper never touches the breaker" holds only for breakers that do not share trips. The condition table gains `tripped_topics_store_unavailable`.
+- **ADR 0085**: the decision "reading the DI-registered `IAmAnOutboxCircuitBreaker` only while the sweeper is active" now holds only for breakers that do not implement `IAmASharedOutboxCircuitBreaker`. For a shared breaker, the tripped-topics gauge reads the breaker on every running sweeper. The gauge looks the breaker up on every running sweeper, for any breaker, and a lookup that throws records 0 and logs the fault whether or not the sweeper is active. ADR 0085's statement that `TimedOutboxSweeper`'s schedule and lock protocol stay unchanged still holds. The sweeper gains one optional constructor parameter and starts refreshes.
+- **ADR 0086**: the `tripped_topics` row's "applies when" becomes "the sweeper is active, or the sweeper is running and the breaker shares trips". The invariant "an inactive sweeper never touches the breaker" holds only for breakers that do not share trips, and covers reading the breaker, not looking it up: the check looks the breaker up on every running sweeper, so a lookup that throws reports `tripped_topics_unreadable` whether or not the sweeper is active. The condition table gains `tripped_topics_store_unavailable`.
 - **ADR 0088**: not amended. The new condition's `Data` is one `exception_type` string inside the shared `RemedyCondition` values, which is the existing key and shape. The value is the short type name. `tripped_topics_unreadable` writes the full name today, and aligning it is outside this ADR.
 - **ADR 0058 (trip logging)**: extended. The in-memory Reset log names its cause. For the distributed breaker, one Trip or ReTrip is announced per coalesced write, and the instance that ends the row announces the Reset. The span gains one optional attribute, `circuit_breaker.cooldown_duration`. The counter's attribute set does not change.
 
@@ -98,8 +116,16 @@ The requirements' *Definitions* section defines **instance**, **deployment**, **
 - When a topic trips, retry policy, failure thresholds and half-open probing. ADR 0028, as amended above, and the resilience pipeline cover them.
 - The sync `Dispatch()` path, which never trips. ADR 0058 records that gap.
 - Distributed breakers for the control bus. `ControlBusSenderFactory` and `ControlBusReceiverBuilder` keep their private `InMemoryOutboxCircuitBreaker`, which gains D.
-- Trip stores for Sqlite, DynamoDB, MongoDb, Firestore and Spanner. *Why the outbox database* states what a later backend must provide.
 - The lock-acquisition and lock-handover gaps for per-instance and third-party breakers (spec 0038 FR-6A.6). ADR 0085 covers them, and they stay.
+
+### Where this ADR sits
+
+| ADR | Decides |
+| --- | --- |
+| **0089-distributed-outbox-circuit-breaker** *(this one)* | **The distributed outbox circuit breaker with elapsed-time cooldown, its trip store contract, and the MsSql, PostgreSql and MySql stores** |
+| 0093-trip-stores-for-every-outbox | A trip store for each of the other six outbox backends, provisioned by that outbox's route, and one generated suite for every store |
+
+Every outbox circuit-breaker trip ends after a fixed elapsed time, on whichever outbox backend the deployment shares it through.
 
 ### A tripped topic outlives its cooldown on an instance that stops sweeping
 
@@ -200,7 +226,7 @@ Six invariants follow from the diagram.
 - **One write per distinct topic per dispatch call (FR-3.7, NFR-2).** The batch keeps the latest stamp per topic and writes once, in one store operation.
 - **The stored stamp only moves forward (FR-3.8).** The store keeps the later of stored and written, and the writer's view takes the stored stamp.
 - **Elapsed time ends a trip, judged locally (FR-4).** Every instance compares its own clock with the stamp. Sweep counts and lock ownership play no part.
-- **A Reset has exactly one announcer while the store works (FR-4.4).** The row goes to exactly one ender, through a conditional update that marks it ended or an upsert over an unmarked entry whose trip length has run out.
+- **A Reset has exactly one announcer while the store works (FR-4.4).** The row goes to exactly one ender, through a conditional update that marks it ended or an upsert over an unmarked entry whose trip length has run out. The one exception is a document store with a TTL, where the database can delete a row at least 5 days after its trip ran out, before any call ended it. No instance then announces that Reset.
 - **No read waits on the store from a health signal (NFR-4).** `TrippedTopics` returns the view under a short lock and never does I/O.
 
 #### How a write is announced
@@ -221,7 +247,7 @@ Before it applies a row 4 or 5 outcome, the writer checks the stored stamp in th
 
 #### How a read ends trips
 
-One read operation does two things in one round trip, or one transaction on MySQL. It marks as ended every unmarked row whose stamp is at or before the reader's clock minus the trip length, and returns exactly the rows it marked. Then it returns the remaining unmarked rows. The reader announces one Reset for each row it marked. A second instance's update finds no unmarked row to mark, so it announces nothing. The store never deletes rows, so the application's database user needs no `DELETE` permission. A separate purge script, run under a different account, removes ended rows (see *The trip table and the SQL stores*). An instance whose read merely finds a row already ended announces nothing (FR-4.4).
+A read is two store calls, made in this order and under one `StoreTimeout`. `EndExpiredAsync` marks as ended every unmarked row whose stamp is at or before the window's cutoff (the reader's clock minus the trip length), and returns exactly the rows it marked. `ReadLiveAsync` then returns the unmarked rows whose stamp is after that cutoff. Both calls take the same `TripWindow`. Only `EndExpiredAsync` changes the table. `ReadLiveAsync` changes nothing, so a caller can repeat it freely. The reader announces one Reset for each row `EndExpiredAsync` returned. A second instance's `EndExpiredAsync` finds no unmarked row to mark, so it announces nothing. The marking has committed by the time `ReadLiveAsync` runs, and no other instance can announce those rows, so the reader announces them even when `ReadLiveAsync` then fails or times out. The store never deletes rows, so the application's database user needs no `DELETE` permission. A separate purge script, run under a different account, removes ended rows (see *The trip table and the SQL stores*). On a document store with a TTL, the database also deletes rows when their expiry passes (ADR 0093, *How trip rows are removed*). An instance whose read merely finds a row already ended announces nothing (FR-4.4).
 
 A re-trip that races the update is never lost (NFR-5). If the upsert commits first, the row's stamp is fresh and the update does not match it. If the update commits first, the upsert revives the ended row and announces a Trip when its stamp is later than the ended stamp, and otherwise leaves the row ended and announces nothing.
 
@@ -259,7 +285,7 @@ The view after a successful read follows these rules.
 
 - **Merge.** The view is the store's unmarked rows merged with this instance's unshared, held, pending and recently written trips that have not ended. The later stamp wins per topic.
 - **Stale reads.** Each read takes a sequence number when it starts. A read older than one already applied has its `Live` rows discarded, so a slow refresh cannot undo a newer sweep read.
-- **Ended rows are always announced.** A stale read still keeps its `Ended` rows. The read marked them and is their only announcer. The breaker announces each Reset and removes the topic from the view when the view's stamp is no later than the ended stamp.
+- **Ended rows are always announced.** A stale read, and a read whose `ReadLiveAsync` call fails or times out after `EndExpiredAsync` succeeded, still keep the rows `EndExpiredAsync` returned. That call marked them and is their only announcer. The breaker announces each Reset and removes the topic from the view when the view's stamp is no later than the ended stamp. A read whose `EndExpiredAsync` call itself times out is the exception: the breaker stops waiting and cancels the call, so the rows it marks after that, in the window before the cancellation reaches the database, are announced by no instance. The row is ended in the store, so every instance's next read drops the trip, and a later write of the topic revives it. The cost is a missing Reset log and span. A second case, on a document store with a TTL, has the same cost: the database deletes a row before any call ends it, or before a MongoDb `EndExpiredAsync` reads back the row it marked. That needs at least 5 days with no sweep, refresh or write of the topic, because the TTL has a floor of 7 days. No instance then announces that trip's Reset, and a later write of the topic inserts a fresh row and announces a Trip (FR-4.4).
 - **Recently written trips.** A trip that this instance wrote stays in the merge until a read that started after the write completed has been applied. A read that started before the write cannot drop it.
 - **Recovery write.** After a successful read, any unshared trip that has not ended is submitted as a batch write of its own, outside the refresh guard (OQ-5). The write always runs in the background. `ReadTrippedTopicsAsync` never awaits it, so a sweep's worst case stays one read plus one batched write.
 
@@ -272,6 +298,7 @@ flowchart LR
         Async["IAmAnOutboxCircuitBreakerAsync and IAmATripBatch (new)"]
         Shared["IAmASharedOutboxCircuitBreaker (new)"]
         StoreRole["IAmATrippedTopicStore (new)"]
+        RelStore["RelationDatabaseTrippedTopicStore (new, abstract)"]
         InMem["InMemoryOutboxCircuitBreaker (time bound, Phase 1)"]
         Dist["DistributedOutboxCircuitBreaker (new)"]
         MemStore["InMemoryTrippedTopicStore (new)"]
@@ -286,6 +313,7 @@ flowchart LR
         Dist --> StoreRole
         Dist --> Opts
         MemStore --> StoreRole
+        RelStore --> StoreRole
         Mediator --> IFace
         Mediator --> Async
         Meter --> Shared
@@ -307,7 +335,7 @@ flowchart LR
     end
     Sweeper --> Shared
     Check --> Shared
-    SqlStores --> StoreRole
+    SqlStores --> RelStore
     TripProv --> BoxTypeNode
     Catalogs --> SqlStores
     AddExt --> TripProv
@@ -327,9 +355,10 @@ Every dependency points into core, or from a BoxProvisioning backend package int
 | Offers awaited trips and reads | `IAmAnOutboxCircuitBreakerAsync` (core, new role) | Creates a trip batch; reads tripped topics asynchronously | doing | `OutboxProducerMediator` |
 | Collects one dispatch call's trips and writes them once | `IAmATripBatch` (core, new role) | Updates the view at once; keeps the latest stamp per topic; writes once; never throws, for Brighter's breaker | knowing, doing | the breaker that created it |
 | Declares that trips are shared, and reports on the store | `IAmASharedOutboxCircuitBreaker` (core, new role) | Starts a refresh without blocking; reports the fallback state and the latest failure | doing, knowing | `TimedOutboxSweeper`, `SweeperMeter`, `OutboxSweeperInvestigateHealthCheck` |
-| Stores trips durably for a deployment | `IAmATrippedTopicStore` (core, new role) | Upserts the later stamp and returns the prior; marks ended rows and returns exactly those; reads unmarked rows | knowing, doing | the database |
+| Stores trips durably for a deployment | `IAmATrippedTopicStore` (core, new role) | Upserts the later stamp and returns the prior; ends expired rows and returns exactly those (`EndExpiredAsync`); reads the live rows and changes nothing (`ReadLiveAsync`) | knowing, doing | the database |
 | Stores trips in memory, for tests | `InMemoryTrippedTopicStore` (core, new) | The store contract under one lock | knowing, doing | none |
-| Stores trips in one SQL dialect | `MsSqlTrippedTopicStore`, `PostgreSqlTrippedTopicStore`, `MySqlTrippedTopicStore` (Outbox packages, new) | The store contract in that dialect; publishes its DDL | doing | `IAmARelationalDbConnectionProvider` |
+| Holds what the SQL stores share | `RelationDatabaseTrippedTopicStore` (core, new, abstract) | Rejects a write that names a topic twice and orders topics ordinally; rounds the command timeout up to whole seconds; creates commands and parameters; maps rows to `TopicTrip` and `TripWriteResult`; retries once on a deadlock the derived store recognises | knowing, doing | `IAmARelationalDbConnectionProvider` |
+| Stores trips in one SQL dialect | `MsSqlTrippedTopicStore`, `PostgreSqlTrippedTopicStore`, `MySqlTrippedTopicStore` (Outbox packages, new) | The store contract in that dialect: its SQL and quoting, its write and read shape, its deadlock predicate and its connection and transaction handling; publishes its DDL and purge SQL | doing | `RelationDatabaseTrippedTopicStore`, `IAmARelationalDbConnectionProvider` |
 | Provisions the trip table | `TrippedTopicsProvisioner` (BoxProvisioning, new) | Runs the backend's migration runner for the trip table | doing | `IAmABoxMigrationRunner` |
 | Knows the trip table's migrations | `{Backend}TrippedTopicsMigrationCatalog` (BoxProvisioning backends, new) | Returns the V1 migration and the fresh-install DDL | knowing | the backend's store `GetDDL` |
 | Starts refreshes on its schedule | `TimedOutboxSweeper` (Outbox.Hosting, changed) | Requests a refresh on each tick and while a sweep overruns | doing | `IAmASharedOutboxCircuitBreaker`, `TimeProvider` |
@@ -416,21 +445,27 @@ Implementing this interface is the declaration that a breaker shares trips (FR-8
 ```csharp
 public interface IAmATrippedTopicStore
 {
-    Task<TrippedTopicStoreRead> ReadAsync(DateTimeOffset now, TimeSpan tripLength, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<TopicTrip>> EndExpiredAsync(TripWindow window, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<TopicTrip>> ReadLiveAsync(TripWindow window, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<TripWriteResult>> WriteAsync(IReadOnlyList<TopicTrip> trips, CancellationToken cancellationToken = default);
+}
+
+public readonly record struct TripWindow(DateTimeOffset Now, TimeSpan TripLength)
+{
+    public DateTimeOffset Cutoff => Now - TripLength;
 }
 
 public readonly record struct TopicTrip(RoutingKey Topic, DateTimeOffset TripTime);
 public readonly record struct TripWriteResult(RoutingKey Topic, DateTimeOffset? PriorTripTime, DateTimeOffset StoredTripTime, bool LeftEnded);
-public sealed record TrippedTopicStoreRead(IReadOnlyList<TopicTrip> Live, IReadOnlyList<TopicTrip> Ended);
 ```
 
 | Member | Input | Output | Error conditions |
 | --- | --- | --- | --- |
-| `ReadAsync` | the reader's clock, and the trip length | `Ended`: unmarked rows stamped at or before `now` minus `tripLength` that this call marked ended, with `EndedAt` set to `now`. `Live`: the remaining unmarked rows | Throws on a store failure. Honours the token. A row appears in `Ended` for exactly one caller |
-| `WriteAsync` | distinct topics with stamps | Per topic, the prior stamp (null when the row was inserted or was marked ended, whether it is revived or not), the stored stamp, which is the later of the two, and `LeftEnded`, true when the row is marked ended after the write | `ArgumentException` for duplicate topics. Throws on a store failure. All-or-nothing in one transaction. Rows are written in ordinal topic order |
+| `EndExpiredAsync` | the window: the reader's clock (`Now`) and the trip length | The unmarked rows stamped at or before `window.Cutoff` that this call marked ended, with `EndedAt` set to `window.Now`. A row is returned to exactly one caller | Throws on a store failure. Honours the token |
+| `ReadLiveAsync` | the window: the reader's clock (`Now`) and the trip length | The unmarked rows stamped after `window.Cutoff`. Changes nothing | Throws on a store failure. Honours the token |
+| `WriteAsync` | distinct topics with stamps | Per topic, the prior stamp (null when the row was inserted or was marked ended, whether it is revived or not), the stored stamp, which is the later of the two, and `LeftEnded`, true when the row is marked ended after the write | `ArgumentException` for duplicate topics. Throws on a store failure. All-or-nothing in one transaction for the relational stores. The MongoDb and DynamoDB stores are atomic per topic, and Firestore is all-or-nothing per 500 topics. Rows are written in ordinal topic order |
 
-The breaker enforces `StoreTimeout` around every call in two ways. It passes a token from `TimeProvider.CreateCancellationTokenSource`, and it stops waiting through `WaitAsync` on the breaker's `TimeProvider`. Both are available on `netstandard2.0` through `Microsoft.Bcl.TimeProvider`, which core already references. An abandoned store task has a continuation that observes its exception, so the exception is never unobserved.
+The breaker enforces `StoreTimeout` around every call with one timer. It passes the store a token from `TimeProvider.CreateCancellationTokenSource`, linked to the caller's token, and it waits on that same token through `WaitAsync` on the breaker's `TimeProvider`. A second timer is not used: two timers of the same length can fire in either order, and the wait giving up first would dispose the token's source before it cancelled, leaving the store call running uncancelled. Both are available on `netstandard2.0` through `Microsoft.Bcl.TimeProvider`, which core already references. An abandoned store task has a continuation that observes its exception, so the exception is never unobserved. The two calls of a read count as one call here: one token, one wait, so a read costs at most one `StoreTimeout`.
 
 #### `DistributedOutboxCircuitBreaker`
 
@@ -472,9 +507,24 @@ The topic length and the collation match the outbox's `Topic` column in each dia
 | Operation | MsSql | PostgreSql | MySql |
 | --- | --- | --- | --- |
 | Write, one transaction, topics in ordinal order | `UPDATE ... WITH (UPDLOCK, SERIALIZABLE) SET PriorTripTime = CASE WHEN EndedAt IS NULL THEN TripTime END, EndedAt = CASE WHEN EndedAt IS NOT NULL AND @t <= TripTime THEN EndedAt END, TripTime = CASE WHEN @t > TripTime THEN @t ELSE TripTime END OUTPUT INSERTED.PriorTripTime, INSERTED.TripTime, INSERTED.EndedAt`, then `INSERT` with the same `OUTPUT` when `@@ROWCOUNT` is 0. The store runs one such pair per topic, in ordinal topic order, inside one transaction and one command batch. The key-range lock serialises two first trips | One `INSERT ... VALUES (...) ON CONFLICT (topic) DO UPDATE SET prior_trip_time = CASE WHEN t.ended_at IS NULL THEN t.trip_time END, ended_at = CASE WHEN t.ended_at IS NOT NULL AND EXCLUDED.trip_time <= t.trip_time THEN t.ended_at END, trip_time = GREATEST(t.trip_time, EXCLUDED.trip_time) RETURNING topic, prior_trip_time, trip_time, ended_at` | `INSERT ... VALUES (...) ON DUPLICATE KEY UPDATE PriorTripTime = IF(EndedAt IS NULL, TripTime, NULL), EndedAt = IF(EndedAt IS NOT NULL AND VALUES(TripTime) <= TripTime, EndedAt, NULL), TripTime = GREATEST(TripTime, VALUES(TripTime))`, then `SELECT Topic, PriorTripTime, TripTime, EndedAt ... WHERE Topic IN (...)` in the same transaction |
-| Read | One batch: `UPDATE ... SET EndedAt = @now OUTPUT INSERTED.Topic, INSERTED.TripTime WHERE EndedAt IS NULL AND TripTime <= @cutoff`, then `SELECT ... WHERE EndedAt IS NULL` | One batch: `UPDATE ... SET ended_at = @now WHERE ended_at IS NULL AND trip_time <= @cutoff RETURNING ...`, then `SELECT ... WHERE ended_at IS NULL` | One transaction at `REPEATABLE READ`, set explicitly: `SELECT ... WHERE EndedAt IS NULL AND TripTime <= @cutoff FOR UPDATE`, `UPDATE` with the same predicate, then `SELECT ... WHERE EndedAt IS NULL` |
+| End expired | One statement: `UPDATE ... SET EndedAt = @now OUTPUT INSERTED.Topic, INSERTED.TripTime WHERE EndedAt IS NULL AND TripTime <= @cutoff` | One statement: `UPDATE ... SET ended_at = @now WHERE ended_at IS NULL AND trip_time <= @cutoff RETURNING topic, trip_time` | One transaction at `REPEATABLE READ`, set explicitly: a plain `SELECT` finds the expired topics, then one `SELECT ... WHERE Topic IN (...) AND EndedAt IS NULL AND TripTime <= @cutoff FOR UPDATE` over them re-checks the predicate under the rows' locks, and one `UPDATE ... WHERE Topic IN (...)` marks the rows it returned. Locking by primary key avoids the gap locks a ranged `FOR UPDATE` takes, which deadlocked with overlapping batch writes |
+| Read live | `SELECT Topic, TripTime ... WHERE EndedAt IS NULL AND TripTime > @cutoff`, no transaction | The same `SELECT` in PostgreSQL names | The same `SELECT` in MySQL names |
 
-SQL Server and PostgreSQL evaluate every right-hand side of `SET` against the old row. MySQL evaluates assignments left to right, so `PriorTripTime` is assigned first, `EndedAt` second and `TripTime` last, and each assignment reads only columns that are not yet assigned, so every one sees the old row. The `VALUES()` form works on every MySQL 8.0 release and on MariaDB. MySQL deprecates it from 8.0.20, and a later store version can move to the row alias. SQL Server has no `GREATEST` before 2022, so the store uses `CASE`. `Live` is whatever the final `SELECT` returns for unmarked rows, that is rows with a NULL `EndedAt`. The batch does not remove an `Ended` topic from `Live` by name, so a row that another instance revived between the two statements stays live. The MySQL store sets `REPEATABLE READ` for the read transaction so that the locking `SELECT` and the `UPDATE` see the same rows. Writing topics in ordinal order gives every instance the same lock order, which prevents deadlocks between overlapping batches. Each store publishes `public static string GetDDL(string tableName, string? schemaName = null)`, as the outbox builders do (`SqlOutboxBuilder.GetDDL`), for users who do not use box provisioning. Each store also publishes `GetPurgeSql(string tableName, string? schemaName = null)`, a parameterised `DELETE` of the rows whose `EndedAt` is earlier than the UTC timestamp bound to the parameter `@EndedBefore`. The operator picks the retention by choosing that timestamp, so the method takes no retention argument, and it deletes only marked rows, never an unmarked one. Brighter never runs it. An operator runs it under an account with `DELETE` permission, so the application account needs only `SELECT`, `INSERT` and `UPDATE`.
+SQL Server and PostgreSQL evaluate every right-hand side of `SET` against the old row. MySQL evaluates assignments left to right, so `PriorTripTime` is assigned first, `EndedAt` second and `TripTime` last, and each assignment reads only columns that are not yet assigned, so every one sees the old row. The `VALUES()` form works on every MySQL 8.0 release and on MariaDB. MySQL deprecates it from 8.0.20, and a later store version can move to the row alias. SQL Server has no `GREATEST` before 2022, so the store uses `CASE`. `ReadLiveAsync` returns rows with a NULL `EndedAt` and a stamp after the cutoff, so a row that has run out but is not yet marked is not live. A row that another instance revives between the two calls of a read is live in the second. The MySQL store sets `REPEATABLE READ` for the end-expired transaction so that the locking `SELECT` and the `UPDATE` see the same rows. On MariaDB, with `innodb_snapshot_isolation` on, that transaction raises `ER_CHECKREAD` (1020) when it locks a row another transaction has committed since the snapshot, and MariaDB rolls the transaction back as it does for a deadlock. `MySqlTrippedTopicStore` treats 1020 as retryable, so the shared retry runs the call once more. MySQL does not raise 1020 for this. Writing topics in ordinal order gives every instance the same lock order, which prevents deadlocks between overlapping batches. Each store publishes `public static string GetDDL(string tableName, string? schemaName = null)`, as the outbox builders do (`SqlOutboxBuilder.GetDDL`), for users who do not use box provisioning. Each store also publishes `GetPurgeSql(string tableName, string? schemaName = null)`, a parameterised `DELETE` of the rows whose `EndedAt` is earlier than the UTC timestamp bound to the parameter `@EndedBefore`. The operator picks the retention by choosing that timestamp, so the method takes no retention argument, and it deletes only marked rows, never an unmarked one. Brighter never runs it. An operator runs it under an account with `DELETE` permission, so the application account needs only `SELECT`, `INSERT` and `UPDATE`.
+
+#### The shared base class for the SQL stores
+
+`RelationDatabaseTrippedTopicStore` is a public abstract class in `Paramore.Brighter.CircuitBreaker` that implements `IAmATrippedTopicStore`. It follows `RelationDatabaseOutbox`: core holds what the dialects share, protected, and each Outbox package derives a store that supplies its dialect. The base is public because the stores live in other assemblies and `InternalsVisibleTo` is not used. Its members are `protected`, so the public surface that Brighter's users depend on is the type itself and the stores' constructors, `GetDDL` and `GetPurgeSql`, which do not change. The type is new and unreleased, so adding it is source compatible.
+
+| The base holds | Each derived store holds |
+| --- | --- |
+| The constructor's connection provider, table name and optional command timeout | Its SQL text and identifier quoting |
+| The rule that a write names each topic once (`ArgumentException`) and applies topics in ordinal order | The shape of its write and read: one batch on MsSql, one `INSERT ... RETURNING` on PostgreSql, an upsert plus a `SELECT` and a `REPEATABLE READ` read on MySql |
+| The command timeout rounded up to whole seconds, minimum one, applied to every command | Its `IsDeadlock` predicate: SQL Server 1205, PostgreSQL SQLSTATE 40P01, MySQL ER_LOCK_DEADLOCK 1213, and MariaDB ER_CHECKREAD 1020 |
+| Command and parameter creation, and mapping rows to `TopicTrip` and `TripWriteResult` | Connection and transaction handling |
+| `RunWithDeadlockRetryAsync`, which runs an operation, retries it once when `IsDeadlock` says its failure was a deadlock, and never loops. `IsDeadlock` is protected virtual and returns false | Its `GetDDL` and `GetPurgeSql` |
+
+Connection and transaction handling stays in the derived stores because `Paramore.Brighter` and `Paramore.Brighter.Outbox.MsSql` target `netstandard2.0`, which has no `await using`, `DisposeAsync` or `BeginTransactionAsync`. The PostgreSql and MySql stores can use them, and the MsSql store cannot, so the base assumes none of them. The retry is written once, so the deadlock tests per backend (T2.60a to T2.60c) check the predicate and the retry against a real database and the second-deadlock case is checked in review once, not three times. The base does not depend on a dialect, so no test reaches it other than through a derived store.
 
 #### Provisioning the trip table
 
@@ -482,7 +532,7 @@ SQL Server and PostgreSQL evaluate every right-hand side of `SET` against the ol
 
 #### Health signals
 
-`SweeperMeter.ObserveTrippedTopics` and `OutboxSweeperInvestigateHealthCheck` follow the ladder in *Store failure and the health signals*. For a breaker that does not share trips, they read it only while active, exactly as today. For a shared breaker, they read the view and `StoreStatus` on every running sweeper. A running sweeper is one whose record exists and whose snapshot is not stopped. This also holds before `StartAsync`, because `OutboxSweeperState` has no started flag. The requirements' "has started" is read that way, and the effect is harmless: the view of a sweeper that has not started holds no store trips. The new condition is:
+`SweeperMeter.ObserveTrippedTopics` and `OutboxSweeperInvestigateHealthCheck` follow the ladder in *Store failure and the health signals*. Both look the breaker up on every running sweeper, because the ladder needs to know whether it shares trips. A lookup that throws is a fault on any running sweeper: the check reports `tripped_topics_unreadable` and the gauge records 0 and logs it, as an active sweeper does today. For a breaker that does not share trips, they read it only while active, exactly as today. For a shared breaker, they read the view and `StoreStatus` on every running sweeper. A running sweeper is one whose record exists and whose snapshot is not stopped. This also holds before `StartAsync`, because `OutboxSweeperState` has no started flag. The requirements' "has started" is read that way, and the effect is harmless: the view of a sweeper that has not started holds no store trips. The new condition is:
 
 | Check | Condition name | Applies when | Remedy kind | Values in `Data` |
 | --- | --- | --- | --- | --- |
@@ -497,10 +547,11 @@ Brighter adds no `AddDistributedOutboxCircuitBreaker` extension. Today the break
 | Type | Constructor | Notes |
 | --- | --- | --- |
 | `MsSqlTrippedTopicStore`, `PostgreSqlTrippedTopicStore`, `MySqlTrippedTopicStore` | `(IAmARelationalDbConnectionProvider connectionProvider, string tableName = "BrighterTrippedTopics", string? schemaName = null, TimeSpan? commandTimeout = null)` | `commandTimeout` defaults to 2 seconds, the default `StoreTimeout`. The store rounds it up to whole seconds, minimum one |
+| `MsSqlTrippedTopicStore`, `PostgreSqlTrippedTopicStore`, `MySqlTrippedTopicStore` | `(IAmARelationalDatabaseConfiguration configuration, IAmARelationalDbConnectionProvider connectionProvider, string tableName = "BrighterTrippedTopics", string? schemaName = null, TimeSpan? commandTimeout = null)` | The schema is `schemaName`, or the configuration's `SchemaName` when `schemaName` is null, the same rule `Add{Backend}TrippedTopics` applies. Use it when the configuration sets a schema |
 | `{Backend}TrippedTopicsMigrationCatalog` | `(string tableName, string? schemaName = null)` | Built by `Add{Backend}TrippedTopics`, once per registration. It is not a shared singleton, because the trip table's name is not in `IAmARelationalDatabaseConfiguration` |
 | `Add{Backend}TrippedTopics` | `(this BoxProvisioningOptions options, IAmARelationalDatabaseConfiguration configuration, string tableName = "BrighterTrippedTopics", string? schemaName = null)` | Registers the provisioner and a catalog for that table name |
 
-The user passes the same table name to the store and to the provisioning extension. The docs state this, and both default to the same name. A registration looks like this.
+The user passes the same table name to the store and to the provisioning extension, and builds the store from the same configuration when it sets a schema. The docs state this, and both default to the same name. A registration looks like this.
 
 ```csharp
 services.AddSingleton<IAmAnOutboxCircuitBreaker>(sp => new DistributedOutboxCircuitBreaker(
@@ -520,12 +571,14 @@ The sweeper, the meter and the check find the same instance through `IAmAnOutbox
 | Paramore.Brighter | `OutboxCircuitBreakerOptions` | `CooldownDuration`, `ClockSkewLeeway`, `StoreTimeout` | 2 |
 | Paramore.Brighter | `CircuitBreakerSpanInfo`, `BrighterSemanticConventions`, `BrighterTracer` | An optional `CooldownDuration` property and the `circuit_breaker.cooldown_duration` attribute that `CreateCircuitBreakerSpan` sets when it is present | 2 |
 | Paramore.Brighter | `IAmAnOutboxCircuitBreakerAsync`, `IAmATripBatch`, `IAmASharedOutboxCircuitBreaker`, `TrippedTopicStoreStatus` | New, in `Paramore.Brighter.CircuitBreaker` | 2 |
-| Paramore.Brighter | `IAmATrippedTopicStore`, `TopicTrip`, `TripWriteResult`, `TrippedTopicStoreRead`, `InMemoryTrippedTopicStore`, `DistributedOutboxCircuitBreaker` | New, in `Paramore.Brighter.CircuitBreaker` | 2 |
+| Paramore.Brighter | `IAmATrippedTopicStore`, `TopicTrip`, `TripWriteResult`, `InMemoryTrippedTopicStore`, `DistributedOutboxCircuitBreaker` | New, in `Paramore.Brighter.CircuitBreaker` | 2 |
+| Paramore.Brighter | `RelationDatabaseTrippedTopicStore` | New, abstract, in `Paramore.Brighter.CircuitBreaker` | 2 |
 | Paramore.Brighter | `OutboxProducerMediator` | Uses a trip batch per dispatch call and the async read, when the breaker implements the async role | 2 |
 | Paramore.Brighter | `SweeperMeter` | No `IsActive` gating for a shared breaker | 2 |
+| Paramore.Brighter | `OutboxSweeperSnapshot` | New public `ReadsTrippedTopicsFrom(IAmAnOutboxCircuitBreaker)`, which both health signals share; the positional members are unchanged | 2 |
 | Paramore.Brighter.Outbox.Hosting | `TimedOutboxSweeper` | Optional `IAmAnOutboxCircuitBreaker?` constructor parameter; refresh requests; overrun timer | 2 |
 | Paramore.Brighter.Outbox.Hosting | `OutboxSweeperInvestigateHealthCheck` | Shared-breaker rule; `TrippedTopicsStoreUnavailable` condition | 2 |
-| Paramore.Brighter.Outbox.MsSql, .PostgreSql, .MySql | `{Backend}TrippedTopicStore` | New | 2 |
+| Paramore.Brighter.Outbox.MsSql, .PostgreSql, .MySql | `{Backend}TrippedTopicStore` | New, deriving from `RelationDatabaseTrippedTopicStore` | 2 |
 | Paramore.Brighter.BoxProvisioning | `BoxType`, `BoxProvisioningHostedService` | `TrippedTopics` value and its ordering | 2 |
 | Paramore.Brighter.BoxProvisioning | `TrippedTopicsProvisioner` | New | 2 |
 | Paramore.Brighter.BoxProvisioning.MsSql, .PostgreSql, .MySql | `{Backend}TrippedTopicsMigrationCatalog`, `Add{Backend}TrippedTopics`, `{Backend}BoxDetectionHelper.DiscriminatorFor` | New, new, one case | 2 |
@@ -536,10 +589,10 @@ The following stay unchanged:
 - The `ListedTopicsCircuitBreaker` and `ThrowingOutboxCircuitBreaker` test doubles.
 - `ServiceCollectionExtensions.OutboxCircuitBreaker`, which still resolves with `GetService`, so the breaker stays opt-in.
 - The sweeper's schedule (`NextDue`), its lock resource and protocol, and its three outcomes.
-- `OutboxSweeperState`, `OutboxSweeperSnapshot`, `RemedyCheckConvention` and `RemedyCondition`.
+- `OutboxSweeperState`, `RemedyCheckConvention` and `RemedyCondition`.
 - The `paramore.brighter.circuit_breaker.trips` counter and its attributes, and the positional members of `CircuitBreakerSpanInfo`.
 - The sync `Dispatch()` path, and the explicit path's choice not to consult tripped topics.
-- `SqlBoxProvisioner`, `SqlBoxMigrationRunner` and every outbox and inbox catalog.
+- `SqlBoxMigrationRunner` and every outbox and inbox catalog. `SqlBoxProvisioner` keeps its behaviour for an outbox or an inbox; see the 2026-11-15 amendment on its box type.
 - The control-bus breakers, which stay in-memory.
 
 ### Technology Choices
@@ -548,7 +601,7 @@ The requirements leave fourteen open questions to this ADR. The table answers ea
 
 | Question | Answer |
 | --- | --- |
-| OQ-1 store | The outbox database: a trip table beside the outbox, provisioned by box provisioning. MsSql, PostgreSql and MySql ship first |
+| OQ-1 store | The outbox database: a trip table or collection beside the outbox, provisioned by the outbox's own route. MsSql, PostgreSql and MySql shipped first. ADR 0093 adds Sqlite, Spanner, MongoDb, DynamoDB, DynamoDB V4 and Firestore |
 | OQ-2 default D | 5 minutes |
 | OQ-3 default selection | Opt-in. Brighter registers no breaker |
 | OQ-4 skew bound | The user sets `ClockSkewLeeway`, default zero. A distributed trip lasts at least C on every instance when the leeway is at least the clock skew |
@@ -567,7 +620,7 @@ The requirements leave fourteen open questions to this ADR. The table answers ea
 
 Every deployment that needs a shared breaker already has a durable outbox. Not every deployment has a lock store that can hold data. `IDistributedLock` exposes only obtain and release. Azure Blob has a lock and no outbox. Sqlite and Spanner have an outbox and no lock. The outbox database is reachable with credentials and a connection provider that the application already configures, so the stores add no package (NFR-7). A Redis or cache store would add infrastructure and a dependency for every user who opts in.
 
-MsSql, PostgreSql and MySql ship first because each has a lock provider, so each supports a multi-instance deployment today, and each has a box-provisioning package. A later backend (Sqlite, DynamoDB, MongoDb, Firestore, Spanner) must provide five things:
+MsSql, PostgreSql and MySql shipped first because each has a lock provider, so each supports a multi-instance deployment, and each has a box-provisioning package. ADR 0093 adds the rest. Sqlite and Spanner need a store without a lock provider, because trips survive restarts and several processes can share one database. Every backend must provide five things:
 
 - an atomic per-topic upsert that keeps the later stamp and returns the prior one and whether the row is left ended;
 - a marking of unmarked rows at or before a cutoff as ended, returning each marked row to exactly one caller;
@@ -575,7 +628,7 @@ MsSql, PostgreSql and MySql ship first because each has a lock provider, so each
 - durability across restarts;
 - a fixed number of operations per read, or a stated bound if the backend cannot mark a range in one operation.
 
-DynamoDB can do the first with `ReturnValues = ALL_OLD`. Its conditional updates are per item, so its read cost grows with the number of ended trips, and its ADR must state that bound.
+DynamoDB does the first with `ReturnValues = ALL_OLD`. Its conditional updates are per item, so its read cost is not fixed. ADR 0093 gives the bound: P scan pages plus k updates. Its scan reads every row, rows marked ended included, so P grows with them, and ending k rows costs k updates. Firestore's cost is fixed per call. `ReadLiveAsync` costs one RPC, and `EndExpiredAsync` costs one RPC, or one plus three per batch of 500 (AC-55). ADR 0093 names the provisioning extension or table definition of each store: Sqlite `AddSqliteTrippedTopics`, with `GetDDL` and `GetPurgeSql` on `SqliteTrippedTopicStore`; Spanner `AddSpannerTrippedTopics`, with `GetDDL`, `GetIndexDDL` and `GetPurgeSql` on `SpannerTrippedTopicStore`; MongoDb `IAmAMongoDbConfiguration.TrippedTopics`; DynamoDB and DynamoDB V4 a `TrippedTopicItem` table definition, built through `DynamoDbTableFactory` and `DynamoDbTableBuilder`; and Firestore `FirestoreConfiguration.TrippedTopics`.
 
 #### Why 5 minutes for D
 
@@ -591,7 +644,7 @@ The default is zero, so a deployment that does nothing gets the exact boundaries
 
 #### Why 2 seconds for the store timeout, and why it is not tied to `TimerInterval`
 
-A trip-table operation on a healthy outbox database takes milliseconds, so 2 seconds marks a store as failed long before a sweep feels it. The worst case for one sweep is one read plus one batched write, 4 seconds in total. That is less than the default 5-second `TimerInterval`. The breaker lives in core and is built before, and apart from, any `TimedOutboxSweeperOptions`, and request-only instances have no sweeper. So the timeout is the breaker's own option, and the docs advise keeping it at or under half of `TimerInterval`. A `TimerInterval` of one second cannot meet that advice or the freshness bound with the one-second floor, so such a deployment gets a slower view after a store failure and nothing worse. The one-second floor matches the whole-second command timeout of the drivers. The 60-second ceiling rejects values that would let a hung database stall a sweep, and a refresh, for minutes.
+A trip-table operation on a healthy outbox database takes milliseconds, so 2 seconds marks a store as failed long before a sweep feels it. The worst case for one sweep is one read plus one batched write, 4 seconds in total. A read is two store calls under one `StoreTimeout`, so the split does not change this. That is less than the default 5-second `TimerInterval`. The breaker lives in core and is built before, and apart from, any `TimedOutboxSweeperOptions`, and request-only instances have no sweeper. So the timeout is the breaker's own option, and the docs advise keeping it at or under half of `TimerInterval`. A `TimerInterval` of one second cannot meet that advice or the freshness bound with the one-second floor, so such a deployment gets a slower view after a store failure and nothing worse. The one-second floor matches the whole-second command timeout of the drivers. The 60-second ceiling rejects values that would let a hung database stall a sweep, and a refresh, for minutes.
 
 #### Why the sweeper's tick drives refresh, plus an overrun timer
 
@@ -655,14 +708,14 @@ Phase 1 ends here. It changes no interface, no package graph and no health signa
 10. **Behavioural: the mediator uses the async role.** In `BackgroundDispatchUsingAsync` (`:740-790`), keep `CoolDown()` at `:749`. Replace the `TrippedTopics` argument at `:763` with `await ReadTrippedTopicsAsync` when the breaker implements the async role. Create a batch around the dispatch and call `WriteAsync` first in the `finally` at `:791`. The mediator wraps `BeginTripBatch` and `WriteAsync` in a try/catch that logs a Warning (if `BeginTripBatch` throws, the call trips through the sync `TripTopic`), and releases the semaphore in a nested `finally`, so a third-party `BeginTripBatch` or `WriteAsync` that throws neither replaces the dispatch exception nor skips the release (NFR-9). In `ClearOutboxAsync` (`:447-498`), create one batch around the whole loop and write it in the outer `finally`. The confirmation callbacks at `:946` and `:1040` keep the sync `TripTopic`. Tests cover AC-8, AC-9, AC-24 (distributed), AC-39 and AC-41.
 11. **Behavioural: the sweeper starts refreshes.** In `src/Paramore.Brighter.Outbox.Hosting/TimedOutboxSweeper.cs`, add a trailing `IAmAnOutboxCircuitBreaker? circuitBreaker = null` parameter to the constructor (`:75-95`). In `SweepUntilStopped` (`:164-187`), request a refresh before `Sweep()` at `:178`, and create the overrun timer once with an infinite due time. Arm it at the start of `Sweep()` (`:224`) and disarm it in a `finally`. Dispose it in the loop's `finally` (`:183`). Guard every request as `Record` does (`:286-290`). Tests cover AC-16, including the held sweep, and that an in-memory breaker creates no timer.
 12. **Behavioural: health signals.** Change `SweeperMeter.ObserveTrippedTopics` (`src/Paramore.Brighter/Observability/SweeperMeter.cs:123-130`) and `OutboxSweeperInvestigateHealthCheck.TrippedTopicsConditionOrNone` (`src/Paramore.Brighter.Outbox.Hosting/HealthChecks/OutboxSweeperInvestigateHealthCheck.cs:104-117`) to the ladder. Add the `TrippedTopicsStoreUnavailable` constant beside `:49-55`. Tests cover AC-26 to AC-29, and all existing `Sweeping/` and `Observability/Metrics/` tests stay green (AC-27, AC-31).
-13. **Behavioural: SQL stores.** Add `MsSqlTrippedTopicStore` in `src/Paramore.Brighter.Outbox.MsSql/`, `PostgreSqlTrippedTopicStore` in `src/Paramore.Brighter.Outbox.PostgreSql/` and `MySqlTrippedTopicStore` in `src/Paramore.Brighter.Outbox.MySql/`, each with `GetDDL` and the constructor in *Constructing and registering the pieces*, over the package's existing connection provider.
+13. **Behavioural: SQL stores.** Add `RelationDatabaseTrippedTopicStore` in `src/Paramore.Brighter/CircuitBreaker/` once the first three stores show what they share (T2.59d). Add `MsSqlTrippedTopicStore` in `src/Paramore.Brighter.Outbox.MsSql/`, `PostgreSqlTrippedTopicStore` in `src/Paramore.Brighter.Outbox.PostgreSql/` and `MySqlTrippedTopicStore` in `src/Paramore.Brighter.Outbox.MySql/`, each with `GetDDL` and the constructor in *Constructing and registering the pieces*, over the package's existing connection provider.
 14. **Behavioural: provisioning.** Append `TrippedTopics` to `src/Paramore.Brighter.BoxProvisioning/BoxType.cs:29-41` and order it in `BoxProvisioningHostedService.cs:111-118`. Add `TrippedTopicsProvisioner`. In each relational backend package, add the catalog that calls the store's `GetDDL` (as `MsSqlOutboxMigrationCatalog.cs:97` calls `SqlOutboxBuilder.GetDDL`), the `Add{Backend}TrippedTopics` extension beside `AddMsSqlOutbox` (`MsSqlBoxProvisioningExtensions.cs:17`), and the case in `DiscriminatorFor` (for example `MsSqlBoxDetectionHelper.cs:199-204`), named `TripTime` for MsSql and MySql and `trip_time` for PostgreSql (`PostgreSqlBoxDetectionHelper.cs:245-247` uses lower-case names).
 15. **Behavioural: real-database tests.** Run the step 7 contract suite against each store, plus AC-33, in `tests/Paramore.Brighter.MSSQL.Tests`, `tests/Paramore.Brighter.PostgresSQL.Tests` and `tests/Paramore.Brighter.MySQL.Tests`. Add provisioning tests for fresh install, re-run and hand-created tables.
 16. **Docs.** Add an amendment note to the Status sections of ADRs 0028, 0058, 0085 and 0086 that points here. Complete the FR-9.2 release notes. List the BrighterCommand/Docs changes in the pull request (FR-9.3, AC-35): the circuit-breaker page with registration as a singleton and the clock assumption, the Telemetry page with `max` rather than `sum`, and the health-check page with the new condition.
 
 #### Testing strategy
 
-Core behaviour is proved in `tests/Paramore.Brighter.Core.Tests` with `FakeTimeProvider` and `InMemoryTrippedTopicStore`, so every boundary in FR-1.3 and FR-4.3 is exact. Multi-instance criteria run two or three breakers, each with its own mediator and its own `FakeTimeProvider`, over one store. AC-32 offsets two fake clocks by a skew, sets `ClockSkewLeeway` to that skew, and then to half of it. Failure criteria use store doubles that block for ever, throw, count operations, or apply writes in a chosen order. The counting double counts topics written, so the 50 topic entries in AC-36 are counted as entries, not store calls. Sweeper criteria drive `TimedOutboxSweeper` with lock and mediator doubles, as the existing `Sweeping/` tests do. Production stores are tested against real databases only, in their backend test projects, never against mocks. Those tests reuse the core store contract suite, and they repeat the concurrent-trip test against the database, because the database's locking, not the breaker, makes FR-3.3 true. AC-12 asserts that the recreated breaker lists `orders` after its first `ReadTrippedTopicsAsync`, because a new breaker's view holds no store trips until a read. AC-38 is a package-graph test on a project that references only `Paramore.Brighter`.
+Core behaviour is proved in `tests/Paramore.Brighter.Core.Tests` with `FakeTimeProvider` and `InMemoryTrippedTopicStore`, so every boundary in FR-1.3 and FR-4.3 is exact. Multi-instance criteria run two or three breakers, each with its own mediator and its own `FakeTimeProvider`, over one store. AC-32 offsets two fake clocks by a skew, sets `ClockSkewLeeway` to that skew, and then to half of it. Failure criteria use store doubles that block for ever, throw, count operations, or apply writes in a chosen order. The counting double counts topics written, so the 50 topic entries in AC-36 are counted as entries, not store calls. Sweeper criteria drive `TimedOutboxSweeper` with lock and mediator doubles, as the existing `Sweeping/` tests do. Production stores are tested against real databases only, in their backend test projects, never against mocks. Those tests run the generated store contract suite (ADR 0093, *How the suite is generated and enforced*), which covers the three SQL stores and the six later stores: Sqlite, Spanner, MongoDb, DynamoDB, DynamoDB V4 and Firestore. They repeat the concurrent-trip test against the database, because the database's locking, not the breaker, makes FR-3.3 true. AC-12 asserts that the recreated breaker lists `orders` after its first `ReadTrippedTopicsAsync`, because a new breaker's view holds no store trips until a read.
 
 ## Consequences
 
@@ -680,7 +733,7 @@ Core behaviour is proved in `tests/Paramore.Brighter.Core.Tests` with `FakeTimeP
 
 - Core gains ten public types. The Outbox packages gain three stores, and the BoxProvisioning packages gain one provisioner, three catalogs and three extension methods. Each one is public API to support.
 - A failed publish on the async request path now costs a database write, of up to `StoreTimeout`, before `PostAsync` returns (FR-3.5).
-- The read operation updates rows, so the application's database user needs `UPDATE` on the trip table, and a "read" is not read-only. Ended rows stay until an operator runs the purge script, which needs a separate `DELETE` permission.
+- `EndExpiredAsync` updates rows, so the application's database user needs `UPDATE` on the trip table, as `WriteAsync` already does. `ReadLiveAsync` needs `SELECT` only. A read costs a fixed number of round trips, whatever the number of topics. Ended rows stay until an operator runs the purge script, which needs a separate `DELETE` permission. On a document store with a TTL, the database deletes them once their expiry has passed, and a row it deletes before any call ended it costs that trip's Reset (ADR 0093).
 - A Reset is announced when an instance marks the row ended, which can be up to `TimerInterval` plus the store timeout after the trip ends. If no instance reads, no Reset is announced until one does.
 - Telemetry differs between breakers. The in-memory breaker announces every failed message. The distributed breaker announces once per coalesced write.
 - The command timeout is a separate constructor value that the user must keep equal to `StoreTimeout`. A mismatch lengthens how long an abandoned call runs in the database.
@@ -690,14 +743,14 @@ Core behaviour is proved in `tests/Paramore.Brighter.Core.Tests` with `FakeTimeP
 - The MySQL upsert uses `VALUES()`, which MySQL deprecates from 8.0.20.
 - `TimedOutboxSweeper` gains a timer and a constructor parameter, and a running but inactive sweeper now looks up the breaker on each observation.
 - A request-only instance retries its unshared trips only when it next trips a topic, so a lone failed write on a quiet instance is never shared. The trip still ends after the trip length and sharing stays best-effort (FR-3.9).
-- Sqlite, DynamoDB, MongoDb, Firestore and Spanner users cannot use the distributed breaker until a backend ships.
 
 ### Risks and Mitigations
 
 | Risk | Mitigation |
 | --- | --- |
 | A store that ignores cancellation holds a sweep beyond `StoreTimeout`, or piles up abandoned calls against the outbox's connection pool | The breaker stops waiting through `WaitAsync` on its `TimeProvider`, observes the abandoned task, holds its in-flight guards until that task completes or four times `StoreTimeout` has passed, and every SQL store takes a command timeout, rounded up to whole seconds, that the user sets to the value of `StoreTimeout` |
-| Two instances' batches deadlock on overlapping topics, or a read deadlocks with a write | Every store writes topics in ordinal order inside one transaction. A store retries once on a deadlock error (SQL Server 1205, PostgreSQL SQLSTATE 40P01, MySQL ER_LOCK_DEADLOCK). A second failure is a store failure, and the instance falls back |
+| Two instances' batches deadlock on overlapping topics, or a read deadlocks with a write | Every store writes topics in ordinal order inside one transaction. A store retries once on a deadlock error (SQL Server 1205, PostgreSQL SQLSTATE 40P01, MySQL ER_LOCK_DEADLOCK), through the one retry template in `RelationDatabaseTrippedTopicStore`. A second failure is a store failure, and the instance falls back |
+| Two MySQL sweepers end the same trip on MariaDB | `EndExpiredOnceAsync` reads at `REPEATABLE READ`, then locks the rows. With `innodb_snapshot_isolation` on, MariaDB raises `ER_CHECKREAD` (1020) and rolls that transaction back when the other sweeper has committed first. `MySqlTrippedTopicStore.IsDeadlock` treats 1020 as retryable, so the same template runs the call once more. A second failure is a store failure |
 | Two first trips both insert and both announce a Trip | MsSql takes a key-range lock (`SERIALIZABLE`). PostgreSql and MySql use a native upsert on the primary key. AC-11 runs against each real database |
 | A slow refresh overwrites a newer sweep read in the view, or drops a trip this instance has just written | Reads carry a sequence number. An older result keeps only its `Ended` rows. A written trip stays in the merge until a later read has been applied |
 | A clock steps backwards and lengthens distributed trips | Documented: hosts must run NTP. The in-memory breaker uses a monotonic clock |
@@ -737,6 +790,8 @@ Core behaviour is proved in `tests/Paramore.Brighter.Core.Tests` with `FakeTimeP
 **14. Supersede ADR 0028.** **Rejected because** most of ADR 0028 still governs the code, and a superseded ADR is skipped as prior art by default.
 
 **15. Delete ended rows with a conditional `DELETE` that returns them.** **Rejected because** it needs `DELETE` permission for every instance's application account on every read. Marking a row ended needs only `UPDATE`, keeps the row for a revive, and moves the `DELETE` to a purge script that an operator runs under a separate account.
+
+**16. One `ReadAsync` that marks expired rows and returns both the marked and the live rows (the first design).** **Replaced because** a read that changes the table hides its side effect from its callers. A second call returns different rows, and the name and the contract said nothing about it. `EndExpiredAsync` is now the one atomic claim, so each ended row still goes to exactly one announcer, and `ReadLiveAsync` changes nothing. The cost is a second round trip per read, under the same `StoreTimeout`. A third design, ending trips by time alone with no marker and no claim, was not taken. The ended marker drives the write announcements (`LeftEnded`, rows 3 to 6) and the single Reset announcer, so removing it is a redesign, not a refactoring.
 
 ## References
 

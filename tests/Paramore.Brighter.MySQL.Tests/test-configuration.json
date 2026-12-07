@@ -13,5 +13,11 @@
       "Category": "MySQL",
       "CollectionName": "MySQLBinaryOutbox"
     }
+  },
+  "TrippedTopicStore": {
+    "StoreType": "Paramore.Brighter.Outbox.MySql.MySqlTrippedTopicStore",
+    "StoreProvider": "Paramore.Brighter.MySQL.Tests.CircuitBreaker.MySqlTrippedTopicStoreProvider",
+    "Category": "MySQL",
+    "CollectionName": "MySqlTrippedTopicStore"
   }
 }
