@@ -66,7 +66,7 @@ The rule that `Attach` is atomic is tested in tasks 8 and 17. The rule that an u
 **Paths.**
 - New Core tests go in `tests/Paramore.Brighter.Core.Tests/OutboxNotifications` (raising and delivery), `tests/Paramore.Brighter.Core.Tests/OutboxMaxAge` (sweep and `InMemoryOutbox` queries), and the existing `tests/Paramore.Brighter.Core.Tests/Archiving`.
 - New DI tests go in `tests/Paramore.Brighter.Extensions.AspNetCore.Tests/OutboxNotifications`.
-- The hand-written tests of task 24 go in `tests/Paramore.Brighter.Extensions.Tests/Outbox`, and those of task 25 in `tests/Paramore.Brighter.MSSQL.Tests/Outbox` and `tests/Paramore.Brighter.MySQL.Tests/Outbox`.
+- The hand-written tests of task 24 go in `tests/Paramore.Brighter.Extensions.Tests/Outbox`, and those of task 25 in `tests/Paramore.Brighter.MSSQL.Tests/Outbox` and `tests/Paramore.Brighter.MySQL.Tests/Outbox`, and those of task 26 in `tests/Paramore.Brighter.DynamoDB.Tests/Outbox` and `tests/Paramore.Brighter.DynamoDB.V4.Tests/Outbox`.
 - Generated store tests are cited by their parent folder. They land in the folders where each store's generated outbox tests already live, for example `Sqlite.Tests/Outbox/Binary/Generated`, `DynamoDB.Tests/Outbox/Generated` and `Gcp.Tests/Outbox/Firestore/Generated`.
 
 ---
@@ -902,13 +902,29 @@ ADR: steps 11, 12 and 13; Key Component `IRelationalDatabaseOutboxExpiryQueries`
 - [ ] **TEST + IMPLEMENT: 26 — DynamoDB and DynamoDB.V4 apply both bounds**
   - Depends on: 23
   - Runs against: DynamoDB Local in Docker (`docker-compose-dynamodb.yaml`).
-  - Test files: the generated files from task 23 in `tests/Paramore.Brighter.DynamoDB.Tests/Outbox/Generated` and the matching folder of `tests/Paramore.Brighter.DynamoDB.V4.Tests` (AC-50, AC-56, the negative-shard case). GENERATED — no `/tdd:test-first`; RED was seen in task 23.
-  - Test should verify: every generated test passes on both packages. The existing `When_retrieving_outstanding_messages_should_exclude_tripped_topics` stays green.
+  - Test location: "tests/Paramore.Brighter.DynamoDB.Tests/Outbox" and "tests/Paramore.Brighter.DynamoDB.V4.Tests/Outbox" for the hand-written tests, beside each package's `When_a_topic_message_hashes_to_a_negative_shard_should_count_it`, set up as that test is, each with its own table and a `FakeTimeProvider`
+  - Test files, in order:
+    1. The generated files from task 23 in `tests/Paramore.Brighter.DynamoDB.Tests/Outbox/Generated` and the matching folder of `tests/Paramore.Brighter.DynamoDB.V4.Tests` (AC-50, AC-56, the negative-shard case). GENERATED — no `/tdd:test-first`; RED was seen in task 23. They pass `"Topic"` whenever they ask for only the expired messages, and no message is stamped exactly at a cutoff.
+    2. `When_dynamodb_reads_only_expired_messages_without_a_topic_arg_should_return_those_before_the_cutoff.cs` in `tests/Paramore.Brighter.DynamoDB.Tests/Outbox` (without `"Topic"`, the read uses the topic of `OnlyExpiredArgsKey`; the cutoff stays strict)
+       - **USE COMMAND**: `/tdd:test-first when dynamodb reads only expired messages without a topic arg should return those before the cutoff`
+    3. `When_dynamodb_reads_only_expired_messages_without_a_topic_arg_should_return_those_before_the_cutoff.cs` in `tests/Paramore.Brighter.DynamoDB.V4.Tests/Outbox` (the same on DynamoDB.V4)
+       - **USE COMMAND**: `/tdd:test-first when dynamodb reads only expired messages without a topic arg should return those before the cutoff`
+    4. `When_dynamodb_reads_only_expired_messages_with_no_topic_should_return_an_empty_page.cs` in `tests/Paramore.Brighter.DynamoDB.Tests/Outbox` (an `OnlyExpiredArgsKey` value that holds no topic, without `"Topic"`, gives an empty page, as on the relational stores and `InMemoryOutbox`)
+       - **USE COMMAND**: `/tdd:test-first when dynamodb reads only expired messages with no topic should return an empty page`
+    5. `When_dynamodb_reads_only_expired_messages_with_no_topic_should_return_an_empty_page.cs` in `tests/Paramore.Brighter.DynamoDB.V4.Tests/Outbox` (the same on DynamoDB.V4)
+       - **USE COMMAND**: `/tdd:test-first when dynamodb reads only expired messages with no topic should return an empty page`
+
+    Each hand-written test is written once the generated files pass on its package. Tests 2 and 3 fail at that point, because without `"Topic"` the read takes the scan. Once the read takes the key's topic, they still fail until the upper bound sits one tick below the cutoff, because `BETWEEN` includes both ends. Tests 4 and 5 are written once tests 2 and 3 pass. They fail at that point, because a key with no topic leaves the read without a topic, so it still takes the scan and returns every outstanding message.
+  - Test should verify:
+    - Every generated test passes on both packages. The existing `When_retrieving_outstanding_messages_should_exclude_tripped_topics` stays green.
+    - With `OnlyExpiredArgsKey` and no `"Topic"`, a message stamped one tick before the cutoff is returned and one stamped exactly at the cutoff is not, on both packages.
+    - With an `OnlyExpiredArgsKey` value that holds no topic and no `"Topic"`, the page is empty on both packages.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Read both keys beside the `"Topic"` read in `OutstandingMessagesAsync` of each `DynamoDbOutbox`.
     - On the per-topic path (`OutstandingMessagesForTopicAsync`), put the bound in the key condition: a `BETWEEN` beside `KeyTopicOutstandingCreatedTimeExpression`, from the cutoff to one tick below now minus the minimum age, so the upper bound stays strict. With `OnlyExpiredArgsKey` the upper bound is one tick below the cutoff.
     - With `OnlyExpiredArgsKey`, read the shards from `-(NumberOfShards - 1)`.
+    - With `OnlyExpiredArgsKey` and no `"Topic"`, take the per-topic path with the key's topic. When the key holds no topic, return an empty page without a query.
     - Throw `ArgumentException` when `OnlyExpiredArgsKey` holds more than one topic.
     - With `ExcludeExpiredArgsKey` on the per-topic path, when the cutoff is not earlier than now minus the minimum age, return an empty page for the topic without a query.
     - On the scan (`ScanOutstandingIndexSegmentForMessages`), apply the bound in the same `Where` as the tripped-topic filter. The short page while a topic is tripped is the accepted departure from FR-18.
@@ -1479,7 +1495,7 @@ These tasks go beyond the criteria, each as risk mitigation:
 - 36.8, NFR-8 baseline: NFR-8 maps to no AC. This makes C-2's ban on interface members executable.
 - 22.8, causation replay keeps its stamp: pins the release-notes behaviour line on `InMemoryOutbox`, which implements causation tracking.
 - 28, CI step for the Firestore index: the query of task 29 needs the index in the GCP project the CI uses (C-4).
-- 5 (constructor probe, test 3), 11 (kind filter, test 3), 13.11 (shared producer), 14.6 (the four logger files), 17 (atomic clock, test 5), 18.13 (competing readers), 20 (stamp not write time, test 2; no registry, test 3), 21 (four query edge cases), 23 (several topics throw; a max age shorter than the minimum age), 24 (`NotSupportedException`, test 1; the store still read without an expiry key, test 2), 25 (the topic matches exactly on MsSql and MySql, tests 2 and 3), 26 (an empty page without a query), 31 (another producer registry, test 6), 33.4 (Expired not chosen, second file), 33.10 (the args of the expired query), 33.11 (a reply's lookup topic and stored topic): each pins an ADR decision with no AC of its own.
+- 5 (constructor probe, test 3), 11 (kind filter, test 3), 13.11 (shared producer), 14.6 (the four logger files), 17 (atomic clock, test 5), 18.13 (competing readers), 20 (stamp not write time, test 2; no registry, test 3), 21 (four query edge cases), 23 (several topics throw; a max age shorter than the minimum age), 24 (`NotSupportedException`, test 1; the store still read without an expiry key, test 2), 25 (the topic matches exactly on MsSql and MySql, tests 2 and 3), 26 (an empty page without a query; the key's topic without `"Topic"` and the strict cutoff, tests 2 and 3; a key with no topic, tests 4 and 5), 31 (another producer registry, test 6), 33.4 (Expired not chosen, second file), 33.10 (the args of the expired query), 33.11 (a reply's lookup topic and stored topic): each pins an ADR decision with no AC of its own.
 
 No other ADR amendment is needed. Every decision maps to a task.
 
@@ -1494,4 +1510,4 @@ The rest of the list:
 - 1 PROJECT;
 - 1 DOC.
 
-The store slices 26, 27 and 29 hold only generated tests, which were seen failing in task 23. Slice 25 also holds two hand-written tests, one for MsSql and one for MySql.
+The store slices 27 and 29 hold only generated tests, which were seen failing in task 23. Slices 25 and 26 also hold hand-written tests: one for MsSql and one for MySql in 25, and two for DynamoDB and two for DynamoDB.V4 in 26.
