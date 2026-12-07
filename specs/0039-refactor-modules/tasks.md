@@ -1806,7 +1806,7 @@ None. Two items were ruled before this list was approved:
   - **Retired**: ADR 0097 *Parse warnings* replaces this task's no-warning rule. A stray `#endif`, `#else` or `#elif` is a Roslyn error diagnostic that gives one warning line, and the members after it are still read from the recovered tree. `DirectiveBranches`, which this task would have changed, is deleted by T25.14. Replaced by T25.27 (case `stray-directive`, with a `warnings` block). Its command, test and gate lines are removed, so nothing reads it as a TDD task still to run; the box is ticked because the task list has no other closed state.
   - Traces to: ADR 0096 *Which files* (follows ADR 0093's directive rule); ADR 0093 (the scanner never throws); batch review of T18.6, 2026-12-03. Depends on: T18.9.
 
-- [ ] **TEST + IMPLEMENT: T18.11 — `not_in_baseline` lists every public type at the scope base that the baseline lacks, changed or not**
+- [x] **TEST + IMPLEMENT: T18.11 — `not_in_baseline` lists every public type at the scope base that the baseline lacks, changed or not**
   - **USE COMMAND**: `/tdd:test-first when a public type the baseline lacks is only made sealed in a changed file it should still be listed in not_in_baseline`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `not-in-baseline`); case `not-in-baseline` (extended)
