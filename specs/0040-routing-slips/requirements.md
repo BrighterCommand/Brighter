@@ -66,7 +66,8 @@ Each term is defined once here and used with this meaning throughout.
 - **Hand-off**: the command a slip names to run once every step is approved. On every valid slip it is `/spec:implement`.
 - **Starter command**: a command that creates a new spec directory on a given flow and copies that flow's slip into it. `/spec:new` is the starter for `feature`.
 - **Creation record**: whatever a starter command or the route-change command leaves behind to show which slip content it installed. The mechanism is for the ADR to decide.
-- **Route change**: replacing a spec's slip with a different flow's slip, done only through the route-change command.
+- **Route-change log**: the tracked file in a spec directory in which the route-change command records each run that passes its checks, appending the date, the previous flow, the new flow (the entry's **target flow**) and the reason. Earlier entries are kept.
+- **Route change**: replacing a spec's slip with a flow's current definition, which may be the flow the spec is already on, done only through the route-change command. Every route change is recorded in the route-change log.
 - **Tampered slip**: a spec slip that does not match its most recent creation record, as specified in FR-16.
 - **Legacy spec**: a spec directory with no `.flow` and no creation record. This covers every spec under `specs/` that existed before this change.
 - **Intent marker**: a file name that some flow definition in the flow-definition directory names as a step's approval marker, for example `.requirements-approved`, `.design-approved` or `.tasks-approved`. These belong to the intent phase, which ends at an approved `tasks.md`.
@@ -76,9 +77,11 @@ Each term is defined once here and used with this meaning throughout.
 - **Out-of-order approval**: a step is approved while an earlier step on the same slip is not.
 - **Detour**: an optional command the next-step guidance may suggest beside the required next step, attached on the slip to a step or to the hand-off, together with its **return point**: the step on the slip, or the hand-off, to go back to once the detour is done. A detour never satisfies or blocks a precondition, is not a step, and writes no routing state. Example: in the `light` fixture, a detour to `/refactor:smells` attached to the hand-off, whose return point is the hand-off, `/spec:implement`.
 - **Route resolver**: the deterministic, read-only procedure of FR-6. Whether it is one script or several is for the ADR to decide.
-- **Behaves as today**: for a given spec directory state, a command reaches the same decision as the current command text cited in the Problem Statement table. That means the same precondition passes or fails, the same files are required or read, and the same next command(s) are named. Byte-identical prose is not required. There are two deliberate departures:
+- **Behaves as today**: for a given spec directory state, a command reaches the same decision as the current command text cited in the Problem Statement table. That means the same precondition passes or fails, the same files are required or read, and the same next command(s) are named. Byte-identical prose is not required. There are three deliberate departures:
   - FR-20: a missing, empty or stale `specs/.current-spec` now stops every route-following command except `/adr:adr`, including `/spec:requirements`. `/adr:adr` instead treats a missing, empty or stale `.current-spec` alike as no current spec, which for empty or stale is also a change: today it tries to link the ADR to that spec (`adr.md:40-49`);
   - FR-11: the next step a command names is the resolver's, so closing guidance can differ from today's text. For example, `/spec:design`'s closing guidance names `/spec:review design` before `/spec:approve design`, where `design.md:424` names only the approval.
+  - FR-29: `/spec:approve design` runs the `design` approval sub-flow, which differs from `approve.md:34-58` in the places FR-29 lists, such as stopping before any write on an ADR that fails the metadata checks. For a plain design approval, the ADR files and index it produces are today's.
+- **Plain design approval**: an approval of `design` that runs to completion, every question it asks being answered, with no selector word or one selector word that matches exactly one ADR, in which the frontmatter of every approved ADR and of every supersession target passes `write_adr_metadata`'s checks, no approved ADR is already `Superseded` by another selected ADR, and no supersession target is already `Superseded` or `Deprecated`. A **supersession target** is an ADR named after "Supersedes" in an approved ADR's text.
 
 ### Functional Requirements
 
@@ -123,7 +126,7 @@ The `feature` slip has three steps in this order:
 | `design` | `/spec:design` | ADRs in `docs/adr/` listed in `.adr-list` | `.design-approved` | `/spec:approve design` |
 | `tasks` | `/spec:tasks` | `tasks.md` | `.tasks-approved` | `/spec:approve tasks` |
 
-Its hand-off is `/spec:implement`. Every `/spec:*` command behaves as today for a `feature` spec, whether the spec is legacy or has a `.flow`.
+Its hand-off is `/spec:implement`. Every `/spec:*` command behaves as today for a `feature` spec, whether the spec is legacy or has a `.flow`, except for the deliberate departures listed under *Behaves as today*.
 
 **FR-5 — A spec with no `.flow` is a `feature` spec, with no migration.**
 - A legacy spec resolves to flow `feature`, following the `feature` flow definition current at resolution time, and the resolver reports where the route came from (default, not `.flow`).
@@ -194,7 +197,7 @@ Example (light, design approved, no `tasks.md`): `/spec:approve design` names `/
 - `/spec:approve {step}` accepts any step on the spec's slip whose marker-writing command is `/spec:approve {step}`.
 - It stops if the step is not on the slip. Example: `/spec:approve requirements` on `light`. The message names the flow and lists the steps it can approve.
 - It stops if the step's marker-writing command is a different command, and names that command.
-- For a step it accepts, it checks that the step's artefact(s) are present, runs the step's approval sub-flow (FR-29), and only when the sub-flow completes writes the marker the slip names, with a provenance line (FR-13). It holds no kind-specific approval actions of its own; route-independent closing advice (FR-11) is unaffected. For `design`, the sub-flow does what `approve.md:34-58` does today: the ADR status flips, supersession and index regeneration, honouring the optional single ADR number.
+- For a step it accepts, it checks that the step's artefact(s) are present, runs the step's approval sub-flow (FR-29), and only when the sub-flow completes writes the marker the slip names, with a provenance line (FR-13). It holds no kind-specific approval actions of its own; route-independent closing advice (FR-11) is unaffected. For `design`, the sub-flow does what `approve.md:34-58` does today (the ADR status flips, supersession and index regeneration, honouring the optional single ADR number), with the narrowings FR-29 lists.
 - If the approval table has no entry for the step's kind, it stops before writing anything and names the kind. FR-3 normally catches this earlier.
 - With no argument, or an argument that is not a step, it lists the slip's approvable steps in place of the fixed list at `approve.md:97-100`.
 
@@ -231,12 +234,12 @@ A legacy spec, which has neither, is not tampered. When the resolver reports a s
 **FR-17 — Changing a spec's route needs the explicit route-change command and a reason.**
 - One command changes a spec's route. Its name is for the ADR; `/spec:gear` is the analogue.
 - It takes the target flow and a reason. It does not run without a reason. If none is given, it asks, as `/spec:gear` does (`gear.md:124-128`).
-- It stops if the target flow has no definition, if that definition is invalid (FR-3), or if the spec is already on the target flow with a slip that is valid, not tampered and consistent with the route-change log.
-- If the spec is already on the target flow, and the log's last entry names a different flow than the slip, the command runs and records the slip's own flow as `{flow} -> {flow}`. This records a change that was abandoned part-way, including a `.flow` restored from version control while the log was not. A route that is valid, untampered and consistent with its log still stops (ADR 0091 *Re-runs*, ladder row 5).
+- It stops if the target flow has no definition, if that definition is invalid (FR-3), or if the spec is already on the target flow with a slip that is valid, not tampered and consistent with the route-change log. A slip is **consistent with the log** when the log has no entry, or its last entry's target flow is the slip's flow.
+- If the spec is already on the target flow and its slip is valid and not tampered, but the log's last entry has a different target flow than the slip's, the command runs. The log shows a change that was abandoned part-way, or a `.flow` and creation record restored from version control while the log was not. Like every successful run, it re-copies the target flow's current definition into `.flow`, so recording the abandonment also replaces the spec's frozen copy, if it has one, and it logs the slip's own flow as `{flow} -> {flow}` (ADR 0091 *Re-runs*, ladder row 5).
 - If the spec is already on the target flow but its slip is invalid or tampered, it re-copies that flow's current definition into `.flow`, with a reason, and records the change like any other. This is the recovery for an invalid copy (FR-22) and one of the recoveries for a tampered one (FR-16).
-- On success it copies the target flow's slip into `.flow` and updates the creation record. It also records the date, the previous flow, the new flow and the reason in a tracked file in the spec directory. Earlier route changes are kept.
+- On success it copies the target flow's slip into `.flow` and updates the creation record. It also records the date, the previous flow, the new flow and the reason in the route-change log.
 - After a route change the spec resolves exactly like any other spec on the new flow with the same markers. Markers for steps not on the new slip become stray markers (FR-21). The command deletes no marker and no artefact.
-- It works on a legacy spec with a target other than `feature`, which gains a `.flow` and a creation record (a legacy spec is already on `feature`, so that target stops as above), and on a tampered spec.
+- It works on a legacy spec with a target other than `feature`, which gains a `.flow` and a creation record (a legacy spec is already on `feature`, so that target stops as above unless the route-change log's last entry has a target flow other than `feature`), and on a tampered spec.
 - Like the resolver (FR-6), it can be pointed at a flow-definition directory other than the shipped one, so that tests can change a spec's route to a fixture flow such as `light`.
 - Example: changing `specs/0041-foo/` from `feature` to a flow without `requirements` while `.requirements-approved` exists leaves that file in place. Status then reports it as a stray marker.
 
@@ -257,7 +260,7 @@ A starter command for flow `{name}` (for example spec 0039's `/modules:suggest`)
 - ensures that its flow's own producing and marker-writing commands take routing decisions from the resolver and stop on an invalid or tampered slip, as route-following commands do (FR-7);
 - adds an approval-table entry for every flow-specific kind its slip uses (FR-29), even when the entry is empty, and ensures that any command of its own that approves a step runs that step's approval sub-flow before writing the marker;
 - ships resolver fixture tests (FR-24) that cover its slip at each step's approved and unapproved state.
-A starter command adds no edits to `/spec:*` command files. `.claude/commands/spec/README.md` carries this contract as a checklist of ten items (C1–C10), each a yes/no question naming how it is checked (a fixture test or a statement in the command's text). A mapping column relates each item to the clause or clauses of this FR it covers, so that all nine clauses are covered (FR-26).
+A starter command adds no edits to `/spec:*` command files. `.claude/commands/spec/README.md` carries this contract as a checklist of ten items (C1–C10), each a yes/no question naming how it is checked (a fixture test or a statement in the command's text). An item checked by more than one method takes one row per method, so the table can have more rows than items. A mapping column names the clause or clauses of this FR each row covers, and together the rows cover all nine clauses (FR-26).
 
 **FR-20 — A missing or stale `specs/.current-spec` is reported, not guessed.**
 The resolver tells apart a `specs/.current-spec` that is **missing** (no file), **empty** (the file holds nothing, or only whitespace), and **stale** (after trimming whitespace, its value does not name an existing directory under `specs/`), as `show-me.md:53` already classifies them. Every route-following command except `/adr:adr` (FR-10), including `/spec:requirements`, that finds one of these states stops, names the state, and names the recovery: `/spec:switch` to choose an existing spec, or `/spec:new` to start one. It never falls back to some other spec and never creates one. `/spec:status` still lists every spec and reports the state of `.current-spec`. `/spec:gear`, `/spec:show-me` and `/spec:write_release_notes` keep today's handling of these states (`gear.md:105`, `show-me.md:51-56`, `write_release_notes.md:51`). This is a deliberate change from today for `/spec:requirements` (see *Behaves as today*); a stale `.current-spec` left by a switched branch is common, and creating a spec in that state hides the problem.
@@ -268,7 +271,7 @@ The resolver tells apart a `specs/.current-spec` that is **missing** (no file), 
 - Example (feature): `.design-approved` exists and `.requirements-approved` does not. The next step is `/spec:review requirements` then `/spec:approve requirements` (if `requirements.md` is present). `/spec:tasks`'s precondition holds, as it does today. `/spec:implement` is refused.
 
 **FR-22 — The spec's copy of the slip is authoritative.**
-A spec with a `.flow` follows its copy, even if the flow definition has since changed or been deleted. If the copy's flow name has no definition in the flow-definition directory, the resolver reports this for information and goes on following the copy. If the copy is invalid under FR-3, for example because it names a command that has been removed since, the spec is invalid and FR-7's stop applies, naming the route-change command's re-copy (FR-17) as the recovery.
+A spec with a `.flow` follows its copy, even if the flow definition has since changed or been deleted. If the copy's flow name has no definition in the flow-definition directory, the resolver reports this for information and goes on following the copy. If the copy is invalid under FR-3, for example because it names a command that has been removed since, the spec is invalid and FR-7's stop applies, naming the route-change command's re-copy (FR-17) as the recovery. No command other than the route-change command re-copies a flow definition into `.flow`, so the copy follows a changed definition only after such a run, including the run that records an abandoned change.
 
 **FR-23 — `/spec:show-me` reports a route without a requirements step explicitly.**
 - `show_me_facts.cs` records in the ledger whether the spec's slip has a `requirements`-kind step, as it resolves the route. The ADR decides whether it calls the resolver or shares its logic. Like the resolver (FR-6), it can be pointed at a fixture flow-definition directory and its approval table, so that it can run on the `light` and `bugfix` fixtures.
@@ -371,7 +374,7 @@ The fixture does not migrate the `/bugfix:*` workflow. These differences from to
   | `tasks` | empty |
 
   `tasks` is empty because "the content of an approved `tasks.md` is frozen" is a rule the commands that read `tasks.md` enforce (`approve.md:91-93`), not an action taken at approval.
-- The `design` sub-flow is the behaviour of `approve.md:34-58` (ADR status flips, supersession, index regeneration) moved into commands of its own, owned by the ADR command family. The report of which ADRs were approved, superseded or deprecated, and the reminder to commit the regenerated `docs/adr/index.md` (`approve.md:60-61`), move into the sub-flow too, so every approver of a `design` step produces them. The presence check (`approve.md:32`) and the marker write (`approve.md:59`) stay with the approver. The commands are, for example extending `.claude/commands/adr/write_adr_metadata.md` and adding commands for supersession and index regeneration. The move is a structural refactoring with the narrowings below. For an ADR whose frontmatter passes `write_adr_metadata`'s checks and whose supersession targets are not already retired, a `feature` spec's design approval has the same outcome as today (AC-24). Otherwise: an ADR that fails those checks stops the approval before any write, instead of being repaired mid-approval; an ADR selector that matches other than one ADR fails, as does more than one selector word; the supersession question comes before the first write; an ADR already `Superseded` by another selected ADR is not accepted again on a re-run; the question offers at most three ADRs; a target already `Superseded` by a different ADR is refused; and `deprecate` is reached by a free-text answer (ADR 0090).
+- The `design` sub-flow is the behaviour of `approve.md:34-58` (ADR status flips, supersession, index regeneration) moved into commands of its own, owned by the ADR command family. The report of which ADRs were approved, superseded or deprecated, and the reminder to commit the regenerated `docs/adr/index.md` (`approve.md:60-61`), move into the sub-flow too, so every approver of a `design` step produces them. The presence check (`approve.md:32`) and the marker write (`approve.md:59`) stay with the approver. The commands are, for example extending `.claude/commands/adr/write_adr_metadata.md` and adding commands for supersession and index regeneration. The move is a structural refactoring, with the narrowings below. For a plain design approval (see *Definitions*), the ADR files and index a `feature` spec's design approval produces are the same as today (AC-24). It differs from today in these places (AC-92): an approved ADR, or a supersession target, that fails `write_adr_metadata`'s checks stops the approval before any write, instead of being repaired mid-approval (a mismatch between the frontmatter and body status that the sub-flow sets itself is not a fault: one side already `Accepted` for an approved ADR, one side already `Superseded` or `Deprecated` for a target); an ADR selector that matches other than one ADR fails, as does more than one selector word; the supersession question comes before the first write; an ADR already `Superseded` by another selected ADR is not accepted again on a re-run; the question offers at most three ADRs; a target already `Superseded` by a different ADR is not applied without a question, is not offered in it, and a free-text answer naming it repeats the question with the reason; and `deprecate` is reached by a free-text answer (ADR 0090).
 - Every approver runs the sub-flow: `/spec:approve`, a gate (FR-27), and any flow's own marker-writing command. No approver performs kind-specific approval behaviour that is not in the table.
 - Each sub-flow command receives the spec directory, the step, and the artefact(s) being approved. Which arguments each command takes is for the ADR.
 - A sub-flow asks every question any of its commands needs, such as which ADR an approved ADR supersedes (`approve.md:50-51`), before its first command writes anything. A re-run after a failure asks again.
@@ -391,15 +394,15 @@ The fixture does not migrate the `/bugfix:*` workflow. These differences from to
 
 - **NFR-1 — Determinism.** The resolver's report depends only on the spec directory, `specs/.current-spec`, the list of directories under `specs/`, the flow-definition directory (including its approval table) and the command-definition directory. It needs no network access and no `gh`. Running it twice on unchanged inputs gives byte-identical output.
 
-- **NFR-2 — Readable without a new parser.** Flow definitions, the approval table, spec slips, creation records, route-change records and provenance lines are plain text. A person can review them in an IDE or on GitHub. They can be read with tools the commands already use: the shell tools in their `allowed-tools`, or a .NET file-based app like `show_me_facts.cs`. No new language runtime, package or parsing library is added.
+- **NFR-2 — Readable without a new parser.** Flow definitions, the approval table, spec slips, creation records, route-change logs and provenance lines are plain text. A person can review them in an IDE or on GitHub. They can be read with tools the commands already use: the shell tools in their `allowed-tools`, or a .NET file-based app like `show_me_facts.cs`. No new language runtime, package or parsing library is added.
 
 - **NFR-3 — Read-only resolution.** The resolver creates, modifies and deletes no file. Only starter commands, the route-change command and marker-writing commands write routing state.
 
 - **NFR-4 — Responsiveness.** Once the resolver has been built, resolving every spec directory under `specs/` for one `/spec:status` run finishes in under 10 seconds on a developer machine.
 
-- **NFR-5 — Tracked routing state.** `.flow`, the creation record and the route-change record are tracked by git, unlike `.current-gear` (`.gitignore:357-361`). A route is a project decision that travels with the spec, not working state.
+- **NFR-5 — Tracked routing state.** `.flow`, the creation record and the route-change log are tracked by git, unlike `.current-gear` (`.gitignore:357-361`). A route is a project decision that travels with the spec, not working state.
 
-- **NFR-6 — Backward compatibility.** Every existing spec behaves as today (FR-4, FR-5). The existing `show_me_facts_tests.cs` passes unchanged (FR-23).
+- **NFR-6 — Backward compatibility.** Every existing spec behaves as today (FR-4, FR-5), except for the deliberate departures listed under *Behaves as today*. The existing `show_me_facts_tests.cs` passes unchanged (FR-23).
 
 ### Constraints and Assumptions
 
@@ -422,7 +425,7 @@ The fixture does not migrate the `/bugfix:*` workflow. These differences from to
 - Any change to the review gear (`.current-gear`), its meaning, or `/spec:gear`.
 - Any change to what happens after `tasks.md`, beyond `/spec:implement` and `/spec:ralph-implement` reading their preconditions from the slip (FR-9) and their reads of other artefacts (FR-10).
 - Migrating existing specs: adding `.flow`, creation records or provenance lines to them.
-- Changing ADR conventions, the ADR template beyond FR-10's Parent Requirement fallback, or the outcome of `/spec:approve design`'s ADR status handling. Its location moves into the `design` approval sub-flow (FR-29); what it does to a valid ADR and the index does not change; the narrowings listed under FR-29 are the exceptions.
+- Changing ADR conventions, the ADR template beyond FR-10's Parent Requirement fallback, or the outcome of `/spec:approve design`'s ADR status handling. Its location moves into the `design` approval sub-flow (FR-29); for a plain design approval, what it does to the ADRs and the index does not change; the narrowings listed under FR-29 are the exceptions.
 - Changing `/spec:show-me`'s risk model (ADR 0073), including F5's forced level.
 - A generic `--flow` option on any command.
 - Permission allow-list entries in `.claude/settings.json` for the resolver or its test script. A permission prompt on first use is accepted.
@@ -476,7 +479,7 @@ The fixture does not migrate the `/bugfix:*` workflow. These differences from to
 
 **AC-23 (FR-12)** Given a `light` spec, when `/spec:approve requirements` is run, then it stops, names flow `light`, lists `design` and `tasks`, and writes no file.
 
-**AC-24 (FR-12, FR-29)** Given a `feature` spec whose ADR passes the metadata checks, when `/spec:approve design 0043` is run, then ADR 0043 is flipped to `Accepted` with `write_adr_metadata`, the index is regenerated, and `.design-approved` is written, as today.
+**AC-24 (FR-12, FR-29)** Given a `feature` spec in which `/spec:approve design 0043` is a plain design approval, when it is run, then ADR 0043 is flipped to `Accepted` with `write_adr_metadata`, the index is regenerated, and `.design-approved` is written, as today.
 
 **AC-25 (FR-13)** Given HEAD at sha `S`, when `/spec:approve tasks` runs, then `.tasks-approved` gains one line naming `tasks`, `tasks.md` and `S`, and `test -f` on it succeeds.
 
@@ -500,9 +503,9 @@ The fixture does not migrate the `/bugfix:*` workflow. These differences from to
 
 **AC-35 (FR-17)** Given a `feature` spec, when the route-change command is run without a reason, then no file changes until a reason is given.
 
-**AC-36 (FR-17)** Given a `feature` spec with `.requirements-approved`, when the route-change command, pointed at the fixture flow-definition directory, changes the route to `light` with reason `R`, then `.flow` holds the new slip, the slip is not tampered, a tracked record holds the date, both flow names and `R`, `.requirements-approved` still exists and is reported stray, and status shows the change and `R`.
+**AC-36 (FR-17)** Given a `feature` spec with `.requirements-approved`, when the route-change command, pointed at the fixture flow-definition directory, changes the route to `light` with reason `R`, then `.flow` holds the new slip, the slip is not tampered, the route-change log holds the date, both flow names and `R`, `.requirements-approved` still exists and is reported stray, and status shows the change and `R`.
 
-**AC-37 (FR-17)** Given an unknown target flow, or a spec already on the target flow with a slip that is valid, not tampered and consistent with its route-change log, when the route-change command is run, then it stops and changes no file.
+**AC-37 (FR-17)** Given an unknown target flow, or a spec already on the target flow with a slip that is valid, not tampered and consistent with its route-change log (FR-17), when the route-change command is run, then it stops and changes no file.
 
 **AC-38 (FR-18)** Given `/spec:new foo`, when it completes, then `specs/NNNN-foo/` holds `README.md`, a `.flow` equal to the `feature` slip, and a creation record, and the resolver reports `feature` from `.flow`, valid, not tampered.
 
@@ -510,7 +513,7 @@ The fixture does not migrate the `/bugfix:*` workflow. These differences from to
 
 **AC-40 (FR-18)** Given the `/spec:*` command files, when searched for `--flow`, then no command accepts it.
 
-**AC-41 (FR-19, FR-26, FR-27)** Given the updated `README.md`, when its starter-command checklist is read, then it has one yes/no item for each FR-19 clause, including the FR-27 run contract, and each item names whether it is checked by a resolver fixture test or by a statement in the relevant flow command's text.
+**AC-41 (FR-19, FR-26, FR-27)** Given the updated `README.md`, when its starter-command checklist is read, then it lists items C1–C10, each row names exactly one checking method (a resolver fixture test, or a statement in the relevant flow command's text) and the FR-19 clause or clauses it covers, and every FR-19 clause, including the FR-27 run contract, is covered by at least one row.
 
 **AC-42 (FR-20)** Given `specs/.current-spec` missing, empty, or naming `0099-gone`, when `/spec:design` runs, then it stops, naming the state (missing, empty, or stale together with the directory `0099-gone`) and the recoveries `/spec:switch` and `/spec:new`. `/spec:status` still lists all specs. The same holds for `/spec:requirements`. A `.current-spec` holding only whitespace is reported as empty; one holding `0040-routing-slips` with a trailing newline resolves to that spec.
 
@@ -532,7 +535,7 @@ The fixture does not migrate the `/bugfix:*` workflow. These differences from to
 
 **AC-51 (NFR-4)** Given a built resolver, when `/spec:status` resolves all specs under `specs/`, then resolution finishes in under 10 seconds.
 
-**AC-52 (NFR-5)** Given a spec started by `/spec:new`, when `git status` runs, then `.flow`, the creation record and any route-change record show as untracked-but-not-ignored (stageable) files.
+**AC-52 (NFR-5)** Given a spec started by `/spec:new`, when `git status` runs, then `.flow`, the creation record and any route-change log show as untracked-but-not-ignored (stageable) files.
 
 **AC-53 (FR-3)** Given fixture slips that each break one kind rule (a step with no kind; two steps of kind `requirements`; a `tasks`-kind step whose artefact is not `tasks.md`; one command named as marker-writer of step 1 and producer of step 3), when the resolver runs on each, then each is reported invalid, naming the rule and the step.
 
@@ -583,7 +586,7 @@ The fixture does not migrate the `/bugfix:*` workflow. These differences from to
 
 **AC-76 (FR-29, FR-12)** Given a `feature` spec whose `design` sub-flow fails at its second command, when `/spec:approve design` runs, then it stops naming that command and `.design-approved` is not written. When the failure is removed and it is run again, then the sub-flow runs from its first command, the ADRs end `Accepted` with frontmatter and body status agreeing and no duplicated entries, and `.design-approved` is written with one provenance line.
 
-**AC-77 (FR-29)** Given a `feature` spec with two `Proposed` ADRs in `.adr-list`, one superseding an `Accepted` ADR, when `/spec:approve design` runs after the extraction, then both ADRs are `Accepted`, the superseded ADR is `Superseded` with its back-link, and `docs/adr/index.md` matches a fresh regeneration — the same outcome as `approve.md:34-58` today for ADRs that pass the metadata checks.
+**AC-77 (FR-29)** Given a `feature` spec with two `Proposed` ADRs in `.adr-list`, one superseding an `Accepted` ADR, when `/spec:approve design` runs after the extraction, then both ADRs are `Accepted`, the superseded ADR is `Superseded` with its back-link, and `docs/adr/index.md` matches a fresh regeneration — the same outcome as `approve.md:34-58` today, the approval being a plain design approval (see *Definitions*).
 
 **AC-78 (FR-29, FR-28)** Given the `bugfix` fixture, when resolved, then step `diagnosis` reports an empty approval sub-flow and the slip is valid.
 
@@ -591,7 +594,7 @@ The fixture does not migrate the `/bugfix:*` workflow. These differences from to
 
 **AC-80 (FR-17, FR-22, FR-7)** Given a `feature` spec whose `.flow` is invalid because it names a since-deleted command, when the route-change command is run with target `feature` and reason `R` after the `feature` definition is corrected, then `.flow` equals the corrected definition, the spec is valid and not tampered, `R` is recorded, and before the change `/spec:tasks`'s stop message named this recovery.
 
-**AC-81 (FR-17)** Given a `feature` spec, when its route is changed to `light` with reason `R1` and then back to `feature` with reason `R2` (fixture flow-definition directory), then the route-change record holds both changes in order, with both reasons, and status shows the most recent.
+**AC-81 (FR-17)** Given a `feature` spec, when its route is changed to `light` with reason `R1` and then back to `feature` with reason `R2` (fixture flow-definition directory), then the route-change log holds both changes in order, with both reasons, and status shows the most recent.
 
 **AC-82 (FR-10, FR-20)** Given no `specs/.current-spec`, or one that is empty, or one naming `0099-gone`, when `/adr:adr Use X` is run, then in each case it writes an ADR linked to no spec and does not stop. Given a current spec on the `bugfix` fixture flow, when `/adr:adr` is run, then it stops, saying the route has no design step, and `.adr-list` is unchanged.
 
@@ -610,6 +613,10 @@ The fixture does not migrate the `/bugfix:*` workflow. These differences from to
 **AC-89 (FR-27, FR-28)** Given the `bugfix` fixture with `bugfix.md` and `tasks.md` present and no marker, when resolved, then the next step is `/bugfix:confirm`, and the resolver reports that step `tasks`'s artefact is already present, so a gate run must ask before replacing it.
 
 **AC-90 (FR-15)** Given a spec whose route was changed to `light` from the fixture directory (as in AC-36), with `design` approved and no `tasks.md`, when `/spec:switch` switches to it, then it shows flow `light`, steps `design` (approved) and `tasks` (not present), and the next step `/spec:tasks`, the same as `/spec:status` shows for it.
+
+**AC-91 (FR-17, FR-22)** Given a `feature` spec with a valid, untampered `.flow` whose route-change log's last entry is `feature -> light`, and a `feature` definition that has changed since the slip was copied and is still valid, when the route-change command is run with target `feature` and reason `R`, then it runs, the log gains an entry `feature -> feature` with `R`, `.flow` equals the current `feature` definition, the spec is reported valid and not tampered, and status shows `R` as the most recent change. Given a legacy spec with such a log, the same run leaves it with a `.flow` and creation record, valid and not tampered. Given a valid, untampered `feature` spec whose log's last entry is `feature -> feature`, when the command is run with target `feature` and a reason, then it stops and changes no file.
+
+**AC-92 (FR-29, FR-12)** Given a `feature` spec whose `.adr-list` names an ADR with a missing frontmatter key, or an ADR whose supersession target has one, when `/spec:approve design` is run, then it stops naming the fix, no ADR file or `docs/adr/index.md` changes, and `.design-approved` is not written. Given a selector that matches no ADR or more than one ADR, or more than one selector word, then it stops, no ADR file or index changes, and `.design-approved` is not written. Given an ADR whose supersession question is dismissed, then no ADR file or index has changed. Given an ADR naming more than three earlier ADRs after "Supersedes", then the question offers the first three that exist, are not the ADR itself and are not already `Superseded` by a different ADR, in the order named; `deprecate` is reached only by a free-text answer. Given a supersession target already `Superseded` by a different ADR, then it is not applied without a question, is not offered, and a free-text answer naming it repeats the question with the reason, with no ADR file changed until a valid answer is given. Given two ADRs selected where one is already `Superseded` by the other, a re-run does not accept it again.
 
 ## Additional Context
 
