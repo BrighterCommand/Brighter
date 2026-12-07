@@ -974,7 +974,7 @@ ADR: steps 11, 12 and 13; Key Component `IRelationalDatabaseOutboxExpiryQueries`
   - Then regenerate as task 23 did, keep the generated-tree audit green, run each store suite on net10.0 and net9.0, and commit the templates and the regenerated files as `test:`.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once the changed cases are seen failing and passing as above, before committing them** *(fires in the `review-before` gear, which is the default)*
 
-- [ ] **CHARACTERISE: 29B — Born-green tests for store-query lines that no test fails without**
+- [x] **CHARACTERISE: 29B — Born-green tests for store-query lines that no test fails without**
   - Depends on: 24, 27 and 29
   - Runs against: Sqlite on a local file, MongoDb in Docker (`docker-compose-mongodb.yaml`), and the Firestore emulator, started as in task 23.
   - Why: the slices of this phase left some production lines that no test fails without. Each item pins one of them with its RED mutation.
