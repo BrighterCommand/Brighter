@@ -2347,7 +2347,7 @@ None. Two items were ruled before this list was approved:
     - One `refactor:` commit.
   - Traces to: ADR 0097 step 3 (`MemberSurface`'s new fields, which `SurfaceScanner` fills until T25.14 deletes it), *Key Components* (`MemberSurface`, `SurfaceComparer`); FR-25 (MS-8). Depends on: T25.1.
 
-- [ ] **TEST + IMPLEMENT: T25.3 — The API diff reads every file as a Roslyn syntax tree under the empty symbol set, and every existing case keeps its keys with texts re-pinned to the printer's form**
+- [x] **TEST + IMPLEMENT: T25.3 — The API diff reads every file as a Roslyn syntax tree under the empty symbol set, and every existing case keeps its keys with texts re-pinned to the printer's form**
   - **USE COMMAND**: `/tdd:test-first when every existing API diff case README is re-pinned to ADR 0097's normalised texts the script should read each file with Roslyn syntax trees under the empty symbol set and every existing row should pass with its keys unchanged`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (every existing case row; no new row); the README of every existing case under `.claude/test-fixtures/modules-api-diff/` (re-pinned)
