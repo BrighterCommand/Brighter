@@ -39,6 +39,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
     public class MessagePumpCommandProcessingDeferMessageActionWithDelayTestsAsync
     {
         private const string Topic = "MyCommand";
+        private readonly DrainSignal _drain = new();
         private const string ChannelName = "myChannel";
         private readonly RoutingKey _routingKey = new(Topic);
 
@@ -48,7 +49,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
             //Arrange
             var bus = new InternalBus();
             var timeProvider = new FakeTimeProvider();
-            var consumer = new InMemoryMessageConsumer(_routingKey, bus, timeProvider, ackTimeout: TimeSpan.FromMilliseconds(1000));
+            var consumer = _drain.Observe(new InMemoryMessageConsumer(_routingKey, bus, timeProvider, ackTimeout: TimeSpan.FromMilliseconds(1000)));
             var spyChannel = new SpyChannelAsync(new ChannelName(ChannelName), _routingKey, consumer);
 
             var commandProcessor = new SpyRequeueWithDelayCommandProcessor(delayMilliseconds: 5000);
@@ -67,7 +68,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
                 spyChannel)
             {
                 Channel = spyChannel,
-                TimeOut = TimeSpan.FromMilliseconds(5000),
+                TimeOut = TimeSpan.FromMilliseconds(5000), EmptyChannelDelay = TimeSpan.FromMilliseconds(10),
                 RequeueCount = 5,
                 RequeueDelay = TimeSpan.FromMilliseconds(100) // Subscription default — should NOT be used when DeferMessageAction has a delay
             };
@@ -80,7 +81,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
 
             //Act
             var task = Task.Factory.StartNew(() => messagePump.Run(), TaskCreationOptions.LongRunning);
-            await Task.Delay(1000);
+            await _drain.WhenDrainedAsync(_routingKey, task);
 
             timeProvider.Advance(TimeSpan.FromSeconds(2)); //This will trigger requeue of not acked/rejected messages
 

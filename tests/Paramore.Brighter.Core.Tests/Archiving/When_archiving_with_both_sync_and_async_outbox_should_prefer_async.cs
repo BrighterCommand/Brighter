@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
+using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
 using Paramore.Brighter.Observability;
 using Paramore.Brighter.Outbox.Hosting;
 using Xunit;
@@ -20,7 +21,7 @@ public class TimedOutboxArchiverPrefersAsyncTests
         var outbox = new InMemoryOutbox(timeProvider) { Tracer = new BrighterTracer() };
         var archiveProvider = new InMemoryArchiveProvider();
         var archiver = new OutboxArchiver<Message, CommittableTransaction>(outbox, archiveProvider);
-        var distributedLock = new InMemoryLock();
+        var distributedLock = new SignallingLock();
         var options = new TimedOutboxArchiverOptions
         {
             TimerInterval = 5,
@@ -42,7 +43,7 @@ public class TimedOutboxArchiverPrefersAsyncTests
         //Act
         using var cts = new CancellationTokenSource();
         await timedArchiver.StartAsync(cts.Token);
-        await Task.Delay(TimeSpan.FromSeconds(2));
+        await distributedLock.WhenReleasedAsync();
         await timedArchiver.StopAsync(cts.Token);
 
         //Assert
