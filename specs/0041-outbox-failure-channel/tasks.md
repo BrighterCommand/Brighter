@@ -66,7 +66,7 @@ The rule that `Attach` is atomic is tested in tasks 8 and 17. The rule that an u
 **Paths.**
 - New Core tests go in `tests/Paramore.Brighter.Core.Tests/OutboxNotifications` (raising and delivery), `tests/Paramore.Brighter.Core.Tests/OutboxMaxAge` (sweep and `InMemoryOutbox` queries), and the existing `tests/Paramore.Brighter.Core.Tests/Archiving`.
 - New DI tests go in `tests/Paramore.Brighter.Extensions.AspNetCore.Tests/OutboxNotifications`.
-- The hand-written tests of task 24 go in `tests/Paramore.Brighter.Extensions.Tests/Outbox`.
+- The hand-written tests of task 24 go in `tests/Paramore.Brighter.Extensions.Tests/Outbox`, and those of task 25 in `tests/Paramore.Brighter.MSSQL.Tests/Outbox` and `tests/Paramore.Brighter.MySQL.Tests/Outbox`.
 - Generated store tests are cited by their parent folder. They land in the folders where each store's generated outbox tests already live, for example `Sqlite.Tests/Outbox/Binary/Generated`, `DynamoDB.Tests/Outbox/Generated` and `Gcp.Tests/Outbox/Firestore/Generated`.
 
 ---
@@ -875,17 +875,28 @@ ADR: steps 11, 12 and 13; Key Component `IRelationalDatabaseOutboxExpiryQueries`
 - [ ] **TEST + IMPLEMENT: 25 — MsSql, MySql, PostgreSql and Spanner apply the expiry role**
   - Depends on: 24
   - Runs against: the real backends in Docker (`docker-compose-mssql.yaml`, `docker-compose-mysql.yaml`, `docker-compose-postgres.yaml`, `docker-compose-spanner.yaml`).
-  - Test files: the generated files from task 23 (AC-50, AC-56) in:
-    - `tests/Paramore.Brighter.MSSQL.Tests/Outbox/Binary` and `Text`;
-    - `tests/Paramore.Brighter.MySQL.Tests/Outbox/Binary` and `Text`;
-    - `tests/Paramore.Brighter.PostgresSQL.Tests/Outbox/Binary` and `Text`;
-    - `tests/Paramore.Brighter.Gcp.Tests/Outbox/SpannerBinary` and `SpannerText`.
+  - Test location: "tests/Paramore.Brighter.MSSQL.Tests/Outbox" and "tests/Paramore.Brighter.MySQL.Tests/Outbox" for the hand-written tests, beside each dialect's `When_<dialect>_counts_by_topic_should_match_the_topic_exactly`, set up as that test is, each with its own table
+  - Test files, in order:
+    1. The generated files from task 23 (AC-50, AC-56) in:
+       - `tests/Paramore.Brighter.MSSQL.Tests/Outbox/Binary` and `Text`;
+       - `tests/Paramore.Brighter.MySQL.Tests/Outbox/Binary` and `Text`;
+       - `tests/Paramore.Brighter.PostgresSQL.Tests/Outbox/Binary` and `Text`;
+       - `tests/Paramore.Brighter.Gcp.Tests/Outbox/SpannerBinary` and `SpannerText`.
 
-    GENERATED — no `/tdd:test-first`; RED was seen in task 23. Make them pass one dialect at a time, MsSql first.
-  - Test should verify: every generated test passes on each dialect.
+       GENERATED — no `/tdd:test-first`; RED was seen in task 23. Make them pass one dialect at a time, MsSql first. Their topics differ in more than case, so they pass with a plain `=` on the topic.
+    2. `When_mssql_reads_only_a_topics_expired_messages_should_match_the_topic_exactly.cs` (the topic matches exactly, as `RoutingKey` equality does)
+       - **USE COMMAND**: `/tdd:test-first when mssql reads only a topics expired messages should match the topic exactly`
+    3. `When_mysql_reads_only_a_topics_expired_messages_should_match_the_topic_exactly.cs` (the topic matches exactly, as `RoutingKey` equality does)
+       - **USE COMMAND**: `/tdd:test-first when mysql reads only a topics expired messages should match the topic exactly`
+
+    Each hand-written test is written once its dialect's fragment, with a plain `=` on the topic, makes the generated files pass. It fails at that point, because the default collation of each Docker backend ignores case.
+  - Test should verify:
+    - Every generated test passes on each dialect.
+    - With an expired message on `orders` and one on `Orders`, reading only the expired messages of `orders` returns only the first, on MsSql and on MySql.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Implement `IRelationalDatabaseOutboxExpiryQueries` in `MsSqlQueries`, `MySqlQueries`, `PostgreSqlQueries` and `SpannerQueries`.
+    - In MsSql compare the topic with `COLLATE Latin1_General_100_BIN2`, and in MySql with `CAST(... AS BINARY)`, as each dialect's outstanding count by topic does. PostgreSql and Spanner compare text exactly already.
     - MsSql's paged command holds `{1}` twice, so its fragment appears twice and one cutoff parameter serves both.
 
 - [ ] **TEST + IMPLEMENT: 26 — DynamoDB and DynamoDB.V4 apply both bounds**
@@ -1468,7 +1479,7 @@ These tasks go beyond the criteria, each as risk mitigation:
 - 36.8, NFR-8 baseline: NFR-8 maps to no AC. This makes C-2's ban on interface members executable.
 - 22.8, causation replay keeps its stamp: pins the release-notes behaviour line on `InMemoryOutbox`, which implements causation tracking.
 - 28, CI step for the Firestore index: the query of task 29 needs the index in the GCP project the CI uses (C-4).
-- 5 (constructor probe, test 3), 11 (kind filter, test 3), 13.11 (shared producer), 14.6 (the four logger files), 17 (atomic clock, test 5), 18.13 (competing readers), 20 (stamp not write time, test 2; no registry, test 3), 21 (four query edge cases), 23 (several topics throw; a max age shorter than the minimum age), 24 (`NotSupportedException`, test 1; the store still read without an expiry key, test 2), 26 (an empty page without a query), 31 (another producer registry, test 6), 33.4 (Expired not chosen, second file), 33.10 (the args of the expired query), 33.11 (a reply's lookup topic and stored topic): each pins an ADR decision with no AC of its own.
+- 5 (constructor probe, test 3), 11 (kind filter, test 3), 13.11 (shared producer), 14.6 (the four logger files), 17 (atomic clock, test 5), 18.13 (competing readers), 20 (stamp not write time, test 2; no registry, test 3), 21 (four query edge cases), 23 (several topics throw; a max age shorter than the minimum age), 24 (`NotSupportedException`, test 1; the store still read without an expiry key, test 2), 25 (the topic matches exactly on MsSql and MySql, tests 2 and 3), 26 (an empty page without a query), 31 (another producer registry, test 6), 33.4 (Expired not chosen, second file), 33.10 (the args of the expired query), 33.11 (a reply's lookup topic and stored topic): each pins an ADR decision with no AC of its own.
 
 No other ADR amendment is needed. Every decision maps to a task.
 
@@ -1483,4 +1494,4 @@ The rest of the list:
 - 1 PROJECT;
 - 1 DOC.
 
-The store slices 25-27 and 29 hold only generated tests, which were seen failing in task 23.
+The store slices 26, 27 and 29 hold only generated tests, which were seen failing in task 23. Slice 25 also holds two hand-written tests, one for MsSql and one for MySql.
