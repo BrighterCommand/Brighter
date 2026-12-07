@@ -71,7 +71,7 @@ public class FirestoreMalformedDocumentRollbackTests : IAsyncLifetime
         var client = await _provider.CreateClientOverAsync(new SocketsHttpHandler());
         var document = new Document
         {
-            Name = $"{_provider.DatabasePath}/documents/{_provider.Collection}/{DocumentId(topic)}",
+            Name = $"{_provider.DatabasePath}/documents/{_provider.Collection}/{_provider.DocumentIdOf(topic)}",
             Fields =
             {
                 ["Topic"] = new Value { StringValue = topic.Value },
@@ -80,7 +80,4 @@ public class FirestoreMalformedDocumentRollbackTests : IAsyncLifetime
         };
         await client.CommitAsync(new CommitRequest { Database = _provider.DatabasePath, Writes = { new Write { Update = document } } });
     }
-
-    private static string DocumentId(RoutingKey topic) =>
-        Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(topic.Value)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }

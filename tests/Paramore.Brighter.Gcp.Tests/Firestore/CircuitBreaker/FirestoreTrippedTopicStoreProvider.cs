@@ -76,6 +76,9 @@ public sealed class FirestoreTrippedTopicStoreProvider : IAmATrippedTopicStorePr
 
     public string Collection => _collection;
 
+    public string DocumentIdOf(RoutingKey topic) =>
+        Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(topic.Value)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
     public Task<FirestoreClient> CreateClientOverAsync(HttpMessageHandler handler)
     {
         var configuration = ConfigurationOver(handler);

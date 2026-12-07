@@ -72,10 +72,10 @@ public class FirestorePurgeTests : IAsyncLifetime
         var remaining = await _provider.ListDocumentNamesAsync();
 
         // Assert
-        Assert.DoesNotContain(remaining, name => name.EndsWith(DocumentId(endedLongAgo)));
-        Assert.DoesNotContain(remaining, name => name.EndsWith(DocumentId(alsoEndedLongAgo)));
-        Assert.Contains(remaining, name => name.EndsWith(DocumentId(endedRecently)));
-        Assert.Contains(remaining, name => name.EndsWith(DocumentId(neverEnded)));
+        Assert.DoesNotContain(remaining, name => name.EndsWith(_provider.DocumentIdOf(endedLongAgo)));
+        Assert.DoesNotContain(remaining, name => name.EndsWith(_provider.DocumentIdOf(alsoEndedLongAgo)));
+        Assert.Contains(remaining, name => name.EndsWith(_provider.DocumentIdOf(endedRecently)));
+        Assert.Contains(remaining, name => name.EndsWith(_provider.DocumentIdOf(neverEnded)));
         Assert.Equal(2, remaining.Count);
     }
 
@@ -99,13 +99,10 @@ public class FirestorePurgeTests : IAsyncLifetime
 
         // Assert
         var remaining = await _provider.ListDocumentNamesAsync();
-        Assert.Contains(remaining, name => name.EndsWith(DocumentId(revived)));
+        Assert.Contains(remaining, name => name.EndsWith(_provider.DocumentIdOf(revived)));
         var live = await store.ReadLiveAsync(new TripWindow(s_midday.AddHours(1), s_tripLength));
         Assert.Equal(revived, Assert.Single(live).Topic);
     }
-
-    private static string DocumentId(RoutingKey topic) =>
-        Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(topic.Value)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     private static async Task PurgeEndedBeforeAsync(
         FirestoreClient client, string databasePath, string collection, DateTimeOffset cutoff)
