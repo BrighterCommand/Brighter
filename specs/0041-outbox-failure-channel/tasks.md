@@ -872,7 +872,7 @@ ADR: steps 11, 12 and 13; Key Component `IRelationalDatabaseOutboxExpiryQueries`
     - Throw `NotSupportedException` without the role, as `GetOutstandingMessageCountsByTopicAsync` does. Check the role at the top of `OutstandingMessages` and `OutstandingMessagesAsync`, before `ReadFromStore`, so the stub's connection provider and `CreateSqlParameter` are never called. Check it only when `args` carries either expiry key (the ADR's "given a bound"), so callers without a key are unchanged.
     - Implement the role in `SqliteQueries`.
 
-- [ ] **TEST + IMPLEMENT: 25 — MsSql, MySql, PostgreSql and Spanner apply the expiry role**
+- [x] **TEST + IMPLEMENT: 25 — MsSql, MySql, PostgreSql and Spanner apply the expiry role**
   - Depends on: 24
   - Runs against: the real backends in Docker (`docker-compose-mssql.yaml`, `docker-compose-mysql.yaml`, `docker-compose-postgres.yaml`, `docker-compose-spanner.yaml`).
   - Test location: "tests/Paramore.Brighter.MSSQL.Tests/Outbox" and "tests/Paramore.Brighter.MySQL.Tests/Outbox" for the hand-written tests, beside each dialect's `When_<dialect>_counts_by_topic_should_match_the_topic_exactly`, set up as that test is, each with its own table
