@@ -954,7 +954,7 @@ ADR: steps 11, 12 and 13; Key Component `IRelationalDatabaseOutboxExpiryQueries`
   - If the `ci:` pull request is declined, or is still open when task 36 is done, this task does not wait for it. It asks the maintainer to create the index by hand in the GCP project the CI uses, with the same fields, and commits nothing. Its box is then ticked in a `docs:` commit, with a note that the index was requested by hand. If PR #4790 merges later, add the call in this PR while it is open, or else in a follow-up `ci:` pull request, and say so on this PR.
   - Mitigates: the only-expired query failing in CI for a missing index, and not for a defect.
 
-- [ ] **TEST + IMPLEMENT: 29 — Firestore applies both bounds**
+- [x] **TEST + IMPLEMENT: 29 — Firestore applies both bounds**
   - Depends on: 23
   - Needed by: 28
   - Runs against: the Firestore emulator, started as in task 23. This task is done when the generated tests pass there, and the header's filter for Firestore ends. `gcp-ci` skips pull requests from forks and the emulator needs no composite index, so the index is proven by the first `gcp-ci` run on master after the merge, which task 37's PR checklist tracks. It is not this task's done criterion.
