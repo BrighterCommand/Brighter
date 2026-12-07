@@ -27,6 +27,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Google.Api.Gax;
 using Google.Api.Gax.Grpc;
 using Google.Cloud.Firestore.V1;
 using Google.Protobuf;
@@ -54,6 +55,7 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
     private const string EndedAtField = "EndedAt";
     private const string TtlField = "Ttl";
     private const int BatchSize = 500;
+    private static readonly TimeSpan s_rollbackTimeout = TimeSpan.FromSeconds(2);
 
     private readonly IAmAFirestoreConnectionProvider _connectionProvider;
     private readonly FirestoreConfiguration _configuration;
@@ -153,7 +155,15 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
         FirestoreClient client, List<TopicTrip> batch, CancellationToken cancellationToken)
     {
         var transaction = await BeginTransactionAsync(client, cancellationToken).ConfigureAwait(false);
-        return await WriteInTransactionAsync(client, transaction, batch, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await WriteInTransactionAsync(client, transaction, batch, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await TryRollbackAsync(client, transaction).ConfigureAwait(false);
+            throw;
+        }
     }
 
     private async Task<List<TripWriteResult>> WriteInTransactionAsync(
@@ -173,15 +183,7 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
                 writes.Add(write);
         }
 
-        try
-        {
-            await CommitAsync(client, transaction, writes, cancellationToken).ConfigureAwait(false);
-        }
-        catch (RpcException exception) when (exception.StatusCode == StatusCode.Aborted)
-        {
-            await TryRollbackAsync(client, transaction, cancellationToken).ConfigureAwait(false);
-            throw;
-        }
+        await CommitAsync(client, transaction, writes, cancellationToken).ConfigureAwait(false);
 
         return results;
     }
@@ -218,7 +220,15 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
         FirestoreClient client, List<string> topics, TripWindow window, CancellationToken cancellationToken)
     {
         var transaction = await BeginTransactionAsync(client, cancellationToken).ConfigureAwait(false);
-        return await EndInTransactionAsync(client, transaction, topics, window, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await EndInTransactionAsync(client, transaction, topics, window, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await TryRollbackAsync(client, transaction).ConfigureAwait(false);
+            throw;
+        }
     }
 
     private async Task<IReadOnlyList<TopicTrip>> EndInTransactionAsync(
@@ -237,28 +247,21 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
             writes.Add(ToWrite(topic, existing.TripTime, window.Now));
         }
 
-        try
-        {
-            await CommitAsync(client, transaction, writes, cancellationToken).ConfigureAwait(false);
-        }
-        catch (RpcException exception) when (exception.StatusCode == StatusCode.Aborted)
-        {
-            await TryRollbackAsync(client, transaction, cancellationToken).ConfigureAwait(false);
-            throw;
-        }
+        await CommitAsync(client, transaction, writes, cancellationToken).ConfigureAwait(false);
 
         return ended;
     }
 
-    private async Task TryRollbackAsync(FirestoreClient client, ByteString transaction, CancellationToken cancellationToken)
+    // Runs under its own deadline, not the caller's token, so it still reaches the server after the caller has cancelled.
+    private async Task TryRollbackAsync(FirestoreClient client, ByteString transaction)
     {
         try
         {
             await client.RollbackAsync(
                 new RollbackRequest { Database = _configuration.DatabasePath, Transaction = transaction },
-                CallSettings.FromCancellationToken(cancellationToken)).ConfigureAwait(false);
+                CallSettings.FromExpiration(Expiration.FromTimeout(s_rollbackTimeout))).ConfigureAwait(false);
         }
-        catch (RpcException)
+        catch (Exception)
         {
         }
     }
