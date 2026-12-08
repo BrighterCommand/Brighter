@@ -113,6 +113,7 @@ void RunRows()
     Row("not-in-baseline", () => CaseCandidatesFailures("not-in-baseline"));
     Row("const-field-values", () => CaseCandidatesFailures("const-field-values"));
     Row("field-declarators", () => CaseCandidatesFailures("field-declarators"));
+    Row("event-declarators", () => CaseCandidatesFailures("event-declarators"));
     Row("files-range", FilesRangeFailures);
     Row("files-paths", FilesPathsFailures);
     Row("range", RangeCandidatesFailures);
