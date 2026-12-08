@@ -2436,7 +2436,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: nothing beyond T25.3, unless the row exposes a defect.
   - Traces to: ADR 0097 *Member keys* (`Types`: array ranks kept), *The acceptance suite* (`array-parameter`); bugfix 0067 *Fix*, older defect 1; FR-25 (MS-8). Depends on: T25.8.
 
-- [ ] **TEST + IMPLEMENT: T25.10 — Narrowing a method that returns a tuple is only a modifier change**
+- [x] **TEST + IMPLEMENT: T25.10 — Narrowing a method that returns a tuple is only a modifier change**
   - **USE COMMAND**: `/tdd:test-first when public (int, int) Pair() becomes internal (int, int) Pair() it should report one member-modifiers-changed and no member-signature-changed`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `tuple-first-narrowing`); case `tuple-first-narrowing` (new)
