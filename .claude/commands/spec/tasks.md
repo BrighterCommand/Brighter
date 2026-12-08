@@ -31,7 +31,6 @@ yourself: the route report is the only source of the spec's flow, steps and next
 
 - If `known_kinds.tasks` is `null`, stop and create or modify no file. Print the Not on the route template.
 - If `known_kinds.tasks.producer` is not `/spec:tasks`, stop and create or modify no file. Print the Another producer template, with `{step}` as `known_kinds.tasks.step` and `{producer}` as `known_kinds.tasks.producer`.
-- If `known_kinds.requirements` is `null` and `known_kinds.design` is `null`, stop and create or modify no file, and launch no sub-agent. Print the No inputs to cover template, with `{step}` as `known_kinds.tasks.step`.
 - Otherwise read the `steps` entry named `known_kinds.tasks.step`. If its `precondition.holds` is false, print its `precondition.message` and stop, creating or modifying no file.
 
 Then read the inputs the tasks must cover:
@@ -227,7 +226,6 @@ The templates this command prints:
 | Next-step line | the closing instructions, `/spec:status`, `/spec:switch`, `/spec:review`'s closing reminder, the route-changed template (0091), `/spec:new`'s post-check (0091), and the three templates below that end in it | ``Next: {next.commands joined with " then "}.``, or ``No next step: the slip is invalid (see violations).`` when `next.commands` is empty. Then ``Unattended: {next.unattended_driver}.`` when it is not `null`, and one ``Optional: {detour.command}, then return to {detour.return_to}.`` for each entry of `next.detours`, in order, all on the same line. With empty `next.commands` there is no driver and no detour |
 | Not on the route | the producing commands | ``{command} is not on flow `{flow}`'s route.`` followed by the next-step line |
 | Another producer | the producing commands | ``Step `{step}` on flow `{flow}` is produced by `{producer}`, not {command}. Run `{producer}`.`` |
-| No inputs to cover | `/spec:tasks` | ``Flow `{flow}` has no requirements or design step, so {command} has no input to break down. The flow needs its own producer for `{step}`.`` No next-step line follows, because the resolver's next step may be this command |
 
 <!-- routing-text:templates:end -->
 

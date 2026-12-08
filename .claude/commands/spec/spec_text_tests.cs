@@ -53,7 +53,7 @@ var templateRegistry = new List<TemplateExpectation>
     new(".claude/commands/spec/README.md", ".claude/commands/spec/review.md", ["Next-step line", "Phase not on the route", "Step with no review criteria", "No requirements step"]),
     new(".claude/commands/spec/README.md", ".claude/commands/spec/requirements.md", ["Next-step line", "Not on the route", "Another producer"]),
     new(".claude/commands/spec/README.md", ".claude/commands/spec/design.md", ["Next-step line", "Not on the route", "Another producer"]),
-    new(".claude/commands/spec/README.md", ".claude/commands/spec/tasks.md", ["Next-step line", "Not on the route", "Another producer", "No inputs to cover"]),
+    new(".claude/commands/spec/README.md", ".claude/commands/spec/tasks.md", ["Next-step line", "Not on the route", "Another producer"]),
     new(".claude/commands/spec/README.md", ".claude/commands/spec/approve.md", ["Next-step line", "Step not on the slip", "Another marker-writer", "Artefacts missing", "No usable entry", "Sub-flow failed, questions", "Sub-flow failed, actions", "Step approved"]),
     new(".claude/commands/spec/README.md", ".claude/commands/adr/adr.md", ["Next-step line", "No design step"]),
     new(".claude/commands/spec/README.md", ".claude/commands/spec/new.md", ["Flow not usable", "Next-step line", "New spec failed", "Start failed", "Spec name", "Spec exists", "Spec ignored", "Post-check"]),
