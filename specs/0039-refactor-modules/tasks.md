@@ -2534,7 +2534,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: nothing beyond T25.16, unless the row exposes a defect.
   - Traces to: ADR 0097 C1, C4, *The acceptance suite* (`if-directive-branch-removal`), *Why compare per symbol set rather than over the union*; FR-25 (MS-8). Depends on: T25.16.
 
-- [ ] **TEST + IMPLEMENT: T25.18 — Narrowing a member in one branch is a modifier change under that branch's symbol set**
+- [x] **TEST + IMPLEMENT: T25.18 — Narrowing a member in one branch is a modifier change under that branch's symbol set**
   - **USE COMMAND**: `/tdd:test-first when public M() with no if at the base is internal under if NETSTANDARD2_0 and public under else at the head it should report one member-modifiers-changed with conditions ["NETSTANDARD2_0"] and no member-signature-changed`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `if-directive-branch-narrowing`); case `if-directive-branch-narrowing` (new)
