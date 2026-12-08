@@ -136,7 +136,10 @@ void RunRows()
     Row("files-range", FilesRangeFailures);
     Row("files-paths", FilesPathsFailures);
     Row("range", RangeCandidatesFailures);
-    Row("determinism", () => DeterminismFailures("narrowing"));
+    Row("determinism-narrowing", () => DeterminismFailures("narrowing"));
+    Row("determinism-if-directive-nested", () => DeterminismFailures("if-directive-nested"));
+    Row("determinism-if-directive-many-symbols", () => DeterminismFailures("if-directive-many-symbols"));
+    Row("determinism-stray-directive", () => DeterminismFailures("stray-directive"));
 }
 
 IEnumerable<string> RangeCandidatesFailures()
@@ -266,33 +269,43 @@ IEnumerable<string> DeterminismFailures(string caseName)
         }
     }
 
-    var firstBytes = CandidateFileBytes(first, caseDirectory, out var firstFailure);
-    var secondBytes = CandidateFileBytes(second, caseDirectory, out var secondFailure);
-    foreach (var failure in new[] { firstFailure, secondFailure }.OfType<string>())
+    var firstRun = DeterminismRun(first, caseDirectory, "en_US.UTF-8");
+    var secondRun = DeterminismRun(second, caseDirectory, "tr_TR.UTF-8");
+    foreach (var failure in new[] { firstRun.Failure, secondRun.Failure }.OfType<string>())
     {
         yield return failure;
     }
 
-    if (firstBytes != null && secondBytes != null && !firstBytes.SequenceEqual(secondBytes))
+    if (firstRun.Failure != null || secondRun.Failure != null)
+    {
+        yield break;
+    }
+
+    if (!firstRun.Bytes!.SequenceEqual(secondRun.Bytes!))
     {
         yield return "expected byte-identical candidate files from the two repositories";
     }
+
+    if (firstRun.Stderr != secondRun.Stderr)
+    {
+        yield return $"expected identical standard error from the two repositories, got {firstRun.Stderr.Replace("\n", "\\n")} and {secondRun.Stderr.Replace("\n", "\\n")}";
+    }
 }
 
-byte[]? CandidateFileBytes(ScratchRepository repository, string caseDirectory, out string? failure)
+DeterminismResult DeterminismRun(ScratchRepository repository, string caseDirectory, string locale)
 {
     MakeModulesDirectory(repository.Root);
     File.Copy(Path.Combine(caseDirectory, "baseline.json"), Path.Combine(repository.Root, "b.json"));
     var environment = new Dictionary<string, string>
     {
-        ["LANG"] = "tr_TR.UTF-8",
-        ["LC_ALL"] = "tr_TR.UTF-8",
+        ["LANG"] = locale,
+        ["LC_ALL"] = locale,
         ["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "0",
     };
     var run = ApiDiffRun.Run("dotnet", repository.Root, ["run", apiDiffPath, "--", "--out", OutputArgument, "--baseline", "b.json", "--base", "HEAD~1", "--head", "HEAD"], environment);
     var output = Path.Combine(repository.Root, ".work", "modules", "out.json");
-    failure = run.ExitCode == 0 && File.Exists(output) ? null : $"expected exit 0 and an output file, got {run.ExitCode}: {run.Stderr}";
-    return failure == null ? File.ReadAllBytes(output) : null;
+    var failure = run.ExitCode == 0 && File.Exists(output) ? null : $"expected exit 0 and an output file, got {run.ExitCode}: {run.Stderr}";
+    return new DeterminismResult(failure == null ? File.ReadAllBytes(output) : null, run.Stderr, failure);
 }
 
 IEnumerable<string> CaseCandidatesFailures(string caseName, string[]? expectedFiles = null, string[]? extraOptions = null)
@@ -1187,6 +1200,8 @@ sealed class ScratchRepository : IDisposable
         }
     }
 }
+
+sealed record DeterminismResult(byte[]? Bytes, string Stderr, string? Failure);
 
 sealed record ApiDiffRun(int ExitCode, string Stdout, string Stderr)
 {
