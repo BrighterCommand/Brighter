@@ -27,10 +27,11 @@ try
     var filter = BaselineFilter.From(invocation.Baseline);
     Func<ChangedFile, string> readBase = file => ScopeFiles.BaseText(file, scopeBase);
     Func<ChangedFile, string> readHead = file => ScopeFiles.HeadText(file, scopeHead);
-    var before = SurfaceReader.ReadWholeTypes(files, readBase, readHead, filter);
-    var after = SurfaceReader.ReadWholeTypes(files, readHead, readBase, filter);
-    var candidates = SurfaceComparer.Compare(before, after, filter);
-    var notInBaseline = SurfaceComparer.NotInBaseline(before, filter);
+    var types = SurfaceReader.ReadWholeTypes(files, readBase, readHead, filter);
+    var candidates = types
+        .SelectMany(type => ConditionMerger.Merge(type.Universe, type.ComparedSets.Select(set => (set, SurfaceComparer.Compare(type.Base(set), type.Head(set), filter)))))
+        .ToList();
+    var notInBaseline = SurfaceComparer.NotInBaseline(types.SelectMany(type => type.BaseSurfaces), filter);
     CandidateWriter.Write(invocation.Out, CandidateWriter.Serialise(scopeBase, scopeHead, invocation.Paths, files, notInBaseline, candidates));
     return ExitStatus.Success;
 }
@@ -419,7 +420,7 @@ sealed record SourceLocation(string Path, int Line);
 
 sealed record ApiCandidate(string Kind, string Type, string? Member, string? Before, string? After, SourceLocation? Base, SourceLocation? Head, IReadOnlyList<string>? Conditions = null);
 
-sealed record MemberSurface(string Key, string KindAndName, IReadOnlyList<string> Modifiers, string Text, string Signature, SourceLocation Location, bool IsQualified, bool IsObsoleteError, bool IsAbstract)
+sealed record MemberSurface(string Key, string KindAndName, IReadOnlyList<string> Modifiers, string Text, string Signature, SourceLocation Location, bool IsQualified, bool IsObsoleteError, bool IsAbstract, bool IsPrimaryConstructor = false)
 {
     public bool IsPublicApi(TypeSurface owner) =>
         !IsQualified && !HasKeyOfItsOwn && (owner.IsEnum || Modifiers.Contains("public") || (Modifiers.Contains("protected") && !Modifiers.Contains("private")) || (owner.IsInterface && !HasAccessModifier));
@@ -531,16 +532,21 @@ sealed class BaselineFilter(IReadOnlySet<string> passing, IReadOnlySet<string> h
 
 static class SurfaceComparer
 {
-    public static IReadOnlyList<ApiCandidate> Compare(IReadOnlyDictionary<string, TypeSurface> before, IReadOnlyDictionary<string, TypeSurface> after, BaselineFilter filter) =>
-        before.Values
-            .Where(filter.Passes)
-            .SelectMany(type => after.TryGetValue(type.Identity, out var head) ? TypeCandidates(type, head).Concat(MemberCandidates(type, head)) : [RemovedCandidate(type)])
-            .ToList();
+    public static IReadOnlyList<ApiCandidate> Compare(TypeSurface? before, TypeSurface? after, BaselineFilter filter)
+    {
+        if (before is null || !filter.Passes(before))
+        {
+            return [];
+        }
 
-    public static IReadOnlyList<string> NotInBaseline(IReadOnlyDictionary<string, TypeSurface> before, BaselineFilter filter) =>
-        before.Values
+        return after is null ? [RemovedCandidate(before)] : [.. TypeCandidates(before, after), .. MemberCandidates(before, after)];
+    }
+
+    public static IReadOnlyList<string> NotInBaseline(IEnumerable<TypeSurface> before, BaselineFilter filter) =>
+        before
             .Where(type => !type.IsNested && type.Modifiers.Contains("public") && filter.Lacks(type))
             .Select(type => type.Identity)
+            .Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal)
             .ToList();
 
@@ -787,42 +793,215 @@ static class DeclarationText
     }
 }
 
+sealed class SymbolSet(IEnumerable<string> symbols)
+{
+    public IReadOnlyList<string> Symbols { get; } = symbols.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+
+    public string Key => string.Join('+', Symbols);
+
+    public SymbolSet Restrict(IReadOnlyCollection<string> fileSymbols) => new(Symbols.Where(fileSymbols.Contains));
+
+    public string Describe(IReadOnlyList<string> universe) =>
+        string.Join('+', universe.Select(symbol => Symbols.Contains(symbol) ? symbol : $"!{symbol}"));
+}
+
+sealed record FileSymbols(IReadOnlyList<string> Symbols, IReadOnlyList<SymbolSet> Sets);
+
+static class SymbolSets
+{
+    public static FileSymbols ForFile(string baseText, string headText)
+    {
+        var symbols = ConditionSymbols(baseText).Concat(ConditionSymbols(headText)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        return new FileSymbols(symbols, Subsets(symbols));
+    }
+
+    public static IReadOnlyList<SymbolSet> ForType(IReadOnlyList<string> universe) => Subsets(universe);
+
+    public static CSharpParseOptions Options(SymbolSet set) => new(preprocessorSymbols: set.Symbols);
+
+    static IEnumerable<string> ConditionSymbols(string text) =>
+        CSharpSyntaxTree.ParseText(text, Options(new SymbolSet([]))).GetRoot().DescendantNodes(descendIntoTrivia: true).OfType<DirectiveTriviaSyntax>()
+            .Where(directive => directive.IsActive)
+            .Select(Condition)
+            .OfType<ExpressionSyntax>()
+            .SelectMany(condition => condition.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
+            .Select(name => name.Identifier.Text);
+
+    static ExpressionSyntax? Condition(DirectiveTriviaSyntax directive) => directive switch
+    {
+        IfDirectiveTriviaSyntax conditional => conditional.Condition,
+        ElifDirectiveTriviaSyntax alternative => alternative.Condition,
+        _ => null,
+    };
+
+    static IReadOnlyList<SymbolSet> Subsets(IReadOnlyList<string> symbols) =>
+        Enumerable.Range(0, 1 << symbols.Count)
+            .Select(mask => new SymbolSet(symbols.Where((_, position) => (mask >> position & 1) == 1)))
+            .OrderBy(set => set.Symbols.Count)
+            .ThenBy(set => set.Key, StringComparer.Ordinal)
+            .ToList();
+}
+
+sealed class TypeSurfaceSets(string identity, IReadOnlyList<string> universe, IReadOnlyList<SymbolSet> sets, IReadOnlyDictionary<string, TypeSurface> baseSurfaces, IReadOnlyDictionary<string, TypeSurface> headSurfaces)
+{
+    public string Identity { get; } = identity;
+
+    public IReadOnlyList<string> Universe { get; } = universe;
+
+    public IEnumerable<TypeSurface> BaseSurfaces => baseSurfaces.Values;
+
+    public IEnumerable<SymbolSet> ComparedSets => sets.Where(set => IsDeclaredUnder(baseSurfaces, set) && IsDeclaredUnder(headSurfaces, set));
+
+    public TypeSurface? Base(SymbolSet set) => baseSurfaces.GetValueOrDefault(set.Key);
+
+    public TypeSurface? Head(SymbolSet set) => headSurfaces.GetValueOrDefault(set.Key);
+
+    static bool IsDeclaredUnder(IReadOnlyDictionary<string, TypeSurface> surfaces, SymbolSet set) =>
+        surfaces.Count == 0 || surfaces.ContainsKey(set.Key);
+}
+
+static class ConditionMerger
+{
+    public static IEnumerable<ApiCandidate> Merge(IReadOnlyList<string> universe, IEnumerable<(SymbolSet Set, IReadOnlyList<ApiCandidate> Candidates)> perSet) =>
+        perSet.SelectMany(entry => entry.Candidates.Select(candidate => universe.Count == 0 ? candidate : candidate with { Conditions = [entry.Set.Describe(universe)] }));
+}
+
 static class SurfaceReader
 {
-    public static IReadOnlyDictionary<string, TypeSurface> ReadWholeTypes(IEnumerable<ChangedFile> files, Func<ChangedFile, string> read, Func<ChangedFile, string> readOtherSide, BaselineFilter filter)
+    public static IReadOnlyList<TypeSurfaceSets> ReadWholeTypes(IEnumerable<ChangedFile> files, Func<ChangedFile, string> readBase, Func<ChangedFile, string> readHead, BaselineFilter filter)
     {
+        var sources = new SourceFiles(readBase, readHead);
         var changed = files.ToList();
-        var touched = ReadSide(changed, read).Values.Concat(ReadSide(changed, readOtherSide).Values).Select(type => type.OutermostIdentity).Distinct().ToList();
+        var touched = changed.SelectMany(sources.Declared).Select(OutermostIdentity).Distinct().ToList();
         var known = changed.Select(file => file.Path).ToHashSet(StringComparer.Ordinal);
         var unchanged = touched
             .SelectMany(filter.DeclarationPathsOf)
             .Distinct(StringComparer.Ordinal)
             .Where(path => !known.Contains(path))
             .Select(path => new ChangedFile(path, "modified"));
-        return ReadSide(changed.Concat(unchanged), read);
+        return sources.Combine(changed.Concat(unchanged).OrderBy(file => file.Path, StringComparer.Ordinal).ToList());
     }
 
-    static IReadOnlyDictionary<string, TypeSurface> ReadSide(IEnumerable<ChangedFile> files, Func<ChangedFile, string> read)
+    static string OutermostIdentity(string identity) => identity.Contains('+') ? identity[..identity.IndexOf('+')] : identity;
+
+    sealed class SourceFiles(Func<ChangedFile, string> readBase, Func<ChangedFile, string> readHead)
     {
-        var surfaces = new Dictionary<string, TypeSurface>(StringComparer.Ordinal);
-        var primaryConstructors = new List<(TypeSurface Owner, MemberSurface Constructor)>();
-        foreach (var file in files.OrderBy(file => file.Path, StringComparer.Ordinal))
+        readonly Dictionary<(string Path, bool Head), string> texts = [];
+        readonly Dictionary<string, FileSymbols> symbols = new(StringComparer.Ordinal);
+        readonly Dictionary<(string Path, bool Head, string Set), IReadOnlyDictionary<string, TypeSurface>> fragments = [];
+
+        public IEnumerable<string> Declared(ChangedFile file) =>
+            new[] { false, true }.SelectMany(head => SymbolsOf(file).Sets.SelectMany(set => Fragment(file, head, set).Keys)).Distinct(StringComparer.Ordinal);
+
+        public IReadOnlyList<TypeSurfaceSets> Combine(IReadOnlyList<ChangedFile> files)
         {
-            var tree = CSharpSyntaxTree.ParseText(read(file));
-            new FileRead(file.Path, surfaces, primaryConstructors).ReadMembers(tree.GetCompilationUnitRoot().Members, "", null);
+            var declaring = new Dictionary<string, List<ChangedFile>>(StringComparer.Ordinal);
+            foreach (var file in files)
+            {
+                foreach (var identity in Declared(file))
+                {
+                    declaring.TryAdd(identity, []);
+                    declaring[identity].Add(file);
+                }
+            }
+
+            return declaring.OrderBy(entry => entry.Key, StringComparer.Ordinal).Select(entry => TypeSurfacesOf(entry.Key, entry.Value)).ToList();
         }
 
-        primaryConstructors.ForEach(entry => GiveAccessOf(entry.Owner, entry.Constructor));
-        return surfaces;
+        TypeSurfaceSets TypeSurfacesOf(string identity, List<ChangedFile> declaringFiles)
+        {
+            var universe = declaringFiles.SelectMany(file => SymbolsOf(file).Symbols).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+            var sets = SymbolSets.ForType(universe);
+            return new TypeSurfaceSets(identity, universe, sets, SurfacesUnder(identity, declaringFiles, sets, head: false), SurfacesUnder(identity, declaringFiles, sets, head: true));
+        }
+
+        Dictionary<string, TypeSurface> SurfacesUnder(string identity, List<ChangedFile> declaringFiles, IReadOnlyList<SymbolSet> sets, bool head)
+        {
+            var surfaces = new Dictionary<string, TypeSurface>(StringComparer.Ordinal);
+            foreach (var set in sets)
+            {
+                var declarations = declaringFiles
+                    .Select(file => Fragment(file, head, set.Restrict(SymbolsOf(file).Symbols)).GetValueOrDefault(identity))
+                    .OfType<TypeSurface>()
+                    .ToList();
+                if (declarations.Count > 0)
+                {
+                    surfaces[set.Key] = Merged(declarations);
+                }
+            }
+
+            return surfaces;
+        }
+
+        static TypeSurface Merged(IReadOnlyList<TypeSurface> declarations)
+        {
+            var merged = new TypeSurface(declarations[0].Identity, declarations[0].Kind, declarations[0].Name);
+            foreach (var declaration in declarations)
+            {
+                merged.Modifiers.UnionWith(declaration.Modifiers);
+                merged.BaseList.UnionWith(declaration.BaseList);
+                merged.HeaderParts.UnionWith(declaration.HeaderParts);
+                merged.Modules.UnionWith(declaration.Modules);
+                merged.Location ??= declaration.Location;
+                merged.IsObsoleteError |= declaration.IsObsoleteError;
+                merged.Members.AddRange(declaration.Members.Where(member => merged.Member(member.Key) is null));
+            }
+
+            GiveAccessOfPrimaryConstructor(merged);
+            return merged;
+        }
+
+        static void GiveAccessOfPrimaryConstructor(TypeSurface type)
+        {
+            var access = type.Modifiers.Contains("abstract") ? "protected" : "public";
+            for (var position = 0; position < type.Members.Count; position++)
+            {
+                if (type.Members[position].IsPrimaryConstructor)
+                {
+                    type.Members[position] = type.Members[position] with { Modifiers = [access] };
+                }
+            }
+        }
+
+        FileSymbols SymbolsOf(ChangedFile file)
+        {
+            if (!symbols.TryGetValue(file.Path, out var found))
+            {
+                found = SymbolSets.ForFile(TextOf(file, head: false), TextOf(file, head: true));
+                symbols[file.Path] = found;
+            }
+
+            return found;
+        }
+
+        IReadOnlyDictionary<string, TypeSurface> Fragment(ChangedFile file, bool head, SymbolSet set)
+        {
+            var key = (file.Path, head, set.Key);
+            if (!fragments.TryGetValue(key, out var fragment))
+            {
+                var surfaces = new Dictionary<string, TypeSurface>(StringComparer.Ordinal);
+                var tree = CSharpSyntaxTree.ParseText(TextOf(file, head), SymbolSets.Options(set));
+                new FileRead(file.Path, surfaces).ReadMembers(tree.GetCompilationUnitRoot().Members, "", null);
+                fragment = surfaces;
+                fragments[key] = fragment;
+            }
+
+            return fragment;
+        }
+
+        string TextOf(ChangedFile file, bool head)
+        {
+            if (!texts.TryGetValue((file.Path, head), out var text))
+            {
+                text = head ? readHead(file) : readBase(file);
+                texts[(file.Path, head)] = text;
+            }
+
+            return text;
+        }
     }
 
-    static void GiveAccessOf(TypeSurface owner, MemberSurface constructor)
-    {
-        var position = owner.Members.IndexOf(constructor);
-        owner.Members[position] = constructor with { Modifiers = owner.Modifiers.Contains("abstract") ? ["protected"] : ["public"] };
-    }
-
-    sealed class FileRead(string path, Dictionary<string, TypeSurface> surfaces, List<(TypeSurface Owner, MemberSurface Constructor)> primaryConstructors)
+    sealed class FileRead(string path, Dictionary<string, TypeSurface> surfaces)
     {
         public void ReadMembers(SyntaxList<MemberDeclarationSyntax> members, string namespaceName, TypeSurface? outer)
         {
@@ -939,11 +1118,7 @@ static class SurfaceReader
         {
             var text = DeclarationText.Print(parameterList);
             var location = new SourceLocation(path, LineOf(parameterList.OpenParenToken));
-            var constructor = new MemberSurface(MemberKey.PrimaryConstructor(parameterList), "ctor .ctor", ["public"], text, text, location, false, false, false);
-            if (Add(surface, constructor))
-            {
-                primaryConstructors.Add((surface, constructor));
-            }
+            Add(surface, new MemberSurface(MemberKey.PrimaryConstructor(parameterList), "ctor .ctor", ["public"], text, text, location, false, false, false, IsPrimaryConstructor: true));
         }
 
         void ReadTypeMember(TypeSurface owner, MemberDeclarationSyntax member)
@@ -984,15 +1159,12 @@ static class SurfaceReader
             Add(owner, surface);
         }
 
-        static bool Add(TypeSurface owner, MemberSurface member)
+        static void Add(TypeSurface owner, MemberSurface member)
         {
-            if (owner.Member(member.Key) is not null)
+            if (owner.Member(member.Key) is null)
             {
-                return false;
+                owner.Members.Add(member);
             }
-
-            owner.Members.Add(member);
-            return true;
         }
 
         static bool IsAbstract(TypeSurface owner, MemberDeclarationSyntax member, IReadOnlyList<string> modifiers) =>
