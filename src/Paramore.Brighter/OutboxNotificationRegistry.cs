@@ -38,6 +38,7 @@ public sealed class OutboxNotificationRegistry : IAmAnOutboxNotificationRegistry
     private readonly Dictionary<ProducerKey, OutboxNotificationChannel> _channels = new();
     private readonly Dictionary<IAmAMessageProducer, OutboxNotificationChannel> _channelsByProducer =
         new(new ReferenceComparer());
+    private readonly List<(OutboxNotificationChannel Channel, TimeSpan? MaxAge)> _fallbacks = new();
     private bool _attached;
 
     /// <summary>
@@ -64,6 +65,7 @@ public sealed class OutboxNotificationRegistry : IAmAnOutboxNotificationRegistry
             var channel = new OutboxNotificationChannel(key, options);
             _channels[key] = channel;
             _channelsByProducer[producer] = channel;
+            _fallbacks.Add((channel, producer.Publication.MaxAge));
         }
     }
 
@@ -146,9 +148,9 @@ public sealed class OutboxNotificationRegistry : IAmAnOutboxNotificationRegistry
     }
 
     private OutboxNotificationChannel? FallbackFor(RoutingKey storedTopic, TimeSpan appliedAge) =>
-        _channelsByProducer
-            .Where(entry => entry.Value.Key.RoutingKey == storedTopic && entry.Key.Publication.MaxAge == appliedAge)
-            .Select(entry => entry.Value)
+        _fallbacks
+            .Where(entry => entry.Channel.Key.RoutingKey == storedTopic && entry.MaxAge == appliedAge)
+            .Select(entry => entry.Channel)
             .OrderBy(channel => channel.Key.ToString(), StringComparer.Ordinal)
             .FirstOrDefault();
 

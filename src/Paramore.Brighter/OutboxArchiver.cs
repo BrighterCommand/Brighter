@@ -48,7 +48,7 @@ namespace Paramore.Brighter
         private readonly int _archiveBatchSize;
         private readonly IAmABrighterTracer? _tracer;
         private readonly InstrumentationOptions _instrumentationOptions;
-        private readonly Publication[] _publications;
+        private readonly Dictionary<RoutingKey, OutboxMaxAges> _onlyExpiredAges;
         private readonly OutboxMaxAges _maxAges;
         private readonly RoutingKey[] _expiringTopics;
         private int _nextExpiredStart;
@@ -72,9 +72,12 @@ namespace Paramore.Brighter
             OutboxNotificationRegistry? notifications = null,
             TimeProvider? timeProvider = null)
         {
-            _publications = producerRegistry?.Producers.Select(producer => producer.Publication).ToArray() ?? [];
-            _maxAges = OutboxMaxAges.From(_publications);
+            var publications = producerRegistry?.Producers.Select(producer => producer.Publication).ToArray() ?? [];
+            _maxAges = OutboxMaxAges.From(publications);
             _expiringTopics = _maxAges.ByTopic.Keys.OrderBy(topic => topic.Value, StringComparer.Ordinal).ToArray();
+            _onlyExpiredAges = _maxAges.ByTopic.Keys.ToDictionary(
+                topic => topic,
+                topic => OutboxMaxAges.From(publications.Where(publication => publication.Topic == topic)));
             _notifications = notifications;
             _timeProvider = timeProvider ?? TimeProvider.System;
             _archiveProvider = archiveProvider;
@@ -326,7 +329,7 @@ namespace Paramore.Brighter
 
         private Dictionary<string, object> OnlyExpiredArgs(RoutingKey topic) => new()
         {
-            [OutboxMaxAges.OnlyExpiredArgsKey] = OutboxMaxAges.From(_publications.Where(publication => publication.Topic == topic)),
+            [OutboxMaxAges.OnlyExpiredArgsKey] = _onlyExpiredAges[topic],
             [TopicArgsKey] = topic.Value
         };
 
