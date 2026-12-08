@@ -2598,7 +2598,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: in `SymbolSets.ForFile`, collect the identifiers of every `#if` and `#elif` condition, active or inactive (`DirectiveTriviaSyntax.IsActive` false included), as S1 states.
   - Traces to: ADR 0097 S1 (inactive directives), S4, C4 (ordinal symbol order, `+`), *The acceptance suite* (`if-directive-nested`); FR-25 (MS-8). Depends on: T25.22.
 
-- [ ] **TEST + IMPLEMENT: T25.24 — A candidate that holds under every symbol set of its type is written once, with `conditions` null**
+- [x] **TEST + IMPLEMENT: T25.24 — A candidate that holds under every symbol set of its type is written once, with `conditions` null**
   - **USE COMMAND**: `/tdd:test-first when public class Acme.Widget's file names five conditional symbols A to E and the head removes a member outside every if it should report exactly one member-removed with conditions null`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `if-directive-many-symbols`); case `if-directive-many-symbols` (new, with no ```` ```warnings ```` block yet)
