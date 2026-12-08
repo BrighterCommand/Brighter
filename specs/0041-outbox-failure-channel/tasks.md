@@ -1243,7 +1243,7 @@ ADR: steps 15 and 16; Key Component `UseOutboxNotifications` and the `OutboxNoti
     - After the mediator's construction in `BuildOutBoxProducerMediator`, ask `IServiceProviderIsService` whether `OutboxArchiver<Message, TTransaction>` is registered. If not, write one `Warning` per topic with a max age.
     - In `UseOutboxArchiver`, pass `GetService<IAmAProducerRegistry>()`, `OutboxNotifications(provider)` and `TimeProvider.System`.
 
-- [ ] **CHARACTERISE: 36 — Born-green tests for dependency injection and hosting**
+- [x] **CHARACTERISE: 36 — Born-green tests for dependency injection and hosting**
   - Depends on: 34, 35
   - 8 items, in order. Each item, and each file of an item that lists several, goes through its own `/tdd:test-first`, its own RED mutation and its own approval gate, as the CHARACTERISE rules in the header say. The task ends in one `test:` commit.
   - **36.1 — Off by default on the DI path**
