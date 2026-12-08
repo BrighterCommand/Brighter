@@ -407,15 +407,15 @@ ADR: test groups "Nothing else raises", "Behaviour unchanged", "Success raises n
   - **14.4 — The nine FR-4 cases raise nothing**
     - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxNotifications"
     - Test files (AC-17, one per case, each with its RED mutation):
-      - `When_every_message_of_a_clear_succeeds_should_raise_nothing.cs` — mutation: raise when the helper returns null.
-      - `When_a_sweep_cannot_take_the_semaphore_should_raise_nothing.cs` — mutation: raise one `SendFailed` with `Id.Empty` on the channel of the registry's first key when the semaphore is not acquired. The test has one publication and reads that channel.
-      - `When_a_sweep_skips_a_tripped_topic_should_raise_nothing.cs` (reuse `ListedTopicsCircuitBreaker`) — mutation: when the breaker filters a topic out, raise one `SendFailed` with `Id.Empty` and that topic on the channel of the registry's first key. The test has one publication, on the tripped topic, and reads that channel.
-      - `When_adding_to_the_outbox_fails_should_throw_channel_failure_and_raise_nothing.cs` — mutation: in the `AddToOutboxAsync` failure path, raise `SendFailed` for the message being added on the channel of the registry's first key. The test has one publication and reads that channel.
-      - `When_a_call_fails_on_a_non_confirming_producer_should_raise_nothing.cs` — mutation: switch `CallViaExternalBus` to the `TryExecute` helper and raise.
-      - `When_a_confirming_producer_never_raises_a_result_should_raise_nothing.cs` — mutation: raise `ConfirmationFailed` after a confirming send returns.
-      - `When_in_memory_producer_reports_success_to_a_sync_only_outbox_should_raise_nothing.cs` (reuse `SyncOnlyOutboxWrapper`) — mutation: raise `MarkDispatchedFailed` when the async outbox is absent.
-      - `When_a_clear_has_no_outbox_pipeline_should_throw_the_lookup_exception_and_raise_nothing.cs` — mutation: catch the pipeline lookup exception, raise `SendFailed` with it for the message being sent on the channel of the registry's first key, then rethrow it. The exception still escapes, so the test fails on the count. The test has one publication and reads that channel.
-      - `When_the_logger_throws_inside_the_send_helpers_catch_should_propagate_and_raise_nothing.cs` (join the log collection; `CapturingLoggerProvider.ThrowOnce`) — mutation: catch the logger's exception at the `DispatchAsync` send site and raise `SendFailed` from it.
+      - `When_every_message_of_a_clear_succeeds_should_raise_nothing.cs`. Mutation: raise when the helper returns null.
+      - `When_a_sweep_cannot_take_the_semaphore_should_raise_nothing.cs`. Mutation: raise one `SendFailed` with `Id.Empty` on the channel of the registry's first key when the semaphore is not acquired. The test has one publication and reads that channel.
+      - `When_a_sweep_skips_a_tripped_topic_should_raise_nothing.cs` (reuse `ListedTopicsCircuitBreaker`). Mutation: when the breaker filters a topic out, raise one `SendFailed` with `Id.Empty` and that topic on the channel of the registry's first key. The test has one publication, on the tripped topic, and reads that channel.
+      - `When_adding_to_the_outbox_fails_should_throw_channel_failure_and_raise_nothing.cs`. Mutation: in the `AddToOutboxAsync` failure path, raise `SendFailed` for the message being added on the channel of the registry's first key. The test has one publication and reads that channel.
+      - `When_a_call_fails_on_a_non_confirming_producer_should_raise_nothing.cs`. Mutation: switch `CallViaExternalBus` to the `TryExecute` helper and raise.
+      - `When_a_confirming_producer_never_raises_a_result_should_raise_nothing.cs`. Mutation: raise `ConfirmationFailed` after a confirming send returns.
+      - `When_in_memory_producer_reports_success_to_a_sync_only_outbox_should_raise_nothing.cs` (reuse `SyncOnlyOutboxWrapper`). Mutation: raise `MarkDispatchedFailed` when the async outbox is absent.
+      - `When_a_clear_has_no_outbox_pipeline_should_throw_the_lookup_exception_and_raise_nothing.cs`. Mutation: catch the pipeline lookup exception, raise `SendFailed` with it for the message being sent on the channel of the registry's first key, then rethrow it. The exception still escapes, so the test fails on the count. The test has one publication and reads that channel.
+      - `When_the_logger_throws_inside_the_send_helpers_catch_should_propagate_and_raise_nothing.cs` (join the log collection; `CapturingLoggerProvider.ThrowOnce`). Mutation: catch the logger's exception at the `DispatchAsync` send site and raise `SendFailed` from it.
     - **USE COMMAND**: `/tdd:test-first when every message of a clear succeeds should raise nothing` (and the matching phrase per file)
     - Test should verify: in each case, no notification and the same caller-visible outcome as today.
     - 🔁 Characterisation — green on first run: none of these paths reaches a raise site. Confirm each mutation fails its own test on the count.
@@ -432,10 +432,10 @@ ADR: test groups "Nothing else raises", "Behaviour unchanged", "Success raises n
   - **14.6 — A breaker or a logger that throws runs after the raise, and a catch does not raise twice**
     - Test location: "tests/Paramore.Brighter.Core.Tests/OutboxNotifications"
     - Test files (AC-21 for the four `TripTopic` files; the four logger files pin ADR 0093's rule that a throwing logger cannot suppress the notification, with no AC of its own; reuse `ThrowingOutboxCircuitBreaker` from `Confirmation/TestDoubles`, and `NonConfirmingBulkProducerAsync` from task 9 for the bulk file):
-      - `When_trip_topic_throws_after_an_async_send_fails_should_propagate_and_still_notify.cs` — mutation: move the raise after `TripTopic`.
-      - `When_trip_topic_throws_after_a_bulk_send_fails_should_propagate_and_notify_once_per_id.cs` — mutation: move the raise after `TripTopic`.
-      - `When_trip_topic_throws_after_an_async_confirmation_fails_should_notify_once.cs` — mutation: drop the `result.Success` guard in the catch.
-      - `When_trip_topic_throws_after_a_sync_confirmation_fails_should_notify_once.cs` — mutation: drop the `result.Success` guard in the catch.
+      - `When_trip_topic_throws_after_an_async_send_fails_should_propagate_and_still_notify.cs`. Mutation: move the raise after `TripTopic`.
+      - `When_trip_topic_throws_after_a_bulk_send_fails_should_propagate_and_notify_once_per_id.cs`. Mutation: move the raise after `TripTopic`.
+      - `When_trip_topic_throws_after_an_async_confirmation_fails_should_notify_once.cs`. Mutation: drop the `result.Success` guard in the catch.
+      - `When_trip_topic_throws_after_a_sync_confirmation_fails_should_notify_once.cs`. Mutation: drop the `result.Success` guard in the catch.
       - `When_the_logger_throws_after_an_async_confirmation_fails_should_still_notify.cs` (join the log collection; `CapturingLoggerProvider.ThrowOnce` on the `ConfirmationFailed` entry); mutation: move the raise after `Log.ConfirmationFailed` in `HandleAsyncPublishConfirmation`.
       - `When_the_logger_throws_after_a_sync_confirmation_fails_should_still_notify.cs` (join the log collection; `CapturingLoggerProvider.ThrowOnce` on the `ConfirmationFailed` entry); mutation: move the raise after `Log.ConfirmationFailed` in `ConfigurePublisherCallbackMaybe`.
       - `When_the_logger_throws_in_an_async_confirmation_catch_should_still_notify.cs` (join the log collection; no `CommandProcessor.OutboxProducer` pipeline; `CapturingLoggerProvider.ThrowOnce` on the `ConfirmationDispatchError` entry); mutation: move the raise after `Log.ConfirmationDispatchError` in the catch of `HandleAsyncPublishConfirmation`.
@@ -854,7 +854,7 @@ ADR: steps 11, 12 and 13; Key Component `IRelationalDatabaseOutboxExpiryQueries`
        - **USE COMMAND**: `/tdd:test-first when a relational dialect lacks the expiry role should read the store without an expiry key`
        - 🔁 Characterisation — green on first run: test 1's code checks the role only when `args` carries an expiry key, and no other test holds that, because every dialect in the repository has the role after tasks 24 and 25. RED mutation: check the role without looking at the keys. Confirm the test fails because the store is never asked, revert the mutation, and confirm green.
        - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed under the mutation, before committing** *(fires in the `review-before` gear, which is the default)*
-    3. Sqlite generated files from task 23, in `tests/Paramore.Brighter.Sqlite.Tests/Outbox/Binary` and `Text` (AC-50, AC-56). GENERATED — no `/tdd:test-first`; RED was seen in task 23.
+    3. Sqlite generated files from task 23, in `tests/Paramore.Brighter.Sqlite.Tests/Outbox/Binary` and `Text` (AC-50, AC-56). GENERATED, so no `/tdd:test-first`; RED was seen in task 23.
   - Test should verify:
     - With either key and no role, `OutstandingMessages` and `OutstandingMessagesAsync` throw `NotSupportedException` before touching the store.
     - With `args` that carry no expiry key, a dialect without the role reads the store on both paths, as before.
@@ -883,7 +883,7 @@ ADR: steps 11, 12 and 13; Key Component `IRelationalDatabaseOutboxExpiryQueries`
        - `tests/Paramore.Brighter.PostgresSQL.Tests/Outbox/Binary` and `Text`;
        - `tests/Paramore.Brighter.Gcp.Tests/Outbox/SpannerBinary` and `SpannerText`.
 
-       GENERATED — no `/tdd:test-first`; RED was seen in task 23. Make them pass one dialect at a time, MsSql first. Their topics differ in more than case, so they pass with a plain `=` on the topic.
+       GENERATED, so no `/tdd:test-first`; RED was seen in task 23. Make them pass one dialect at a time, MsSql first. Their topics differ in more than case, so they pass with a plain `=` on the topic.
     2. `When_mssql_reads_only_a_topics_expired_messages_should_match_the_topic_exactly.cs` (the topic matches exactly, as `RoutingKey` equality does)
        - **USE COMMAND**: `/tdd:test-first when mssql reads only a topics expired messages should match the topic exactly`
     3. `When_mysql_reads_only_a_topics_expired_messages_should_match_the_topic_exactly.cs` (the topic matches exactly, as `RoutingKey` equality does)
@@ -904,7 +904,7 @@ ADR: steps 11, 12 and 13; Key Component `IRelationalDatabaseOutboxExpiryQueries`
   - Runs against: DynamoDB Local in Docker (`docker-compose-dynamodb.yaml`).
   - Test location: "tests/Paramore.Brighter.DynamoDB.Tests/Outbox" and "tests/Paramore.Brighter.DynamoDB.V4.Tests/Outbox" for the hand-written tests, beside each package's `When_a_topic_message_hashes_to_a_negative_shard_should_count_it`, set up as that test is, each with its own table and a `FakeTimeProvider`
   - Test files, in order:
-    1. The generated files from task 23 in `tests/Paramore.Brighter.DynamoDB.Tests/Outbox/Generated` and the matching folder of `tests/Paramore.Brighter.DynamoDB.V4.Tests` (AC-50, AC-56, the negative-shard case). GENERATED — no `/tdd:test-first`; RED was seen in task 23. They pass `"Topic"` whenever they ask for only the expired messages, and no message is stamped exactly at a cutoff.
+    1. The generated files from task 23 in `tests/Paramore.Brighter.DynamoDB.Tests/Outbox/Generated` and the matching folder of `tests/Paramore.Brighter.DynamoDB.V4.Tests` (AC-50, AC-56, the negative-shard case). GENERATED, so no `/tdd:test-first`; RED was seen in task 23. They pass `"Topic"` whenever they ask for only the expired messages, and no message is stamped exactly at a cutoff.
     2. `When_dynamodb_reads_only_expired_messages_without_a_topic_arg_should_return_those_before_the_cutoff.cs` in `tests/Paramore.Brighter.DynamoDB.Tests/Outbox` (without `"Topic"`, the read uses the topic of `OnlyExpiredArgsKey`; the cutoff stays strict)
        - **USE COMMAND**: `/tdd:test-first when dynamodb reads only expired messages without a topic arg should return those before the cutoff`
     3. `When_dynamodb_reads_only_expired_messages_without_a_topic_arg_should_return_those_before_the_cutoff.cs` in `tests/Paramore.Brighter.DynamoDB.V4.Tests/Outbox` (the same on DynamoDB.V4)
@@ -934,7 +934,7 @@ ADR: steps 11, 12 and 13; Key Component `IRelationalDatabaseOutboxExpiryQueries`
   - Runs against: MongoDb in Docker (`docker-compose-mongodb.yaml`).
   - Test location: "tests/Paramore.Brighter.MongoDb.Tests/Outbox" for the hand-written test, beside `When_counting_outstanding_messages_should_count_on_the_server`, with its own collection and a `FakeTimeProvider` whose local time zone is behind UTC
   - Test files, in order:
-    1. The generated files from task 23 in `tests/Paramore.Brighter.MongoDb.Tests/Outbox/Generated` (AC-50, AC-56). GENERATED — no `/tdd:test-first`; RED was seen in task 23.
+    1. The generated files from task 23 in `tests/Paramore.Brighter.MongoDb.Tests/Outbox/Generated` (AC-50, AC-56). GENERATED, so no `/tdd:test-first`; RED was seen in task 23.
     2. `When_mongodb_reads_only_expired_messages_behind_utc_with_an_age_near_the_limit_should_return_an_empty_page.cs` in `tests/Paramore.Brighter.MongoDb.Tests/Outbox` (with the local time zone behind UTC, a max age whose cutoff falls just after `DateTimeOffset.MinValue` gives an empty page)
        - **USE COMMAND**: `/tdd:test-first when mongodb reads only expired messages behind utc with an age near the limit should return an empty page`
 
@@ -958,7 +958,7 @@ ADR: steps 11, 12 and 13; Key Component `IRelationalDatabaseOutboxExpiryQueries`
   - Depends on: 23
   - Needed by: 28
   - Runs against: the Firestore emulator, started as in task 23. This task is done when the generated tests pass there, and the header's filter for Firestore ends. `gcp-ci` skips pull requests from forks and the emulator needs no composite index, so the index is proven by the first `gcp-ci` run on master after the merge, which task 37's PR checklist tracks. It is not this task's done criterion.
-  - Test files: the generated files from task 23 in `tests/Paramore.Brighter.Gcp.Tests/Outbox/Firestore` (AC-50, AC-56). GENERATED — no `/tdd:test-first`; RED was seen in task 23.
+  - Test files: the generated files from task 23 in `tests/Paramore.Brighter.Gcp.Tests/Outbox/Firestore` (AC-50, AC-56). GENERATED, so no `/tdd:test-first`; RED was seen in task 23.
   - Test should verify: every generated test passes.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
@@ -1002,7 +1002,7 @@ ADR: steps 11, 12 and 13; Key Component `IRelationalDatabaseOutboxExpiryQueries`
     - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
 
 ## Phase 8: The archiver moves expired messages and raises `Expired`
-ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback channel"; test group "Archiver"; further tests 9 and 10
+ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback channel"; open item "Changed max age"; test group "Archiver"; further tests 9 and 10
 
 - [x] **TEST + IMPLEMENT: 30 — The archiver marks and moves expired messages after the dispatched pass**
   - Depends on: 3, 21
@@ -1042,8 +1042,8 @@ ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback cha
        - **USE COMMAND**: `/tdd:test-first when an expired message's key has no publication should raise on the publication with the applied age`
     5. `When_an_unattached_registry_drops_expired_notifications_should_still_warn.cs` (ADR: drop warnings use `TimeProvider.System` before `Attach`; join the log collection; the async archiver over a registry that no mediator has attached, capacity 1, two expired messages. With no clock on the channel, the drop delegate faults inside `Raise`, whose catch logs the exception type only, so this test is RED on the drop warning)
        - **USE COMMAND**: `/tdd:test-first when an unattached registry drops expired notifications should still warn`
-    6. `When_the_archivers_producer_registry_has_no_publication_for_an_expired_message_should_raise_nothing.cs` (ADR: with another producer registry, step 2 finds no channel; the notification registry built from a producer registry whose only publication is on `payments`, the archiver given another whose only publication on `orders` sets the age; the test first asserts that the archiver run completes without an exception, then reads every channel from `Keys`)
-       - **USE COMMAND**: `/tdd:test-first when the archiver's producer registry has no publication for an expired message should raise nothing`
+    6. `When_the_notification_registry_has_no_channel_for_an_expired_message_should_raise_nothing.cs` (ADR: with another producer registry, step 2 finds no channel; the notification registry built from a producer registry whose only publication is on `payments`, the archiver given another whose only publication on `orders` sets the age; the test first asserts that the archiver run completes without an exception, then reads every channel from `Keys`)
+       - **USE COMMAND**: `/tdd:test-first when the notification registry has no channel for an expired message should raise nothing`
   - Test 3 is RED if the code of tests 1 and 2 looks the channel up by topic alone. Test 3 drives the lookup by (`Message.ProducerLookupTopic()`, `MessageHeader.Type`). If it is green on arrival, take it out of this slice and run it, with any fallback of test 6, as the last items of CHARACTERISE 33, in slice order, with the RED mutation "look the channel up with an empty type, the key `orders:`, and raise nothing when that key has no publication".
   - Test 6 is RED if test 4's code looks the fallback's key up with `LookupBy`, which throws for a key it lacks. The archiver rethrows that, so the RED is the test's assertion that the run completes without an exception. Test 6 drives raising nothing when neither step finds a channel. If it is green on arrival, take it out of this slice and run it, after any fallback of test 3, as the last items of CHARACTERISE 33, in slice order, with the RED mutation "when neither step finds a channel, raise on the channel of the registry's first key".
   - Test should verify:
@@ -1076,7 +1076,7 @@ ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback cha
     6. `When_the_last_topic_has_fewer_expired_messages_than_the_batch_on_a_sync_outbox_should_go_on_to_the_first_topic.cs` (FR-19, sync: the same data through `Archive`)
        - **USE COMMAND**: `/tdd:test-first when the last topic has fewer expired messages than the batch on a sync outbox should go on to the first topic`
   - Test should verify:
-    - With batch size 10, 4 expired messages on `orders` and 15 on `payments`, both with a max age, and 3 dispatched messages, the first run moves 10 expired messages and the 3 dispatched ones, and no `audit` message. The next run moves the other 9. This holds on `ArchiveAsync` and on `Archive`.
+    - With batch size 10, 4 expired messages on `orders` and 15 on `payments`, both with a max age, undispatched messages on `audit`, which has no max age, and 3 dispatched messages, the first run moves 10 expired messages and the 3 dispatched ones, and no `audit` message. The next run moves the other 9. This holds on `ArchiveAsync` and on `Archive`.
     - With batch size 5 and 10, 20 and 10 expired messages on `orders`, `payments` and `billing`, registered in that order, the four runs move `billing`, `orders`, `payments` and `billing`: each run starts at the next topic in ordinal order. This holds on `ArchiveAsync` and on `Archive`.
     - With batch size 5 and 10, 2 and 10 expired messages on `orders`, `payments` and `billing`, the third run moves `payments` and then `billing`, and the fourth run starts at `billing` and moves `billing` and `orders`. This holds on `ArchiveAsync` and on `Archive`.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
@@ -1085,9 +1085,26 @@ ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback cha
     - Keep a rotating start index over the ordinal-sorted topics. The third test's code rotates the async pass, and the fourth test's code the sync pass.
     - Visit the topics after the start in ordinal order, going on from the first topic, until the batch is moved or every topic was asked. The fifth test's code does this on the async pass, and the sixth test's code on the sync pass.
 
+- [ ] **TEST + IMPLEMENT: 32A — The archiver and the registry read each publication's max age once**
+  - Depends on: 31, 32
+  - Test location: "tests/Paramore.Brighter.Core.Tests/Archiving"
+  - Test files, in order:
+    1. `When_a_max_age_changes_after_the_archiver_is_built_should_still_move_a_message_past_the_age_it_was_built_with.cs` (ADR: the archiver reads `Publication.MaxAge` once, when it is constructed; `InMemoryOutbox`, which reads the ages in `OnlyExpiredArgsKey`. Both passes build these args with the same method, so one async file covers them)
+       - **USE COMMAND**: `/tdd:test-first when a max age changes after the archiver is built should still move a message past the age it was built with`
+    2. `When_a_max_age_changes_after_the_registry_is_built_should_raise_expired_on_the_fallback_channel.cs` (ADR: the registry reads `Publication.MaxAge` once, when it is constructed; section "Fallback channel")
+       - **USE COMMAND**: `/tdd:test-first when a max age changes after the registry is built should raise expired on the fallback channel`
+  - Test 1 is RED because the expired query builds its `OnlyExpiredArgsKey` value from the publications on each run, so it asks the store for the changed age. Test 2 is RED once test 1's code is in, because the fallback compares the applied age with each publication's current `MaxAge`.
+  - Test should verify:
+    - With `orders` given a max age of 10 minutes, `m1` on `orders` stamped 30 minutes before the run, and the max age changed to 60 minutes after the archiver is built, an `ArchiveAsync` run moves `m1`.
+    - With the same data, `m1` of the type `order.shipped`, which no publication has, and the max age changed after the registry and the archiver are built, the only notification is `Expired` for `m1` on the channel of `orders`.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Build each topic's `OnlyExpiredArgsKey` value in the archiver's constructor, from the ages read there. Test 1 needs it.
+    - Keep each channel's max age as the registry's constructor reads it, and compare the applied age with that in the fallback. Test 2 needs it.
+
 - [ ] **CHARACTERISE: 33 — Born-green tests for the archiver's expired pass**
-  - Depends on: 10-12, 16, 30, 31
-  - 11 items, in order. Each item, and each file of an item that lists several, goes through its own `/tdd:test-first`, its own RED mutation and its own approval gate, as the CHARACTERISE rules in the header say. The task ends in one `test:` commit.
+  - Depends on: 10-12, 16, 30, 31, 32, 32A
+  - 12 items, in order. Each item, and each file of an item that lists several, goes through its own `/tdd:test-first`, its own RED mutation and its own approval gate, as the CHARACTERISE rules in the header say. The task ends in one `test:` commit.
   - **33.1 — No positive max age means the archiver works as today**
     - Test location: "tests/Paramore.Brighter.Core.Tests/Archiving"
     - Test file: `When_no_positive_max_age_is_set_should_archive_as_today_and_let_the_sweep_send.cs` (AC-45; a theory over none, zero and -1 minute; reuse the public `CountingOutbox` in `tests/Paramore.Brighter.Core.Tests/Observability/TestDoubles`, which counts the outbox calls)
@@ -1113,8 +1130,8 @@ ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback cha
   - **33.4 — With the feature off, or `Expired` not chosen, the archiver still moves expired messages**
     - Test location: "tests/Paramore.Brighter.Core.Tests/Archiving"
     - Test files:
-      - `When_notifications_are_off_should_still_move_expired_messages.cs` (AC-52, first part) — mutation: skip the pass when `notifications` is null.
-      - `When_expired_is_not_chosen_should_still_move_expired_messages_and_raise_nothing.cs` (FR-20, FR-22; `Kinds = SendFailed`, capacity 1, two expired messages) — mutation: skip the pass when `Kinds` leaves out `Expired`.
+      - `When_notifications_are_off_should_still_move_expired_messages.cs` (AC-52, first part). Mutation: skip the pass when `notifications` is null.
+      - `When_expired_is_not_chosen_should_still_move_expired_messages_and_raise_nothing.cs` (FR-20, FR-22; `Kinds = SendFailed`, capacity 1, two expired messages). Mutation: skip the pass when `Kinds` leaves out `Expired`.
     - **USE COMMAND**: `/tdd:test-first when notifications are off should still move expired messages` (and the matching phrase for the second file)
     - Test should verify: `m1` is moved and nothing is raised. In the second file `DroppedCount` stays 0, which an archiver that raised the unchosen kind would break at capacity 1.
     - 🔁 Characterisation — green on first run: the pass depends on ages, not on the registry or the kinds. Confirm each mutation fails its test on `m1` still in the outbox.
@@ -1128,8 +1145,9 @@ ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback cha
     - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
   - **33.6 — A sweep racing the archiver notifies `Expired`, then `MarkDispatchedFailed`**
     - Test location: "tests/Paramore.Brighter.Core.Tests/Archiving"
-    - Test file: `When_the_archiver_moves_a_message_while_its_send_waits_should_raise_expired_then_mark_dispatched_failed.cs` (AC-53; reuse `FailingOutbox`, set to throw `E` from `MarkDispatchedAsync` as DynamoDB and Firestore do for a missing row, because `InMemoryOutbox` does not throw; new double `GatedProducerAsync`, whose `SendAsync` waits until the test releases it and then succeeds, which `TokenWaitingProducerAsync` cannot do)
+    - Test file: `When_the_archiver_moves_a_message_while_its_send_waits_should_raise_expired_then_mark_dispatched_failed.cs` (AC-53; reuse `FailingOutbox`, set to throw `E` from `MarkDispatchedAsync` as DynamoDB and Firestore do for a missing row, because `InMemoryOutbox` does not throw; reuse `GatedProducerAsync`, whose `SendAsync` waits until the test releases it and then succeeds)
     - **USE COMMAND**: `/tdd:test-first when the archiver moves a message while its send waits should raise expired then mark dispatched failed`
+    - Setup: a max age of 10 minutes and `m1` stamped 12:00:00. A sweep, `ClearOutstandingFromOutboxAsync`, starts at 12:09:59, when `m1` is not yet expired, and its send of `m1` waits. The clock moves to 12:10:01, an archiver run moves `m1`, and then the test releases the send.
     - Test should verify: `Expired` then `MarkDispatchedFailed`, both for `m1`, and the producer received `m1`.
     - 🔁 Characterisation — green on first run: the mark site raises on any returned exception. RED mutation: skip the mark-site raise when the outbox no longer holds the id. Confirm the test fails on the second notification.
     - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
@@ -1150,8 +1168,8 @@ ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback cha
   - **33.9 — The archive provider receives a message already marked as expired**
     - Test location: "tests/Paramore.Brighter.Core.Tests/Archiving"
     - Test files (P-8; new double `BagCopyingArchiveProvider`, which copies the bag of each message when it receives it, as a provider that uploads the message would. `InMemoryArchiveProvider` keeps the message itself, so it also sees a marker set after it received the message):
-      - `When_archiving_with_a_max_age_async_should_mark_a_message_before_the_provider_receives_it.cs` — mutation: in the async pass, set the marker after `ArchiveMessageAsync`.
-      - `When_archiving_with_a_max_age_should_mark_a_message_before_the_provider_receives_it.cs` — mutation: in the sync pass, set the marker after `ArchiveMessage`.
+      - `When_archiving_with_a_max_age_async_should_mark_a_message_before_the_provider_receives_it.cs`. Mutation: in the async pass, set the marker after `ArchiveMessageAsync`.
+      - `When_archiving_with_a_max_age_should_mark_a_message_before_the_provider_receives_it.cs`. Mutation: in the sync pass, set the marker after `ArchiveMessage`.
     - **USE COMMAND**: `/tdd:test-first when archiving with a max age async should mark a message before the provider receives it` (and the matching phrase for the second file)
     - Test should verify: the bag the provider copied for `m1` holds `Message.ExpiredAtHeaderName`.
     - 🔁 Characterisation — green on first run: task 30 sets the marker before it archives the message. Confirm each mutation fails its test on the missing marker.
@@ -1166,11 +1184,20 @@ ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback cha
   - **33.11 — `Expired` follows a reply's lookup topic, and its fallback the stored topic**
     - Test location: "tests/Paramore.Brighter.Core.Tests/Archiving"
     - Test files (FR-14; the ADR's `Expired` routing, steps 1 and 2. Each message is stored on `replies` and carries `orders` under `Message.ProducerTopicHeaderName`, as a reply does, and `replies` and `orders` each have an untyped publication with a max age of 10 minutes. No other test gives an expired message a lookup topic that differs from its stored topic):
-      - `When_an_expired_reply_has_a_publication_for_its_lookup_topic_should_raise_on_that_publications_channel.cs` — the message has no type. Mutation: in step 1, look the channel up by `MessageHeader.Topic` instead of `Message.ProducerLookupTopic()`.
-      - `When_an_expired_replys_key_has_no_publication_should_raise_on_its_stored_topics_publication.cs` — the message has the type `order.shipped`, which no publication has. Mutation: in step 2, look for publications on `Message.ProducerLookupTopic()` instead of `MessageHeader.Topic`.
+      - `When_an_expired_reply_has_a_publication_for_its_lookup_topic_should_raise_on_that_publications_channel.cs`: the message has no type. Mutation: in step 1, look the channel up by `MessageHeader.Topic` instead of `Message.ProducerLookupTopic()`.
+      - `When_an_expired_replys_key_has_no_publication_should_raise_on_its_stored_topics_publication.cs`: the message has the type `order.shipped`, which no publication has. Mutation: in step 2, look for publications on `Message.ProducerLookupTopic()` instead of `MessageHeader.Topic`.
     - **USE COMMAND**: `/tdd:test-first when an expired reply has a publication for its lookup topic should raise on that publication's channel` (and the matching phrase for the second file)
     - Test should verify: in the first file the only notification is on the channel of `orders`, and in the second it is on the channel of `replies`. In both, the other channel gets nothing.
     - 🔁 Characterisation — green on first run: task 31 routes by the lookup topic first and falls back to the stored topic's publications. Confirm each mutation fails its test on the expected channel getting nothing.
+    - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
+  - **33.12 — A run asks no topic after its batch is moved, and asks each topic once**
+    - Test location: "tests/Paramore.Brighter.Core.Tests/Archiving"
+    - Test files (FR-19, AC-50; reuse the public `CountingOutbox` in `tests/Paramore.Brighter.Core.Tests/Observability/TestDoubles`, which counts the outstanding-message queries; in an archiver run only the expired pass makes them. Without the stop, a run asks a further topic for a page of 0, and a second visit finds a topic already emptied; both move nothing on `InMemoryOutbox`, so no test of task 32 sees them):
+      - `When_a_run_moves_its_batch_or_asks_every_topic_should_ask_no_further_topic.cs`. Mutation: in the async pass, remove the check that stops the run once its batch is moved. Then revert it and apply a second mutation: in the async pass, visit the topics while `visited` is at most the topic count.
+      - `When_a_run_moves_its_batch_or_asks_every_topic_on_a_sync_outbox_should_ask_no_further_topic.cs`. Mutations: the same two, in the sync pass.
+    - **USE COMMAND**: `/tdd:test-first when a run moves its batch or asks every topic should ask no further topic` (and the matching phrase for the second file)
+    - Test should verify: with batch size 5 and 10, 2 and 1 expired messages on `orders`, `payments` and `billing`, three runs make 2, 1 and 3 expired queries. The first run moves 1 message from `billing` and 4 from `orders`, the second moves 5 from `orders`, and the third asks `payments`, `billing` and `orders` once each.
+    - 🔁 Characterisation — green on first run: task 32 stops a run once its batch is moved and asks each topic once. Confirm the first mutation fails each test on the first run's count, 3, and the second on the third run's count, 4.
     - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
 
 ## Phase 9: Dependency injection and hosting
@@ -1368,12 +1395,12 @@ ADR: step 17; NFR-11; AC-40
 | FR-11 | 16, 18.7, 18.8, 18.9, 18.13, 34 |
 | FR-12 | 18.9, 18.10 |
 | FR-13 | 15, 18.1, 16 |
-| FR-14 | 5, 6.2, 7, 8, 13.6, 13.7, 13.9, 13.11, 14.8, 18.4, 31, 33.11, 35 |
+| FR-14 | 5, 6.2, 7, 8, 13.6, 13.7, 13.9, 13.11, 14.8, 18.4, 31, 32A, 33.11, 35 |
 | FR-15 | 34, 35, 36.2, 36.3 |
 | FR-16 | Withdrawn |
 | FR-17 | 19, 20, 22.4, 22.5, 22.11, 22.12, 33.1, 33.2 |
 | FR-18 | 20, 22.1, 22.2, 22.3, 22.4, 22.5, 22.6, 23-29 |
-| FR-19 | 21, 22.13, 23-30, 31, 32, 33.2, 33.9, 33.10 |
+| FR-19 | 21, 22.13, 23-30, 31, 32, 32A, 33.2, 33.9, 33.10, 33.12 |
 | FR-20 | 31, 33.3, 33.4, 33.5, 33.6 |
 | FR-21 | 35, 37 |
 | FR-22 | 4, 11, 33.4, 33.7, 33.8, 36.5 |
@@ -1416,7 +1443,7 @@ ADR: step 17; NFR-11; AC-40
 | AC-16 | 14.3 | AC-47 | 22.4, 22.5, 33.2 |
 | AC-17 | 14.4 | AC-48 | 22.6 |
 | AC-18 | 13.3 | AC-49 | 30, 31, 33.9 |
-| AC-19 | 13.4 | AC-50 | 32, 23-29 |
+| AC-19 | 13.4 | AC-50 | 32, 23-29, 33.12 |
 | AC-20 | 14.5, 22.9 | AC-51 | 33.3 |
 | AC-21 | 14.6 | AC-52 | 33.4, 33.5 |
 | AC-22 | 18.5 | AC-53 | 33.6 |
@@ -1448,7 +1475,7 @@ ADR: step 17; NFR-11; AC-40
 | 11 Generated templates | 23 |
 | 12 `IRelationalDatabaseOutboxExpiryQueries` and five dialects | 24, 25 |
 | 13 DynamoDB, DynamoDB.V4, MongoDb, Firestore | 26, 27, 28, 29 |
-| 14 Archiver parameters and expired pass | 30, 31, 32, 33.9, 33.10, 33.11 |
+| 14 Archiver parameters and expired pass | 30, 31, 32, 32A, 33.9, 33.10, 33.11, 33.12 |
 | 15 `UseOutboxNotifications`, helper, FR-21 check | 34, 35 |
 | 16 `UseOutboxArchiver` wiring | 35 |
 | 17 XML docs and release notes | 37 |
@@ -1490,11 +1517,11 @@ Reading notes:
 | Behaviour unchanged | 14.5, 14.6, 22.9 |
 | Delivery, order, full buffer | 16, 18.3, 17, 18.5, 18.6, 18.7, 18.8, 18.12, 18.13 |
 | Never blocks, shutdown | 15, 18.1, 16, 18.9, 18.10 |
-| Scope and routing | 6.2, 13.6, 13.7, 13.9, 13.11, 14.8, 18.4, 18.11, 31, 33.11 |
+| Scope and routing | 6.2, 13.6, 13.7, 13.9, 13.11, 14.8, 18.4, 18.11, 31, 32A, 33.11 |
 | Success raises nothing | 14.7, 36.6 |
 | Hosted | 34, 35, 36.2 |
 | Max age on the sweep | 20, 22.1, 22.2, 22.3, 22.4, 22.5, 22.6, 33.1 |
-| Archiver | 30-32, 33.1, 33.2, 33.3, 33.4, 33.5, 33.6, 33.7, 33.8, 33.9, 33.10, 33.11 |
+| Archiver | 30-32, 32A, 33.1, 33.2, 33.3, 33.4, 33.5, 33.6, 33.7, 33.8, 33.9, 33.10, 33.11, 33.12 |
 | Store queries | 23-29, 29A, 29B |
 | Content and documents | 18.3 (a notification holds no message), 17, 37 |
 
@@ -1512,7 +1539,7 @@ Reading notes:
 | Two containers, two registries | 36.4 |
 | Caller `args` unchanged | 22.7 |
 | Store ignoring `OnlyExpiredArgsKey` | 30 |
-| Rotating start topic | 32 |
+| Rotating start topic | 32, 33.12 |
 | Second step call keeps first options | 34 |
 
 **Key Components (public names)**
@@ -1524,7 +1551,7 @@ Reading notes:
 | `IAmAnOutboxNotificationRegistry`, `OutboxNotificationRegistry` | 5, 6.2, 7, 8, 13.9, 13.10, 15, 17, 31 |
 | `IAmAnOutboxNotificationChannel`, `OutboxNotificationChannel` | 5, 15, 16, 17 |
 | `UseOutboxNotifications`, `OutboxNotifications(IServiceProvider)` | 34, 36.4 |
-| `Publication.MaxAge`, `OutboxMaxAges` | 19, 20, 21, 22.10, 22.11, 22.12, 22.13, 23-27, 29 |
+| `Publication.MaxAge`, `OutboxMaxAges` | 19, 20, 21, 22.10, 22.11, 22.12, 22.13, 23-27, 29, 32A |
 | `IRelationalDatabaseOutboxExpiryQueries` | 24, 25 |
 | `Message.ExpiredAtHeaderName` | 30, 33.9 |
 
@@ -1535,11 +1562,12 @@ Reading notes:
 - P-7 as changed: 26-29, 29B.3.
 - P-8: 30, 33.9.
 - P-9: 30.
-- Fallback channel: 31, 33.11.
+- Fallback channel: 31, 32A, 33.11.
 - No `Error` finding: 36.5.
 - Q-6: header and 11.
 - Q-8: 13.5, 13.8.
 - FR-18 DynamoDB departure: 26.
+- Changed max age: 32A, 37.
 - Documentation commitments beyond NFR-11 (the `TagsFunc` tag, store TTL, drain rate, restart, send time, an archiver without a registry, `InMemoryOutbox` clean-up): 37.
 
 ### Scope creep
@@ -1550,17 +1578,17 @@ These tasks go beyond the criteria, each as risk mitigation:
 - 22.8, causation replay keeps its stamp: pins the release-notes behaviour line on `InMemoryOutbox`, which implements causation tracking.
 - 28, CI step for the Firestore index: the query of task 29 needs the index in the GCP project the CI uses (C-4).
 - 29A, the exclude template's cases that read every topic move behind a large minimum age: a store shared between tests, or between CI runs, cannot fill their page.
-- 5 (constructor probe, test 3), 11 (kind filter, test 3), 13.11 (shared producer), 14.6 (the four logger files), 17 (atomic clock, test 5), 18.13 (competing readers), 20 (stamp not write time, test 2; no registry, test 3), 21 (four query edge cases), 23 (several topics throw; a max age shorter than the minimum age), 24 (`NotSupportedException`, test 1; the store still read without an expiry key, test 2), 25 (the topic matches exactly on MsSql and MySql, tests 2 and 3), 26 (an empty page without a query; the key's topic without `"Topic"` and the strict cutoff, tests 2 and 3; a key with no topic, tests 4 and 5), 27 (a max age near the limit behind UTC, test 2), 29B (a key with no topic on Sqlite; the sync MongoDb read behind UTC; a Firestore page filled from further reads), 31 (another producer registry, test 6), 33.4 (Expired not chosen, second file), 33.10 (the args of the expired query), 33.11 (a reply's lookup topic and stored topic): each pins an ADR decision with no AC of its own.
+- 5 (constructor probe, test 3), 11 (kind filter, test 3), 13.11 (shared producer), 14.6 (the four logger files), 17 (atomic clock, test 5), 18.13 (competing readers), 20 (stamp not write time, test 2; no registry, test 3), 21 (four query edge cases), 23 (several topics throw; a max age shorter than the minimum age), 24 (`NotSupportedException`, test 1; the store still read without an expiry key, test 2), 25 (the topic matches exactly on MsSql and MySql, tests 2 and 3), 26 (an empty page without a query; the key's topic without `"Topic"` and the strict cutoff, tests 2 and 3; a key with no topic, tests 4 and 5), 27 (a max age near the limit behind UTC, test 2), 29B (a key with no topic on Sqlite; the sync MongoDb read behind UTC; a Firestore page filled from further reads), 31 (another producer registry, test 6), 32A (the archiver and the registry read the max age once), 33.4 (Expired not chosen, second file), 33.10 (the args of the expired query), 33.11 (a reply's lookup topic and stored topic), 33.12 (the stop once a batch is moved, and one visit per topic): each pins an ADR decision with no AC of its own.
 
 No other ADR amendment is needed. Every decision maps to a task.
 
 ### Slice count
 
-24 TEST + IMPLEMENT slices: 4, 5, 7, 8, 9, 10, 11, 12, 15, 16, 17, 19, 20, 21, 24, 25, 26, 27, 29, 30, 31, 32, 34, 35.
+25 TEST + IMPLEMENT slices: 4, 5, 7, 8, 9, 10, 11, 12, 15, 16, 17, 19, 20, 21, 24, 25, 26, 27, 29, 30, 31, 32, 32A, 34, 35.
 
 The rest of the list:
 - 3 STRUCTURAL;
-- 8 CHARACTERISE, one per phase that has born-green tests (6, 13, 14, 18, 22, 29B, 33 and 36), holding 69 items. Seven slice tests, task 7 test 2, task 17 test 5, task 20 tests 2 and 3, task 21 test 4 and task 31 tests 3 and 6, are expected RED, with a fallback to their phase's CHARACTERISE task if they are green on arrival. Task 24 test 2 is green on first run and phase 7 had no CHARACTERISE task when task 24 ran, so task 24 commits it alone as `test:` after its `feat:`, with its RED mutation;
+- 8 CHARACTERISE, one per phase that has born-green tests (6, 13, 14, 18, 22, 29B, 33 and 36), holding 70 items. Seven slice tests, task 7 test 2, task 17 test 5, task 20 tests 2 and 3, task 21 test 4 and task 31 tests 3 and 6, are expected RED, with a fallback to their phase's CHARACTERISE task if they are green on arrival. Task 24 test 2 is green on first run and phase 7 had no CHARACTERISE task when task 24 ran, so task 24 commits it alone as `test:` after its `feat:`, with its RED mutation;
 - 2 GENERATE, 23 and 29A;
 - 1 PROJECT;
 - 1 DOC.
