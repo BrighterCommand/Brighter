@@ -119,6 +119,7 @@ void RunRows()
     Row("array-parameter", () => CaseCandidatesFailures("array-parameter"));
     Row("tuple-first-narrowing", () => CaseCandidatesFailures("tuple-first-narrowing"));
     Row("static-constructor", () => CaseCandidatesFailures("static-constructor"));
+    Row("accessor-narrowing", () => CaseCandidatesFailures("accessor-narrowing"));
     Row("files-range", FilesRangeFailures);
     Row("files-paths", FilesPathsFailures);
     Row("range", RangeCandidatesFailures);
