@@ -2637,7 +2637,7 @@ None. Two items were ruled before this list was approved:
     - Skip a member that `MemberKey.Of` cannot name, such as an incomplete member created by error recovery.
   - Traces to: ADR 0097 step 6, *Parse warnings and the language version*, *Why `LanguageVersion.Preview`*, *Key Components* (`MemberKey.Of` returns nothing for an incomplete member), *The acceptance suite* (`parse-diagnostics`), *Risks and Mitigations* (the package lags the SDK, K16); FR-25 (MS-8); FR-16 (the warning that check lists). Depends on: T25.25.
 
-- [ ] **TEST + IMPLEMENT: T25.27 — A stray `#endif` gives one warning, and the members after it are still read**
+- [x] **TEST + IMPLEMENT: T25.27 — A stray `#endif` gives one warning, and the members after it are still read**
   - **USE COMMAND**: `/tdd:test-first when the head holds a stray endif before unchanged public method N() and removes public method M() the API diff script should exit 0 write one warning at the endif's line report member-removed for method M() and nothing for method N()`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `stray-directive`); case `stray-directive` (new, with a ```` ```warnings ```` block; it replaces T18.10's planned case of the same name)
