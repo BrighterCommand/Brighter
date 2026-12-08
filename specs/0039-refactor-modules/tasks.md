@@ -2658,7 +2658,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: walk extension blocks inside a type. Key each member `extension`, then `` `n `` for a block with `n` type parameters, then the receiver parameter's compact type (`DeclarationText.ParameterType`, without its name) in parentheses, then one space, then the member's own key. Its `KindAndName` is that prefix followed by the member's kind and name. The member belongs to the enclosing type, and its text is its own declaration's text.
   - Traces to: ADR 0097 step 6, *Member keys* (extension block row; the receiver's name is not in the key), *Parse warnings and the language version* (C# 14 parses without a diagnostic), *The acceptance suite* (`extension-block`); FR-25 (MS-8). Depends on: T25.27.
 
-- [ ] **TEST + IMPLEMENT: T25.29 — Four per-case determinism rows compare both candidate files and both standard errors across creation order and locale**
+- [x] **TEST + IMPLEMENT: T25.29 — Four per-case determinism rows compare both candidate files and both standard errors across creation order and locale**
   - **USE COMMAND**: `/tdd:test-first when each of narrowing if-directive-nested if-directive-many-symbols and stray-directive is built into two scratch repositories the second in reverse creation order and run under tr_TR.UTF-8 the candidate files and the standard errors should be identical`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (rows `determinism-narrowing`, `determinism-if-directive-nested`, `determinism-if-directive-many-symbols`, `determinism-stray-directive`, replacing row `determinism` at `:117`; `DeterminismFailures` and `CandidateFileBytes`, `:232-274`)
