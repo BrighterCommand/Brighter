@@ -435,7 +435,7 @@ Numbered in commit order. Resolver steps are test-first, with 0092's row added b
 - Every route change is deliberate, dated and explained, and the record travels with the spec (FR-17, NFR-5).
 - One command repairs every broken slip: tampered, invalid or interrupted.
 - Within a checkout, `/spec:new` never adopts a directory that already exists. A same-name spec created on another branch still collides at merge, because numbers are not unique (FR-18).
-- A new flow's author has a ten-item checklist, and each item says how it is checked (FR-19).
+- A new flow's author has a checklist of questions (C1–C10), and each says how it is checked (FR-19).
 
 ### Negative
 
