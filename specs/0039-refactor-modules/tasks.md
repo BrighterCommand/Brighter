@@ -2567,7 +2567,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: nothing beyond T25.16, unless the row exposes a defect.
   - Traces to: ADR 0097 C1, *Abstractness, public API and obsolete-as-error* (per declaration, per symbol set), *The acceptance suite* (`if-directive-abstract-branch`); FR-25 (MS-8). Depends on: T25.19.
 
-- [ ] **TEST + IMPLEMENT: T25.21 — An obsolete-as-error attribute inside one branch is an obsolete error under that branch only, and no signature change**
+- [x] **TEST + IMPLEMENT: T25.21 — An obsolete-as-error attribute inside one branch is an obsolete error under that branch only, and no signature change**
   - **USE COMMAND**: `/tdd:test-first when a public method gains [Obsolete("x", true)] inside if NETSTANDARD2_0 it should report one member-obsolete-error with conditions ["NETSTANDARD2_0"] and no member-signature-changed`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `if-directive-obsolete-branch`); case `if-directive-obsolete-branch` (new)
