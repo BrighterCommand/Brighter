@@ -7,5 +7,5 @@ A field's text holds its value only when the field is `const`, and string and ch
 Expected candidates: exactly one, a `member-signature-changed` for `field Max`.
 
 ```json
-{"kind":"member-signature-changed","type":"Acme.Settings","member":"field Max","before":"public const int Max = 5","after":"public const int Max = 6","base":{"path":"src/Acme/Settings.cs","line":5},"head":{"path":"src/Acme/Settings.cs","line":5}}
+{"kind":"member-signature-changed","type":"Acme.Settings","member":"field Max","before":"public const int Max = 5","after":"public const int Max = 6","base":{"path":"src/Acme/Settings.cs","line":5},"head":{"path":"src/Acme/Settings.cs","line":5},"conditions":null}
 ```

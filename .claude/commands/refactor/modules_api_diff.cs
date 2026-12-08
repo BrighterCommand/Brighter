@@ -298,7 +298,7 @@ static class ScopeFiles
 static class CandidateWriter
 {
     const string SCHEMA = "refactor-modules-api-candidates";
-    const int SCHEMA_VERSION = 1;
+    const int SCHEMA_VERSION = 2;
 
     static readonly JsonSerializerOptions TextOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -335,10 +335,22 @@ static class CandidateWriter
     static string[] CandidateLines(IReadOnlyList<ApiCandidate> candidates) =>
         candidates.Count == 0
             ? ["  \"candidates\": []"]
-            : ["  \"candidates\": [", string.Join(",\n", candidates.Select(candidate => $"    {Entry(candidate)}")), "  ]"];
+            : ["  \"candidates\": [", string.Join(",\n", Sorted(candidates).Select(candidate => $"    {Entry(candidate)}")), "  ]"];
+
+    static IEnumerable<ApiCandidate> Sorted(IEnumerable<ApiCandidate> candidates) =>
+        candidates
+            .OrderBy(candidate => candidate.Type, StringComparer.Ordinal)
+            .ThenBy(candidate => candidate.Member, StringComparer.Ordinal)
+            .ThenBy(candidate => candidate.Kind, StringComparer.Ordinal)
+            .ThenBy(candidate => candidate.Conditions is null ? null : string.Join(',', candidate.Conditions), StringComparer.Ordinal)
+            .ThenBy(candidate => candidate.Before, StringComparer.Ordinal)
+            .ThenBy(candidate => candidate.After, StringComparer.Ordinal);
 
     static string Entry(ApiCandidate candidate) =>
-        $"{{\"kind\":{Text(candidate.Kind)},\"type\":{Text(candidate.Type)},\"member\":{Nullable(candidate.Member)},\"before\":{Nullable(candidate.Before)},\"after\":{Nullable(candidate.After)},\"base\":{Location(candidate.Base)},\"head\":{Location(candidate.Head)}}}";
+        $"{{\"kind\":{Text(candidate.Kind)},\"type\":{Text(candidate.Type)},\"member\":{Nullable(candidate.Member)},\"before\":{Nullable(candidate.Before)},\"after\":{Nullable(candidate.After)},\"base\":{Location(candidate.Base)},\"head\":{Location(candidate.Head)},\"conditions\":{Conditions(candidate.Conditions)}}}";
+
+    static string Conditions(IReadOnlyList<string>? conditions) =>
+        conditions is null ? "null" : $"[{string.Join(",", conditions.Select(Text))}]";
 
     static string Nullable(string? value) => value is null ? "null" : Text(value);
 
@@ -405,7 +417,7 @@ sealed record Warning(int Line, string Text);
 
 sealed record SourceLocation(string Path, int Line);
 
-sealed record ApiCandidate(string Kind, string Type, string? Member, string? Before, string? After, SourceLocation? Base, SourceLocation? Head);
+sealed record ApiCandidate(string Kind, string Type, string? Member, string? Before, string? After, SourceLocation? Base, SourceLocation? Head, IReadOnlyList<string>? Conditions = null);
 
 sealed record MemberSurface(string Key, string KindAndName, IReadOnlyList<string> Modifiers, string Text, string Signature, SourceLocation Location, bool IsQualified, bool IsObsoleteError, bool IsAbstract)
 {
@@ -523,9 +535,6 @@ static class SurfaceComparer
         before.Values
             .Where(filter.Passes)
             .SelectMany(type => after.TryGetValue(type.Identity, out var head) ? TypeCandidates(type, head).Concat(MemberCandidates(type, head)) : [RemovedCandidate(type)])
-            .OrderBy(candidate => candidate.Type, StringComparer.Ordinal)
-            .ThenBy(candidate => candidate.Member, StringComparer.Ordinal)
-            .ThenBy(candidate => candidate.Kind, StringComparer.Ordinal)
             .ToList();
 
     public static IReadOnlyList<string> NotInBaseline(IReadOnlyDictionary<string, TypeSurface> before, BaselineFilter filter) =>

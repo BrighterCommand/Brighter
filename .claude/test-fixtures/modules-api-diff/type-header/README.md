@@ -5,6 +5,6 @@ The constraint of the unmarked public generic class `Acme.Box<T>` changes from `
 Expected candidates: exactly two, sorted by type, each with a null member. The before and after texts are the type-parameter list and constraints, or the delegate's signature.
 
 ```json
-{"kind":"type-header-changed","type":"Acme.Box`1","member":null,"before":"<T> where T : class","after":"<T> where T : class, new()","base":{"path":"src/Acme/Box.cs","line":3},"head":{"path":"src/Acme/Box.cs","line":3}}
-{"kind":"type-header-changed","type":"Acme.Handler","member":null,"before":"void Handler(int count)","after":"void Handler(string count)","base":{"path":"src/Acme/Handler.cs","line":3},"head":{"path":"src/Acme/Handler.cs","line":3}}
+{"kind":"type-header-changed","type":"Acme.Box`1","member":null,"before":"<T> where T : class","after":"<T> where T : class, new()","base":{"path":"src/Acme/Box.cs","line":3},"head":{"path":"src/Acme/Box.cs","line":3},"conditions":null}
+{"kind":"type-header-changed","type":"Acme.Handler","member":null,"before":"void Handler(int count)","after":"void Handler(string count)","base":{"path":"src/Acme/Handler.cs","line":3},"head":{"path":"src/Acme/Handler.cs","line":3},"conditions":null}
 ```

@@ -5,6 +5,6 @@ The unmarked public class `Acme.Grid` loses two public methods whose parameter t
 Expected candidates: exactly two `member-removed`.
 
 ```json
-{"kind":"member-removed","type":"Acme.Grid","member":"method Place((int,int))","before":"public void Place((int a, int b) at)","after":null,"base":{"path":"src/Acme/Grid.cs","line":5},"head":null}
-{"kind":"member-removed","type":"Acme.Grid","member":"method Plot(List<(int,int)>)","before":"public void Plot(List<(int x, int y)> points)","after":null,"base":{"path":"src/Acme/Grid.cs","line":7},"head":null}
+{"kind":"member-removed","type":"Acme.Grid","member":"method Place((int,int))","before":"public void Place((int a, int b) at)","after":null,"base":{"path":"src/Acme/Grid.cs","line":5},"head":null,"conditions":null}
+{"kind":"member-removed","type":"Acme.Grid","member":"method Plot(List<(int,int)>)","before":"public void Plot(List<(int x, int y)> points)","after":null,"base":{"path":"src/Acme/Grid.cs","line":7},"head":null,"conditions":null}
 ```

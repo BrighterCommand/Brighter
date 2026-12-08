@@ -7,5 +7,5 @@ Each declarator of a field-like event is a member of its own, so `event A` is re
 Expected candidates: exactly one, a `member-removed` for `event A` at line 7.
 
 ```json
-{"kind":"member-removed","type":"Acme.Notifier","member":"event A","before":"public event Action A","after":null,"base":{"path":"src/Acme/Notifier.cs","line":7},"head":null}
+{"kind":"member-removed","type":"Acme.Notifier","member":"event A","before":"public event Action A","after":null,"base":{"path":"src/Acme/Notifier.cs","line":7},"head":null,"conditions":null}
 ```

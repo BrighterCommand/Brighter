@@ -7,5 +7,5 @@ A member's signature is its declaration printed without its own modifier list, s
 Expected candidates: exactly one, a `member-modifiers-changed` for `method Pair()`.
 
 ```json
-{"kind":"member-modifiers-changed","type":"Acme.Pairer","member":"method Pair()","before":"public (int, int) Pair()","after":"internal (int, int) Pair()","base":{"path":"src/Acme/Pairer.cs","line":5},"head":{"path":"src/Acme/Pairer.cs","line":5}}
+{"kind":"member-modifiers-changed","type":"Acme.Pairer","member":"method Pair()","before":"public (int, int) Pair()","after":"internal (int, int) Pair()","base":{"path":"src/Acme/Pairer.cs","line":5},"head":{"path":"src/Acme/Pairer.cs","line":5},"conditions":null}
 ```

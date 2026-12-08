@@ -7,5 +7,5 @@ A static constructor has a key of its own, `ctor .cctor()`, so it cannot share t
 Expected candidates: exactly one, a `member-removed` for `ctor .ctor()` of `Acme.Widget`.
 
 ```json
-{"kind":"member-removed","type":"Acme.Widget","member":"ctor .ctor()","before":"public Widget()","after":null,"base":{"path":"src/Acme/Widget.cs","line":6},"head":null}
+{"kind":"member-removed","type":"Acme.Widget","member":"ctor .ctor()","before":"public Widget()","after":null,"base":{"path":"src/Acme/Widget.cs","line":6},"head":null,"conditions":null}
 ```

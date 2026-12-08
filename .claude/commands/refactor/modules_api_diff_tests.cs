@@ -546,7 +546,7 @@ IEnumerable<string> EmptyScopeFailures()
     var expected = string.Join("\n",
         "{",
         "  \"schema\": \"refactor-modules-api-candidates\",",
-        "  \"schema_version\": 1,",
+        "  \"schema_version\": 2,",
         $"  \"scope\": {{\"base\":\"{scopeBase}\",\"head\":null,\"paths\":[]}},",
         "  \"files\": [],",
         "  \"not_in_baseline\": [],",

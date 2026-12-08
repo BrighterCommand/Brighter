@@ -7,6 +7,6 @@ A member's signature is its declaration printed without its own modifier list. A
 Expected candidates: exactly two, both `member-signature-changed`, sorted by member: `property Count` and `property P`.
 
 ```json
-{"kind":"member-signature-changed","type":"Acme.Counter","member":"property Count","before":"public int Count { get; set; }","after":"public int Count { get; private set; }","base":{"path":"src/Acme/Counter.cs","line":7},"head":{"path":"src/Acme/Counter.cs","line":7}}
-{"kind":"member-signature-changed","type":"Acme.Counter","member":"property P","before":"public ref readonly int P { get; }","after":"public int P { get; }","base":{"path":"src/Acme/Counter.cs","line":9},"head":{"path":"src/Acme/Counter.cs","line":9}}
+{"kind":"member-signature-changed","type":"Acme.Counter","member":"property Count","before":"public int Count { get; set; }","after":"public int Count { get; private set; }","base":{"path":"src/Acme/Counter.cs","line":7},"head":{"path":"src/Acme/Counter.cs","line":7},"conditions":null}
+{"kind":"member-signature-changed","type":"Acme.Counter","member":"property P","before":"public ref readonly int P { get; }","after":"public int P { get; }","base":{"path":"src/Acme/Counter.cs","line":9},"head":{"path":"src/Acme/Counter.cs","line":9},"conditions":null}
 ```

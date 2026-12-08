@@ -7,6 +7,6 @@ Each declarator of a field declaration is a member of its own, with its own key,
 Expected candidates: exactly two, both `member-removed`, sorted by member: `field B` at line 5 and `field C` at line 6.
 
 ```json
-{"kind":"member-removed","type":"Acme.Registry","member":"field B","before":"public const int B = 2","after":null,"base":{"path":"src/Acme/Registry.cs","line":5},"head":null}
-{"kind":"member-removed","type":"Acme.Registry","member":"field C","before":"public int C","after":null,"base":{"path":"src/Acme/Registry.cs","line":6},"head":null}
+{"kind":"member-removed","type":"Acme.Registry","member":"field B","before":"public const int B = 2","after":null,"base":{"path":"src/Acme/Registry.cs","line":5},"head":null,"conditions":null}
+{"kind":"member-removed","type":"Acme.Registry","member":"field C","before":"public int C","after":null,"base":{"path":"src/Acme/Registry.cs","line":6},"head":null,"conditions":null}
 ```
