@@ -821,7 +821,6 @@ static class SymbolSets
 
     static IEnumerable<string> ConditionSymbols(string text) =>
         CSharpSyntaxTree.ParseText(text, Options(new SymbolSet([]))).GetRoot().DescendantNodes(descendIntoTrivia: true).OfType<DirectiveTriviaSyntax>()
-            .Where(directive => directive.IsActive)
             .Select(Condition)
             .OfType<ExpressionSyntax>()
             .SelectMany(condition => condition.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
