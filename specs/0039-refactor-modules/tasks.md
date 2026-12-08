@@ -2588,7 +2588,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: apply P1, and remove T25.16's rule that leaves such a set out. A type with no declaration under a symbol set on one side is absent on that side under that set, and is compared as absent by ADR 0096's rules, so a type present at the scope base and absent at the scope head under a set gives `type-removed` under that set.
   - Traces to: ADR 0097 C1, P1, P2 (base-list union per set), *The acceptance suite* (`if-directive-type-branch`); FR-25 (MS-8). Depends on: T25.21.
 
-- [ ] **TEST + IMPLEMENT: T25.23 — A symbol named only inside an inactive nested `#if` still enters the type's universe**
+- [x] **TEST + IMPLEMENT: T25.23 — A symbol named only inside an inactive nested `#if` still enters the type's universe**
   - **USE COMMAND**: `/tdd:test-first when an if !NETSTANDARD group's else holds a nested if NET8_0_OR_GREATER and the head removes a member from the nested branch it should report one member-removed with conditions ["NET8_0_OR_GREATER+NETSTANDARD"]`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `if-directive-nested`); case `if-directive-nested` (new)
