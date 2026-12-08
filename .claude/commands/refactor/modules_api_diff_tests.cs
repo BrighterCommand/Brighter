@@ -125,6 +125,7 @@ void RunRows()
     Row("if-directive-branch-narrowing", () => CaseCandidatesFailures("if-directive-branch-narrowing"));
     Row("if-directive-unchanged-branches", () => CaseCandidatesFailures("if-directive-unchanged-branches", ["    {\"path\":\"src/Acme/Widget.cs\",\"status\":\"modified\"}"]));
     Row("if-directive-abstract-branch", () => CaseCandidatesFailures("if-directive-abstract-branch"));
+    Row("if-directive-obsolete-branch", () => CaseCandidatesFailures("if-directive-obsolete-branch"));
     Row("files-range", FilesRangeFailures);
     Row("files-paths", FilesPathsFailures);
     Row("range", RangeCandidatesFailures);
