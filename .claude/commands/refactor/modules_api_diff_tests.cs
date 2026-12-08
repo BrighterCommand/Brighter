@@ -121,6 +121,7 @@ void RunRows()
     Row("static-constructor", () => CaseCandidatesFailures("static-constructor"));
     Row("accessor-narrowing", () => CaseCandidatesFailures("accessor-narrowing"));
     Row("abstract-primary-constructor", () => CaseCandidatesFailures("abstract-primary-constructor"));
+    Row("if-directive-branch-removal", () => CaseCandidatesFailures("if-directive-branch-removal"));
     Row("files-range", FilesRangeFailures);
     Row("files-paths", FilesPathsFailures);
     Row("range", RangeCandidatesFailures);
