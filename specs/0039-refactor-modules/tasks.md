@@ -2624,7 +2624,7 @@ None. Two items were ruled before this list was approved:
     - In the entry point, write the warning lines `modules-api-diff: warning {path}:{line}: {text}` to standard error after `CandidateWriter.Write`, deduplicated by path, line and text, and ordered by path ordinally, then line, then text ordinally. The exit status stays `0`.
   - Traces to: ADR 0097 step 5 (warnings), S2 (more than four symbols), S5, *Parse warnings and the language version* (deduplication, order, written after the candidate file), *The acceptance suite* (warnings are pinned; `if-directive-many-symbols`), *Key Components* (`Warning`, `SymbolSets.ForType`); C-8; FR-25 (MS-8). Depends on: T25.24.
 
-- [ ] **TEST + IMPLEMENT: T25.26 — A syntax error becomes a warning line, and candidates still come from the recovered tree**
+- [x] **TEST + IMPLEMENT: T25.26 — A syntax error becomes a warning line, and candidates still come from the recovered tree**
   - **USE COMMAND**: `/tdd:test-first when the head holds a syntax error in one method body and removes another public method the API diff script should exit 0 write one warning line naming the path and line and report one member-removed`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `parse-diagnostics`); case `parse-diagnostics` (new, with a ```` ```warnings ```` block)
