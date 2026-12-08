@@ -2545,7 +2545,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: nothing beyond T25.16, unless the row exposes a defect.
   - Traces to: ADR 0097 C1, C4, *The acceptance suite* (`if-directive-branch-narrowing`); FR-25 (MS-8). Depends on: T25.17.
 
-- [ ] **TEST + IMPLEMENT: T25.19 — A member declared differently per branch and left unchanged gives no candidate**
+- [x] **TEST + IMPLEMENT: T25.19 — A member declared differently per branch and left unchanged gives no candidate**
   - **USE COMMAND**: `/tdd:test-first when DisposeAsync is public ValueTask under if NETSTANDARD2_0 and public async ValueTask under else, unchanged, and only a comment elsewhere in the file changes there should be no candidates`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `if-directive-unchanged-branches`); case `if-directive-unchanged-branches` (new)
