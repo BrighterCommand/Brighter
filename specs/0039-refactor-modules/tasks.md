@@ -2414,7 +2414,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: nothing beyond T25.3, unless the row exposes a defect.
   - Traces to: ADR 0097 *Abstractness, public API and obsolete-as-error* (an interface field or constant is never abstract), *The acceptance suite* (`interface-static-field`); bugfix 0068 *Scope Notes*; FR-25 (MS-8). Depends on: T25.6.
 
-- [ ] **TEST + IMPLEMENT: T25.8 — Giving an interface method a default implementation gives no candidate**
+- [x] **TEST + IMPLEMENT: T25.8 — Giving an interface method a default implementation gives no candidate**
   - **USE COMMAND**: `/tdd:test-first when int M(); becomes int M() => 5; in an unmarked public interface there should be no candidates`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `default-interface-implementation`); case `default-interface-implementation` (new)
