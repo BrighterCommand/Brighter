@@ -2425,7 +2425,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: nothing beyond T25.3, unless the row exposes a defect.
   - Traces to: ADR 0097 *Member text* (step 2; interface method row), *Why no member text ends with `;`*, *The acceptance suite* (`default-interface-implementation`); bugfix 0068 *Scope Notes*; FR-25 (MS-8). Depends on: T25.7.
 
-- [ ] **TEST + IMPLEMENT: T25.9 — An array parameter keeps its `[]` in the key, so overloads that differ only by an array do not collide**
+- [x] **TEST + IMPLEMENT: T25.9 — An array parameter keeps its `[]` in the key, so overloads that differ only by an array do not collide**
   - **USE COMMAND**: `/tdd:test-first when a class declares Fill(string items) and Fill(string[] items) and the head removes the array overload it should report one member-removed for method Fill(string[])`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `array-parameter`); case `array-parameter` (new)
