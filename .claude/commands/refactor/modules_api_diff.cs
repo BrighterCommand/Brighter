@@ -33,6 +33,11 @@ try
         .ToList();
     var notInBaseline = SurfaceComparer.NotInBaseline(types.SelectMany(type => type.BaseSurfaces), filter);
     CandidateWriter.Write(invocation.Out, CandidateWriter.Serialise(scopeBase, scopeHead, invocation.Paths, files, notInBaseline, candidates));
+    foreach (var warning in SurfaceReader.Warnings(types, filter).Distinct().OrderBy(warning => warning.Path, StringComparer.Ordinal).ThenBy(warning => warning.Line).ThenBy(warning => warning.Text, StringComparer.Ordinal))
+    {
+        Console.Error.WriteLine($"modules-api-diff: warning {warning.Path}:{warning.Line}: {warning.Text}");
+    }
+
     return ExitStatus.Success;
 }
 catch (UsageException exception)
@@ -413,7 +418,7 @@ sealed record Invocation(string Out, string Baseline, string Base, string? Head,
         singles.TryGetValue(option, out var value) ? value : throw new UsageException($"{option} is required");
 }
 
-sealed record Warning(int Line, string Text);
+sealed record Warning(string Path, int Line, string Text);
 
 
 sealed record SourceLocation(string Path, int Line);
@@ -807,15 +812,20 @@ sealed class SymbolSet(IEnumerable<string> symbols)
 
 sealed record FileSymbols(IReadOnlyList<string> Symbols, IReadOnlyList<SymbolSet> Sets);
 
+sealed record SymbolSetChoice(IReadOnlyList<SymbolSet> Sets, bool Bounded);
+
 static class SymbolSets
 {
     public static FileSymbols ForFile(string baseText, string headText)
     {
         var symbols = ConditionSymbols(baseText).Concat(ConditionSymbols(headText)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-        return new FileSymbols(symbols, Subsets(symbols));
+        return new FileSymbols(symbols, ForType(symbols).Sets);
     }
 
-    public static IReadOnlyList<SymbolSet> ForType(IReadOnlyList<string> universe) => Subsets(universe);
+    public static SymbolSetChoice ForType(IReadOnlyList<string> universe) =>
+        universe.Count > MAXIMUM_SYMBOLS_FOR_EVERY_COMBINATION ? new SymbolSetChoice(Ordered(Bounded(universe)), true) : new SymbolSetChoice(Subsets(universe), false);
+
+    const int MAXIMUM_SYMBOLS_FOR_EVERY_COMBINATION = 4;
 
     public static CSharpParseOptions Options(SymbolSet set) => new(preprocessorSymbols: set.Symbols);
 
@@ -834,14 +844,21 @@ static class SymbolSets
     };
 
     static IReadOnlyList<SymbolSet> Subsets(IReadOnlyList<string> symbols) =>
-        Enumerable.Range(0, 1 << symbols.Count)
-            .Select(mask => new SymbolSet(symbols.Where((_, position) => (mask >> position & 1) == 1)))
+        Ordered(Enumerable.Range(0, 1 << symbols.Count).Select(mask => new SymbolSet(symbols.Where((_, position) => (mask >> position & 1) == 1))));
+
+    static IEnumerable<SymbolSet> Bounded(IReadOnlyList<string> symbols) =>
+        new[] { new SymbolSet([]), new SymbolSet(symbols) }
+            .Concat(symbols.Select(symbol => new SymbolSet([symbol])))
+            .Concat(symbols.Select(symbol => new SymbolSet(symbols.Where(other => other != symbol))));
+
+    static IReadOnlyList<SymbolSet> Ordered(IEnumerable<SymbolSet> sets) =>
+        sets.DistinctBy(set => set.Key)
             .OrderBy(set => set.Symbols.Count)
             .ThenBy(set => set.Key, StringComparer.Ordinal)
             .ToList();
 }
 
-sealed class TypeSurfaceSets(string identity, IReadOnlyList<string> universe, IReadOnlyList<SymbolSet> sets, IReadOnlyDictionary<string, TypeSurface> baseSurfaces, IReadOnlyDictionary<string, TypeSurface> headSurfaces)
+sealed class TypeSurfaceSets(string identity, IReadOnlyList<string> universe, IReadOnlyList<SymbolSet> sets, IReadOnlyDictionary<string, TypeSurface> baseSurfaces, IReadOnlyDictionary<string, TypeSurface> headSurfaces, bool bounded)
 {
     public string Identity { get; } = identity;
 
@@ -850,6 +867,10 @@ sealed class TypeSurfaceSets(string identity, IReadOnlyList<string> universe, IR
     public IEnumerable<TypeSurface> BaseSurfaces => baseSurfaces.Values;
 
     public IReadOnlyList<SymbolSet> Sets { get; } = sets;
+
+    public IEnumerable<TypeSurface> HeadSurfaces => headSurfaces.Values;
+
+    public bool Bounded { get; } = bounded;
 
     public TypeSurface? Base(SymbolSet set) => baseSurfaces.GetValueOrDefault(set.Key);
 
@@ -886,6 +907,18 @@ static class SurfaceReader
         return sources.Combine(changed.Concat(unchanged).OrderBy(file => file.Path, StringComparer.Ordinal).ToList());
     }
 
+    public static IEnumerable<Warning> Warnings(IReadOnlyList<TypeSurfaceSets> types, BaselineFilter filter) =>
+        types.Where(type => type.Bounded)
+            .Where(type => type.BaseSurfaces.Concat(type.HeadSurfaces).Any(surface => filter.Passes(surface) && surface.Modifiers.Contains("public")))
+            .Select(BoundWarning);
+
+    static Warning BoundWarning(TypeSurfaceSets type)
+    {
+        var declarations = type.HeadSurfaces.Any() ? type.HeadSurfaces : type.BaseSurfaces;
+        var location = declarations.Select(surface => surface.Location!).OrderBy(declaration => declaration.Path, StringComparer.Ordinal).ThenBy(declaration => declaration.Line).First();
+        return new Warning(location.Path, location.Line, $"{type.Identity}: {type.Universe.Count} conditional symbols; compared under {type.Sets.Count} symbol sets, not every combination");
+    }
+
     static string OutermostIdentity(string identity) => identity.Contains('+') ? identity[..identity.IndexOf('+')] : identity;
 
     sealed class SourceFiles(Func<ChangedFile, string> readBase, Func<ChangedFile, string> readHead)
@@ -915,8 +948,8 @@ static class SurfaceReader
         TypeSurfaceSets TypeSurfacesOf(string identity, List<ChangedFile> declaringFiles)
         {
             var universe = declaringFiles.SelectMany(file => SymbolsOf(file).Symbols).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-            var sets = SymbolSets.ForType(universe);
-            return new TypeSurfaceSets(identity, universe, sets, SurfacesUnder(identity, declaringFiles, sets, head: false), SurfacesUnder(identity, declaringFiles, sets, head: true));
+            var choice = SymbolSets.ForType(universe);
+            return new TypeSurfaceSets(identity, universe, choice.Sets, SurfacesUnder(identity, declaringFiles, choice.Sets, head: false), SurfacesUnder(identity, declaringFiles, choice.Sets, head: true), choice.Bounded);
         }
 
         Dictionary<string, TypeSurface> SurfacesUnder(string identity, List<ChangedFile> declaringFiles, IReadOnlyList<SymbolSet> sets, bool head)

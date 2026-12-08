@@ -11,6 +11,7 @@ const string ApiDiffScript = ".claude/commands/refactor/modules_api_diff.cs";
 int[] ApiDiffExitStatuses = [0, 2, 70];
 const string OutputArgument = ".work/modules/out.json";
 const string UsageLine = "usage: dotnet run .claude/commands/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json --baseline specs/{dir}/baseline.json --base {sha} [--head {sha}] [--path {path}]...";
+const string WarningPrefix = "modules-api-diff: warning ";
 const string ValidBaseline = """{"schema":"refactor-modules-record","schema_version":1,"types":[]}""";
 string[] ValidOptions = ["--out", OutputArgument, "--baseline", "b.json", "--base", "abc"];
 string[] CommitOptions = ["--out", OutputArgument, "--baseline", "b.json", "--base", "HEAD"];
@@ -328,6 +329,17 @@ IEnumerable<string> CaseCandidatesFailures(string caseName, string[]? expectedFi
         yield return $"expected not_in_baseline {string.Join("|", expectedNotInBaseline)}, got {string.Join("|", actualNotInBaseline)}";
     }
 
+    var actualWarnings = run.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+        .Select(line => line.TrimEnd('\r'))
+        .Where(line => line.StartsWith(WarningPrefix, StringComparison.Ordinal))
+        .Select(line => line[WarningPrefix.Length..])
+        .ToArray();
+    var expectedWarnings = ExpectedWarnings(caseDirectory);
+    if (!actualWarnings.SequenceEqual(expectedWarnings))
+    {
+        yield return $"expected warnings {string.Join("|", expectedWarnings)}, got {string.Join("|", actualWarnings)}";
+    }
+
     if (expectedFiles != null)
     {
         var filesStart = Array.IndexOf(lines, "  \"files\": [");
@@ -342,6 +354,13 @@ IEnumerable<string> CaseCandidatesFailures(string caseName, string[]? expectedFi
 string[] ExpectedCandidates(string caseDirectory) =>
     File.ReadAllLines(Path.Combine(caseDirectory, "README.md"))
         .SkipWhile(line => line != "```json")
+        .Skip(1)
+        .TakeWhile(line => line != "```")
+        .ToArray();
+
+string[] ExpectedWarnings(string caseDirectory) =>
+    File.ReadAllLines(Path.Combine(caseDirectory, "README.md"))
+        .SkipWhile(line => line != "```warnings")
         .Skip(1)
         .TakeWhile(line => line != "```")
         .ToArray();
