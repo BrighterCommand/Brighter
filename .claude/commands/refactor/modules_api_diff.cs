@@ -2205,16 +2205,24 @@ static class SurfaceReader
     static IReadOnlyDictionary<string, TypeSurface> ReadSide(IEnumerable<ChangedFile> files, Func<ChangedFile, string> read)
     {
         var surfaces = new Dictionary<string, TypeSurface>(StringComparer.Ordinal);
+        var primaryConstructors = new List<(TypeSurface Owner, MemberSurface Constructor)>();
         foreach (var file in files.OrderBy(file => file.Path, StringComparer.Ordinal))
         {
             var tree = CSharpSyntaxTree.ParseText(read(file));
-            new FileRead(file.Path, surfaces).ReadMembers(tree.GetCompilationUnitRoot().Members, "", null);
+            new FileRead(file.Path, surfaces, primaryConstructors).ReadMembers(tree.GetCompilationUnitRoot().Members, "", null);
         }
 
+        primaryConstructors.ForEach(entry => GiveAccessOf(entry.Owner, entry.Constructor));
         return surfaces;
     }
 
-    sealed class FileRead(string path, Dictionary<string, TypeSurface> surfaces)
+    static void GiveAccessOf(TypeSurface owner, MemberSurface constructor)
+    {
+        var position = owner.Members.IndexOf(constructor);
+        owner.Members[position] = constructor with { Modifiers = owner.Modifiers.Contains("abstract") ? ["protected"] : ["public"] };
+    }
+
+    sealed class FileRead(string path, Dictionary<string, TypeSurface> surfaces, List<(TypeSurface Owner, MemberSurface Constructor)> primaryConstructors)
     {
         public void ReadMembers(SyntaxList<MemberDeclarationSyntax> members, string namespaceName, TypeSurface? outer)
         {
@@ -2331,7 +2339,11 @@ static class SurfaceReader
         {
             var text = DeclarationText.Print(parameterList);
             var location = new SourceLocation(path, LineOf(parameterList.OpenParenToken));
-            Add(surface, new MemberSurface(MemberKey.PrimaryConstructor(parameterList), "ctor .ctor", ["public"], text, text, location, false, false, false));
+            var constructor = new MemberSurface(MemberKey.PrimaryConstructor(parameterList), "ctor .ctor", ["public"], text, text, location, false, false, false);
+            if (Add(surface, constructor))
+            {
+                primaryConstructors.Add((surface, constructor));
+            }
         }
 
         void ReadTypeMember(TypeSurface owner, MemberDeclarationSyntax member)
@@ -2372,12 +2384,15 @@ static class SurfaceReader
             Add(owner, surface);
         }
 
-        static void Add(TypeSurface owner, MemberSurface member)
+        static bool Add(TypeSurface owner, MemberSurface member)
         {
-            if (owner.Member(member.Key) is null)
+            if (owner.Member(member.Key) is not null)
             {
-                owner.Members.Add(member);
+                return false;
             }
+
+            owner.Members.Add(member);
+            return true;
         }
 
         static bool IsAbstract(TypeSurface owner, MemberDeclarationSyntax member, IReadOnlyList<string> modifiers) =>
