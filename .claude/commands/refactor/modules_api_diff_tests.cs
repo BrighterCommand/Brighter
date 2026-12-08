@@ -114,6 +114,7 @@ void RunRows()
     Row("const-field-values", () => CaseCandidatesFailures("const-field-values"));
     Row("field-declarators", () => CaseCandidatesFailures("field-declarators"));
     Row("event-declarators", () => CaseCandidatesFailures("event-declarators"));
+    Row("interface-static-field", () => CaseCandidatesFailures("interface-static-field"));
     Row("files-range", FilesRangeFailures);
     Row("files-paths", FilesPathsFailures);
     Row("range", RangeCandidatesFailures);
