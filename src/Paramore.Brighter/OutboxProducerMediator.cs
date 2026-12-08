@@ -140,6 +140,8 @@ namespace Paramore.Brighter
         /// </param>
         /// <param name="notifications">
         /// The registry of the channels the mediator raises outbox notifications on, one for each publication. Optional; when null, no notifications are raised.
+        /// The registry must be built from the producers of <paramref name="producerRegistry"/>, and serves only one
+        /// mediator: otherwise the constructor throws a <see cref="ConfigurationException"/>.
         /// </param>
         public OutboxProducerMediator(
             IAmAProducerRegistry producerRegistry,

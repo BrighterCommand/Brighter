@@ -61,6 +61,24 @@ namespace Paramore.Brighter
         /// </summary>
         /// <typeparam name="TMessage">The type of message to archive</typeparam>
         /// <typeparam name="TTransaction">The transaction type of the Db</typeparam>
+        /// <param name="outbox">The outbox to archive messages from</param>
+        /// <param name="archiveProvider">The archive provider that receives the archived messages</param>
+        /// <param name="requestContextFactory">Creates the request context of a run; when null, an in-memory factory is used</param>
+        /// <param name="archiveBatchSize">The most messages a run moves in each of its passes; defaults to 100</param>
+        /// <param name="tracer">The tracer for the archive spans; when null, no spans are created</param>
+        /// <param name="instrumentationOptions">How verbose the instrumentation should be; defaults to <see cref="InstrumentationOptions.All"/></param>
+        /// <param name="producerRegistry">
+        /// The producer registry whose publications give each topic's <see cref="Publication.MaxAge"/>. Optional; when
+        /// null, no topic has a max age and a run moves no expired message.
+        /// </param>
+        /// <param name="notifications">
+        /// The registry of the channels to raise <see cref="OutboxNotificationKind.Expired"/> on. Optional; when null,
+        /// expired messages are still moved, but nothing is raised.
+        /// </param>
+        /// <param name="timeProvider">
+        /// The clock the archiver checks each message's age against, and that stamps the expired mark and the
+        /// notifications; when null, <see cref="TimeProvider.System"/>.
+        /// </param>
         public OutboxArchiver(
             IAmAnOutbox outbox,
             IAmAnArchiveProvider archiveProvider,
@@ -113,6 +131,12 @@ namespace Paramore.Brighter
         /// </summary>
         /// <param name="dispatchedSince">How stale is the message that we want archive</param>
         /// <param name="requestContext">The context for the request pipeline; gives us the OTel span for example</param>
+        /// <remarks>
+        /// After the dispatched messages, a run also moves messages that were never dispatched and are older than the
+        /// max age of their topic, up to the batch size. Each is marked with <see cref="Message.ExpiredAtHeaderName"/>
+        /// before the archive provider receives it, and <see cref="OutboxNotificationKind.Expired"/> is raised for it
+        /// when notifications are on.
+        /// </remarks>
          public void Archive(TimeSpan dispatchedSince, RequestContext? requestContext = null)
         {
             requestContext ??= _requestContextFactory.Create();
@@ -150,6 +174,12 @@ namespace Paramore.Brighter
         /// <param name="dispatchedSince">How stale is the message that</param>
         /// <param name="requestContext">The context for the request pipeline; gives us the OTel span for example</param>
         /// <param name="cancellationToken">The Cancellation Token</param>
+        /// <remarks>
+        /// After the dispatched messages, a run also moves messages that were never dispatched and are older than the
+        /// max age of their topic, up to the batch size. Each is marked with <see cref="Message.ExpiredAtHeaderName"/>
+        /// before the archive provider receives it, and <see cref="OutboxNotificationKind.Expired"/> is raised for it
+        /// when notifications are on.
+        /// </remarks>
         public async Task ArchiveAsync(TimeSpan dispatchedSince, RequestContext? requestContext = null, CancellationToken cancellationToken = default)
         {
             requestContext ??= _requestContextFactory.Create();

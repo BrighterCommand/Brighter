@@ -1074,15 +1074,21 @@ namespace Paramore.Brighter.Extensions.DependencyInjection
         }
 
         /// <summary>
-        /// Turns on outbox notifications: registers an <see cref="IAmAnOutboxNotificationRegistry"/> that the
-        /// outbox producer mediator raises notifications on, with one channel for each publication of the producer registry.
+        /// Turns on outbox notifications: registers an <see cref="IAmAnOutboxNotificationRegistry"/> with one channel
+        /// for each publication of the producer registry. The outbox producer mediator raises notifications on it, and
+        /// so does the outbox archiver that <c>UseOutboxArchiver</c> adds.
         /// </summary>
         /// <param name="brighterBuilder">The Brighter builder to add notifications to</param>
         /// <param name="configure">
         /// An optional action that sets the <see cref="OutboxNotificationOptions"/>; when null, the defaults apply
         /// </param>
         /// <returns>The Brighter builder to allow chaining of requests</returns>
-        /// <remarks>When called more than once, the options of the first call are kept.</remarks>
+        /// <remarks>
+        /// The registry is built over the <see cref="IAmAProducerRegistry"/> that <c>AddProducers</c> registers, so use
+        /// this with <c>AddProducers</c>; without it, resolving the registry fails. Each container built from the
+        /// service collection gets its own registry. When called more than once, the options of the first call are
+        /// kept.
+        /// </remarks>
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="brighterBuilder"/> is null</exception>
         /// <exception cref="ConfigurationException">Thrown when the options are invalid; nothing is registered</exception>
         public static IBrighterBuilder UseOutboxNotifications(
@@ -1107,6 +1113,11 @@ namespace Paramore.Brighter.Extensions.DependencyInjection
         /// </summary>
         /// <param name="provider">The IoC container to request the registry from</param>
         /// <returns>The registry, or null when outbox notifications are not turned on</returns>
+        /// <remarks>
+        /// Normally you don't need to call this. The container builds the outbox producer mediator with it, and
+        /// <c>UseOutboxArchiver</c> calls it, so both use the container's one registry. To read notifications, resolve
+        /// <see cref="IAmAnOutboxNotificationRegistry"/> instead.
+        /// </remarks>
         /// <exception cref="ConfigurationException">
         /// Thrown when another implementation of <see cref="IAmAnOutboxNotificationRegistry"/> is registered
         /// </exception>

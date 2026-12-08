@@ -2,6 +2,33 @@
 
 ## Master
 
+### Subscribe to outbox failures, and expire messages after a max age (spec 0041, #4489)
+<!-- spec: 0041-outbox-failure-channel -->
+
+Brighter only logged it when a send from the outbox failed, when the broker reported a message as not delivered, or when a sent message could not be marked as dispatched. An application found out from the log, or from the age of the message. An application can now subscribe to these failures, per publication. It can also give a publication a max age, after which sweeps stop sending its undispatched messages and the archiver moves them out of the outbox. Both are opt-in. With neither notifications nor a max age, Brighter behaves as before.
+
+#### Outbox notifications
+
+`UseOutboxNotifications` on `IBrighterBuilder` registers an `IAmAnOutboxNotificationRegistry` built over the producers that `AddProducers` registers. Its `LookupBy` returns a publication's `IAmAnOutboxNotificationChannel`, and the channel's `ReadAllAsync` yields each `OutboxNotification`, with the message id, the topic, the kind, the exception and the time. The kinds are `SendFailed`, `ConfirmationFailed`, `MarkDispatchedFailed` and `Expired`. A notification is raised whether the message was cleared by `Post`, by an explicit `ClearOutbox` or by the sweeper. `OutboxNotificationOptions` chooses the kinds, all by default, and each channel's capacity, 1024 by default. A full channel drops its oldest notification, counts it in `DroppedCount` and logs a warning, at most once a minute. A failure is not final: a sweeper may still send the message later.
+
+Without the dependency injection extensions, build an `OutboxNotificationRegistry` from the mediator's producer registry and pass it to the `OutboxProducerMediator` constructor. To raise `Expired`, pass it to the `OutboxArchiver` constructor too, with the same producer registry.
+
+#### Max age
+
+`Publication.MaxAge` sets how old an undispatched message can get and still be sent. A topic with several publications uses the smallest. This changes what Brighter sends: once a max age is set, sweeps leave out messages older than it, measured from `TimeStamp`. `OutboxArchiver`, which `UseOutboxArchiver` runs, moves them to the archive provider after the dispatched messages, up to its batch size. It marks each one with the `Message.ExpiredAtHeaderName` bag entry before the archive provider receives it, and raises `Expired` for it, at least once, when notifications are on. An archiver built without a producer registry moves no expired message. An explicit `ClearOutbox` still sends an expired message. Every outbox that ships with Brighter supports a max age.
+
+When you set a max age, run the archiver as well as the sweeper. Keep the max age above the sweeper's `MinimumMessageAge`: at or below it, a send that failed is never tried again. Also keep it well above the time a sweep takes to send its page, retries included: a send that outlives the max age can reach the broker after the archiver has moved the message. Without an archiver, expired messages stay in the outbox and still count toward `MaxOutStandingMessages`, so where that limit is set a `Post` can throw `OutboxLimitReachedException`. When the mediator is built from the container and no archiver is registered in it, a warning is logged for each topic with a max age.
+
+With a max age set, the archiver's query on `FirestoreOutbox` needs a composite index on the application's own outbox collection, with the Collection query scope, and `IsDispatched` ascending, `Topic` ascending and `TimeStamp` descending. Without it, each archiver run fails in its expired pass, after the dispatched pass, and logs the error. The sweep is unaffected.
+
+#### Breaking changes
+
+- `OutboxProducerMediator`'s constructor gains a trailing optional `notifications` parameter. *(binary)* Code compiled against the old constructor must be recompiled; source is unchanged.
+- `OutboxArchiver`'s constructor gains three trailing optional parameters, `producerRegistry`, `notifications` and `timeProvider`. *(binary)* Code compiled against the old constructor must be recompiled; source is unchanged.
+- Once a max age is set, a third-party relational dialect without `IRelationalDatabaseOutboxExpiryQueries` makes every sweep throw `NotSupportedException`, and every archiver run fail after its dispatched pass. *(behavioural)* Implement it before setting a max age.
+- A third-party outbox that ignores `OutboxMaxAges.ExcludeExpiredArgsKey` in its outstanding-messages query keeps sending expired messages from sweeps. *(behavioural)* Leave out each message older than its topic's max age in the `OutboxMaxAges` the key holds.
+- `ReplayCausation` keeps a message's `TimeStamp`, so a replayed message older than its max age is left out of sweeps and archived as expired. *(behavioural)* Set the max age above the age of any message you may replay.
+
 ### SQS requeue delay validation and FIFO ordering (#4691)
 
 The AWS SDK V3 and V4 SQS consumers now throw `ArgumentOutOfRangeException` for requeue
