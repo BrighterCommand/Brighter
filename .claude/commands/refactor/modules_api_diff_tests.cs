@@ -123,6 +123,7 @@ void RunRows()
     Row("abstract-primary-constructor", () => CaseCandidatesFailures("abstract-primary-constructor"));
     Row("if-directive-branch-removal", () => CaseCandidatesFailures("if-directive-branch-removal"));
     Row("if-directive-branch-narrowing", () => CaseCandidatesFailures("if-directive-branch-narrowing"));
+    Row("if-directive-unchanged-branches", () => CaseCandidatesFailures("if-directive-unchanged-branches", ["    {\"path\":\"src/Acme/Widget.cs\",\"status\":\"modified\"}"]));
     Row("files-range", FilesRangeFailures);
     Row("files-paths", FilesPathsFailures);
     Row("range", RangeCandidatesFailures);
