@@ -1059,7 +1059,7 @@ ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback cha
     - Route by (`Message.ProducerLookupTopic()`, `MessageHeader.Type`) first, which test 3 needs, then by the fallback, which test 4 needs. When neither finds a channel, raise nothing, which test 6 needs.
     - Start each channel with `TimeProvider.System`, which `Attach` replaces. Test 5 needs it.
 
-- [ ] **TEST + IMPLEMENT: 32 — The archiver bounds each run and rotates its starting topic**
+- [x] **TEST + IMPLEMENT: 32 — The archiver bounds each run and rotates its starting topic**
   - Depends on: 31
   - Test location: "tests/Paramore.Brighter.Core.Tests/Archiving"
   - Test files, in order:
