@@ -2608,7 +2608,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: in `ConditionMerger`, apply C2. Merge the candidates of one type that are equal in kind, type, member, `before`, `after`, `base` and `head` across its symbol sets. C3 gives `null` when the merged candidate holds under every set of its type, and C4 otherwise gives one entry per set it holds under. The array is sorted ordinally and not simplified.
   - Traces to: ADR 0097 step 5, C2, C3 (a candidate under every set of several), C4, *The acceptance suite* (`if-directive-many-symbols`), *Key Components* (`ConditionMerger`); FR-25 (MS-8). Depends on: T25.23.
 
-- [ ] **TEST + IMPLEMENT: T25.25 — A type with more than four conditional symbols is compared under a bounded set of symbol sets, with a warning, and case rows compare a README's `warnings` block**
+- [x] **TEST + IMPLEMENT: T25.25 — A type with more than four conditional symbols is compared under a bounded set of symbol sets, with a warning, and case rows compare a README's `warnings` block**
   - **USE COMMAND**: `/tdd:test-first when if-directive-many-symbols gains a warnings block the API diff script should write one warning at the class's declaration Acme.Widget: 5 conditional symbols; compared under 12 symbol sets, not every combination, and every case row should compare its README's warnings block with the script's warning lines`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (`CaseCandidatesFailures`, all case rows; row `if-directive-many-symbols`); case `if-directive-many-symbols` (gains a ```` ```warnings ```` block)
