@@ -2502,7 +2502,7 @@ None. Two items were ruled before this list was approved:
     - Move the candidate sort from `SurfaceComparer.Compare` (`:879-881`) into `CandidateWriter`: by `type`, `member` and `kind`, then by `conditions` (`null` first, then the entries joined with `,`, ordinally), then `before`, then `after` (each ordinal, `null` first). No row distinguishes these tie-breaks; ADR 0097 *The acceptance suite* rests them on the ordinal sort rule.
   - Traces to: ADR 0097 step 5 (schema version, `conditions`, tie-breaks), *How the two sides are compared* (C3 for code without `#if`; the field's place and the sort), *Why the candidate file moves to schema version 2*, *The acceptance suite* (conditions are pinned), *Key Components* (`ApiCandidate`, `CandidateWriter`); FR-25 (MS-8); FR-16 (the field check classifies with). Depends on: T25.14.
 
-- [ ] **TEST + IMPLEMENT: T25.16 — Each type is compared once per `#if` symbol set, and a candidate names the symbol sets it holds under**
+- [x] **TEST + IMPLEMENT: T25.16 — Each type is compared once per `#if` symbol set, and a candidate names the symbol sets it holds under**
   - **USE COMMAND**: `/tdd:test-first when the if-directive case's member differs between the NET8_0_OR_GREATER branch and the else branch and only the else branch changes it should report one member-signature-changed with conditions ["!NET8_0_OR_GREATER"]`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `if-directive`); case `if-directive` (README prose and expected line re-pinned)
