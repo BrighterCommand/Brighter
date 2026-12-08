@@ -1063,17 +1063,27 @@ ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback cha
   - Depends on: 31
   - Test location: "tests/Paramore.Brighter.Core.Tests/Archiving"
   - Test files, in order:
-    1. `When_more_expired_messages_than_the_batch_size_exist_should_move_a_batch_per_run_and_leave_other_topics.cs` (AC-50, `InMemoryOutbox`)
+    1. `When_more_expired_messages_than_the_batch_size_exist_should_move_a_batch_per_run_and_leave_other_topics.cs` (AC-50, FR-19, `InMemoryOutbox`)
        - **USE COMMAND**: `/tdd:test-first when more expired messages than the batch size exist should move a batch per run and leave other topics`
-    2. `When_several_topics_have_expired_messages_should_start_the_next_run_at_the_next_topic.cs` (ADR further test 10)
+    2. `When_more_expired_messages_than_the_batch_size_exist_on_a_sync_outbox_should_move_a_batch_per_run_and_leave_other_topics.cs` (AC-50, FR-19, sync: the same data through `Archive`)
+       - **USE COMMAND**: `/tdd:test-first when more expired messages than the batch size exist on a sync outbox should move a batch per run and leave other topics`
+    3. `When_several_topics_have_expired_messages_should_start_the_next_run_at_the_next_topic.cs` (ADR further test 10)
        - **USE COMMAND**: `/tdd:test-first when several topics have expired messages should start the next run at the next topic`
+    4. `When_several_topics_have_expired_messages_on_a_sync_outbox_should_start_the_next_run_at_the_next_topic.cs` (ADR further test 10, sync: the same data through `Archive`)
+       - **USE COMMAND**: `/tdd:test-first when several topics have expired messages on a sync outbox should start the next run at the next topic`
+    5. `When_the_last_topic_has_fewer_expired_messages_than_the_batch_should_go_on_to_the_first_topic.cs` (FR-19, `InMemoryOutbox`)
+       - **USE COMMAND**: `/tdd:test-first when the last topic has fewer expired messages than the batch should go on to the first topic`
+    6. `When_the_last_topic_has_fewer_expired_messages_than_the_batch_on_a_sync_outbox_should_go_on_to_the_first_topic.cs` (FR-19, sync: the same data through `Archive`)
+       - **USE COMMAND**: `/tdd:test-first when the last topic has fewer expired messages than the batch on a sync outbox should go on to the first topic`
   - Test should verify:
-    - With batch size 10, `m1` is moved and no `audit` message is. With 15 expired, the first run moves 10 and the next run moves 5.
-    - With several expired topics, the second run starts at the next topic in ordinal order.
+    - With batch size 10, 4 expired messages on `orders` and 15 on `payments`, both with a max age, and 3 dispatched messages, the first run moves 10 expired messages and the 3 dispatched ones, and no `audit` message. The next run moves the other 9. This holds on `ArchiveAsync` and on `Archive`.
+    - With batch size 5 and 10, 20 and 10 expired messages on `orders`, `payments` and `billing`, registered in that order, the four runs move `billing`, `orders`, `payments` and `billing`: each run starts at the next topic in ordinal order. This holds on `ArchiveAsync` and on `Archive`.
+    - With batch size 5 and 10, 2 and 10 expired messages on `orders`, `payments` and `billing`, the third run moves `payments` and then `billing`, and the fourth run starts at `billing` and moves `billing` and `orders`. This holds on `ArchiveAsync` and on `Archive`.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
-    - Bound the expired messages moved per run by the batch size, across topics.
-    - Keep a rotating start index over the ordinal-sorted topics.
+    - Bound the expired messages moved per run by the batch size, across topics. The first test's code bounds the async pass, and the second test's code the sync pass.
+    - Keep a rotating start index over the ordinal-sorted topics. The third test's code rotates the async pass, and the fourth test's code the sync pass.
+    - Visit the topics after the start in ordinal order, going on from the first topic, until the batch is moved or every topic was asked. The fifth test's code does this on the async pass, and the sixth test's code on the sync pass.
 
 - [ ] **CHARACTERISE: 33 — Born-green tests for the archiver's expired pass**
   - Depends on: 10-12, 16, 30, 31
