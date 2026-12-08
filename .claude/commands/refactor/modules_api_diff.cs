@@ -765,7 +765,9 @@ sealed record ApiCandidate(string Kind, string Type, string? Member, string? Bef
 sealed record MemberSurface(string Key, string KindAndName, IReadOnlyList<string> Modifiers, string Text, string Signature, SourceLocation Location, bool IsQualified, bool IsObsoleteError, bool IsAbstract)
 {
     public bool IsPublicApi(TypeSurface owner) =>
-        !IsQualified && (owner.IsEnum || Modifiers.Contains("public") || (Modifiers.Contains("protected") && !Modifiers.Contains("private")) || (owner.IsInterface && !HasAccessModifier));
+        !IsQualified && !HasKeyOfItsOwn && (owner.IsEnum || Modifiers.Contains("public") || (Modifiers.Contains("protected") && !Modifiers.Contains("private")) || (owner.IsInterface && !HasAccessModifier));
+
+    bool HasKeyOfItsOwn => KindAndName is "ctor .cctor" or "method Finalize";
 
     bool HasAccessModifier => Modifiers.Any(modifier => modifier is "public" or "internal" or "private" or "protected");
 }
@@ -1813,7 +1815,7 @@ sealed record MemberKey(string Key, string KindAndName, bool IsQualified)
     public static MemberKey? Of(MemberDeclarationSyntax declaration, VariableDeclaratorSyntax? declarator = null) => declaration switch
     {
         MethodDeclarationSyntax method => Callable("method", method.Identifier.Text, Arity(method.TypeParameterList), method.ParameterList, method.ExplicitInterfaceSpecifier is not null),
-        ConstructorDeclarationSyntax constructor => Callable("ctor", ".ctor", 0, constructor.ParameterList, false),
+        ConstructorDeclarationSyntax constructor => Callable("ctor", constructor.Modifiers.Any(SyntaxKind.StaticKeyword) ? ".cctor" : ".ctor", 0, constructor.ParameterList, false),
         DestructorDeclarationSyntax => Callable("method", "Finalize", 0, null, false),
         PropertyDeclarationSyntax property => Named("property", property.Identifier.Text, property.ExplicitInterfaceSpecifier is not null),
         IndexerDeclarationSyntax indexer => Callable("indexer", "this", 0, indexer.ParameterList, indexer.ExplicitInterfaceSpecifier is not null, '['),
