@@ -2403,7 +2403,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: read an accessor event as one member `event Name`. Its text is modifiers, `event`, type and name, with the accessor list removed, so it equals the field-like form.
   - Traces to: ADR 0097 *Member keys* (event row), *Member text* (event row), *The acceptance suite* (`event-declarators`); bugfix 0068 *Scope Notes*; FR-25 (MS-8). Depends on: T25.5.
 
-- [ ] **TEST + IMPLEMENT: T25.7 — A static field added to an interface is not an abstract addition**
+- [x] **TEST + IMPLEMENT: T25.7 — A static field added to an interface is not an abstract addition**
   - **USE COMMAND**: `/tdd:test-first when public static int X; is added to an unmarked public interface there should be no candidates`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `interface-static-field`); case `interface-static-field` (new)
