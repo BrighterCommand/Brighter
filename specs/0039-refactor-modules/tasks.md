@@ -2578,7 +2578,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: nothing beyond T25.16, unless the row exposes a defect.
   - Traces to: ADR 0097 C1, *Member text* (steps 1 and 3), *Abstractness, public API and obsolete-as-error* (obsolete as error), *The acceptance suite* (`if-directive-obsolete-branch`); FR-25 (MS-8). Depends on: T25.20.
 
-- [ ] **TEST + IMPLEMENT: T25.22 — A base-list entry or a whole type moved under `#if` is removed under the other symbol set**
+- [x] **TEST + IMPLEMENT: T25.22 — A base-list entry or a whole type moved under `#if` is removed under the other symbol set**
   - **USE COMMAND**: `/tdd:test-first when class Widget's base-list entry IDisposable moves inside if NET8_0_OR_GREATER and class Gadget is wrapped in if NET8_0_OR_GREATER it should report type-base-removed for Widget and type-removed for Gadget each with conditions ["!NET8_0_OR_GREATER"]`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `if-directive-type-branch`); case `if-directive-type-branch` (new)
