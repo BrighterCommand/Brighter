@@ -1102,7 +1102,7 @@ ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback cha
     - Build each topic's `OnlyExpiredArgsKey` value in the archiver's constructor, from the ages read there. Test 1 needs it.
     - Keep each channel's max age as the registry's constructor reads it, and compare the applied age with that in the fallback. Test 2 needs it.
 
-- [ ] **CHARACTERISE: 33 — Born-green tests for the archiver's expired pass**
+- [x] **CHARACTERISE: 33 — Born-green tests for the archiver's expired pass**
   - Depends on: 10-12, 16, 30, 31, 32, 32A
   - 12 items, in order. Each item, and each file of an item that lists several, goes through its own `/tdd:test-first`, its own RED mutation and its own approval gate, as the CHARACTERISE rules in the header say. The task ends in one `test:` commit.
   - **33.1 — No positive max age means the archiver works as today**
