@@ -43,7 +43,7 @@ In scope:
 
 - FR-1, FR-15, NFR-4: the builder step `UseOutboxNotifications` on the DI path, and a notification registry passed to the constructor on the direct path, turn the feature on. Without either, no registry exists.
 - FR-2, FR-22, D-24: `OutboxNotificationOptions.Validate` rejects an invalid capacity or an empty set of kinds. The step calls it, and so does the registry's constructor.
-- FR-3, FR-5, FR-6: the mediator raises at the sites listed in Implementation Approach. A new pair of private helpers carries the swallowed exception to the raise.
+- FR-3, FR-5, FR-6: the mediator raises at the sites listed in Implementation Approach. A new private helper, and the fault on the async helper's result, carry the swallowed exception to the raise.
 - FR-4, FR-7: no other site raises. Each raise comes before any code at its site that can throw.
 - FR-8, FR-9, FR-10, NFR-5, NFR-6: each notification channel is a bounded channel from `System.Threading.Channels` in drop-oldest mode, with an exact dropped count.
 - FR-11, FR-12, NFR-1, NFR-2, NFR-7: a raise is a guarded, non-blocking write. Readers' continuations never run on the raising thread.
@@ -184,7 +184,7 @@ Four rules hold at the mediator's raise sites:
 | On a confirmation, a catch raises only if the result reported success | A failed confirmation whose `TripTopic` throws raises once |
 | A raise that is the last statement of a `try` cannot reach its catch | A failed `MarkDispatched` on a confirmation raises once |
 
-A raise first checks the kinds the options chose. A kind left out returns at once, allocates nothing and counts nothing. A raise of a chosen kind ends in one of three states: delivered, still buffered, or counted as dropped. The buffer drops its oldest notification when full. After a close, the raise itself is discarded. Both cases add 1 to the dropped count.
+A raise first checks the kinds the options chose. A kind left out returns at once, allocates nothing and counts nothing. `RaiseExpired` finds its channel first, so for it the check comes after that lookup. A raise of a chosen kind ends in one of three states: delivered, still buffered, or counted as dropped. The buffer drops its oldest notification when full. After a close, the raise itself is discarded. Both cases add 1 to the dropped count.
 
 `Expired` goes to a channel by these rules, in order:
 
@@ -378,7 +378,8 @@ Several readers may read one channel. They compete, and each notification reache
 public sealed class OutboxNotificationChannel : IAmAnOutboxNotificationChannel
 {
     public int Capacity { get; }
-    internal OutboxNotificationChannel(ProducerKey key, OutboxNotificationOptions options, Func<TimeProvider> clock);
+    internal OutboxNotificationChannel(ProducerKey key, OutboxNotificationOptions options);
+    internal void UseClock(TimeProvider clock);
     internal void Raise(Id messageId, RoutingKey? topic, OutboxNotificationKind kind, Exception? exception, DateTimeOffset occurredAt);
     internal void Close();
 }
@@ -387,7 +388,8 @@ public sealed class OutboxNotificationChannel : IAmAnOutboxNotificationChannel
 | Member | Input | Output | Error conditions |
 | --- | --- | --- | --- |
 | `Capacity` | None | The validated capacity | None |
-| Constructor | Key, validated options, the registry's current clock | A channel with an empty buffer | None. The registry validated the options |
+| Constructor | Key, validated options | A channel with an empty buffer, timed by `TimeProvider.System` | None. The registry validated the options |
+| `UseClock` | The mediator's clock, from `Attach` | Later drop warnings read it | None |
 | `Raise` | The fields, with a null topic read as `RoutingKey.Empty` | Nothing for a kind not chosen. Otherwise written, or counted as dropped | None. Every exception is caught, and logged with its type only where the logger allows |
 | `Close` | None | `TryComplete`. Buffered notifications stay readable. Safe to call more than once | None |
 
@@ -419,9 +421,9 @@ public sealed class OutboxNotificationRegistry : IAmAnOutboxNotificationRegistry
 | `LookupBy` | Topic, and a type or null for none | The channel whose key is the topic and the type, or `CloudEventsType.Empty` when null | `ConfigurationException` naming the topic and type when no publication has that key |
 | Constructor | The producer registry, options or null for the defaults | A registry with one channel per publication, keyed as the producer registry finds it | `ArgumentNullException` for the producer registry. The `ConfigurationException` of `Validate` |
 | `Dispose` | None | Calls `Close` | None |
-| `Attach` | The mediator's producer registry and clock | Stores the clock for the drop warnings | `ConfigurationException` if a mediator already attached, or if a producer of the mediator has no channel |
+| `Attach` | The mediator's producer registry and clock | Hands the clock to every channel through `UseClock`, once both checks pass | `ConfigurationException` if a mediator already attached, or if a producer of the mediator has no channel |
 | `ChannelFor` | A producer | Its channel, by reference | None. Null for an unknown producer |
-| `RaiseExpired` | The archived message, the age applied to its stored topic, the archiver's time | Raises `Expired` on the channel the routing table above picks | None. Guarded as `Raise` is |
+| `RaiseExpired` | The archived message, the age applied to its stored topic, the archiver's time | Raises `Expired` on the channel the routing table above picks | None. The lookup reads the message's headers and the registry's own maps. The raise is guarded as `Raise` is |
 | `Close` | None | Closes every channel | None |
 
 The constructor reads the producers once and keeps the keys, so `LookupBy` still works after the mediator's `Dispose` has cleared the producer registry. For each producer it asks the producer registry which key finds it: first the publication's topic and type, then the topic alone. `ProducerRegistry.LookupBy` throws `ConfigurationException` for a key it lacks, so the probe catches that exception and compares the producer found by reference. A producer registry built from a dictionary of topics therefore yields keys with an empty type, as its own lookup does. When neither key finds the same producer, as a third-party producer registry may do, the constructor throws `ConfigurationException` naming the publication. Before `Attach`, the drop warnings use `TimeProvider.System`.
@@ -515,7 +517,7 @@ One trailing optional parameter, `OutboxNotificationRegistry? notifications = nu
 | `Paramore.Brighter` | `OutboxNotification`, `OutboxNotificationKind`, `OutboxNotificationOptions`, `IAmAnOutboxNotificationChannel`, `OutboxNotificationChannel`, `IAmAnOutboxNotificationRegistry`, `OutboxNotificationRegistry`, `OutboxMaxAges`, `IRelationalDatabaseOutboxExpiryQueries` | New |
 | `Paramore.Brighter` | `Publication` | `MaxAge` |
 | `Paramore.Brighter` | `Message` | `ExpiredAtHeaderName`, and an internal `ProducerLookupTopic` moved from the mediator |
-| `Paramore.Brighter` | `OutboxProducerMediator` | The trailing parameter, two private helpers, the raises, the close, the sweep's bound |
+| `Paramore.Brighter` | `OutboxProducerMediator` | The trailing parameter, a private helper, the fault on the async helper's result, the raises, the close, the sweep's bound |
 | `Paramore.Brighter` | `OutboxArchiver` | Three trailing parameters and the expired pass |
 | `Paramore.Brighter` | `RelationDatabaseOutbox`, `InMemoryOutbox` | Read the two keys in the outstanding query |
 | `Paramore.Brighter.Outbox.MsSql`, `.MySql`, `.PostgreSql`, `.Sqlite`, `.Spanner` | Each queries class | Implements `IRelationalDatabaseOutboxExpiryQueries` |
@@ -537,7 +539,7 @@ These stay unchanged:
 - `TimedOutboxSweeper`, `OutboxSweeper`, `TimedOutboxArchiver` and their options.
 - Every store schema, and the order of every outstanding query.
 - `BrighterPipelineValidationExtensions` and its validators.
-- The outbox-write sites and the `Call` send, which keep the bool-returning helpers.
+- The sync outbox-write sites and the `Call` send, which keep the bool-returning helper, and the async outbox writes, which keep their checks on the attempt's result.
 - The mediators the control bus builds. They receive no registry, so their failures do not notify.
 
 ### Technology Choices
@@ -622,7 +624,9 @@ Each store computes the cutoff with the clock it already uses for the minimum ag
 
 #### Why the helper returns the exception
 
-A new private pair, `TryExecuteWithResiliencePipeline` and `TryExecuteWithResiliencePipelineAsync`, holds the current bodies unchanged and returns the caught exception, or null. The bool helpers become one-line wrappers. The outbox-write sites and the `Call` send keep them, and their logs and checks stay as they are. An `async` method cannot have an `out` parameter, so a return value serves both helpers. It also keeps the raise at the site, where the kind and the id are known.
+A new private `TryExecuteWithResiliencePipeline` holds the sync helper's body unchanged and returns the caught exception, or null. The bool helper becomes a one-line wrapper. The sync outbox-write sites and the `Call` send keep it, and their logs and checks stay as they are. An `async` method cannot have an `out` parameter, so a return value serves both helpers. It also keeps the raise at the site, where the kind and the id are known.
+
+PR #4811 gave the async helper an `OutboxAttempt` result. This change adds the fault to it, so its `Error` is the caller's cancellation or the fault. The async sites raise on `Error` and trip only when the attempt `Failed`, which leaves the caller's cancellation out. The outbox writes keep the attempt's existing checks.
 
 One case loses a notification. If the logger or `CheckOutstandingMessages` throws inside the helper's catch, the helper throws and the site never runs. That exception reaches the caller as it does today, so the failure is not silent.
 
@@ -688,7 +692,7 @@ The mediator closes the registry after its guarded `CloseAll`. A close is `TryCo
 Each behavioural step starts with its failing tests, as `CONTRIBUTING.md` asks. Structural steps come first, in their own commits.
 
 1. Structural. Move `GetProducerLookupTopic` to an internal `Message.ProducerLookupTopic()`, so the archiver can route `Expired` the way `Dispatch` looks up its producer.
-2. Structural. Move the bodies of `ExecuteWithResiliencePipeline` and `ExecuteWithResiliencePipelineAsync` into the two `TryExecute` helpers. Leave the bool helpers as wrappers. The async wrapper awaits with `ConfigureAwait(continueOnCapturedContext)`.
+2. Structural. Move the body of `ExecuteWithResiliencePipeline` into a `TryExecuteWithResiliencePipeline` helper, and leave the bool helper as its wrapper. Add the fault to the `OutboxAttempt` that `ExecuteWithResiliencePipelineAsync` returns.
 3. Structural. In `src/Paramore.Brighter/OutboxArchiver.cs`, extract the dispatched pass of `Archive` and `ArchiveAsync` into private methods. The early `return` on an empty page in `Archive` then ends only that pass.
 4. Add `OutboxNotificationKind`, `OutboxNotification`, `OutboxNotificationOptions`, the two interfaces, `OutboxNotificationChannel` and `OutboxNotificationRegistry`, with validation, keys, lookups, reads and close. `ChannelFor` uses a reference-equality comparer of its own, because netstandard2.0 lacks `ReferenceEqualityComparer`.
 5. Add `notifications` after the `outboxMeter` constructor parameter, and a field beside `_outboxMeter`. In the constructor, call `Attach` before `ConfigureCallbacks`, so a rejected second mediator adds no callback to a shared producer. In `ConfigureCallbacks`, capture each producer's channel in its handlers. Call `Close` in a `finally` on the `try` around `CloseAll` in `Dispose(bool)`. `ControlBusSenderFactory` and `ControlBusReceiverBuilder` bind optional arguments and need no change.
@@ -712,9 +716,9 @@ Every raise site of the mediator:
 | `Dispatch`, confirming send | `SendFailed` | `sentToConfirmingProducer` false untracks the pending confirmation | Directly after the helper returns an exception, before the untrack |
 | `Dispatch`, send | `SendFailed` | `sent` false, nothing trips | Directly after the helper returns an exception |
 | `Dispatch`, mark | `MarkDispatchedFailed` | `marked` false | Directly after the helper returns an exception |
-| `DispatchAsync`, send | `SendFailed` | `sent` false untracks the pending confirmation, then `TripTopic` in `if (!sent)` | Directly after the helper returns an exception, before the untrack and `TripTopic` |
+| `DispatchAsync`, send | `SendFailed` | A `sent` that did not succeed untracks the pending confirmation, then `TripTopic` when `sent.Failed` | When `sent.Error` is set, before the untrack and `TripTopic` |
 | `DispatchAsync`, mark | `MarkDispatchedFailed` | `marked` false | Directly after the helper returns an exception |
-| `BulkDispatchAsync`, send | `SendFailed`, per id | In `if (!sent)`, untracks each id, then `TripTopic` | In `if (!sent)`, before the untrack loop and `TripTopic`. One raise per `batch.Ids()`, with `batch.RoutingKey` and the same exception |
+| `BulkDispatchAsync`, send | `SendFailed`, per id | When `sent` did not succeed, untracks each id, then `TripTopic` when `sent.Failed` | When `sent.Error` is set, before the untrack loop and `TripTopic`. One raise per `batch.Ids()`, with `batch.RoutingKey` and the same exception |
 | `BulkDispatchAsync`, mark | `MarkDispatchedFailed`, per id | `marked` false | Directly after the helper returns, with the id and the stored topic |
 | `HandleAsyncPublishConfirmation`, failure | `ConfirmationFailed` | Untracks, logs, then `TripTopic` | First statement of the `else` |
 | `HandleAsyncPublishConfirmation`, mark | `MarkDispatchedFailed` | `marked` false untracks the pending confirmation | Last statement of the `else` of `marked`, after the untrack, which cannot throw. Nothing follows it in the `try` |
@@ -727,7 +731,7 @@ Reading the table:
 
 - A `TripTopic` that throws in the two callbacks, `BulkDispatchAsync` or `DispatchAsync` runs after the raise, so the notification already exists.
 - The `GetPipeline` lookup in `ExecuteWithResiliencePipeline` and `ExecuteWithResiliencePipelineAsync` sits outside the helper's `try`. On a confirmation a missing pipeline reaches the catch and raises once. At a send site the exception reaches the caller, as today, and nothing raises.
-- `CallViaExternalBus` and the outbox writes in `AddToOutboxAsync`, `AddToOutbox`, `EndBatchAddToOutbox` and `EndBatchAddToOutboxAsync` keep the bool helpers and raise nothing.
+- `CallViaExternalBus` and the outbox writes in `AddToOutbox` and `EndBatchAddToOutbox` keep the bool helper. The writes in `AddToOutboxAsync` and `EndBatchAddToOutboxAsync` keep their checks on the attempt. None of them raises.
 - The batch raise goes through one small mediator method with its own guard. Enumerating a third-party `batch.Ids()` or reading `batch.RoutingKey` can throw before the channel's guard applies.
 - Every site first checks whether it has a channel, so a mediator with none builds no arguments.
 
@@ -771,7 +775,7 @@ Further tests pin decisions of this ADR:
 - A max age gives a signal, `Expired`, and stops later sweeps from sending a message older than its max age.
 - A burst on one publication cannot push another publication's notifications out.
 - A forgotten step fails where the subscriber asks for the registry. It never looks like an empty stream.
-- With no max age set, the mediator's outcomes, breaker trips and metrics stay as they are, and its logs gain only the drop warning.
+- With no max age set, the mediator's outcomes, breaker trips and metrics stay as they are, and its logs gain only two warnings: a full channel dropping notifications, and a raise that faults, named by its exception type.
 - No outbox, producer or mediator interface gains a member, so third-party implementations keep compiling.
 - The archiver's check in memory means it never archives a message that is not expired, even from a store that ignores the bound.
 

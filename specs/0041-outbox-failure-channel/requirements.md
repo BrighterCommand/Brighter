@@ -116,7 +116,7 @@ Sites:
 - `DispatchAsync` (`:1285-1292`);
 - `BulkDispatchAsync`, one notification for each id in the failed batch (`:1201-1208`, `:1238-1241`).
 
-A cancelled send counts: `OperationCanceledException` is caught like any other exception and the message stays undispatched (D-8). There is no synchronous bulk path: `IAmABulkMessageProducerAsync` is the only bulk role, and `BulkDispatchAsync` is the only caller.
+A cancelled send counts, because the message stays undispatched, and the notification carries the `OperationCanceledException`. On the async paths a cancellation by the caller's token is neither logged as an error nor trips the topic; one from elsewhere, such as a client timeout, is a fault like any other (D-8). There is no synchronous bulk path: `IAmABulkMessageProducerAsync` is the only bulk role, and `BulkDispatchAsync` is the only caller.
 
 > *Example.* A 300 KB message to a broker whose limit is 256 KB, the case on issue #4489, with the default pipeline: four sends, `PostAsync` returns, and there is one notification of kind `SendFailed` with the broker's exception.
 
@@ -604,7 +604,7 @@ The requirements above state these. Each row gives the alternative.
 | D-5 | Id and topic only, no message. | A nullable `Message`, when in hand. | Two shapes that a subscriber must handle, null at every confirmation, and a field that keeps up to capacity × body size. This avoids the cost of the field, not what an exception retains (NFR-5). Accepted cost: an extra read by id. |
 | D-6 | One notification per message in a batch. | One per batch with a list of ids. | Two shapes, and capacity no longer bounds the number of ids held. Accepted cost: up to a batch's worth of notifications for one failure. |
 | D-7 | Each failed attempt notifies. | Once per message id. | State per id with no bound, lost on restart, and a subscriber that missed the first hears nothing again. Accepted cost: volume against a broker that is down (FR-9). |
-| D-8 | A cancelled send notifies. | Suppress `OperationCanceledException`. | The message is still undispatched and the mediator treats it as a failure, tripping the topic at `:1313`. A subscriber can filter on the exception. Accepted cost: an aborted HTTP request produces a notification. |
+| D-8 | A cancelled send notifies. | Suppress `OperationCanceledException`. | The message is still undispatched. The mediator neither logs a cancellation by the caller's token as an error nor trips the topic for it, so apart from a cancelled event on the trace span, nothing reports it. A subscriber can filter on the exception. Accepted cost: an aborted request can produce a notification for each message its clear had not yet sent. |
 | D-9 | The notification keeps the exception object, with the warning in NFR-5. | Flatten it to type and message. | The subscriber loses pattern matching and the stack, which is why D-2 carries the exception at all. |
 | D-10 | A `Call`'s confirmation is handled like any other, so a successful one raises `MarkDispatchedFailed` on a store that throws on a missing row (FR-3.3). | Record in-flight `Call` ids in the mediator and stay silent for them. | New state on the mediator, with a bound and eviction because a confirmation may never arrive (`RmqMessageProducer.cs:231`), and no cover for a producer shared by two mediators (FR-14). Telling the stores' exceptions apart instead needs store-specific code, against FR-14 and C-1. Accepted cost: one false alarm per successful `Call` on those stores. |
 | D-11 | Withdrawn with FR-16 (D-19). | | |
