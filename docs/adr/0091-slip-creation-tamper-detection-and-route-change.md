@@ -43,7 +43,7 @@ The route vocabulary is defined in [requirements § Definitions](../../specs/004
 
 - FR-16: the creation record, normalisation, cases (a), (b) and (c), the legacy rule and the tampered stop message. AC-31 to AC-34.
 - FR-17: `/spec:route`, covering its arguments, the order of its checks, its writes, the route-change log and its messages. AC-35 to AC-37, AC-68, AC-80, AC-81.
-- FR-18, apart from the check side (0089): `/spec:new` copies `feature` and writes the record; the spec numbering rule; correcting `new.md:15`; no `--flow`. AC-38, AC-40, AC-87, AC-88.
+- FR-18, apart from the check side (0089): `/spec:new` copies `feature` and writes the record; the spec numbering rule; the name rule and the ignore check; correcting `new.md:15`; no `--flow`. AC-38, AC-40, AC-87, AC-88, AC-93, AC-94.
 - FR-19 and FR-26, the parts on route change and the starter checklist: the checklist in `.claude/commands/spec/README.md`, including the four items 0090 lists as (a) to (d) under FR-19. AC-41.
 - NFR-5: the three files are tracked and stageable. AC-52.
 - A narrowing of FR-17's stop for a route already on the target (and of AC-37), which the requirements record in FR-17 and AC-91: ladder row 5 also lets `/spec:route` run when the log's last entry has a target flow that differs from the slip's flow, so that a change abandoned part-way can be recorded. The run re-copies the target flow's current definition like any other. A route that is valid, untampered and consistent with its log still stops.
@@ -386,7 +386,7 @@ A reason may hold quotes, `$` or backticks. A quoted here-document writes it byt
 
 #### Why `/spec:new` refuses some names
 
-A spec name reaches every shell step as part of a double-quoted path, and double quotes still expand `$`, backticks and `\`. Refusing those characters, and `"`, keeps the steps plain, where a quoting rule would have to be remembered in every starter. The same rule applies to `--flows-dir`. `/` would nest the directory under another one. FR-18 states none of these refusals; they are the cost of running its rule through a shell. A name that git would ignore is refused too, because an ignored `.flow` could not be committed (NFR-5), and the check asks git instead of listing today's patterns.
+A spec name reaches every shell step as part of a double-quoted path, and double quotes still expand `$`, backticks and `\`. Refusing those characters, and `"`, keeps the steps plain, where a quoting rule would have to be remembered in every starter. The same rule applies to `--flows-dir`. `/` would nest the directory under another one. FR-18 records these refusals (AC-93); they are the cost of running its rule through a shell. A name that git would ignore is refused too, because an ignored `.flow` could not be committed (NFR-5), and the check asks git instead of listing today's patterns.
 
 ### Implementation Approach
 
@@ -443,7 +443,7 @@ Numbered in commit order. Resolver steps are test-first, with 0092's row added b
 - A spec that is valid and untampered cannot pick up a revised version of its own flow's definition. `/spec:route` stops as already on target (FR-17 as written).
 - A re-run after an interruption appends a further log entry. The earlier entry keeps the true change, and `route_change` then reports the latest, which can read `light -> light`.
 - The installation steps are copied into every starter, `new.md` and `route.md`, and `route.md` adds its write order. Only 0092's comparison keeps the copies identical.
-- `/spec:new` now refuses a name that is empty, contains `/`, `\`, `$`, a backtick or `"`, or that git would ignore. FR-18 states none of these. Numbers past 9999 take five digits, where FR-18 says four and 0089's `/spec:switch` id match would not find them.
+- `/spec:new` now refuses a name that is empty, contains `/`, `\`, `$`, a backtick or `"`, or that git would ignore, as the requirements record in FR-18 and AC-93. Numbers past 9999 take five digits, which the requirements record in FR-18 and AC-94 as an accepted limitation: 0089's `/spec:switch` id match would not find them.
 - `tampered` gains a third key, `recorded_flow`, in 0089's report.
 - A spec with no `.flow` whose `/spec:route` run stops after W2 reads as legacy, but its log already shows the change. `/spec:route` to the flow it is on records the abandonment (row 5), which also lets a legacy spec with such an entry run `/spec:route feature`. That narrows FR-17's stop and AC-37, as the requirements record in FR-17 and AC-91.
 - Tamper detection is advisory. Editing `.flow` and recomputing the hash defeats it (Constraints).
