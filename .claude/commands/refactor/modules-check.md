@@ -63,6 +63,8 @@ The check procedure. After K8, apply these steps in order. A step that stops pri
    | a range `{base}..{head}` | `{base}`'s commit | `{head}`'s commit | none |
    | one or more paths | `git merge-base HEAD master` | the working tree | the paths; the API diff script gets only the pathspecs of those that lie under `src/` |
 
+   Tell the forms apart in this order. An argument containing `..` is a range. Otherwise a single argument that `git rev-parse --verify --quiet {arg}^{commit}` resolves, and that is not an existing path, is a ref. Otherwise the arguments are paths. When a single argument both resolves to a commit and is an existing path, ask which is meant with `AskUserQuestion` before running anything. `/refactor:smells` states no such rule, and this command does not change it.
+
    These are the four forms of `/refactor:smells`' scope table (`.claude/commands/refactor/smells.md`). When the scope head is the working tree, the review includes uncommitted and untracked files under `src/`. The measurement is of the working tree in every row. For a paths scope, apply the **`src/` rule** to each path, after making it relative to the repository root and removing a leading `./`:
    - `src`, `src/` and `./src` normalise to `src/`, which is the pathspec.
    - A path inside `src/`, such as `src/Paramore.Brighter/` or `./src/Paramore.Brighter/CommandProcessor.cs`, passes as given, normalised the same way.
@@ -291,7 +293,7 @@ The judgement line belongs to `## Module smells` only. The other three sections 
         - Run with: `/refactor:tidy-first {description}`
       ```
 
-      `{scope}` is the argument, or the working tree when there was none, and `{date}` is today's, from `date`. Follow the file's existing heading and label conventions. A finding whose Kind is `public API change` is a `DOC` task, not a `STRUCTURAL` one: it decides the change, and writes an ADR if one is needed, before any code moves. It carries a `Run with` line in the same way, naming the decision to take, as a `DOC` task's own lines do in the file. Every other finding is a `STRUCTURAL` task.
+      `{scope}` is the argument as given, or `the current branch` when there was none, and `{date}` is today's, from `date`. Follow the file's existing heading and label conventions. A finding whose Kind is `public API change` is a `DOC` task, not a `STRUCTURAL` one: it decides the change, and writes an ADR if one is needed, before any code moves. It carries a `- Decision:` line naming the decision to take, in place of `Run with`, which only a `STRUCTURAL` task carries. Every other finding is a `STRUCTURAL` task.
    3. **Show the exact text** to the user, and append it with one Edit only after the user approves that text. Edit nothing if the user declines.
    4. **Never commit.** The user commits the append as `docs:`.
 
