@@ -871,7 +871,7 @@ namespace Paramore.Brighter.Extensions.DependencyInjection
             foreach (var maxAge in maxAges.ByTopic)
             {
                 logger.LogWarning(
-                    "The publication on topic {Topic} has a max age of {MaxAge}, but no outbox archiver is registered: its expired messages stay in the outbox",
+                    "Topic {Topic} has a max age of {MaxAge}, but no outbox archiver is registered in this container: unless an archiver runs elsewhere, its expired messages stay in the outbox",
                     maxAge.Key,
                     maxAge.Value);
             }
