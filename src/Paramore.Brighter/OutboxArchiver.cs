@@ -50,6 +50,8 @@ namespace Paramore.Brighter
         private readonly InstrumentationOptions _instrumentationOptions;
         private readonly Publication[] _publications;
         private readonly OutboxMaxAges _maxAges;
+        private readonly RoutingKey[] _expiringTopics;
+        private int _nextExpiredStart;
         private readonly OutboxNotificationRegistry? _notifications;
         private readonly TimeProvider _timeProvider;
         private const string TopicArgsKey = "Topic";
@@ -72,6 +74,7 @@ namespace Paramore.Brighter
         {
             _publications = producerRegistry?.Producers.Select(producer => producer.Publication).ToArray() ?? [];
             _maxAges = OutboxMaxAges.From(_publications);
+            _expiringTopics = _maxAges.ByTopic.Keys.OrderBy(topic => topic.Value, StringComparer.Ordinal).ToArray();
             _notifications = notifications;
             _timeProvider = timeProvider ?? TimeProvider.System;
             _archiveProvider = archiveProvider;
@@ -232,24 +235,34 @@ namespace Paramore.Brighter
             IAmAnOutboxSync<TMessage, TTransaction> outbox,
             RequestContext requestContext)
         {
-            foreach (var topic in _maxAges.ByTopic.Keys)
+            if (_expiringTopics.Length == 0)
+                return;
+
+            var start = _nextExpiredStart % _expiringTopics.Length;
+            _nextExpiredStart = start + 1;
+            var remaining = _archiveBatchSize;
+            for (var visited = 0; visited < _expiringTopics.Length; visited++)
             {
-                ArchiveExpiredOfTopic(outbox, topic, requestContext);
+                if (remaining <= 0)
+                    break;
+                var topic = _expiringTopics[(start + visited) % _expiringTopics.Length];
+                remaining -= ArchiveExpiredOfTopic(outbox, topic, remaining, requestContext);
             }
         }
 
-        private void ArchiveExpiredOfTopic(
+        private int ArchiveExpiredOfTopic(
             IAmAnOutboxSync<TMessage, TTransaction> outbox,
             RoutingKey topic,
+            int pageSize,
             RequestContext requestContext)
         {
             var messages = outbox
-                .OutstandingMessages(TimeSpan.Zero, requestContext, pageNumber: 1, args: OnlyExpiredArgs(topic))
+                .OutstandingMessages(TimeSpan.Zero, requestContext, pageSize: pageSize, pageNumber: 1, args: OnlyExpiredArgs(topic))
                 .Where(message => IsExpiredOn(topic, message))
                 .ToArray();
 
             if (messages.Length <= 0)
-                return;
+                return 0;
 
             foreach (var message in messages)
             {
@@ -259,6 +272,7 @@ namespace Paramore.Brighter
             }
 
             outbox.Delete(messages.Select(e => e.Id).ToArray(), requestContext);
+            return messages.Length;
         }
 
         private async Task ArchiveExpiredAsync(
@@ -266,25 +280,35 @@ namespace Paramore.Brighter
             RequestContext requestContext,
             CancellationToken cancellationToken)
         {
-            foreach (var topic in _maxAges.ByTopic.Keys)
+            if (_expiringTopics.Length == 0)
+                return;
+
+            var start = _nextExpiredStart % _expiringTopics.Length;
+            _nextExpiredStart = start + 1;
+            var remaining = _archiveBatchSize;
+            for (var visited = 0; visited < _expiringTopics.Length; visited++)
             {
-                await ArchiveExpiredOfTopicAsync(outbox, topic, requestContext, cancellationToken);
+                if (remaining <= 0)
+                    break;
+                var topic = _expiringTopics[(start + visited) % _expiringTopics.Length];
+                remaining -= await ArchiveExpiredOfTopicAsync(outbox, topic, remaining, requestContext, cancellationToken);
             }
         }
 
-        private async Task ArchiveExpiredOfTopicAsync(
+        private async Task<int> ArchiveExpiredOfTopicAsync(
             IAmAnOutboxAsync<TMessage, TTransaction> outbox,
             RoutingKey topic,
+            int pageSize,
             RequestContext requestContext,
             CancellationToken cancellationToken)
         {
             var messages = (await outbox.OutstandingMessagesAsync(
-                TimeSpan.Zero, requestContext, pageNumber: 1,
+                TimeSpan.Zero, requestContext, pageSize: pageSize, pageNumber: 1,
                 args: OnlyExpiredArgs(topic), cancellationToken: cancellationToken
             )).Where(message => IsExpiredOn(topic, message)).ToArray();
 
             if (messages.Length <= 0)
-                return;
+                return 0;
 
             foreach (var message in messages)
             {
@@ -296,6 +320,8 @@ namespace Paramore.Brighter
             await outbox.DeleteAsync(messages.Select(e => e.Id).ToArray(), requestContext,
                 cancellationToken: cancellationToken
             );
+
+            return messages.Length;
         }
 
         private Dictionary<string, object> OnlyExpiredArgs(RoutingKey topic) => new()
