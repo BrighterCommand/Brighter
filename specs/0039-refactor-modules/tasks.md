@@ -2468,7 +2468,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: nothing beyond T25.3, unless the row exposes a defect.
   - Traces to: ADR 0097 *Member text* (property row; modifiers and signature paragraph), *The acceptance suite* (`accessor-narrowing`); FR-25 (MS-8). Depends on: T25.11.
 
-- [ ] **TEST + IMPLEMENT: T25.13 — Making a type with a primary constructor abstract also changes the constructor's modifiers**
+- [x] **TEST + IMPLEMENT: T25.13 — Making a type with a primary constructor abstract also changes the constructor's modifiers**
   - **USE COMMAND**: `/tdd:test-first when public class Account(int id) gains abstract it should report type-modifiers-changed from class Account to abstract class Account and member-modifiers-changed for ctor .ctor(int) whose before and after are both (int id)`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `abstract-primary-constructor`); case `abstract-primary-constructor` (new)
