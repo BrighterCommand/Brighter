@@ -132,6 +132,7 @@ void RunRows()
     Row("if-directive-many-symbols", () => CaseCandidatesFailures("if-directive-many-symbols"));
     Row("parse-diagnostics", () => CaseCandidatesFailures("parse-diagnostics"));
     Row("stray-directive", () => CaseCandidatesFailures("stray-directive"));
+    Row("extension-block", () => CaseCandidatesFailures("extension-block"));
     Row("files-range", FilesRangeFailures);
     Row("files-paths", FilesPathsFailures);
     Row("range", RangeCandidatesFailures);

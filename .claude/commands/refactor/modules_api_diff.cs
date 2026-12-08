@@ -683,6 +683,15 @@ sealed record MemberKey(string Key, string KindAndName, bool IsQualified)
         _ => null,
     };
 
+    public static string ExtensionPrefix(ExtensionBlockDeclarationSyntax block)
+    {
+        var arity = Arity(block.TypeParameterList);
+        var receiver = block.ParameterList?.Parameters.Select(DeclarationText.ParameterType).FirstOrDefault() ?? "";
+        return $"extension{(arity > 0 ? $"`{arity}" : "")}({receiver})";
+    }
+
+    public MemberKey UnderExtension(string prefix) => this with { Key = $"{prefix} {Key}", KindAndName = $"{prefix} {KindAndName}" };
+
     public static string PrimaryConstructor(ParameterListSyntax parameterList) =>
         $"ctor .ctor({ParameterTypes(parameterList)})";
 
@@ -1175,37 +1184,46 @@ static class SurfaceReader
             Add(surface, new MemberSurface(MemberKey.PrimaryConstructor(parameterList), "ctor .ctor", ["public"], text, text, location, false, false, false, IsPrimaryConstructor: true));
         }
 
-        void ReadTypeMember(TypeSurface owner, MemberDeclarationSyntax member)
+        void ReadTypeMember(TypeSurface owner, MemberDeclarationSyntax member, string? extensionPrefix = null)
         {
             switch (member)
             {
                 case FieldDeclarationSyntax field:
                     foreach (var declarator in field.Declaration.Variables)
                     {
-                        AddMember(owner, field, declarator);
+                        AddMember(owner, field, declarator, extensionPrefix);
                     }
 
                     break;
                 case EventFieldDeclarationSyntax eventField:
                     foreach (var declarator in eventField.Declaration.Variables)
                     {
-                        AddMember(owner, eventField, declarator);
+                        AddMember(owner, eventField, declarator, extensionPrefix);
+                    }
+
+                    break;
+                case ExtensionBlockDeclarationSyntax block:
+                    foreach (var blockMember in block.Members)
+                    {
+                        ReadTypeMember(owner, blockMember, MemberKey.ExtensionPrefix(block));
                     }
 
                     break;
                 default:
-                    AddMember(owner, member, null);
+                    AddMember(owner, member, null, extensionPrefix);
                     break;
             }
         }
 
-        void AddMember(TypeSurface owner, MemberDeclarationSyntax member, VariableDeclaratorSyntax? declarator)
+        void AddMember(TypeSurface owner, MemberDeclarationSyntax member, VariableDeclaratorSyntax? declarator, string? extensionPrefix = null)
         {
             var key = MemberKey.Of(member, declarator);
             if (key is null)
             {
                 return;
             }
+
+            key = extensionPrefix is null ? key : key.UnderExtension(extensionPrefix);
 
             var modifiers = member.Modifiers.Select(modifier => modifier.Text).ToList();
             var location = new SourceLocation(path, LineOf(member is EnumMemberDeclarationSyntax enumMember ? enumMember.Identifier : FirstToken(member, member.AttributeLists)));
