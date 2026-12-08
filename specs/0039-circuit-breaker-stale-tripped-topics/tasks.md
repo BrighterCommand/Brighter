@@ -64,6 +64,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
      -> T3.71 (V4 store, same suite) -> T3.72, T3.73 (V4 parity) -> T3.74
   3f T3.75 (configuration) -> T3.76 (Firestore store, generated suite) -> T3.76a, T3.76b (ABORTED retry, 500-topic write batches) -> T3.77..T3.87 (validation, TTL, '/', explicit null, 501 rows, expiry, purge) -> T3.88
   3g T3.89 (remove gap marks), T3.90 (retirement check) -> T3.91, T3.92 (audit) -> T3.93..T3.95 (ADR 0089, release notes, Docs list) -> T3.96 (verification)
+  3i T3.105, T3.106 (DynamoDB V3, V4), T3.107 -> T3.108 (MongoDb), T3.109 -> T3.110 (Spanner) -> T3.111 (ADR 0093) -> T3.112 (verification)
 ```
 
 ---
@@ -3484,6 +3485,97 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Kind: structural. Size: small.
   - Depends on: T3.103
 
+### Phase 3i - Held-backend cancellation on DynamoDB, MongoDb and Spanner (issues #4807, #4805, #4801)
+
+Owner-approved amendment, 2026-12-08. The show-me rebuilt on 2026-12-07 found AC-51 proven in its held form only on MsSql, PostgreSql, MySql and Sqlite. On the other stores, the generated cancellation case takes its not-held branch, which checks only a token that was cancelled before the call. This phase gives DynamoDB V3 and V4, MongoDb and Spanner a held branch. Firestore (#4812) is out of scope: the issue is assigned elsewhere.
+
+On these backends "held" means an injected delay at the client's transport boundary, below the store, that ends when the token the client passes down is cancelled. A second client cannot hold the row, which is why each issue was opened. Each issue's acceptance allows an "equivalent injected delay". The store is not changed. If a store turns out not to pass the caller's token down, that is a store defect: stop and raise it as a `/bugfix`, and do not fix it inside the CHARACTERISE task.
+
+```
+3i T3.105 (DynamoDB V3) -> T3.106 (DynamoDB V4)
+   T3.107 (MongoDb hold check) -> T3.108 (MongoDb held branch)
+   T3.109 (Spanner hold check) -> T3.110 (Spanner held branch)
+   -> T3.111 (ADR 0093 cancellation column) -> T3.112 (verification)
+```
+
+- [ ] **CHARACTERISE: T3.105 - A cancelled DynamoDB trip store call ends while the SDK's HTTP request is held**
+  - **USE COMMAND**: `/tdd:test-first when a dynamodb trip store call is cancelled while its http request is held should end the call with the cancellation`
+  - Test location: "tests/Paramore.Brighter.DynamoDB.Tests/CircuitBreaker"
+  - Test file: the rendered `CircuitBreaker/Generated/TrippedTopics/When_a_trip_store_call_is_cancelled_should_end_the_call.cs`, unchanged; the change is in the provider and a new test double
+  - Test should verify:
+    - `DynamoDbTrippedTopicStoreProvider.PrepareCancellationAsync(holdFor)` returns `storeHeld: true`. Its client is built with `AmazonDynamoDBConfig.HttpClientFactory` over a new `TestDoubles/HoldingHttpMessageHandler`. Once the hold is armed, the handler delays every request by `await Task.Delay(holdFor, cancellationToken)` before forwarding it, and `release` disarms it. The counter still increments on `BeforeRequestEvent`.
+    - The generated case's held branch passes: the call ends with the cancellation well before `holdFor`, and the counter does not rise after it ends.
+    - The not-held reason, and the XML doc that cites #4807, are removed from the provider.
+  - 🔁 RED mutation: pass `CancellationToken.None` to the `ScanAsync` call that `EndExpiredAsync` makes in `src/Paramore.Brighter.Outbox.DynamoDB/DynamoDbTrippedTopicStore.cs`. The held delay then runs to `holdFor`, and the case must fail on "ends with the cancellation". Revert.
+  - Risk mitigation: if the SDK does not pass the caller's token to `HttpClient.SendAsync`, the handler cannot see the cancellation. Hold instead in an `IAmazonDynamoDB` decorator that delays each call on the token it is given. Record the choice in the commit message.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Nothing in `src`. Provider and test double only.
+  - Covers: FR-10.5, NFR-3, AC-51. Issue #4807.
+  - Depends on: T3.104
+
+- [ ] **CHARACTERISE: T3.106 - The DynamoDB V4 trip store takes the same held branch**
+  - **USE COMMAND**: `/tdd:test-first when a dynamodb v4 trip store call is cancelled while its http request is held should end the call with the cancellation`
+  - Test location: "tests/Paramore.Brighter.DynamoDB.V4.Tests/CircuitBreaker"
+  - Test should verify:
+    - The V4 provider holds the same way as T3.105, with its own copy of the test double in the V4 test project, and the generated case's held branch passes. FR-10.8: V3 and V4 pass the same tests with the same expectations.
+  - 🔁 RED mutation: the same as T3.105, in `src/Paramore.Brighter.Outbox.DynamoDB.V4/DynamoDbTrippedTopicStore.cs`. Revert.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Nothing in `src`.
+  - Covers: FR-10.5, FR-10.8, NFR-3, AC-51. Issue #4807.
+  - Depends on: T3.105
+
+- [ ] **PROJECT: T3.107 - Find a MongoDb hold that the driver's token can end**
+  - Check, in a scratch test that is not committed, whether a stream factory registered through `ClusterConfigurator` (`builder.RegisterStreamFactory`) can delay a command's read or write so that cancelling the operation's token ends the call. A `CommandStartedEvent` handler is already ruled out (#4805): it blocks synchronously inside the driver.
+  - Also check how the cancellation surfaces: `OperationCanceledException`, or a driver exception the setup's `ClientCancellationException` slot must name. Also check whether a cancelled call leaves the pooled connection usable.
+  - Outcome: record the hold that works, its exception type and the pool behaviour in a `chore:` commit message, and T3.108 uses it. If no hold works, record why, mark T3.108 `[!]` with that reason, and #4805 stays open.
+  - Covers: AC-51 (feasibility). Issue #4805.
+  - Depends on: T3.104
+
+- [ ] **CHARACTERISE: T3.108 - A cancelled MongoDb trip store call ends while the driver's stream is held**
+  - **USE COMMAND**: `/tdd:test-first when a mongodb trip store call is cancelled while its connection stream is held should end the call with the cancellation`
+  - Test location: "tests/Paramore.Brighter.MongoDb.Tests/CircuitBreaker"
+  - Test should verify:
+    - `MongoDbTrippedTopicStoreProvider.PrepareCancellationAsync(holdFor)` returns `storeHeld: true`, held by T3.107's mechanism through a new test double in `TestDoubles/`, with the counter still on `CommandStartedEvent`. The setup names T3.107's exception type when the driver does not throw `OperationCanceledException`.
+    - The generated case's held branch passes. The not-held reason, and the XML doc that cites #4805, are removed.
+  - 🔁 RED mutation: pass `CancellationToken.None` to the first driver call that `EndExpiredAsync` makes in `src/Paramore.Brighter.Outbox.MongoDb/MongoDbTrippedTopicStore.cs`. The case must fail on "ends with the cancellation". Revert.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Nothing in `src`.
+  - Covers: FR-10.5, NFR-3, AC-51. Issue #4805.
+  - Depends on: T3.107
+
+- [ ] **PROJECT: T3.109 - Find a Spanner hold that the token can end, below the store**
+  - Check, in a scratch test that is not committed, whether a gRPC call interceptor or a delaying `HttpMessageHandler` can be given to the connection that `SpannerConnectionProvider` opens, through the Spanner client's settings or the session pool, and whether cancelling the command's token then ends a delayed `ExecuteStreamingSql` or `Commit`. A second transaction is already ruled out (#4801): the emulator aborts a concurrent one rather than blocking it.
+  - A gated `GetConnectionAsync` in the connection provider is the fallback. It holds before any gRPC call, so it proves only that the base class honours the token when it opens a connection, not that the token reaches the gRPC call. Choose it only if no lower hold works, and say so in the outcome.
+  - Outcome: record the hold and its exception type in a `chore:` commit message. If nothing works, mark T3.110 `[!]` with the reason, and #4801 stays open.
+  - Covers: AC-51 (feasibility). Issue #4801.
+  - Depends on: T3.104
+
+- [ ] **CHARACTERISE: T3.110 - A cancelled Spanner trip store call ends while its gRPC call is held**
+  - **USE COMMAND**: `/tdd:test-first when a spanner trip store call is cancelled while its grpc call is held should end the call with the cancellation`
+  - Test location: "tests/Paramore.Brighter.Gcp.Tests/Spanner/CircuitBreaker"
+  - Test should verify:
+    - `SpannerTrippedTopicStoreProvider.PrepareCancellationAsync(holdFor)` returns `storeHeld: true`, held by T3.109's mechanism, with `holdFor` under the store's command timeout. The generated case's held branch passes on the emulator. The not-held reason, and the XML doc that cites #4801, are removed.
+  - 🔁 RED mutation: pass `CancellationToken.None` to the command that the held call blocks on in `EndExpiredOnceAsync`, through `src/Paramore.Brighter/CircuitBreaker/RelationDatabaseTrippedTopicStore.cs` or `SpannerTrippedTopicStore.cs`, whichever issues it. If T3.109 fell back to the gated connection, mutate the token passed to the connection open instead. The case must fail on "ends with the cancellation". Revert.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Nothing in `src`.
+  - Covers: FR-10.5, NFR-3, NFR-11, AC-51. Issue #4801. Spanner runs locally only (NFR-12's exception).
+  - Depends on: T3.109
+
+- [ ] **DOC: T3.111 - Say in ADR 0093 how cancellation is proven on each store**
+  - In ADR 0093's backend table (*Cancellation and `StoreTimeout`* column) and in the `PrepareCancellationAsync` row, say that DynamoDB, MongoDb and Spanner are held by an injected delay at the client's transport boundary, naming each mechanism. Firestore stays not held (#4812). Add an amendment line to the Status section.
+  - Covers: FR-9.1, AC-51.
+  - Depends on: T3.106, T3.108, T3.110
+
+- [ ] **PROJECT: T3.112 - Phase 3i verification**
+  - Regenerate the trip store suites: no diff. Run the CircuitBreaker tests on DynamoDB V3 and V4 (net9.0 and net10.0), MongoDb, and Spanner on the emulator. Every generated cancellation case takes the held branch, except Firestore's.
+  - For each task that passed, the PR description says `Fixes #4807`, `Fixes #4805` or `Fixes #4801`, so each issue closes on merge. Do not close an issue by hand. An issue whose task is `[!]` stays open and is not named.
+  - Covers: AC-51, NFR-12.
+  - Depends on: T3.111
+
 ---
 
 ## Coverage cross-reference
@@ -3632,7 +3724,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
 | AC-48 | T3.7, T3.8, T3.9, T3.10, T3.22, T3.35, T3.45, T3.61, T3.61a, T3.72, T3.76, T3.81 |
 | AC-49 | T3.11, T3.22, T3.26, T3.35, T3.45, T3.61, T3.76 |
 | AC-50 | T3.12, T3.68, T3.72, T3.82; T3.22, T3.35, T3.45, T3.61, T3.76 (each store passes the generated read-cost case) |
-| AC-51 | T3.13 (held branch on MsSql, PostgreSql, MySql: the call ends with the cancellation and starts no further operation), T3.22 (held branch on Sqlite), T3.23a (a cancelled Sqlite call blocked on the lock), T3.35, T3.45, T3.61, T3.71 and T3.76 (the not-held branch only: partly covered; a tracked issue holds the held-backend case on Spanner, MongoDb, DynamoDB and Firestore) |
+| AC-51 | T3.13 (held branch on MsSql, PostgreSql, MySql: the call ends with the cancellation and starts no further operation), T3.22 (held branch on Sqlite), T3.23a (a cancelled Sqlite call blocked on the lock), T3.35, T3.45, T3.61 and T3.71 (the not-held branch on Spanner, MongoDb, DynamoDB V3 and V4, which Phase 3i replaces with the held branch), T3.105 and T3.106 (held branch on DynamoDB V3 and V4), T3.107 and T3.108 (held branch on MongoDb), T3.109 and T3.110 (held branch on Spanner), T3.76 (the not-held branch only: partly covered; #4812 holds the held-backend case on Firestore) |
 | AC-52 | T3.30, T3.31, T3.40 |
 | AC-53 | T3.43, T3.57, T3.58, T3.61, T3.71, T3.72, T3.74, T3.88 |
 | AC-54 | T3.29, T3.39, T3.57, T3.69, T3.72 (the named error reaches the fallback on each backend); the sweep and publish continuing are held store-independently by the Phase 2 Core tests T3.29 cites |
