@@ -2447,7 +2447,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: nothing beyond T25.3, unless the row exposes a defect.
   - Traces to: ADR 0097 *Member text* (modifiers and signature paragraph), *The acceptance suite* (`tuple-first-narrowing`); bugfix 0067 *Fix*, older defect 2; FR-25 (MS-8). Depends on: T25.9.
 
-- [ ] **TEST + IMPLEMENT: T25.11 — A static constructor has its own key and is never public API**
+- [x] **TEST + IMPLEMENT: T25.11 — A static constructor has its own key and is never public API**
   - **USE COMMAND**: `/tdd:test-first when a public class declares static Widget() before public Widget() and the head removes public Widget() and a public interface removes static IWidget() it should report one member-removed for ctor .ctor() of the class and nothing for ctor .cctor()`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `static-constructor`); case `static-constructor` (new)
