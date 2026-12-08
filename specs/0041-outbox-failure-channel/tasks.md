@@ -1318,7 +1318,7 @@ ADR: steps 15 and 16; Key Component `UseOutboxNotifications` and the `OutboxNoti
 ## Phase 10: Documentation
 ADR: step 17; NFR-11; AC-40
 
-- [ ] **DOC: 37 — XML documentation, release notes and the documentation points**
+- [x] **DOC: 37 — XML documentation, release notes and the documentation points**
   - Depends on: 1-36, with task 28 done or under its fallback
   - XML documentation, following `.agent_instructions/documentation.md`, on every new public type and member:
     - `OutboxNotification`, `OutboxNotificationKind` and its members, `OutboxNotificationOptions`;
