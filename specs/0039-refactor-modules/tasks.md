@@ -2523,7 +2523,7 @@ None. Two items were ruled before this list was approved:
     - Make `SurfaceComparer.NotInBaseline` list a type that is public at the scope base under any of its symbol sets. No row tells this apart from the empty set alone (K19).
   - Traces to: ADR 0097 step 5, *Which `#if` branches are read* (S1, S2 up to four symbols, U1, S4, S6), *What one symbol set yields* (P2–P4), *How the two sides are compared* (C1, C3, C4; flags per declaration; `not_in_baseline`), *The acceptance suite* (`if-directive` gives one candidate under the empty symbol set), *Key Components* (`SymbolSets`, `SurfaceReader`, `ConditionMerger`, `TypeSurface`, `SurfaceComparer`); C-8 (the `#if` question); FR-25 (MS-8). Depends on: T25.15.
 
-- [ ] **TEST + IMPLEMENT: T25.17 — A member moved under `#if NET8_0_OR_GREATER` is removed under the other symbol set**
+- [x] **TEST + IMPLEMENT: T25.17 — A member moved under `#if NET8_0_OR_GREATER` is removed under the other symbol set**
   - **USE COMMAND**: `/tdd:test-first when a public method M() with no if at the base is wrapped in if NET8_0_OR_GREATER at the head it should report one member-removed for method M() with conditions ["!NET8_0_OR_GREATER"]`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `if-directive-branch-removal`); case `if-directive-branch-removal` (new)
