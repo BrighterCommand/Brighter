@@ -2393,7 +2393,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: nothing beyond T25.3 and T25.4, unless the row exposes a defect.
   - Traces to: ADR 0097 *Member keys* (field row), *Member text* (field row), *Locations*, *The acceptance suite* (`field-declarators`); bugfix 0068; FR-25 (MS-8). Depends on: T25.4.
 
-- [ ] **TEST + IMPLEMENT: T25.6 — Each declarator of a field-like event is its own member, and an accessor event reads as the field-like form**
+- [x] **TEST + IMPLEMENT: T25.6 — Each declarator of a field-like event is its own member, and an accessor event reads as the field-like form**
   - **USE COMMAND**: `/tdd:test-first when public event Action A, B; becomes public event Action B; and field-like event E is rewritten with add and remove accessors it should report one member-removed for event A and nothing for E`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `event-declarators`); case `event-declarators` (new)
