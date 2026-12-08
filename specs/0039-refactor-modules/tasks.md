@@ -2457,7 +2457,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: key a static constructor `ctor .cctor()`, with kind and name `ctor .cctor`. Make a static constructor and a finaliser never public API, in a class or in an interface.
   - Traces to: ADR 0097 *Member keys* (static constructor and finaliser rows; the paragraph on keys of their own under P3), *Abstractness, public API and obsolete-as-error* (public API additions), *The acceptance suite* (`static-constructor`); FR-25 (MS-8). Depends on: T25.10.
 
-- [ ] **TEST + IMPLEMENT: T25.12 — Narrowing an accessor or removing `ref readonly` changes the signature, not the modifiers**
+- [x] **TEST + IMPLEMENT: T25.12 — Narrowing an accessor or removing `ref readonly` changes the signature, not the modifiers**
   - **USE COMMAND**: `/tdd:test-first when public int Count { get; set; } becomes public int Count { get; private set; } and public ref readonly int P becomes public int P it should report one member-signature-changed for each and no member-modifiers-changed`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `accessor-narrowing`); case `accessor-narrowing` (new)
