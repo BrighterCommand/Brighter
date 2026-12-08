@@ -2478,7 +2478,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: give a primary constructor the modifiers `protected` when the type's modifiers, merged over its declarations by P2 under the same symbol set, include `abstract`, and `public` otherwise.
   - Traces to: ADR 0097 *Member text* (primary constructor modifiers), *Abstractness, public API and obsolete-as-error* (primary constructor), *How the two sides are compared* (the primary-constructor exception to "never merge"), *The acceptance suite* (`abstract-primary-constructor`); FR-25 (MS-8). Depends on: T25.12.
 
-- [ ] **STRUCTURAL: T25.14 — Delete the lexer copy and the token scanner, which nothing calls now**
+- [x] **STRUCTURAL: T25.14 — Delete the lexer copy and the token scanner, which nothing calls now**
   - Do: from `modules_api_diff.cs`, delete `Token`, `DocBlock`, `LexedFile`, `CSharpLexer`, `SurfaceScanner`, `DirectiveBranches`, `MemberName` and `MemberKey`'s token-based static members. Also delete each member that only those types called: `MemberSurface.IsAbstractIn` and `HasBody`, and `SurfaceComparer.KindAndName(string)` and `ParameterListStart`. Keep `Warning`, which T25.25 changes.
   - Acceptance:
     - S1 is green, with every row unchanged.
