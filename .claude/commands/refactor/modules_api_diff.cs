@@ -29,7 +29,7 @@ try
     Func<ChangedFile, string> readHead = file => ScopeFiles.HeadText(file, scopeHead);
     var types = SurfaceReader.ReadWholeTypes(files, readBase, readHead, filter);
     var candidates = types
-        .SelectMany(type => ConditionMerger.Merge(type.Universe, type.Sets.Select(set => (set, SurfaceComparer.Compare(type.Base(set), type.Head(set), filter)))))
+        .SelectMany(type => ConditionMerger.Merge(type.Universe, type.Sets.Select(set => (set, SurfaceComparer.Compare(type.Base(set), type.Head(set), filter))).ToList()))
         .ToList();
     var notInBaseline = SurfaceComparer.NotInBaseline(types.SelectMany(type => type.BaseSurfaces), filter);
     CandidateWriter.Write(invocation.Out, CandidateWriter.Serialise(scopeBase, scopeHead, invocation.Paths, files, notInBaseline, candidates));
@@ -858,8 +858,16 @@ sealed class TypeSurfaceSets(string identity, IReadOnlyList<string> universe, IR
 
 static class ConditionMerger
 {
-    public static IEnumerable<ApiCandidate> Merge(IReadOnlyList<string> universe, IEnumerable<(SymbolSet Set, IReadOnlyList<ApiCandidate> Candidates)> perSet) =>
-        perSet.SelectMany(entry => entry.Candidates.Select(candidate => universe.Count == 0 ? candidate : candidate with { Conditions = [entry.Set.Describe(universe)] }));
+    public static IEnumerable<ApiCandidate> Merge(IReadOnlyList<string> universe, IReadOnlyList<(SymbolSet Set, IReadOnlyList<ApiCandidate> Candidates)> perSet) =>
+        universe.Count == 0
+            ? perSet.SelectMany(entry => entry.Candidates)
+            : perSet
+                .SelectMany(entry => entry.Candidates.Select(candidate => (candidate, entry.Set)))
+                .GroupBy(held => held.candidate)
+                .Select(group => group.Key with { Conditions = ConditionsOf(universe, group.Select(held => held.Set).DistinctBy(set => set.Key).ToList(), perSet.Count) });
+
+    static IReadOnlyList<string>? ConditionsOf(IReadOnlyList<string> universe, IReadOnlyList<SymbolSet> sets, int setsOfType) =>
+        sets.Count == setsOfType ? null : sets.Select(set => set.Describe(universe)).Order(StringComparer.Ordinal).ToList();
 }
 
 static class SurfaceReader

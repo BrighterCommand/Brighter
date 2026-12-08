@@ -128,6 +128,7 @@ void RunRows()
     Row("if-directive-obsolete-branch", () => CaseCandidatesFailures("if-directive-obsolete-branch"));
     Row("if-directive-type-branch", () => CaseCandidatesFailures("if-directive-type-branch"));
     Row("if-directive-nested", () => CaseCandidatesFailures("if-directive-nested"));
+    Row("if-directive-many-symbols", () => CaseCandidatesFailures("if-directive-many-symbols"));
     Row("files-range", FilesRangeFailures);
     Row("files-paths", FilesPathsFailures);
     Row("range", RangeCandidatesFailures);
