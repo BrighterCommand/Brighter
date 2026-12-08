@@ -2556,7 +2556,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: nothing beyond T25.16, unless the row exposes a defect.
   - Traces to: ADR 0097 C1, C2, *The acceptance suite* (`if-directive-unchanged-branches`), *What one symbol set yields* (the `MySqlLockingProvider` example); FR-25 (MS-8). Depends on: T25.18.
 
-- [ ] **TEST + IMPLEMENT: T25.20 — An interface member that is bodiless in one branch only is an abstract addition under that branch**
+- [x] **TEST + IMPLEMENT: T25.20 — An interface member that is bodiless in one branch only is an abstract addition under that branch**
   - **USE COMMAND**: `/tdd:test-first when a public interface gains void M() with a default body under if NET and no body under else it should report one member-added-abstract for method M() with conditions ["!NET"]`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `if-directive-abstract-branch`); case `if-directive-abstract-branch` (new)
