@@ -5,6 +5,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -27,13 +28,14 @@ try
     var filter = BaselineFilter.From(invocation.Baseline);
     Func<ChangedFile, string> readBase = file => ScopeFiles.BaseText(file, scopeBase);
     Func<ChangedFile, string> readHead = file => ScopeFiles.HeadText(file, scopeHead);
-    var types = SurfaceReader.ReadWholeTypes(files, readBase, readHead, filter);
+    var surfaces = SurfaceReader.ReadWholeTypes(files, readBase, readHead, filter);
+    var types = surfaces.Types;
     var candidates = types
         .SelectMany(type => ConditionMerger.Merge(type.Universe, type.Sets.Select(set => (set, SurfaceComparer.Compare(type.Base(set), type.Head(set), filter))).ToList()))
         .ToList();
     var notInBaseline = SurfaceComparer.NotInBaseline(types.SelectMany(type => type.BaseSurfaces), filter);
     CandidateWriter.Write(invocation.Out, CandidateWriter.Serialise(scopeBase, scopeHead, invocation.Paths, files, notInBaseline, candidates));
-    foreach (var warning in SurfaceReader.Warnings(types, filter).Distinct().OrderBy(warning => warning.Path, StringComparer.Ordinal).ThenBy(warning => warning.Line).ThenBy(warning => warning.Text, StringComparer.Ordinal))
+    foreach (var warning in surfaces.Warnings.Distinct().OrderBy(warning => warning.Path, StringComparer.Ordinal).ThenBy(warning => warning.Line).ThenBy(warning => warning.Text, StringComparer.Ordinal))
     {
         Console.Error.WriteLine($"modules-api-diff: warning {warning.Path}:{warning.Line}: {warning.Text}");
     }
@@ -660,7 +662,12 @@ static class SurfaceComparer
 
 sealed record MemberKey(string Key, string KindAndName, bool IsQualified)
 {
-    public static MemberKey? Of(MemberDeclarationSyntax declaration, VariableDeclaratorSyntax? declarator = null) => declaration switch
+    public static MemberKey? Of(MemberDeclarationSyntax declaration, VariableDeclaratorSyntax? declarator = null) => IsIncomplete(declaration, declarator) ? null : KeyOf(declaration, declarator);
+
+    static bool IsIncomplete(MemberDeclarationSyntax declaration, VariableDeclaratorSyntax? declarator) =>
+        declaration.ChildTokens().Any(token => token.IsKind(SyntaxKind.IdentifierToken) && token.IsMissing) || (declarator?.Identifier.IsMissing ?? false);
+
+    static MemberKey? KeyOf(MemberDeclarationSyntax declaration, VariableDeclaratorSyntax? declarator) => declaration switch
     {
         MethodDeclarationSyntax method => Callable("method", method.Identifier.Text, Arity(method.TypeParameterList), method.ParameterList, method.ExplicitInterfaceSpecifier is not null),
         ConstructorDeclarationSyntax constructor => Callable("ctor", constructor.Modifiers.Any(SyntaxKind.StaticKeyword) ? ".cctor" : ".ctor", 0, constructor.ParameterList, false),
@@ -814,6 +821,8 @@ sealed record FileSymbols(IReadOnlyList<string> Symbols, IReadOnlyList<SymbolSet
 
 sealed record SymbolSetChoice(IReadOnlyList<SymbolSet> Sets, bool Bounded);
 
+sealed record TypeSurfaces(IReadOnlyList<TypeSurfaceSets> Types, IReadOnlyList<Warning> Warnings);
+
 static class SymbolSets
 {
     public static FileSymbols ForFile(string baseText, string headText)
@@ -827,7 +836,7 @@ static class SymbolSets
 
     const int MAXIMUM_SYMBOLS_FOR_EVERY_COMBINATION = 4;
 
-    public static CSharpParseOptions Options(SymbolSet set) => new(preprocessorSymbols: set.Symbols);
+    public static CSharpParseOptions Options(SymbolSet set) => new(LanguageVersion.Preview, DocumentationMode.None, SourceCodeKind.Regular, set.Symbols);
 
     static IEnumerable<string> ConditionSymbols(string text) =>
         CSharpSyntaxTree.ParseText(text, Options(new SymbolSet([]))).GetRoot().DescendantNodes(descendIntoTrivia: true).OfType<DirectiveTriviaSyntax>()
@@ -893,7 +902,7 @@ static class ConditionMerger
 
 static class SurfaceReader
 {
-    public static IReadOnlyList<TypeSurfaceSets> ReadWholeTypes(IEnumerable<ChangedFile> files, Func<ChangedFile, string> readBase, Func<ChangedFile, string> readHead, BaselineFilter filter)
+    public static TypeSurfaces ReadWholeTypes(IEnumerable<ChangedFile> files, Func<ChangedFile, string> readBase, Func<ChangedFile, string> readHead, BaselineFilter filter)
     {
         var sources = new SourceFiles(readBase, readHead);
         var changed = files.ToList();
@@ -904,10 +913,11 @@ static class SurfaceReader
             .Distinct(StringComparer.Ordinal)
             .Where(path => !known.Contains(path))
             .Select(path => new ChangedFile(path, "modified"));
-        return sources.Combine(changed.Concat(unchanged).OrderBy(file => file.Path, StringComparer.Ordinal).ToList());
+        var types = sources.Combine(changed.Concat(unchanged).OrderBy(file => file.Path, StringComparer.Ordinal).ToList());
+        return new TypeSurfaces(types, [.. Warnings(types, filter), .. sources.ParseWarnings]);
     }
 
-    public static IEnumerable<Warning> Warnings(IReadOnlyList<TypeSurfaceSets> types, BaselineFilter filter) =>
+    static IEnumerable<Warning> Warnings(IReadOnlyList<TypeSurfaceSets> types, BaselineFilter filter) =>
         types.Where(type => type.Bounded)
             .Where(type => type.BaseSurfaces.Concat(type.HeadSurfaces).Any(surface => filter.Passes(surface) && surface.Modifiers.Contains("public")))
             .Select(BoundWarning);
@@ -924,8 +934,11 @@ static class SurfaceReader
     sealed class SourceFiles(Func<ChangedFile, string> readBase, Func<ChangedFile, string> readHead)
     {
         readonly Dictionary<(string Path, bool Head), string> texts = [];
+        readonly List<Warning> parseWarnings = [];
         readonly Dictionary<string, FileSymbols> symbols = new(StringComparer.Ordinal);
         readonly Dictionary<(string Path, bool Head, string Set), IReadOnlyDictionary<string, TypeSurface>> fragments = [];
+
+        public IReadOnlyList<Warning> ParseWarnings => parseWarnings;
 
         public IEnumerable<string> Declared(ChangedFile file) =>
             new[] { false, true }.SelectMany(head => SymbolsOf(file).Sets.SelectMany(set => Fragment(file, head, set).Keys)).Distinct(StringComparer.Ordinal);
@@ -1018,6 +1031,7 @@ static class SurfaceReader
             {
                 var surfaces = new Dictionary<string, TypeSurface>(StringComparer.Ordinal);
                 var tree = CSharpSyntaxTree.ParseText(TextOf(file, head), SymbolSets.Options(set));
+                parseWarnings.AddRange(tree.GetDiagnostics().Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => WarningOf(file, diagnostic)));
                 new FileRead(file.Path, surfaces).ReadMembers(tree.GetCompilationUnitRoot().Members, "", null);
                 fragment = surfaces;
                 fragments[key] = fragment;
@@ -1025,6 +1039,9 @@ static class SurfaceReader
 
             return fragment;
         }
+
+        static Warning WarningOf(ChangedFile file, Diagnostic diagnostic) =>
+            new(file.Path, diagnostic.Location.GetLineSpan().StartLinePosition.Line + 1, $"{diagnostic.Id}: {diagnostic.GetMessage(CultureInfo.InvariantCulture)}");
 
         string TextOf(ChangedFile file, bool head)
         {

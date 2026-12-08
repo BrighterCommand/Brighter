@@ -130,6 +130,7 @@ void RunRows()
     Row("if-directive-type-branch", () => CaseCandidatesFailures("if-directive-type-branch"));
     Row("if-directive-nested", () => CaseCandidatesFailures("if-directive-nested"));
     Row("if-directive-many-symbols", () => CaseCandidatesFailures("if-directive-many-symbols"));
+    Row("parse-diagnostics", () => CaseCandidatesFailures("parse-diagnostics"));
     Row("files-range", FilesRangeFailures);
     Row("files-paths", FilesPathsFailures);
     Row("range", RangeCandidatesFailures);
