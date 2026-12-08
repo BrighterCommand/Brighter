@@ -2648,7 +2648,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: nothing beyond T25.26, unless the row exposes a defect.
   - Traces to: ADR 0097 *Parse warnings and the language version* (stray `#endif`, `#else` or `#elif`), *The acceptance suite* (`stray-directive`), step 1 (T18.10 retires); FR-25 (MS-8). Depends on: T25.26.
 
-- [ ] **TEST + IMPLEMENT: T25.28 — A member of an extension block is keyed with the block's receiver, and no warning is written**
+- [x] **TEST + IMPLEMENT: T25.28 — A member of an extension block is keyed with the block's receiver, and no warning is written**
   - **USE COMMAND**: `/tdd:test-first when a public static class's extension(string text) block loses public int Words() it should report one member-removed for extension(string) method Words() and write no warning`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `extension-block`); case `extension-block` (new; no `warnings` block)
