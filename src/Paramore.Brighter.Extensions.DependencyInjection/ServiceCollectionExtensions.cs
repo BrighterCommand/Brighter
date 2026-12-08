@@ -829,7 +829,7 @@ namespace Paramore.Brighter.Extensions.DependencyInjection
             //container-registered, so the mediator is their sole owner and disposes them at container teardown
             //(the trailing ownsRegistry/ownsTransformerFactories arguments). Activator.CreateInstance does not
             //apply constructor default values, so these positional arguments must be supplied explicitly.
-            return (IAmAnOutboxProducerMediator?)Activator.CreateInstance(
+            var mediator = (IAmAnOutboxProducerMediator?)Activator.CreateInstance(
                 busType,
                 busConfiguration.ProducerRegistry,
                 resiliencePipelineRegistry,
@@ -851,6 +851,36 @@ namespace Paramore.Brighter.Extensions.DependencyInjection
                 true,
                 OutboxMeter(serviceProvider),
                 OutboxNotifications(serviceProvider));
+
+            WarnOfMaxAgesWithoutArchiver(serviceProvider, transactionType, busConfiguration.ProducerRegistry);
+
+            return mediator;
+        }
+
+        private static void WarnOfMaxAgesWithoutArchiver(
+            IServiceProvider serviceProvider,
+            Type transactionType,
+            IAmAProducerRegistry? producerRegistry)
+        {
+            var loggerFactory = serviceProvider.GetService<ILoggerFactory>();
+            if (loggerFactory is null || producerRegistry is null || IsArchiverRegistered(serviceProvider, transactionType))
+                return;
+
+            var logger = loggerFactory.CreateLogger(typeof(ServiceCollectionExtensions));
+            var maxAges = OutboxMaxAges.From(producerRegistry.Producers.Select(producer => producer.Publication));
+            foreach (var maxAge in maxAges.ByTopic)
+            {
+                logger.LogWarning(
+                    "The publication on topic {Topic} has a max age of {MaxAge}, but no outbox archiver is registered: its expired messages stay in the outbox",
+                    maxAge.Key,
+                    maxAge.Value);
+            }
+        }
+
+        private static bool IsArchiverRegistered(IServiceProvider serviceProvider, Type transactionType)
+        {
+            var archiverType = typeof(OutboxArchiver<,>).MakeGenericType(typeof(Message), transactionType);
+            return serviceProvider.GetService<IServiceProviderIsService>()?.IsService(archiverType) == true;
         }
 
         /// <summary>

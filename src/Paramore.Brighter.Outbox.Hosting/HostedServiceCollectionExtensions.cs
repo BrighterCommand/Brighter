@@ -69,7 +69,10 @@ namespace Paramore.Brighter.Outbox.Hosting
                 provider.GetService<IAmARequestContextFactory>(),
                 options.ArchiveBatchSize,
                 provider.GetService<IAmABrighterTracer>(),
-                options.Instrumentation));
+                options.Instrumentation,
+                provider.GetService<IAmAProducerRegistry>(),
+                ServiceCollectionExtensions.OutboxNotifications(provider),
+                TimeProvider.System));
             
             brighterBuilder.Services.AddHostedService<TimedOutboxArchiver<Message, TTransaction>>();
 
