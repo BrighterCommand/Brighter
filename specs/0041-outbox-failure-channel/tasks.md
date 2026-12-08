@@ -1227,7 +1227,7 @@ ADR: steps 15 and 16; Key Component `UseOutboxNotifications` and the `OutboxNoti
     - Add the public helper `OutboxNotifications(IServiceProvider)`. Test 1's code returns the registered `IAmAnOutboxNotificationRegistry` cast with `as` to the concrete registry, so it gives null when none is registered or another implementation is. Test 4's code throws `ConfigurationException` naming the other implementation.
     - In `BuildOutBoxProducerMediator`, replace the `null` that task 7 passes after `OutboxMeter(serviceProvider)` with the registry.
 
-- [ ] **TEST + IMPLEMENT: 35 — A max age without an archiver is warned about, and the archiver is wired to the registry**
+- [x] **TEST + IMPLEMENT: 35 — A max age without an archiver is warned about, and the archiver is wired to the registry**
   - Depends on: 34, 31
   - Test location: "tests/Paramore.Brighter.Extensions.AspNetCore.Tests/OutboxNotifications" (reuse this project's `CapturingLoggerProvider`)
   - Test files, in order:
