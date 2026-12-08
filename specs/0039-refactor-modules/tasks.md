@@ -2699,7 +2699,7 @@ None. Two items were ruled before this list was approved:
     - `grep -n 'candidates are not schema version 2' .claude/commands/refactor/modules-check.md` finds P6.
   - Traces to: ADR 0097 step 7, *Known limitations of the API diff script*, *Where each type is touched* (README and `modules-check.md` rows), In scope (three check rules); C-8 (the known limitations are documented); NFR-8 (the README says so); FR-16 (Evidence quotes `conditions` and names target frameworks); FR-25 (MS-8: P6, **Worth a look**, C9). Depends on: T25.29, T21.9, T21.10.
 
-- [ ] **PROJECT: T25.31 — Hand-verify ADR 0097 step 8: the suite, the offline run, the smoke run and the `#if` example**
+- [x] **PROJECT: T25.31 — Hand-verify ADR 0097 step 8: the suite, the offline run, the smoke run and the `#if` example**
   - Do (S5, S6; notes in the untracked `baselines.md`, S3):
     1. Run every S1 script; each exits `0`.
     2. With the network off and the package cached, run `dotnet run .claude/commands/refactor/modules_api_diff_tests.cs`; it exits `0` (NFR-8).
