@@ -1085,7 +1085,7 @@ ADR: step 14; Key Component `Message.ExpiredAtHeaderName`; section "Fallback cha
     - Keep a rotating start index over the ordinal-sorted topics. The third test's code rotates the async pass, and the fourth test's code the sync pass.
     - Visit the topics after the start in ordinal order, going on from the first topic, until the batch is moved or every topic was asked. The fifth test's code does this on the async pass, and the sixth test's code on the sync pass.
 
-- [ ] **TEST + IMPLEMENT: 32A — The archiver and the registry read each publication's max age once**
+- [x] **TEST + IMPLEMENT: 32A — The archiver and the registry read each publication's max age once**
   - Depends on: 31, 32
   - Test location: "tests/Paramore.Brighter.Core.Tests/Archiving"
   - Test files, in order:
