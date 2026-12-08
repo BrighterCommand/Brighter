@@ -2487,7 +2487,7 @@ None. Two items were ruled before this list was approved:
     - One `refactor:` commit. S11 no longer applies to `modules_api_diff.cs` from this commit on.
   - Traces to: ADR 0097 step 4, *Where each type is touched* (removed row), *Positive* (the 1,100-odd lines leave; S11 retires for this script); C-8 (no hand-written parsing rules). Depends on: T25.13.
 
-- [ ] **TEST + IMPLEMENT: T25.15 — The candidate file is schema version 2, and every candidate ends with `conditions`**
+- [x] **TEST + IMPLEMENT: T25.15 — The candidate file is schema version 2, and every candidate ends with `conditions`**
   - **USE COMMAND**: `/tdd:test-first when the API diff script writes its candidate file schema_version should be 2 and every candidate line should end with conditions after head, null for code without if directives`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `empty-scope`, whose expected header becomes `"schema_version": 2` at `:539`; every case row; row `range`); every case README
