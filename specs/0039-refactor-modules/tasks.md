@@ -2097,12 +2097,12 @@ None. Two items were ruled before this list was approved:
   - Do: on a scratch branch cut from T21.7's `{built-nogo}` commit (`git switch -c scratch/0039-t21-8 {built-nogo}`), select spec A with `/spec:switch`, change the measurement script's schema-version constant to 2 and commit, then run check. It prints the schema message naming `after.json`; `after.json` holds the new record; no `check.md` is written or changed. Then, on a second scratch branch cut from `{built-nogo}` (`git switch -c scratch/0039-t21-8-api {built-nogo}`), select spec A, set `CandidateWriter`'s `SCHEMA_VERSION` in `modules_api_diff.cs` to `1` and commit, then run check. It stops with the tooling fault whose outcome is `candidates are not schema version 2` (T25.30's P6), with no `check.md` written or changed. Delete both of this task's branches, `scratch/0039-gate-nogo`, `scratch/0039-t21-7-reshape`, `scratch/0039-t21-7-api` and any other branch T21.7 cut, so neither mutation is ever on the implementation branch.
   - Traces to: ADR 0096 step 11 item 6; ADR 0097 step 7 (P6's schema version 2); FR-24, FR-25; AC-80. Depends on: T21.7.
 
-- [ ] **DOC: T21.9 — DOC follow-ups carry a `Decision:` line, and a run with no argument is "the current branch"**
+- [x] **DOC: T21.9 — DOC follow-ups carry a `Decision:` line, and a run with no argument is "the current branch"**
   - Do: in `modules-check.md`'s P13 (line 294), give a `DOC` follow-up task a `- Decision:` line naming the decision, as ADR 0096's example does, and keep `Run with` for `STRUCTURAL` tasks only; and make the provenance's `{scope}` "the current branch" when check ran with no argument.
   - Verification: S1 stays green; the field table of ADR 0096 *Scheduling* and the command file agree.
   - Traces to: ADR 0096 *Scheduling* (`Run with`: `STRUCTURAL` tasks only; provenance `{scope}`); FR-24; batch review of T21.6, 2026-12-03. Depends on: T21.6.
 
-- [ ] **DOC: T21.10 — Check tells a range, a ref and paths apart by ADR 0096's rule**
+- [x] **DOC: T21.10 — Check tells a range, a ref and paths apart by ADR 0096's rule**
   - Do: in `modules-check.md`'s P3, state ADR 0096's order: an argument containing `..` is a range; otherwise a single argument that `git rev-parse --verify --quiet {arg}^{commit}` resolves and that is not an existing path is a ref; otherwise the arguments are paths; when a single argument is both, ask which is meant before running anything. Do not edit `smells.md` (NFR-4); its half is a follow-up outside this spec.
   - Verification: S1 stays green.
   - Traces to: ADR 0096 *The scope* (amended in the batch review of T21.1, 2026-12-03); FR-24. Depends on: T21.1.
