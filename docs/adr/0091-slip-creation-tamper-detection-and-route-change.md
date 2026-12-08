@@ -53,7 +53,7 @@ The route vocabulary is defined in [requirements § Definitions](../../specs/004
 
 **Out of scope**:
 
-- These belong to 0089: the report schema, the resolver's modes, the `--definition feature` check in `/spec:new`, `/spec:requirements` no longer creating a directory (0089 step 9.3), and FR-20's classification, stop rows 1 to 3 and their wording. This ADR adds nothing to FR-20. *`.current-spec` and the route-following commands* says how the new commands meet it.
+- These belong to 0089: the report schema, the resolver's modes, the `--definition feature` check in `/spec:new`, `/spec:requirements` no longer creating a directory (0089 step 9.3), and FR-20's classification, stop rows 1 to 3 and their wording. This ADR adds nothing to FR-20's classification or stop rows; it adds only the `/spec:route` stop (ladder row 3). *`.current-spec` and the route-following commands* says how the new commands meet it.
 - These belong to 0090: the provenance line, the sub-flow instructions and the gate run contract. The checklist points at them.
 - Every test script and fixture (0092). *What 0092 needs from this ADR* lists the inputs.
 
@@ -443,7 +443,7 @@ Numbered in commit order. Resolver steps are test-first, with 0092's row added b
 - A spec that is valid and untampered cannot pick up a revised version of its own flow's definition. `/spec:route` stops as already on target (FR-17 as written).
 - A re-run after an interruption appends a further log entry. The earlier entry keeps the true change, and `route_change` then reports the latest, which can read `light -> light`.
 - The installation steps are copied into every starter, `new.md` and `route.md`, and `route.md` adds its write order. Only 0092's comparison keeps the copies identical.
-- `/spec:new` now refuses a name that is empty, contains `/`, `\`, `$`, a backtick or `"`, or that git would ignore, as the requirements record in FR-18 and AC-93. Numbers past 9999 take five digits, which the requirements record in FR-18 and AC-94 as an accepted limitation: 0089's `/spec:switch` id match would not find them.
+- `/spec:new` now refuses a name that is empty, contains `/`, `\`, `$`, a backtick or `"`, or that git would ignore, as the requirements record in FR-18 and AC-93. Numbers past 9999 take more digits, which the requirements record in FR-18 and AC-94 as an accepted limitation: 0089's `/spec:switch` four-digit id rule would not find them, though its exact-name and substring rules still do.
 - `tampered` gains a third key, `recorded_flow`, in 0089's report.
 - A spec with no `.flow` whose `/spec:route` run stops after W2 reads as legacy, but its log already shows the change. `/spec:route` to the flow it is on records the abandonment (row 5), which also lets a legacy spec with such an entry run `/spec:route feature`. That narrows FR-17's stop and AC-37, as the requirements record in FR-17 and AC-91.
 - Tamper detection is advisory. Editing `.flow` and recomputing the hash defeats it (Constraints).
