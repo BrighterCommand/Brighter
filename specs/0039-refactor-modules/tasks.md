@@ -2675,7 +2675,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: change only the test script. Make `CandidateFileBytes` take the run's locale and also return standard error, and register the four rows. Add nothing to `modules_api_diff.cs` unless a row exposes a defect.
   - Traces to: ADR 0097 step 6 (the determinism rows), *The acceptance suite* (one determinism row per case for four cases, each comparing standard error), *The forces* (output must be deterministic; the second run under `tr_TR.UTF-8`); ADR 0096 *Determinism* row; NFR-1 (as T19.14). Depends on: T25.28.
 
-- [ ] **DOC: T25.30 — Document the Roslyn-based API diff in the refactor README and check's procedure**
+- [x] **DOC: T25.30 — Document the Roslyn-based API diff in the refactor README and check's procedure**
   - Do:
     - In `.claude/commands/refactor/README.md`, *The API diff script* (`:816-835`):
       - Rewrite the paragraph's first two sentences (`:818`), which call the script "a second dependency-free C# file-based app" and say "It lexes … with a copy of the measurement script's lexer". The new text says that the script is a C# file-based app that reads the changed and untracked `src/**/*.cs` files of the check's scope with Roslyn's syntax API, through a version-less `#:package Microsoft.CodeAnalysis.CSharp`, which `Directory.Packages.props` pins, and compares each public type's surface at the scope base with its surface at the scope head.
