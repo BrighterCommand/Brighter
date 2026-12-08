@@ -117,6 +117,7 @@ void RunRows()
     Row("interface-static-field", () => CaseCandidatesFailures("interface-static-field"));
     Row("default-interface-implementation", () => CaseCandidatesFailures("default-interface-implementation"));
     Row("array-parameter", () => CaseCandidatesFailures("array-parameter"));
+    Row("tuple-first-narrowing", () => CaseCandidatesFailures("tuple-first-narrowing"));
     Row("files-range", FilesRangeFailures);
     Row("files-paths", FilesPathsFailures);
     Row("range", RangeCandidatesFailures);
