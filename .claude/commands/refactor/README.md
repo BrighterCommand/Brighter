@@ -815,7 +815,7 @@ The script writes nothing to standard output. Exit `3` is the commands' no-modul
 
 ### The API diff script
 
-`.claude/commands/refactor/modules_api_diff.cs` is a second dependency-free C# file-based app, used by `/refactor:modules-check` alone. It lexes the changed and untracked `src/**/*.cs` files of the check's scope, with a copy of the measurement script's lexer, and compares each public type's surface at the scope base with its surface at the scope head. It decides only what changed, never whether the change is allowed. It writes one candidate file, `.work/modules/api-candidates.json`, with the scope, the files it read, the types public at the base that the baseline record does not hold, and one candidate per removed, narrowed, re-shaped or newly abstract member or type, each with its normalised declaration text and `file:line` evidence. Check classifies each candidate under FR-16 from the declaration it reads. The file is a transient input, not a record, and a re-run overwrites it.
+`.claude/commands/refactor/modules_api_diff.cs` is a C# file-based app, used by `/refactor:modules-check` alone. It reads the changed and untracked `src/**/*.cs` files of the check's scope with Roslyn's syntax API, through a version-less `#:package Microsoft.CodeAnalysis.CSharp` that `Directory.Packages.props` pins, and compares each public type's surface at the scope base with its surface at the scope head. It decides only what changed, never whether the change is allowed. It runs offline once the package is in the local NuGet cache, which any machine that has restored the solution has. On an empty cache the first run restores the package and needs the network once. It writes one candidate file, `.work/modules/api-candidates.json`, with the scope, the files it read, the types public at the base that the baseline record does not hold, and one candidate per removed, narrowed, re-shaped or newly abstract member or type, each with its normalised declaration text and `file:line` evidence. Each candidate also names the `#if` symbol sets it holds under, in `conditions`, which is `null` when it holds under all of them. Check classifies each candidate under FR-16 from the declaration it reads. The file is a transient input, not a record, and a re-run overwrites it.
 
 Check invokes it at P6, from the repository root, as:
 
@@ -836,7 +836,7 @@ The script writes nothing to standard output. It has no "no modules" outcome, so
 
 ### Known limitations of the two scripts
 
-These items are documentation, not defects. The first nine are the measurement script's. The last six are the API diff script's.
+These items are documentation, not defects. The first nine are the measurement script's. The last eleven are the API diff script's.
 
 - `#if` branches are not evaluated. Every branch is read, and the nesting after a group follows its first branch.
 - `<Compile Include>` links are not attributed to the linking project, and `<Using Include>` items in a project file are not evidence of use.
@@ -847,13 +847,17 @@ These items are documentation, not defects. The first nine are the measurement s
 - In a file whose only line breaks are lone CRs, every declaration reports line 1.
 - Two project files with the same name make every name-keyed field ambiguous. The script writes a warning and does not refuse.
 - Nothing under `samples/` is measured.
-- A change inside a string or character literal, such as an attribute message or a string constant's value, is not seen by the API diff script.
+- A change inside a string or character literal is not seen by the API diff script. This includes a string constant's value, a string default value and an attribute message.
 - Members that a source generator adds are not in any tracked file, so the API diff script does not see them.
-- A member that differs between `#if` branches is read in both branches, so a change in one branch shows as one key removed and one added.
+- A type whose symbol universe holds more than four symbols is compared under a bounded number of symbol sets. A warning says so when the type passes the baseline filter and is public at either side. A change that holds only under a combination the bound skips is not seen.
+- A symbol combination that no build uses is still compared. It can produce a warning, and a candidate whose `conditions` describe no shipped build.
 - Two overloads that change together cannot be paired, so they show as removals.
 - Removing or reordering enum members can shift the implicit value of a later member. The API diff script does not see that shift: it reports only a removal.
-- A type whose declarations the baseline record does not list, and whose unchanged partial declaration holds a modifier, can report that modifier as added.
-- Extension members and other syntax newer than the lexer covers produce a warning with path and line and no candidate.
+- A type whose declarations the baseline record does not list, and whose unchanged partial declaration holds a modifier, can report that modifier as added, and, for `abstract`, a change to its primary constructor's modifiers.
+- Positional record parameters are read as the primary constructor only. The properties that C# generates from them have no key of their own.
+- Converting a classic extension method, such as `Foo(this string s, int n)`, into an extension-block member keeps the compiled method, so callers do not break. The API diff script reads it as `member-removed` of `method Foo(this string,int)`.
+- Roslyn counts a lone CR, U+2028 and U+2029 as line breaks. In a file that uses them, a line the API diff script reports can differ from `git`'s line.
+- On a machine whose NuGet cache does not hold `Microsoft.CodeAnalysis.CSharp` at the pinned version, the first run of the API diff script restores it and needs the network.
 
 ### Model policy
 
@@ -879,4 +883,3 @@ Notes for maintainers of the flow:
 
 - **Re-run the installation steps after editing the definition.** The `mod-*` cases under `.claude/test-fixtures/routing/specs/` each hold a `.flow` and a `.flow.record`, written with the slip installation steps in `.claude/commands/spec/README.md` (*Slip creation and route change*) against `.claude/flows/refactor-modules.flow`. After any edit to the definition, re-run those steps for every `mod-*` case. The test that compares each case with its own record checks only that the two agree, so a stale fixture is not caught. Never write a slip by hand.
 - **Design and tasks depend on named steps of `/spec:design` and `/spec:tasks`.** `/refactor:modules-design` and `/refactor:modules-tasks` read those steps at run time, by heading and number together, rather than copying or invoking them. `design.md` and `tasks.md` carry no marked blocks, so `spec_text_tests.cs` cannot pin them. A review of any change that renumbers or renames a step in either file must check this flow.
-- **The two lexer copies must change together.** `modules_measure.cs` and `modules_api_diff.cs` each carry a copy of `CSharpLexer`. A change to one is made to the other in the same commit, with a fixture case in each test script.
