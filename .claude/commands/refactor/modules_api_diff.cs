@@ -29,7 +29,7 @@ try
     Func<ChangedFile, string> readHead = file => ScopeFiles.HeadText(file, scopeHead);
     var types = SurfaceReader.ReadWholeTypes(files, readBase, readHead, filter);
     var candidates = types
-        .SelectMany(type => ConditionMerger.Merge(type.Universe, type.ComparedSets.Select(set => (set, SurfaceComparer.Compare(type.Base(set), type.Head(set), filter)))))
+        .SelectMany(type => ConditionMerger.Merge(type.Universe, type.Sets.Select(set => (set, SurfaceComparer.Compare(type.Base(set), type.Head(set), filter)))))
         .ToList();
     var notInBaseline = SurfaceComparer.NotInBaseline(types.SelectMany(type => type.BaseSurfaces), filter);
     CandidateWriter.Write(invocation.Out, CandidateWriter.Serialise(scopeBase, scopeHead, invocation.Paths, files, notInBaseline, candidates));
@@ -850,14 +850,11 @@ sealed class TypeSurfaceSets(string identity, IReadOnlyList<string> universe, IR
 
     public IEnumerable<TypeSurface> BaseSurfaces => baseSurfaces.Values;
 
-    public IEnumerable<SymbolSet> ComparedSets => sets.Where(set => IsDeclaredUnder(baseSurfaces, set) && IsDeclaredUnder(headSurfaces, set));
+    public IReadOnlyList<SymbolSet> Sets { get; } = sets;
 
     public TypeSurface? Base(SymbolSet set) => baseSurfaces.GetValueOrDefault(set.Key);
 
     public TypeSurface? Head(SymbolSet set) => headSurfaces.GetValueOrDefault(set.Key);
-
-    static bool IsDeclaredUnder(IReadOnlyDictionary<string, TypeSurface> surfaces, SymbolSet set) =>
-        surfaces.Count == 0 || surfaces.ContainsKey(set.Key);
 }
 
 static class ConditionMerger
