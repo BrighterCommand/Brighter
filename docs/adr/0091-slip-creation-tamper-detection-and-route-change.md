@@ -46,7 +46,7 @@ The route vocabulary is defined in [requirements § Definitions](../../specs/004
 - FR-18, apart from the check side (0089): `/spec:new` copies `feature` and writes the record; the spec numbering rule; correcting `new.md:15`; no `--flow`. AC-38, AC-40, AC-87, AC-88.
 - FR-19 and FR-26, the parts on route change and the starter checklist: the checklist in `.claude/commands/spec/README.md`, including the four items 0090 lists as (a) to (d) under FR-19. AC-41.
 - NFR-5: the three files are tracked and stageable. AC-52.
-- A narrowing of FR-17's stop for a route already on the target (and of AC-37): ladder row 5 also lets `/spec:route` run when the log's last entry names a different flow than the slip, so that a change abandoned part-way can be recorded. A route that is valid, untampered and consistent with its log still stops.
+- A narrowing of FR-17's stop for a route already on the target (and of AC-37), which the requirements record in FR-17 and AC-91: ladder row 5 also lets `/spec:route` run when the log's last entry has a target flow that differs from the slip's flow, so that a change abandoned part-way can be recorded. The run re-copies the target flow's current definition like any other. A route that is valid, untampered and consistent with its log still stops.
 - The `RouteRecordInspector` logic, and the values of `tampered` and `route_change` (0089 *The route report*).
 - Naming `/spec:route` in 0089's stop ladder rows 4 and 5.
 - Corrections to 0089's text, in these places: *Terms* (the closing-instruction carriers), *The route report* (`tampered.recorded_flow`), *How each command consults the resolver* (the route-change and `/spec:new` rows), the next-step line row, the consequences line on second resolver runs, and step 9.3 (`requirements.md:29-33` and its `mkdir` grant).
@@ -107,7 +107,7 @@ A starter copies a flow definition into the spec as `.flow` and writes `.flow.re
 | 2 | A resolver run fails 0089's tooling-fault test: the `--current` run here, or the `--definition` run of row 4 | Stop | 0089's tooling-fault message |
 | 3 | `current_spec.state` is not `ok`, or the report's `spec` holds `$`, a backtick, `"` or `\` | Stop | `stop.message` for the state, which carries FR-20's recoveries (`/spec:switch`, `/spec:new`). Route spec name for the characters. A `stop` whose reason is `tampered` or `invalid` does **not** stop `/spec:route`, because those are the states it repairs |
 | 4 | `--definition {flow}` reports `valid` false: a missing definition, or any R0 to R16 fault in the definition or in `approvals.md` (AC-37, AC-68) | Stop | Route target not usable |
-| 5 | In the `--current` report of row 2, `flow.name` equals the target, `valid` is true, `tampered.value` is false, and `route_change` is `null` or its `to` equals the target. A legacy spec asking for `feature` stops here (FR-17), unless the log's last entry names another flow, which narrows FR-17 as *Scope* says | Stop | Already on target |
+| 5 | In the `--current` report of row 2, `flow.name` equals the target, `valid` is true, `tampered.value` is false, and `route_change` is `null` or its `to` equals the target. A legacy spec asking for `feature` stops here (FR-17), unless the log's last entry has a target flow that differs from the slip's, which narrows FR-17 as *Scope* says | Stop | Already on target |
 | 6 | No reason was given, and the question asked for one is dismissed or answered empty (AC-35) | Stop | No reason |
 | 7 | Otherwise | Run the write order (*The write order*, W0 to W5) | A failed step prints Installation failed, naming what was written (nothing, at W0) |
 | 8 | A post-check `--current` fails 0089's tooling-fault test | Print the tooling-fault message in place of rows 9 and 10. Undo no write | 0089's tooling-fault message |
@@ -445,7 +445,7 @@ Numbered in commit order. Resolver steps are test-first, with 0092's row added b
 - The installation steps are copied into every starter, `new.md` and `route.md`, and `route.md` adds its write order. Only 0092's comparison keeps the copies identical.
 - `/spec:new` now refuses a name that is empty, contains `/`, `\`, `$`, a backtick or `"`, or that git would ignore. FR-18 states none of these. Numbers past 9999 take five digits, where FR-18 says four and 0089's `/spec:switch` id match would not find them.
 - `tampered` gains a third key, `recorded_flow`, in 0089's report.
-- A spec with no `.flow` whose `/spec:route` run stops after W2 reads as legacy, but its log already shows the change. `/spec:route` to the flow it is on records the abandonment (row 5), which also lets a legacy spec with such an entry run `/spec:route feature`. That narrows FR-17's stop and AC-37, and the requirements are not amended.
+- A spec with no `.flow` whose `/spec:route` run stops after W2 reads as legacy, but its log already shows the change. `/spec:route` to the flow it is on records the abandonment (row 5), which also lets a legacy spec with such an entry run `/spec:route feature`. That narrows FR-17's stop and AC-37, as the requirements record in FR-17 and AC-91.
 - Tamper detection is advisory. Editing `.flow` and recomputing the hash defeats it (Constraints).
 
 ### Risks and Mitigations
