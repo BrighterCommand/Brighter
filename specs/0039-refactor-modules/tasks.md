@@ -2892,7 +2892,7 @@ None. Two items were ruled before this list was approved:
   - Note: This task takes only the row registration; T24.10 owns the section, sequence, refusal and repository helpers.
   - Depends on: T25.31, and T24.10, which also extracts helpers in this file. The cited lines are as at `a81bfc600`; re-measure them when the task starts (S4).
 
-- [ ] **STRUCTURAL: T24.29 — Introduce parameter objects for `Declare` and `MemberSurface` to remove Long Parameter List**
+- [x] **STRUCTURAL: T24.29 — Introduce parameter objects for `Declare` and `MemberSurface` to remove Long Parameter List**
   - Smell: Long Parameter List — `.claude/commands/refactor/modules_api_diff.cs:1151` (`Declare` takes 8 parameters) and `:430, 1184, 1230` (`MemberSurface` has 10, and callers pass `false, false, false` positionally)
   - Refactoring: Introduce Parameter Object (or Preserve Whole Object)
   - Run with: `/refactor:tidy-first introduce parameter objects for Declare and MemberSurface in modules_api_diff.cs`
