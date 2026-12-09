@@ -53,8 +53,8 @@ After your last write, run `dotnet run .claude/commands/spec/resolve_route.cs --
 Then print the advice that does not depend on the route, for the step just approved. It is printed
 after the next-step line and never replaces it. Do **not** run any command named in it yourself.
 
-- **`design`**:
-  - If more ADRs are still needed, they run `{steps[design].producer} [another-focus-area]` first.
+- **`steps[{step}].kind` is `design`**:
+  - If more ADRs are still needed, they run `{known_kinds.design.producer} [another-focus-area]` first.
   - There is **one** task list (`tasks.md`) and **one** route to it. What used to be a fork in
     the artifacts is now a **gear** selected at implementation time, and changeable as they go
     ([ADR 0071](../../../docs/adr/0071-tdd-review-gear.md)), so there is nothing to choose here.
@@ -66,7 +66,7 @@ after the next-step line and never replaces it. Do **not** run any command named
       `review-after`.
   - Shift gear with `/spec:gear` at any point, in either direction, without regenerating or
     abandoning anything.
-- **`tasks`**:
+- **`steps[{step}].kind` is `tasks`**:
   - Follow TDD: write tests first, then code.
   - The gate is armed by default; `/spec:gear` shifts it, scoped to this spec and optionally to
     one section of `tasks.md`.
@@ -74,7 +74,7 @@ after the next-step line and never replaces it. Do **not** run any command named
     bookkeeping and both drivers write it; rewording, adding, removing or reordering tasks after
     this point needs a fresh review.
 
-The `requirements` step and a flow-specific step have no route-independent advice. The report of what was approved, and the reminder to commit it, come from the `design` sub-flow, not from this command.
+A step of any other kind has no route-independent advice. The report of what was approved, and the reminder to commit it, come from the `design` sub-flow, not from this command.
 
 The provenance line is appended with these commands.
 
