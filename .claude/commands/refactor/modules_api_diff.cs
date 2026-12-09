@@ -823,6 +823,12 @@ sealed class SymbolSet(IEnumerable<string> symbols)
         string.Join('+', universe.Select(symbol => Symbols.Contains(symbol) ? symbol : $"!{symbol}"));
 }
 
+enum Side
+{
+    Base,
+    Head,
+}
+
 sealed record FileSymbols(IReadOnlyList<string> Symbols, IReadOnlyList<SymbolSet> Sets);
 
 sealed record SymbolSetChoice(IReadOnlyList<SymbolSet> Sets, bool Bounded);
@@ -937,15 +943,15 @@ static class SurfaceReader
 
     sealed class SourceFiles(Func<ChangedFile, string> readBase, Func<ChangedFile, string> readHead)
     {
-        readonly Dictionary<(string Path, bool Head), string> texts = [];
+        readonly Dictionary<(string Path, Side Side), string> texts = [];
         readonly List<Warning> parseWarnings = [];
         readonly Dictionary<string, FileSymbols> symbols = new(StringComparer.Ordinal);
-        readonly Dictionary<(string Path, bool Head, string Set), IReadOnlyDictionary<string, TypeSurface>> fragments = [];
+        readonly Dictionary<(string Path, Side Side, string Set), IReadOnlyDictionary<string, TypeSurface>> fragments = [];
 
         public IReadOnlyList<Warning> ParseWarnings => parseWarnings;
 
         public IEnumerable<string> Declared(ChangedFile file) =>
-            new[] { false, true }.SelectMany(head => SymbolsOf(file).Sets.SelectMany(set => Fragment(file, head, set).Keys)).Distinct(StringComparer.Ordinal);
+            new[] { Side.Base, Side.Head }.SelectMany(side => SymbolsOf(file).Sets.SelectMany(set => Fragment(file, side, set).Keys)).Distinct(StringComparer.Ordinal);
 
         public IReadOnlyList<TypeSurfaceSets> Combine(IReadOnlyList<ChangedFile> files)
         {
@@ -966,16 +972,16 @@ static class SurfaceReader
         {
             var universe = declaringFiles.SelectMany(file => SymbolsOf(file).Symbols).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
             var choice = SymbolSets.ForType(universe);
-            return new TypeSurfaceSets(identity, universe, choice.Sets, SurfacesUnder(identity, declaringFiles, choice.Sets, head: false), SurfacesUnder(identity, declaringFiles, choice.Sets, head: true), choice.Bounded);
+            return new TypeSurfaceSets(identity, universe, choice.Sets, SurfacesUnder(identity, declaringFiles, choice.Sets, Side.Base), SurfacesUnder(identity, declaringFiles, choice.Sets, Side.Head), choice.Bounded);
         }
 
-        Dictionary<string, TypeSurface> SurfacesUnder(string identity, List<ChangedFile> declaringFiles, IReadOnlyList<SymbolSet> sets, bool head)
+        Dictionary<string, TypeSurface> SurfacesUnder(string identity, List<ChangedFile> declaringFiles, IReadOnlyList<SymbolSet> sets, Side side)
         {
             var surfaces = new Dictionary<string, TypeSurface>(StringComparer.Ordinal);
             foreach (var set in sets)
             {
                 var declarations = declaringFiles
-                    .Select(file => Fragment(file, head, set.Restrict(SymbolsOf(file).Symbols)).GetValueOrDefault(identity))
+                    .Select(file => Fragment(file, side, set.Restrict(SymbolsOf(file).Symbols)).GetValueOrDefault(identity))
                     .OfType<TypeSurface>()
                     .ToList();
                 if (declarations.Count > 0)
@@ -1018,15 +1024,15 @@ static class SurfaceReader
         }
 
         FileSymbols SymbolsOf(ChangedFile file) =>
-            GetOrCompute(symbols, file.Path, () => SymbolSets.ForFile(TextOf(file, head: false), TextOf(file, head: true)));
+            GetOrCompute(symbols, file.Path, () => SymbolSets.ForFile(TextOf(file, Side.Base), TextOf(file, Side.Head)));
 
-        IReadOnlyDictionary<string, TypeSurface> Fragment(ChangedFile file, bool head, SymbolSet set) =>
-            GetOrCompute(fragments, (file.Path, head, set.Key), () => ReadFragment(file, head, set));
+        IReadOnlyDictionary<string, TypeSurface> Fragment(ChangedFile file, Side side, SymbolSet set) =>
+            GetOrCompute(fragments, (file.Path, side, set.Key), () => ReadFragment(file, side, set));
 
-        IReadOnlyDictionary<string, TypeSurface> ReadFragment(ChangedFile file, bool head, SymbolSet set)
+        IReadOnlyDictionary<string, TypeSurface> ReadFragment(ChangedFile file, Side side, SymbolSet set)
         {
             var surfaces = new Dictionary<string, TypeSurface>(StringComparer.Ordinal);
-            var tree = CSharpSyntaxTree.ParseText(TextOf(file, head), SymbolSets.Options(set));
+            var tree = CSharpSyntaxTree.ParseText(TextOf(file, side), SymbolSets.Options(set));
             parseWarnings.AddRange(tree.GetDiagnostics().Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => WarningOf(file, diagnostic)));
             new FileRead(file.Path, surfaces).ReadMembers(tree.GetCompilationUnitRoot().Members, "", null);
             return surfaces;
@@ -1035,8 +1041,8 @@ static class SurfaceReader
         static Warning WarningOf(ChangedFile file, Diagnostic diagnostic) =>
             new(file.Path, diagnostic.Location.GetLineSpan().StartLinePosition.Line + 1, $"{diagnostic.Id}: {diagnostic.GetMessage(CultureInfo.InvariantCulture)}");
 
-        string TextOf(ChangedFile file, bool head) =>
-            GetOrCompute(texts, (file.Path, head), () => head ? readHead(file) : readBase(file));
+        string TextOf(ChangedFile file, Side side) =>
+            GetOrCompute(texts, (file.Path, side), () => side == Side.Head ? readHead(file) : readBase(file));
 
         static TValue GetOrCompute<TKey, TValue>(Dictionary<TKey, TValue> cache, TKey key, Func<TValue> compute) where TKey : notnull
         {
