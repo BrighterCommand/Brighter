@@ -2847,7 +2847,7 @@ None. Two items were ruled before this list was approved:
   - Run with: `/refactor:tidy-first extract one OutermostIdentity rule shared by TypeSurface and SurfaceReader in modules_api_diff.cs`
   - Depends on: T25.31. The cited lines are as at `a81bfc600`; re-measure them when the task starts (S4).
 
-- [ ] **STRUCTURAL: T24.22 — Extract the bodyless-callable shaping in `DeclarationText.Shape` to remove Duplicated Code**
+- [x] **STRUCTURAL: T24.22 — Extract the bodyless-callable shaping in `DeclarationText.Shape` to remove Duplicated Code**
   - Smell: Duplicated Code — `.claude/commands/refactor/modules_api_diff.cs:768-772` (five arms repeat `WithAttributeLists(default).WithBody(null).WithExpressionBody(null).WithSemicolonToken(default)`)
   - Refactoring: Extract Function (over `BaseMethodDeclarationSyntax`)
   - Run with: `/refactor:tidy-first extract the shared bodyless-callable shaping from the Shape arms in modules_api_diff.cs`
