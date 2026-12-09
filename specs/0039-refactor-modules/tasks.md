@@ -2841,7 +2841,7 @@ None. Two items were ruled before this list was approved:
   - Refactoring: Extract Class, Move Function
   - Depends on: T24.15, T24.17, T24.18, T24.19.
 
-- [ ] **STRUCTURAL: T24.21 — Extract one `OutermostIdentity` rule to remove Duplicated Code in `modules_api_diff.cs`**
+- [x] **STRUCTURAL: T24.21 — Extract one `OutermostIdentity` rule to remove Duplicated Code in `modules_api_diff.cs`**
   - Smell: Duplicated Code — `.claude/commands/refactor/modules_api_diff.cs:494` (`TypeSurface.OutermostIdentity`) and `:941` (`SurfaceReader.OutermostIdentity`) hold the same rule
   - Refactoring: Extract Function
   - Run with: `/refactor:tidy-first extract one OutermostIdentity rule shared by TypeSurface and SurfaceReader in modules_api_diff.cs`
