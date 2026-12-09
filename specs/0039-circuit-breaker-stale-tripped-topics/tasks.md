@@ -3533,7 +3533,7 @@ On these backends "held" means an injected delay at the client's transport bound
   - Covers: AC-51 (feasibility). Issue #4805.
   - Depends on: T3.104
 
-- [ ] **CHARACTERISE: T3.108 - A cancelled MongoDb trip store call ends while the driver's stream is held**
+- [x] **CHARACTERISE: T3.108 - A cancelled MongoDb trip store call ends while the driver's stream is held**
   - **USE COMMAND**: `/tdd:test-first when a mongodb trip store call is cancelled while its connection stream is held should end the call with the cancellation`
   - Test location: "tests/Paramore.Brighter.MongoDb.Tests/CircuitBreaker"
   - Test should verify:
