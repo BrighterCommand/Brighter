@@ -2748,7 +2748,7 @@ None. Two items were ruled before this list was approved:
   - Run with: `/refactor:tidy-first extract a Git.Run helper returning exit code and stdout from RootCheck, RevisionCheck and ScopeFiles.Git`
   - Depends on: T25.28, the last Phase 25 task that edits `modules_api_diff.cs`, and T25.32, whose overlap check runs first. Phase 25 keeps `RootCheck`, `RevisionCheck` and `ScopeFiles.Git`, but T25.1's directive and usings move their lines, so find the code by its content (S4).
 
-- [ ] **STRUCTURAL: T24.4 — Substitute `ContentOf`'s reading with `BaseText`/`HeadText` to remove Duplicated Code in `modules_api_diff.cs`**
+- [x] **STRUCTURAL: T24.4 — Substitute `ContentOf`'s reading with `BaseText`/`HeadText` to remove Duplicated Code in `modules_api_diff.cs`**
   - Smell: Duplicated Code — `.claude/commands/refactor/modules_api_diff.cs:205-208, 234-242`
   - Refactoring: Substitute Algorithm
   - Run with: `/refactor:tidy-first make ContentOf choose BaseText or HeadText by status instead of re-reading without ShowOrEmpty`
