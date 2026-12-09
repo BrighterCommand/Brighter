@@ -2872,7 +2872,7 @@ None. Two items were ruled before this list was approved:
   - Run with: `/refactor:tidy-first extract CandidatesOf(type, filter) and the warning printing from the top-level statements of modules_api_diff.cs`
   - Depends on: T25.31, and T24.19, which also edits the entry of this file. The cited lines are as at `a81bfc600`; re-measure them when the task starts (S4).
 
-- [ ] **STRUCTURAL: T24.26 — Replace the `bool head` flag with a `Side` to remove a Flag Argument**
+- [x] **STRUCTURAL: T24.26 — Replace the `bool head` flag with a `Side` to remove a Flag Argument**
   - Smell: Long Parameter List (flag argument) — `.claude/commands/refactor/modules_api_diff.cs:944-1064, 977` (`TextOf(file, head)`, `Fragment(file, head, set)`, `SurfacesUnder(..., head: true)` and the cache key `(Path, bool Head, string Set)`)
   - Refactoring: Remove Flag Argument
   - Run with: `/refactor:tidy-first replace the bool head flag with a Side in SourceFiles in modules_api_diff.cs`
