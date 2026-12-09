@@ -3546,7 +3546,7 @@ On these backends "held" means an injected delay at the client's transport bound
   - Covers: FR-10.5, NFR-3, AC-51. Issue #4805.
   - Depends on: T3.107
 
-- [ ] **PROJECT: T3.109 - Find a Spanner hold that the token can end, below the store**
+- [x] **PROJECT: T3.109 - Find a Spanner hold that the token can end, below the store**
   - Check, in a scratch test that is not committed, whether a gRPC call interceptor or a delaying `HttpMessageHandler` can be given to the connection that `SpannerConnectionProvider` opens, through the Spanner client's settings or the session pool, and whether cancelling the command's token then ends a delayed `ExecuteStreamingSql` or `Commit`. A second transaction is already ruled out (#4801): the emulator aborts a concurrent one rather than blocking it.
   - A gated `GetConnectionAsync` in the connection provider is the fallback. It holds before any gRPC call, so it proves only that the base class honours the token when it opens a connection, not that the token reaches the gRPC call. Choose it only if no lower hold works, and say so in the outcome.
   - Outcome: record the hold and its exception type in a `chore:` commit message. If nothing works, mark T3.110 `[!]` with the reason, and #4801 stays open.
