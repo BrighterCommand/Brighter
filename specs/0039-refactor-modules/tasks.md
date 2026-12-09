@@ -2718,7 +2718,7 @@ None. Two items were ruled before this list was approved:
   - Verification: each fact and the wall time are recorded in `baselines.md`. Only the tick is committed.
   - Traces to: ADR 0097 step 8 items 1–4, *Negative* (start-up cost not yet measured); C-8; NFR-8; NFR-6, AC-59; NFR-11; FR-25 (MS-8). Depends on: T25.30.
 
-- [ ] **PROJECT: T25.32 — Offer the owner a `/refactor:smells` run over Phase 25's range, and schedule its findings into Phase 24**
+- [x] **PROJECT: T25.32 — Offer the owner a `/refactor:smells` run over Phase 25's range, and schedule its findings into Phase 24**
   - Do:
     - Ask the owner whether to run `/refactor:smells {T25.1's parent}..HEAD` now. The run is opt-in, so it never runs unasked (CLAUDE.md).
     - If the owner agrees, run it and accept its add option. Then move the phase it appends into Phase 24, as tasks numbered from T24.21, each depending on T25.31. Re-check every open Phase 24 task that touches `modules_api_diff.cs` or `modules_api_diff_tests.cs` (T24.2, T24.3, T24.4, T24.10, T24.19) against the findings, and give any overlap one task, not two.
