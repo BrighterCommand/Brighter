@@ -31,15 +31,13 @@ using Loader = Paramore.Brighter.Test.Generator.Configuration.TestConfigurationL
 namespace Paramore.Brighter.Test.Generator.Tests.ConfigurationLoader;
 
 /// <summary>
-/// The loader exists so that the generator and the generated-tree audit read a configuration by
-/// the same rules. They run from different directories - <c>generate-test.sh</c> puts the
-/// generator in the project folder, while the audit runs wherever the test host does - so a
-/// destination folder left relative would mean the same configuration naming two different
-/// folders depending on who read it, and the audit would report a project's whole tree as
-/// orphaned and the same files as missing. The base is therefore the configuration file's own
-/// folder, which is the one thing both readers agree on without having to run from the same
-/// directory.
+/// Pins that a relative destination folder resolves against the configuration file's own folder.
 /// </summary>
+/// <remarks>
+/// The generator and the generated-tree audit run from different directories, so a folder left
+/// relative would name two different folders depending on who read it, and the audit would report a
+/// project's whole tree as orphaned. The configuration's own folder is the one base both agree on.
+/// </remarks>
 public class DestinationFolderResolutionTests : IDisposable
 {
     private readonly string _projectFolder =
@@ -61,7 +59,7 @@ public class DestinationFolderResolutionTests : IDisposable
         // Act
         var configuration = Loader.Load(configurationFile, defaultDestinationFolder: _projectFolder);
 
-        // Assert - resolved, not left relative for the caller's current directory to decide
+        // Assert
         Assert.NotNull(configuration);
         Assert.Equal(
             Path.GetFullPath(Path.Combine(_projectFolder, "..", "Sibling.Tests")),
@@ -71,8 +69,6 @@ public class DestinationFolderResolutionTests : IDisposable
     [Fact]
     public void When_the_default_folder_is_not_the_configurations_own_folder_should_resolve_against_the_configuration()
     {
-        // Arrange - the two bases pulled apart, which is what running the generator from the
-        // repository root against tests/Foo/test-configuration.json does
         var configurationFile = WriteConfiguration("""
             {
               "Namespace": "Sample.Tests",
@@ -86,8 +82,7 @@ public class DestinationFolderResolutionTests : IDisposable
         // Act
         var configuration = Loader.Load(configurationFile, defaultDestinationFolder: elsewhere);
 
-        // Assert - the configuration's own folder wins, so two callers running from different
-        // directories read the same configuration the same way
+        // Assert
         Assert.NotNull(configuration);
         Assert.Equal(
             Path.GetFullPath(Path.Combine(_projectFolder, "..", "Sibling.Tests")),
@@ -97,7 +92,7 @@ public class DestinationFolderResolutionTests : IDisposable
     [Fact]
     public void When_the_default_folder_is_relative_should_still_return_an_absolute_folder()
     {
-        // Arrange - the loader documents that what it hands back is always absolute
+        // Arrange
         var configurationFile = WriteConfiguration("""
             {
               "Namespace": "Sample.Tests"
@@ -146,7 +141,7 @@ public class DestinationFolderResolutionTests : IDisposable
         // Act
         var configuration = Loader.Load(configurationFile, defaultDestinationFolder: _projectFolder);
 
-        // Assert - an absolute path has nothing to resolve against, so it is carried through
+        // Assert
         Assert.NotNull(configuration);
         Assert.Equal(Path.GetFullPath(elsewhere), configuration.DestinationFolder);
     }

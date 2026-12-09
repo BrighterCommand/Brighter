@@ -47,15 +47,13 @@ public class WhenGeneratingGatewayShouldEmitRejectionMetadataKeysOncePerConfig :
         // Act
         await generator.GenerateAsync(configuration);
 
-        // Assert - exactly one RejectionMetadataKeys.cs is emitted (not one per Reactor/Proactor variant)
+        // Assert
         var allEmittedFiles = Directory.GetFiles(_testDirectory, "RejectionMetadataKeys.cs", SearchOption.AllDirectories);
         Assert.Single(allEmittedFiles);
 
-        // Assert - file lives in Generated/ sibling of Reactor/ and Proactor/, not inside either variant
         var expectedPath = Path.Combine(_testDirectory, "MessagingGateway", "Test", "Generated", "RejectionMetadataKeys.cs");
         Assert.True(File.Exists(expectedPath), $"Expected RejectionMetadataKeys.cs at {expectedPath}");
 
-        // Assert - record is sealed and has the five members in the required order
         var content = await File.ReadAllTextAsync(expectedPath);
         Assert.Contains("sealed record RejectionMetadataKeys", content);
 
@@ -76,7 +74,6 @@ public class WhenGeneratingGatewayShouldEmitRejectionMetadataKeysOncePerConfig :
         Assert.True(rejectionReasonPos < rejectionMessagePos, "RejectionReason must precede RejectionMessage");
         Assert.True(rejectionMessagePos < rejectionTimestampPos, "RejectionMessage must precede RejectionTimestamp");
 
-        // Assert - record lives in the parent namespace {{ Namespace }}.MessagingGateway{{ Prefix }}
         Assert.Contains("namespace MyApp.Tests.MessagingGatewayTest;", content);
     }
 
@@ -111,11 +108,10 @@ public class WhenGeneratingGatewayShouldEmitRejectionMetadataKeysOncePerConfig :
         // Act
         await generator.GenerateAsync(configuration);
 
-        // Assert - one record emitted per configuration (N=2), not one per variant
+        // Assert
         var allEmittedFiles = Directory.GetFiles(_testDirectory, "RejectionMetadataKeys.cs", SearchOption.AllDirectories);
         Assert.Equal(2, allEmittedFiles.Length);
 
-        // Assert - each record lives in its own prefixed parent namespace
         var alphaPath = Path.Combine(_testDirectory, "MessagingGateway", "Alpha", "Generated", "RejectionMetadataKeys.cs");
         var betaPath = Path.Combine(_testDirectory, "MessagingGateway", "Beta", "Generated", "RejectionMetadataKeys.cs");
         Assert.True(File.Exists(alphaPath), $"Expected Alpha RejectionMetadataKeys.cs at {alphaPath}");

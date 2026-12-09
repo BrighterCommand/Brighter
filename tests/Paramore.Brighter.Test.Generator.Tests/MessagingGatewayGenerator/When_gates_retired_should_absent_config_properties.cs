@@ -5,14 +5,9 @@ using Xunit;
 namespace Paramore.Brighter.Test.Generator.Tests.MessagingGatewayGenerator;
 
 /// <summary>
-/// Gate test for Phase 5 step 3 of the ADR 0066 "Step C" cleanup.
-///
-/// Asserts:
-///   1. <see cref="MessagingGatewayConfiguration"/> has no <c>HasSupportToDelayedMessages</c>,
-///      <c>HasSupportToDeadLetterQueue</c>, or <c>HasSupportToRequeue</c> members — the three
-///      retired capability-gate properties.
-///   2. The four retained flag properties remain present — confirming the type was not emptied
-///      or renamed, and that the cleanup was surgical.
+/// Gate test for the ADR 0066 "Step C" cleanup: <see cref="MessagingGatewayConfiguration"/> no longer
+/// has the three retired capability-gate properties, and the retained flag properties are still
+/// present, so the type was not emptied or renamed.
 /// </summary>
 public class WhenGatesRetiredShouldAbsentConfigProperties
 {
@@ -22,7 +17,7 @@ public class WhenGatesRetiredShouldAbsentConfigProperties
         // Arrange
         var type = typeof(MessagingGatewayConfiguration);
 
-        // Act + Assert — the three retired properties are absent from the compiled surface
+        // Act + Assert
         Assert.True(
             type.GetProperty("HasSupportToDelayedMessages", BindingFlags.Public | BindingFlags.Instance) == null,
             "HasSupportToDelayedMessages must be absent — its gate was retired (ADR 0066 Step C, FR-10(4))");
@@ -35,7 +30,6 @@ public class WhenGatesRetiredShouldAbsentConfigProperties
             type.GetProperty("HasSupportToRequeue", BindingFlags.Public | BindingFlags.Instance) == null,
             "HasSupportToRequeue must be absent — its gate was retired (ADR 0066 Step C, FR-10(4))");
 
-        // Assert — the retained flag properties are still present (not emptied or renamed)
         Assert.True(
             type.GetProperty("HasSupportToPublishConfirmation", BindingFlags.Public | BindingFlags.Instance) != null,
             "HasSupportToPublishConfirmation must remain — it gates a retained template (confirming_posting)");
