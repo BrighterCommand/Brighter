@@ -1278,29 +1278,43 @@ static class NameScanner
         var position = text.IndexOf('"');
         while (position < text.Length)
         {
-            if (text[position] != '{')
+            var step = NextHole(text, position, dollars, raw);
+            if (step.Hole is not null)
             {
-                position++;
-                continue;
+                yield return step.Hole;
             }
 
-            var run = 0;
-            while (position + run < text.Length && text[position + run] == '{')
-            {
-                run++;
-            }
-
-            if (run < dollars || (!raw && run % 2 == 0))
-            {
-                position += run;
-                continue;
-            }
-
-            var start = position + run;
-            var end = HoleEnd(text, start);
-            yield return text[start..end];
-            position = end;
+            position = step.Next;
         }
+    }
+
+    static (string? Hole, int Next) NextHole(string text, int position, int dollars, bool raw)
+    {
+        if (text[position] != '{')
+        {
+            return (null, position + 1);
+        }
+
+        var run = BraceRun(text, position);
+        if (run < dollars || (!raw && run % 2 == 0))
+        {
+            return (null, position + run);
+        }
+
+        var start = position + run;
+        var end = HoleEnd(text, start);
+        return (text[start..end], end);
+    }
+
+    static int BraceRun(string text, int position)
+    {
+        var run = 0;
+        while (position + run < text.Length && text[position + run] == '{')
+        {
+            run++;
+        }
+
+        return run;
     }
 
     static int HoleEnd(string text, int start)

@@ -368,17 +368,7 @@ sealed record Invocation(string Out, string Baseline, string Base, string? Head,
         var paths = new List<string>();
         for (var index = 0; index < arguments.Length; index += 2)
         {
-            var option = arguments[index];
-            if (option is not ("--out" or "--baseline" or "--base" or "--head" or "--path"))
-            {
-                throw new UsageException($"unknown option {option}");
-            }
-
-            if (index + 1 >= arguments.Length || arguments[index + 1].StartsWith("--", StringComparison.Ordinal))
-            {
-                throw new UsageException($"{option} has no value");
-            }
-
+            var option = OptionAt(arguments, index);
             var value = arguments[index + 1];
             if (option == "--path")
             {
@@ -391,6 +381,22 @@ sealed record Invocation(string Out, string Baseline, string Base, string? Head,
         }
 
         return new Invocation(Required(singles, "--out"), Required(singles, "--baseline"), Required(singles, "--base"), singles.GetValueOrDefault("--head"), paths);
+    }
+
+    static string OptionAt(string[] arguments, int index)
+    {
+        var option = arguments[index];
+        if (option is not ("--out" or "--baseline" or "--base" or "--head" or "--path"))
+        {
+            throw new UsageException($"unknown option {option}");
+        }
+
+        if (index + 1 >= arguments.Length || arguments[index + 1].StartsWith("--", StringComparison.Ordinal))
+        {
+            throw new UsageException($"{option} has no value");
+        }
+
+        return option;
     }
 
     static string Required(Dictionary<string, string> singles, string option) =>
