@@ -3498,7 +3498,7 @@ On these backends "held" means an injected delay at the client's transport bound
    -> T3.111 (ADR 0093 cancellation column) -> T3.112 (verification)
 ```
 
-- [ ] **CHARACTERISE: T3.105 - A cancelled DynamoDB trip store call ends while the SDK's HTTP request is held**
+- [x] **CHARACTERISE: T3.105 - A cancelled DynamoDB trip store call ends while the SDK's HTTP request is held**
   - **USE COMMAND**: `/tdd:test-first when a dynamodb trip store call is cancelled while its http request is held should end the call with the cancellation`
   - Test location: "tests/Paramore.Brighter.DynamoDB.Tests/CircuitBreaker"
   - Test file: the rendered `CircuitBreaker/Generated/TrippedTopics/When_a_trip_store_call_is_cancelled_should_end_the_call.cs`, unchanged; the change is in the provider and a new test double
