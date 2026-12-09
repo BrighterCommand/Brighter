@@ -2860,7 +2860,7 @@ None. Two items were ruled before this list was approved:
   - Note: `Fragment` also appends to `parseWarnings` while it computes; keep that, so warnings are still deduplicated and ordered as today.
   - Depends on: T25.31. The cited lines are as at `a81bfc600`; re-measure them when the task starts (S4).
 
-- [ ] **STRUCTURAL: T24.24 — Move `Warnings` and `BoundWarning` onto `TypeSurfaceSets` to remove Feature Envy**
+- [x] **STRUCTURAL: T24.24 — Move `Warnings` and `BoundWarning` onto `TypeSurfaceSets` to remove Feature Envy**
   - Smell: Feature Envy — `.claude/commands/refactor/modules_api_diff.cs:929-939` (both read only `TypeSurfaceSets` data)
   - Refactoring: Move Function
   - Run with: `/refactor:tidy-first move Warnings and BoundWarning from SurfaceReader onto TypeSurfaceSets in modules_api_diff.cs`
