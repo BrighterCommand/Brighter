@@ -30,15 +30,10 @@ try
     Func<ChangedFile, string> readHead = file => ScopeFiles.HeadText(file, scopeHead);
     var surfaces = SurfaceReader.ReadWholeTypes(files, readBase, readHead, filter);
     var types = surfaces.Types;
-    var candidates = types
-        .SelectMany(type => ConditionMerger.Merge(type.Universe, type.Sets.Select(set => (set, SurfaceComparer.Compare(type.Base(set), type.Head(set), filter))).ToList()))
-        .ToList();
+    var candidates = types.SelectMany(type => SurfaceComparer.CandidatesOf(type, filter)).ToList();
     var notInBaseline = SurfaceComparer.NotInBaseline(types.SelectMany(type => type.BaseSurfaces), filter);
     CandidateWriter.Write(invocation.Out, CandidateWriter.Serialise(scopeBase, scopeHead, invocation.Paths, files, notInBaseline, candidates));
-    foreach (var warning in surfaces.Warnings.Distinct().OrderBy(warning => warning.Path, StringComparer.Ordinal).ThenBy(warning => warning.Line).ThenBy(warning => warning.Text, StringComparer.Ordinal))
-    {
-        Console.Error.WriteLine($"modules-api-diff: warning {warning.Path}:{warning.Line}: {warning.Text}");
-    }
+    WarningPrinter.Print(surfaces.Warnings);
 
     return ExitStatus.Success;
 }
@@ -405,6 +400,17 @@ sealed record Invocation(string Out, string Baseline, string Base, string? Head,
 
 sealed record Warning(string Path, int Line, string Text);
 
+static class WarningPrinter
+{
+    public static void Print(IEnumerable<Warning> warnings)
+    {
+        foreach (var warning in warnings.Distinct().OrderBy(warning => warning.Path, StringComparer.Ordinal).ThenBy(warning => warning.Line).ThenBy(warning => warning.Text, StringComparer.Ordinal))
+        {
+            Console.Error.WriteLine($"modules-api-diff: warning {warning.Path}:{warning.Line}: {warning.Text}");
+        }
+    }
+}
+
 
 sealed record SourceLocation(string Path, int Line);
 
@@ -524,6 +530,9 @@ sealed class BaselineFilter(IReadOnlySet<string> passing, IReadOnlySet<string> h
 
 static class SurfaceComparer
 {
+    public static IEnumerable<ApiCandidate> CandidatesOf(TypeSurfaceSets type, BaselineFilter filter) =>
+        ConditionMerger.Merge(type.Universe, type.Sets.Select(set => (set, Compare(type.Base(set), type.Head(set), filter))).ToList());
+
     public static IReadOnlyList<ApiCandidate> Compare(TypeSurface? before, TypeSurface? after, BaselineFilter filter)
     {
         if (before is null || !filter.Passes(before))
