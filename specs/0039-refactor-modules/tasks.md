@@ -2736,7 +2736,7 @@ None. Two items were ruled before this list was approved:
   - Refactoring: Extract Variable
   - Run with: `/refactor:tidy-first use SpecReadme and add RefactorReadme and per-command path constants in spec_text_tests.cs registrations`
 
-- [ ] **STRUCTURAL: T24.2 — Rename `ApiDiffRun` to `ProcessRun` to remove a Mysterious Name in `modules_api_diff_tests.cs`**
+- [x] **STRUCTURAL: T24.2 — Rename `ApiDiffRun` to `ProcessRun` to remove a Mysterious Name in `modules_api_diff_tests.cs`**
   - Smell: Mysterious Name — `.claude/commands/refactor/modules_api_diff_tests.cs:1029, 1099-1130`
   - Refactoring: Rename Class
   - Run with: `/refactor:tidy-first rename ApiDiffRun to ProcessRun in modules_api_diff_tests.cs since it also runs git`
