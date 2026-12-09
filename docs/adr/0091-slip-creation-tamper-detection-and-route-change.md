@@ -265,6 +265,23 @@ The analogue of `/spec:gear` (`gear.md:121-128`). It acts on the current spec, a
 
 #### The write order
 
+The states of a route change. `Abandoned` is the state in which the log has been written and the copy has not: the next run on the same target finds the log's last entry differing from the slip and runs again.
+
+```mermaid
+stateDiagram-v2
+    [*] --> OnFlowA
+    OnFlowA --> Checked : route change command run
+    Checked --> Refused : target unusable, no reason, tampered or invalid slip
+    Checked --> NoOp : already on target, slip valid, log consistent
+    Checked --> Installing : otherwise
+    Installing --> Abandoned : stops after log written, before copy
+    Installing --> OnFlowB : log, copy and record written
+    Abandoned --> Installing : rerun, log last entry differs from slip
+    OnFlowB --> [*]
+    NoOp --> [*]
+    Refused --> [*]
+```
+
 | # | Step | State if the run stops after this step |
 | --- | --- | --- |
 | W0 | installation step 3 (`date`, read-only). Its value dates both the log heading and the record | unchanged |

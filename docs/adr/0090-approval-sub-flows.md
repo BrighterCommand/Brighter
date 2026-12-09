@@ -200,6 +200,23 @@ Then `/spec:approve` runs 0089's closing instructions, and a gate runs them at t
 
 #### Failure and re-runs
 
+The states of one approval, from the approver's checks to its closing lines. A failure in either pass leaves no marker. Writes that earlier commands made in the actions pass stay, and a re-run skips what is already done.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Checks
+    Checks --> Refused : not on slip, other approver, artefacts missing
+    Checks --> Questions : on slip and artefacts present
+    Questions --> Failed : fault, dismissed question
+    Questions --> Actions : every answer kept
+    Actions --> Failed : write_adr_metadata check fails
+    Actions --> Marker : last command done
+    Failed --> [*] : no marker, re-run starts again
+    Marker --> Closing : provenance line appended
+    Closing --> [*] : resolver rerun, next-step line, advice by kind
+    Refused --> [*]
+```
+
 | Command | Re-run with the same answers | Why it changes nothing further |
 | --- | --- | --- |
 | `/adr:accept` | No change | It skips an ADR whose frontmatter and body Status are both `Accepted`, and an ADR already `Superseded` by another selected ADR |

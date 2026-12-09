@@ -230,6 +230,51 @@ The resolver sets `stop` from the first row that matches. Otherwise `stop` is `n
 
 The three state names in rows 1–3 are fixed by FR-20. Tampered comes before invalid because restoring `.flow` from version control can also clear the violations of a hand-edited copy. In a report that carries a slip (the `--spec` report, and the `--current` report when `current_spec.state` is `ok`), `tampered` and `violations` are always reported in full, whichever row sets `stop`. Until 0091 names the route-change command, `stop.message` uses the placeholder `{route-change command}`.
 
+#### The states a route passes through
+
+The ladders above give the order of the checks. This diagram shows the same resolution as states, to make the stopped outcomes and the single way out of each visible. Every path that does not stop ends at a producer, a review, an approver or the hand-off, and an invalid slip, including one rejected by R17, has no next step.
+
+```mermaid
+stateDiagram-v2
+    [*] --> CurrentSpec
+    CurrentSpec --> Stopped_NoSpec : current-spec missing, empty or stale
+    CurrentSpec --> SlipSource : names a spec directory
+    SlipSource --> DefaultFeature : no .flow, legacy spec
+    SlipSource --> SpecCopy : .flow present
+    DefaultFeature --> Validate
+    SpecCopy --> Validate
+    Validate --> Invalid : a rule R0 to R17 fails
+    Validate --> Tampered : copy differs from its creation record
+    Validate --> Valid : all rules pass
+    Invalid --> Stopped_Report : route commands stop, status still lists it
+    Tampered --> Stopped_Report
+    Valid --> Walk
+    Walk --> NextIsProducer : first unapproved step, artefacts absent
+    Walk --> NextIsReview : artefacts present, known kind
+    Walk --> NextIsApprover : artefacts present, flow specific kind
+    Walk --> HandOff : every step approved
+    NextIsProducer --> [*]
+    NextIsReview --> [*]
+    NextIsApprover --> [*]
+    HandOff --> [*]
+    Stopped_NoSpec --> [*]
+    Stopped_Report --> [*]
+```
+
+A step moves through three states, and only the approver moves it to approved. A later step whose marker exists while an earlier one does not is reported as out of order, not repaired.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Absent
+    Absent --> Present : producer writes artefacts
+    Present --> Approved : approver runs sub-flow then writes marker
+    Present --> Absent : artefacts deleted
+    Approved --> Present : marker removed by hand, later step may be stray
+    Approved --> [*]
+```
+
+Nothing in the resolver detects an artefact edited after its step was approved. The freeze on an approved `tasks.md` is a rule the commands that read it follow.
+
 ### Where the pieces live
 
 ```mermaid
