@@ -142,7 +142,7 @@ public class WhenGeneratingNoChannelsRejectShouldEmitAckAndContinueBothVariants 
         Assert.All(sent, message => Assert.Equal(new SentMessage(message.Name, HasOwnId: true, HasOwnBody: true), message));
 
         Assert.Contains("_messageAssertion.Assert(theOtherMessage, receivedOther)", content);
-        Assert.Contains("Assert.NotEqual(rejectedMessage.Header.MessageId, next.Header.MessageId)", content);
+        Assert.Contains("Assert.NotEqual(rejectedMessage.Header.MessageId, receivedOther.Header.MessageId)", content);
     }
 
     [Theory]
