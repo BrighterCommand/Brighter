@@ -474,7 +474,9 @@ sealed class TypeSurface(string identity, string kind, string name)
 
     public bool IsNested => Identity.Contains('+');
 
-    public string OutermostIdentity => IsNested ? Identity.Substring(0, Identity.IndexOf('+')) : Identity;
+    public string OutermostIdentity => OutermostOf(Identity);
+
+    public static string OutermostOf(string identity) => identity.Contains('+') ? identity[..identity.IndexOf('+')] : identity;
 
     public bool IsNarrowedBy(TypeSurface head) =>
         IsNested ? SaysPublicOrProtected && !head.SaysPublicOrProtected : Modifiers.Contains("public") && !head.Modifiers.Contains("public");
@@ -898,7 +900,7 @@ static class SurfaceReader
     {
         var sources = new SourceFiles(readBase, readHead);
         var changed = files.ToList();
-        var touched = changed.SelectMany(sources.Declared).Select(OutermostIdentity).Distinct().ToList();
+        var touched = changed.SelectMany(sources.Declared).Select(TypeSurface.OutermostOf).Distinct().ToList();
         var known = changed.Select(file => file.Path).ToHashSet(StringComparer.Ordinal);
         var unchanged = touched
             .SelectMany(filter.DeclarationPathsOf)
@@ -920,8 +922,6 @@ static class SurfaceReader
         var location = declarations.Select(surface => surface.Location!).OrderBy(declaration => declaration.Path, StringComparer.Ordinal).ThenBy(declaration => declaration.Line).First();
         return new Warning(location.Path, location.Line, $"{type.Identity}: {type.Universe.Count} conditional symbols; compared under {type.Sets.Count} symbol sets, not every combination");
     }
-
-    static string OutermostIdentity(string identity) => identity.Contains('+') ? identity[..identity.IndexOf('+')] : identity;
 
     sealed class SourceFiles(Func<ChangedFile, string> readBase, Func<ChangedFile, string> readHead)
     {
