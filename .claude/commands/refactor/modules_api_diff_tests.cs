@@ -145,9 +145,7 @@ void RunRows()
 IEnumerable<string> RangeCandidatesFailures()
 {
     var caseDirectory = Path.Combine(repositoryRoot, ".claude", "test-fixtures", "modules-api-diff", "range");
-    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory, commitHead: true);
-    MakeModulesDirectory(repository.Root);
-    File.Copy(Path.Combine(caseDirectory, "baseline.json"), Path.Combine(repository.Root, "b.json"));
+    using var repository = FixtureRepository(caseDirectory, commitHead: true);
     var scopeBase = repository.Git("rev-parse", "HEAD~1").Trim();
     var scopeHead = repository.Git("rev-parse", "HEAD").Trim();
     string[] rangeOptions = ["--out", OutputArgument, "--baseline", "b.json", "--base", scopeBase];
@@ -172,20 +170,17 @@ IEnumerable<string> RangeCandidateFailures(string root, string[] options, string
     }
 
     var lines = File.ReadAllLines(Path.Combine(root, ".work", "modules", "out.json"));
-    var start = Array.IndexOf(lines, "  \"candidates\": [");
-    var actualCandidates = start < 0 ? [] : lines.Skip(start + 1).TakeWhile(line => line != "  ]").Select(line => line.Trim().TrimEnd(',')).ToArray();
-    if (!actualCandidates.SequenceEqual(expectedCandidates))
+    var actualCandidates = Section(lines, "  \"candidates\": [", "  ]", trimmed: true);
+    foreach (var failure in SequenceFailures("candidates", expectedCandidates, actualCandidates))
     {
-        yield return $"expected candidates {string.Join("|", expectedCandidates)}, got {string.Join("|", actualCandidates)}";
+        yield return failure;
     }
 }
 
 IEnumerable<string> FilesPathsFailures()
 {
     var caseDirectory = Path.Combine(repositoryRoot, ".claude", "test-fixtures", "modules-api-diff", "paths");
-    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory, commitHead: false);
-    MakeModulesDirectory(repository.Root);
-    File.Copy(Path.Combine(caseDirectory, "baseline.json"), Path.Combine(repository.Root, "b.json"));
+    using var repository = FixtureRepository(caseDirectory, commitHead: false);
 
     var run = ProcessRun.Invoke(repository.Root, apiDiffPath, [.. CommitOptions, "--path", "src/Alpha"]);
 
@@ -196,12 +191,11 @@ IEnumerable<string> FilesPathsFailures()
 
     var output = Path.Combine(repository.Root, ".work", "modules", "out.json");
     var lines = File.Exists(output) ? File.ReadAllLines(output) : [];
-    var start = Array.IndexOf(lines, "  \"files\": [");
-    var actualFiles = start < 0 ? [] : lines.Skip(start + 1).TakeWhile(line => line != "  ],").ToArray();
+    var actualFiles = Section(lines, "  \"files\": [", "  ],");
     string[] expectedFiles = ["    {\"path\":\"src/Alpha/IAlpha.cs\",\"status\":\"modified\"}"];
-    if (!actualFiles.SequenceEqual(expectedFiles))
+    foreach (var failure in SequenceFailures("files", expectedFiles, actualFiles))
     {
-        yield return $"expected files {string.Join("|", expectedFiles)}, got {string.Join("|", actualFiles)}";
+        yield return failure;
     }
 
     if (!lines.Any(line => line.StartsWith("  \"scope\": ", StringComparison.Ordinal) && line.EndsWith("\"paths\":[\"src/Alpha\"]},", StringComparison.Ordinal)))
@@ -213,9 +207,7 @@ IEnumerable<string> FilesPathsFailures()
 IEnumerable<string> FilesRangeFailures()
 {
     var caseDirectory = Path.Combine(repositoryRoot, ".claude", "test-fixtures", "modules-api-diff", "range");
-    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory, commitHead: true);
-    MakeModulesDirectory(repository.Root);
-    File.Copy(Path.Combine(caseDirectory, "baseline.json"), Path.Combine(repository.Root, "b.json"));
+    using var repository = FixtureRepository(caseDirectory, commitHead: true);
     var scopeBase = repository.Git("rev-parse", "HEAD~1").Trim();
     var scopeHead = repository.Git("rev-parse", "HEAD").Trim();
     string[] rangeOptions = ["--out", OutputArgument, "--baseline", "b.json", "--base", scopeBase];
@@ -240,11 +232,10 @@ IEnumerable<string> RangeSideFailures(string root, string[] options, string expe
     }
 
     var lines = File.ReadAllLines(Path.Combine(root, ".work", "modules", "out.json"));
-    var start = Array.IndexOf(lines, "  \"files\": [");
-    var actualFiles = start < 0 ? [] : lines.Skip(start + 1).TakeWhile(line => line != "  ],").ToArray();
-    if (!actualFiles.SequenceEqual(expectedFiles))
+    var actualFiles = Section(lines, "  \"files\": [", "  ],");
+    foreach (var failure in SequenceFailures("files", expectedFiles, actualFiles))
     {
-        yield return $"expected files {string.Join("|", expectedFiles)}, got {string.Join("|", actualFiles)}";
+        yield return failure;
     }
 
     if (!lines.Any(line => line.StartsWith("  \"scope\": ", StringComparison.Ordinal) && line.Contains($"\"head\":{expectedHead},", StringComparison.Ordinal)))
@@ -294,8 +285,7 @@ IEnumerable<string> DeterminismFailures(string caseName)
 
 DeterminismResult DeterminismRun(ScratchRepository repository, string caseDirectory, string locale)
 {
-    MakeModulesDirectory(repository.Root);
-    File.Copy(Path.Combine(caseDirectory, "baseline.json"), Path.Combine(repository.Root, "b.json"));
+    PrepareFixture(repository, caseDirectory);
     var environment = new Dictionary<string, string>
     {
         ["LANG"] = locale,
@@ -311,9 +301,7 @@ DeterminismResult DeterminismRun(ScratchRepository repository, string caseDirect
 IEnumerable<string> CaseCandidatesFailures(string caseName, string[]? expectedFiles = null, string[]? extraOptions = null)
 {
     var caseDirectory = Path.Combine(repositoryRoot, ".claude", "test-fixtures", "modules-api-diff", caseName);
-    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory, commitHead: false);
-    MakeModulesDirectory(repository.Root);
-    File.Copy(Path.Combine(caseDirectory, "baseline.json"), Path.Combine(repository.Root, "b.json"));
+    using var repository = FixtureRepository(caseDirectory, commitHead: false);
 
     var run = ProcessRun.Invoke(repository.Root, apiDiffPath, [.. CommitOptions, .. extraOptions ?? []]);
 
@@ -329,20 +317,18 @@ IEnumerable<string> CaseCandidatesFailures(string caseName, string[]? expectedFi
 
     var output = Path.Combine(repository.Root, ".work", "modules", "out.json");
     var lines = File.Exists(output) ? File.ReadAllLines(output) : [];
-    var start = Array.IndexOf(lines, "  \"candidates\": [");
-    var actualCandidates = start < 0 ? [] : lines.Skip(start + 1).TakeWhile(line => line != "  ]").Select(line => line.Trim().TrimEnd(',')).ToArray();
+    var actualCandidates = Section(lines, "  \"candidates\": [", "  ]", trimmed: true);
     var expectedCandidates = ExpectedCandidates(caseDirectory);
-    if (!actualCandidates.SequenceEqual(expectedCandidates))
+    foreach (var failure in SequenceFailures("candidates", expectedCandidates, actualCandidates))
     {
-        yield return $"expected candidates {string.Join("|", expectedCandidates)}, got {string.Join("|", actualCandidates)}";
+        yield return failure;
     }
 
-    var notInBaselineStart = Array.IndexOf(lines, "  \"not_in_baseline\": [");
-    var actualNotInBaseline = notInBaselineStart < 0 ? [] : lines.Skip(notInBaselineStart + 1).TakeWhile(line => line != "  ],").Select(line => line.Trim().TrimEnd(',')).ToArray();
+    var actualNotInBaseline = Section(lines, "  \"not_in_baseline\": [", "  ],", trimmed: true);
     var expectedNotInBaseline = ExpectedNotInBaseline(caseDirectory);
-    if (!actualNotInBaseline.SequenceEqual(expectedNotInBaseline))
+    foreach (var failure in SequenceFailures("not_in_baseline", expectedNotInBaseline, actualNotInBaseline))
     {
-        yield return $"expected not_in_baseline {string.Join("|", expectedNotInBaseline)}, got {string.Join("|", actualNotInBaseline)}";
+        yield return failure;
     }
 
     var actualWarnings = run.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries)
@@ -351,18 +337,17 @@ IEnumerable<string> CaseCandidatesFailures(string caseName, string[]? expectedFi
         .Select(line => line[WarningPrefix.Length..])
         .ToArray();
     var expectedWarnings = ExpectedWarnings(caseDirectory);
-    if (!actualWarnings.SequenceEqual(expectedWarnings))
+    foreach (var failure in SequenceFailures("warnings", expectedWarnings, actualWarnings))
     {
-        yield return $"expected warnings {string.Join("|", expectedWarnings)}, got {string.Join("|", actualWarnings)}";
+        yield return failure;
     }
 
     if (expectedFiles != null)
     {
-        var filesStart = Array.IndexOf(lines, "  \"files\": [");
-        var actualFiles = filesStart < 0 ? [] : lines.Skip(filesStart + 1).TakeWhile(line => line != "  ],").ToArray();
-        if (!actualFiles.SequenceEqual(expectedFiles))
+        var actualFiles = Section(lines, "  \"files\": [", "  ],");
+        foreach (var failure in SequenceFailures("files", expectedFiles, actualFiles))
         {
-            yield return $"expected files {string.Join("|", expectedFiles)}, got {string.Join("|", actualFiles)}";
+            yield return failure;
         }
     }
 }
@@ -391,9 +376,7 @@ string[] ExpectedNotInBaseline(string caseDirectory) =>
 IEnumerable<string> GeneratedFilesFailures()
 {
     var caseDirectory = Path.Combine(repositoryRoot, ".claude", "test-fixtures", "modules-api-diff", "untracked");
-    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory, commitHead: false);
-    MakeModulesDirectory(repository.Root);
-    File.Copy(Path.Combine(caseDirectory, "baseline.json"), Path.Combine(repository.Root, "b.json"));
+    using var repository = FixtureRepository(caseDirectory, commitHead: false);
     CommitGeneratedFilesWithMembers(repository);
     WriteGeneratedFiles(repository.Root);
 
@@ -406,20 +389,18 @@ IEnumerable<string> GeneratedFilesFailures()
 
     var output = Path.Combine(repository.Root, ".work", "modules", "out.json");
     var lines = File.Exists(output) ? File.ReadAllLines(output) : [];
-    var start = Array.IndexOf(lines, "  \"files\": [");
-    var actualFiles = start < 0 ? [] : lines.Skip(start + 1).TakeWhile(line => line != "  ],").ToArray();
+    var actualFiles = Section(lines, "  \"files\": [", "  ],");
     string[] expectedFiles = ["    {\"path\":\"src/Acme/Widget.Extra.cs\",\"status\":\"added\"}"];
-    if (!actualFiles.SequenceEqual(expectedFiles))
+    foreach (var failure in SequenceFailures("files", expectedFiles, actualFiles))
     {
-        yield return $"expected files {string.Join("|", expectedFiles)}, got {string.Join("|", actualFiles)}";
+        yield return failure;
     }
 
-    var candidatesStart = Array.IndexOf(lines, "  \"candidates\": [");
-    var actualCandidates = candidatesStart < 0 ? [] : lines.Skip(candidatesStart + 1).TakeWhile(line => line != "  ]").Select(line => line.Trim().TrimEnd(',')).ToArray();
+    var actualCandidates = Section(lines, "  \"candidates\": [", "  ]", trimmed: true);
     var expectedCandidates = ExpectedCandidates(caseDirectory);
-    if (!actualCandidates.SequenceEqual(expectedCandidates))
+    foreach (var failure in SequenceFailures("candidates", expectedCandidates, actualCandidates))
     {
-        yield return $"expected candidates {string.Join("|", expectedCandidates)}, got {string.Join("|", actualCandidates)}";
+        yield return failure;
     }
 }
 
@@ -452,9 +433,7 @@ void WriteSource(string root, string relativePath, string content)
 IEnumerable<string> FilesUntrackedFailures()
 {
     var caseDirectory = Path.Combine(repositoryRoot, ".claude", "test-fixtures", "modules-api-diff", "untracked");
-    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory, commitHead: false);
-    MakeModulesDirectory(repository.Root);
-    File.Copy(Path.Combine(caseDirectory, "baseline.json"), Path.Combine(repository.Root, "b.json"));
+    using var repository = FixtureRepository(caseDirectory, commitHead: false);
 
     var run = ProcessRun.Invoke(repository.Root, apiDiffPath, CommitOptions);
 
@@ -465,12 +444,11 @@ IEnumerable<string> FilesUntrackedFailures()
 
     var output = Path.Combine(repository.Root, ".work", "modules", "out.json");
     var lines = File.Exists(output) ? File.ReadAllLines(output) : [];
-    var start = Array.IndexOf(lines, "  \"files\": [");
-    var actualFiles = start < 0 ? [] : lines.Skip(start + 1).TakeWhile(line => line != "  ],").ToArray();
+    var actualFiles = Section(lines, "  \"files\": [", "  ],");
     string[] expectedFiles = ["    {\"path\":\"src/Acme/Widget.Extra.cs\",\"status\":\"added\"}"];
-    if (!actualFiles.SequenceEqual(expectedFiles))
+    foreach (var failure in SequenceFailures("files", expectedFiles, actualFiles))
     {
-        yield return $"expected files {string.Join("|", expectedFiles)}, got {string.Join("|", actualFiles)}";
+        yield return failure;
     }
 }
 
@@ -479,8 +457,7 @@ IEnumerable<string> FilesWorkingTreeFailures()
     var caseDirectory = Path.Combine(repositoryRoot, ".claude", "test-fixtures", "modules-api-diff", "moves");
     using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory, commitHead: false);
     repository.Git("add", "-A");
-    MakeModulesDirectory(repository.Root);
-    File.Copy(Path.Combine(caseDirectory, "baseline.json"), Path.Combine(repository.Root, "b.json"));
+    PrepareFixture(repository, caseDirectory);
     var scopeBase = repository.Git("rev-parse", "HEAD").Trim();
 
     var run = ProcessRun.Invoke(repository.Root, apiDiffPath, CommitOptions);
@@ -506,11 +483,10 @@ IEnumerable<string> FilesWorkingTreeFailures()
         "    {\"path\":\"src/Acme/Shifted.cs\",\"status\":\"deleted\"},",
         "    {\"path\":\"src/Other/Shifted.cs\",\"status\":\"added\"}",
     };
-    var start = Array.IndexOf(lines, "  \"files\": [");
-    var actualFiles = start < 0 ? [] : lines.Skip(start + 1).TakeWhile(line => line != "  ],").ToArray();
-    if (!actualFiles.SequenceEqual(expectedFiles))
+    var actualFiles = Section(lines, "  \"files\": [", "  ],");
+    foreach (var failure in SequenceFailures("files", expectedFiles, actualFiles))
     {
-        yield return $"expected files {string.Join("|", expectedFiles)}, got {string.Join("|", actualFiles)}";
+        yield return failure;
     }
 
     if (!lines.Contains($"  \"scope\": {{\"base\":\"{scopeBase}\",\"head\":null,\"paths\":[]}},"))
@@ -521,10 +497,7 @@ IEnumerable<string> FilesWorkingTreeFailures()
 
 IEnumerable<string> InternalFaultFailures()
 {
-    using var caseDirectory = CaseDirectory.Create(repositoryRoot);
-    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory.Path, commitHead: true);
-    MakeModulesDirectory(repository.Root);
-    File.WriteAllText(Path.Combine(repository.Root, "b.json"), """{"schema":"refactor-modules-record","schema_version":1,"types":[{"identity":1}]}""");
+    using var repository = SyntheticRepository.Create(repositoryRoot, """{"schema":"refactor-modules-record","schema_version":1,"types":[{"identity":1}]}""");
     var output = Path.Combine(repository.Root, ".work", "modules", "out.json");
     var previous = "previous candidates\n"u8.ToArray();
     File.WriteAllBytes(output, previous);
@@ -560,10 +533,7 @@ IEnumerable<string> InternalFaultFailures()
 
 IEnumerable<string> EmptyScopeFailures()
 {
-    using var caseDirectory = CaseDirectory.Create(repositoryRoot);
-    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory.Path, commitHead: true);
-    MakeModulesDirectory(repository.Root);
-    File.WriteAllText(Path.Combine(repository.Root, "b.json"), ValidBaseline);
+    using var repository = SyntheticRepository.Create(repositoryRoot, ValidBaseline);
     var output = Path.Combine(repository.Root, ".work", "modules", "out.json");
     File.WriteAllText(output, "an earlier file");
     var scopeBase = repository.Git("rev-parse", "HEAD").Trim();
@@ -609,27 +579,13 @@ IEnumerable<string> EmptyScopeFailures()
 
 IEnumerable<string> PathRefusedFailures(string path)
 {
-    using var caseDirectory = CaseDirectory.Create(repositoryRoot);
-    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory.Path, commitHead: true);
-    MakeModulesDirectory(repository.Root);
-    File.WriteAllText(Path.Combine(repository.Root, "b.json"), ValidBaseline);
+    using var repository = SyntheticRepository.Create(repositoryRoot, ValidBaseline);
 
     var run = ProcessRun.Invoke(repository.Root, apiDiffPath, [.. CommitOptions, "--path", path]);
 
-    if (run.ExitCode != 2)
+    foreach (var failure in RefusedFailures(run, "--path"))
     {
-        yield return $"expected exit 2, got {run.ExitCode}";
-    }
-
-    var lines = run.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-    if (lines.Length < 2 || !lines[0].StartsWith("modules-api-diff: usage: ", StringComparison.Ordinal) || !lines[0].Contains("--path"))
-    {
-        yield return $"expected the first stderr line to be 'modules-api-diff: usage: {{reason}}' naming --path, got: {run.Stderr}";
-    }
-
-    if (run.Stdout.Length > 0)
-    {
-        yield return "expected empty standard output";
+        yield return failure;
     }
 
     foreach (var failure in NothingWrittenFailures(repository.Root))
@@ -640,10 +596,7 @@ IEnumerable<string> PathRefusedFailures(string path)
 
 IEnumerable<string> PathAcceptedFailures(string path)
 {
-    using var caseDirectory = CaseDirectory.Create(repositoryRoot);
-    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory.Path, commitHead: true);
-    MakeModulesDirectory(repository.Root);
-    File.WriteAllText(Path.Combine(repository.Root, "b.json"), ValidBaseline);
+    using var repository = SyntheticRepository.Create(repositoryRoot, ValidBaseline);
 
     var run = ProcessRun.Invoke(repository.Root, apiDiffPath, [.. CommitOptions, "--path", path]);
 
@@ -655,27 +608,13 @@ IEnumerable<string> PathAcceptedFailures(string path)
 
 IEnumerable<string> RevisionRefusedFailures(string[] revisionOptions, string named)
 {
-    using var caseDirectory = CaseDirectory.Create(repositoryRoot);
-    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory.Path, commitHead: true);
-    MakeModulesDirectory(repository.Root);
-    File.WriteAllText(Path.Combine(repository.Root, "b.json"), ValidBaseline);
+    using var repository = SyntheticRepository.Create(repositoryRoot, ValidBaseline);
 
     var run = ProcessRun.Invoke(repository.Root, apiDiffPath, ["--out", OutputArgument, "--baseline", "b.json", .. revisionOptions]);
 
-    if (run.ExitCode != 2)
+    foreach (var failure in RefusedFailures(run, named))
     {
-        yield return $"expected exit 2, got {run.ExitCode}";
-    }
-
-    var lines = run.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-    if (lines.Length < 2 || !lines[0].StartsWith("modules-api-diff: usage: ", StringComparison.Ordinal) || !lines[0].Contains(named))
-    {
-        yield return $"expected the first stderr line to be 'modules-api-diff: usage: {{reason}}' naming {named}, got: {run.Stderr}";
-    }
-
-    if (run.Stdout.Length > 0)
-    {
-        yield return "expected empty standard output";
+        yield return failure;
     }
 
     foreach (var failure in NothingWrittenFailures(repository.Root))
@@ -686,30 +625,13 @@ IEnumerable<string> RevisionRefusedFailures(string[] revisionOptions, string nam
 
 IEnumerable<string> BaselineRefusedFailures(string? baselineContent)
 {
-    using var caseDirectory = CaseDirectory.Create(repositoryRoot);
-    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory.Path, commitHead: true);
-    MakeModulesDirectory(repository.Root);
-    if (baselineContent is not null)
-    {
-        File.WriteAllText(Path.Combine(repository.Root, "b.json"), baselineContent);
-    }
+    using var repository = SyntheticRepository.Create(repositoryRoot, baselineContent);
 
     var run = ProcessRun.Invoke(repository.Root, apiDiffPath, ValidOptions);
 
-    if (run.ExitCode != 2)
+    foreach (var failure in RefusedFailures(run, "--baseline"))
     {
-        yield return $"expected exit 2, got {run.ExitCode}";
-    }
-
-    var lines = run.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-    if (lines.Length < 2 || !lines[0].StartsWith("modules-api-diff: usage: ", StringComparison.Ordinal) || !lines[0].Contains("--baseline"))
-    {
-        yield return $"expected the first stderr line to be 'modules-api-diff: usage: {{reason}}' naming --baseline, got: {run.Stderr}";
-    }
-
-    if (run.Stdout.Length > 0)
-    {
-        yield return "expected empty standard output";
+        yield return failure;
     }
 
     foreach (var failure in NothingWrittenFailures(repository.Root))
@@ -719,6 +641,55 @@ IEnumerable<string> BaselineRefusedFailures(string? baselineContent)
 }
 
 void MakeModulesDirectory(string root) => Directory.CreateDirectory(Path.Combine(root, ".work", "modules"));
+
+void PrepareFixture(ScratchRepository repository, string caseDirectory)
+{
+    MakeModulesDirectory(repository.Root);
+    File.Copy(Path.Combine(caseDirectory, "baseline.json"), Path.Combine(repository.Root, "b.json"));
+}
+
+ScratchRepository FixtureRepository(string caseDirectory, bool commitHead)
+{
+    var repository = ScratchRepository.Build(repositoryRoot, caseDirectory, commitHead: commitHead);
+    PrepareFixture(repository, caseDirectory);
+    return repository;
+}
+
+string[] Section(string[] lines, string header, string terminator, bool trimmed = false)
+{
+    var start = Array.IndexOf(lines, header);
+    var section = start < 0 ? [] : lines.Skip(start + 1).TakeWhile(line => line != terminator);
+    return (trimmed ? section.Select(line => line.Trim().TrimEnd(',')) : section).ToArray();
+}
+
+IEnumerable<string> SequenceFailures(string label, string[] expected, string[] actual)
+{
+    if (!actual.SequenceEqual(expected))
+    {
+        yield return $"expected {label} {string.Join("|", expected)}, got {string.Join("|", actual)}";
+    }
+}
+
+string[] StderrLines(ProcessRun run) => run.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+IEnumerable<string> RefusedFailures(ProcessRun run, string named, string? described = null)
+{
+    if (run.ExitCode != 2)
+    {
+        yield return $"expected exit 2, got {run.ExitCode}";
+    }
+
+    var lines = StderrLines(run);
+    if (lines.Length < 2 || !lines[0].StartsWith("modules-api-diff: usage: ", StringComparison.Ordinal) || !lines[0].Contains(named))
+    {
+        yield return $"expected the first stderr line to be 'modules-api-diff: usage: {{reason}}' naming {described ?? named}, got: {run.Stderr}";
+    }
+
+    if (run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+}
 
 IEnumerable<string> OutRefusedFailures(Func<string, string> outPath, Action<string> prepare)
 {
@@ -730,22 +701,7 @@ IEnumerable<string> OutRefusedFailures(Func<string, string> outPath, Action<stri
 
     var run = ProcessRun.Invoke(repository.Root, apiDiffPath, ["--out", output, "--baseline", "b.json", "--base", "abc"]);
 
-    var lines = run.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-    var failures = new List<string>();
-    if (run.ExitCode != 2)
-    {
-        failures.Add($"expected exit 2, got {run.ExitCode}");
-    }
-
-    if (lines.Length < 2 || !lines[0].StartsWith("modules-api-diff: usage: ", StringComparison.Ordinal) || !lines[0].Contains("--out"))
-    {
-        failures.Add($"expected the first stderr line to be 'modules-api-diff: usage: {{reason}}' naming --out, got: {run.Stderr}");
-    }
-
-    if (run.Stdout.Length > 0)
-    {
-        failures.Add("expected empty standard output");
-    }
+    var failures = new List<string>(RefusedFailures(run, "--out"));
 
     if (!before.SequenceEqual(FilesUnder(repository.Root)) || File.Exists(output))
     {
@@ -772,20 +728,9 @@ IEnumerable<string> RootRefusedFailures()
 
     var run = ProcessRun.Invoke(subdirectory, apiDiffPath, ["--out", output, "--baseline", "b.json", "--base", "abc"]);
 
-    if (run.ExitCode != 2)
+    foreach (var failure in RefusedFailures(run, "root check", "the root check"))
     {
-        yield return $"expected exit 2, got {run.ExitCode}";
-    }
-
-    var lines = run.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-    if (lines.Length < 2 || !lines[0].StartsWith("modules-api-diff: usage: ", StringComparison.Ordinal) || !lines[0].Contains("root check"))
-    {
-        yield return $"expected the first stderr line to be 'modules-api-diff: usage: {{reason}}' naming the root check, got: {run.Stderr}";
-    }
-
-    if (run.Stdout.Length > 0)
-    {
-        yield return "expected empty standard output";
+        yield return failure;
     }
 
     if (!before.SequenceEqual(FilesUnder(repository.Root)) || File.Exists(output))
@@ -822,25 +767,15 @@ IEnumerable<string> UsageFailures(string[] options, string named)
 
     var run = ProcessRun.Invoke(repository.Root, apiDiffPath, options);
 
-    if (run.ExitCode != 2)
+    foreach (var failure in RefusedFailures(run, named))
     {
-        yield return $"expected exit 2, got {run.ExitCode}";
+        yield return failure;
     }
 
-    var lines = run.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-    if (lines.Length < 2 || !lines[0].StartsWith("modules-api-diff: usage: ", StringComparison.Ordinal) || !lines[0].Contains(named))
-    {
-        yield return $"expected the first stderr line to be 'modules-api-diff: usage: {{reason}}' naming {named}, got: {run.Stderr}";
-    }
-
+    var lines = StderrLines(run);
     if (lines.Length < 2 || lines[1] != UsageLine)
     {
         yield return $"expected the usage line second, got: {run.Stderr}";
-    }
-
-    if (run.Stdout.Length > 0)
-    {
-        yield return "expected empty standard output";
     }
 
     foreach (var failure in NothingWrittenFailures(repository.Root))
@@ -851,10 +786,7 @@ IEnumerable<string> UsageFailures(string[] options, string named)
 
 IEnumerable<string> NoUsageErrorFailures(string[] options)
 {
-    using var caseDirectory = CaseDirectory.Create(repositoryRoot);
-    using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory.Path, commitHead: true);
-    MakeModulesDirectory(repository.Root);
-    File.WriteAllText(Path.Combine(repository.Root, "b.json"), ValidBaseline);
+    using var repository = SyntheticRepository.Create(repositoryRoot, ValidBaseline);
 
     var run = ProcessRun.Invoke(repository.Root, apiDiffPath, options);
 
@@ -1072,6 +1004,41 @@ sealed class CaseDirectory : IDisposable
         var file = System.IO.Path.Combine(root, relativePath);
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
         File.WriteAllText(file, content);
+    }
+}
+
+sealed class SyntheticRepository : IDisposable
+{
+    readonly CaseDirectory caseDirectory;
+    readonly ScratchRepository repository;
+
+    SyntheticRepository(CaseDirectory caseDirectory, ScratchRepository repository)
+    {
+        this.caseDirectory = caseDirectory;
+        this.repository = repository;
+    }
+
+    public string Root => repository.Root;
+
+    public string Git(params string[] arguments) => repository.Git(arguments);
+
+    public static SyntheticRepository Create(string repositoryRoot, string? baseline)
+    {
+        var caseDirectory = CaseDirectory.Create(repositoryRoot);
+        var repository = ScratchRepository.Build(repositoryRoot, caseDirectory.Path, commitHead: true);
+        Directory.CreateDirectory(System.IO.Path.Combine(repository.Root, ".work", "modules"));
+        if (baseline is not null)
+        {
+            File.WriteAllText(System.IO.Path.Combine(repository.Root, "b.json"), baseline);
+        }
+
+        return new SyntheticRepository(caseDirectory, repository);
+    }
+
+    public void Dispose()
+    {
+        repository.Dispose();
+        caseDirectory.Dispose();
     }
 }
 
