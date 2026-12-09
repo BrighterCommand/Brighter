@@ -881,6 +881,18 @@ sealed class TypeSurfaceSets(string identity, IReadOnlyList<string> universe, IR
     public TypeSurface? Base(SymbolSet set) => baseSurfaces.GetValueOrDefault(set.Key);
 
     public TypeSurface? Head(SymbolSet set) => headSurfaces.GetValueOrDefault(set.Key);
+
+    public Warning? BoundWarning(BaselineFilter filter)
+    {
+        if (!Bounded || !BaseSurfaces.Concat(HeadSurfaces).Any(surface => filter.Passes(surface) && surface.Modifiers.Contains("public")))
+        {
+            return null;
+        }
+
+        var declarations = HeadSurfaces.Any() ? HeadSurfaces : BaseSurfaces;
+        var location = declarations.Select(surface => surface.Location!).OrderBy(declaration => declaration.Path, StringComparer.Ordinal).ThenBy(declaration => declaration.Line).First();
+        return new Warning(location.Path, location.Line, $"{Identity}: {Universe.Count} conditional symbols; compared under {Sets.Count} symbol sets, not every combination");
+    }
 }
 
 static class ConditionMerger
@@ -911,19 +923,7 @@ static class SurfaceReader
             .Where(path => !known.Contains(path))
             .Select(path => new ChangedFile(path, "modified"));
         var types = sources.Combine(changed.Concat(unchanged).OrderBy(file => file.Path, StringComparer.Ordinal).ToList());
-        return new TypeSurfaces(types, [.. Warnings(types, filter), .. sources.ParseWarnings]);
-    }
-
-    static IEnumerable<Warning> Warnings(IReadOnlyList<TypeSurfaceSets> types, BaselineFilter filter) =>
-        types.Where(type => type.Bounded)
-            .Where(type => type.BaseSurfaces.Concat(type.HeadSurfaces).Any(surface => filter.Passes(surface) && surface.Modifiers.Contains("public")))
-            .Select(BoundWarning);
-
-    static Warning BoundWarning(TypeSurfaceSets type)
-    {
-        var declarations = type.HeadSurfaces.Any() ? type.HeadSurfaces : type.BaseSurfaces;
-        var location = declarations.Select(surface => surface.Location!).OrderBy(declaration => declaration.Path, StringComparer.Ordinal).ThenBy(declaration => declaration.Line).First();
-        return new Warning(location.Path, location.Line, $"{type.Identity}: {type.Universe.Count} conditional symbols; compared under {type.Sets.Count} symbol sets, not every combination");
+        return new TypeSurfaces(types, [.. types.Select(type => type.BoundWarning(filter)).OfType<Warning>(), .. sources.ParseWarnings]);
     }
 
     sealed class SourceFiles(Func<ChangedFile, string> readBase, Func<ChangedFile, string> readHead)
