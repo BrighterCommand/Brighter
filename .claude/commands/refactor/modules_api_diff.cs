@@ -1008,45 +1008,36 @@ static class SurfaceReader
             }
         }
 
-        FileSymbols SymbolsOf(ChangedFile file)
+        FileSymbols SymbolsOf(ChangedFile file) =>
+            GetOrCompute(symbols, file.Path, () => SymbolSets.ForFile(TextOf(file, head: false), TextOf(file, head: true)));
+
+        IReadOnlyDictionary<string, TypeSurface> Fragment(ChangedFile file, bool head, SymbolSet set) =>
+            GetOrCompute(fragments, (file.Path, head, set.Key), () => ReadFragment(file, head, set));
+
+        IReadOnlyDictionary<string, TypeSurface> ReadFragment(ChangedFile file, bool head, SymbolSet set)
         {
-            if (!symbols.TryGetValue(file.Path, out var found))
-            {
-                found = SymbolSets.ForFile(TextOf(file, head: false), TextOf(file, head: true));
-                symbols[file.Path] = found;
-            }
-
-            return found;
-        }
-
-        IReadOnlyDictionary<string, TypeSurface> Fragment(ChangedFile file, bool head, SymbolSet set)
-        {
-            var key = (file.Path, head, set.Key);
-            if (!fragments.TryGetValue(key, out var fragment))
-            {
-                var surfaces = new Dictionary<string, TypeSurface>(StringComparer.Ordinal);
-                var tree = CSharpSyntaxTree.ParseText(TextOf(file, head), SymbolSets.Options(set));
-                parseWarnings.AddRange(tree.GetDiagnostics().Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => WarningOf(file, diagnostic)));
-                new FileRead(file.Path, surfaces).ReadMembers(tree.GetCompilationUnitRoot().Members, "", null);
-                fragment = surfaces;
-                fragments[key] = fragment;
-            }
-
-            return fragment;
+            var surfaces = new Dictionary<string, TypeSurface>(StringComparer.Ordinal);
+            var tree = CSharpSyntaxTree.ParseText(TextOf(file, head), SymbolSets.Options(set));
+            parseWarnings.AddRange(tree.GetDiagnostics().Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Select(diagnostic => WarningOf(file, diagnostic)));
+            new FileRead(file.Path, surfaces).ReadMembers(tree.GetCompilationUnitRoot().Members, "", null);
+            return surfaces;
         }
 
         static Warning WarningOf(ChangedFile file, Diagnostic diagnostic) =>
             new(file.Path, diagnostic.Location.GetLineSpan().StartLinePosition.Line + 1, $"{diagnostic.Id}: {diagnostic.GetMessage(CultureInfo.InvariantCulture)}");
 
-        string TextOf(ChangedFile file, bool head)
+        string TextOf(ChangedFile file, bool head) =>
+            GetOrCompute(texts, (file.Path, head), () => head ? readHead(file) : readBase(file));
+
+        static TValue GetOrCompute<TKey, TValue>(Dictionary<TKey, TValue> cache, TKey key, Func<TValue> compute) where TKey : notnull
         {
-            if (!texts.TryGetValue((file.Path, head), out var text))
+            if (!cache.TryGetValue(key, out var value))
             {
-                text = head ? readHead(file) : readBase(file);
-                texts[(file.Path, head)] = text;
+                value = compute();
+                cache[key] = value;
             }
 
-            return text;
+            return value;
         }
     }
 
