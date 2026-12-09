@@ -2878,7 +2878,7 @@ None. Two items were ruled before this list was approved:
   - Run with: `/refactor:tidy-first replace the bool head flag with a Side in SourceFiles in modules_api_diff.cs`
   - Depends on: T25.31. The cited lines are as at `a81bfc600`; re-measure them when the task starts (S4).
 
-- [ ] **STRUCTURAL: T24.27 — Extract matched pairs from `SurfaceComparer.MemberCandidates` to remove Long Function**
+- [x] **STRUCTURAL: T24.27 — Extract matched pairs from `SurfaceComparer.MemberCandidates` to remove Long Function**
   - Smell: Long Function / Duplicated Code — `.claude/commands/refactor/modules_api_diff.cs:604-653` (three loops walk the base side's public-API members and look up the head member by key)
   - Refactoring: Extract Function, then Replace Loop with Pipeline
   - Run with: `/refactor:tidy-first extract the matched base and head member pairs from MemberCandidates in modules_api_diff.cs`
