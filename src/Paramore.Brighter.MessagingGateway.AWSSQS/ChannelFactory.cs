@@ -129,7 +129,8 @@ public partial class ChannelFactory : AwsMessagingGateway, IAmAChannelFactory
             var routingKey = RoutingKey.Empty;
             if (_subscription.ChannelType == ChannelType.PubSub)
                 routingKey = await EnsureSubscriptionAsync(
-                    isFifo, 
+                    //name the topic by its own type: a FIFO topic can feed a Standard queue
+                    _subscription.TopicAttributes?.Type == SqsType.Fifo,
                     queueUrl, 
                     _subscription.RoutingKey,
                     _subscription.FindTopicBy,
@@ -239,7 +240,8 @@ public partial class ChannelFactory : AwsMessagingGateway, IAmAChannelFactory
             var routingKey = RoutingKey.Empty;
             if (_subscription.ChannelType == ChannelType.PubSub)
                 routingKey = await EnsureSubscriptionAsync(
-                    isFifo, 
+                    //name the topic by its own type: a FIFO topic can feed a Standard queue
+                    _subscription.TopicAttributes?.Type == SqsType.Fifo,
                     queueUrl, 
                     _subscription.RoutingKey,
                     _subscription.FindTopicBy,
