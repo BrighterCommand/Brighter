@@ -435,17 +435,27 @@ sealed class TypeSurface(string identity, string kind, string name)
 
     public string Kind { get; } = kind;
 
-    public List<MemberSurface> Members { get; } = [];
+    readonly List<MemberSurface> members = [];
+
+    readonly HashSet<string> modules = new(StringComparer.Ordinal);
+
+    readonly HashSet<string> modifiers = new(StringComparer.Ordinal);
+
+    readonly HashSet<string> baseList = new(StringComparer.Ordinal);
+
+    readonly HashSet<string> headerParts = new(StringComparer.Ordinal);
+
+    public IReadOnlyList<MemberSurface> Members => members;
 
     public bool IsInterface => Kind == "interface";
 
     public bool IsEnum => Kind == "enum";
 
-    public SourceLocation? Location { get; set; }
+    public SourceLocation? Location { get; private set; }
 
-    public bool IsObsoleteError { get; set; }
+    public bool IsObsoleteError { get; private set; }
 
-    public HashSet<string> Modules { get; } = new(StringComparer.Ordinal);
+    public IReadOnlySet<string> Modules => modules;
 
     public string ModulesText => string.Join(',', Modules.Order(StringComparer.Ordinal));
 
@@ -471,11 +481,11 @@ sealed class TypeSurface(string identity, string kind, string name)
 
     static readonly string[] AccessModifiers = ["public", "protected", "internal", "private", "file"];
 
-    public HashSet<string> Modifiers { get; } = new(StringComparer.Ordinal);
+    public IReadOnlySet<string> Modifiers => modifiers;
 
-    public HashSet<string> BaseList { get; } = new(StringComparer.Ordinal);
+    public IReadOnlySet<string> BaseList => baseList;
 
-    public HashSet<string> HeaderParts { get; } = new(StringComparer.Ordinal);
+    public IReadOnlySet<string> HeaderParts => headerParts;
 
     public string HeaderText => string.Join(' ', HeaderParts.Order(StringComparer.Ordinal));
 
@@ -490,7 +500,62 @@ sealed class TypeSurface(string identity, string kind, string name)
 
     public bool SaysPublicOrProtected => Modifiers.Contains("public") || Modifiers.Contains("protected");
 
-    public MemberSurface? Member(string key) => Members.FirstOrDefault(member => member.Key == key);
+    public MemberSurface? Member(string key) => members.FirstOrDefault(member => member.Key == key);
+
+    public void Declared(IEnumerable<string> declaredModifiers, SourceLocation location, string module, bool isObsoleteError)
+    {
+        modifiers.UnionWith(declaredModifiers);
+        Location ??= location;
+        modules.Add(module);
+        IsObsoleteError |= isObsoleteError;
+    }
+
+    public void AddBase(string entry) => baseList.Add(entry);
+
+    public void AddHeaderPart(string part) => headerParts.Add(part);
+
+    public void AddMember(MemberSurface member)
+    {
+        if (Member(member.Key) is null)
+        {
+            members.Add(member);
+        }
+    }
+
+    public static TypeSurface Merge(IReadOnlyList<TypeSurface> declarations)
+    {
+        var merged = new TypeSurface(declarations[0].Identity, declarations[0].Kind, declarations[0].Name);
+        foreach (var declaration in declarations)
+        {
+            merged.Absorb(declaration);
+        }
+
+        merged.GiveAccessOfPrimaryConstructor();
+        return merged;
+    }
+
+    void Absorb(TypeSurface declaration)
+    {
+        modifiers.UnionWith(declaration.Modifiers);
+        baseList.UnionWith(declaration.BaseList);
+        headerParts.UnionWith(declaration.HeaderParts);
+        modules.UnionWith(declaration.Modules);
+        Location ??= declaration.Location;
+        IsObsoleteError |= declaration.IsObsoleteError;
+        members.AddRange(declaration.Members.Where(member => Member(member.Key) is null));
+    }
+
+    void GiveAccessOfPrimaryConstructor()
+    {
+        var access = Modifiers.Contains("abstract") ? "protected" : "public";
+        for (var position = 0; position < members.Count; position++)
+        {
+            if (members[position].IsPrimaryConstructor)
+            {
+                members[position] = members[position] with { Modifiers = [access] };
+            }
+        }
+    }
 }
 
 sealed class BaselineFilter(IReadOnlySet<string> passing, IReadOnlySet<string> held, IReadOnlyDictionary<string, string[]> declarations)
@@ -991,41 +1056,11 @@ static class SurfaceReader
                     .ToList();
                 if (declarations.Count > 0)
                 {
-                    surfaces[set.Key] = Merged(declarations);
+                    surfaces[set.Key] = TypeSurface.Merge(declarations);
                 }
             }
 
             return surfaces;
-        }
-
-        static TypeSurface Merged(IReadOnlyList<TypeSurface> declarations)
-        {
-            var merged = new TypeSurface(declarations[0].Identity, declarations[0].Kind, declarations[0].Name);
-            foreach (var declaration in declarations)
-            {
-                merged.Modifiers.UnionWith(declaration.Modifiers);
-                merged.BaseList.UnionWith(declaration.BaseList);
-                merged.HeaderParts.UnionWith(declaration.HeaderParts);
-                merged.Modules.UnionWith(declaration.Modules);
-                merged.Location ??= declaration.Location;
-                merged.IsObsoleteError |= declaration.IsObsoleteError;
-                merged.Members.AddRange(declaration.Members.Where(member => merged.Member(member.Key) is null));
-            }
-
-            GiveAccessOfPrimaryConstructor(merged);
-            return merged;
-        }
-
-        static void GiveAccessOfPrimaryConstructor(TypeSurface type)
-        {
-            var access = type.Modifiers.Contains("abstract") ? "protected" : "public";
-            for (var position = 0; position < type.Members.Count; position++)
-            {
-                if (type.Members[position].IsPrimaryConstructor)
-                {
-                    type.Members[position] = type.Members[position] with { Modifiers = [access] };
-                }
-            }
         }
 
         FileSymbols SymbolsOf(ChangedFile file) =>
@@ -1103,7 +1138,7 @@ static class SurfaceReader
             AddTypeParameterParts(surface, type.TypeParameterList, type.ConstraintClauses);
             foreach (var entry in type.BaseList?.Types ?? [])
             {
-                surface.BaseList.Add(DeclarationText.BaseEntry(entry));
+                surface.AddBase(DeclarationText.BaseEntry(entry));
             }
 
             if (type.ParameterList is not null)
@@ -1138,10 +1173,10 @@ static class SurfaceReader
         void ReadDelegate(DelegateDeclarationSyntax declaration, DeclarationContext context)
         {
             var surface = Declare(new TypeDeclaration(declaration, declaration.Identifier.Text, "delegate", declaration.TypeParameterList, declaration.Modifiers, declaration.AttributeLists), context);
-            surface.HeaderParts.Add(DeclarationText.DelegateSignature(declaration));
+            surface.AddHeaderPart(DeclarationText.DelegateSignature(declaration));
             foreach (var clause in declaration.ConstraintClauses)
             {
-                surface.HeaderParts.Add(DeclarationText.Print(clause));
+                surface.AddHeaderPart(DeclarationText.Print(clause));
             }
         }
 
@@ -1154,10 +1189,7 @@ static class SurfaceReader
                 surfaces[identity] = surface;
             }
 
-            surface.Modifiers.UnionWith(type.Modifiers.Select(modifier => modifier.Text));
-            surface.Location ??= new SourceLocation(path, LineOf(FirstToken(type.Syntax, type.Attributes)));
-            surface.Modules.Add(ModuleOf(path));
-            surface.IsObsoleteError |= IsObsoleteError(type.Attributes);
+            surface.Declared(type.Modifiers.Select(modifier => modifier.Text), new SourceLocation(path, LineOf(FirstToken(type.Syntax, type.Attributes))), ModuleOf(path), IsObsoleteError(type.Attributes));
             return surface;
         }
 
@@ -1165,12 +1197,12 @@ static class SurfaceReader
         {
             if (typeParameters is not null)
             {
-                surface.HeaderParts.Add(DeclarationText.Print(typeParameters));
+                surface.AddHeaderPart(DeclarationText.Print(typeParameters));
             }
 
             foreach (var clause in clauses)
             {
-                surface.HeaderParts.Add(DeclarationText.Print(clause));
+                surface.AddHeaderPart(DeclarationText.Print(clause));
             }
         }
 
@@ -1178,7 +1210,7 @@ static class SurfaceReader
         {
             var text = DeclarationText.Print(parameterList);
             var location = new SourceLocation(path, LineOf(parameterList.OpenParenToken));
-            Add(surface, new MemberSurface(MemberKey.PrimaryConstructor(parameterList), "ctor .ctor", ["public"], text, text, location, IsQualified: false, IsObsoleteError: false, IsAbstract: false, IsPrimaryConstructor: true));
+            surface.AddMember(new MemberSurface(MemberKey.PrimaryConstructor(parameterList), "ctor .ctor", ["public"], text, text, location, IsQualified: false, IsObsoleteError: false, IsAbstract: false, IsPrimaryConstructor: true));
         }
 
         void ReadTypeMember(TypeSurface owner, MemberDeclarationSyntax member, string? extensionPrefix = null)
@@ -1225,15 +1257,7 @@ static class SurfaceReader
             var modifiers = member.Modifiers.Select(modifier => modifier.Text).ToList();
             var location = new SourceLocation(path, LineOf(member is EnumMemberDeclarationSyntax enumMember ? enumMember.Identifier : FirstToken(member, member.AttributeLists)));
             var surface = new MemberSurface(key.Key, key.KindAndName, modifiers, DeclarationText.MemberText(member, declarator), DeclarationText.Signature(member, declarator), location, IsQualified: key.IsQualified, IsObsoleteError: IsObsoleteError(member.AttributeLists), IsAbstract: IsAbstract(owner, member, modifiers));
-            Add(owner, surface);
-        }
-
-        static void Add(TypeSurface owner, MemberSurface member)
-        {
-            if (owner.Member(member.Key) is null)
-            {
-                owner.Members.Add(member);
-            }
+            owner.AddMember(surface);
         }
 
         static bool IsAbstract(TypeSurface owner, MemberDeclarationSyntax member, IReadOnlyList<string> modifiers) =>
