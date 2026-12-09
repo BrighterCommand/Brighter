@@ -3526,7 +3526,7 @@ On these backends "held" means an injected delay at the client's transport bound
   - Covers: FR-10.5, FR-10.8, NFR-3, AC-51. Issue #4807.
   - Depends on: T3.105
 
-- [ ] **PROJECT: T3.107 - Find a MongoDb hold that the driver's token can end**
+- [x] **PROJECT: T3.107 - Find a MongoDb hold that the driver's token can end**
   - Check, in a scratch test that is not committed, whether a stream factory registered through `ClusterConfigurator` (`builder.RegisterStreamFactory`) can delay a command's read or write so that cancelling the operation's token ends the call. A `CommandStartedEvent` handler is already ruled out (#4805): it blocks synchronously inside the driver.
   - Also check how the cancellation surfaces: `OperationCanceledException`, or a driver exception the setup's `ClientCancellationException` slot must name. Also check whether a cancelled call leaves the pooled connection usable.
   - Outcome: record the hold that works, its exception type and the pool behaviour in a `chore:` commit message, and T3.108 uses it. If no hold works, record why, mark T3.108 `[!]` with that reason, and #4805 stays open.
