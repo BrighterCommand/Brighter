@@ -36,7 +36,7 @@
 - A reader in a test always waits with a bounded timeout (5 seconds unless a criterion sets another).
 - No generated file is written or edited by hand (`.agent_instructions/generated_tests.md`).
 
-**CHARACTERISE rules.** Each phase that has born-green tests ends in one CHARACTERISE task that holds them, numbered `N.1`, `N.2` and so on. Task 36A, at the end of phase 9, also holds tests for lines that phases 8 and 9 left without a failing test. Each of those tests is known in advance to pass on its first run, apart from a fallback item, which is known to have passed on arrival in its slice. For each test, in order:
+**CHARACTERISE rules.** Each phase that has born-green tests ends in one CHARACTERISE task that holds them, numbered `N.1`, `N.2` and so on. Tasks 36A and 36B, at the end of phase 9, also hold tests for lines that phases 8 and 9 left without a failing test. Each of those tests is known in advance to pass on its first run, apart from a fallback item, which is known to have passed on arrival in its slice. For each test, in order:
 1. Write the test through its own `/tdd:test-first` and run it. It passes.
 2. Apply the named temporary RED mutation to production code. Confirm the test fails on the assertion the test names.
 3. Revert the mutation, and stop at the test's own approval gate.
@@ -64,7 +64,7 @@ The rule that `Attach` is atomic is tested in tasks 8 and 17. The rule that an u
 
 **Paths.**
 - New Core tests go in `tests/Paramore.Brighter.Core.Tests/OutboxNotifications` (raising and delivery), `tests/Paramore.Brighter.Core.Tests/OutboxMaxAge` (sweep and `InMemoryOutbox` queries), and the existing `tests/Paramore.Brighter.Core.Tests/Archiving`.
-- New DI tests go in `tests/Paramore.Brighter.Extensions.AspNetCore.Tests/OutboxNotifications`.
+- New DI tests go in `tests/Paramore.Brighter.Extensions.AspNetCore.Tests/OutboxNotifications`, apart from 36B.2, which goes in `tests/Paramore.Brighter.Extensions.Tests/Outbox`.
 - The hand-written tests of task 24 go in `tests/Paramore.Brighter.Extensions.Tests/Outbox`, and those of task 25 in `tests/Paramore.Brighter.MSSQL.Tests/Outbox` and `tests/Paramore.Brighter.MySQL.Tests/Outbox`, and those of task 26 in `tests/Paramore.Brighter.DynamoDB.Tests/Outbox` and `tests/Paramore.Brighter.DynamoDB.V4.Tests/Outbox`, and the one of task 27 in `tests/Paramore.Brighter.MongoDb.Tests/Outbox`.
 - Generated store tests are cited by their parent folder. They land in the folders where each store's generated outbox tests already live, for example `Sqlite.Tests/Outbox/Binary/Generated`, `DynamoDB.Tests/Outbox/Generated` and `Gcp.Tests/Outbox/Firestore/Generated`.
 
@@ -1357,6 +1357,28 @@ ADR: steps 15 and 16; Key Component `UseOutboxNotifications` and the `OutboxNoti
     - 🔁 Characterisation — green on first run: the step checks its builder first. RED mutation: remove that check. Confirm the test fails on the exception, because reading `Services` then throws `NullReferenceException`.
     - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
 
+- [ ] **CHARACTERISE: 36B — Born-green tests for the rotation after a failed run and the transaction type of the archiver lookup**
+  - Depends on: 36A
+  - Why: two things the code of phases 8 and 9 already does have no test that fails if they are lost: after a run that fails, the next run starts at the next topic, and the max age check finds an archiver registered for a transaction type other than `CommittableTransaction`.
+  - 2 items, in order. Each item, and each file of an item that lists several, goes through its own `/tdd:test-first`, its own RED mutation and its own approval gate, as the CHARACTERISE rules in the header say. The task ends in one `test:` commit.
+  - **36B.1 — The start topic moves on after a run that fails**
+    - Test location: "tests/Paramore.Brighter.Core.Tests/Archiving", with `ScriptedFailingArchiveProvider`
+    - Test files:
+      - `When_a_topic_fails_in_a_run_should_start_the_next_run_at_the_next_topic.cs` (ADR: section "How the archiver finds expired messages")
+        - **USE COMMAND**: `/tdd:test-first when a topic fails in a run should start the next run at the next topic`
+      - `When_a_topic_fails_in_a_run_async_should_start_the_next_run_at_the_next_topic.cs` (the same, through `ArchiveAsync`)
+        - **USE COMMAND**: `/tdd:test-first when a topic fails in a run async should start the next run at the next topic`
+    - Test should verify: with `billing` and `orders`, each with a max age of 10 minutes and one expired message (`b1` and `o1`), a batch size of 1, and a provider that fails on `b1`, the first run throws. The second run does not throw: it archives `o1`, which is gone from the outbox, and `b1` is still in it.
+    - 🔁 Characterisation — green on first run: each run sets `_nextExpiredStart` before it reads any topic. RED mutation: move that assignment after the loop, in `ArchiveExpired` for the first file and in `ArchiveExpiredAsync` for the second. Confirm each test fails because the second run throws, as it starts at `billing` again.
+    - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
+  - **36B.2 — The max age check looks for the archiver of the outbox's transaction type**
+    - Test location: "tests/Paramore.Brighter.Extensions.Tests/Outbox", because CI runs this project. `AddProducers` gets a `SqliteOutbox` on `Data Source=:memory:` and `typeof(SqliteTransactionProvider)` as its transaction provider, so that the transaction type is `DbTransaction`. `AddLogging` gets this project's `CapturingLoggerProvider`. The outbox is never read or written.
+    - Test file: `When_the_archiver_is_registered_for_a_db_transaction_outbox_should_not_warn.cs` (FR-21; ADR: section "How FR-21 sees the archiver")
+    - **USE COMMAND**: `/tdd:test-first when the archiver is registered for a db transaction outbox should not warn`
+    - Test should verify: with `orders`, which has a max age of 10 minutes, and `UseOutboxArchiver<DbTransaction>` with `NullOutboxArchiveProvider`, resolving the mediator writes no `Warning` entry.
+    - 🔁 Characterisation — green on first run: the check builds the archiver type from the outbox's transaction type. RED mutation: build it from `CommittableTransaction`. Confirm the test fails on the warning.
+    - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
+
 ## Phase 10: Documentation
 ADR: step 17; NFR-11; AC-40
 
@@ -1444,7 +1466,7 @@ ADR: step 17; NFR-11; AC-40
 | FR-18 | 20, 22.1, 22.2, 22.3, 22.4, 22.5, 22.6, 23-29 |
 | FR-19 | 21, 22.13, 23-30, 31, 32, 32A, 33.2, 33.9, 33.10, 33.12 |
 | FR-20 | 31, 33.3, 33.4, 33.5, 33.6 |
-| FR-21 | 35, 36A.4, 37 |
+| FR-21 | 35, 36A.4, 36B.2, 37 |
 | FR-22 | 4, 11, 33.4, 33.7, 33.8, 36.5 |
 
 ### Non-functional requirements → tasks
@@ -1517,8 +1539,8 @@ ADR: step 17; NFR-11; AC-40
 | 11 Generated templates | 23 |
 | 12 `IRelationalDatabaseOutboxExpiryQueries` and five dialects | 24, 25 |
 | 13 DynamoDB, DynamoDB.V4, MongoDb, Firestore | 26, 27, 28, 29 |
-| 14 Archiver parameters and expired pass | 30, 31, 32, 32A, 33.9, 33.10, 33.11, 33.12, 36A.1, 36A.2, 36A.3 |
-| 15 `UseOutboxNotifications`, helper, FR-21 check | 34, 35, 36A.4, 36A.5 |
+| 14 Archiver parameters and expired pass | 30, 31, 32, 32A, 33.9, 33.10, 33.11, 33.12, 36A.1, 36A.2, 36A.3, 36B.1 |
+| 15 `UseOutboxNotifications`, helper, FR-21 check | 34, 35, 36A.4, 36A.5, 36B.2 |
 | 16 `UseOutboxArchiver` wiring | 35 |
 | 17 XML docs and release notes | 37 |
 
@@ -1563,7 +1585,7 @@ Reading notes:
 | Success raises nothing | 14.7, 36.6 |
 | Hosted | 34, 35, 36.2 |
 | Max age on the sweep | 20, 22.1, 22.2, 22.3, 22.4, 22.5, 22.6, 33.1 |
-| Archiver | 30-32, 32A, 33.1, 33.2, 33.3, 33.4, 33.5, 33.6, 33.7, 33.8, 33.9, 33.10, 33.11, 33.12, 36A.1, 36A.2, 36A.3 |
+| Archiver | 30-32, 32A, 33.1, 33.2, 33.3, 33.4, 33.5, 33.6, 33.7, 33.8, 33.9, 33.10, 33.11, 33.12, 36A.1, 36A.2, 36A.3, 36B.1 |
 | Store queries | 23-29, 29A, 29B |
 | Content and documents | 18.3 (a notification holds no message), 17, 37 |
 
@@ -1581,7 +1603,7 @@ Reading notes:
 | Two containers, two registries | 36.4 |
 | Caller `args` unchanged | 22.7 |
 | Store ignoring `OnlyExpiredArgsKey` | 30 |
-| Rotating start topic | 32, 33.12 |
+| Rotating start topic | 32, 33.12, 36B.1 |
 | Second step call keeps first options | 34 |
 
 **Key Components (public names)**
@@ -1621,7 +1643,7 @@ These tasks go beyond the criteria, each as risk mitigation:
 - 28, CI step for the Firestore index: the query of task 29 needs the index in the GCP project the CI uses (C-4).
 - 29A, the exclude template's cases that read every topic move behind a large minimum age: a store shared between tests, or between CI runs, cannot fill their page.
 - 36A.2, the token of the async expired pass: `ArchiveAsync` already hands its token to the dispatched pass, and this pins that the expired pass gets it too.
-- 5 (constructor probe, test 3), 11 (kind filter, test 3), 13.11 (shared producer), 14.6 (the four logger files), 17 (atomic clock, test 5), 18.13 (competing readers), 20 (stamp not write time, test 2; no registry, test 3), 21 (four query edge cases), 23 (several topics throw; a max age shorter than the minimum age), 24 (`NotSupportedException`, test 1; the store still read without an expiry key, test 2), 25 (the topic matches exactly on MsSql and MySql, tests 2 and 3), 26 (an empty page without a query; the key's topic without `"Topic"` and the strict cutoff, tests 2 and 3; a key with no topic, tests 4 and 5), 27 (a max age near the limit behind UTC, test 2), 29B (a key with no topic on Sqlite; the sync MongoDb read behind UTC; a Firestore page filled from further reads), 31 (another producer registry, test 6), 32A (the archiver and the registry read the max age once), 33.4 (Expired not chosen, second file), 33.10 (the args of the expired query), 33.11 (a reply's lookup topic and stored topic), 33.12 (the stop once a batch is moved, and one visit per topic), 36A (the order of the passes, the ordinal order of the topics, and the null builder): each pins an ADR decision with no AC of its own.
+- 5 (constructor probe, test 3), 11 (kind filter, test 3), 13.11 (shared producer), 14.6 (the four logger files), 17 (atomic clock, test 5), 18.13 (competing readers), 20 (stamp not write time, test 2; no registry, test 3), 21 (four query edge cases), 23 (several topics throw; a max age shorter than the minimum age), 24 (`NotSupportedException`, test 1; the store still read without an expiry key, test 2), 25 (the topic matches exactly on MsSql and MySql, tests 2 and 3), 26 (an empty page without a query; the key's topic without `"Topic"` and the strict cutoff, tests 2 and 3; a key with no topic, tests 4 and 5), 27 (a max age near the limit behind UTC, test 2), 29B (a key with no topic on Sqlite; the sync MongoDb read behind UTC; a Firestore page filled from further reads), 31 (another producer registry, test 6), 32A (the archiver and the registry read the max age once), 33.4 (Expired not chosen, second file), 33.10 (the args of the expired query), 33.11 (a reply's lookup topic and stored topic), 33.12 (the stop once a batch is moved, and one visit per topic), 36A (the order of the passes, the ordinal order of the topics, and the null builder), 36B.1 (the start topic after a run that fails): each pins an ADR decision with no AC of its own.
 
 No other ADR amendment is needed. Every decision maps to a task.
 
@@ -1631,7 +1653,7 @@ No other ADR amendment is needed. Every decision maps to a task.
 
 The rest of the list:
 - 3 STRUCTURAL;
-- 9 CHARACTERISE, holding 75 items: one per phase that has born-green tests (6, 13, 14, 18, 22, 29B, 33 and 36), and 36A. Seven slice tests, task 7 test 2, task 17 test 5, task 20 tests 2 and 3, task 21 test 4 and task 31 tests 3 and 6, are expected RED, with a fallback to their phase's CHARACTERISE task if they are green on arrival. Task 24 test 2 is green on first run and phase 7 had no CHARACTERISE task when task 24 ran, so task 24 commits it alone as `test:` after its `feat:`, with its RED mutation;
+- 10 CHARACTERISE, holding 77 items: one per phase that has born-green tests (6, 13, 14, 18, 22, 29B, 33 and 36), 36A and 36B. Seven slice tests, task 7 test 2, task 17 test 5, task 20 tests 2 and 3, task 21 test 4 and task 31 tests 3 and 6, are expected RED, with a fallback to their phase's CHARACTERISE task if they are green on arrival. Task 24 test 2 is green on first run and phase 7 had no CHARACTERISE task when task 24 ran, so task 24 commits it alone as `test:` after its `feat:`, with its RED mutation;
 - 2 GENERATE, 23 and 29A;
 - 1 PROJECT;
 - 1 DOC.
