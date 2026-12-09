@@ -1357,7 +1357,7 @@ ADR: steps 15 and 16; Key Component `UseOutboxNotifications` and the `OutboxNoti
     - 🔁 Characterisation — green on first run: the step checks its builder first. RED mutation: remove that check. Confirm the test fails on the exception, because reading `Services` then throws `NullReferenceException`.
     - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
 
-- [ ] **CHARACTERISE: 36B — Born-green tests for the rotation after a failed run and the transaction type of the archiver lookup**
+- [x] **CHARACTERISE: 36B — Born-green tests for the rotation after a failed run and the transaction type of the archiver lookup**
   - Depends on: 36A
   - Why: two things the code of phases 8 and 9 already does have no test that fails if they are lost: after a run that fails, the next run starts at the next topic, and the max age check finds an archiver registered for a transaction type other than `CommittableTransaction`.
   - 2 items, in order. Each item, and each file of an item that lists several, goes through its own `/tdd:test-first`, its own RED mutation and its own approval gate, as the CHARACTERISE rules in the header say. The task ends in one `test:` commit.
