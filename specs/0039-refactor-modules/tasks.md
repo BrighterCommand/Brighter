@@ -2780,7 +2780,7 @@ None. Two items were ruled before this list was approved:
   - Refactoring: Extract Function, Move Function
   - Run with: `/refactor:tidy-first share one public/internal declaration generator between CandidatesGenerator and FixtureMaterialiser and move types generation into its own generator`
 
-- [ ] **STRUCTURAL: T24.10 — Extract section, sequence, refusal and repository helpers to remove Duplicated Code in `modules_api_diff_tests.cs`**
+- [x] **STRUCTURAL: T24.10 — Extract section, sequence, refusal and repository helpers to remove Duplicated Code in `modules_api_diff_tests.cs`**
   - Smell: Duplicated Code — `.claude/commands/refactor/modules_api_diff_tests.cs:137-447` (section slicing ×10), `514-744` (refusal assertion ×6), `109-417`, `507-752` (repository arrange ×13)
   - Refactoring: Extract Function (`Section`, `SequenceFailures`, `RefusedFailures`, `FixtureRepository`, `SyntheticRepository`)
   - Run with: `/refactor:tidy-first extract Section, SequenceFailures, RefusedFailures, FixtureRepository and SyntheticRepository helpers in modules_api_diff_tests.cs`
