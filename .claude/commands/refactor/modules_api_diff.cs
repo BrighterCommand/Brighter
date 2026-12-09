@@ -829,6 +829,8 @@ enum Side
     Head,
 }
 
+sealed record TypeDeclaration(MemberDeclarationSyntax Syntax, string Name, string Kind, TypeParameterListSyntax? TypeParameters, SyntaxTokenList Modifiers, SyntaxList<AttributeListSyntax> Attributes);
+
 sealed record FileSymbols(IReadOnlyList<string> Symbols, IReadOnlyList<SymbolSet> Sets);
 
 sealed record SymbolSetChoice(IReadOnlyList<SymbolSet> Sets, bool Bounded);
@@ -1094,7 +1096,7 @@ static class SurfaceReader
 
         void ReadType(TypeDeclarationSyntax type, string namespaceName, TypeSurface? outer)
         {
-            var surface = Declare(type, type.Identifier.Text, KindOf(type), type.TypeParameterList, type.Modifiers, type.AttributeLists, namespaceName, outer);
+            var surface = Declare(new TypeDeclaration(type, type.Identifier.Text, KindOf(type), type.TypeParameterList, type.Modifiers, type.AttributeLists), namespaceName, outer);
             AddTypeParameterParts(surface, type.TypeParameterList, type.ConstraintClauses);
             foreach (var entry in type.BaseList?.Types ?? [])
             {
@@ -1123,7 +1125,7 @@ static class SurfaceReader
 
         void ReadEnum(EnumDeclarationSyntax enumeration, string namespaceName, TypeSurface? outer)
         {
-            var surface = Declare(enumeration, enumeration.Identifier.Text, "enum", null, enumeration.Modifiers, enumeration.AttributeLists, namespaceName, outer);
+            var surface = Declare(new TypeDeclaration(enumeration, enumeration.Identifier.Text, "enum", null, enumeration.Modifiers, enumeration.AttributeLists), namespaceName, outer);
             foreach (var member in enumeration.Members)
             {
                 AddMember(surface, member, null);
@@ -1132,7 +1134,7 @@ static class SurfaceReader
 
         void ReadDelegate(DelegateDeclarationSyntax declaration, string namespaceName, TypeSurface? outer)
         {
-            var surface = Declare(declaration, declaration.Identifier.Text, "delegate", declaration.TypeParameterList, declaration.Modifiers, declaration.AttributeLists, namespaceName, outer);
+            var surface = Declare(new TypeDeclaration(declaration, declaration.Identifier.Text, "delegate", declaration.TypeParameterList, declaration.Modifiers, declaration.AttributeLists), namespaceName, outer);
             surface.HeaderParts.Add(DeclarationText.DelegateSignature(declaration));
             foreach (var clause in declaration.ConstraintClauses)
             {
@@ -1140,19 +1142,19 @@ static class SurfaceReader
             }
         }
 
-        TypeSurface Declare(MemberDeclarationSyntax declaration, string name, string kind, TypeParameterListSyntax? typeParameters, SyntaxTokenList modifiers, SyntaxList<AttributeListSyntax> attributes, string namespaceName, TypeSurface? outer)
+        TypeSurface Declare(TypeDeclaration type, string namespaceName, TypeSurface? outer)
         {
-            var identity = IdentityOf(namespaceName, outer, name, typeParameters?.Parameters.Count ?? 0);
+            var identity = IdentityOf(namespaceName, outer, type.Name, type.TypeParameters?.Parameters.Count ?? 0);
             if (!surfaces.TryGetValue(identity, out var surface))
             {
-                surface = new TypeSurface(identity, kind, name);
+                surface = new TypeSurface(identity, type.Kind, type.Name);
                 surfaces[identity] = surface;
             }
 
-            surface.Modifiers.UnionWith(modifiers.Select(modifier => modifier.Text));
-            surface.Location ??= new SourceLocation(path, LineOf(FirstToken(declaration, attributes)));
+            surface.Modifiers.UnionWith(type.Modifiers.Select(modifier => modifier.Text));
+            surface.Location ??= new SourceLocation(path, LineOf(FirstToken(type.Syntax, type.Attributes)));
             surface.Modules.Add(ModuleOf(path));
-            surface.IsObsoleteError |= IsObsoleteError(attributes);
+            surface.IsObsoleteError |= IsObsoleteError(type.Attributes);
             return surface;
         }
 
@@ -1173,7 +1175,7 @@ static class SurfaceReader
         {
             var text = DeclarationText.Print(parameterList);
             var location = new SourceLocation(path, LineOf(parameterList.OpenParenToken));
-            Add(surface, new MemberSurface(MemberKey.PrimaryConstructor(parameterList), "ctor .ctor", ["public"], text, text, location, false, false, false, IsPrimaryConstructor: true));
+            Add(surface, new MemberSurface(MemberKey.PrimaryConstructor(parameterList), "ctor .ctor", ["public"], text, text, location, IsQualified: false, IsObsoleteError: false, IsAbstract: false, IsPrimaryConstructor: true));
         }
 
         void ReadTypeMember(TypeSurface owner, MemberDeclarationSyntax member, string? extensionPrefix = null)
@@ -1219,7 +1221,7 @@ static class SurfaceReader
 
             var modifiers = member.Modifiers.Select(modifier => modifier.Text).ToList();
             var location = new SourceLocation(path, LineOf(member is EnumMemberDeclarationSyntax enumMember ? enumMember.Identifier : FirstToken(member, member.AttributeLists)));
-            var surface = new MemberSurface(key.Key, key.KindAndName, modifiers, DeclarationText.MemberText(member, declarator), DeclarationText.Signature(member, declarator), location, key.IsQualified, IsObsoleteError(member.AttributeLists), IsAbstract(owner, member, modifiers));
+            var surface = new MemberSurface(key.Key, key.KindAndName, modifiers, DeclarationText.MemberText(member, declarator), DeclarationText.Signature(member, declarator), location, IsQualified: key.IsQualified, IsObsoleteError: IsObsoleteError(member.AttributeLists), IsAbstract: IsAbstract(owner, member, modifiers));
             Add(owner, surface);
         }
 
