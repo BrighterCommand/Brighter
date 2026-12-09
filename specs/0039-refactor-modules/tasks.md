@@ -2829,7 +2829,7 @@ None. Two items were ruled before this list was approved:
   - Refactoring: Replace Primitive with Object
   - Depends on: the D1 bugfix (removed property crashes `KindAndName`), which must land first as a behaviour change.
 
-- [ ] **STRUCTURAL: T24.19 — Extract the inner blocks of the deeply nested methods to remove Long Function**
+- [x] **STRUCTURAL: T24.19 — Extract the inner blocks of the deeply nested methods to remove Long Function**
   - Smell: Long Function (more than one level of indentation) — two methods remain. One is `Invocation.Parse` in `.claude/commands/refactor/modules_api_diff.cs` (the option loop's nested checks); re-measure its lines when the task starts (S4). The other is `NameScanner.InterpolationHoles` at `.claude/commands/refactor/modules_measure.cs:1269-1304`, which Phase 25 does not change. The other methods the original finding named (`SurfaceScanner.ScanSide`, `ReadHeader`, `ReadMember`, `FindTerminator`, `DirectiveBranches.OtherBranches`) are deleted by T25.14.
   - Refactoring: Extract Function
   - Run with: `/refactor:tidy-first extract the inner blocks of Invocation.Parse and InterpolationHoles`
