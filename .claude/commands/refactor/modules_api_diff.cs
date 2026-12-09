@@ -613,31 +613,20 @@ static class SurfaceComparer
                 : new ApiCandidate("member-signature-changed", before.Identity, member.Key, member.Text, partner.Text, member.Location, partner.Location);
         }
 
-        foreach (var member in before.Members.Where(member => member.IsPublicApi(before)))
+        var matched = MatchedMembers(before, after);
+        foreach (var pair in matched.Where(pair => pair.Head.Signature != pair.Base.Signature))
         {
-            var head = after.Member(member.Key);
-            if (head is not null && head.Signature != member.Signature)
-            {
-                yield return new ApiCandidate("member-signature-changed", before.Identity, member.Key, member.Text, head.Text, member.Location, head.Location);
-            }
+            yield return Changed("member-signature-changed", before.Identity, pair, pair.Base.Text);
         }
 
-        foreach (var member in before.Members.Where(member => member.IsPublicApi(before)))
+        foreach (var pair in matched.Where(pair => !pair.Base.Modifiers.ToHashSet().SetEquals(pair.Head.Modifiers)))
         {
-            var head = after.Member(member.Key);
-            if (head is not null && !member.Modifiers.ToHashSet().SetEquals(head.Modifiers))
-            {
-                yield return new ApiCandidate("member-modifiers-changed", before.Identity, member.Key, member.Text, head.Text, member.Location, head.Location);
-            }
+            yield return Changed("member-modifiers-changed", before.Identity, pair, pair.Base.Text);
         }
 
-        foreach (var member in before.Members.Where(member => member.IsPublicApi(before)))
+        foreach (var pair in matched.Where(pair => pair.Head.IsObsoleteError && !pair.Base.IsObsoleteError))
         {
-            var head = after.Member(member.Key);
-            if (head is not null && head.IsObsoleteError && !member.IsObsoleteError)
-            {
-                yield return new ApiCandidate("member-obsolete-error", before.Identity, member.Key, null, head.Text, member.Location, head.Location);
-            }
+            yield return Changed("member-obsolete-error", before.Identity, pair, null);
         }
 
         foreach (var member in added.Where(member => member.IsAbstract && !paired.Contains(member)))
@@ -645,6 +634,17 @@ static class SurfaceComparer
             yield return new ApiCandidate("member-added-abstract", before.Identity, member.Key, null, member.Text, null, member.Location);
         }
     }
+
+    static IReadOnlyList<(MemberSurface Base, MemberSurface Head)> MatchedMembers(TypeSurface before, TypeSurface after) =>
+        before.Members
+            .Where(member => member.IsPublicApi(before))
+            .Select(member => (Base: member, Head: after.Member(member.Key)))
+            .Where(pair => pair.Head is not null)
+            .Select(pair => (pair.Base, pair.Head!))
+            .ToList();
+
+    static ApiCandidate Changed(string kind, string type, (MemberSurface Base, MemberSurface Head) pair, string? beforeText) =>
+        new(kind, type, pair.Base.Key, beforeText, pair.Head.Text, pair.Base.Location, pair.Head.Location);
 
     static MemberSurface? PairedWith(MemberSurface member, IReadOnlyList<MemberSurface> removed, IReadOnlyList<MemberSurface> added)
     {
