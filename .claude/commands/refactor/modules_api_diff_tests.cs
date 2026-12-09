@@ -21,7 +21,7 @@ var apiDiffPath = Path.Combine(repositoryRoot, ApiDiffScript);
 var failedRows = 0;
 var passedRows = 0;
 
-var preCheck = ApiDiffRun.Invoke(repositoryRoot, apiDiffPath, []);
+var preCheck = ProcessRun.Invoke(repositoryRoot, apiDiffPath, []);
 var preCheckFailures = PreCheckFailures(preCheck).ToList();
 if (preCheckFailures.Count > 0)
 {
@@ -165,7 +165,7 @@ IEnumerable<string> RangeCandidatesFailures()
 
 IEnumerable<string> RangeCandidateFailures(string root, string[] options, string[] expectedCandidates)
 {
-    var run = ApiDiffRun.Invoke(root, apiDiffPath, options);
+    var run = ProcessRun.Invoke(root, apiDiffPath, options);
     if (run.ExitCode != 0)
     {
         yield return $"expected exit 0, got {run.ExitCode}: {run.Stderr}";
@@ -187,7 +187,7 @@ IEnumerable<string> FilesPathsFailures()
     MakeModulesDirectory(repository.Root);
     File.Copy(Path.Combine(caseDirectory, "baseline.json"), Path.Combine(repository.Root, "b.json"));
 
-    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, [.. CommitOptions, "--path", "src/Alpha"]);
+    var run = ProcessRun.Invoke(repository.Root, apiDiffPath, [.. CommitOptions, "--path", "src/Alpha"]);
 
     if (run.ExitCode != 0)
     {
@@ -233,7 +233,7 @@ IEnumerable<string> FilesRangeFailures()
 
 IEnumerable<string> RangeSideFailures(string root, string[] options, string expectedHead, string[] expectedFiles)
 {
-    var run = ApiDiffRun.Invoke(root, apiDiffPath, options);
+    var run = ProcessRun.Invoke(root, apiDiffPath, options);
     if (run.ExitCode != 0)
     {
         yield return $"expected exit 0, got {run.ExitCode}: {run.Stderr}";
@@ -302,7 +302,7 @@ DeterminismResult DeterminismRun(ScratchRepository repository, string caseDirect
         ["LC_ALL"] = locale,
         ["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "0",
     };
-    var run = ApiDiffRun.Run("dotnet", repository.Root, ["run", apiDiffPath, "--", "--out", OutputArgument, "--baseline", "b.json", "--base", "HEAD~1", "--head", "HEAD"], environment);
+    var run = ProcessRun.Run("dotnet", repository.Root, ["run", apiDiffPath, "--", "--out", OutputArgument, "--baseline", "b.json", "--base", "HEAD~1", "--head", "HEAD"], environment);
     var output = Path.Combine(repository.Root, ".work", "modules", "out.json");
     var failure = run.ExitCode == 0 && File.Exists(output) ? null : $"expected exit 0 and an output file, got {run.ExitCode}: {run.Stderr}";
     return new DeterminismResult(failure == null ? File.ReadAllBytes(output) : null, run.Stderr, failure);
@@ -315,7 +315,7 @@ IEnumerable<string> CaseCandidatesFailures(string caseName, string[]? expectedFi
     MakeModulesDirectory(repository.Root);
     File.Copy(Path.Combine(caseDirectory, "baseline.json"), Path.Combine(repository.Root, "b.json"));
 
-    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, [.. CommitOptions, .. extraOptions ?? []]);
+    var run = ProcessRun.Invoke(repository.Root, apiDiffPath, [.. CommitOptions, .. extraOptions ?? []]);
 
     if (run.ExitCode != 0)
     {
@@ -397,7 +397,7 @@ IEnumerable<string> GeneratedFilesFailures()
     CommitGeneratedFilesWithMembers(repository);
     WriteGeneratedFiles(repository.Root);
 
-    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, CommitOptions);
+    var run = ProcessRun.Invoke(repository.Root, apiDiffPath, CommitOptions);
 
     if (run.ExitCode != 0)
     {
@@ -456,7 +456,7 @@ IEnumerable<string> FilesUntrackedFailures()
     MakeModulesDirectory(repository.Root);
     File.Copy(Path.Combine(caseDirectory, "baseline.json"), Path.Combine(repository.Root, "b.json"));
 
-    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, CommitOptions);
+    var run = ProcessRun.Invoke(repository.Root, apiDiffPath, CommitOptions);
 
     if (run.ExitCode != 0)
     {
@@ -483,7 +483,7 @@ IEnumerable<string> FilesWorkingTreeFailures()
     File.Copy(Path.Combine(caseDirectory, "baseline.json"), Path.Combine(repository.Root, "b.json"));
     var scopeBase = repository.Git("rev-parse", "HEAD").Trim();
 
-    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, CommitOptions);
+    var run = ProcessRun.Invoke(repository.Root, apiDiffPath, CommitOptions);
 
     if (run.ExitCode != 0)
     {
@@ -529,7 +529,7 @@ IEnumerable<string> InternalFaultFailures()
     var previous = "previous candidates\n"u8.ToArray();
     File.WriteAllBytes(output, previous);
 
-    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, CommitOptions);
+    var run = ProcessRun.Invoke(repository.Root, apiDiffPath, CommitOptions);
 
     if (run.ExitCode != 70)
     {
@@ -568,7 +568,7 @@ IEnumerable<string> EmptyScopeFailures()
     File.WriteAllText(output, "an earlier file");
     var scopeBase = repository.Git("rev-parse", "HEAD").Trim();
 
-    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, CommitOptions);
+    var run = ProcessRun.Invoke(repository.Root, apiDiffPath, CommitOptions);
 
     if (run.ExitCode != 0)
     {
@@ -614,7 +614,7 @@ IEnumerable<string> PathRefusedFailures(string path)
     MakeModulesDirectory(repository.Root);
     File.WriteAllText(Path.Combine(repository.Root, "b.json"), ValidBaseline);
 
-    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, [.. CommitOptions, "--path", path]);
+    var run = ProcessRun.Invoke(repository.Root, apiDiffPath, [.. CommitOptions, "--path", path]);
 
     if (run.ExitCode != 2)
     {
@@ -645,7 +645,7 @@ IEnumerable<string> PathAcceptedFailures(string path)
     MakeModulesDirectory(repository.Root);
     File.WriteAllText(Path.Combine(repository.Root, "b.json"), ValidBaseline);
 
-    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, [.. CommitOptions, "--path", path]);
+    var run = ProcessRun.Invoke(repository.Root, apiDiffPath, [.. CommitOptions, "--path", path]);
 
     if (run.Stderr.Contains("modules-api-diff: usage:", StringComparison.Ordinal))
     {
@@ -660,7 +660,7 @@ IEnumerable<string> RevisionRefusedFailures(string[] revisionOptions, string nam
     MakeModulesDirectory(repository.Root);
     File.WriteAllText(Path.Combine(repository.Root, "b.json"), ValidBaseline);
 
-    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, ["--out", OutputArgument, "--baseline", "b.json", .. revisionOptions]);
+    var run = ProcessRun.Invoke(repository.Root, apiDiffPath, ["--out", OutputArgument, "--baseline", "b.json", .. revisionOptions]);
 
     if (run.ExitCode != 2)
     {
@@ -694,7 +694,7 @@ IEnumerable<string> BaselineRefusedFailures(string? baselineContent)
         File.WriteAllText(Path.Combine(repository.Root, "b.json"), baselineContent);
     }
 
-    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, ValidOptions);
+    var run = ProcessRun.Invoke(repository.Root, apiDiffPath, ValidOptions);
 
     if (run.ExitCode != 2)
     {
@@ -728,7 +728,7 @@ IEnumerable<string> OutRefusedFailures(Func<string, string> outPath, Action<stri
     var output = outPath(repository.Root);
     var before = FilesUnder(repository.Root);
 
-    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, ["--out", output, "--baseline", "b.json", "--base", "abc"]);
+    var run = ProcessRun.Invoke(repository.Root, apiDiffPath, ["--out", output, "--baseline", "b.json", "--base", "abc"]);
 
     var lines = run.Stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     var failures = new List<string>();
@@ -770,7 +770,7 @@ IEnumerable<string> RootRefusedFailures()
     var output = Path.Combine(modules, "x.json");
     var before = FilesUnder(repository.Root);
 
-    var run = ApiDiffRun.Invoke(subdirectory, apiDiffPath, ["--out", output, "--baseline", "b.json", "--base", "abc"]);
+    var run = ProcessRun.Invoke(subdirectory, apiDiffPath, ["--out", output, "--baseline", "b.json", "--base", "abc"]);
 
     if (run.ExitCode != 2)
     {
@@ -801,7 +801,7 @@ IEnumerable<string> OutAcceptedFailures(Func<string, string> outPath, Action<str
     prepare(repository.Root);
     File.WriteAllText(Path.Combine(repository.Root, "b.json"), ValidBaseline);
 
-    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, ["--out", outPath(repository.Root), "--baseline", "b.json", "--base", "HEAD"]);
+    var run = ProcessRun.Invoke(repository.Root, apiDiffPath, ["--out", outPath(repository.Root), "--baseline", "b.json", "--base", "HEAD"]);
 
     if (run.Stderr.Contains("modules-api-diff: usage:", StringComparison.Ordinal))
     {
@@ -820,7 +820,7 @@ IEnumerable<string> UsageFailures(string[] options, string named)
     using var caseDirectory = CaseDirectory.Create(repositoryRoot);
     using var repository = ScratchRepository.Build(repositoryRoot, caseDirectory.Path, commitHead: true);
 
-    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, options);
+    var run = ProcessRun.Invoke(repository.Root, apiDiffPath, options);
 
     if (run.ExitCode != 2)
     {
@@ -856,7 +856,7 @@ IEnumerable<string> NoUsageErrorFailures(string[] options)
     MakeModulesDirectory(repository.Root);
     File.WriteAllText(Path.Combine(repository.Root, "b.json"), ValidBaseline);
 
-    var run = ApiDiffRun.Invoke(repository.Root, apiDiffPath, options);
+    var run = ProcessRun.Invoke(repository.Root, apiDiffPath, options);
 
     if (run.Stderr.Contains("modules-api-diff: usage:", StringComparison.Ordinal))
     {
@@ -899,7 +899,7 @@ void Row(string name, Func<IEnumerable<string>> assertions)
     }
 }
 
-IEnumerable<string> PreCheckFailures(ApiDiffRun run)
+IEnumerable<string> PreCheckFailures(ProcessRun run)
 {
     if (!ApiDiffExitStatuses.Contains(run.ExitCode))
     {
@@ -1131,7 +1131,7 @@ sealed class ScratchRepository : IDisposable
 
     public string Git(params string[] arguments)
     {
-        var result = ApiDiffRun.Run("git", Root, arguments, fixedCommitIdentity ? FixedIdentityEnvironment() : null);
+        var result = ProcessRun.Run("git", Root, arguments, fixedCommitIdentity ? FixedIdentityEnvironment() : null);
         if (result.ExitCode != 0)
         {
             throw new InvalidOperationException($"git {string.Join(' ', arguments)} failed: {result.Stderr}");
@@ -1203,12 +1203,12 @@ sealed class ScratchRepository : IDisposable
 
 sealed record DeterminismResult(byte[]? Bytes, string Stderr, string? Failure);
 
-sealed record ApiDiffRun(int ExitCode, string Stdout, string Stderr)
+sealed record ProcessRun(int ExitCode, string Stdout, string Stderr)
 {
-    public static ApiDiffRun Invoke(string workingDirectory, string script, string[] scriptArgs) =>
+    public static ProcessRun Invoke(string workingDirectory, string script, string[] scriptArgs) =>
         Run("dotnet", workingDirectory, ["run", script, "--", .. scriptArgs]);
 
-    public static ApiDiffRun Run(string fileName, string workingDirectory, IEnumerable<string> arguments, IReadOnlyDictionary<string, string>? environment = null)
+    public static ProcessRun Run(string fileName, string workingDirectory, IEnumerable<string> arguments, IReadOnlyDictionary<string, string>? environment = null)
     {
         var startInfo = new ProcessStartInfo(fileName)
         {
@@ -1232,6 +1232,6 @@ sealed record ApiDiffRun(int ExitCode, string Stdout, string Stderr)
         var stdoutTask = process.StandardOutput.ReadToEndAsync();
         var stderrTask = process.StandardError.ReadToEndAsync();
         process.WaitForExit();
-        return new ApiDiffRun(process.ExitCode, stdoutTask.Result, stderrTask.Result);
+        return new ProcessRun(process.ExitCode, stdoutTask.Result, stderrTask.Result);
     }
 }
