@@ -87,6 +87,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
             span?.AddTag("db.response.returned_rows", messages.Count);
             return messages;
         }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
+        }
         finally
         {
             Tracer?.EndSpan(span);
@@ -141,6 +146,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
             span?.AddTag("db.response.returned_rows", messages.Count);
             return messages;
         }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
+        }
         finally
         {
             Tracer?.EndSpan(span);
@@ -168,6 +178,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
                     Builders<OutboxMessage>.Filter.Eq(x => x.Dispatched, null),
                     cancellationToken: cancellationToken)
                 .ConfigureAwait(ContinueOnCapturedContext);
+        }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
         }
         finally
         {
@@ -218,12 +233,14 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
                     .ConfigureAwait(ContinueOnCapturedContext);
             }
         }
-        catch (MongoWriteException e)
+        catch (MongoWriteException e) when (e.WriteError.Category == ServerErrorCategory.DuplicateKey)
         {
-            if (e.WriteError.Category != ServerErrorCategory.DuplicateKey)
-            {
-                throw;
-            }
+            return;
+        }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
         }
         finally
         {
@@ -272,6 +289,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
                     .ConfigureAwait(ContinueOnCapturedContext);
             }
         }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
+        }
         finally
         {
             Tracer?.EndSpan(span);
@@ -302,6 +324,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
         {
             var filter = Builders<OutboxMessage>.Filter.In(x => x.MessageId, messageIds.Select(id => id.Value));
             await Collection.DeleteManyAsync(filter, cancellationToken).ConfigureAwait(ContinueOnCapturedContext);
+        }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
         }
         finally
         {
@@ -351,6 +378,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
             span?.AddTag("db.response.returned_rows", messages.Count);
             return messages;
         }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
+        }
         finally
         {
             Tracer?.EndSpan(span);
@@ -390,6 +422,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
 
             return first == null ? new Message() : first.ConvertToMessage();
         }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
+        }
         finally
         {
             Tracer?.EndSpan(span);
@@ -423,6 +460,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
 
             await Collection.UpdateOneAsync(filter, update, cancellationToken: cancellationToken)
                 .ConfigureAwait(ContinueOnCapturedContext);
+        }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
         }
         finally
         {
@@ -460,6 +502,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
 
             await Collection.UpdateManyAsync(filter, update, cancellationToken: cancellationToken)
                 .ConfigureAwait(ContinueOnCapturedContext);
+        }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
         }
         finally
         {
@@ -519,6 +566,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
 
             span?.AddTag("db.response.returned_rows", messages.Count);
             return messages;
+        }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
         }
         finally
         {
@@ -908,6 +960,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
             // The MongoDB store always supports causation tracking, so the replay is always performed.
             return true;
         }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
+        }
         finally
         {
             Tracer?.EndSpan(span);
@@ -990,6 +1047,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
             span?.AddTag("db.response.returned_rows", 1);
             return checked((int)count);
         }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e);
+            throw;
+        }
         finally
         {
             Tracer?.EndSpan(span);
@@ -1013,6 +1075,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
                 .ConfigureAwait(ContinueOnCapturedContext);
             span?.AddTag("db.response.returned_rows", 1);
             return checked((int)count);
+        }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
         }
         finally
         {
@@ -1074,6 +1141,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
 
             span?.AddTag("db.response.returned_rows", counts.Count);
             return counts;
+        }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
         }
         finally
         {
