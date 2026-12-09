@@ -461,7 +461,7 @@ Rows in the script, in the style of `show_me_facts_tests.cs`, give type checking
 
 - Parent requirement: [specs/0040-routing-slips/requirements.md](../../specs/0040-routing-slips/requirements.md)
 - Issue: [#4661](https://github.com/BrighterCommand/Brighter/issues/4661)
-- [ADR 0089](0089-slips-resolver-and-routing.md): the report, rules R0–R16, modes and `--flows-dir`, the `--all` size rule, the texts to compare, and steps 3 to 11
+- [ADR 0089](0089-slips-resolver-and-routing.md): the report, rules R0–R17, modes and `--flows-dir`, the `--all` size rule, the texts to compare, and steps 3 to 11
 - [ADR 0090](0090-approval-sub-flows.md): *What 0092 needs from this ADR*, the gate run contract, the provenance pattern and the template tables
 - [ADR 0091](0091-slip-creation-tamper-detection-and-route-change.md): *What 0092 needs from this ADR*, the inspector table, the installation steps and write order, the checklist items C3, C6, C7 and C9
 - [ADR 0072](0072-show-me-command-resolution-and-output.md): the file-based app and test-script conventions
