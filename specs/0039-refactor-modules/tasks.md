@@ -2729,7 +2729,7 @@ None. Two items were ruled before this list was approved:
 
 ## Phase 24 — Refactoring
 
-*Scheduled by `/refactor:smells` against 9eb9c465a..HEAD on 2026-12-03. Each task is one `refactor:` commit with S1 green and no change to either script's command line or output. Phase 24 runs after Phase 25, and since T25.14 deletes the API diff script's copy of `CSharpLexer`, S11 no longer applies to `modules_api_diff.cs`: a change to `CSharpLexer` is a change to `modules_measure.cs` alone. Ordered small before large.*
+*Scheduled by `/refactor:smells` against 9eb9c465a..HEAD on 2026-12-03. T24.21–T24.31 were added on 2026-12-09 by `/refactor:smells d304852f9..HEAD` (T25.32). Each task is one `refactor:` commit with S1 green and no change to either script's command line or output. Phase 24 runs after Phase 25, and since T25.14 deletes the API diff script's copy of `CSharpLexer`, S11 no longer applies to `modules_api_diff.cs`: a change to `CSharpLexer` is a change to `modules_measure.cs` alone. Ordered small before large.*
 
 - [ ] **STRUCTURAL: T24.1 — Extract the README and command paths into constants to remove Duplicated Code in `spec_text_tests.cs`**
   - Smell: Duplicated Code — `.claude/commands/spec/spec_text_tests.cs:24-119` (about 11 literal README paths beside the unused-there `SpecReadme`)
@@ -2840,3 +2840,73 @@ None. Two items were ruled before this list was approved:
   - Smell: Large Class — `.claude/commands/refactor/modules_api_diff.cs:1021-1603`
   - Refactoring: Extract Class, Move Function
   - Depends on: T24.15, T24.17, T24.18, T24.19.
+
+- [ ] **STRUCTURAL: T24.21 — Extract one `OutermostIdentity` rule to remove Duplicated Code in `modules_api_diff.cs`**
+  - Smell: Duplicated Code — `.claude/commands/refactor/modules_api_diff.cs:494` (`TypeSurface.OutermostIdentity`) and `:941` (`SurfaceReader.OutermostIdentity`) hold the same rule
+  - Refactoring: Extract Function
+  - Run with: `/refactor:tidy-first extract one OutermostIdentity rule shared by TypeSurface and SurfaceReader in modules_api_diff.cs`
+  - Depends on: T25.31. The cited lines are as at `a81bfc600`; re-measure them when the task starts (S4).
+
+- [ ] **STRUCTURAL: T24.22 — Extract the bodyless-callable shaping in `DeclarationText.Shape` to remove Duplicated Code**
+  - Smell: Duplicated Code — `.claude/commands/refactor/modules_api_diff.cs:768-772` (five arms repeat `WithAttributeLists(default).WithBody(null).WithExpressionBody(null).WithSemicolonToken(default)`)
+  - Refactoring: Extract Function (over `BaseMethodDeclarationSyntax`)
+  - Run with: `/refactor:tidy-first extract the shared bodyless-callable shaping from the Shape arms in modules_api_diff.cs`
+  - Depends on: T25.31. The cited lines are as at `a81bfc600`; re-measure them when the task starts (S4).
+
+- [ ] **STRUCTURAL: T24.23 — Extract a `GetOrCompute` helper to remove Duplicated Code in `SourceFiles`**
+  - Smell: Duplicated Code — `.claude/commands/refactor/modules_api_diff.cs:1025-1064` (`SymbolsOf`, `Fragment` and `TextOf` each do `TryGetValue`, compute, store)
+  - Refactoring: Extract Function
+  - Run with: `/refactor:tidy-first extract a GetOrCompute helper for SymbolsOf, Fragment and TextOf in modules_api_diff.cs`
+  - Note: `Fragment` also appends to `parseWarnings` while it computes; keep that, so warnings are still deduplicated and ordered as today.
+  - Depends on: T25.31. The cited lines are as at `a81bfc600`; re-measure them when the task starts (S4).
+
+- [ ] **STRUCTURAL: T24.24 — Move `Warnings` and `BoundWarning` onto `TypeSurfaceSets` to remove Feature Envy**
+  - Smell: Feature Envy — `.claude/commands/refactor/modules_api_diff.cs:929-939` (both read only `TypeSurfaceSets` data)
+  - Refactoring: Move Function
+  - Run with: `/refactor:tidy-first move Warnings and BoundWarning from SurfaceReader onto TypeSurfaceSets in modules_api_diff.cs`
+  - Depends on: T25.31. The cited lines are as at `a81bfc600`; re-measure them when the task starts (S4).
+
+- [ ] **STRUCTURAL: T24.25 — Extract the top-level candidate and warning statements to remove Long Function**
+  - Smell: Long Function — `.claude/commands/refactor/modules_api_diff.cs:33-41` (a tuple-building lambda inside `SelectMany`, and a five-call warning sort and print chain)
+  - Refactoring: Extract Function
+  - Run with: `/refactor:tidy-first extract CandidatesOf(type, filter) and the warning printing from the top-level statements of modules_api_diff.cs`
+  - Depends on: T25.31, and T24.19, which also edits the entry of this file. The cited lines are as at `a81bfc600`; re-measure them when the task starts (S4).
+
+- [ ] **STRUCTURAL: T24.26 — Replace the `bool head` flag with a `Side` to remove a Flag Argument**
+  - Smell: Long Parameter List (flag argument) — `.claude/commands/refactor/modules_api_diff.cs:944-1064, 977` (`TextOf(file, head)`, `Fragment(file, head, set)`, `SurfacesUnder(..., head: true)` and the cache key `(Path, bool Head, string Set)`)
+  - Refactoring: Remove Flag Argument
+  - Run with: `/refactor:tidy-first replace the bool head flag with a Side in SourceFiles in modules_api_diff.cs`
+  - Depends on: T25.31. The cited lines are as at `a81bfc600`; re-measure them when the task starts (S4).
+
+- [ ] **STRUCTURAL: T24.27 — Extract matched pairs from `SurfaceComparer.MemberCandidates` to remove Long Function**
+  - Smell: Long Function / Duplicated Code — `.claude/commands/refactor/modules_api_diff.cs:604-653` (three loops walk the base side's public-API members and look up the head member by key)
+  - Refactoring: Extract Function, then Replace Loop with Pipeline
+  - Run with: `/refactor:tidy-first extract the matched base and head member pairs from MemberCandidates in modules_api_diff.cs`
+  - Note: replaces the retired T24.16. `candidates-order-rules` and every `modules_api_diff_tests.cs` row must stay green with the same output.
+  - Depends on: T25.31. The cited lines are as at `a81bfc600`; re-measure them when the task starts (S4).
+
+- [ ] **STRUCTURAL: T24.28 — Extract a `CaseRow` helper to remove Duplicated Code in `modules_api_diff_tests.cs`**
+  - Smell: Duplicated Code — `.claude/commands/refactor/modules_api_diff_tests.cs` (twenty-two rows write the case name twice, such as `Row("parse-diagnostics", () => CaseCandidatesFailures("parse-diagnostics"))`)
+  - Refactoring: Extract Function
+  - Run with: `/refactor:tidy-first extract a CaseRow(name) helper for the CaseCandidatesFailures rows in modules_api_diff_tests.cs`
+  - Note: This task takes only the row registration; T24.10 owns the section, sequence, refusal and repository helpers.
+  - Depends on: T25.31, and T24.10, which also extracts helpers in this file. The cited lines are as at `a81bfc600`; re-measure them when the task starts (S4).
+
+- [ ] **STRUCTURAL: T24.29 — Introduce parameter objects for `Declare` and `MemberSurface` to remove Long Parameter List**
+  - Smell: Long Parameter List — `.claude/commands/refactor/modules_api_diff.cs:1151` (`Declare` takes 8 parameters) and `:430, 1184, 1230` (`MemberSurface` has 10, and callers pass `false, false, false` positionally)
+  - Refactoring: Introduce Parameter Object (or Preserve Whole Object)
+  - Run with: `/refactor:tidy-first introduce parameter objects for Declare and MemberSurface in modules_api_diff.cs`
+  - Depends on: T25.31, and T24.26. The cited lines are as at `a81bfc600`; re-measure them when the task starts (S4).
+
+- [ ] **STRUCTURAL: T24.30 — Introduce `Scope` and declaration-context objects to remove Data Clumps**
+  - Smell: Data Clumps — `.claude/commands/refactor/modules_api_diff.cs` (`scopeBase`/`scopeHead` through `ScopeFiles.Changed`, `TrackedChanges`, `IsGenerated`, `ContentOf` and `Serialise`; `namespaceName`/`outer` through `ReadMembers`, `ReadMember`, `ReadType`, `ReadEnum`, `ReadDelegate` and `Declare`)
+  - Refactoring: Introduce Parameter Object
+  - Run with: `/refactor:tidy-first introduce a Scope record for scopeBase and scopeHead and a context record for namespaceName and outer in modules_api_diff.cs`
+  - Depends on: T25.31, and T24.3, T24.4 and T24.26; all edit the same methods, and T24.4 changes `ContentOf` first. The cited lines are as at `a81bfc600`; re-measure them when the task starts (S4).
+
+- [ ] **STRUCTURAL: T24.31 — Encapsulate `TypeSurface`'s state to remove Mutable Data and Feature Envy**
+  - Smell: Mutable Data / Feature Envy — `.claude/commands/refactor/modules_api_diff.cs:440-502, 997-1023, 1160-1163` (public setters on `Location` and `IsObsoleteError`; public mutable `Members`, `Modifiers`, `BaseList`, `HeaderParts` and `Modules`; `Declare`, `Merged` and `GiveAccessOfPrimaryConstructor` fill them from outside)
+  - Refactoring: Encapsulate Collection, Remove Setting Method, Move Function
+  - Run with: `/refactor:tidy-first encapsulate TypeSurface state and move declaration merging into TypeSurface in modules_api_diff.cs`
+  - Note: replaces the retired T24.17.
+  - Depends on: T25.31, and T24.27 and T24.29. The cited lines are as at `a81bfc600`; re-measure them when the task starts (S4).
