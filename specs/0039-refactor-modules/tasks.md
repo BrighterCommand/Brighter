@@ -2904,7 +2904,7 @@ None. Two items were ruled before this list was approved:
   - Run with: `/refactor:tidy-first introduce a Scope record for scopeBase and scopeHead and a context record for namespaceName and outer in modules_api_diff.cs`
   - Depends on: T25.31, and T24.3, T24.4 and T24.26; all edit the same methods, and T24.4 changes `ContentOf` first. The cited lines are as at `a81bfc600`; re-measure them when the task starts (S4).
 
-- [ ] **STRUCTURAL: T24.31 — Encapsulate `TypeSurface`'s state to remove Mutable Data and Feature Envy**
+- [x] **STRUCTURAL: T24.31 — Encapsulate `TypeSurface`'s state to remove Mutable Data and Feature Envy**
   - Smell: Mutable Data / Feature Envy — `.claude/commands/refactor/modules_api_diff.cs:440-502, 997-1023, 1160-1163` (public setters on `Location` and `IsObsoleteError`; public mutable `Members`, `Modifiers`, `BaseList`, `HeaderParts` and `Modules`; `Declare`, `Merged` and `GiveAccessOfPrimaryConstructor` fill them from outside)
   - Refactoring: Encapsulate Collection, Remove Setting Method, Move Function
   - Run with: `/refactor:tidy-first encapsulate TypeSurface state and move declaration merging into TypeSurface in modules_api_diff.cs`
