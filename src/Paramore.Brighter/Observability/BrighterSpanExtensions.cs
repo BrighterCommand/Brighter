@@ -23,6 +23,8 @@ THE SOFTWARE. */
 #endregion
 
 using System;
+using System.Diagnostics;
+using System.Threading;
 
 namespace Paramore.Brighter.Observability;
 
@@ -31,6 +33,21 @@ namespace Paramore.Brighter.Observability;
 /// </summary>
 public static class BrighterSpanExtensions
 {
+   /// <summary>
+   /// Records a cancellation event when the caller cancelled the operation, or an exception and error status on failure.
+   /// </summary>
+   /// <param name="tracer">The tracer that owns the span.</param>
+   /// <param name="span">The operation span, if tracing is enabled.</param>
+   /// <param name="exception">The exception observed by the operation.</param>
+   /// <param name="cancellationToken">The caller's token. Omit for an operation without a caller token.</param>
+   public static void RecordException(this IAmABrighterTracer tracer, Activity? span, Exception exception, CancellationToken cancellationToken = default)
+   {
+       if (exception is OperationCanceledException && cancellationToken.IsCancellationRequested)
+           BrighterTracer.RecordCancellation(span);
+       else
+           tracer.AddExceptionToSpan(span, [exception]);
+   }
+
    ///<summary>
    /// Provide a string representation of the command processor operation
    /// </summary>

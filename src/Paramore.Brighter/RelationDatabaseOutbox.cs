@@ -218,6 +218,11 @@ namespace Paramore.Brighter
                     },
                     cancellationToken).ConfigureAwait(ContinueOnCapturedContext);
             }
+            catch (Exception ex)
+            {
+                Tracer?.RecordException(span, ex, cancellationToken);
+                throw;
+            }
             finally
             {
                 Tracer?.EndSpan(span);
@@ -264,6 +269,11 @@ namespace Paramore.Brighter
                     connection => InitBulkAddDbCommand(messages.ToList(), connection, includeDataRef, includeCausation, causationId),
                     () => logger.LogWarning("MsSqlOutbox: At least one message already exists in the outbox"),
                     cancellationToken).ConfigureAwait(ContinueOnCapturedContext);
+            }
+            catch (Exception ex)
+            {
+                Tracer?.RecordException(span, ex, cancellationToken);
+                throw;
             }
             finally
             {
