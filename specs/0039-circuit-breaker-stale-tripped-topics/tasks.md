@@ -3570,7 +3570,7 @@ On these backends "held" means an injected delay at the client's transport bound
   - Covers: FR-9.1, AC-51.
   - Depends on: T3.106, T3.108, T3.110
 
-- [ ] **PROJECT: T3.112 - Phase 3i verification**
+- [x] **PROJECT: T3.112 - Phase 3i verification**
   - Regenerate the trip store suites: no diff. Run the CircuitBreaker tests on DynamoDB V3 and V4 (net9.0 and net10.0), MongoDb, and Spanner on the emulator. Every generated cancellation case takes the held branch, except Firestore's.
   - For each task that passed, the PR description says `Fixes #4807`, `Fixes #4805` or `Fixes #4801`, so each issue closes on merge. Do not close an issue by hand. An issue whose task is `[!]` stays open and is not named.
   - Covers: AC-51, NFR-12.
