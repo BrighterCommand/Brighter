@@ -2885,7 +2885,7 @@ None. Two items were ruled before this list was approved:
   - Note: replaces the retired T24.16. `candidates-order-rules` and every `modules_api_diff_tests.cs` row must stay green with the same output.
   - Depends on: T25.31. The cited lines are as at `a81bfc600`; re-measure them when the task starts (S4).
 
-- [ ] **STRUCTURAL: T24.28 — Extract a `CaseRow` helper to remove Duplicated Code in `modules_api_diff_tests.cs`**
+- [x] **STRUCTURAL: T24.28 — Extract a `CaseRow` helper to remove Duplicated Code in `modules_api_diff_tests.cs`**
   - Smell: Duplicated Code — `.claude/commands/refactor/modules_api_diff_tests.cs` (twenty-two rows write the case name twice, such as `Row("parse-diagnostics", () => CaseCandidatesFailures("parse-diagnostics"))`)
   - Refactoring: Extract Function
   - Run with: `/refactor:tidy-first extract a CaseRow(name) helper for the CaseCandidatesFailures rows in modules_api_diff_tests.cs`
