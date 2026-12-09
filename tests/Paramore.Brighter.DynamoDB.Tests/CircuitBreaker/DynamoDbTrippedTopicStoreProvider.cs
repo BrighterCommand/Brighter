@@ -34,6 +34,7 @@ using Paramore.Brighter.Base.Test.CircuitBreaker;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.DynamoDb;
 using Paramore.Brighter.DynamoDB.Tests.CircuitBreaker.TrippedTopics;
+using Paramore.Brighter.DynamoDB.Tests.TestDoubles;
 using Paramore.Brighter.Outbox.DynamoDB;
 
 namespace Paramore.Brighter.DynamoDB.Tests.CircuitBreaker;
@@ -85,20 +86,25 @@ public sealed class DynamoDbTrippedTopicStoreProvider : IAmATrippedTopicStorePro
     }
 
     /// <summary>
-    /// Reports the backend as not held: held-backend cancellation on DynamoDB is not tested, because a second client
-    /// cannot hold a conditional write, which fails fast rather than blocking; tracked in issue #4807.
+    /// Holds the backend with an injected delay at the SDK's HTTP transport, below the store, that ends on the token
+    /// the SDK passes down.
     /// </summary>
-    /// <param name="holdFor">How long a held backend would stay held; unused because the backend is not held.</param>
+    /// <param name="holdFor">How long each request is delayed before it is forwarded.</param>
     public async Task<TrippedTopicStoreCancellationSetup> PrepareCancellationAsync(TimeSpan holdFor)
     {
         var counter = new TrippedTopicStoreOperationCounter();
         await EnsureTableAsync();
-        var store = new DynamoDbTrippedTopicStore(CreateCountingClient(counter), _tableName!);
+        var hold = new HoldingHttpMessageHandler(holdFor);
+        var store = new DynamoDbTrippedTopicStore(CreateCountingClient(counter, new HoldingHttpClientFactory(hold)), _tableName!);
 
         return new TrippedTopicStoreCancellationSetup(
             store,
-            storeHeld: false,
-            release: () => ValueTask.CompletedTask,
+            storeHeld: true,
+            release: () =>
+            {
+                hold.Release();
+                return ValueTask.CompletedTask;
+            },
             counter);
     }
 
@@ -133,11 +139,13 @@ public sealed class DynamoDbTrippedTopicStoreProvider : IAmATrippedTopicStorePro
         _tableName = request.TableName;
     }
 
-    private static AmazonDynamoDBClient CreateCountingClient(TrippedTopicStoreOperationCounter counter)
+    private static AmazonDynamoDBClient CreateCountingClient(
+        TrippedTopicStoreOperationCounter counter, HttpClientFactory? httpClientFactory = null)
     {
-        var client = new AmazonDynamoDBClient(
-            new BasicAWSCredentials("FakeAccessKey", "FakeSecretKey"),
-            new AmazonDynamoDBConfig { ServiceURL = "http://localhost:8000" });
+        var config = new AmazonDynamoDBConfig { ServiceURL = "http://localhost:8000" };
+        if (httpClientFactory is not null)
+            config.HttpClientFactory = httpClientFactory;
+        var client = new AmazonDynamoDBClient(new BasicAWSCredentials("FakeAccessKey", "FakeSecretKey"), config);
         client.BeforeRequestEvent += (_, _) => counter.Increment();
         return client;
     }
