@@ -2866,7 +2866,7 @@ None. Two items were ruled before this list was approved:
   - Run with: `/refactor:tidy-first move Warnings and BoundWarning from SurfaceReader onto TypeSurfaceSets in modules_api_diff.cs`
   - Depends on: T25.31. The cited lines are as at `a81bfc600`; re-measure them when the task starts (S4).
 
-- [ ] **STRUCTURAL: T24.25 — Extract the top-level candidate and warning statements to remove Long Function**
+- [x] **STRUCTURAL: T24.25 — Extract the top-level candidate and warning statements to remove Long Function**
   - Smell: Long Function — `.claude/commands/refactor/modules_api_diff.cs:33-41` (a tuple-building lambda inside `SelectMany`, and a five-call warning sort and print chain)
   - Refactoring: Extract Function
   - Run with: `/refactor:tidy-first extract CandidatesOf(type, filter) and the warning printing from the top-level statements of modules_api_diff.cs`
