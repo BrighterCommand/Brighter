@@ -2742,7 +2742,7 @@ None. Two items were ruled before this list was approved:
   - Run with: `/refactor:tidy-first rename ApiDiffRun to ProcessRun in modules_api_diff_tests.cs since it also runs git`
   - Depends on: T25.29, the last Phase 25 task that edits `modules_api_diff_tests.cs`, and T25.32, whose overlap check runs first. The cited lines have already moved (`ApiDiffRun` is now at `:1151`) and Phase 25 moves them again, so find the code by its content (S4).
 
-- [ ] **STRUCTURAL: T24.3 — Extract `Git.Run` to remove Duplicated Code in `modules_api_diff.cs`**
+- [x] **STRUCTURAL: T24.3 — Extract `Git.Run` to remove Duplicated Code in `modules_api_diff.cs`**
   - Smell: Duplicated Code — `.claude/commands/refactor/modules_api_diff.cs:80-92, 162-176, 262-285` (the git process sequence three times)
   - Refactoring: Extract Function
   - Run with: `/refactor:tidy-first extract a Git.Run helper returning exit code and stdout from RootCheck, RevisionCheck and ScopeFiles.Git`
