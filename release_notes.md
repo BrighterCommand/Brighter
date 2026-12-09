@@ -2,6 +2,14 @@
 
 ## Master
 
+### SNS FIFO topic with an SQS Standard queue (#4637)
+
+A PubSub `SqsSubscription` in the AWS SDK V3 and V4 gateways can now subscribe a Standard queue
+to a FIFO topic, which SNS has supported since 2023. Previously the subscription threw
+`InvalidOperationException` unless the queue and topic types matched. The queue receives the
+messages without FIFO ordering or deduplication. A Standard topic with a FIFO queue is still
+rejected, because SNS cannot deliver from a Standard topic to a FIFO queue.
+
 ### SQS requeue delay validation and FIFO ordering (#4691)
 
 The AWS SDK V3 and V4 SQS consumers now throw `ArgumentOutOfRangeException` for requeue

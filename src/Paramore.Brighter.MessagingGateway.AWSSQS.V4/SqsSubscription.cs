@@ -158,8 +158,10 @@ public class SqsSubscription : Subscription, IUseBrighterDeadLetterSupport, IUse
         QueueAttributes = queueAttributes ?? SqsAttributes.Empty;
         TopicAttributes = topicAttributes ?? SnsAttributes.Empty;
 
-        if (channelType == ChannelType.PubSub && QueueAttributes.Type != TopicAttributes.Type)
-            throw new InvalidOperationException(" For PubSub channels, you must set both queue and topic attribute to the same Type (default Standard)");
+        // SNS can deliver from a FIFO topic to a standard queue (message ordering and deduplication are lost),
+        // but it cannot deliver from a standard topic to a FIFO queue.
+        if (channelType == ChannelType.PubSub && TopicAttributes.Type == SqsType.Standard && QueueAttributes.Type == SqsType.Fifo)
+            throw new InvalidOperationException("For PubSub channels, a FIFO queue must subscribe to a FIFO topic; set the topic attribute Type to Fifo");
 
         ChannelType = channelType;
         FindTopicBy = findTopicBy;
