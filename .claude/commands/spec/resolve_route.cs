@@ -242,6 +242,9 @@ internal static class SlipSyntax
     public static IReadOnlyList<(string Step, string Producer, string MarkerWriter)> StepGateCommands(IReadOnlyList<string> lines) =>
         StepRows(lines).Select(cells => (cells[0], cells[2], cells[5])).ToList();
 
+    public static IReadOnlyList<(string Step, string Kind, string Producer)> StepKindProducers(IReadOnlyList<string> lines) =>
+        StepRows(lines).Select(cells => (cells[0], cells[1], cells[2])).ToList();
+
     public static IReadOnlyList<(string Step, string Kind)> StepKinds(IReadOnlyList<string> lines) =>
         StepRows(lines).Select(cells => (cells[0], cells[1])).ToList();
 
@@ -478,7 +481,7 @@ internal static class SlipValidator
     private static IReadOnlyList<Violation> SlipRules(string name, IReadOnlyList<string> lines, ApprovalTable table) =>
         SlipSyntax.StepCount(lines) == 0
             ? [NoSteps(name)]
-            : [.. DuplicateSteps(SlipSyntax.StepNames(lines)), .. DuplicateMarkers(SlipSyntax.StepMarkers(lines)), .. UnknownCommands(SlipSyntax.StepCommands(lines)), .. SharedProducers(SlipSyntax.StepProducers(lines)), .. MissingKinds(SlipSyntax.StepKinds(lines)), .. KnownKindArtefacts(SlipSyntax.StepKindArtefacts(lines)), .. DuplicateKnownKinds(SlipSyntax.StepKinds(lines)), .. GateNotAdjacent(SlipSyntax.StepGateCommands(lines)), .. SelfApproval(SlipSyntax.StepGateCommands(lines)), .. StepsAfterHandOff(SlipSyntax.LinesAfterHandOff(lines)), .. KindsWithoutEntry(SlipSyntax.StepKinds(lines), table), .. LastStepNotTasks(SlipSyntax.LastStep(lines)), .. HandOffNotImplement(SlipSyntax.HandOffCommand(lines)), .. BadDetours(SlipSyntax.Detours(lines), SlipSyntax.StepNames(lines))];
+            : [.. DuplicateSteps(SlipSyntax.StepNames(lines)), .. DuplicateMarkers(SlipSyntax.StepMarkers(lines)), .. UnknownCommands(SlipSyntax.StepCommands(lines)), .. SharedProducers(SlipSyntax.StepProducers(lines)), .. MissingKinds(SlipSyntax.StepKinds(lines)), .. KnownKindArtefacts(SlipSyntax.StepKindArtefacts(lines)), .. DuplicateKnownKinds(SlipSyntax.StepKinds(lines)), .. GateNotAdjacent(SlipSyntax.StepGateCommands(lines)), .. SelfApproval(SlipSyntax.StepGateCommands(lines)), .. StepsAfterHandOff(SlipSyntax.LinesAfterHandOff(lines)), .. KindsWithoutEntry(SlipSyntax.StepKinds(lines), table), .. LastStepNotTasks(SlipSyntax.LastStep(lines)), .. TasksWithoutInputs(SlipSyntax.StepKindProducers(lines)), .. HandOffNotImplement(SlipSyntax.HandOffCommand(lines)), .. BadDetours(SlipSyntax.Detours(lines), SlipSyntax.StepNames(lines))];
 
     private static IReadOnlyList<Violation> NameMismatch(string stem, string path, string declared) =>
         declared == stem ? [] : [NameMismatchViolation(path, declared)];
@@ -533,6 +536,18 @@ internal static class SlipValidator
     private static Violation LastStepNotTasksViolation(string step) =>
         new("R13", "last-step-not-tasks", step, "last step not tasks",
             $"The last step, {step}, is not the tasks step (kind tasks, tasks.md, .tasks-approved).");
+
+    private static IReadOnlyList<Violation> TasksWithoutInputs(IReadOnlyList<(string Step, string Kind, string Producer)> steps) =>
+        steps.Any(step => step.Kind is "requirements" or "design")
+            ? []
+            : steps
+                .Where(step => step.Kind == "tasks" && step.Producer == "/spec:tasks")
+                .Select(step => TasksWithoutInputsViolation(step.Step, step.Producer))
+                .ToList();
+
+    private static Violation TasksWithoutInputsViolation(string step, string command) =>
+        new("R17", "tasks-without-inputs", step, "tasks without inputs",
+            $"{command} produces the tasks step, {step}, but the slip has no requirements or design step for it to break down.");
 
     private static IReadOnlyList<Violation> KindsWithoutEntry(IReadOnlyList<(string Step, string Kind)> stepKinds, ApprovalTable table) =>
         table.Fault is not null
