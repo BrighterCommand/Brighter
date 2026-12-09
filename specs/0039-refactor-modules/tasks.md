@@ -2898,7 +2898,7 @@ None. Two items were ruled before this list was approved:
   - Run with: `/refactor:tidy-first introduce parameter objects for Declare and MemberSurface in modules_api_diff.cs`
   - Depends on: T25.31, and T24.26. The cited lines are as at `a81bfc600`; re-measure them when the task starts (S4).
 
-- [ ] **STRUCTURAL: T24.30 — Introduce `Scope` and declaration-context objects to remove Data Clumps**
+- [x] **STRUCTURAL: T24.30 — Introduce `Scope` and declaration-context objects to remove Data Clumps**
   - Smell: Data Clumps — `.claude/commands/refactor/modules_api_diff.cs` (`scopeBase`/`scopeHead` through `ScopeFiles.Changed`, `TrackedChanges`, `IsGenerated`, `ContentOf` and `Serialise`; `namespaceName`/`outer` through `ReadMembers`, `ReadMember`, `ReadType`, `ReadEnum`, `ReadDelegate` and `Declare`)
   - Refactoring: Introduce Parameter Object
   - Run with: `/refactor:tidy-first introduce a Scope record for scopeBase and scopeHead and a context record for namespaceName and outer in modules_api_diff.cs`
