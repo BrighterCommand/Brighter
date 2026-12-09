@@ -3553,7 +3553,7 @@ On these backends "held" means an injected delay at the client's transport bound
   - Covers: AC-51 (feasibility). Issue #4801.
   - Depends on: T3.104
 
-- [ ] **CHARACTERISE: T3.110 - A cancelled Spanner trip store call ends while its gRPC call is held**
+- [x] **CHARACTERISE: T3.110 - A cancelled Spanner trip store call ends while its gRPC call is held**
   - **USE COMMAND**: `/tdd:test-first when a spanner trip store call is cancelled while its grpc call is held should end the call with the cancellation`
   - Test location: "tests/Paramore.Brighter.Gcp.Tests/Spanner/CircuitBreaker"
   - Test should verify:
