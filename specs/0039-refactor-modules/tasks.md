@@ -2853,7 +2853,7 @@ None. Two items were ruled before this list was approved:
   - Run with: `/refactor:tidy-first extract the shared bodyless-callable shaping from the Shape arms in modules_api_diff.cs`
   - Depends on: T25.31. The cited lines are as at `a81bfc600`; re-measure them when the task starts (S4).
 
-- [ ] **STRUCTURAL: T24.23 — Extract a `GetOrCompute` helper to remove Duplicated Code in `SourceFiles`**
+- [x] **STRUCTURAL: T24.23 — Extract a `GetOrCompute` helper to remove Duplicated Code in `SourceFiles`**
   - Smell: Duplicated Code — `.claude/commands/refactor/modules_api_diff.cs:1025-1064` (`SymbolsOf`, `Fragment` and `TextOf` each do `TryGetValue`, compute, store)
   - Refactoring: Extract Function
   - Run with: `/refactor:tidy-first extract a GetOrCompute helper for SymbolsOf, Fragment and TextOf in modules_api_diff.cs`
