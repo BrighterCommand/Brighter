@@ -95,21 +95,9 @@ static class RootCheck
 {
     public static void Verify()
     {
-        var startInfo = new ProcessStartInfo("git")
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
-        startInfo.ArgumentList.Add("rev-parse");
-        startInfo.ArgumentList.Add("--show-toplevel");
+        var git = Git.Run(["rev-parse", "--show-toplevel"]);
 
-        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("could not start git");
-        var output = process.StandardOutput.ReadToEndAsync();
-        process.StandardError.ReadToEndAsync();
-        process.WaitForExit();
-
-        var topLevel = process.ExitCode == 0 ? Path.GetFullPath(output.Result.Trim()) : null;
+        var topLevel = git.ExitCode == 0 ? Path.GetFullPath(git.StandardOutput.Trim()) : null;
         var current = Path.GetFullPath(Directory.GetCurrentDirectory());
         if (topLevel is null || !string.Equals(Path.TrimEndingDirectorySeparator(topLevel), Path.TrimEndingDirectorySeparator(current), StringComparison.Ordinal))
         {
@@ -177,30 +165,40 @@ static class RevisionCheck
 {
     public static string Verify(string option, string revision)
     {
+        var git = Git.Run(["rev-parse", "--verify", "--quiet", $"{revision}^{{commit}}"]);
+        if (git.ExitCode != 0)
+        {
+            throw new UsageException($"{option} {revision} names no commit");
+        }
+
+        return git.StandardOutput.Trim();
+    }
+}
+
+static class Git
+{
+    public static GitResult Run(IReadOnlyList<string> arguments)
+    {
         var startInfo = new ProcessStartInfo("git")
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
         };
-        startInfo.ArgumentList.Add("rev-parse");
-        startInfo.ArgumentList.Add("--verify");
-        startInfo.ArgumentList.Add("--quiet");
-        startInfo.ArgumentList.Add($"{revision}^{{commit}}");
+        foreach (var argument in arguments)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
 
         using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("could not start git");
         var output = process.StandardOutput.ReadToEndAsync();
         process.StandardError.ReadToEndAsync();
         process.WaitForExit();
-
-        if (process.ExitCode != 0)
-        {
-            throw new UsageException($"{option} {revision} names no commit");
-        }
-
-        return output.Result.Trim();
+        return new GitResult(process.ExitCode, output.Result);
     }
 }
+
+sealed record GitResult(int ExitCode, string StandardOutput);
 
 sealed record ChangedFile(string Path, string Status);
 
@@ -229,7 +227,7 @@ static class ScopeFiles
     {
         try
         {
-            return string.Join("\n", Git(["show", $"{revision}:{path}"]));
+            return string.Join("\n", GitFields(["show", $"{revision}:{path}"]));
         }
         catch (InvalidOperationException)
         {
@@ -253,21 +251,21 @@ static class ScopeFiles
     {
         if (file.Status == "deleted")
         {
-            return string.Join("\n", Git(["show", $"{scopeBase}:{file.Path}"]));
+            return string.Join("\n", GitFields(["show", $"{scopeBase}:{file.Path}"]));
         }
 
-        return scopeHead is null ? File.ReadAllText(file.Path) : string.Join("\n", Git(["show", $"{scopeHead}:{file.Path}"]));
+        return scopeHead is null ? File.ReadAllText(file.Path) : string.Join("\n", GitFields(["show", $"{scopeHead}:{file.Path}"]));
     }
 
     static IEnumerable<ChangedFile> TrackedChanges(string scopeBase, string? scopeHead, string[] pathspecs)
     {
-        var fields = Git(["diff", "--name-status", "-z", "--no-renames", scopeBase, .. (scopeHead is null ? [] : new[] { scopeHead }), "--", .. pathspecs]);
+        var fields = GitFields(["diff", "--name-status", "-z", "--no-renames", scopeBase, .. (scopeHead is null ? [] : new[] { scopeHead }), "--", .. pathspecs]);
         return Enumerable.Range(0, fields.Length / 2)
             .Select(index => new ChangedFile(fields[index * 2 + 1], StatusName(fields[index * 2])));
     }
 
     static IEnumerable<ChangedFile> UntrackedFiles(string[] pathspecs) =>
-        Git(["ls-files", "--others", "--exclude-standard", "-z", "--", .. pathspecs])
+        GitFields(["ls-files", "--others", "--exclude-standard", "-z", "--", .. pathspecs])
             .Select(path => new ChangedFile(path, "added"));
 
     static string StatusName(string code) => code switch
@@ -277,29 +275,15 @@ static class ScopeFiles
         _ => "modified",
     };
 
-    static string[] Git(string[] arguments)
+    static string[] GitFields(string[] arguments)
     {
-        var startInfo = new ProcessStartInfo("git")
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
-        foreach (var argument in arguments)
-        {
-            startInfo.ArgumentList.Add(argument);
-        }
-
-        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("could not start git");
-        var output = process.StandardOutput.ReadToEndAsync();
-        process.StandardError.ReadToEndAsync();
-        process.WaitForExit();
-        if (process.ExitCode != 0)
+        var result = Git.Run(arguments);
+        if (result.ExitCode != 0)
         {
             throw new InvalidOperationException($"git {string.Join(' ', arguments)} failed");
         }
 
-        return output.Result.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        return result.StandardOutput.Split('\0', StringSplitOptions.RemoveEmptyEntries);
     }
 }
 
