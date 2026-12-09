@@ -31,6 +31,7 @@ using Paramore.Brighter.Base.Test.CircuitBreaker;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.MongoDB.Tests.CircuitBreaker.TrippedTopics;
 using Paramore.Brighter.MongoDb;
+using Paramore.Brighter.MongoDb.Tests.TestDoubles;
 using Paramore.Brighter.Outbox.MongoDb;
 
 namespace Paramore.Brighter.MongoDb.Tests.CircuitBreaker;
@@ -63,21 +64,29 @@ public sealed class MongoDbTrippedTopicStoreProvider : IAmATrippedTopicStoreProv
         (int)await Collection().CountDocumentsAsync(FilterDefinition<BsonDocument>.Empty);
 
     /// <summary>
-    /// Reports the backend as not held: held-backend cancellation on MongoDb is not tested, because a
-    /// <c>CommandStartedEvent</c> handler on a second client cannot block the store's commands, and one on the store's own
-    /// client blocks synchronously inside the driver, where the token cannot interrupt it; tracked in issue #4805.
+    /// Holds the backend with a TCP proxy, below the driver, that drops the server's replies once armed, so the driver
+    /// waits on the token it was given until it is cancelled.
     /// </summary>
-    /// <param name="holdFor">How long a held backend would stay held; unused because the backend is not held.</param>
-    public Task<TrippedTopicStoreCancellationSetup> PrepareCancellationAsync(TimeSpan holdFor)
+    /// <param name="holdFor">Unused: the proxy drops replies until the setup is released.</param>
+    public async Task<TrippedTopicStoreCancellationSetup> PrepareCancellationAsync(TimeSpan holdFor)
     {
         var counter = new TrippedTopicStoreOperationCounter();
-        var store = new MongoDbTrippedTopicStore(ConfigurationFor(CreateCountingClient(counter)));
+        var server = new MongoUrl(Const.ConnectionString).Server;
+        var proxy = new HeldReplyProxy(server.Host, server.Port);
+        proxy.Start();
+        var store = new MongoDbTrippedTopicStore(ConfigurationFor(CreateCountingClient(counter, proxy.Port)));
+        await store.ReadLiveAsync(new TripWindow(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(1)));
+        proxy.HoldReplies();
 
-        return Task.FromResult(new TrippedTopicStoreCancellationSetup(
+        return new TrippedTopicStoreCancellationSetup(
             store,
-            storeHeld: false,
-            release: () => ValueTask.CompletedTask,
-            counter));
+            storeHeld: true,
+            release: () =>
+            {
+                proxy.Dispose();
+                return ValueTask.CompletedTask;
+            },
+            counter);
     }
 
     public async Task DeleteStoreAsync()
@@ -104,9 +113,14 @@ public sealed class MongoDbTrippedTopicStoreProvider : IAmATrippedTopicStoreProv
             }
         };
 
-    private static IMongoClient CreateCountingClient(TrippedTopicStoreOperationCounter counter)
+    private static IMongoClient CreateCountingClient(TrippedTopicStoreOperationCounter counter, int? proxyPort = null)
     {
         var settings = MongoClientSettings.FromConnectionString(Const.ConnectionString);
+        if (proxyPort is not null)
+        {
+            settings.Server = new MongoServerAddress("127.0.0.1", proxyPort.Value);
+            settings.DirectConnection = true;
+        }
         settings.ClusterConfigurator = builder => builder.Subscribe<CommandStartedEvent>(started =>
         {
             if (Array.IndexOf(s_countedCommands, started.CommandName) >= 0)
