@@ -1314,7 +1314,7 @@ ADR: steps 15 and 16; Key Component `UseOutboxNotifications` and the `OutboxNoti
     - Mitigates: a source-breaking interface change, which C-2 rules out.
     - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
 
-- [ ] **CHARACTERISE: 36A — Born-green tests for lines of phases 8 and 9 that no test fails without**
+- [x] **CHARACTERISE: 36A — Born-green tests for lines of phases 8 and 9 that no test fails without**
   - Depends on: 33, 36
   - Why: phases 8 and 9 left some production lines that no test fails without. Each item pins one of them with its RED mutation.
   - 5 items, in order. Each item, and each file of an item that lists several, goes through its own `/tdd:test-first`, its own RED mutation and its own approval gate, as the CHARACTERISE rules in the header say. The task ends in one `test:` commit.
