@@ -3514,7 +3514,7 @@ On these backends "held" means an injected delay at the client's transport bound
   - Covers: FR-10.5, NFR-3, AC-51. Issue #4807.
   - Depends on: T3.104
 
-- [ ] **CHARACTERISE: T3.106 - The DynamoDB V4 trip store takes the same held branch**
+- [x] **CHARACTERISE: T3.106 - The DynamoDB V4 trip store takes the same held branch**
   - **USE COMMAND**: `/tdd:test-first when a dynamodb v4 trip store call is cancelled while its http request is held should end the call with the cancellation`
   - Test location: "tests/Paramore.Brighter.DynamoDB.V4.Tests/CircuitBreaker"
   - Test should verify:
