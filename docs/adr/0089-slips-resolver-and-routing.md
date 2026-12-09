@@ -112,7 +112,7 @@ The Decision also depends on these words, which this ADR introduces:
 | Is `requirements.md` part of this route? | Every command assumes it is | `known_kinds.requirements` |
 | May implementation start? | `implement.md` lists the three markers | `hand_off.precondition` |
 | Which phase does `/spec:review` review? | Fixed marker order | `next.kind` |
-| What does approving a `design` step do? | Steps written into `approve.md` | `steps[design].approval_subflow`, from the approval table |
+| What does approving a `design` step do? | Steps written into `approve.md` | `steps[{step}].approval_subflow`, from the approval table |
 | Is `.current-spec` usable? | Each command checks in its own way, if it checks at all | `current_spec.state` and `stop` |
 
 The table has the same shape in every row: a routing decision lives in prose that an agent interprets, separately in each command. That arrangement has three consequences:
@@ -396,7 +396,7 @@ Commands are compared as their full text after runs of spaces are collapsed to o
 
 #### The validity rules
 
-The resolver reports every violation, not only the first. When R0 fires, the slip has no usable steps, so the resolver evaluates only R0 and R12 (b) and (c), which check the table. It skips R1–R11 and R13–R16. Violations are ordered by rule id, then by slip order. `stop.message` quotes the first violation. Each violation is reported as `{rule, code, step, detail, message}`.
+The resolver reports every violation, not only the first. When R0 fires, the slip has no usable steps, so the resolver evaluates only R0 and R12 (b) and (c), which check the table. It skips R1–R11 and R13–R17. Violations are ordered by rule id, then by slip order. `stop.message` quotes the first violation. Each violation is reported as `{rule, code, step, detail, message}`.
 
 | Rule | Code | Rule (FR-3 clause) | Message template |
 | --- | --- | --- | --- |
@@ -689,7 +689,7 @@ Numbered in commit order. Structural steps add files that nothing yet reads. Eac
 1. **Prerequisite, 0090.** 0090's `design` sub-flow commands exist under `.claude/commands/adr/`, so that `approvals.md` can name them without violating R12 (c).
 2. **Structural.** Add `.claude/flows/feature.flow` and `.claude/flows/approvals.md`. No command reads them yet.
 3. **Structural.** Add `resolve_route.cs` with the argument grammar, usage errors (exit `1`), `ReportWriter`, and an empty `--definition` report. Model the exit constants on `show_me_facts.cs:10-12`.
-4. **Behavioural.** Add `SlipReader`, `ApprovalTableReader`, `CommandCatalogue` and `SlipValidator`, giving `--definition` mode its R0–R16 output. Each rule gets a 0092 fixture first.
+4. **Behavioural.** Add `SlipReader`, `ApprovalTableReader`, `CommandCatalogue` and `SlipValidator`, giving `--definition` mode its R0–R17 output. Each rule gets a 0092 fixture first.
 5. **Behavioural.** Add `--spec` mode: `SpecStateReader` and `RouteResolver`, covering steps, `known_kinds`, gates, preconditions and their messages, the stray and out-of-order lists, `next` from the ladder, detours, sub-flows and `approve_steps`. Run it against every legacy spec under `specs/`. `0036-universal-transport-conformance-tests`, `0031-test_naming_conventions` and `0028-box-provisioning-rdd-role-interfaces` (with its `.code-approved`) must each give the hand-off.
 6. **Behavioural.** Add `--current` and `--all` modes, `CurrentSpecLocator`, and the stop ladder. Use the missing/empty/stale wording that `show-me.md:51-56` already uses.
 7. **Behavioural, 0091.** `RouteRecordInspector` fills `tampered` and `route_change`. Until 0091 lands, they report `{false, null, null}` and `null`. No starter writes `.flow` before then.

@@ -106,7 +106,7 @@ A starter copies a flow definition into the spec as `.flow` and writes `.flow.re
 | 1 | No target, or a target that is not a flow name (`[a-z][a-z0-9-]*`), or a `--flows-dir` value holding `$`, a backtick, `"` or `\` | Stop | Route usage |
 | 2 | A resolver run fails 0089's tooling-fault test: the `--current` run here, or the `--definition` run of row 4 | Stop | 0089's tooling-fault message |
 | 3 | `current_spec.state` is not `ok`, or the report's `spec` holds `$`, a backtick, `"` or `\` | Stop | `stop.message` for the state, which carries FR-20's recoveries (`/spec:switch`, `/spec:new`). Route spec name for the characters. A `stop` whose reason is `tampered` or `invalid` does **not** stop `/spec:route`, because those are the states it repairs |
-| 4 | `--definition {flow}` reports `valid` false: a missing definition, or any R0 to R16 fault in the definition or in `approvals.md` (AC-37, AC-68) | Stop | Route target not usable |
+| 4 | `--definition {flow}` reports `valid` false: a missing definition, or any R0 to R17 fault in the definition or in `approvals.md` (AC-37, AC-68) | Stop | Route target not usable |
 | 5 | In the `--current` report of row 2, `flow.name` equals the target, `valid` is true, `tampered.value` is false, and `route_change` is `null` or its `to` equals the target. A legacy spec asking for `feature` stops here (FR-17), unless the log's last entry has a target flow that differs from the slip's, which narrows FR-17 as *Scope* says | Stop | Already on target |
 | 6 | No reason was given, and the question asked for one is dismissed or answered empty (AC-35) | Stop | No reason |
 | 7 | Otherwise | Run the write order (*The write order*, W0 to W5) | A failed step prints Installation failed, naming what was written (nothing, at W0) |

@@ -192,7 +192,7 @@ Each prints one `FAIL {check}: {message}` line per failed assertion and ends wit
                           tasks row (R12 b) and a missing command (R12 c)
   flows-duplicate-entry/  feature.flow (copy); approvals.md with two tasks rows (R12 b)
   flows-spike-entry/      approvals.md: primary's rows plus `| spike | (empty) |`
-  flows-rules/            one definition per rule (r00-malformed.flow … r16-name-mismatch.flow,
+  flows-rules/            one definition per rule (r00-malformed.flow … r16-name-mismatch.flow, r17-tasks-without-inputs.flow, r14-r17-order.flow,
                           r15-detour-command.flow, r15-detour-return.flow); approvals.md
   specs/                  cases (below); each holds a README.md naming its purpose
   expect/                 {name}.json, one per expectation
@@ -332,7 +332,7 @@ Each script is one file with its registry (for `spec_text_tests.cs`) at the top 
 | FR-24: `feature` with `.flow` and record | R `feature-slip` |
 | FR-24: `light` cases; `bugfix` cases; another flow-specific kind | rows FR-25 and FR-28 below; R `evaluation-ready` (AC-54) |
 | FR-24: unknown flow name; nonexistent command | R `unknown-flow` (AC-44); `r04-unknown-command`, `copy-invalid` (AC-3, AC-70) |
-| FR-24: zero steps; duplicate steps; last step not `tasks` | R `r01-no-steps`, `r02-duplicate-step`, `r13-last-not-tasks` (AC-3); also `r03`, `r05`, `r14`, `r16` (AC-3), `r06`, `r07`, `r08`, `r09` (AC-53), `r00-malformed` |
+| FR-24: zero steps; duplicate steps; last step not `tasks` | R `r01-no-steps`, `r02-duplicate-step`, `r13-last-not-tasks` (AC-3); also `r03`, `r05`, `r14`, `r16` (AC-3), `r17-tasks-without-inputs` (AC-96), `r14-r17-order` (violation order, ADR 0089), `r06`, `r07`, `r08`, `r09` (AC-53), `r00-malformed` |
 | FR-24: stray marker; ignored `.code-approved` | R `legacy-stray-ignored` (added with `bugfix`, step 5), `route-changed-light`; existing 0028 |
 | FR-24: self-approval; step after hand-off | R `r10-self-approval` (AC-72), `r11-step-after-hand-off` |
 | FR-24: kind with no entry; two entries for one kind | R `spike-step` on `flows` and on `flows-spike-entry` (AC-74); `legacy-nothing` on `flows-duplicate-entry`; R12 (c) on `flows-invalid` |
