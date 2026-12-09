@@ -3565,7 +3565,7 @@ On these backends "held" means an injected delay at the client's transport bound
   - Covers: FR-10.5, NFR-3, NFR-11, AC-51. Issue #4801. Spanner runs locally only (NFR-12's exception).
   - Depends on: T3.109
 
-- [ ] **DOC: T3.111 - Say in ADR 0093 how cancellation is proven on each store**
+- [x] **DOC: T3.111 - Say in ADR 0093 how cancellation is proven on each store**
   - In ADR 0093's backend table (*Cancellation and `StoreTimeout`* column) and in the `PrepareCancellationAsync` row, say that DynamoDB, MongoDb and Spanner are held by an injected delay at the client's transport boundary, naming each mechanism. Firestore stays not held (#4812). Add an amendment line to the Status section.
   - Covers: FR-9.1, AC-51.
   - Depends on: T3.106, T3.108, T3.110
