@@ -24,29 +24,24 @@ THE SOFTWARE. */
 
 using System;
 using System.Diagnostics;
+using System.Threading.Tasks;
 using Paramore.Brighter.MessagingGateway.RMQ.Async;
 using Paramore.Brighter.RMQ.Async.Tests.TestDoubles;
 using Xunit;
 
-namespace Paramore.Brighter.RMQ.Async.Tests.MessagingGateway.Reactor;
+namespace Paramore.Brighter.RMQ.Async.Tests.MessagingGateway.Proactor;
 
-/// <summary>
-/// When the RMQ async consumer requeues a message with a delay but native delay is not supported,
-/// it should delegate to the producer's SendWithDelay instead of blocking the message pump
-/// with Task.Delay. This ensures the pump thread is freed immediately while the scheduler handles
-/// the delayed redelivery.
-/// </summary>
+/// <summary>The native scheduler accepts a delayed retry without blocking the message pump for the delay.</summary>
 [Trait("Category", "RMQ")]
-[Collection("RMQ")]
-public class RmqMessageConsumerDelayTests : IDisposable
+public class RmqMessageConsumerDelayTestsAsync : IAsyncDisposable
 {
-    private readonly IAmAMessageProducerSync _messageProducer;
-    private readonly IAmAChannelSync _channel;
+    private readonly IAmAMessageProducerAsync _messageProducer;
+    private readonly IAmAChannelAsync _channel;
     private readonly Message _message;
 
-    public RmqMessageConsumerDelayTests()
+    public RmqMessageConsumerDelayTestsAsync()
     {
-        // Arrange - Exchange without native delay support (supportDelay defaults to false)
+        //Arrange
         var rmqConnection = new RmqMessagingGatewayConnection
         {
             AmpqUri = new AmqpUriSpecification(new Uri("amqp://guest:guest@localhost:5672/%2f")),
@@ -67,10 +62,10 @@ public class RmqMessageConsumerDelayTests : IDisposable
             channelName: queueName,
             routingKey: topic,
             requestType: typeof(MyCommand),
-            messagePumpType: MessagePumpType.Reactor);
+            messagePumpType: MessagePumpType.Proactor);
 
         _channel = new ChannelFactory(new RmqMessageConsumerFactory(rmqConnection))
-            .CreateSyncChannel(subscription);
+            .CreateAsyncChannel(subscription);
 
         new QueueFactory(rmqConnection, queueName, new RoutingKeys(topic), isDurable: subscription.IsDurable)
             .CreateAsync()
@@ -79,33 +74,31 @@ public class RmqMessageConsumerDelayTests : IDisposable
     }
 
     [Fact]
-    public void When_requeuing_with_delay_should_not_block_pump()
+    public async Task When_requeuing_with_delay_should_not_block_pump()
     {
-        // Arrange - send and receive a message
-        _messageProducer.Send(_message);
-        var received = _channel.Receive(TimeSpan.FromMilliseconds(10000));
-        Assert.NotEqual(MessageType.MT_NONE, received.Header.MessageType);
+        //Arrange
+        await _messageProducer.SendAsync(_message);
+        var received = await _channel.ReceiveAsync(TimeSpan.FromMilliseconds(10000));
+        Assert.False(received.IsEmpty);
 
-        // Act - requeue with a significant delay (5 seconds)
+        //Act
         var stopwatch = Stopwatch.StartNew();
-        var result = _channel.Requeue(received, TimeSpan.FromSeconds(5));
+        var result = await _channel.RequeueAsync(received, TimeSpan.FromSeconds(5));
         stopwatch.Stop();
 
-        // Assert - requeue should return true
+        //Assert
         Assert.True(result, "Requeue should succeed");
 
-        // Assert - requeue should complete quickly, proving Task.Delay is NOT used to block the pump
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(2),
             $"Requeue should not block with Task.Delay; took {stopwatch.Elapsed.TotalSeconds:F1}s");
 
-        // Assert - message should be available on the queue (published via producer through exchange)
-        var requeued = _channel.Receive(TimeSpan.FromMilliseconds(10000));
+        var requeued = await _channel.ReceiveAsync(TimeSpan.FromMilliseconds(10000));
         Assert.Equal(_message.Body.Value, requeued.Body.Value);
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         _channel.Dispose();
-        _messageProducer.Dispose();
+        await _messageProducer.DisposeAsync();
     }
 }

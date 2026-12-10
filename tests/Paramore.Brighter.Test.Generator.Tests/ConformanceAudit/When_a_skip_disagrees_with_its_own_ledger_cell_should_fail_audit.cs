@@ -33,7 +33,6 @@ public class LedgerCellAgreementAuditTests
     // The Nack-redelivers behaviour: column FR-16 of the conformance ledger.
     private const string NACK_TEMPLATE = "When_nacking_a_message_it_should_be_redelivered";
 
-
     [Fact]
     public void When_a_test_is_skipped_but_its_cell_says_pass_should_report_a_violation()
     {
@@ -103,13 +102,11 @@ public class LedgerCellAgreementAuditTests
         Assert.Equal(1, result.FilesChecked);
     }
 
-
     [Fact]
     public void When_checking_the_real_tree_every_generated_skip_should_agree_with_its_own_ledger_cell()
     {
         // Arrange
-        var repoRoot = FindRepoRoot(AppContext.BaseDirectory)
-            ?? throw new InvalidOperationException("Could not locate repo root from AppContext.BaseDirectory.");
+        var repoRoot = TestRepository.FindRepoRoot();
         var ledgerPath = Path.Combine(
             repoRoot, "specs", "0036-universal-transport-conformance-tests", "conformance-status.md");
 
@@ -191,17 +188,5 @@ public class LedgerCellAgreementAuditTests
         }
 
         public void Dispose() => Directory.Delete(RepoRoot, recursive: true);
-    }
-
-    private static string? FindRepoRoot(string startDir)
-    {
-        var dir = new DirectoryInfo(startDir);
-        while (dir != null)
-        {
-            if (Directory.Exists(Path.Combine(dir.FullName, "tests", "Paramore.Brighter.Kafka.Tests")))
-                return dir.FullName;
-            dir = dir.Parent;
-        }
-        return null;
     }
 }

@@ -64,7 +64,6 @@ namespace Paramore.Brighter.Outbox.DynamoDB.V4
         private readonly IAmazonDynamoDB _client;
         private readonly LoadConfig _loadConfig;
         private readonly BatchGetConfig _batchGetConfig;
-        private readonly SaveConfig _saveConfig;
         private readonly DeleteConfig _deleteConfig;
         private readonly FromQueryConfig _fromQueryConfig;
         private readonly FromScanConfig _fromScanConfig;
@@ -114,7 +113,6 @@ namespace Paramore.Brighter.Outbox.DynamoDB.V4
                 ConsistentRead = true
             };
 
-            _saveConfig = new SaveConfig { OverrideTableName = _configuration.TableName };
             _deleteConfig = new DeleteConfig { OverrideTableName = _configuration.TableName, };
             _fromQueryConfig = new FromQueryConfig { OverrideTableName = _configuration.TableName };
             _fromScanConfig = new FromScanConfig { OverrideTableName = _configuration.TableName };
@@ -1452,11 +1450,20 @@ namespace Paramore.Brighter.Outbox.DynamoDB.V4
 
         private async Task WriteMessageToOutbox(CancellationToken cancellationToken, MessageItem messageToStore)
         {
-            await _context.SaveAsync(
-                    messageToStore,
-                    _saveConfig,
-                    cancellationToken)
-                .ConfigureAwait(ContinueOnCapturedContext);
+            var request = new PutItemRequest
+            {
+                TableName = _configuration.TableName,
+                Item = _context.ToDocument(messageToStore, _toDocumentConfig).ToAttributeMap(),
+                ConditionExpression = "attribute_not_exists(MessageId)"
+            };
+            try
+            {
+                await _client.PutItemAsync(request, cancellationToken).ConfigureAwait(ContinueOnCapturedContext);
+            }
+            catch (ConditionalCheckFailedException)
+            {
+                // A duplicate Add keeps the original payload and its dispatch state.
+            }
         }
 
         private CancellationTokenSource CreateTimeoutSource(int outBoxTimeout = -1)
