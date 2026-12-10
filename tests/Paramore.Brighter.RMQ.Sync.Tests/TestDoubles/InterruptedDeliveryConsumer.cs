@@ -1,9 +1,9 @@
 #region Licence
 /* The MIT License (MIT)
-Copyright © 2014 Ian Cooper <ian_hammond_cooper@yahoo.co.uk>
+Copyright © 2026 Avtandil Ushikishvili <a.ushikishvili@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the “Software”), to deal
+of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights
 to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
 copies of the Software, and to permit persons to whom the Software is
@@ -12,37 +12,22 @@ furnished to do so, subject to the following conditions:
 The above copyright notice and this permission notice shall be included in
 all copies or substantial portions of the Software.
 
-THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
 AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE. */
-
 #endregion
 
-using System;
+using Paramore.Brighter.MessagingGateway.RMQ.Sync;
+using RabbitMQ.Client;
 
-namespace Paramore.Brighter.MessagingGateway.RMQ.Async
+namespace Paramore.Brighter.RMQ.Sync.Tests.TestDoubles;
+
+internal sealed class InterruptedDeliveryConsumer(RmqMessagingGatewayConnection connection, ChannelName queue, RoutingKey topic)
+    : RmqMessageConsumer(connection, queue, topic, isDurable: true, makeChannels: OnMissingChannel.Assume)
 {
-    internal static class UnixTimestamp
-    {
-        private static readonly DateTime s_unixEpoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-
-        public static DateTime DateTimeFromUnixTimestampSeconds(long seconds)
-        {
-            return s_unixEpoch.AddSeconds(seconds);
-        }
-
-        public static long GetCurrentUnixTimestampSeconds()
-        {
-            return (long)(DateTime.UtcNow - s_unixEpoch).TotalSeconds;
-        }
-
-        public static long GetUnixTimestampSeconds(DateTime dateTime)
-        {
-            return (long)(dateTime - s_unixEpoch).TotalSeconds;
-        }
-    }
+    internal void CloseDeliveryChannel() => Channel!.Close();
 }

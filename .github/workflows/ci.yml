@@ -370,8 +370,8 @@ jobs:
           dotnet-version: |
             9.0.x
             10.0.x
-      - name: Start RabbitMQ with the delayed-message plugin
-        run: docker compose -f docker-compose-rmq-native-delay.yaml up --build -d --wait --wait-timeout 120
+      - name: Start stock RabbitMQ for native retry tests
+        run: docker compose -f docker-compose-rmq-native-delay.yaml up -d --wait --wait-timeout 120
       - name: Verify unprivileged broker startup
         run: |
           docker compose -f docker-compose-rmq-native-delay.yaml exec -T rabbitmq-native-delay sh -ec '
@@ -382,6 +382,10 @@ jobs:
         run: |
           dotnet test tests/Paramore.Brighter.RMQ.Async.Tests/Paramore.Brighter.RMQ.Async.Tests.csproj --filter "Category=RMQNativeDelay" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions
           dotnet test tests/Paramore.Brighter.RMQ.Sync.Tests/Paramore.Brighter.RMQ.Sync.Tests.csproj --filter "Category=RMQNativeDelay" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions
+      - name: Recover waiting retries across a broker restart
+        run: |
+          export RMQ_RESTART_TEST_CONTAINER=$(docker compose -f docker-compose-rmq-native-delay.yaml ps -q rabbitmq-native-delay)
+          dotnet test tests/Paramore.Brighter.RMQ.Async.Tests -f net10.0 --filter "Category=RMQRestart" --configuration Release
       - name: Broker logs
         if: failure()
         run: docker compose -f docker-compose-rmq-native-delay.yaml logs

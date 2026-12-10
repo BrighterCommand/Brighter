@@ -32,6 +32,19 @@ namespace Paramore.Brighter
     public class ChannelFailureException : Exception
     {
         /// <summary>
+        /// A transport can set this key to <c>true</c> in <see cref="Exception.Data"/> on a
+        /// permanent requeue error. The pump stops and releases the original delivery.
+        /// This preserves the exception type and details for callers using the consumer directly.
+        /// </summary>
+        public const string StopPumpOnRequeueFailureKey = "Paramore.Brighter.StopPumpOnRequeueFailure";
+
+        /// <summary>
+        /// The transport still holds the original delivery and can retry the failed requeue
+        /// on that delivery. The pump retries the transfer without invoking the handler again.
+        /// </summary>
+        public bool RetryOnSameDelivery { get; init; }
+
+        /// <summary>
         /// Initializes a new instance of the <see cref="ChannelFailureException"/> class.
         /// </summary>
         public ChannelFailureException() : base() { }
