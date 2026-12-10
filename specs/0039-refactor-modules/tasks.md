@@ -1469,6 +1469,33 @@ None. Two items were ruled before this list was approved:
   - Acceptance: each item holds.
   - Traces to: ADR 0094 step 8; FR-1, FR-20, FR-21, FR-26; NFR-3, NFR-4; AC-4, AC-34, AC-35, AC-37, AC-38, AC-39, AC-56, AC-72, AC-77. Depends on: T13.3.
 
+- [ ] **DOC: T13.5 — Evaluate's L4 finds the step in `steps[]` by kind, not in `known_kinds`** *(finding F1 of the T13.4 hand run)*
+  - Do: in `modules-evaluate.md`'s L4 (line 29), replace "Find the step by kind: `known_kinds.evaluation`" with wording that finds the step whose `kind` is `evaluation` in the route report's `steps[]`, and keeps the two stops (not on the route, and another producer). The resolver's `known_kinds` holds only `requirements`, `design` and `tasks`, and the `evaluation` step has `known_kind: false`, so the text as written always stops with the Not on the route template. The `{step}` and `{producer}` of the Another producer template then read from that step's `name` and `producer`.
+  - Before editing: check whether `spec_text_tests.cs` or `resolve_route_tests.cs` pins the L4 text, and change the pin with the text. The edit needs a session restart (S5).
+  - Verification: S1 stays green. On a spec on flow `refactor-modules`, `/refactor:modules-evaluate` passes L4 and reaches L5. On a spec whose route lacks an `evaluation` step it prints the Not on the route template.
+  - Traces to: ADR 0094 *The resolution ladder* (the step is "found by kind `evaluation`", that is in `steps[]`); FR-26; T13.4 hand run, 2026-12-09, finding F1 (`baselines.md`, "T13.4"). Depends on: T13.4.
+
+- [ ] **DOC: T13.6 — Approve's L4 says which step is N and which is N+1, in the route report's terms** *(finding F2)*
+  - Do: in `modules-approve.md`'s L4 (line 29), the sentence "`steps[N].marker_writer` and `steps[N+1].marker_writer` must both be `/refactor:modules-approve`, with N the gated step and N+1 the step that follows it" reads against the route report as `requirements` (the gated step, whose `gate.approves` is `evaluation`) and `design`, whose marker writer is `/spec:approve design`, so the check fails on the correct slip. Reword it so that N is the step the gate approves (`gate.approves`, here `evaluation`) and N+1 is the gated step itself (`requirements`), as *The gate's work* already uses them.
+  - Before editing: check whether `spec_text_tests.cs` pins the L4 text. The edit needs a session restart (S5).
+  - Verification: S1 stays green. On `refactor-modules` the C10 check passes without the reader having to reinterpret N. A slip whose gated step or approved step has another marker writer still prints the Not on the route template.
+  - Traces to: ADR 0094 gate run contract (N and N+1); FR-20, FR-26; T13.4 hand run, 2026-12-09, finding F2 (AC-4 and the later runs). Depends on: T13.4.
+
+- [ ] **DOC: T13.7 — The `mod-*` routing fixtures carry a Record line, or the hand tasks say they need real GO files** *(finding F3; owner decision)*
+  - Context: `mod-evaluated`, `mod-evaluation-approved`, `mod-requirements-written`, `mod-requirements-approved` and `mod-leftover-marker` under `.claude/test-fixtures/routing/specs/` have a 3-line `evaluation.md` with no `**Record**` line and a one-line `baseline.json` (SHA-256 `ca3d163b…`). Approve's row 5b reads that line, so every one of them stops with "Record digest is none" before the gate can ask or write. AC-72's second half, and AC-38's four states, could not run on them as shipped. In T13.4 they were run by copying 0041's real GO `evaluation.md`, `baseline.json` and `suggestion.md` into a scratch copy (`baselines.md`, AC-72 and AC-38).
+  - Do, one of (owner chooses):
+    - (a) give each of the five fixtures an `evaluation.md` with a `## Baseline` section whose `**Record**` line holds the SHA-256 of its own `baseline.json`, so row 5b passes. Drafting still needs a real evaluation, so T13.4's AC-72 and AC-38 text says that the runs that draft `requirements.md` use real GO files; or
+    - (b) leave the fixtures as stubs and change only the hand-task text of AC-72 and AC-38 to say so.
+  - Verification: the resolver fixture tests stay green (`dotnet run .claude/commands/spec/resolve_route_tests.cs`). With (a), `/refactor:modules-approve` on `mod-evaluated` reaches the first question.
+  - Traces to: ADR 0094 row 5b; FR-26; AC-38, AC-72; T13.4 hand run, 2026-12-09, finding F3. Depends on: T13.4.
+
+- [ ] **DOC: T13.8 — The first question's options say that Approve proceeds against a NO-GO or RESHAPE verdict** *(finding F4; owner decision)*
+  - Context: on a `NO-GO` verdict the first question warns, but its options are still `Approve` and `Cancel`. In T13.4's AC-37 run the owner asked whether `Approve` accepts the findings. It does not: it proceeds against the verdict and records the bypass (`**Evaluation verdict**: … — approved against this verdict on {date}` and `Bypassed findings`). Only the warning line says so.
+  - Do: in `modules-approve.md` (the text after the registered "Gate, first question" template, lines 164 to 174), when the verdict is not `GO`, give the options labels and descriptions that say it, for example `Approve (proceed against {verdict})` with the description "Does not agree with the findings. Records them as bypassed in requirements.md", and `Cancel`. Keep the `GO` options and the registered "Gate, first question" template text as they are. State that the options are for the non-`GO` case only, and that the gate still accepts no other option and no `--force`. Owner to approve the label wording.
+  - Before editing: check whether a test pins `Approve` as the only first-question option. The edit needs a session restart (S5).
+  - Verification: S1 stays green. On a `GO` verdict the options are `Approve` and `Cancel`. On `NO-GO` and `RESHAPE` the first option's label names the verdict.
+  - Traces to: ADR 0094 gate (the verdict is advisory and the bypass is recorded); FR-20, FR-21; AC-37; T13.4 hand run, 2026-12-10, finding F4. Depends on: T13.4.
+
 ## Phase 14 — Design and tasks producers
 
 *ADR 0094 step 9. Depends on Phase 13.*
