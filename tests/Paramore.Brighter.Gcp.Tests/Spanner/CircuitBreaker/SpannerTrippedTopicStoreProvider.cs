@@ -1,4 +1,4 @@
-#region Licence
+﻿#region Licence
 /* The MIT License (MIT)
 Copyright © 2026 Ian Cooper <ian_hammond_cooper@yahoo.co.uk>
 
@@ -62,21 +62,38 @@ public sealed class SpannerTrippedTopicStoreProvider : IAmATrippedTopicStoreProv
     }
 
     /// <summary>
-    /// Reports the backend as not held: held-backend cancellation on Spanner is not tested, because the emulator aborts a
-    /// concurrent read-write transaction instead of blocking it; tracked in issue #4801.
+    /// Holds the backend with a TCP proxy in front of the emulator, below the Spanner client, that drops the emulator's
+    /// replies once armed, so the gRPC call waits on the token it was given until it is cancelled.
     /// </summary>
-    /// <param name="holdFor">How long a held backend would stay held; unused because the backend is not held.</param>
+    /// <param name="holdFor">Unused: the proxy drops replies until the setup is released.</param>
     public async Task<TrippedTopicStoreCancellationSetup> PrepareCancellationAsync(TimeSpan holdFor)
     {
         await CreateTableAsync();
         var counter = new TrippedTopicStoreOperationCounter();
-        var store = new SpannerTrippedTopicStore(new RecordingConnectionProvider(_connectionProvider, counter), _tableName);
+        var (host, port) = EmulatorEndpoint();
+        var proxy = new HeldReplyProxy(host, port);
+        proxy.Start();
+        var proxied = new ProxiedSpannerConnectionProvider(new SpannerTestHelper().Configuration.ConnectionString, proxy.Port);
+        var store = new SpannerTrippedTopicStore(new RecordingConnectionProvider(proxied, counter), _tableName);
+        await store.ReadLiveAsync(new TripWindow(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(1)));
+        proxy.HoldReplies();
 
         return new TrippedTopicStoreCancellationSetup(
             store,
-            storeHeld: false,
-            release: () => ValueTask.CompletedTask,
+            storeHeld: true,
+            release: () =>
+            {
+                proxy.Dispose();
+                return ValueTask.CompletedTask;
+            },
             counter);
+    }
+
+    private static (string Host, int Port) EmulatorEndpoint()
+    {
+        var address = Environment.GetEnvironmentVariable("SPANNER_EMULATOR_HOST") ?? "localhost:9010";
+        var separator = address.LastIndexOf(':');
+        return (address[..separator], int.Parse(address[(separator + 1)..]));
     }
 
     public async Task DeleteStoreAsync()

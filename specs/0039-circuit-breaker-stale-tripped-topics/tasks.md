@@ -64,6 +64,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
      -> T3.71 (V4 store, same suite) -> T3.72, T3.73 (V4 parity) -> T3.74
   3f T3.75 (configuration) -> T3.76 (Firestore store, generated suite) -> T3.76a, T3.76b (ABORTED retry, 500-topic write batches) -> T3.77..T3.87 (validation, TTL, '/', explicit null, 501 rows, expiry, purge) -> T3.88
   3g T3.89 (remove gap marks), T3.90 (retirement check) -> T3.91, T3.92 (audit) -> T3.93..T3.95 (ADR 0089, release notes, Docs list) -> T3.96 (verification)
+  3i T3.105, T3.106 (DynamoDB V3, V4), T3.107 -> T3.108 (MongoDb), T3.109 -> T3.110 (Spanner) -> T3.111 (ADR 0093) -> T3.112 (verification)
 ```
 
 ---
@@ -3251,7 +3252,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.76
   - References: ADR 0093 *How trip rows are removed*.
 
-- [!] **PROJECT: T3.88 - Phase 3f verification: Firestore, with no composite index** <!-- RALPH-FAILED: the Google Cloud run (no composite index, AC-53) cannot be made locally; owner chose to check it in CI (gcp-ci). Local checks passed 2026-12-04: regeneration left no diff; Paramore.Brighter.Firestore and Paramore.Brighter.Outbox.Firestore build for all four targets, 0 warnings; Category=Firestore on the emulator 85 pass, 1 skipped (#4813), 15 known Inbox failures (CreateInbox has no emulator hook) on net9.0 and net10.0; ci.yml gcp-ci filter does not exclude Category=Firestore. -->
+- [x] **PROJECT: T3.88 - Phase 3f verification: Firestore, with no composite index** <!-- Local checks passed 2026-12-04 (regeneration no diff; both Firestore projects build for all four targets; Category=Firestore on the emulator 85 pass, 1 skipped (#4813), 15 known Inbox failures). Google Cloud run (AC-53) passed in gcp-ci on 2026-12-05, run 47514952360 at c525e18f2: the job creates a composite index only for outbox_outstanding_count, none for the trip store. -->
   - Regenerate. Run `tests/Paramore.Brighter.Gcp.Tests --filter "Category=Firestore"` against Google Cloud, on a project that has only Firestore's automatic single-field indexes. Every trip query succeeds (AC-53), and `gcp-ci` would fail on a missing composite index.
   - Confirm the CI GCP job's filter (`.github/workflows/ci.yml:872`) does not exclude `Category=Firestore` (it lists only `Category!=` exclusions), so the trip tests run on pushes and non-fork pull requests.
   - Build `Paramore.Brighter.Firestore` and `Paramore.Brighter.Outbox.Firestore` for every target.
@@ -3261,7 +3262,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
 
 ### Phase 3g - Enforcement, decision records, release notes and Docs
 
-- [ ] **STRUCTURAL: T3.89 - Remove every trip store gap mark whose case is now green**
+- [x] **STRUCTURAL: T3.89 - Remove every trip store gap mark whose case is now green**
   - **USE COMMAND**: `/refactor:tidy-first remove each TrippedTopicStore gap mark in every test-configuration.json whose generated case now passes, and regenerate`
   - Change:
     - For each gap mark set in Phases 3b-3f, remove it if its case passes, then regenerate. Leave any mark whose case still fails, with its issue number.
@@ -3271,7 +3272,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.32, T3.41, T3.59, T3.74, T3.88
   - References: every `tests/*/test-configuration.json` with a trip store entry.
 
-- [ ] **STRUCTURAL: T3.90 - Apply the retirement rule to the remaining hand-written trip store cases**
+- [x] **STRUCTURAL: T3.90 - Apply the retirement rule to the remaining hand-written trip store cases**
   - **USE COMMAND**: `/refactor:tidy-first apply ADR 0093's retirement rule to the remaining hand-written trip store cases in MSSQL, PostgresSQL, MySQL and Core tests`
   - Change:
     - Re-check the MSSQL, PostgresSQL, MySQL and Core trip store tests that T3.17-T3.19 kept. Delete a case only if a generated case is green on that backend and asserts the same thing.
@@ -3283,7 +3284,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.89
   - References: `tests/Paramore.Brighter.Core.Tests/CircuitBreaker/Distributed/`.
 
-- [ ] **TEST + IMPLEMENT: T3.91 - The trip store audit reports an unconfigured or doubly configured outbox by exact namespace, excluding Hosting**
+- [x] **TEST + IMPLEMENT: T3.91 - The trip store audit reports an unconfigured or doubly configured outbox by exact namespace, excluding Hosting**
   - **USE COMMAND**: `/tdd:test-first when the trip store audit compares synthetic outbox directories with configured store types should report a directory with no store type in exactly its namespace, one with two, and never Paramore.Brighter.Outbox.Hosting`
   - Test location: "tests/Paramore.Brighter.Test.Generator.Tests/GeneratedFileAudit"
   - Test file: `When_auditing_synthetic_trip_store_configuration_should_report_unconfigured_and_doubly_configured_outboxes.cs`
@@ -3299,7 +3300,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.90
   - References: `tests/Paramore.Brighter.Test.Generator.Tests/GeneratedFileAudit/GatewayConformanceAudit.cs:69,:106,:143`, `When_auditing_synthetic_gateway_conformance_configuration_should_report_unconfigured_and_doubly_configured_gateways.cs`.
 
-- [ ] **CHARACTERISE: T3.92 - The repository audit finds every outbox backend named by exactly one trip store**
+- [x] **CHARACTERISE: T3.92 - The repository audit finds every outbox backend named by exactly one trip store**
   - **USE COMMAND**: `/tdd:test-first when the trip store audit runs over the repository should find every src/Paramore.Brighter.Outbox directory except Hosting named by exactly one configured store type`
   - Test location: "tests/Paramore.Brighter.Test.Generator.Tests/GeneratedFileAudit"
   - Test file: `When_auditing_trip_store_configuration_should_find_every_outbox_named_exactly_once.cs`
@@ -3314,7 +3315,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.91
   - References: `tests/Paramore.Brighter.Test.Generator.Tests/GeneratedFileAudit/When_auditing_gateway_conformance_configuration_should_find_every_gateway_named_exactly_once.cs`, `src/Paramore.Brighter.Outbox.*`.
 
-- [ ] **DOC: T3.93 - Make the ADR 0089 amendments ADR 0093 lists, and rewrite its Status note**
+- [x] **DOC: T3.93 - Make the ADR 0089 amendments ADR 0093 lists, and rewrite its Status note**
   - In `docs/adr/0089-distributed-outbox-circuit-breaker.md`, make each edit from ADR 0093 *Scope*, *Amends ADR 0089*:
     - **Status**: rewrite the 2026-11-20 note (`:42`) to state what changed. ADR 0093 adds stores for Sqlite, Spanner, MongoDb, DynamoDB, DynamoDB V4 and Firestore, each provisioned by its outbox's route. The store contract suite is generated. A document store may let its database delete rows by TTL, with a 7-day floor and the one FR-4.4 exception. *Where this ADR sits* (`:122-127`) already lists both ADRs; confirm it.
     - *Scope*: remove the Out of scope bullet "Trip stores for Sqlite, DynamoDB, MongoDb, Firestore and Spanner". Point the FR-7.4 In scope bullet to ADR 0093 for the six new stores.
@@ -3334,7 +3335,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.92
   - References: `docs/adr/0089-distributed-outbox-circuit-breaker.md:22-42,:122-127`, `docs/adr/0093-trip-stores-for-every-outbox.md:68-80`.
 
-- [ ] **DOC: T3.94 - Replace the 0039 release notes section with the Phase 3 content**
+- [x] **DOC: T3.94 - Replace the 0039 release notes section with the Phase 3 content**
   - Run `/spec:write_release_notes` to replace the `<!-- spec: 0039-circuit-breaker-stale-tripped-topics -->` section (`release_notes.md:168`). Keep its Phase 1-2 content and add the following.
   - Each new store with its constructor and its provisioning:
     - `SqliteTrippedTopicStore` with `AddSqliteTrippedTopics`, `GetDDL` and `GetPurgeSql`;
@@ -3356,7 +3357,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.93
   - References: `release_notes.md:168`.
 
-- [ ] **DOC: T3.95 - List the Phase 3 BrighterCommand/Docs changes in the PR description**
+- [x] **DOC: T3.95 - List the Phase 3 BrighterCommand/Docs changes in the PR description**
   - In the Phase 3 PR description, list the Docs changes (writing them is tracked separately):
     - per-backend construction of each store;
     - provisioning: `AddSqliteTrippedTopics` and `AddSpannerTrippedTopics`, the DynamoDB `TrippedTopicItem` table definition, and the MongoDb and Firestore collections (`TrippedTopics` on each configuration, no composite index);
@@ -3370,7 +3371,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Depends on: T3.94
   - References: ADR 0093 *How trip rows are removed*.
 
-- [ ] **PROJECT: T3.96 - Phase 3 verification: every touched project on every target, every backend's suites, and NFR-11**
+- [x] **PROJECT: T3.96 - Phase 3 verification: every touched project on every target, every backend's suites, and NFR-11**
   - Build every touched `src` project for every target framework, `netstandard2.0`, `net472` and `net462` included where they apply. `Core.Tests` never builds `netstandard2.0`. The touched projects are:
     - `Paramore.Brighter` (if T3.34a ran);
     - `Outbox.Sqlite`, `BoxProvisioning.Sqlite`, `Outbox.Spanner`, `BoxProvisioning.Spanner`;
@@ -3389,6 +3390,191 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Covers: NFR-11, NFR-12, NFR-7, FR-10.1, FR-10.2, AC-47. ADR 0093 *Where each type is touched*, *Where the pieces live*.
   - Depends on: T3.95
   - References: `src/Directory.Build.props:41-47`, `docs/adr/0093-trip-stores-for-every-outbox.md:436-463`.
+
+### Phase 3h - Refactoring
+
+*Scheduled by `/refactor:smells` against `e2e5c2e74..HEAD` (Phases 3f and 3g) on 2026-12-06.*
+
+- [x] **DOC: T3.97 - Decide where the document trip stores' 7-day TTL floor lives**
+  - Smell: Duplicated Code / Primitive Obsession — `src/Paramore.Brighter.Outbox.Firestore/FirestoreTrippedTopicStore.cs:57,140-145`, `src/Paramore.Brighter.Outbox.MongoDb/MongoDbTrippedTopicStore.cs:47,76-77`, `src/Paramore.Brighter.Outbox.DynamoDB/DynamoDbTrippedTopicStore.cs:56,88-90`, `src/Paramore.Brighter.Outbox.DynamoDB.V4/DynamoDbTrippedTopicStore.cs:56,88-90`. Each store holds its own `TimeSpan.FromDays(7)`, its own check and its own `ConfigurationException` message for one ADR 0093 rule.
+  - Refactoring: Replace Primitive with Object. A shared type, for example `TripTimeToLive` in `Paramore.Brighter.CircuitBreaker`, would hold the floor and its check. It must be public, because `InternalsVisibleTo` across packages is forbidden.
+  - Decide: whether to add the public type, or to keep four private copies so each package stays self-contained. Record the decision in ADR 0093 (*How trip rows are removed*, rule 3), through `/adr` if it needs a new record.
+  - If the type is added, the code change is a later `TEST + IMPLEMENT` task for the new type and a `STRUCTURAL` task that moves the four stores onto it. Add both only after this decision.
+  - Decision (owner, 2026-12-06): add the public type `TripTimeToLive` in `Paramore.Brighter.CircuitBreaker`. Recorded in ADR 0093 rule 3; T3.97a and T3.97b follow.
+  - Kind: public API change. Size: medium.
+  - Depends on: T3.96
+
+- [x] **TEST + IMPLEMENT: T3.97a - TripTimeToLive holds the document trip stores' 7-day TTL floor and rejects a shorter TTL**
+  - **USE COMMAND**: `/tdd:test-first when a trip time to live is checked should reject one under seven days and accept seven days, longer or none`
+  - Test location: "tests/Paramore.Brighter.Core.Tests/CircuitBreaker"
+  - Test file: `When_a_trip_time_to_live_is_checked_should_reject_one_under_seven_days.cs`
+  - Test should verify:
+    - `TripTimeToLive.Minimum` is 7 days.
+    - `AssertAtLeastTheMinimum(TimeSpan.FromDays(7) - TimeSpan.FromSeconds(1), "table")` throws `ConfigurationException`, and its message names "table".
+    - `TimeSpan.Zero` throws.
+    - 7 days, 30 days and null are accepted.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Add `public static class TripTimeToLive` in `src/Paramore.Brighter/CircuitBreaker/TripTimeToLive.cs`, with `public static TimeSpan Minimum` and `public static void AssertAtLeastTheMinimum(TimeSpan? timeToLive, string storeKind)`. The message is "The trip {storeKind}'s time to live must be at least {Minimum.TotalDays} days, but is {timeToLive}". It has XML docs that cite ADR 0093 rule 3 and the MIT licence header.
+    - Build `Paramore.Brighter` for every target, `netstandard2.0` included.
+  - Covers: ADR 0093 *How trip rows are removed*, rule 3. Decided by T3.97.
+  - Kind: public API change (new type). Size: small.
+  - Depends on: T3.97
+
+- [x] **STRUCTURAL: T3.97b - Move the four document trip stores onto TripTimeToLive to remove Duplicated Code**
+  - Smell: Duplicated Code / Primitive Obsession, as given in T3.97.
+  - Refactoring: Replace Primitive with Object. Each store drops its `s_minimumTtl`/`s_minimumTimeToLive` field and its private check, and calls `TripTimeToLive.AssertAtLeastTheMinimum(ttl, "collection")` (Firestore, MongoDb) or `(ttl, "table")` (DynamoDB, DynamoDB.V4). The message text and the place where it throws stay the same.
+  - Run with: `/refactor:tidy-first move the Firestore, MongoDb, DynamoDB and DynamoDB.V4 trip stores' 7-day TTL check onto TripTimeToLive.AssertAtLeastTheMinimum`
+  - Green before and after: the guard test classes `FirestoreTrippedTopicStoreTtlGuardTests`, `FirestoreTrippedTopicStoreZeroTtlTests`, `MongoDbTrippedTopicStoreTimeToLiveGuardTests` and `DynamoDbTrippedTopicStoreTimeToLiveGuardTests` (V3 and V4), filtered by class name; then the four stores' expiry cases against their backends. Build each of the four src projects for every target.
+  - Kind: structural. Size: small.
+  - Depends on: T3.97a
+
+- [x] **STRUCTURAL: T3.98 - Extract the shared naming count and configuration loading from the two conformance audits to remove Duplicated Code**
+  - Smell: Duplicated Code — `tests/Paramore.Brighter.Test.Generator.Tests/GeneratedFileAudit/TrippedTopicStoreAudit.cs:86-167` against `GatewayConformanceAudit.cs:106-178`. The naming-count loop in `Of`, the `OfRepository` pipeline (repository root, then `src` directories, then `TestConfigurationLoader.Load` over every project), `ContainingNamespace` and `Sorted` are near-identical. `Sorted` is also in `GeneratedTreeAudit.cs:246`. The audits differ only in the directory glob, how each configuration is projected to type names, and the Hosting exclusion.
+  - Refactoring: Extract Function. Put the exact-namespace naming count and the loading of every project's `test-configuration.json` in one place, for example `ExactNamespaceNamingCount` and `LoadEveryTestConfiguration(testsRoot)`. Each audit keeps its own glob and projection, and `TrippedTopicStoreAudit` keeps the Hosting exclusion.
+  - Run with: `/refactor:tidy-first extract the exact-namespace naming count and the test configuration loading shared by GatewayConformanceAudit and TrippedTopicStoreAudit`
+  - Green before and after: `tests/Paramore.Brighter.Test.Generator.Tests`, both frameworks (362 tests).
+  - Kind: structural, test project only. Size: medium.
+  - Depends on: T3.96
+
+- [x] **STRUCTURAL: T3.99 - Give TrippedTopicStoreAudit the same reporting shape as GatewayConformanceAudit to remove Alternative Classes with Different Interfaces**
+  - Smell: Alternative Classes with Different Interfaces — `tests/Paramore.Brighter.Test.Generator.Tests/GeneratedFileAudit/TrippedTopicStoreAudit.cs` exposes `NamingCounts` (`IReadOnlyDictionary<string, int>`), and `GatewayConformanceAudit.cs` exposes `AuditedGateways` (`IReadOnlyList<string>`). Their XML docs give both the same job: to pin that a real set was read.
+  - Refactoring: Change Function Declaration. Replace `NamingCounts` with `AuditedOutboxes` (a sorted `IReadOnlyList<string>`), following the gateway audit's established shape. Rewrite the assertions of `When_auditing_trip_store_configuration_should_find_every_outbox_named_exactly_once` to match. "Each of the nine named exactly once" becomes "`AuditedOutboxes` equals the nine, `Unconfigured` and `ConfiguredMoreThanOnce` are empty", which says the same thing. Keep the test's name and its RED mutation, and re-observe RED under T3.92's prefix-match mutation after the change.
+  - Run with: `/refactor:tidy-first replace TrippedTopicStoreAudit.NamingCounts with AuditedOutboxes to match GatewayConformanceAudit.AuditedGateways`
+  - Green before and after: `tests/Paramore.Brighter.Test.Generator.Tests`, both frameworks.
+  - Kind: structural, test project only. Size: small.
+  - Depends on: T3.98
+
+- [x] **STRUCTURAL: T3.100 - Extract the 500-topic batching loop in FirestoreTrippedTopicStore to remove Duplicated Code**
+  - Smell: Duplicated Code — `src/Paramore.Brighter.Outbox.Firestore/FirestoreTrippedTopicStore.cs:103-107` and `:131-135`. `EndExpiredAsync` and `WriteAsync` each run `for (var start = 0; …; start += BatchSize) { var batch = x.Skip(start).Take(BatchSize).ToList(); … }`. The repeated `Skip` also walks the list from its start for every batch.
+  - Refactoring: Extract Function. Add a private static `InBatches<T>(IReadOnlyList<T>)` that yields `BatchSize`-long lists, and have both methods loop over it. `Enumerable.Chunk` is not available on `netstandard2.0`, so the helper is hand-written. Batch order and contents stay the same.
+  - Run with: `/refactor:tidy-first extract the 500-topic batching in FirestoreTrippedTopicStore.EndExpiredAsync and WriteAsync into one InBatches helper`
+  - Green before and after: Gcp.Tests `Category=Firestore` against the emulator. That includes the 501-topic write and end cases and the generated `TrippedTopics` suite; the known failures are listed in PROMPT.md. Build `Outbox.Firestore` for every target, `netstandard2.0` included.
+  - Kind: structural. Size: small.
+  - Depends on: T3.96
+
+- [x] **STRUCTURAL: T3.101 - Extract the configuration over a message handler in FirestoreTrippedTopicStoreProvider to remove Duplicated Code**
+  - Smell: Duplicated Code — `tests/Paramore.Brighter.Gcp.Tests/Firestore/CircuitBreaker/FirestoreTrippedTopicStoreProvider.cs:70-78`, `:87-95` and `:136-145`. `CreateStoreOver`, `CreateClientOverAsync` and `CreateCountingStore` each build a `CreateTrippedTopics` configuration, keep its `Configure`, and wrap it to set `builder.GrpcAdapter = GrpcNetClientAdapter.Default.WithAdditionalOptions(options => options.HttpHandler = handler)`.
+  - Refactoring: Extract Function. Add a private `ConfigurationOver(HttpMessageHandler handler)` that returns the wrapped configuration, and have all three methods call it. `CreateCountingStore` passes its `CountingHandler`.
+  - Run with: `/refactor:tidy-first extract ConfigurationOver(handler) from the three handler-wrapping methods of FirestoreTrippedTopicStoreProvider`
+  - Green before and after: Gcp.Tests `Category=Firestore` against the emulator; the known failures are listed in PROMPT.md.
+  - Kind: structural, test project only. Size: small.
+  - Depends on: T3.96
+
+- [x] **STRUCTURAL: T3.102 - Extract the timestamp-or-null field value in FirestoreTrippedTopicStore.ToWrite to remove Duplicated Code**
+  - Smell: Duplicated Code — `src/Paramore.Brighter.Outbox.Firestore/FirestoreTrippedTopicStore.cs:319-328`. The `EndedAt` and `Ttl` fields each build either `new Value { TimestampValue = Timestamp.FromDateTimeOffset(…) }` or `new Value { NullValue = Google.Protobuf.WellKnownTypes.NullValue.NullValue }`. `Ttl` is also set after the object initializer rather than inside it.
+  - Refactoring: Extract Function. Add a private static `TimestampOrNull(DateTimeOffset? value)`, use it for both fields, and move `Ttl` into the `Fields` initializer. Both fields are still always written, an explicit null when unset, so the `EndedAt == null` query and the null `Ttl` keep working.
+  - Run with: `/refactor:tidy-first extract TimestampOrNull for the EndedAt and Ttl fields in FirestoreTrippedTopicStore.ToWrite`
+  - Green before and after: Gcp.Tests `Category=Firestore` against the emulator, including the no-TTL null `Ttl` case and the revived null `EndedAt` case; the known failures are listed in PROMPT.md. Build `Outbox.Firestore` for every target.
+  - Kind: structural. Size: small.
+  - Depends on: T3.100
+
+- [x] **STRUCTURAL: T3.103 - Capture the time to live in FirestoreTrippedTopicStore's constructor to remove a Message Chain**
+  - Smell: Message Chain / Temporary Field — `src/Paramore.Brighter.Outbox.Firestore/FirestoreTrippedTopicStore.cs:326`. The constructor validates `configuration.TrippedTopics` and caches `_collectionName` from it. But each write still reaches through `_configuration.TrippedTopics!.Ttl`, with a null-forgiving `!` the constructor has already made unnecessary.
+  - Refactoring: Encapsulate Variable. Add `private readonly TimeSpan? _timeToLive`, set it in the constructor beside `_collectionName`, and read it in `ToWrite`. The TTL a store uses stays fixed when it is built, as it is now in practice.
+  - Run with: `/refactor:tidy-first capture TrippedTopics.Ttl in a readonly _timeToLive field in the FirestoreTrippedTopicStore constructor`
+  - Green before and after: Gcp.Tests `Category=Firestore` against the emulator, including the expiry cases; the known failures are listed in PROMPT.md. Build `Outbox.Firestore` for every target.
+  - Kind: structural. Size: small.
+  - Depends on: T3.102
+
+- [x] **STRUCTURAL: T3.104 - Rename FirestoreTrippedTopicStore.Apply to say it decides a write's outcome, removing a Mysterious Name**
+  - Smell: Mysterious Name — `src/Paramore.Brighter.Outbox.Firestore/FirestoreTrippedTopicStore.cs:169`. `Apply(TopicTrip, StoredTrip?)` changes nothing. It decides the `TripWriteResult` and returns the `Write` to commit, or null when the stored stamp wins. `WriteBatchAsync` then commits the writes.
+  - Refactoring: Change Function Declaration. Rename it `OutcomeOf(TopicTrip trip, StoredTrip? existing)`. The method is private, so only its one caller in `WriteBatchAsync` changes.
+  - Run with: `/refactor:tidy-first rename FirestoreTrippedTopicStore.Apply to OutcomeOf`
+  - Green before and after: Gcp.Tests `Category=Firestore` against the emulator; the known failures are listed in PROMPT.md.
+  - Kind: structural. Size: small.
+  - Depends on: T3.103
+
+### Phase 3i - Held-backend cancellation on DynamoDB, MongoDb and Spanner (issues #4807, #4805, #4801)
+
+Owner-approved amendment, 2026-12-08. The show-me rebuilt on 2026-12-07 found AC-51 proven in its held form only on MsSql, PostgreSql, MySql and Sqlite. On the other stores, the generated cancellation case takes its not-held branch, which checks only a token that was cancelled before the call. This phase gives DynamoDB V3 and V4, MongoDb and Spanner a held branch. Firestore (#4812) is out of scope: the issue is assigned elsewhere.
+
+On these backends "held" means an injected delay at the client's transport boundary, below the store, that ends when the token the client passes down is cancelled. A second client cannot hold the row, which is why each issue was opened. Each issue's acceptance allows an "equivalent injected delay". The store is not changed. If a store turns out not to pass the caller's token down, that is a store defect: stop and raise it as a `/bugfix`, and do not fix it inside the CHARACTERISE task.
+
+```
+3i T3.105 (DynamoDB V3) -> T3.106 (DynamoDB V4)
+   T3.107 (MongoDb hold check) -> T3.108 (MongoDb held branch)
+   T3.109 (Spanner hold check) -> T3.110 (Spanner held branch)
+   -> T3.111 (ADR 0093 cancellation column) -> T3.112 (verification)
+```
+
+- [x] **CHARACTERISE: T3.105 - A cancelled DynamoDB trip store call ends while the SDK's HTTP request is held**
+  - **USE COMMAND**: `/tdd:test-first when a dynamodb trip store call is cancelled while its http request is held should end the call with the cancellation`
+  - Test location: "tests/Paramore.Brighter.DynamoDB.Tests/CircuitBreaker"
+  - Test file: the rendered `CircuitBreaker/Generated/TrippedTopics/When_a_trip_store_call_is_cancelled_should_end_the_call.cs`, unchanged; the change is in the provider and a new test double
+  - Test should verify:
+    - `DynamoDbTrippedTopicStoreProvider.PrepareCancellationAsync(holdFor)` returns `storeHeld: true`. Its client is built with `AmazonDynamoDBConfig.HttpClientFactory` over a new `TestDoubles/HoldingHttpMessageHandler`. Once the hold is armed, the handler delays every request by `await Task.Delay(holdFor, cancellationToken)` before forwarding it, and `release` disarms it. The counter still increments on `BeforeRequestEvent`.
+    - The generated case's held branch passes: the call ends with the cancellation well before `holdFor`, and the counter does not rise after it ends.
+    - The not-held reason, and the XML doc that cites #4807, are removed from the provider.
+  - 🔁 RED mutation: pass `CancellationToken.None` to the `ScanAsync` call that `EndExpiredAsync` makes in `src/Paramore.Brighter.Outbox.DynamoDB/DynamoDbTrippedTopicStore.cs`. The held delay then runs to `holdFor`, and the case must fail on "ends with the cancellation". Revert.
+  - Risk mitigation: if the SDK does not pass the caller's token to `HttpClient.SendAsync`, the handler cannot see the cancellation. Hold instead in an `IAmazonDynamoDB` decorator that delays each call on the token it is given. Record the choice in the commit message.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Nothing in `src`. Provider and test double only.
+  - Covers: FR-10.5, NFR-3, AC-51. Issue #4807.
+  - Depends on: T3.104
+
+- [x] **CHARACTERISE: T3.106 - The DynamoDB V4 trip store takes the same held branch**
+  - **USE COMMAND**: `/tdd:test-first when a dynamodb v4 trip store call is cancelled while its http request is held should end the call with the cancellation`
+  - Test location: "tests/Paramore.Brighter.DynamoDB.V4.Tests/CircuitBreaker"
+  - Test should verify:
+    - The V4 provider holds the same way as T3.105, with its own copy of the test double in the V4 test project, and the generated case's held branch passes. FR-10.8: V3 and V4 pass the same tests with the same expectations.
+  - 🔁 RED mutation: the same as T3.105, in `src/Paramore.Brighter.Outbox.DynamoDB.V4/DynamoDbTrippedTopicStore.cs`. Revert.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Nothing in `src`.
+  - Covers: FR-10.5, FR-10.8, NFR-3, AC-51. Issue #4807.
+  - Depends on: T3.105
+
+- [x] **PROJECT: T3.107 - Find a MongoDb hold that the driver's token can end**
+  - Check, in a scratch test that is not committed, whether a stream factory registered through `ClusterConfigurator` (`builder.RegisterStreamFactory`) can delay a command's read or write so that cancelling the operation's token ends the call. A `CommandStartedEvent` handler is already ruled out (#4805): it blocks synchronously inside the driver.
+  - Also check how the cancellation surfaces: `OperationCanceledException`, or a driver exception the setup's `ClientCancellationException` slot must name. Also check whether a cancelled call leaves the pooled connection usable.
+  - Outcome: record the hold that works, its exception type and the pool behaviour in a `chore:` commit message, and T3.108 uses it. If no hold works, record why, mark T3.108 `[!]` with that reason, and #4805 stays open.
+  - Covers: AC-51 (feasibility). Issue #4805.
+  - Depends on: T3.104
+
+- [x] **CHARACTERISE: T3.108 - A cancelled MongoDb trip store call ends while the driver's stream is held**
+  - **USE COMMAND**: `/tdd:test-first when a mongodb trip store call is cancelled while its connection stream is held should end the call with the cancellation`
+  - Test location: "tests/Paramore.Brighter.MongoDb.Tests/CircuitBreaker"
+  - Test should verify:
+    - `MongoDbTrippedTopicStoreProvider.PrepareCancellationAsync(holdFor)` returns `storeHeld: true`, held by T3.107's mechanism through a new test double in `TestDoubles/`, with the counter still on `CommandStartedEvent`. The setup names T3.107's exception type when the driver does not throw `OperationCanceledException`.
+    - The generated case's held branch passes. The not-held reason, and the XML doc that cites #4805, are removed.
+  - 🔁 RED mutation: pass `CancellationToken.None` to the first driver call that `EndExpiredAsync` makes in `src/Paramore.Brighter.Outbox.MongoDb/MongoDbTrippedTopicStore.cs`. The case must fail on "ends with the cancellation". Revert.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Nothing in `src`.
+  - Covers: FR-10.5, NFR-3, AC-51. Issue #4805.
+  - Depends on: T3.107
+
+- [x] **PROJECT: T3.109 - Find a Spanner hold that the token can end, below the store**
+  - Check, in a scratch test that is not committed, whether a gRPC call interceptor or a delaying `HttpMessageHandler` can be given to the connection that `SpannerConnectionProvider` opens, through the Spanner client's settings or the session pool, and whether cancelling the command's token then ends a delayed `ExecuteStreamingSql` or `Commit`. A second transaction is already ruled out (#4801): the emulator aborts a concurrent one rather than blocking it.
+  - A gated `GetConnectionAsync` in the connection provider is the fallback. It holds before any gRPC call, so it proves only that the base class honours the token when it opens a connection, not that the token reaches the gRPC call. Choose it only if no lower hold works, and say so in the outcome.
+  - Outcome: record the hold and its exception type in a `chore:` commit message. If nothing works, mark T3.110 `[!]` with the reason, and #4801 stays open.
+  - Covers: AC-51 (feasibility). Issue #4801.
+  - Depends on: T3.104
+
+- [x] **CHARACTERISE: T3.110 - A cancelled Spanner trip store call ends while its gRPC call is held**
+  - **USE COMMAND**: `/tdd:test-first when a spanner trip store call is cancelled while its grpc call is held should end the call with the cancellation`
+  - Test location: "tests/Paramore.Brighter.Gcp.Tests/Spanner/CircuitBreaker"
+  - Test should verify:
+    - `SpannerTrippedTopicStoreProvider.PrepareCancellationAsync(holdFor)` returns `storeHeld: true`, held by T3.109's mechanism, with `holdFor` under the store's command timeout. The generated case's held branch passes on the emulator. The not-held reason, and the XML doc that cites #4801, are removed.
+  - 🔁 RED mutation: pass `CancellationToken.None` to the command that the held call blocks on in `EndExpiredOnceAsync`, through `src/Paramore.Brighter/CircuitBreaker/RelationDatabaseTrippedTopicStore.cs` or `SpannerTrippedTopicStore.cs`, whichever issues it. If T3.109 fell back to the gated connection, mutate the token passed to the connection open instead. The case must fail on "ends with the cancellation". Revert.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - Nothing in `src`.
+  - Covers: FR-10.5, NFR-3, NFR-11, AC-51. Issue #4801. Spanner runs locally only (NFR-12's exception).
+  - Depends on: T3.109
+
+- [x] **DOC: T3.111 - Say in ADR 0093 how cancellation is proven on each store**
+  - In ADR 0093's backend table (*Cancellation and `StoreTimeout`* column) and in the `PrepareCancellationAsync` row, say that DynamoDB, MongoDb and Spanner are held by an injected delay at the client's transport boundary, naming each mechanism. Firestore stays not held (#4812). Add an amendment line to the Status section.
+  - Covers: FR-9.1, AC-51.
+  - Depends on: T3.106, T3.108, T3.110
+
+- [x] **PROJECT: T3.112 - Phase 3i verification**
+  - Regenerate the trip store suites: no diff. Run the CircuitBreaker tests on DynamoDB V3 and V4 (net9.0 and net10.0), MongoDb, and Spanner on the emulator. Every generated cancellation case takes the held branch, except Firestore's.
+  - For each task that passed, the PR description says `Fixes #4807`, `Fixes #4805` or `Fixes #4801`, so each issue closes on merge. Do not close an issue by hand. An issue whose task is `[!]` stays open and is not named.
+  - Covers: AC-51, NFR-12.
+  - Depends on: T3.111
 
 ---
 
@@ -3538,7 +3724,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
 | AC-48 | T3.7, T3.8, T3.9, T3.10, T3.22, T3.35, T3.45, T3.61, T3.61a, T3.72, T3.76, T3.81 |
 | AC-49 | T3.11, T3.22, T3.26, T3.35, T3.45, T3.61, T3.76 |
 | AC-50 | T3.12, T3.68, T3.72, T3.82; T3.22, T3.35, T3.45, T3.61, T3.76 (each store passes the generated read-cost case) |
-| AC-51 | T3.13 (held branch on MsSql, PostgreSql, MySql: the call ends with the cancellation and starts no further operation), T3.22 (held branch on Sqlite), T3.23a (a cancelled Sqlite call blocked on the lock), T3.35, T3.45, T3.61, T3.71 and T3.76 (the not-held branch only: partly covered; a tracked issue holds the held-backend case on Spanner, MongoDb, DynamoDB and Firestore) |
+| AC-51 | T3.13 (held branch on MsSql, PostgreSql, MySql: the call ends with the cancellation and starts no further operation), T3.22 (held branch on Sqlite), T3.23a (a cancelled Sqlite call blocked on the lock), T3.35, T3.45, T3.61 and T3.71 (the not-held branch on Spanner, MongoDb, DynamoDB V3 and V4, which Phase 3i replaces with the held branch), T3.105 and T3.106 (held branch on DynamoDB V3 and V4), T3.107 and T3.108 (held branch on MongoDb), T3.109 and T3.110 (held branch on Spanner), T3.76 (the not-held branch only: partly covered; #4812 holds the held-backend case on Firestore) |
 | AC-52 | T3.30, T3.31, T3.40 |
 | AC-53 | T3.43, T3.57, T3.58, T3.61, T3.71, T3.72, T3.74, T3.88 |
 | AC-54 | T3.29, T3.39, T3.57, T3.69, T3.72 (the named error reaches the fallback on each backend); the sweep and publish continuing are held store-independently by the Phase 2 Core tests T3.29 cites |

@@ -44,7 +44,6 @@ public class MongoDbTrippedTopicStore : BaseMongoDb<TrippedTopicDocument>, IAmAT
     private const long UnixEpochTicks = 621355968000000000;
     private const int TicksPerMillisecond = 10000;
     private const int DuplicateKeyCode = 11000;
-    private static readonly TimeSpan s_minimumTimeToLive = TimeSpan.FromDays(7);
 
     /// <summary>
     /// Creates a store over the trip collection a configuration names.
@@ -73,8 +72,7 @@ public class MongoDbTrippedTopicStore : BaseMongoDb<TrippedTopicDocument>, IAmAT
     {
         var tripped = configuration.TrippedTopics ?? throw new ArgumentException("TrippedTopics can't be null");
         Identifiers.AssertSafe(tripped.Name, nameof(IAmAMongoDbConfiguration.TrippedTopics));
-        if (tripped.TimeToLive < s_minimumTimeToLive)
-            throw new ConfigurationException($"The trip collection's time to live must be at least {s_minimumTimeToLive.TotalDays} days, but is {tripped.TimeToLive}");
+        TripTimeToLive.AssertAtLeastTheMinimum(tripped.TimeToLive, "collection");
         return tripped;
     }
 

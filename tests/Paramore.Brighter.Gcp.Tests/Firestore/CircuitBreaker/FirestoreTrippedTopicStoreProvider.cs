@@ -67,13 +67,7 @@ public sealed class FirestoreTrippedTopicStoreProvider : IAmATrippedTopicStorePr
 
     public IAmATrippedTopicStore CreateStoreOver(HttpMessageHandler handler)
     {
-        var configuration = Configuration.CreateTrippedTopics(_collection);
-        var configure = configuration.Configure;
-        configuration.Configure = builder =>
-        {
-            configure?.Invoke(builder);
-            builder.GrpcAdapter = GrpcNetClientAdapter.Default.WithAdditionalOptions(options => options.HttpHandler = handler);
-        };
+        var configuration = ConfigurationOver(handler);
 
         return new FirestoreTrippedTopicStore(new FirestoreConnectionProvider(configuration), configuration);
     }
@@ -82,15 +76,12 @@ public sealed class FirestoreTrippedTopicStoreProvider : IAmATrippedTopicStorePr
 
     public string Collection => _collection;
 
+    public string DocumentIdOf(RoutingKey topic) =>
+        Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(topic.Value)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
     public Task<FirestoreClient> CreateClientOverAsync(HttpMessageHandler handler)
     {
-        var configuration = Configuration.CreateTrippedTopics(_collection);
-        var configure = configuration.Configure;
-        configuration.Configure = builder =>
-        {
-            configure?.Invoke(builder);
-            builder.GrpcAdapter = GrpcNetClientAdapter.Default.WithAdditionalOptions(options => options.HttpHandler = handler);
-        };
+        var configuration = ConfigurationOver(handler);
 
         return new FirestoreConnectionProvider(configuration).GetFirestoreClientAsync();
     }
@@ -99,7 +90,7 @@ public sealed class FirestoreTrippedTopicStoreProvider : IAmATrippedTopicStorePr
 
     /// <summary>
     /// Reports the backend as not held: held-backend cancellation on Firestore is not tested, because the emulator has no
-    /// way to hold a transaction's lock for a set time; tracked in issue #4812.
+    /// way to hold a transaction's lock for a set time.
     /// </summary>
     /// <param name="holdFor">How long a held backend would stay held; unused because the backend is not held.</param>
     public Task<TrippedTopicStoreCancellationSetup> PrepareCancellationAsync(TimeSpan holdFor)
@@ -133,16 +124,22 @@ public sealed class FirestoreTrippedTopicStoreProvider : IAmATrippedTopicStorePr
 
     private IAmATrippedTopicStore CreateCountingStore(TrippedTopicStoreOperationCounter counter)
     {
+        var configuration = ConfigurationOver(new CountingRequestHandler(counter));
+
+        return new FirestoreTrippedTopicStore(new FirestoreConnectionProvider(configuration), configuration);
+    }
+
+    private FirestoreConfiguration ConfigurationOver(HttpMessageHandler handler)
+    {
         var configuration = Configuration.CreateTrippedTopics(_collection);
         var configure = configuration.Configure;
         configuration.Configure = builder =>
         {
             configure?.Invoke(builder);
-            builder.GrpcAdapter = GrpcNetClientAdapter.Default.WithAdditionalOptions(
-                options => options.HttpHandler = new CountingHandler(counter));
+            builder.GrpcAdapter = GrpcNetClientAdapter.Default.WithAdditionalOptions(options => options.HttpHandler = handler);
         };
 
-        return new FirestoreTrippedTopicStore(new FirestoreConnectionProvider(configuration), configuration);
+        return configuration;
     }
 
     public async Task<Document> ReadDocumentAsync(string documentId)
@@ -175,14 +172,5 @@ public sealed class FirestoreTrippedTopicStoreProvider : IAmATrippedTopicStorePr
         }
 
         return names;
-    }
-
-    private sealed class CountingHandler(TrippedTopicStoreOperationCounter counter) : DelegatingHandler(new SocketsHttpHandler())
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            counter.Increment();
-            return base.SendAsync(request, cancellationToken);
-        }
     }
 }
