@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 using Paramore.Brighter.Test.Generator.Configuration;
-using Paramore.Brighter.Test.Generator.Tests.GeneratedFileAudit;
 using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.GatewayConformanceTemplate;
@@ -26,7 +25,7 @@ public class WhenRenderingTheGatewayConformanceTemplateWithGenericSubjectsShould
         // Evident Data: two generic AdditionalExpectedSubjects, written with the arity backtick
         // exactly as Type.FullName reports it, alongside a non-generic SubscriptionType - the
         // union both sides of which the rendered expected set must carry.
-        var repositoryRoot = Directory.GetParent(GeneratedTreeAudit.LocateTestsRoot())!.FullName;
+        var repositoryRoot = TestRepository.FindRepoRoot();
         var templatePath = Path.Combine(
             repositoryRoot, "tools", "Paramore.Brighter.Test.Generator", "Templates", "GatewayConformance",
             "When_sweeping_the_gateway_assembly_should_find_no_invalid_channel_factory_declaration.cs.liquid");

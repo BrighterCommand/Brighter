@@ -119,13 +119,11 @@ public class RejectionMetadataContractAuditTests
         }
     }
 
-
     [Fact]
     public void When_auditing_the_real_tree_every_routing_only_provider_should_be_a_declared_relaxation()
     {
         // Arrange
-        var repoRoot = FindRepoRoot(AppContext.BaseDirectory)
-            ?? throw new InvalidOperationException("Could not locate the repo root.");
+        var repoRoot = TestRepository.FindRepoRoot();
 
         var ledgerPath = Path.Combine(repoRoot, "specs",
             "0036-universal-transport-conformance-tests", "conformance-status.md");
@@ -214,18 +212,5 @@ public class RejectionMetadataContractAuditTests
             $"| {ledgerKey} | Pass | Pass | {fr8CellValue} |\n");
 
         return (repoRoot, ledgerPath);
-    }
-
-    private static string? FindRepoRoot(string startDirectory)
-    {
-        var dir = new DirectoryInfo(startDirectory);
-        while (dir != null)
-        {
-            if (Directory.Exists(Path.Combine(dir.FullName, "tests", "Paramore.Brighter.Kafka.Tests")))
-                return dir.FullName;
-            dir = dir.Parent;
-        }
-
-        return null;
     }
 }
