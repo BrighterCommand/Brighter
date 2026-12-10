@@ -27,6 +27,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Google.Api.Gax;
 using Google.Api.Gax.Grpc;
 using Google.Cloud.Firestore.V1;
 using Google.Protobuf;
@@ -54,11 +55,12 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
     private const string EndedAtField = "EndedAt";
     private const string TtlField = "Ttl";
     private const int BatchSize = 500;
-    private static readonly TimeSpan s_minimumTtl = TimeSpan.FromDays(7);
+    private static readonly TimeSpan s_rollbackTimeout = TimeSpan.FromSeconds(2);
 
     private readonly IAmAFirestoreConnectionProvider _connectionProvider;
     private readonly FirestoreConfiguration _configuration;
     private readonly string _collectionName;
+    private readonly TimeSpan? _timeToLive;
 
     /// <summary>
     /// Creates a store over the trip collection a configuration names.
@@ -72,11 +74,12 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
         if (configuration.TrippedTopics == null || string.IsNullOrEmpty(configuration.TrippedTopics.Name))
             throw new ArgumentException("TrippedTopics collection can't be null or empty", nameof(configuration));
         BoxProvisioning.Identifiers.AssertSafe(configuration.TrippedTopics.Name, nameof(FirestoreConfiguration.TrippedTopics));
-        AssertTtlAtLeastTheMinimum(configuration.TrippedTopics.Ttl);
+        TripTimeToLive.AssertAtLeastTheMinimum(configuration.TrippedTopics.Ttl, "collection");
 
         _connectionProvider = connectionProvider;
         _configuration = configuration;
         _collectionName = configuration.TrippedTopics.Name;
+        _timeToLive = configuration.TrippedTopics.Ttl;
     }
 
     /// <summary>
@@ -100,9 +103,8 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
         var runOut = unmarked.Where(trip => trip.TripTime <= window.Cutoff).Select(trip => trip.Topic.Value).ToList();
 
         var ended = new List<TopicTrip>();
-        for (var start = 0; start < runOut.Count; start += BatchSize)
+        foreach (var batch in InBatches(runOut))
         {
-            var batch = runOut.Skip(start).Take(BatchSize).ToList();
             ended.AddRange(await EndBatchRetryingOnceAsync(client, batch, window, cancellationToken).ConfigureAwait(false));
         }
 
@@ -128,26 +130,45 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
         var client = await _connectionProvider.GetFirestoreClientAsync(cancellationToken).ConfigureAwait(false);
 
         var results = new List<TripWriteResult>(inOrdinalTopicOrder.Count);
-        for (var start = 0; start < inOrdinalTopicOrder.Count; start += BatchSize)
+        foreach (var batch in InBatches(inOrdinalTopicOrder))
         {
-            var batch = inOrdinalTopicOrder.Skip(start).Take(BatchSize).ToList();
-            results.AddRange(await WriteBatchAsync(client, batch, cancellationToken).ConfigureAwait(false));
+            results.AddRange(await WriteBatchRetryingOnceAsync(client, batch, cancellationToken).ConfigureAwait(false));
         }
 
         return results;
     }
 
-    private static void AssertTtlAtLeastTheMinimum(TimeSpan? ttl)
+    private async Task<List<TripWriteResult>> WriteBatchRetryingOnceAsync(
+        FirestoreClient client, List<TopicTrip> batch, CancellationToken cancellationToken)
     {
-        if (ttl < s_minimumTtl)
-            throw new ConfigurationException(
-                $"The trip collection's time to live must be at least {s_minimumTtl.TotalDays} days, but is {ttl}");
+        try
+        {
+            return await WriteBatchAsync(client, batch, cancellationToken).ConfigureAwait(false);
+        }
+        catch (RpcException exception) when (exception.StatusCode == StatusCode.Aborted)
+        {
+            return await WriteBatchAsync(client, batch, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private async Task<List<TripWriteResult>> WriteBatchAsync(
         FirestoreClient client, List<TopicTrip> batch, CancellationToken cancellationToken)
     {
         var transaction = await BeginTransactionAsync(client, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await WriteInTransactionAsync(client, transaction, batch, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await TryRollbackAsync(client, transaction).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private async Task<List<TripWriteResult>> WriteInTransactionAsync(
+        FirestoreClient client, ByteString transaction, List<TopicTrip> batch, CancellationToken cancellationToken)
+    {
         var stored = await GetStoredAsync(
             client, transaction, batch.Select(trip => trip.Topic.Value), cancellationToken).ConfigureAwait(false);
 
@@ -156,17 +177,18 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
         foreach (var trip in batch)
         {
             stored.TryGetValue(trip.Topic.Value, out var existing);
-            var (result, write) = Apply(trip, existing);
+            var (result, write) = OutcomeOf(trip, existing);
             results.Add(result);
             if (write != null)
                 writes.Add(write);
         }
 
         await CommitAsync(client, transaction, writes, cancellationToken).ConfigureAwait(false);
+
         return results;
     }
 
-    private (TripWriteResult Result, Write? Write) Apply(TopicTrip trip, StoredTrip? existing)
+    private (TripWriteResult Result, Write? Write) OutcomeOf(TopicTrip trip, StoredTrip? existing)
     {
         if (existing is null)
             return (new TripWriteResult(trip.Topic, null, trip.TripTime, false), ToWrite(trip.Topic.Value, trip.TripTime, null));
@@ -198,6 +220,20 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
         FirestoreClient client, List<string> topics, TripWindow window, CancellationToken cancellationToken)
     {
         var transaction = await BeginTransactionAsync(client, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await EndInTransactionAsync(client, transaction, topics, window, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await TryRollbackAsync(client, transaction).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private async Task<IReadOnlyList<TopicTrip>> EndInTransactionAsync(
+        FirestoreClient client, ByteString transaction, List<string> topics, TripWindow window, CancellationToken cancellationToken)
+    {
         var stored = await GetStoredAsync(client, transaction, topics, cancellationToken).ConfigureAwait(false);
 
         var ended = new List<TopicTrip>();
@@ -211,28 +247,21 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
             writes.Add(ToWrite(topic, existing.TripTime, window.Now));
         }
 
-        try
-        {
-            await CommitAsync(client, transaction, writes, cancellationToken).ConfigureAwait(false);
-        }
-        catch (RpcException exception) when (exception.StatusCode == StatusCode.Aborted)
-        {
-            await TryRollbackAsync(client, transaction, cancellationToken).ConfigureAwait(false);
-            throw;
-        }
+        await CommitAsync(client, transaction, writes, cancellationToken).ConfigureAwait(false);
 
         return ended;
     }
 
-    private async Task TryRollbackAsync(FirestoreClient client, ByteString transaction, CancellationToken cancellationToken)
+    // Runs under its own deadline, not the caller's token, so it still reaches the server after the caller has cancelled.
+    private async Task TryRollbackAsync(FirestoreClient client, ByteString transaction)
     {
         try
         {
             await client.RollbackAsync(
                 new RollbackRequest { Database = _configuration.DatabasePath, Transaction = transaction },
-                CallSettings.FromCancellationToken(cancellationToken)).ConfigureAwait(false);
+                CallSettings.FromExpiration(Expiration.FromTimeout(s_rollbackTimeout))).ConfigureAwait(false);
         }
-        catch (RpcException)
+        catch (Exception)
         {
         }
     }
@@ -317,18 +346,18 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
             {
                 [TopicField] = new Value { StringValue = topic },
                 [TripTimeField] = new Value { TimestampValue = Timestamp.FromDateTimeOffset(tripTime) },
-                [EndedAtField] = endedAt is { } ended
-                    ? new Value { TimestampValue = Timestamp.FromDateTimeOffset(ended) }
-                    : new Value { NullValue = Google.Protobuf.WellKnownTypes.NullValue.NullValue }
+                [EndedAtField] = TimestampOrNull(endedAt),
+                [TtlField] = TimestampOrNull(tripTime + _timeToLive)
             }
         };
 
-        document.Fields[TtlField] = _configuration.TrippedTopics!.Ttl is { } ttl
-            ? new Value { TimestampValue = Timestamp.FromDateTimeOffset(tripTime + ttl) }
-            : new Value { NullValue = Google.Protobuf.WellKnownTypes.NullValue.NullValue };
-
         return new Write { Update = document };
     }
+
+    private static Value TimestampOrNull(DateTimeOffset? value) =>
+        value is { } timestamp
+            ? new Value { TimestampValue = Timestamp.FromDateTimeOffset(timestamp) }
+            : new Value { NullValue = Google.Protobuf.WellKnownTypes.NullValue.NullValue };
 
     private static StoredTrip ToStoredTrip(Document document)
     {
@@ -344,6 +373,18 @@ public class FirestoreTrippedTopicStore : IAmATrippedTopicStore
 
     private static string ToDocumentId(string topic) =>
         Convert.ToBase64String(Encoding.UTF8.GetBytes(topic)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    private static IEnumerable<List<T>> InBatches<T>(IReadOnlyList<T> items)
+    {
+        for (var start = 0; start < items.Count; start += BatchSize)
+        {
+            var end = Math.Min(start + BatchSize, items.Count);
+            var batch = new List<T>(end - start);
+            for (var index = start; index < end; index++)
+                batch.Add(items[index]);
+            yield return batch;
+        }
+    }
 
     private static List<TopicTrip> InOrdinalTopicOrder(IReadOnlyList<TopicTrip> trips)
     {

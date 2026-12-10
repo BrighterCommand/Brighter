@@ -25,22 +25,29 @@ THE SOFTWARE. */
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using Paramore.Brighter.Base.Test.CircuitBreaker;
 
 namespace Paramore.Brighter.Gcp.Tests.TestDoubles;
 
 internal sealed class CountingRequestHandler : DelegatingHandler
 {
-    private int _requests;
+    private readonly TrippedTopicStoreOperationCounter _counter;
 
-    public CountingRequestHandler() : base(new SocketsHttpHandler())
+    public CountingRequestHandler() : this(new TrippedTopicStoreOperationCounter())
     {
     }
 
-    public int Requests => Volatile.Read(ref _requests);
+    public CountingRequestHandler(TrippedTopicStoreOperationCounter counter, HttpMessageHandler? innerHandler = null)
+        : base(innerHandler ?? new SocketsHttpHandler())
+    {
+        _counter = counter;
+    }
+
+    public int Requests => _counter.Count;
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        Interlocked.Increment(ref _requests);
+        _counter.Increment();
         return base.SendAsync(request, cancellationToken);
     }
 }

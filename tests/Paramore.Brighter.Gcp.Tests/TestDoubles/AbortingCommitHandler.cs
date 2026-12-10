@@ -29,10 +29,7 @@ using System.Threading.Tasks;
 
 namespace Paramore.Brighter.Gcp.Tests.TestDoubles;
 
-/// <summary>
-/// Answers the first calls of Firestore's Commit with a gRPC trailers-only ABORTED response and passes every other call
-/// through to the real database.
-/// </summary>
+// Answers the first Commit calls with a gRPC trailers-only ABORTED response; every other call reaches the real database.
 internal sealed class AbortingCommitHandler(int abortedCommits) : DelegatingHandler(new SocketsHttpHandler())
 {
     private const string CommitPath = "/google.firestore.v1.Firestore/Commit";
@@ -40,9 +37,6 @@ internal sealed class AbortingCommitHandler(int abortedCommits) : DelegatingHand
     private int _remaining = abortedCommits;
     private int _commits;
 
-    /// <summary>
-    /// The number of Commit calls the handler has seen, aborted or not.
-    /// </summary>
     public int Commits => Volatile.Read(ref _commits);
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

@@ -63,7 +63,7 @@ public sealed class FirestoreTrippedTopicStoreProvider : IAmATrippedTopicStorePr
 
     /// <inheritdoc />
     public Task<IAmATrippedTopicStore> CreateCountingStoreAsync(TrippedTopicStoreOperationCounter counter) =>
-        Task.FromResult(CreateStoreOver(new TripStoreCountingHandler(counter)));
+        Task.FromResult(CreateStoreOver(new CountingRequestHandler(counter)));
 
     /// <summary>Creates a trip store that sends Firestore RPCs through the supplied handler.</summary>
     /// <param name="handler">The HTTP handler for the store's gRPC channel.</param>
@@ -74,6 +74,9 @@ public sealed class FirestoreTrippedTopicStoreProvider : IAmATrippedTopicStorePr
     public string DatabasePath => _configuration.DatabasePath;
 
     public string Collection => _collection;
+
+    public string DocumentIdOf(RoutingKey topic) =>
+        Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(topic.Value)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     /// <summary>Creates a Firestore client that sends RPCs through the supplied handler.</summary>
     /// <param name="handler">The HTTP handler for the client's gRPC channel.</param>
@@ -92,7 +95,7 @@ public sealed class FirestoreTrippedTopicStoreProvider : IAmATrippedTopicStorePr
         var counter = new TrippedTopicStoreOperationCounter();
         var hold = new HoldingFirestoreRequestHandler();
         var configuration = CreateConfigurationOver(
-            new TripStoreCountingHandler(counter, hold), throwOperationCanceledOnCancellation: true);
+            new CountingRequestHandler(counter, hold), throwOperationCanceledOnCancellation: true);
 
         return new TrippedTopicStoreCancellationSetup(
             new FirestoreTrippedTopicStore(configuration),

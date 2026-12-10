@@ -1,4 +1,4 @@
-﻿#region Licence
+#region Licence
 /* The MIT License (MIT)
 Copyright © 2026 Ian Cooper <ian_hammond_cooper@yahoo.co.uk>
 
@@ -25,16 +25,22 @@ THE SOFTWARE. */
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
-using Paramore.Brighter.Base.Test.CircuitBreaker;
 
 namespace Paramore.Brighter.Gcp.Tests.TestDoubles;
 
-internal sealed class TripStoreCountingHandler(TrippedTopicStoreOperationCounter counter, HttpMessageHandler? innerHandler = null)
-    : DelegatingHandler(innerHandler ?? new SocketsHttpHandler())
+// Cancels the caller when the first Commit is sent and never lets that Commit reach the real database; every other call goes through.
+internal sealed class CancelBeforeCommitHandler(CancellationTokenSource caller) : DelegatingHandler(new SocketsHttpHandler())
 {
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    private const string CommitPath = "/google.firestore.v1.Firestore/Commit";
+    private int _cancelled;
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        counter.Increment();
-        return base.SendAsync(request, cancellationToken);
+        if (request.RequestUri?.AbsolutePath != CommitPath || Interlocked.Exchange(ref _cancelled, 1) == 1)
+            return await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+
+        await caller.CancelAsync().ConfigureAwait(false);
+        await Task.Delay(Timeout.Infinite, cancellationToken).ConfigureAwait(false);
+        return await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
     }
 }
