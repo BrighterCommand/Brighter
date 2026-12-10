@@ -3049,7 +3049,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Test files: the seven generated cases, from a second named entry `Firestore` in the Gcp `TrippedTopicStores` section (`"StoreType": "Paramore.Brighter.Outbox.Firestore.FirestoreTrippedTopicStore"`, `"Category": "Firestore"`). Add the hand-written `FirestoreTrippedTopicStoreProvider`:
     - Each store uses a unique collection.
     - RPCs are counted by a call interceptor on the client.
-    - The backend is reported as not held, with a reason naming a tracked issue for held-backend cancellation on Firestore. Opening that issue is part of this task.
+    - Seed one expired trip and hold the query at the gRPC transport. Cancel once the query reaches the hold, then check that no further RPC starts after the call ends (#4812).
     - `DeleteStoreAsync` deletes the documents and never throws.
   - Test should verify:
     - All seven generated cases pass against Google Cloud Firestore. RED first: the store type does not exist.
@@ -3061,8 +3061,8 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - Write: one transaction, topics in ordinal order. `BatchGetDocuments` in the transaction, the later-of rule in the store, then `Commit`. A losing write changes nothing. Batches of 500 arrive in T3.76b.
     - End expired: `RunQuery` on `EndedAt == null`, filtering the run-out rows in the store. If any has run out, then per batch of 500, a transaction that re-reads them, marks them ended and commits. The `ABORTED` retry arrives in T3.76a.
     - Read live: one `RunQuery` on `EndedAt == null`, dropping rows at or before the cutoff.
-    - Pass `CallSettings.FromCancellationToken` on every RPC. When the token is already cancelled, throw `OperationCanceledException` inside the async path before the first RPC, so the returned task ends cancelled and the call does not throw synchronously (T3.13's not-held branch). `Ttl` arrives in T3.83 and T3.86, and topic encoding in T3.80.
-  - Covers: FR-10, FR-10.1, FR-10.2, FR-10.3, FR-10.5 (partly: not-held branch), FR-10.7, NFR-5, NFR-10, AC-47 (Firestore), AC-48, AC-49, AC-50, AC-51 (partly: not-held branch). ADR 0093 step 18, the Firestore rows of both store tables, *`FirestoreTrippedTopicStore`*, *Why Firestore queries one field*, alternative 9.
+    - Pass `CallSettings.FromCancellationToken` on every RPC. When the token is already cancelled, throw `OperationCanceledException` inside the async path before the first RPC, so the returned task ends cancelled and the call does not throw synchronously. `Ttl` arrives in T3.83 and T3.86, and topic encoding in T3.80.
+  - Covers: FR-10, FR-10.1, FR-10.2, FR-10.3, FR-10.5, FR-10.7, NFR-5, NFR-10, AC-47 (Firestore), AC-48, AC-49, AC-50, AC-51. ADR 0093 step 18, the Firestore rows of both store tables, *`FirestoreTrippedTopicStore`*, *Why Firestore queries one field*, alternative 9.
   - Depends on: T3.75
   - References: `src/Paramore.Brighter.Outbox.Firestore/FirestoreOutbox.cs`, `tests/Paramore.Brighter.Gcp.Tests/test-configuration.json`, `tests/Paramore.Brighter.Gcp.Tests/Firestore/Configuration.cs`.
 
@@ -3566,7 +3566,7 @@ On these backends "held" means an injected delay at the client's transport bound
   - Depends on: T3.109
 
 - [x] **DOC: T3.111 - Say in ADR 0093 how cancellation is proven on each store**
-  - In ADR 0093's backend table (*Cancellation and `StoreTimeout`* column) and in the `PrepareCancellationAsync` row, say that DynamoDB, MongoDb and Spanner are held by an injected delay at the client's transport boundary, naming each mechanism. Firestore stays not held (#4812). Add an amendment line to the Status section.
+  - In ADR 0093's backend table (*Cancellation and `StoreTimeout`* column) and in the `PrepareCancellationAsync` row, say that DynamoDB, MongoDb and Spanner are held by an injected delay at the client's transport boundary, naming each mechanism. T3.76 covers Firestore separately (#4812). Add an amendment line to the Status section.
   - Covers: FR-9.1, AC-51.
   - Depends on: T3.106, T3.108, T3.110
 
@@ -3702,7 +3702,7 @@ On these backends "held" means an injected delay at the client's transport bound
 | FR-10.2 | T3.22, T3.26, T3.35, T3.42, T3.45, T3.61, T3.75, T3.76, T3.32, T3.96 |
 | FR-10.3 | T3.11, T3.22, T3.26, T3.35, T3.45, T3.61, T3.76 |
 | FR-10.4 | T3.20, T3.22, T3.24, T3.25, T3.33, T3.34a, T3.35, T3.36 |
-| FR-10.5 | T3.13, T3.21, T3.22, T3.23, T3.23a, T3.35 (partly: not-held branch), T3.44, T3.45 (partly: not-held branch), T3.60, T3.61 and T3.71 (partly: not-held branch), T3.61a, T3.76 (partly: not-held branch) |
+| FR-10.5 | T3.13, T3.21, T3.22, T3.23, T3.23a, T3.35 (partly: not-held branch), T3.44, T3.45 (partly: not-held branch), T3.60, T3.61 and T3.71 (partly: not-held branch), T3.61a, T3.76 (held branch on Firestore) |
 | FR-10.6 | T3.10, T3.27, T3.37, T3.47-T3.52, T3.56, T3.63-T3.67, T3.70, T3.73, T3.78, T3.79, T3.83-T3.87 |
 | FR-10.7 | T3.12, T3.53, T3.68, T3.72, T3.76, T3.76b, T3.82 |
 | FR-10.8 | T3.60, T3.71, T3.72, T3.73, T3.74 |
@@ -3724,7 +3724,7 @@ On these backends "held" means an injected delay at the client's transport bound
 | AC-48 | T3.7, T3.8, T3.9, T3.10, T3.22, T3.35, T3.45, T3.61, T3.61a, T3.72, T3.76, T3.81 |
 | AC-49 | T3.11, T3.22, T3.26, T3.35, T3.45, T3.61, T3.76 |
 | AC-50 | T3.12, T3.68, T3.72, T3.82; T3.22, T3.35, T3.45, T3.61, T3.76 (each store passes the generated read-cost case) |
-| AC-51 | T3.13 (held branch on MsSql, PostgreSql, MySql: the call ends with the cancellation and starts no further operation), T3.22 (held branch on Sqlite), T3.23a (a cancelled Sqlite call blocked on the lock), T3.35, T3.45, T3.61 and T3.71 (the not-held branch on Spanner, MongoDb, DynamoDB V3 and V4, which Phase 3i replaces with the held branch), T3.105 and T3.106 (held branch on DynamoDB V3 and V4), T3.107 and T3.108 (held branch on MongoDb), T3.109 and T3.110 (held branch on Spanner), T3.76 (the not-held branch only: partly covered; #4812 holds the held-backend case on Firestore) |
+| AC-51 | T3.13 (held branch on MsSql, PostgreSql, MySql: the call ends with the cancellation and starts no further operation), T3.22 (held branch on Sqlite), T3.23a (a cancelled Sqlite call blocked on the lock), T3.35, T3.45, T3.61 and T3.71 (the not-held branch on Spanner, MongoDb, DynamoDB V3 and V4, which Phase 3i replaces with the held branch), T3.105 and T3.106 (held branch on DynamoDB V3 and V4), T3.107 and T3.108 (held branch on MongoDb), T3.109 and T3.110 (held branch on Spanner), T3.76 (held branch on Firestore) |
 | AC-52 | T3.30, T3.31, T3.40 |
 | AC-53 | T3.43, T3.57, T3.58, T3.61, T3.71, T3.72, T3.74, T3.88 |
 | AC-54 | T3.29, T3.39, T3.57, T3.69, T3.72 (the named error reaches the fallback on each backend); the sweep and publish continuing are held store-independently by the Phase 2 Core tests T3.29 cites |

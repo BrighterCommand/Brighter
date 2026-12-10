@@ -73,12 +73,19 @@ public class TrippedTopicStoreCancellationTests : IAsyncLifetime
     private static async Task AssertHeldCallEndsWithTheCancellationAsync(TrippedTopicStoreCancellationSetup setup)
     {
         // Arrange
-        using var cancellation = new CancellationTokenSource(s_cancelAfter);
+        using var cancellation = new CancellationTokenSource(setup.CallHeld == null ? s_cancelAfter : Timeout.InfiniteTimeSpan);
         var stopwatch = Stopwatch.StartNew();
 
         // Act
         var call = setup.Store.EndExpiredAsync(new TripWindow(s_now, s_tripLength), cancellation.Token);
         var returnedIncomplete = !call.IsCompleted;
+        if (setup.CallHeld is { } callHeld)
+        {
+            await callHeld.WaitAsync(s_endedWellBefore);
+            Assert.False(call.IsCompleted, "the store call should still be waiting at the backend when cancelled");
+            await cancellation.CancelAsync();
+        }
+
         var finished = await Task.WhenAny(call, Task.Delay(s_boundOnTheCall));
         var elapsed = stopwatch.Elapsed;
         var operationsWhenTheCallEnded = setup.OperationCounter.Count;

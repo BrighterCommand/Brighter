@@ -37,7 +37,8 @@ internal sealed class CountingRequestHandler : DelegatingHandler
     {
     }
 
-    public CountingRequestHandler(TrippedTopicStoreOperationCounter counter) : base(new SocketsHttpHandler())
+    public CountingRequestHandler(TrippedTopicStoreOperationCounter counter, HttpMessageHandler? innerHandler = null)
+        : base(innerHandler ?? new SocketsHttpHandler())
     {
         _counter = counter;
     }
