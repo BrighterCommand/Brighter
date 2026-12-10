@@ -1448,7 +1448,7 @@ None. Two items were ruled before this list was approved:
   - Verification: S1 stays green.
   - Traces to: ADR 0094 *Producing `requirements.md`*; FR-21; NFR-5. Depends on: T13.2.
 
-- [!] **PROJECT: T13.4 — Hand-verify the gate: AC-4 (approve), AC-34, AC-35, AC-37 (gate part), AC-38, AC-39, AC-56, AC-72 and AC-77** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+- [x] **PROJECT: T13.4 — Hand-verify the gate: AC-4 (approve), AC-34, AC-35, AC-37 (gate part), AC-38, AC-39, AC-56, AC-72 and AC-77** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do, after S5 and on a scratch branch (S6). The Phase 12 branches are gone, so build the states here:
     - For the `GO` items, run suggest (declining its branch offer) with option F's suggestion, removing the six spurious outbox → `Paramore.Brighter.Extensions.DependencyInjection` references (the `GO` worked example), then evaluate. AC-37's `NO-GO` is built on its own branch, as its item says.
     - AC-4: copy `mod-new` into `specs/` with its slip and record, commit it on the scratch branch, select it with `/spec:switch`, and run approve. It prints the artefacts-missing template from the gate run contract (T13.1) and changes nothing.
