@@ -28,10 +28,8 @@ using Xunit;
 namespace Paramore.Brighter.Test.Generator.Tests.GeneratedFileAudit;
 
 /// <summary>
-/// <see cref="GatewayConformanceAudit"/> over the real repository tree - every
-/// <c>src/Paramore.Brighter.MessagingGateway.*</c> directory must be named by exactly one
-/// <c>GatewayConformance.SubscriptionType</c>, comparing the directory name with the namespace
-/// containing the configured type.
+/// <see cref="GatewayConformanceAudit"/> over the real repository tree: every
+/// <c>src/Paramore.Brighter.MessagingGateway.*</c> project directory is named by exactly one configuration.
 /// </summary>
 public class RealTreeGatewayConformanceAuditTests
 {
@@ -44,11 +42,9 @@ public class RealTreeGatewayConformanceAuditTests
         // Act
         var audit = GatewayConformanceAudit.OfRepository(testsRoot);
 
-        // Assert - an audit that walked nothing would satisfy the emptiness below trivially, so
-        // pin that it found a real set of gateways to read before reading its answer
+        // Assert
         Assert.NotEmpty(audit.AuditedGateways);
 
-        // Assert - every shipped gateway is named by exactly one configuration
         Assert.Empty(audit.Unconfigured);
         Assert.Empty(audit.ConfiguredMoreThanOnce);
     }

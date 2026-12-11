@@ -36,8 +36,9 @@ public class RmqValidateExistingInfrastructureTests : IDisposable
             highAvailability: false, 
             makeChannels: OnMissingChannel.Validate);
 
-        //This creates the infrastructure we want
-        new QueueFactory(rmqConnection, queueName, new RoutingKeys(routingKey)).Create(TimeSpan.FromMilliseconds(1000));
+        using var setup = new RmqMessageConsumer(rmqConnection, queueName, routingKey,
+            isDurable: false, makeChannels: OnMissingChannel.Create);
+        setup.Purge();
     }
         
     [Fact]

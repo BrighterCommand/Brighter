@@ -41,7 +41,10 @@ namespace Paramore.Brighter.Serialization
 
                 reader.Read();
 
-                dictionary.Add(propertyName!, ReadJsonElement(ref reader, options));
+                var value = reader.TokenType == JsonTokenType.String &&
+                    propertyName is Message.ProducerTopicHeaderName or Message.PRODUCER_TYPE_HEADER_NAME
+                    ? reader.GetString() : ReadJsonElement(ref reader, options);
+                dictionary.Add(propertyName!, value);
             }
 
             return dictionary;

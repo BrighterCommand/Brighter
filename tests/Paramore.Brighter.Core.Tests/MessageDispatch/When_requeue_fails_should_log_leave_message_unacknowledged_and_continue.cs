@@ -56,7 +56,15 @@ public class MessagePumpRequeueFailureTests
             VerifyRequeueFailure<RequeueFailureCommand>(useProactor, failNack);
     }
 
-    private static void VerifyRequeueFailure<TRequest>(bool useProactor, bool failNack) where TRequest : class, IRequest, new()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void When_a_transport_reports_an_invalid_delay_should_request_redelivery_and_continue(bool useProactor)
+    {
+        VerifyRequeueFailure<RequeueFailureCommand>(useProactor, false, new ArgumentOutOfRangeException("delay"));
+    }
+
+    private static void VerifyRequeueFailure<TRequest>(bool useProactor, bool failNack, Exception? requeueFailure = null) where TRequest : class, IRequest, new()
     {
         //Arrange
         using var logs = TestCorrelator.CreateContext();
@@ -68,7 +76,7 @@ public class MessagePumpRequeueFailureTests
         var failedMessage = mapper.MapToMessage(deferred, publication);
         var subsequentMessage = mapper.MapToMessage(subsequent, publication);
         using var consumer = new InMemoryFailingRequeueConsumer(
-            [failedMessage, subsequentMessage, MessageFactory.CreateQuitMessage(topic)], failNack);
+            [failedMessage, subsequentMessage, MessageFactory.CreateQuitMessage(topic)], failNack, requeueFailure);
         var handled = new List<Id>();
         var subscribers = new SubscriberRegistry();
         var mappers = new MessageMapperRegistry(
@@ -98,10 +106,10 @@ public class MessagePumpRequeueFailureTests
         IAmAMessagePump pump = useProactor
             ? new ServiceActivator.Proactor(processor, _ => typeof(TRequest), mappers,
                 new EmptyMessageTransformerFactoryAsync(), contextFactory,
-                new ChannelAsync(channelName, topic, consumer)) { RequeueCount = -1, DontAckDelay = TimeSpan.Zero }
+                new ChannelAsync(channelName, topic, consumer)) { EmptyChannelDelay = TimeSpan.FromMilliseconds(10), RequeueCount = -1, DontAckDelay = TimeSpan.Zero }
             : new ServiceActivator.Reactor(processor, _ => typeof(TRequest), mappers,
                 new EmptyMessageTransformerFactory(), contextFactory,
-                new Channel(channelName, topic, consumer)) { RequeueCount = -1, DontAckDelay = TimeSpan.Zero };
+                new Channel(channelName, topic, consumer)) { EmptyChannelDelay = TimeSpan.FromMilliseconds(10), RequeueCount = -1, DontAckDelay = TimeSpan.Zero };
 
         //Act
         var exception = Record.Exception(pump.Run);

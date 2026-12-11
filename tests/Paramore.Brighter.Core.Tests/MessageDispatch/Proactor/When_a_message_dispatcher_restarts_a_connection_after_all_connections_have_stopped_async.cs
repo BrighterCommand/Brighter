@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
@@ -14,6 +15,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
     public class DispatcherRestartConnectionTestsAsync : IDisposable
     {
         private const string ChannelName = "fakeChannel";
+        private readonly DrainSignal _drain = new();
         private readonly Dispatcher _dispatcher;
         private readonly Publication _publication;
         private readonly RoutingKey _routingKey = new("fakekey");
@@ -34,7 +36,8 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
                 new SubscriptionName("test"),
                 noOfPerformers: 1,
                 timeOut: TimeSpan.FromMilliseconds(100),
-                channelFactory: new InMemoryChannelFactory(_bus, _timeProvider),
+                emptyChannelDelay: TimeSpan.FromMilliseconds(10),
+                channelFactory: _drain.ChannelFactory(_bus, _timeProvider),
                 channelName: _channelName,
                 messagePumpType: MessagePumpType.Proactor,
                 routingKey: _routingKey
@@ -42,8 +45,9 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
             
             Subscription newSubscription = new Subscription<MyEvent>(
                 new SubscriptionName("newTest"), 
-                noOfPerformers: 1, timeOut: TimeSpan.FromMilliseconds(100), 
-                channelFactory: new InMemoryChannelFactory(_bus, _timeProvider), 
+                noOfPerformers: 1, timeOut: TimeSpan.FromMilliseconds(100),
+                emptyChannelDelay: TimeSpan.FromMilliseconds(10),
+                channelFactory: _drain.ChannelFactory(_bus, _timeProvider), 
                 channelName: _channelName, 
                 messagePumpType: MessagePumpType.Proactor,
                 routingKey: _routingKey
@@ -68,10 +72,10 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
 
             Assert.Equal(DispatcherState.DS_AWAITING, _dispatcher.State);
             _dispatcher.Receive();
-            Task.Delay(250).Wait();
+            _drain.WhenDrainedAsync(_routingKey).Wait();
             _dispatcher.Shut(subscription.Name);
             _dispatcher.Shut(newSubscription.Name);
-            Task.Delay(1000).Wait();
+            SpinWait.SpinUntil(() => _dispatcher.State == DispatcherState.DS_STOPPED, TimeSpan.FromSeconds(5));
             Assert.Empty(_dispatcher.Consumers);
             
         }
@@ -84,7 +88,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
             var message = await new MyEventMessageMapperAsync().MapToMessageAsync(@event, _publication);
             _bus.Enqueue(message);
             
-            await Task.Delay(1000);
+            await _drain.WhenDrainedAsync(_routingKey);
             _timeProvider.Advance(TimeSpan.FromSeconds(2)); //This will trigger requeue of not acked/rejected messages
             
             Assert.Empty(_bus.Stream(_routingKey));

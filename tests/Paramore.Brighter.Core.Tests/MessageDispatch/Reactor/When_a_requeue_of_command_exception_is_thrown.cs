@@ -31,7 +31,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
              messageMapperRegistry.Register<MyCommand, MyCommandMessageMapper>();
              _messagePump = new ServiceActivator.Reactor(_commandProcessor, (message) => typeof(MyCommand), 
                      messageMapperRegistry, new EmptyMessageTransformerFactory(), new InMemoryRequestContextFactory(), channel) 
-                { Channel = channel, TimeOut = TimeSpan.FromMilliseconds(5000), RequeueCount = -1 };
+                { Channel = channel, TimeOut = TimeSpan.FromMilliseconds(5000), EmptyChannelDelay = TimeSpan.FromMilliseconds(10), RequeueCount = -1 };
 
             var message1 = new Message(
                 new MessageHeader(Guid.NewGuid().ToString(), _routingKey, MessageType.MT_COMMAND), 

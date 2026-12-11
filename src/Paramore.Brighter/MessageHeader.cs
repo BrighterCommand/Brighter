@@ -107,7 +107,7 @@ namespace Paramore.Brighter
         /// </remarks>
         private static HashSet<string> s_localHeaderNames = new(StringComparer.Ordinal)
         {
-            Message.ProducerTopicHeaderName
+            Message.ProducerTopicHeaderName, Message.PRODUCER_TYPE_HEADER_NAME
         };
 
         /// <summary>
@@ -234,7 +234,7 @@ namespace Paramore.Brighter
         /// <value>The job identifier.</value>
         [JsonConverter(typeof(IdConverter))]
         [Newtonsoft.Json.JsonConverter(typeof(NIdConverter))]
-        public Id? JobId { get; }
+        public Id? JobId { get; init; }
 
         /// <summary>
         /// REQUIRED
@@ -376,7 +376,7 @@ namespace Paramore.Brighter
         /// <remarks> Reserved for future use, currently not used in Brighter</remarks>
         [JsonConverter(typeof(IdConverter))]
         [Newtonsoft.Json.JsonConverter(typeof(NIdConverter))]
-        public Id? WorkflowId { get; }
+        public Id? WorkflowId { get; init; }
 
         /// <summary>
         /// Intended for serialization, prefer the parameterized constructor in application code as a better 'pit of success'

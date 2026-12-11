@@ -24,15 +24,12 @@ THE SOFTWARE. */
 #endregion
 
 using System;
-using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Net.Mime;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Extensions.Logging;
-using Paramore.Brighter.Extensions;
-using Paramore.Brighter.Logging;
 using RabbitMQ.Client;
 
 namespace Paramore.Brighter.MessagingGateway.RMQ.Async;
@@ -40,9 +37,8 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Async;
 /// <summary>
 /// Class RmqMessagePublisher.
 /// </summary>
-internal sealed partial class RmqMessagePublisher
+internal sealed class RmqMessagePublisher
 {
-    private static readonly ILogger s_logger = ApplicationLogging.CreateLogger<RmqMessagePublisher>();
 
     private static readonly HashSet<string> _headersToReset =
     [
@@ -88,10 +84,9 @@ internal sealed partial class RmqMessagePublisher
     /// Publishes the message.
     /// </summary>
     /// <param name="message">The message.</param>
-    /// <param name="delay">The delay in ms. 0 is no delay. Defaults to 0</param>
     /// <param name="cancellationToken">A <see cref="CancellationToken"/> that cancels the Publish operation</param>
     /// <param name="mandatory">Return the message if no queue matches its routing key.</param>
-    public async Task PublishMessageAsync(Message message, TimeSpan? delay = null, CancellationToken cancellationToken = default, bool mandatory = false)
+    public async Task PublishMessageAsync(Message message, CancellationToken cancellationToken = default, bool mandatory = false)
     {
         if (_connection.Exchange is null)
             throw new InvalidOperationException("RMQMessagingGateway: No Exchange specified");
@@ -101,61 +96,29 @@ internal sealed partial class RmqMessagePublisher
 
         Dictionary<string, object?> headers = AddCloudEventsHeaders(message);
 
-        AddUserDefinedHeaders(message, headers);
+        var retry = RmqRetry.Read(message);
+        AddUserDefinedHeaders(RmqRetry.WireHeaders(message, retry), headers);
+        if (retry != null)
+            headers[HeaderNames.HANDLED_COUNT] = retry.HandledCount;
 
-        AddDeliveryHeaders(delay, deliveryTag, headers);
+        if (deliveryTag != null)
+            headers[HeaderNames.DELIVERY_TAG] = deliveryTag;
 
+        var (exchange, routingKey) = retry?.Route() ?? (_connection.Exchange.Name, message.Header.Topic.Value);
         await _channel.BasicPublishAsync(
-            _connection.Exchange.Name,
-            message.Header.Topic.Value,
+            exchange,
+            routingKey,
             mandatory,
             CreateBasicProperties(
                 messageId.Value,
                 message.Header.TimeStamp,
-                message.Body.ContentType is not null ? message.Body.ContentType.ToString() : MediaTypeNames.Text.Plain,
+                retry?.BodyContentType ?? message.Body.ContentType?.ToString() ?? MediaTypeNames.Text.Plain,
                 message.Header.ContentType is not null ? message.Header.ContentType.ToString() : MediaTypeNames.Text.Plain,
+                retry?.WireProperties,
                 message.Header.ReplyTo?.Value ?? string.Empty,
                 message.Persist,
                 headers),
-            message.Body.Memory, cancellationToken);
-    }
-
-    /// <summary>
-    /// Requeues the message.
-    /// </summary>
-    /// <param name="message">The message.</param>
-    /// <param name="queueName">The queue name.</param>
-    /// <param name="timeOut">Delay. Set to TimeSpan.Zero for not delay</param>
-    /// <param name="cancellationToken">A <see cref="CancellationToken"/> that cancels the requeue</param>
-    public async Task RequeueMessageAsync(Message message, ChannelName queueName, TimeSpan timeOut, CancellationToken cancellationToken = default)
-    {
-        var messageId = Uuid.NewAsString();
-        const string deliveryTag = "1";
-
-        Log.RegeneratingMessage(s_logger, message.Id.Value, deliveryTag, messageId, 1);
-
-        Dictionary<string, object?> headers = AddCloudEventsHeaders(message);
-
-        AddUserDefinedHeaders(message, headers);
-
-        AddDeliveryHeaders(timeOut, deliveryTag, headers);
-
-        AddOriginalMessageIdOnRepublish(message, headers);
-
-        // Immediate retries use the default exchange; delayed retries use queue-specific bindings.
-        await _channel.BasicPublishAsync(
-            timeOut > TimeSpan.Zero ? RmqDelayedRequeue.ExchangeName(_connection) : string.Empty,
-            queueName.Value,
-            false,
-            CreateBasicProperties(
-                messageId,
-                message.Header.TimeStamp,
-                message.Body.ContentType is not null ? message.Body.ContentType.ToString() : MediaTypeNames.Text.Plain,
-                message.Header.ContentType is not null ? message.Header.ContentType.ToString() : MediaTypeNames.Text.Plain,
-                message.Header.ReplyTo?.Value ?? string.Empty,
-                message.Persist,
-                headers),
-            message.Body.Memory, cancellationToken);
+            retry?.Payload(message.Body) ?? message.Body.Memory, cancellationToken);
     }
 
     private static Dictionary<string, object?> AddCloudEventsHeaders(Message message)
@@ -167,7 +130,7 @@ internal sealed partial class RmqMessagePublisher
             [HeaderNames.CLOUD_EVENTS_SPEC_VERSION] = message.Header.SpecVersion,
             [HeaderNames.CLOUD_EVENTS_TYPE] = message.Header.Type.Value,
             [HeaderNames.CLOUD_EVENTS_SOURCE] = message.Header.Source.ToString(),
-            [HeaderNames.CLOUD_EVENTS_TIME] = message.Header.TimeStamp.ToRfc3339(),
+            [HeaderNames.CLOUD_EVENTS_TIME] = message.Header.TimeStamp.UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
 
             // Brighter custom headers
 #pragma warning disable CS0618 // Preserve the legacy message type for transport compatibility.
@@ -206,36 +169,16 @@ internal sealed partial class RmqMessagePublisher
         return headers;
     }
 
-    private static void AddDeliveryHeaders(TimeSpan? delay, string? deliveryTag, Dictionary<string, object?> headers)
-    {
-        if (!string.IsNullOrEmpty(deliveryTag))
-        {
-            headers[HeaderNames.DELIVERY_TAG] = deliveryTag!;
-        }
 
-        if (delay > TimeSpan.Zero)
-        {
-            headers[HeaderNames.DELAY_MILLISECONDS] = delay.Value.TotalMilliseconds;
-        }
-    }
-
-    private static void AddOriginalMessageIdOnRepublish(Message message, Dictionary<string, object?> headers)
+    private static void AddUserDefinedHeaders(IEnumerable<KeyValuePair<string, object>> fields, Dictionary<string, object?> headers)
     {
-        if (!message.Header.Bag.Any(h => h.Key.Equals(HeaderNames.ORIGINAL_MESSAGE_ID, StringComparison.CurrentCultureIgnoreCase)))
+        foreach (var header in fields)
         {
-            headers[HeaderNames.ORIGINAL_MESSAGE_ID] = message.Id.Value;
-        }
-    }
-
-    private static void AddUserDefinedHeaders(Message message, Dictionary<string, object?> headers)
-    {
-        message.Header.Bag.Each(header =>
-        {
-            if (!_headersToReset.Contains(header.Key) && !MessageHeader.IsLocalHeader(header.Key))
+            if (!_headersToReset.Contains(header.Key) && !MessageHeader.IsLocalHeader(header.Key) && !RmqRetry.IsTransportHeader(header.Key))
             {
                 headers[header.Key] = header.Value;
             }
-        });
+        }
     }
 
     private static BasicProperties CreateBasicProperties(
@@ -243,6 +186,7 @@ internal sealed partial class RmqMessagePublisher
         DateTimeOffset timeStamp,
         string type,
         string contentType,
+        RmqWireProperties? wire,
         string replyTo,
         bool persistMessage,
         IDictionary<string, object?>? headers = null)
@@ -253,11 +197,17 @@ internal sealed partial class RmqMessagePublisher
                 persistMessage
                     ? DeliveryModes.Persistent
                     : DeliveryModes.Transient, // delivery mode set to 2 if message is persistent or 1 if non-persistent
-            ContentType = contentType,
-            Type = type,
+            ContentType = wire == null ? contentType : wire.ContentType,
+            Type = wire == null ? type : wire.Type,
+            ContentEncoding = wire?.ContentEncoding,
+            AppId = wire?.AppId,
+            CorrelationId = wire?.CorrelationId,
             MessageId = id,
-            Timestamp = new AmqpTimestamp(UnixTimestamp.GetUnixTimestampSeconds(timeStamp.DateTime))
+            Timestamp = new AmqpTimestamp(timeStamp.ToUnixTimeSeconds())
         };
+
+        if (wire?.Priority is byte priority)
+            basicProperties.Priority = priority;
 
         if (!string.IsNullOrEmpty(replyTo))
         {
@@ -268,7 +218,7 @@ internal sealed partial class RmqMessagePublisher
         {
             foreach (var header in headers)
             {
-                if (header.Value is not null && !IsAnAmqpType(header.Value))
+                if (header.Value is not null && !RmqStoredHeader.IsSupported(header.Value))
                 {
                     throw new ConfigurationException(
                         $"The value {header.Value} is type {header.Value.GetType()} for header {header.Key} value only supports the AMQP 0-8/0-9 standard entry types S, I, D, T and F, as well as the QPid-0-8 specific b, d, f, l, s, t, x and V types and the AMQP 0-9-1 A type.");
@@ -279,28 +229,5 @@ internal sealed partial class RmqMessagePublisher
         }
 
         return basicProperties;
-    }
-
-    /// <summary>
-    /// Supports the AMQP 0-8/0-9 standard entry types S, I, D, T
-    /// and F, as well as the QPid-0-8 specific b, d, f, l, s, t
-    /// x and V types and the AMQP 0-9-1 A type.
-    /// </summary>
-    /// <param name="value"></param>
-    /// <returns></returns>
-    private static bool IsAnAmqpType(object value)
-    {
-        return value switch
-        {
-            null or string _ or byte[] _ or int _ or uint _ or decimal _ or AmqpTimestamp _ or IDictionary _ or IList _
-                or byte _ or sbyte _ or double _ or float _ or long _ or short _ or bool _ => true,
-            _ => false
-        };
-    }
-
-    private static partial class Log
-    {
-        [LoggerMessage(LogLevel.Information, "RmqMessagePublisher: Regenerating message {OldMessageId} with DeliveryTag of {OldDeliveryTag} to {MessageId} with DeliveryTag of {DeliveryTag}")]
-        public static partial void RegeneratingMessage(ILogger logger, string oldMessageId, string oldDeliveryTag, string messageId, int deliveryTag);
     }
 }

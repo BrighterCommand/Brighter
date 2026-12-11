@@ -64,7 +64,6 @@ namespace Paramore.Brighter.Outbox.DynamoDB.V4
         private readonly IAmazonDynamoDB _client;
         private readonly LoadConfig _loadConfig;
         private readonly BatchGetConfig _batchGetConfig;
-        private readonly SaveConfig _saveConfig;
         private readonly DeleteConfig _deleteConfig;
         private readonly FromQueryConfig _fromQueryConfig;
         private readonly FromScanConfig _fromScanConfig;
@@ -114,7 +113,6 @@ namespace Paramore.Brighter.Outbox.DynamoDB.V4
                 ConsistentRead = true
             };
 
-            _saveConfig = new SaveConfig { OverrideTableName = _configuration.TableName };
             _deleteConfig = new DeleteConfig { OverrideTableName = _configuration.TableName, };
             _fromQueryConfig = new FromQueryConfig { OverrideTableName = _configuration.TableName };
             _fromScanConfig = new FromScanConfig { OverrideTableName = _configuration.TableName };
@@ -189,40 +187,7 @@ namespace Paramore.Brighter.Outbox.DynamoDB.V4
         {
             using var timeout = CreateTimeoutSource(outBoxTimeout);
             using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
-            cancellationToken = linkedCancellation.Token;
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var dbAttributes = new Dictionary<string, string>()
-            {
-                {"db.operation.parameter.message.id", message.Id.Value}
-            };
-            var span = Tracer?.CreateDbSpan(
-                new BoxSpanInfo(DbSystem.Dynamodb, DYNAMO_DB_NAME, BoxDbOperation.Add, _configuration.TableName, dbAttributes: dbAttributes),
-                requestContext?.Span,
-                options: _instrumentationOptions);
-
-            try
-            {
-                var shard = GetShardNumber(message.Header.PartitionKey);
-                var expiresAt = GetExpirationTime();
-                var messageToStore = new MessageItem(message, shard, expiresAt)
-                {
-                    CausationId = ReadCausationId(requestContext)
-                };
-
-                if (transactionProvider != null)
-                {
-                    await AddToTransactionWrite(messageToStore, (DynamoDbUnitOfWork)transactionProvider, cancellationToken);
-                }
-                else
-                {
-                    await WriteMessageToOutbox(cancellationToken, messageToStore);
-                }
-            }
-            finally
-            {
-                Tracer?.EndSpan(span);
-            }            
+            await AddMessageAsync(message, requestContext, transactionProvider, linkedCancellation.Token, cancellationToken);
         }
 
         /// <summary>
@@ -242,12 +207,11 @@ namespace Paramore.Brighter.Outbox.DynamoDB.V4
         {
             using var timeout = CreateTimeoutSource(outBoxTimeout);
             using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
-            cancellationToken = linkedCancellation.Token;
-            cancellationToken.ThrowIfCancellationRequested();
+            linkedCancellation.Token.ThrowIfCancellationRequested();
 
             foreach (var message in messages)
             {
-                await AddAsync(message, requestContext, 0, transactionProvider, cancellationToken);
+                await AddMessageAsync(message, requestContext, transactionProvider, linkedCancellation.Token, cancellationToken);
             }
         }
 
@@ -1440,13 +1404,66 @@ namespace Paramore.Brighter.Outbox.DynamoDB.V4
             return new IndexQueryResult(results, nextShardNumber, paginationToken, queryComplete);
         }
 
+        private async Task AddMessageAsync(Message message, RequestContext? requestContext,
+            IAmABoxTransactionProvider<TransactWriteItemsRequest>? transactionProvider,
+            CancellationToken cancellationToken, CancellationToken callerToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var dbAttributes = new Dictionary<string, string>()
+            {
+                {"db.operation.parameter.message.id", message.Id.Value}
+            };
+            var span = Tracer?.CreateDbSpan(
+                new BoxSpanInfo(DbSystem.Dynamodb, DYNAMO_DB_NAME, BoxDbOperation.Add, _configuration.TableName, dbAttributes: dbAttributes),
+                requestContext?.Span,
+                options: _instrumentationOptions);
+
+            try
+            {
+                var shard = GetShardNumber(message.Header.PartitionKey);
+                var expiresAt = GetExpirationTime();
+                var messageToStore = new MessageItem(message, shard, expiresAt)
+                {
+                    CausationId = ReadCausationId(requestContext)
+                };
+
+                if (transactionProvider != null)
+                {
+                    await AddToTransactionWrite(messageToStore, (DynamoDbUnitOfWork)transactionProvider, cancellationToken);
+                }
+                else
+                {
+                    await WriteMessageToOutbox(cancellationToken, messageToStore);
+                }
+            }
+            catch (Exception ex)
+            {
+                Tracer?.RecordException(span, ex, callerToken);
+                throw;
+            }
+            finally
+            {
+                Tracer?.EndSpan(span);
+            }
+        }
+
         private async Task WriteMessageToOutbox(CancellationToken cancellationToken, MessageItem messageToStore)
         {
-            await _context.SaveAsync(
-                    messageToStore,
-                    _saveConfig,
-                    cancellationToken)
-                .ConfigureAwait(ContinueOnCapturedContext);
+            var request = new PutItemRequest
+            {
+                TableName = _configuration.TableName,
+                Item = _context.ToDocument(messageToStore, _toDocumentConfig).ToAttributeMap(),
+                ConditionExpression = "attribute_not_exists(MessageId)"
+            };
+            try
+            {
+                await _client.PutItemAsync(request, cancellationToken).ConfigureAwait(ContinueOnCapturedContext);
+            }
+            catch (ConditionalCheckFailedException)
+            {
+                // A duplicate Add keeps the original payload and its dispatch state.
+            }
         }
 
         private CancellationTokenSource CreateTimeoutSource(int outBoxTimeout = -1)

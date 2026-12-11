@@ -51,7 +51,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
     /// an Async operation.
     /// </remarks>
     /// </summary>
-    public partial class RmqMessageProducer : RmqMessageGateway, IAmAMessageProducerSync, IAmAMessageProducerAsync, ISupportPublishConfirmation, ISupportPublishConfirmationAsync
+    public partial class RmqMessageProducer : RmqMessageGateway, IAmAMessageProducerSync, IAmAMessageProducerAsync, ISupportPublishConfirmation, ISupportPublishConfirmationAsync, IAmAMessageRequeueSchedulerSync
     {
         private readonly InstrumentationOptions _instrumentationOptions;
         private static readonly ILogger s_logger = ApplicationLogging.CreateLogger<RmqMessageProducer>();
@@ -135,6 +135,16 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
             _confirmationCallbacks = new BatchedCallbackQueue(MessagingSystem.RabbitMQ, destination);
         }
 
+        /// <inheritdoc />
+        public void Requeue(Message message, ChannelName destination, TimeSpan delay)
+        {
+            var store = Connection.PublishFromOutbox;
+            if (store != null)
+                store(message, destination, delay, Send);
+            else
+                Send(RmqRetry.Create(message, destination, delay, Connection.RequeueTopologyPrefix));
+        }
+
         /// <summary>
         /// Sends the specified message.
         /// </summary>
@@ -151,7 +161,8 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
         /// <param name="delay">Delay to delivery of the message.</param>
         /// <returns>Task.</returns>
         public void SendWithDelay(Message message, TimeSpan? delay = null) => SendWithDelay(message, delay, false);
-        private void SendWithDelay(Message message, TimeSpan? delay, bool useSchedulerAsync)
+
+        private void SendWithDelay(Message message, TimeSpan? delay, bool useSchedulerAsync, CancellationToken cancellationToken = default)
         {
             delay ??= TimeSpan.Zero;
 
@@ -160,18 +171,25 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
             // flows via AsyncLocal/ExecutionContext, so it is captured even when SendAsync routes via Task.Run.
             var publishContext = Activity.Current?.Context;
             ulong? pendingDeliveryTag = null;
+            TaskCompletionSource<bool>? accepted = RmqRetry.IsRetry(message)
+                ? new(TaskCreationOptions.RunContinuationsAsynchronously) : null;
 
+            using var cancellation = accepted != null && cancellationToken.CanBeCanceled
+                ? cancellationToken.Register(() => accepted.TrySetResult(false))
+                : default;
+            var publishesOnChannel = accepted != null || delay == TimeSpan.Zero;
             try
             {
                 lock (s_lock)
                 {
-                    EnsureBroker(makeExchange: _publication.MakeChannels);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    EnsureBroker(makeExchange: accepted == null ? _publication.MakeChannels : OnMissingChannel.Assume);
                     //NOTE: EnsureBroker will create a channel if one does not exist
                     Log.PreparingToSend(s_logger, Connection.Exchange!.Name);
 
                     var rmqMessagePublisher = new RmqMessagePublisher(Channel!, Connection);
 
-                    message.Persist = Connection.PersistMessages;
+                    message.Persist = accepted != null || Connection.PersistMessages;
                     SelectConfirmsOnChannel();
 
                     BrighterTracer.WriteProducerEvent(Span, MessagingSystem.RabbitMQ, message, _instrumentationOptions);
@@ -179,28 +197,26 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
                     Log.PublishingMessage(s_logger, Connection.Exchange.Name, Connection.AmpqUri!.GetSanitizedUri(), delay.Value.TotalMilliseconds,
                         message.Header.Topic.Value, message.Persist, message.Id.Value, message.Body.Value);
 
-                     if (delay == TimeSpan.Zero || DelaySupported || Scheduler == null)
-                     {
-                         pendingDeliveryTag = RecordPendingConfirmation(message, publishContext);
-                         rmqMessagePublisher.PublishMessage(message, delay.Value);
-                         _lastPublishedDeliveryTag = pendingDeliveryTag.Value;
-                         pendingDeliveryTag = null;
-                     }
-                     else if(useSchedulerAsync)
-                     {
-                         var schedulerAsync = (IAmAMessageSchedulerAsync)Scheduler!;
-                         BrighterAsyncContext.Run(() => schedulerAsync.ScheduleAsync(message, delay.Value));
-                     }
-                     else
-                     {
-                         var schedulerSync = (IAmAMessageSchedulerSync)Scheduler!;
-                         schedulerSync.Schedule(message, delay.Value);
-                     }
-
-                    Log.PublishedMessage(s_logger, Connection.Exchange.Name, Connection.AmpqUri.GetSanitizedUri(), delay,
-                        message.Header.Topic.Value, message.Persist, message.Id.Value,
-                        JsonSerializer.Serialize(message, JsonSerialisationOptions.Options), DateTime.UtcNow);
+                    if (publishesOnChannel)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        pendingDeliveryTag = RecordPendingConfirmation(message, publishContext, accepted);
+                        rmqMessagePublisher.PublishMessage(message, mandatory: accepted != null,
+                            publishSequence: accepted != null ? pendingDeliveryTag : null);
+                        _lastPublishedDeliveryTag = pendingDeliveryTag.Value;
+                        if (accepted == null)
+                            pendingDeliveryTag = null;
+                    }
                 }
+
+                if (accepted != null)
+                    WaitForRetryConfirmation(accepted, cancellationToken);
+                else if (!publishesOnChannel)
+                    Schedule(message, delay.Value, useSchedulerAsync, cancellationToken);
+
+                Log.PublishedMessage(s_logger, Connection.Exchange!.Name, Connection.AmpqUri!.GetSanitizedUri(), delay,
+                    message.Header.Topic.Value, message.Persist, message.Id.Value,
+                    JsonSerializer.Serialize(message, JsonSerialisationOptions.Options), DateTime.UtcNow);
             }
             catch (IOException io)
             {
@@ -214,25 +230,42 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
             finally
             {
                 // A Send that failed before publishing never takes the tag, so the next message would collide with this entry
-                if (pendingDeliveryTag.HasValue) _pendingConfirmations.TryRemove(pendingDeliveryTag.Value, out _);
+                if (pendingDeliveryTag.HasValue && _pendingConfirmations.TryGetValue(pendingDeliveryTag.Value, out var own)
+                    && own.Accepted == accepted && own.MessageId == message.Id)
+                    ((ICollection<KeyValuePair<ulong, PendingConfirmation>>)_pendingConfirmations)
+                        .Remove(new KeyValuePair<ulong, PendingConfirmation>(pendingDeliveryTag.Value, own));
             }
         }
 
-        /// <summary>
-        /// Sends the specified message
-        /// NOTE: RMQ's client has no async support, so this is not actually async and will block whilst it sends 
-        /// </summary>
-        /// <param name="message"></param>
-        /// <param name="cancellationToken">Cancel the ongoing operation</param>
-        /// <returns></returns>
-        public async Task SendAsync(Message message, CancellationToken cancellationToken = default)
+        private void WaitForRetryConfirmation(TaskCompletionSource<bool> accepted, CancellationToken cancellationToken)
         {
-            await Task.Run(() => Send(message), cancellationToken);
+            if (!accepted.Task.Wait(TimeSpan.FromSeconds(Connection.ContinuationTimeout)))
+                accepted.TrySetResult(false);
+            if (accepted.Task.Result)
+                return;
+
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new ChannelFailureException("RabbitMQ did not confirm routing the retry.");
         }
 
+        private void Schedule(Message message, TimeSpan delay, bool useSchedulerAsync, CancellationToken cancellationToken)
+        {
+            if (useSchedulerAsync && Scheduler is IAmAMessageSchedulerAsync asyncScheduler)
+                BrighterAsyncContext.Run(() => asyncScheduler.ScheduleAsync(message, delay, cancellationToken));
+            else if (Scheduler is IAmAMessageSchedulerSync syncScheduler)
+                syncScheduler.Schedule(message, delay);
+            else
+                throw new ConfigurationException("Delayed RabbitMQ publishing requires a compatible message scheduler.");
+        }
+
+        /// <inheritdoc />
+        public Task SendAsync(Message message, CancellationToken cancellationToken = default)
+            => SendWithDelayAsync(message, null, cancellationToken);
+
+        /// <inheritdoc />
         public async Task SendWithDelayAsync(Message message, TimeSpan? delay, CancellationToken cancellationToken = default)
         {
-            await Task.Run(() => SendWithDelay(message, delay), cancellationToken);
+            await Task.Run(() => SendWithDelay(message, delay, useSchedulerAsync: true, cancellationToken), cancellationToken);
         }
 
         public sealed override void Dispose()
@@ -299,14 +332,16 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
             Channel!.ConfirmSelect();
             Channel.BasicAcks += OnPublishSucceeded;
             Channel.BasicNacks += OnPublishFailed;
+            Channel.BasicReturn += OnPublishReturned;
             _confirmChannel = Channel;
         }
 
-        private ulong RecordPendingConfirmation(Message message, ActivityContext? publishContext)
+        private ulong RecordPendingConfirmation(Message message, ActivityContext? publishContext, TaskCompletionSource<bool>? accepted)
         {
             var deliveryTag = Channel!.NextPublishSeqNo;
             ClearPendingConfirmationsIfTagsRestarted(deliveryTag);
-            _pendingConfirmations.TryAdd(deliveryTag, new PendingConfirmation(message.Id, message.Header.Topic, publishContext));
+            if (!_pendingConfirmations.TryAdd(deliveryTag, new PendingConfirmation(message.Id, message.Header.Topic, publishContext, accepted)))
+                throw new ChannelFailureException($"RabbitMQ publish sequence {deliveryTag} is already pending.");
             return deliveryTag;
         }
 
@@ -325,7 +360,14 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
 
             _confirmChannel.BasicAcks -= OnPublishSucceeded;
             _confirmChannel.BasicNacks -= OnPublishFailed;
+            _confirmChannel.BasicReturn -= OnPublishReturned;
             _confirmChannel = null;
+        }
+
+        private void OnPublishReturned(object? sender, BasicReturnEventArgs args)
+        {
+            if (args.BasicProperties.Headers?.TryGetValue(RmqRetry.SEQUENCE_HEADER, out var tag) == true && tag is long sequence)
+                SettleConfirmations((ulong)sequence, false, success: false);
         }
 
         private void OnPublishFailed(object? sender, BasicNackEventArgs e) => SettleConfirmations(e.DeliveryTag, e.Multiple, success: false);
@@ -339,6 +381,8 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
                 // Claim before raising, so a tag is settled at most once even if its ack and nack handlers race
                 if (_pendingConfirmations.TryRemove(confirmedTag, out PendingConfirmation confirmation))
                 {
+                    if (confirmation.Accepted is { } accepted && !accepted.TrySetResult(success))
+                        continue;
                     RaisePublishConfirmation(new PublishConfirmationResult(success, confirmation.MessageId, confirmation.Topic, confirmation.Context));
                     if (success)
                         Log.PublishedMessageInformation(s_logger, confirmation.MessageId.Value);
@@ -436,6 +480,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
     /// <param name="MessageId">The id of the published message.</param>
     /// <param name="Topic">The wire topic the message was published to (<c>message.Header.Topic</c>).</param>
     /// <param name="Context">The publish span context captured at send time, used to link the settle span; null when no <see cref="Activity"/> was active.</param>
-    internal readonly record struct PendingConfirmation(Id MessageId, RoutingKey Topic, ActivityContext? Context);
+    /// <param name="Accepted">A native retry caller waiting for the routed confirmation, if applicable.</param>
+    internal readonly record struct PendingConfirmation(Id MessageId, RoutingKey Topic, ActivityContext? Context, TaskCompletionSource<bool>? Accepted);
 }
 

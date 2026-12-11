@@ -64,7 +64,7 @@ public class AsyncMessagePumpMapperReleaseThrowsTests
         _messagePump = new ServiceActivator.Proactor(commandProcessor, _ => typeof(MyEvent),
             messageMapperRegistry, new EmptyMessageTransformerFactoryAsync(), new InMemoryRequestContextFactory(), channel)
         {
-            Channel = channel, TimeOut = TimeSpan.FromMilliseconds(5000)
+            Channel = channel, TimeOut = TimeSpan.FromMilliseconds(5000), EmptyChannelDelay = TimeSpan.FromMilliseconds(10)
         };
 
         var message = new Message(new MessageHeader(Guid.NewGuid().ToString(), _routingKey, MessageType.MT_EVENT),

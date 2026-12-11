@@ -22,6 +22,8 @@ THE SOFTWARE. */
 #endregion
 
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Paramore.Brighter.BoxProvisioning.MsSql;
 
@@ -32,13 +34,27 @@ namespace Paramore.Brighter.BoxProvisioning.MsSql;
 /// </summary>
 public class MsSqlOutboxProvisioner : SqlBoxProvisioner<SqlConnection, SqlTransaction>
 {
+    /// <summary>Initialises the outbox provisioner with logging disabled.</summary>
     public MsSqlOutboxProvisioner(
         IAmAVersionDetectingMigrationHelper<SqlConnection, SqlTransaction> detectionHelper,
         IAmABoxMigrationCatalog catalog,
         IAmABoxPayloadModeValidator<SqlConnection> payloadValidator,
         IAmARelationalDatabaseConfiguration configuration,
         IAmABoxMigrationRunner migrationRunner)
-        : base(detectionHelper, catalog, payloadValidator, configuration, migrationRunner, BoxType.Outbox)
+        : this(detectionHelper, catalog, payloadValidator, configuration, migrationRunner, logger: null)
+    {
+    }
+
+    /// <summary>Initialises the outbox provisioner with an optional logger for pre-lock detection failures.</summary>
+    [ActivatorUtilitiesConstructor]
+    public MsSqlOutboxProvisioner(
+        IAmAVersionDetectingMigrationHelper<SqlConnection, SqlTransaction> detectionHelper,
+        IAmABoxMigrationCatalog catalog,
+        IAmABoxPayloadModeValidator<SqlConnection> payloadValidator,
+        IAmARelationalDatabaseConfiguration configuration,
+        IAmABoxMigrationRunner migrationRunner,
+        ILogger? logger = null)
+        : base(detectionHelper, catalog, payloadValidator, configuration, migrationRunner, BoxType.Outbox, logger)
     {
     }
 

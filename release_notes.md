@@ -12,6 +12,15 @@ A256CBC-HS512. `InMemoryKeyStore` keeps keys in process memory and is for tests 
 
 Key store calls run through the `EncryptPayloadTransformer.KeyStorePipeline` resilience pipeline,
 which `AddBrighterDefault` registers.
+### RabbitMQ queue-targeted retries (#4594)
+
+RMQ.Sync and RMQ.Async now default to native RabbitMQ retries with durable quorum waiting queues, fixed TTLs and dead-letter routing. The consumer acknowledges the original **after RabbitMQ confirms the retry was routed**. For delayed retries, this confirms acceptance by the first waiting queue. On a retry scheduling failure, the pump holds the original on its open delivery channel and retries the transfer after `DontAckDelay`. This preserves a quorum queue’s delivery budget during routing outages. Shutdown releases the original for redelivery. An invalid RabbitMQ requeue configuration or out-of-range delay stops the message pump for operator correction. Retries preserve AMQP priority, application ID, content encoding and fractional CloudEvents timestamps. Acknowledgement failure after a successful publish can produce duplicates.
+
+Configure `RmqMessagingGatewayConnection.UseRequeueOutbox` with the application's outbox to retain failed retry publishes for replay on the same queue. Outbox-backed retries require a publisher-supplied AMQP message ID or CloudEvents ID so redeliveries reuse the same record. If two publishers race, both use the stored retry and its delay. To delegate retries, select `RequeueSchedulerMode.Global` and provide a scheduler implementing the matching queue-targeted requeue interface.
+
+Both DynamoDB outbox adapters now use a conditional `PutItem` for single-message, nontransactional adds, the write used by native retries. A duplicate ID on this path preserves the first payload and its dispatch state. The outbox writer needs `dynamodb:PutItem` on its table.
+
+The RabbitMQ delayed-message plugin path has been removed. Migrate existing delayed exchanges before switching the application. Ordinary delayed sends now require an external scheduler. Native requeue accepts zero through 65,535 seconds and rounds positive fractional seconds up. [Configuration, topology and migration guide](docker/RabbitMQ/README.md)
 
 ### SQS requeue delay validation and FIFO ordering (#4691)
 

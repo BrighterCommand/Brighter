@@ -207,6 +207,39 @@ A run in `review-after` that drops any of these is defective — it is not "a di
 - Only add code needed to satisfy a behavioral requirement expressed in a test.
   - Do not add speculative code, the need for which is not indicated by test.
 
+### Waiting for background work
+
+Replace fixed `Thread.Sleep` or `Task.Delay` calls used to wait for background work with a signal
+from the operation the test cares about. A fixed delay slows down fast runs and can expire too
+early on a busy machine.
+
+In timed outbox archiver tests, pass a fresh `SignallingLock` to the archiver. The archiver
+releases the lock in a `finally` block after the archive attempt. Await the first release,
+then check that the expected message reached the archive. [Archiver test example](../tests/Paramore.Brighter.Core.Tests/Archiving/When_archiving_with_async_only_outbox_should_call_async_archive.cs)
+
+```csharp
+var distributedLock = new SignallingLock();
+var timedArchiver = new TimedOutboxArchiver<Message, CommittableTransaction>(archiver, distributedLock, options);
+
+using var cts = new CancellationTokenSource();
+await timedArchiver.StartAsync(cts.Token);
+await distributedLock.WhenReleasedAsync();
+await timedArchiver.StopAsync(cts.Token);
+
+Assert.Contains(new KeyValuePair<string, Message>(message.Id, message), archiveProvider.ArchivedMessages);
+```
+
+To make a similar one-shot signal, wrap the existing in-memory dependency and give the wrapper
+a `TaskCompletionSource` created with `TaskCreationOptions.RunContinuationsAsynchronously`.
+Delegate the operation to the wrapped dependency, then call `TrySetResult()` after it completes.
+Expose a bounded wait, as `WhenReleasedAsync()` does with `_released.Task.WaitAsync(TimeSpan.FromSeconds(5))`.
+An early signal stays observable, and a missing signal fails the test at the timeout. [SignallingLock implementation](../tests/Paramore.Brighter.Core.Tests/Archiving/TestDoubles/SignallingLock.cs)
+
+For in-memory message-pump tests, create a `DrainSignal` and pass `drain.Observe(consumer)` to
+the channel. After queuing the messages and starting the pump, await `drain.WhenDrainedAsync(topic, pumpTask)`.
+It returns when a receive started after the wait finds the topic empty, or when the supplied
+pump task ends. Then assert the expected processing outcome. [Message-pump test example](../tests/Paramore.Brighter.Core.Tests/MessageDispatch/Proactor/When_a_command_handler_throws_unhandled_exception_Then_message_is_acked_async.cs)
+
 ## Testing Middleware with Docker
 
 - When testing messaging gateways (Kafka, RabbitMQ, etc.) or databases, use Docker for test infrastructure

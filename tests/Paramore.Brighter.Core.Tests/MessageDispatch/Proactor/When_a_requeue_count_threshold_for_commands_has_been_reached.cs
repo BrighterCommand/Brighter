@@ -14,6 +14,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
     public class MessagePumpCommandRequeueCountThresholdTestsAsync
     {
         private const string Channel = "MyChannel";
+        private readonly DrainSignal _drain = new();
         private readonly RoutingKey _routingKey = new("MyTopic");
         private readonly InternalBus _bus = new();
         private readonly FakeTimeProvider _timeProvider = new();
@@ -24,7 +25,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
         public MessagePumpCommandRequeueCountThresholdTestsAsync()
         {
             _commandProcessor = new SpyRequeueCommandProcessor();
-            _channel = new ChannelAsync(new(Channel) ,_routingKey, new InMemoryMessageConsumer(_routingKey, _bus, _timeProvider, ackTimeout: TimeSpan.FromMilliseconds(1000)));
+            _channel = new ChannelAsync(new(Channel) ,_routingKey, _drain.Observe(new InMemoryMessageConsumer(_routingKey, _bus, _timeProvider, ackTimeout: TimeSpan.FromMilliseconds(1000))));
             
             var messageMapperRegistry = new MessageMapperRegistry(
                 null,
@@ -33,7 +34,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
             
              _messagePump = new ServiceActivator.Proactor(_commandProcessor, (message) => typeof(MyCommand), 
                      messageMapperRegistry, new EmptyMessageTransformerFactoryAsync(), new InMemoryRequestContextFactory(), _channel) 
-                { Channel = _channel, TimeOut = TimeSpan.FromMilliseconds(5000), RequeueCount = 3 };
+                { Channel = _channel, TimeOut = TimeSpan.FromMilliseconds(5000), EmptyChannelDelay = TimeSpan.FromMilliseconds(10), RequeueCount = 3 };
 
              var message1 = new Message(new MessageHeader(Guid.NewGuid().ToString(), _routingKey, MessageType.MT_COMMAND), 
                 new MessageBody(JsonSerializer.Serialize((MyCommand)new(), JsonSerialisationOptions.Options))
@@ -50,7 +51,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
         public async Task When_A_Requeue_Count_Threshold_For_Commands_Has_Been_Reached()
         {
             var task = Task.Factory.StartNew(() => _messagePump.Run(), TaskCreationOptions.LongRunning);
-            await Task.Delay(1000);
+            await _drain.WhenDrainedAsync(_routingKey, task);
             
             _timeProvider.Advance(TimeSpan.FromSeconds(2)); //This will trigger requeue of not acked/rejected messages
 
