@@ -205,6 +205,10 @@ namespace Paramore.Brighter
             return Header.Topic;
         }
 
+        internal CloudEventsType? ProducerLookupType() =>
+            Header.Bag.TryGetValue(PRODUCER_TYPE_HEADER_NAME, out var type) && type is string name
+                ? new CloudEventsType(name) : null;
+
         /// <summary>
         /// Propogates the trace context for the message, when being sent across a trace boundary.
         /// We set this value in the headers of the message

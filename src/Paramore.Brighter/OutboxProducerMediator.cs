@@ -1138,14 +1138,10 @@ namespace Paramore.Brighter
             return false;
         }
 
-        private static CloudEventsType? GetProducerLookupType(Message message) =>
-            message.Header.Bag.TryGetValue(Message.PRODUCER_TYPE_HEADER_NAME, out var type) && type is string name
-                ? new CloudEventsType(name) : null;
-
         private IAmAMessageProducer LookupProducer(Message message, RequestContext requestContext)
         {
             var topic = message.ProducerLookupTopic();
-            if (GetProducerLookupType(message) is { } lookupType)
+            if (message.ProducerLookupType() is { } lookupType)
                 return _producerRegistry.LookupBy(topic, lookupType);
             return _producerRegistry.LookupBy(topic, message.Header.Type, requestContext);
         }
@@ -1245,7 +1241,7 @@ namespace Paramore.Brighter
                 // Group by (wire topic, producer-lookup topic) so a batch is guaranteed to
                 // resolve to a single producer — messages with the same wire topic but
                 // different ProducerTopic bag values land in separate batches.
-                var messagesByTopic = posts.GroupBy(m => (WireTopic: m.Header.Topic, LookupTopic: m.ProducerLookupTopic(), LookupType: GetProducerLookupType(m)));
+                var messagesByTopic = posts.GroupBy(m => (WireTopic: m.Header.Topic, LookupTopic: m.ProducerLookupTopic(), LookupType: m.ProducerLookupType()));
 
                 foreach (var topicBatch in messagesByTopic)
                 {
