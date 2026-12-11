@@ -141,7 +141,7 @@ public sealed class OutboxNotificationRegistry : IAmAnOutboxNotificationRegistry
 
     internal void RaiseExpired(Message message, TimeSpan appliedAge, DateTimeOffset occurredAt)
     {
-        var channel = _channels.TryGetValue(new ProducerKey(message.ProducerLookupTopic(), message.Header.Type), out var typed)
+        var channel = _channels.TryGetValue(new ProducerKey(message.ProducerLookupTopic(), message.ProducerLookupType() ?? message.Header.Type), out var typed)
             ? typed
             : FallbackFor(message.Header.Topic, appliedAge);
         channel?.Raise(message.Id, message.Header.Topic, OutboxNotificationKind.Expired, null, occurredAt);
