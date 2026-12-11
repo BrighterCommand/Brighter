@@ -1138,6 +1138,18 @@ namespace Paramore.Brighter
             return false;
         }
 
+        private static CloudEventsType? GetProducerLookupType(Message message) =>
+            message.Header.Bag.TryGetValue(Message.PRODUCER_TYPE_HEADER_NAME, out var type) && type is string name
+                ? new CloudEventsType(name) : null;
+
+        private IAmAMessageProducer LookupProducer(Message message, RequestContext requestContext)
+        {
+            var topic = message.ProducerLookupTopic();
+            if (GetProducerLookupType(message) is { } lookupType)
+                return _producerRegistry.LookupBy(topic, lookupType);
+            return _producerRegistry.LookupBy(topic, message.Header.Type, requestContext);
+        }
+
         private void Dispatch(IEnumerable<Message> posts, RequestContext requestContext, OutboxClearSource clearSource, Dictionary<string, object>? args = null)
         {
             var parentSpan = requestContext.Span;
@@ -1152,7 +1164,7 @@ namespace Paramore.Brighter
                     // a mapper overrode it (e.g. Reply messages routed to a dynamic reply address).
                     Log.DecoupledInvocationOfMessage(s_logger, message.Header.Topic.Value, message.Id.Value);
 
-                    var producer = _producerRegistry.LookupBy(message.ProducerLookupTopic(), message.Header.Type, requestContext);
+                    var producer = LookupProducer(message, requestContext);
                     var span = _tracer?.CreateProducerSpan(producer.Publication, message, requestContext.Span,
                         _instrumentationOptions);
                     producer.Span = span;
@@ -1233,11 +1245,11 @@ namespace Paramore.Brighter
                 // Group by (wire topic, producer-lookup topic) so a batch is guaranteed to
                 // resolve to a single producer — messages with the same wire topic but
                 // different ProducerTopic bag values land in separate batches.
-                var messagesByTopic = posts.GroupBy(m => (WireTopic: m.Header.Topic, LookupTopic: m.ProducerLookupTopic()));
+                var messagesByTopic = posts.GroupBy(m => (WireTopic: m.Header.Topic, LookupTopic: m.ProducerLookupTopic(), LookupType: GetProducerLookupType(m)));
 
                 foreach (var topicBatch in messagesByTopic)
                 {
-                    var producer = _producerRegistry.LookupBy(topicBatch.Key.LookupTopic);
+                    var producer = _producerRegistry.LookupBy(topicBatch.Key.LookupTopic, topicBatch.Key.LookupType);
                     var span = _tracer?.CreateProducerSpan(producer.Publication, null, requestContext.Span,
                         _instrumentationOptions);
 
@@ -1372,7 +1384,7 @@ namespace Paramore.Brighter
                     // a mapper overrode it (e.g. Reply messages routed to a dynamic reply address).
                     Log.DecoupledInvocationOfMessage(s_logger, message.Header.Topic.Value, message.Id.Value);
 
-                    var producer = _producerRegistry.LookupBy(message.ProducerLookupTopic(), message.Header.Type, requestContext);
+                    var producer = LookupProducer(message, requestContext);
                     var span = _tracer?.CreateProducerSpan(producer.Publication, message, parentSpan,
                         _instrumentationOptions);
                     producer.Span = span;

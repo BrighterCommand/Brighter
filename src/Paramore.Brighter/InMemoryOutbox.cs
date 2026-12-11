@@ -144,18 +144,11 @@ namespace Paramore.Brighter
                 ClearExpiredMessages();
                 EnforceCapacityLimit();
 
-                if (!Requests.ContainsKey(message.Id.Value))
+                Requests.TryAdd(message.Id.Value, new OutboxEntry(message)
                 {
-                    if (!Requests.TryAdd(message.Id.Value,
-                            new OutboxEntry(message)
-                            {
-                                WriteTime = _timeProvider.GetUtcNow(),
-                                CausationId = ReadCausationId(requestContext)
-                            }))
-                    {
-                        throw new Exception($"Could not add message with Id: {message.Id} to outbox");
-                    }
-                }
+                    WriteTime = _timeProvider.GetUtcNow(),
+                    CausationId = ReadCausationId(requestContext)
+                });
             }
             finally
             {

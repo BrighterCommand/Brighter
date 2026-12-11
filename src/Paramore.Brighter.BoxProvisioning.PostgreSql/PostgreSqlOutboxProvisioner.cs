@@ -21,6 +21,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE. */
 #endregion
 
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace Paramore.Brighter.BoxProvisioning.PostgreSql;
@@ -33,13 +35,27 @@ namespace Paramore.Brighter.BoxProvisioning.PostgreSql;
 /// </summary>
 public class PostgreSqlOutboxProvisioner : SqlBoxProvisioner<NpgsqlConnection, NpgsqlTransaction>
 {
+    /// <summary>Initialises the outbox provisioner with logging disabled.</summary>
     public PostgreSqlOutboxProvisioner(
         IAmAVersionDetectingMigrationHelper<NpgsqlConnection, NpgsqlTransaction> detectionHelper,
         IAmABoxMigrationCatalog catalog,
         IAmABoxPayloadModeValidator<NpgsqlConnection> payloadValidator,
         IAmARelationalDatabaseConfiguration configuration,
         IAmABoxMigrationRunner migrationRunner)
-        : base(detectionHelper, catalog, payloadValidator, configuration, migrationRunner, BoxType.Outbox)
+        : this(detectionHelper, catalog, payloadValidator, configuration, migrationRunner, logger: null)
+    {
+    }
+
+    /// <summary>Initialises the outbox provisioner with an optional logger for pre-lock detection failures.</summary>
+    [ActivatorUtilitiesConstructor]
+    public PostgreSqlOutboxProvisioner(
+        IAmAVersionDetectingMigrationHelper<NpgsqlConnection, NpgsqlTransaction> detectionHelper,
+        IAmABoxMigrationCatalog catalog,
+        IAmABoxPayloadModeValidator<NpgsqlConnection> payloadValidator,
+        IAmARelationalDatabaseConfiguration configuration,
+        IAmABoxMigrationRunner migrationRunner,
+        ILogger? logger = null)
+        : base(detectionHelper, catalog, payloadValidator, configuration, migrationRunner, BoxType.Outbox, logger)
     {
     }
 

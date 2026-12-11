@@ -27,6 +27,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -37,6 +38,7 @@ using Paramore.Brighter.Observability;
 using Polly.CircuitBreaker;
 using RabbitMQ.Client.Events;
 using RabbitMQ.Client.Exceptions;
+using RabbitMQ.Client;
 
 namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
 {
@@ -56,6 +58,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
 
         private static readonly ILogger s_logger = ApplicationLogging.CreateLogger<RmqMessageConsumer>();
 
+        private readonly ConditionalWeakTable<Message, IModel> _deliveryChannels = new();
         private PullConsumer? _consumer;
         private int _disposed;
         private RmqMessageProducer? _requeueProducer;
@@ -76,6 +79,10 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
         private readonly TimeSpan? _ttl;
         private readonly int? _maxQueueLength;
 
+        /// <summary>The destination queue type when Brighter declares the queue.</summary>
+        public QueueType QueueType { get; init; }
+
+        internal RequeueSchedulerMode RetryMode { get; init; }
         internal RoutingKey? InvalidMessageRoutingKey { get; set; }
 
         /// <summary>
@@ -155,6 +162,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
             _ttl = ttl;
             _maxQueueLength = maxQueueLength;
             _scheduler = scheduler;
+            RetryMode = connection.RequeueScheduler;
         }
 
         /// <summary>
@@ -167,10 +175,9 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
             var deliveryTag = message.DeliveryTag;
             try
             {
-                EnsureBroker();
+                var channel = DeliveryChannel(message);
                 Log.AcknowledgingMessage(s_logger, message.Id.Value, deliveryTag);
-                //NOTE: Ensure Broker will create a channel if it is not already created
-                Channel!.BasicAck(deliveryTag, false);
+                channel.BasicAck(deliveryTag, false);
             }
             catch (Exception exception)
             {
@@ -226,9 +233,9 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
             var deliveryTag = message.DeliveryTag;
             try
             {
-                EnsureBroker();
+                var channel = DeliveryChannel(message);
                 Log.NackingMessage(s_logger, message.Id.Value, deliveryTag);
-                Channel!.BasicNack(deliveryTag, false, true);
+                channel.BasicNack(deliveryTag, false, true);
             }
             catch (Exception exception)
             {
@@ -262,7 +269,8 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
                 EnsureChannel();
 
                 //NOTE: EnsureChannel means that _consumer cannot be null
-                var (resultCount, results) = _consumer!.DeQueue(timeOut.Value, _batchSize);
+                var consumer = _consumer!;
+                var (resultCount, results) = consumer.DeQueue(timeOut.Value, _batchSize);
 
                 if (results != null && results.Length != 0)
                 {
@@ -270,6 +278,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
                     for (var i = 0; i < resultCount; i++)
                     {
                         var message = RmqMessageCreator.CreateMessage(results[i]);
+                        _deliveryChannels.Add(message, consumer.Model);
                         messages[i] = message;
 
                         Log.ReceivedMessage(s_logger, _queueName.Value, string.Join(";", _routingKeys.Select(rk => rk.Value)), Connection.Exchange.Name, Connection.AmpqUri.GetSanitizedUri(), JsonSerializer.Serialize(message, JsonSerialisationOptions.Options));
@@ -319,7 +328,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
             ThrowIfDisposed();
             try
             {
-                EnsureBroker(_queueName);
+                var channel = DeliveryChannel(message);
                 var reasonString = reason is null ? nameof(RejectionReason.DeliveryError) : reason.RejectionReason.ToString();
                 var description = reason is null ? "unknown" : reason.Description ?? "unknown";
             
@@ -327,13 +336,13 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
                 
                 if (reason?.RejectionReason == RejectionReason.Unacceptable && !RoutingKey.IsNullOrEmpty(InvalidMessageRoutingKey))
                 {
-                    ForwardToInvalidChannel(message, reason);
+                    ForwardToInvalidChannel(channel, message, reason);
                     Acknowledge(message);
                     return true;
                 }
 
                 //if we have a DLQ, this will force over to the DLQ
-                Channel!.BasicReject(message.DeliveryTag, false);
+                channel.BasicReject(message.DeliveryTag, false);
                 return true;
             }
             catch (Exception exception)
@@ -348,7 +357,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
         /// </summary>
         /// <param name="message">The message to requeue.</param>
         /// <param name="timeout">Time to delay delivery of the message.</param>
-        /// <returns>True if the message was successfully requeued and the original acknowledged, false otherwise.</returns>
+        /// <returns>True once the retry is accepted and the original delivery is acknowledged.</returns>
         /// <remarks>
         /// <para>
         /// This operation is not atomic. The message is first published back to the queue, and only then 
@@ -368,57 +377,66 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
         public bool Requeue(Message message, TimeSpan? timeout = null)
         {
             ThrowIfDisposed();
-            timeout ??= TimeSpan.Zero;
-
             try
             {
+                timeout ??= TimeSpan.Zero;
+                if (timeout < TimeSpan.Zero)
+                    throw new ArgumentOutOfRangeException(nameof(timeout));
+                if (RetryMode == RequeueSchedulerMode.Native)
+                    RmqRetry.Seconds(timeout.Value);
+
                 Log.RequeueingMessage(s_logger, message.Id.Value, timeout.Value.TotalMilliseconds);
-                EnsureBroker(_queueName);
+                var deliveryChannel = DeliveryChannel(message);
 
-                // Step 1: Publish the message back to the queue first.
-                // This ordering ensures at-least-once delivery: if publish fails, the original remains unacked.
-                // timeout is guaranteed non-null here due to the ??= TimeSpan.Zero coalescing at the top of this method
-                if (DelaySupported || timeout <= TimeSpan.Zero)
+                var scheduler = RetryMode == RequeueSchedulerMode.Native ? NativeScheduler() : _scheduler;
+                if (scheduler is not IAmAMessageRequeueSchedulerSync retryScheduler)
+                    throw new ConfigurationException("The selected scheduler must support synchronous queue-targeted retries.");
+                try
                 {
-                    var rmqMessagePublisher = new RmqMessagePublisher(Channel!, Connection);
-                    rmqMessagePublisher.RequeueMessage(message, _queueName, timeout.Value);
+                    retryScheduler.Requeue(message, _queueName, timeout.Value);
                 }
-                else
+                catch (Exception ex) when (deliveryChannel.IsOpen && ex is not ConfigurationException and not ArgumentOutOfRangeException)
                 {
-                    EnsureProducer();
-                    _requeueProducer!.SendWithDelay(message, timeout);
+                    throw new ChannelFailureException("RabbitMQ retry scheduling failed while the original delivery was still open.", ex)
+                    {
+                        RetryOnSameDelivery = true
+                    };
                 }
 
-                // Step 2: Ack the original message to remove it from the queue.
-                // If this fails after a successful publish, the message may be duplicated (not lost).
-                // Consumers should be idempotent to handle potential duplicates.
                 var deliveryTag = message.DeliveryTag;
                 Log.DeletingMessage(s_logger, message.Id.Value, deliveryTag);
-                
-                Channel!.BasicAck(deliveryTag, false);
+                deliveryChannel.BasicAck(deliveryTag, false);
 
                 return true;
             }
-            catch (Exception exception)
+            catch (Exception exception) when (exception is ConfigurationException or ArgumentOutOfRangeException)
+            {
+                exception.Data[ChannelFailureException.StopPumpOnRequeueFailureKey] = true;
+                throw;
+            }
+            catch (Exception exception) when (exception is not ChannelFailureException)
             {
                 Log.ErrorRequeueingMessage(s_logger, exception, message.Id.Value);
-                return false;
+                throw new ChannelFailureException("RabbitMQ could not complete the retry and acknowledge the original delivery.", exception);
             }
         }
 
-
-
-        private void EnsureProducer()
+        private RmqMessageProducer NativeScheduler()
         {
 #pragma warning disable CS0420 // LazyInitializer handles the memory barrier for the volatile field
-            LazyInitializer.EnsureInitialized(ref _requeueProducer, ref _requeueProducerInitialized,
-                ref _requeueProducerLock, () => new RmqMessageProducer(Connection)
-                {
-                    Scheduler = _scheduler
-                });
+            return LazyInitializer.EnsureInitialized(ref _requeueProducer, ref _requeueProducerInitialized,
+                ref _requeueProducerLock, () => new RmqMessageProducer(Connection, new RmqPublication { MakeChannels = OnMissingChannel.Assume }))!;
 #pragma warning restore CS0420
         }
 
+
+        private IModel DeliveryChannel(Message message)
+        {
+            // Delivery tags are scoped to the channel that RabbitMQ used to deliver the message.
+            if (_deliveryChannels.TryGetValue(message, out var channel) && channel.IsOpen)
+                return channel;
+            throw new ChannelFailureException("The original RabbitMQ delivery channel is unavailable.");
+        }
 
         protected virtual void EnsureChannel()
         {
@@ -430,7 +448,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
             
             if (Channel == null || Channel.IsClosed)
             {
-                EnsureBroker(_queueName);
+                EnsureBroker(_queueName, _makeChannels);
 
                 if (_makeChannels == OnMissingChannel.Create)
                 {
@@ -446,8 +464,8 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
                     ; //-- pass, here for clarity on fall through to use of queue directly on assume
                 }
 
-                if (DelaySupported)
-                    RmqDelayedRequeue.EnsureTopology(Channel!, Connection, _queueName, _makeChannels);
+                if (RetryMode == RequeueSchedulerMode.Native)
+                    RmqDelayedRequeue.EnsureTopology(Channel!, Connection.RequeueTopologyPrefix, _queueName, _makeChannels);
 
                 CreateConsumer();
 
@@ -497,9 +515,8 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
             Log.CreatedConsumer(s_logger, _queueName.Value, string.Join(";", _routingKeys.Select(rk => rk.Value)), Connection.Exchange.Name, Connection.AmpqUri.GetSanitizedUri());
         }
 
-        private void ForwardToInvalidChannel(Message message, MessageRejectionReason reason)
+        private void ForwardToInvalidChannel(IModel channel, Message message, MessageRejectionReason reason)
         {
-            var channel = Channel!;
             var originalTopic = message.Header.Topic;
             BasicReturnEventArgs? returned = null;
             EventHandler<BasicReturnEventArgs> onReturn = (_, args) => Interlocked.Exchange(ref returned, args);
@@ -594,6 +611,12 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
         private Dictionary<string, object> SetQueueArguments()
         {
             var arguments = new Dictionary<string, object>();
+            if (QueueType == QueueType.Quorum)
+            {
+                if (!_isDurable || _highAvailability)
+                    throw new ConfigurationException("Quorum queues require durability and do not support classic queue mirroring.");
+                arguments.Add("x-queue-type", "quorum");
+            }
             if (_highAvailability)
             {
                 // Only work for RabbitMQ Server version before 3.0
@@ -617,7 +640,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
             if (_maxQueueLength.HasValue)
             {
                 arguments.Add("x-max-length", _maxQueueLength.Value);
-                arguments.Add("x-overflow", _hasDlq ? "reject-publish-dlx" : "reject-publish");
+                arguments.Add("x-overflow", _hasDlq && QueueType != QueueType.Quorum ? "reject-publish-dlx" : "reject-publish");
             }
 
             return arguments;

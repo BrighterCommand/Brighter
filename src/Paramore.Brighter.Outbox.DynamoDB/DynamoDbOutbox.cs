@@ -1453,11 +1453,20 @@ namespace Paramore.Brighter.Outbox.DynamoDB
 
         private async Task WriteMessageToOutbox(CancellationToken cancellationToken, MessageItem messageToStore)
         {
-            await _context.SaveAsync(
-                    messageToStore,
-                    _dynamoOverwriteTableConfig,
-                    cancellationToken)
-                .ConfigureAwait(ContinueOnCapturedContext);
+            var request = new PutItemRequest
+            {
+                TableName = _configuration.TableName,
+                Item = _context.ToDocument(messageToStore, _dynamoOverwriteTableConfig).ToAttributeMap(),
+                ConditionExpression = "attribute_not_exists(MessageId)"
+            };
+            try
+            {
+                await _client.PutItemAsync(request, cancellationToken).ConfigureAwait(ContinueOnCapturedContext);
+            }
+            catch (ConditionalCheckFailedException)
+            {
+                // A duplicate Add keeps the original payload and its dispatch state.
+            }
         }
 
         private CancellationTokenSource CreateTimeoutSource(int outBoxTimeout = -1)

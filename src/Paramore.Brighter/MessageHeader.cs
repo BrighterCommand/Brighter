@@ -107,7 +107,7 @@ namespace Paramore.Brighter
         /// </remarks>
         private static HashSet<string> s_localHeaderNames = new(StringComparer.Ordinal)
         {
-            Message.ProducerTopicHeaderName
+            Message.ProducerTopicHeaderName, Message.PRODUCER_TYPE_HEADER_NAME
         };
 
         /// <summary>

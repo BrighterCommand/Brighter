@@ -58,6 +58,9 @@ namespace Paramore.Brighter
         /// </summary>
         public const string ProducerTopicHeaderName = "paramore.brighter.ProducerTopic";
 
+        /// <summary>Optional outbox producer lookup type when a single publication replays messages of different event types.</summary>
+        public const string PRODUCER_TYPE_HEADER_NAME = "paramore.brighter.ProducerType";
+
         /// <summary>
         /// Bag key (not a typed header property; it lives in <see cref="MessageHeader.Bag"/>)
         /// that the outbox archiver sets on a message it archives because the message is past its topic's max age.
