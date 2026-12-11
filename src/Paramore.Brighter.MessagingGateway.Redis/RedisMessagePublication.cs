@@ -4,7 +4,11 @@ namespace Paramore.Brighter.MessagingGateway.Redis
 {
     public class RedisMessagePublication : Publication
     {
-        //placeholder
+        /// <summary>
+        /// Converts the Brighter message and its default serialized envelope into the payload to publish.
+        /// </summary>
+        /// <value>A delegate returning the queue payload, or <see langword="null"/> to use the gateway's encoder.</value>
+        public Func<Message, string, string>? MapToWire { get; set; }
     }
 
     /// <summary>

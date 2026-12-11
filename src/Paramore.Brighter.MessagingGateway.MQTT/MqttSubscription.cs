@@ -23,6 +23,7 @@ THE SOFTWARE. */
 #endregion
 
 using System;
+using MQTTnet;
 
 namespace Paramore.Brighter.MessagingGateway.MQTT
 {
@@ -31,6 +32,14 @@ namespace Paramore.Brighter.MessagingGateway.MQTT
     /// </summary>
     public class MqttSubscription : Subscription, IUseBrighterDeadLetterSupport, IUseBrighterInvalidMessageSupport
     {
+        /// <summary>Decodes an incoming MQTT packet into a Brighter message.</summary>
+        /// <value>A delegate returning the decoded <see cref="Message"/>, or <see langword="null"/> to use the gateway's decoder.</value>
+        public Func<MqttApplicationMessage, Message>? MapFromWire { get; set; }
+
+        /// <summary>Maps a packet republished by this consumer when requeueing to the source topic.</summary>
+        /// <value>A delegate returning the <see cref="MqttApplicationMessage"/> to send, or <see langword="null"/> to use the gateway's encoder.</value>
+        public Func<Message, MqttApplicationMessage, MqttApplicationMessage>? MapToWire { get; set; }
+
         /// <inheritdoc />
         public override Type ChannelFactoryType => typeof(ChannelFactory);
 

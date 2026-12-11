@@ -25,6 +25,7 @@ THE SOFTWARE. */
 using Azure.Messaging.ServiceBus;
 using Paramore.Brighter.Observability;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus.ClientProvider;
+using Paramore.Brighter.MessagingGateway.AzureServiceBus;
 
 namespace Paramore.Brighter.MessageScheduler.Azure;
 
@@ -36,10 +37,13 @@ internal sealed class AzureServiceBusRequeueScheduler(
     ServiceBusSenderOptions? senderOptions,
     InstrumentationOptions instrumentationOptions)
     : AzureServiceBusScheduler(sender, schedulerTopic, timeProvider),
-        IAmAMessageRequeueSchedulerAsync, IAmAMessageRequeueSchedulerSync
+        IAmAMessageRequeueSchedulerAsync, IAmAMessageRequeueSchedulerSync, IAmAnAzureServiceBusRequeueSchedulerFactory
 {
     private readonly MessagingGateway.AzureServiceBus.AzureServiceBusRequeueScheduler _requeueScheduler =
         new(clientProvider, timeProvider, senderOptions, instrumentationOptions);
+
+    public IAmAMessageScheduler CreateRequeueScheduler(AzureServiceBusPublication publication)
+        => _requeueScheduler.CreateRequeueScheduler(publication);
 
     public Task RequeueAsync(Message message, ChannelName destination, TimeSpan delay,
         CancellationToken cancellationToken = default)

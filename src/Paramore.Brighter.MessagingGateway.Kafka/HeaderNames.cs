@@ -23,10 +23,81 @@ THE SOFTWARE. */
 
 #endregion
 
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
 namespace Paramore.Brighter.MessagingGateway.Kafka
 {
     public class HeaderNames
     {
+        private static readonly Dictionary<string, WireField> s_optionalFields = new(StringComparer.OrdinalIgnoreCase)
+        {
+            [CORRELATION_ID] = WireField.CorrelationId,
+            [REPLY_TO] = WireField.ReplyTo,
+            [CLOUD_EVENTS_SUBJECT] = WireField.Subject,
+            [CLOUD_EVENTS_DATA_SCHEMA] = WireField.DataSchema,
+            [CLOUD_EVENTS_TRACE_PARENT] = WireField.TraceParent,
+            [CLOUD_EVENTS_TRACE_STATE] = WireField.TraceState,
+            [W3C_BAGGAGE] = WireField.Baggage,
+        };
+
+        private static readonly HashSet<string> s_deliveryHeaders = new(StringComparer.OrdinalIgnoreCase)
+        {
+            PARTITION_OFFSET, DELAYED_MILLISECONDS, HANDLED_COUNT
+        };
+
+        private static readonly Dictionary<string, WireField> s_requiredFields = new(StringComparer.OrdinalIgnoreCase)
+        {
+            [CONTENT_TYPE] = WireField.ContentType,
+            [CLOUD_EVENTS_DATA_CONTENT_TYPE] = WireField.ContentType,
+            [MESSAGE_ID] = WireField.MessageId,
+            [CLOUD_EVENTS_ID] = WireField.MessageId,
+            [MESSAGE_TYPE] = WireField.MessageType,
+            [TOPIC] = WireField.Topic,
+            [PARTITIONKEY] = WireField.PartitionKey,
+            [TIMESTAMP] = WireField.TimeStamp,
+            [CLOUD_EVENTS_TIME] = WireField.TimeStamp,
+            [CLOUD_EVENTS_SOURCE] = WireField.Source,
+            [CLOUD_EVENTS_TYPE] = WireField.Type,
+            [CLOUD_EVENTS_SPEC_VERSION] = WireField.SpecVersion,
+        };
+
+        internal static void RemoveStaleBagEntries(WireMessageMapping mapping, Dictionary<string, object> bag)
+        {
+            mapping.RemoveStaleFlattenedBagEntries(bag);
+            foreach (var key in bag.Keys.ToArray())
+            {
+                if (s_optionalFields.TryGetValue(key, out var field) && mapping.IsMapped(field) && !mapping.MapsBag(key))
+                    bag.Remove(key);
+            }
+        }
+
+        internal static void ValidateWireMapping(WireMessageMapping? mapping)
+        {
+            if (mapping == null) return;
+            mapping.ValidateDistinctBagAndAttributeTargets();
+            mapping.ValidateBagKeys(ValidateKey);
+            mapping.ValidateBagTargets(ValidateTarget);
+            mapping.ValidateAttributes((field, key) =>
+            {
+                ValidateKey(key);
+                ValidateTarget(field, key);
+            });
+        }
+
+        private static void ValidateKey(string key)
+        {
+            if (MessageHeader.IsLocalHeader(key) || s_deliveryHeaders.Contains(key))
+                throw new ConfigurationException($"'{key}' is reserved for Kafka delivery.");
+        }
+
+        private static void ValidateTarget(WireField field, string key)
+        {
+            if (s_requiredFields.TryGetValue(key, out var owner) && field != owner)
+                throw new ConfigurationException($"The wire header '{key}' is required by the gateway.");
+        }
+
         /// <summary>
         /// A dictionary of user defined values
         /// </summary>

@@ -196,7 +196,7 @@ public partial class RmqMessageProducer : RmqMessageGateway, IAmAMessageProducer
             {
                 message.Persist = true;
                 BrighterTracer.WriteProducerEvent(Span, MessagingSystem.RabbitMQ, message, _instrumentationOptions);
-                await _retryPublisher.Value.PublishAsync(message, cancellationToken);
+                await _retryPublisher.Value.PublishAsync(message, _publication, cancellationToken);
                 await NotifyConfirmationAsync(new PublishConfirmationResult(true, message.Id, message.Header.Topic, publishContext));
                 return;
             }
@@ -220,7 +220,7 @@ public partial class RmqMessageProducer : RmqMessageGateway, IAmAMessageProducer
 
             if (delay == TimeSpan.Zero)
             {
-                var rmqMessagePublisher = new RmqMessagePublisher(channel, Connection);
+                var rmqMessagePublisher = new RmqMessagePublisher(channel, Connection, _publication.MapToWire, _publication.WireMapping);
                 var deliveryTag = await channel.GetNextPublishSequenceNumberAsync(cancellationToken);
                 pendingConfirmation = new PendingConfirmation(message.Id, message.Header.Topic, publishContext);
                 RecordPendingConfirmation(deliveryTag, pendingConfirmation);
@@ -651,7 +651,7 @@ public partial class RmqMessageProducer : RmqMessageGateway, IAmAMessageProducer
     {
         private readonly SemaphoreSlim _publishLock = new(1, 1);
 
-        internal async Task PublishAsync(Message retry, CancellationToken cancellationToken)
+        internal async Task PublishAsync(Message retry, RmqPublication publication, CancellationToken cancellationToken)
         {
             await _publishLock.WaitAsync(cancellationToken);
             try
@@ -659,7 +659,7 @@ public partial class RmqMessageProducer : RmqMessageGateway, IAmAMessageProducer
                 await EnsureBrokerAsync(makeExchange: OnMissingChannel.Assume, cancellationToken: cancellationToken);
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 deadline.CancelAfter(TimeSpan.FromSeconds(Connection.ContinuationTimeout));
-                var publisher = new RmqMessagePublisher(Channel!, Connection);
+                var publisher = new RmqMessagePublisher(Channel!, Connection, publication.MapToWire, publication.WireMapping);
                 await publisher.PublishMessageAsync(retry, cancellationToken: deadline.Token, mandatory: true);
             }
             catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)

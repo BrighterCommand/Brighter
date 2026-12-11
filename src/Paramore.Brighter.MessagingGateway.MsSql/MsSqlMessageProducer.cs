@@ -50,7 +50,7 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
         /// Gets or sets the publication used to configure the producer.
         /// </summary>
         /// <remarks>
-        /// Assignment captures and validates fan-out routing and the send timeout atomically.
+        /// Assignment captures the wire mapper, fan-out routing, and send timeout atomically.
         /// Mutating the supplied publication afterward does not change active sends.
         /// Reassign this property to apply a new configuration.
         /// </remarks>
@@ -154,10 +154,11 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
 
             Log.SendMessage(s_logger, topic.Value, message.Id.Value);
 
+            var payload = MsSqlQueuePublication.Encode(message, publication.WireMapping, publication.MapToWire);
             if (subscriberChannels == null)
-                _sqlQ.Send(message, topic);
+                _sqlQ.SendPayload(payload, topic);
             else
-                _sqlQ.SendToChannels(message, message.Header.Topic, subscriberChannels, publication.SendTimeoutSeconds);
+                _sqlQ.SendToChannels(payload, message.Header.Topic, subscriberChannels, publication.SendTimeoutSeconds);
         }
 
         /// <summary>
@@ -198,10 +199,11 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
 
             Log.SendMessageAsync(s_logger, topic.Value, message.Id.Value);
 
+            var payload = MsSqlQueuePublication.Encode(message, publication.WireMapping, publication.MapToWire);
             if (subscriberChannels == null)
-                await _sqlQ.SendAsync(message, topic.Value, TimeSpan.Zero, cancellationToken);
+                await _sqlQ.SendPayloadAsync(payload, topic.Value, TimeSpan.Zero, cancellationToken);
             else
-                await _sqlQ.SendToChannelsAsync(message, message.Header.Topic, subscriberChannels, publication.SendTimeoutSeconds, cancellationToken);
+                await _sqlQ.SendToChannelsAsync(payload, message.Header.Topic, subscriberChannels, publication.SendTimeoutSeconds, cancellationToken);
         }
 
         /// <summary>

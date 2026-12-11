@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -77,7 +76,12 @@ namespace Paramore.Brighter.MessagingGateway.MQTT
         /// </remarks>
         public static MqttApplicationMessage CreateMqttMessage(Message message, object? topicPrefix)
         {
-            string payload = JsonSerializer.Serialize(message, JsonSerialisationOptions.Options);
+            return CreateMqttMessage(message, topicPrefix, null, false);
+        }
+
+        private static MqttApplicationMessage CreateMqttMessage(Message message, object? topicPrefix, WireMessageMapping? mapping, bool isRequeue)
+        {
+            string payload = JsonWireMessage.Write(message, mapping, isRequeue: isRequeue);
             var builder = new MqttApplicationMessageBuilder()
                 .WithTopic(topicPrefix != null ? $"{topicPrefix}/{message.Header.Topic}" : message.Header.Topic)
                 .WithPayload(payload)
@@ -100,9 +104,18 @@ namespace Paramore.Brighter.MessagingGateway.MQTT
         /// <param name="message">The message.</param>
         /// <param name="cancellationToken">Allows cancellation of the operation</param>
         /// <returns>Task.</returns>
-        public async Task PublishMessageAsync(Message message, CancellationToken cancellationToken = default)
+        public Task PublishMessageAsync(Message message, CancellationToken cancellationToken = default)
+            => PublishMessageAsync(message, null, cancellationToken);
+
+        internal async Task PublishMessageAsync(Message message, Publication? publication, CancellationToken cancellationToken)
         {
-            MqttApplicationMessage mqttMessage = CreateMqttMessage(message, _config.TopicPrefix);
+            MqttApplicationMessage mqttMessage = CreateMqttMessage(message, _config.TopicPrefix, publication?.WireMapping, publication is MqttPublication { GetDeliveryTopic: not null });
+            if (publication is MqttPublication { MapToWire: { } map })
+                mqttMessage = map(message, mqttMessage) ?? throw new ConfigurationException("MapToWire returned a null MQTT packet.");
+
+            if (publication is MqttPublication { GetDeliveryTopic: { } deliveryTopic } && deliveryTopic(message) is { } topic)
+                mqttMessage.Topic = topic;
+
             await _mqttClient.PublishAsync(mqttMessage, cancellationToken);
         }
 

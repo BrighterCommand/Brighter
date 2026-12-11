@@ -300,7 +300,10 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
                 var publishContext = Activity.Current?.Context;
                 BrighterTracer.WriteProducerEvent(Span, MessagingSystem.Kafka, message, _instrumentation);
                 Log.SendingMessageToKafka(s_logger, _producerConfig.BootstrapServers, message.Header.Topic.Value, message.Body.Value);
-                _publisher.PublishMessage(message, report => PublishResults(report.Status, report.Headers, message.Header.Topic, publishContext));
+                var publication = Publication as KafkaPublication;
+                var mappedId = publication?.MapToWire == null && publication?.WireMapping == null ? null : message.Id;
+                _publisher.PublishMessage(message,
+                    report => PublishResults(report.Status, report.Headers, mappedId, message.Header.Topic, publishContext), publication);
             }
             catch (ProduceException<string, string> pe)
             {
@@ -363,6 +366,12 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
                     $"KafkaMessageProducer: delay of {delay} was requested but no scheduler is configured; configure a scheduler via MessageSchedulerFactory.");
              }
 
+             await PublishAsync(message, message.Header.Topic, cancellationToken);
+        }
+
+        internal async Task PublishAsync(Message message, RoutingKey destination, CancellationToken cancellationToken,
+            bool requirePersistence = false)
+        {
              if (_publisher is null)
                  throw new InvalidOperationException("The publisher cannot be null");
 
@@ -375,8 +384,15 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
                  //confirmation can be linked back to the original publish even on the synthetic path.
                  var publishContext = Activity.Current?.Context;
                  BrighterTracer.WriteProducerEvent(Span, MessagingSystem.Kafka, message, _instrumentation);
-                 Log.SendingMessageToKafka(s_logger, _producerConfig.BootstrapServers, message.Header.Topic.Value, message.Body.Value);
-                 await _publisher.PublishMessageAsync(message, result => PublishResults(result.Status, result.Headers, message.Header.Topic, publishContext), cancellationToken);
+                 Log.SendingMessageToKafka(s_logger, _producerConfig.BootstrapServers, destination.Value, message.Body.Value);
+                 var publication = Publication as KafkaPublication;
+                 var mappedId = publication?.MapToWire == null && publication?.WireMapping == null ? null : message.Id;
+                 await _publisher.PublishMessageAsync(message, destination, result =>
+                 {
+                     PublishResults(result.Status, result.Headers, mappedId, destination, publishContext);
+                     if (requirePersistence && result.Status != PersistenceStatus.Persisted)
+                         throw new ChannelFailureException($"Kafka did not confirm persistence of the retry on {destination}.");
+                 }, publication, cancellationToken);
 
              }
              catch (ProduceException<string, string> pe)
@@ -412,47 +428,21 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
             cleanup.ThrowIfFailed();
         }
         
-        private void PublishResults(PersistenceStatus status, Headers headers, RoutingKey topic, ActivityContext? publishContext)
+        private void PublishResults(PersistenceStatus status, Headers headers, Id? mappedId, RoutingKey topic, ActivityContext? publishContext)
         {
-            if (status == PersistenceStatus.Persisted)
+            var messageId = mappedId ?? Id.Empty;
+            if (mappedId == null && headers.TryGetLastBytesIgnoreCase(HeaderNames.MESSAGE_ID, out byte[]? messageIdBytes))
             {
-                // A Persisted report is always a success: the broker accepted the message. The id is
-                // expected (Brighter stamps MESSAGE_ID on every publish), but if it is ever missing we
-                // must NOT fall through to the failure path — doing so would trip the circuit breaker
-                // for a topic whose own delivery report says the message was persisted. Degrade to
-                // Id.Empty instead so the outcome still reflects the persisted status.
-                var persistedId = Id.Empty;
-                if (headers.TryGetLastBytesIgnoreCase(HeaderNames.MESSAGE_ID, out byte[]? messageIdBytes))
-                {
-                    var val = messageIdBytes.FromByteArray();
-                    if (!string.IsNullOrEmpty(val))
-                        persistedId = new Id(val);
-                }
-
-                // Should not happen on the current path (MESSAGE_ID is always stamped). Log it so the
-                // degraded state is diagnosable: MarkDispatched(Id.Empty) matches no Outbox row, so the
-                // message stays un-dispatched and the Sweeper re-delivers it rather than being marked sent.
-                if (Id.IsNullOrEmpty(persistedId))
-                    Log.PersistedReportMissingId(s_logger, topic.Value);
-
-                RaisePublishConfirmation(new PublishConfirmationResult(true, persistedId, topic, publishContext));
-                return;
+                var value = messageIdBytes.FromByteArray();
+                if (!string.IsNullOrEmpty(value))
+                    messageId = new Id(value);
             }
 
-            //Not persisted (or no id on the persisted path): raise a failure confirmation carrying
-            //the message id read from the report-level headers (the synthetic NotPersisted result
-            //adds MESSAGE_ID there), falling back to Id.Empty when it is absent. The wire topic and
-            //the captured publish context come from the send call, since the synthetic NotPersisted
-            //delivery report never sets .Topic and has no active publish activity of its own.
-            var failureId = Id.Empty;
-            if (headers.TryGetLastBytesIgnoreCase(HeaderNames.MESSAGE_ID, out byte[]? failureIdBytes))
-            {
-                var val = failureIdBytes.FromByteArray();
-                if (!string.IsNullOrEmpty(val))
-                    failureId = new Id(val);
-            }
+            var persisted = status == PersistenceStatus.Persisted;
+            if (persisted && Id.IsNullOrEmpty(messageId))
+                Log.PersistedReportMissingId(s_logger, topic.Value);
 
-            RaisePublishConfirmation(new PublishConfirmationResult(false, failureId, topic, publishContext));
+            RaisePublishConfirmation(new PublishConfirmationResult(persisted, messageId, topic, publishContext));
         }
 
         private void RaisePublishConfirmation(PublishConfirmationResult result)

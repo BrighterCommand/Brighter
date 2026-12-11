@@ -252,6 +252,8 @@ Brighter implements the [Outbox pattern](https://brightercommand.gitbook.io/para
 - PostgreSQL & MSSQL (as message transports)
 - In-Memory (for testing)
 
+To customize how a gateway sends or receives a partner's headers and payload, see [User-defined wire message mapping](docs/guides/wire-message-mapping.md).
+
 ## Use Cases
 
 ### Clean Architecture / Hexagonal Architecture

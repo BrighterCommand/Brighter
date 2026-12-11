@@ -16,5 +16,6 @@
 
   <ItemGroup>
     <PackageReference Include="Azure.Storage.Blobs"/>
+    <PackageReference Include="System.Text.Json" Condition="'$(TargetFramework)' == 'net8.0' Or '$(TargetFramework)' == 'net9.0'" />
   </ItemGroup>
 </Project>

@@ -5,6 +5,55 @@
 /// </summary>
 public static class HeaderNames
 {
+    internal static readonly (WireField Field, string Name)[] OptionalWireHeaders =
+    [
+        (WireField.CorrelationId, CorrelationId),
+        (WireField.ReplyTo, ReplyTo),
+        (WireField.Subject, Subject),
+        (WireField.DataSchema, DataSchema),
+        (WireField.TraceParent, TraceParent),
+        (WireField.TraceState, TraceState),
+        (WireField.Baggage, Baggage),
+    ];
+
+    internal static void ValidateWireMapping(WireMessageMapping? mapping)
+    {
+        if (mapping == null) return;
+        mapping.ValidateDistinctBagAndAttributeTargets();
+        mapping.ValidateBagKeys(ValidateKey);
+        mapping.ValidateBagTargets(ValidateTarget);
+        mapping.ValidateAttributes((field, key) =>
+        {
+            ValidateKey(key);
+            ValidateTarget(field, key);
+        });
+    }
+
+    private static void ValidateKey(string key)
+    {
+        if (MessageHeader.IsLocalHeader(key) || key is "ReceiptHandle" or "googclient_deliveryattempt" or HandledCount)
+            throw new ConfigurationException($"'{key}' is reserved for GcpPubSub delivery.");
+    }
+
+    private static void ValidateTarget(WireField field, string key)
+    {
+        var owner = key switch
+        {
+            MessageType => WireField.MessageType,
+            Topic => WireField.Topic,
+            ContentType => WireField.ContentType,
+            PartitionKey => WireField.PartitionKey,
+            Source => WireField.Source,
+            Type => WireField.Type,
+            SpecVersion => WireField.SpecVersion,
+            Id => WireField.MessageId,
+            Timestamp => WireField.TimeStamp,
+            _ => null
+        };
+        if (owner != null && field != owner)
+            throw new ConfigurationException($"The wire header '{key}' is required by the gateway.");
+    }
+
     /// <summary>
     /// The message type
     /// </summary>

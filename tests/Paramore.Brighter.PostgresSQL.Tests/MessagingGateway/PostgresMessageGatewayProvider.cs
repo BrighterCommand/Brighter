@@ -146,12 +146,14 @@ public class PostgresMessageGatewayProvider
             );
         }
 
+        var nackRedeliveryLease = TimeSpan.FromSeconds(5);
         return new PostgresSubscription<MyCommand>(
             subscriptionName: new SubscriptionName(Uuid.NewAsString()),
             channelName: pgChannelName,
             routingKey: routingKey,
             messagePumpType: MessagePumpType.Proactor,
             makeChannels: makeChannel,
+            visibleTimeout: nackRedeliveryLease,
             invalidMessageRoutingKey: invalidMessageRoutingKey
         );
     }

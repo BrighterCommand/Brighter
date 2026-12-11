@@ -1,0 +1,122 @@
+#region Licence
+
+/* The MIT License (MIT)
+Copyright © 2026 Irakli Gabisonia <irakli.gabisonia94@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the “Software”), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE. */
+
+#endregion
+
+using System;
+using System.Text;
+using Paramore.Brighter.MessagingGateway.RMQ.Sync;
+using RabbitMQ.Client;
+using Xunit;
+
+namespace Paramore.Brighter.RMQ.Sync.Tests.MessagingGateway;
+
+[Trait("Category", "RMQ")]
+[Collection("RMQ")]
+public class UnmappableDeliveryRejectionTests
+{
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void When_rejecting_an_unmappable_delivery_should_settle_only_after_forwarding_its_original_bytes(bool invalidRouteBound)
+    {
+        //Arrange
+        var queue = $"reject-wire-{Guid.NewGuid():N}";
+        var topic = new RoutingKey(queue);
+        var invalid = $"{queue}.invalid";
+        var connection = new RmqMessagingGatewayConnection
+        {
+            AmpqUri = new AmqpUriSpecification(new Uri("amqp://guest:guest@localhost:5672/%2f")),
+            Exchange = new Exchange("paramore.brighter.exchange")
+        };
+        var writes = 0;
+        var subscription = new RmqSubscription(new SubscriptionName(queue), new ChannelName(queue), topic,
+            requestType: typeof(Command), messagePumpType: MessagePumpType.Reactor)
+        {
+            InvalidMessageRoutingKey = new RoutingKey(invalid),
+            WireMapping = new WireMessageMapping().Map(WireField.Subject, WireTarget.Body("subject")),
+            MapToWire = (_, wire) =>
+            {
+                writes++;
+                return wire;
+            }
+        };
+        var bytes = Encoding.UTF8.GetBytes("plain text with café");
+        var original = new Message(new MessageHeader(Id.Random(), topic, MessageType.MT_EVENT), new MessageBody(bytes));
+        var reason = new MessageRejectionReason(RejectionReason.Unacceptable, "Expected JSON");
+        var factory = new ChannelFactory(new RmqMessageConsumerFactory(connection));
+        var brokerFactory = new ConnectionFactory { Uri = connection.AmpqUri.Uri };
+        using var broker = brokerFactory.CreateConnection();
+        using var admin = broker.CreateModel();
+        try
+        {
+            using (var channel = factory.CreateSyncChannel(subscription))
+            {
+                using var producer = new RmqMessageProducer(connection);
+                producer.Send(original);
+                var received = channel.Receive(TimeSpan.FromSeconds(10));
+#pragma warning disable CS0618 // An unmappable delivery uses the pump's failure signal.
+                Assert.Equal(MessageType.MT_UNACCEPTABLE, received.Header.MessageType);
+#pragma warning restore CS0618
+                Assert.Equal(original.Id, received.Id);
+                if (!invalidRouteBound)
+                    admin.QueueUnbind(invalid, connection.Exchange.Name, invalid, null);
+
+                //Act
+                if (invalidRouteBound)
+                    Assert.True(channel.Reject(received, reason));
+                else
+                    Assert.Throws<ChannelFailureException>(() => channel.Reject(received, reason));
+            }
+
+            //Assert
+            Assert.Equal(0, writes);
+            var forwarded = admin.BasicGet(invalid, autoAck: true);
+            var remaining = admin.BasicGet(queue, autoAck: true);
+            if (invalidRouteBound)
+            {
+                Assert.Null(remaining);
+                Assert.NotNull(forwarded);
+                Assert.Equal(bytes, forwarded.Body.ToArray());
+                Assert.Equal(original.Id.Value, forwarded.BasicProperties.MessageId);
+                var headers = forwarded.BasicProperties.Headers!;
+                Assert.Equal(topic.Value, Encoding.UTF8.GetString((byte[])headers[HeaderNames.ORIGINAL_TOPIC]!));
+                Assert.Equal("Unacceptable", Encoding.UTF8.GetString((byte[])headers[HeaderNames.REJECTION_REASON]!));
+                Assert.Equal(reason.Description, Encoding.UTF8.GetString((byte[])headers[HeaderNames.REJECTION_MESSAGE]!));
+            }
+            else
+            {
+                Assert.Null(forwarded);
+                Assert.NotNull(remaining);
+                Assert.True(remaining.Redelivered);
+                Assert.Equal(original.Id.Value, remaining.BasicProperties.MessageId);
+                Assert.Equal(bytes, remaining.Body.ToArray());
+            }
+        }
+        finally
+        {
+            admin.QueueDelete(queue, false, false);
+            admin.QueueDelete(invalid, false, false);
+        }
+    }
+}

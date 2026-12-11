@@ -39,6 +39,18 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Async;
 /// </summary>
 internal sealed class RmqMessagePublisher
 {
+    private static readonly (WireField Field, string Header)[] s_optionalHeaders =
+    [
+        (WireField.TraceParent, HeaderNames.CLOUD_EVENTS_TRACE_PARENT),
+        (WireField.TraceState, HeaderNames.CLOUD_EVENTS_TRACE_STATE),
+        (WireField.Baggage, HeaderNames.W3C_BAGGAGE),
+        (WireField.Subject, HeaderNames.CLOUD_EVENTS_SUBJECT),
+        (WireField.DataSchema, HeaderNames.CLOUD_EVENTS_DATA_SCHEMA),
+        (WireField.CorrelationId, HeaderNames.CORRELATION_ID),
+#pragma warning disable CS0618 // Clear the legacy wire alias when moving tracestate.
+        (WireField.TraceState, HeaderNames.CLOUD_EVENTS_TRACE_STATE_DEPRECATED),
+#pragma warning restore CS0618
+    ];
 
     private static readonly HashSet<string> _headersToReset =
     [
@@ -52,18 +64,11 @@ internal sealed class RmqMessagePublisher
 
     private readonly IChannel _channel;
     private readonly RmqMessagingGatewayConnection _connection;
+    private readonly Func<Message, RmqWireMessage, RmqWireMessage>? _mapToWire;
+    private readonly WireMessageMapping? _wireMapping;
 
-    /// <summary>
-    /// Initializes a new instance of the <see cref="RmqMessagePublisher"/> class.
-    /// </summary>
-    /// <param name="channel">The channel.</param>
-    /// <param name="connection">The exchange we want to talk to.</param>
-    /// <exception cref="System.ArgumentNullException">
-    /// channel
-    /// or
-    /// exchangeName
-    /// </exception>
-    public RmqMessagePublisher(IChannel channel, RmqMessagingGatewayConnection connection)
+    public RmqMessagePublisher(IChannel channel, RmqMessagingGatewayConnection connection,
+        Func<Message, RmqWireMessage, RmqWireMessage>? mapToWire = null, WireMessageMapping? wireMapping = null)
     {
         if (channel is null)
         {
@@ -75,6 +80,8 @@ internal sealed class RmqMessagePublisher
             throw new ArgumentNullException(nameof(connection));
         }
 
+        _mapToWire = mapToWire;
+        _wireMapping = wireMapping;
         _connection = connection;
 
         _channel = channel;
@@ -91,34 +98,50 @@ internal sealed class RmqMessagePublisher
         if (_connection.Exchange is null)
             throw new InvalidOperationException("RMQMessagingGateway: No Exchange specified");
 
-        var messageId = message.Id;
-        var deliveryTag = message.Header.Bag.ContainsKey(HeaderNames.DELIVERY_TAG) ? message.DeliveryTag.ToString() : null;
-
-        Dictionary<string, object?> headers = AddCloudEventsHeaders(message);
-
+        var deliveryId = message.Id.Value;
         var retry = RmqRetry.Read(message);
-        AddUserDefinedHeaders(RmqRetry.WireHeaders(message, retry), headers);
+        var (exchange, routingKey) = retry?.Route() ?? (_connection.Exchange.Name, message.Header.Topic.Value);
+        var source = retry == null ? message : RmqRetry.ForWire(message, retry);
+        Dictionary<string, string>? attributes = null;
+        message = _wireMapping?.Write(source, out attributes) ?? source;
+        var headers = AddCloudEventsHeaders(message);
+        AddUserDefinedHeaders(message.Header.Bag, headers);
+        if (_wireMapping is { } mapping)
+        {
+            foreach (var (field, key) in s_optionalHeaders)
+            {
+                if (mapping.MapsBag(key) && message.Header.Bag.TryGetValue(key, out var bagValue))
+                    headers[key] = bagValue;
+                else if (mapping.IsMapped(field))
+                    headers.Remove(key);
+            }
+            foreach (var key in headers.Keys.Where(key => mapping.MapsAttribute(key) && !attributes!.ContainsKey(key)).ToArray())
+                headers.Remove(key);
+            foreach (var attribute in attributes!)
+                headers[attribute.Key] = attribute.Value;
+        }
         if (retry != null)
             headers[HeaderNames.HANDLED_COUNT] = retry.HandledCount;
+        if (source.Header.Bag.ContainsKey(HeaderNames.DELIVERY_TAG))
+            headers[HeaderNames.DELIVERY_TAG] = source.DeliveryTag.ToString();
 
-        if (deliveryTag != null)
-            headers[HeaderNames.DELIVERY_TAG] = deliveryTag;
-
-        var (exchange, routingKey) = retry?.Route() ?? (_connection.Exchange.Name, message.Header.Topic.Value);
-        await _channel.BasicPublishAsync(
-            exchange,
-            routingKey,
-            mandatory,
-            CreateBasicProperties(
-                messageId.Value,
-                message.Header.TimeStamp,
-                retry?.BodyContentType ?? message.Body.ContentType?.ToString() ?? MediaTypeNames.Text.Plain,
-                message.Header.ContentType is not null ? message.Header.ContentType.ToString() : MediaTypeNames.Text.Plain,
-                retry?.WireProperties,
-                message.Header.ReplyTo?.Value ?? string.Empty,
-                message.Persist,
-                headers),
-            retry?.Payload(message.Body) ?? message.Body.Memory, cancellationToken);
+        var properties = CreateBasicProperties(
+            deliveryId,
+            message.Header.TimeStamp,
+            retry?.BodyContentType ?? message.Body.ContentType?.ToString() ?? MediaTypeNames.Text.Plain,
+            message.Header.ContentType is not null ? message.Header.ContentType.ToString() : MediaTypeNames.Text.Plain,
+            retry?.WireProperties,
+            message.Header.ReplyTo?.Value ?? string.Empty,
+            message.Persist,
+            headers);
+        var wire = new RmqWireMessage(properties, message.Body.Memory);
+        if (_mapToWire != null)
+        {
+            wire = _mapToWire(source, wire);
+            if (wire.Properties == null)
+                throw new InvalidOperationException("MapToWire must return RabbitMQ message properties.");
+        }
+        await _channel.BasicPublishAsync(exchange, routingKey, mandatory, wire.Properties, wire.Body, cancellationToken);
     }
 
     private static Dictionary<string, object?> AddCloudEventsHeaders(Message message)
@@ -170,11 +193,12 @@ internal sealed class RmqMessagePublisher
     }
 
 
-    private static void AddUserDefinedHeaders(IEnumerable<KeyValuePair<string, object>> fields, Dictionary<string, object?> headers)
+    private void AddUserDefinedHeaders(IEnumerable<KeyValuePair<string, object>> fields, Dictionary<string, object?> headers)
     {
         foreach (var header in fields)
         {
-            if (!_headersToReset.Contains(header.Key) && !MessageHeader.IsLocalHeader(header.Key) && !RmqRetry.IsTransportHeader(header.Key))
+            if (!_headersToReset.Contains(header.Key) && !RmqRetry.IsTransportHeader(header.Key) && !MessageHeader.IsLocalHeader(header.Key)
+                && !(_wireMapping != null && RmqWireMessage.RequiredField(header.Key) is { } required && _wireMapping.IsMapped(required)))
             {
                 headers[header.Key] = header.Value;
             }

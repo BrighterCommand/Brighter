@@ -26,6 +26,7 @@ THE SOFTWARE. */
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Globalization;
 using System.Net.Mime;
 using System.Text;
 using Microsoft.Extensions.Logging;
@@ -41,16 +42,22 @@ internal sealed partial class RmqMessageCreator
 {
     private static readonly ILogger s_logger = ApplicationLogging.CreateLogger<RmqMessageCreator>();
 
-    public static Message CreateMessage(BasicDeliverEventArgs fromQueue)
+    public static Message CreateMessage(BasicDeliverEventArgs fromQueue, Func<RmqWireMessage, RmqWireMessage>? mapFromWire = null,
+        WireMessageMapping? wireMapping = null)
     {
-        var basicProperties = fromQueue.BasicProperties;
-        var headers = basicProperties.Headers ?? new Dictionary<string, object?>();
         var topic = HeaderResult<RoutingKey>.Empty();
         var messageId = HeaderResult<Id>.Empty();
 
+        var delivery = fromQueue;
+        var originalId = delivery.BasicProperties.MessageId;
         Message message;
         try
         {
+            if (mapFromWire != null)
+                fromQueue = NormalizeDelivery(fromQueue, mapFromWire);
+
+            var basicProperties = fromQueue.BasicProperties;
+            var headers = basicProperties.Headers ?? new Dictionary<string, object?>();
             topic = ReadTopic(fromQueue, headers);
             messageId = ReadMessageId(basicProperties.MessageId, headers);
 
@@ -59,20 +66,47 @@ internal sealed partial class RmqMessageCreator
                 basicProperties.CorrelationId, basicProperties.ContentEncoding, basicProperties.AppId,
                 basicProperties.IsPriorityPresent() ? basicProperties.Priority : null);
             message = new Message(messageHeader, new MessageBody(fromQueue.Body, properties.BodyContentType()));
-            RmqRetry.RecordWireProperties(message, properties);
 
             ProcessHeaderBag(headers, message);
+            if (wireMapping != null)
+                message = wireMapping.Read(message, key => headers.TryGetValue(key, out var value) && value != null
+                    ? Convert.ToString(RmqWireProperties.ReadHeaderValue(value), CultureInfo.InvariantCulture) : null);
+            RmqRetry.RecordWireProperties(message, properties);
             if (!messageId.Success)
                 RmqRetry.MarkGeneratedId(message);
         }
         catch (Exception e)
         {
             Log.FailedToCreateMessageFromAmqpMessage(s_logger, e);
-            message = Message.FailureMessage(topic.Result, messageId.Result);
+            if (mapFromWire == null && wireMapping == null)
+                message = Message.FailureMessage(topic.Result, messageId.Result);
+            else
+            {
+                var headers = delivery.BasicProperties.Headers ?? new Dictionary<string, object?>();
+                var id = ReadMessageId(originalId, headers);
+                var failure = MessageHeader.FailureMessageHeader(new RoutingKey(delivery.RoutingKey), id.Result);
+                message = new Message(failure, new MessageBody(delivery.Body));
+            }
         }
 
-        SetMessageMetadata(fromQueue, message);
+        SetMessageMetadata(delivery, message);
         return message;
+    }
+
+    private static BasicDeliverEventArgs NormalizeDelivery(BasicDeliverEventArgs delivery,
+        Func<RmqWireMessage, RmqWireMessage> normalize)
+    {
+        var wire = normalize(new RmqWireMessage(delivery.BasicProperties, delivery.Body));
+        return new BasicDeliverEventArgs
+        {
+            ConsumerTag = delivery.ConsumerTag,
+            DeliveryTag = delivery.DeliveryTag,
+            Redelivered = delivery.Redelivered,
+            Exchange = delivery.Exchange,
+            RoutingKey = delivery.RoutingKey,
+            BasicProperties = wire.Properties,
+            Body = wire.Body
+        };
     }
 
     private static MessageHeader CreateMessageHeader(BasicDeliverEventArgs fromQueue, IDictionary<string, object?> headers,

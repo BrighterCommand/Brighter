@@ -39,6 +39,19 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
     public class MsSqlSubscription : Subscription, IUseBrighterDeadLetterSupport, IUseBrighterInvalidMessageSupport
     {
         /// <summary>
+        /// Converts the received payload into the envelope the gateway decodes.
+        /// </summary>
+        /// <value>A delegate returning the serialized envelope, or <see langword="null"/> to use the gateway's decoder.</value>
+        public Func<string, string>? MapFromWire { get; set; }
+
+        /// <summary>
+        /// Converts a requeued message and its default envelope into the payload for this queue.
+        /// Set this to the publication's writer when this subscription requires a custom format on redelivery.
+        /// </summary>
+        /// <value>A delegate returning the queue payload, or <see langword="null"/> to use the gateway's encoder.</value>
+        public Func<Message, string, string>? MapToWire { get; set; }
+
+        /// <summary>
         /// Gets or sets whether the channel is an independent subscriber queue of an <see cref="MsSqlPublication"/>.
         /// </summary>
         /// <value>Defaults to false for legacy topic queues, including SQL-equivalent spellings of the topic.</value>

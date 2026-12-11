@@ -61,6 +61,10 @@ public partial class RmqMessageConsumer : RmqMessageGateway, IAmAMessageConsumer
     private RmqMessageProducer? _requeueProducer;
     private volatile bool _requeueProducerInitialized;
     private object? _requeueProducerLock;
+    internal WireMessageMapping? WireMapping { get; set; }
+    internal Func<RmqWireMessage, RmqWireMessage>? MapFromWire { get; set; }
+    internal Func<Message, RmqWireMessage, RmqWireMessage>? MapToWire { get; set; }
+
     private readonly IAmAMessageScheduler? _scheduler;
     private readonly ChannelName _queueName;
     private readonly RoutingKeys _routingKeys;
@@ -296,7 +300,7 @@ public partial class RmqMessageConsumer : RmqMessageGateway, IAmAMessageConsumer
             var messages = new Message[resultCount];
             for (var i = 0; i < resultCount; i++)
             {
-                var message = RmqMessageCreator.CreateMessage(results![i]);
+                var message = RmqMessageCreator.CreateMessage(results![i], MapFromWire, WireMapping);
                 _deliveryChannels.Add(message, consumer.Channel);
                 messages[i] = message;
 
@@ -755,7 +759,7 @@ public partial class RmqMessageConsumer : RmqMessageGateway, IAmAMessageConsumer
     {
 #pragma warning disable CS0420 // LazyInitializer handles the memory barrier for the volatile field
         return LazyInitializer.EnsureInitialized(ref _requeueProducer, ref _requeueProducerInitialized,
-            ref _requeueProducerLock, () => new RmqMessageProducer(Connection, new RmqPublication { MakeChannels = OnMissingChannel.Assume }))!;
+            ref _requeueProducerLock, () => new RmqMessageProducer(Connection, new RmqPublication { MakeChannels = OnMissingChannel.Assume, MapToWire = MapToWire, WireMapping = WireMapping }))!;
 #pragma warning restore CS0420
     }
 

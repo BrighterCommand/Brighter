@@ -34,6 +34,10 @@ namespace Paramore.Brighter
     /// </summary>
     public class Subscription
     {
+        /// <summary>Configures how the gateway maps metadata on incoming messages.</summary>
+        /// <value>The partner's mapping rules. Null selects the gateway's default wire format.</value>
+        public virtual WireMessageMapping? WireMapping { get; set; }
+
         /// <summary>
         /// How many messages do we store in the channel at any one time. When we read from a broker we need to balance
         /// supporting fairness amongst multiple consuming threads (if any) and latency from reading from the broker

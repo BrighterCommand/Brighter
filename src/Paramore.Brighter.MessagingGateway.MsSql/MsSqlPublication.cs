@@ -34,9 +34,9 @@ namespace Paramore.Brighter.MessagingGateway.MsSql;
 /// <remarks>
 /// Subscriber queues are configured on the producer; no subscription discovery is performed.
 /// Copies retain their logical topic. Receivers sharing a channel compete for its copy.
-/// Use a plain <see cref="Publication"/> for the existing single-queue behavior.
+/// Use <see cref="MsSqlQueuePublication"/> to map messages sent to one queue.
 /// </remarks>
-public class MsSqlPublication : Publication
+public class MsSqlPublication : MsSqlQueuePublication
 {
     /// <summary>
     /// Gets or sets the SQL command timeout for an atomic fan-out send.

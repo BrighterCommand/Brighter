@@ -9,6 +9,23 @@ namespace Paramore.Brighter.MessagingGateway.RocketMQ;
 /// </summary>
 public class RocketSubscription : Subscription, IUseBrighterDeadLetterSupport, IUseBrighterInvalidMessageSupport, IAmADeliveryCountingSubscription
 {
+    /// <inheritdoc />
+    public override WireMessageMapping? WireMapping
+    {
+        get => base.WireMapping;
+        set
+        {
+            HeaderNames.ValidateWireMapping(value);
+            base.WireMapping = value;
+        }
+    }
+
+    /// <summary>
+    /// Maps a received RocketMQ message to Brighter. The consumer supplies the receipt handle and broker delivery count.
+    /// </summary>
+    /// <value>A delegate returning the decoded <see cref="Message"/>, or <see langword="null"/> to use the gateway's decoder.</value>
+    public Func<MessageView, Message>? MapFromWire { get; set; }
+
     /// <summary>
     /// Gets or sets the routing key for the dead letter queue topic.
     /// When set, rejected messages with <see cref="RejectionReason.DeliveryError"/> are forwarded to this topic.

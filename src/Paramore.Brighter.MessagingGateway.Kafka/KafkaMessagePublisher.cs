@@ -23,11 +23,14 @@ THE SOFTWARE. */
 #endregion
 
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Confluent.Kafka;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Logging;
+
+using KafkaRecord = Confluent.Kafka.Message<string, byte[]>;
 
 namespace Paramore.Brighter.MessagingGateway.Kafka
 {
@@ -37,20 +40,22 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
     {
         private static readonly ILogger s_logger = ApplicationLogging.CreateLogger<KafkaMessagePublisher>();
 
-        public void PublishMessage(Message message, Action<DeliveryReport<string, byte[]>> deliveryReport)
+        public void PublishMessage(Message message, Action<DeliveryReport<string, byte[]>> deliveryReport,
+            KafkaPublication? publication)
         {
-            var kafkaMessage = BuildMessage(message);
+            var kafkaMessage = BuildMessage(message, publication);
             
             producer.Produce(message.Header.Topic, kafkaMessage, deliveryReport);
         }
 
-        public async Task PublishMessageAsync(Message message, Action<DeliveryResult<string, byte[]>> deliveryReport, CancellationToken cancellationToken = default)
+        public async Task PublishMessageAsync(Message message, RoutingKey destination, Action<DeliveryResult<string, byte[]>> deliveryReport,
+            KafkaPublication? publication, CancellationToken cancellationToken = default)
         {
-            var kafkaMessage = BuildMessage(message);
+            var kafkaMessage = BuildMessage(message, publication);
 
             try
             { 
-                var deliveryResult = await producer.ProduceAsync(message.Header.Topic, kafkaMessage, cancellationToken);
+                var deliveryResult = await producer.ProduceAsync(destination, kafkaMessage, cancellationToken);
                 deliveryReport(deliveryResult);
             }
             catch (ProduceException<string, byte[]> pe)
@@ -61,7 +66,7 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
                 Log.ProduceFailed(s_logger, pe.Error.Code, pe.Error.Reason);
                 DeliveryResult<string, byte[]> deliveryResult = new();
                 deliveryResult.Status = PersistenceStatus.NotPersisted;
-                deliveryResult.Message = new Message<string, byte[]>();
+                deliveryResult.Message = new KafkaRecord();
                 deliveryResult.Message.Headers = [];
                 deliveryResult.Headers.Add(HeaderNames.MESSAGE_ID, message.Id.Value.ToByteArray());
                 deliveryReport(deliveryResult);
@@ -69,16 +74,43 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
 
         }
 
-        private Message<string, byte[]> BuildMessage(Message message)
+        private KafkaRecord BuildMessage(Message message, KafkaPublication? publication)
         {
-            var headers = headerBuilder.Build(message);
+            var projected = message;
+            Dictionary<string, string>? attributes = null;
+            var mapping = publication?.WireMapping;
+            if (mapping != null)
+            {
+                projected = mapping.Write(message, out attributes);
+                HeaderNames.RemoveStaleBagEntries(mapping, projected.Header.Bag);
+            }
 
-            var kafkaMessage = new Message<string, byte[]>
+            var headers = headerBuilder.Build(projected);
+            if (mapping != null)
+            {
+                mapping.ValidateBagTargets((_, key) =>
+                {
+                    headers.Remove(key);
+                    if (projected.Header.Bag.TryGetValue(key, out var value))
+                        headers.Add(key, ((string)value).ToByteArray());
+                });
+                mapping.ValidateAttributes((_, key) =>
+                {
+                    headers.Remove(key);
+                    if (attributes!.TryGetValue(key, out var value))
+                        headers.Add(key, value.ToByteArray());
+                });
+            }
+
+            var kafkaMessage = new KafkaRecord
             {
                 Headers = headers,
-                Key = message.Header.PartitionKey.Value,
-                Value = message.Body.ToByteArray()
+                Key = projected.Header.PartitionKey.Value,
+                Value = projected.Body.ToByteArray()
             };
+
+            if (publication?.MapToWire is { } mapToWire)
+                return mapToWire(message, kafkaMessage) ?? throw new InvalidOperationException("MapToWire must return a Kafka message.");
 
             return kafkaMessage;
         }

@@ -51,9 +51,11 @@ namespace Paramore.Brighter.MessagingGateway.AzureServiceBus;
 /// <see cref="Message.OriginalMessageIdHeaderName"/>. The caller owns the client and settles the
 /// original delivery after scheduling succeeds. Each sender is closed after use.
 /// </remarks>
-public sealed partial class AzureServiceBusRequeueScheduler : IAmAMessageRequeueSchedulerAsync, IAmAMessageRequeueSchedulerSync
+public sealed partial class AzureServiceBusRequeueScheduler : IAmAMessageRequeueSchedulerAsync, IAmAMessageRequeueSchedulerSync, IAmAnAzureServiceBusRequeueSchedulerFactory
 {
     private static readonly ILogger s_logger = ApplicationLogging.CreateLogger<AzureServiceBusRequeueScheduler>();
+    internal AzureServiceBusPublication? Publication { get; set; }
+
     private readonly IServiceBusSenderProvider _senderProvider;
     private readonly TimeProvider _timeProvider;
     private readonly InstrumentationOptions _instrumentationOptions;
@@ -77,6 +79,13 @@ public sealed partial class AzureServiceBusRequeueScheduler : IAmAMessageRequeue
         _timeProvider = timeProvider;
         _instrumentationOptions = instrumentationOptions;
     }
+
+    /// <inheritdoc />
+    public IAmAMessageScheduler CreateRequeueScheduler(AzureServiceBusPublication publication)
+        => new AzureServiceBusRequeueScheduler(_senderProvider, _timeProvider, _instrumentationOptions)
+        {
+            Publication = publication ?? throw new ArgumentNullException(nameof(publication))
+        };
 
     /// <inheritdoc />
     public async Task RequeueAsync(Message message, ChannelName destination, TimeSpan delay,
@@ -105,8 +114,7 @@ public sealed partial class AzureServiceBusRequeueScheduler : IAmAMessageRequeue
             message.Header.Bag.TryGetValue(ASBConstants.CloudEventsId, out var eventId)
             && !string.IsNullOrEmpty(eventId?.ToString()) ? eventId!.ToString()! : originalId;
         WriteRetryTelemetry(outgoing, destination, retryId, cloudEventId);
-        var retry = AzureServiceBusMessagePublisher.ConvertToServiceBusMessage(outgoing);
-        retry.Body = new BinaryData(message.Body.Memory);
+        var retry = AzureServiceBusMessagePublisher.ConvertToServiceBusMessage(outgoing, Publication, requeue: true);
         retry.MessageId = retryId;
         retry.ApplicationProperties[Message.OriginalMessageIdHeaderName] = originalId;
         retry.ApplicationProperties[ASBConstants.CloudEventsId] = cloudEventId;

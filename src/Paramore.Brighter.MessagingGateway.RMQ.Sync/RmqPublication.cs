@@ -4,6 +4,22 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
 {
     public class RmqPublication : Publication
     {
+
+        /// <inheritdoc/>
+        public override WireMessageMapping? WireMapping
+        {
+            get => base.WireMapping;
+            set
+            {
+                RmqWireMessage.ValidateWireMapping(value);
+                base.WireMapping = value;
+            }
+        }
+
+        /// <summary>Customizes the AMQP properties and body after Brighter builds the outgoing message.</summary>
+        /// <value>A delegate returning the <see cref="RmqWireMessage"/> to send, or <see langword="null"/> to use the gateway's encoder.</value>
+        public Func<Message, RmqWireMessage, RmqWireMessage>? MapToWire { get; set; }
+
         /// <summary>
         /// How long should we wait on shutdown for the broker to finish confirming delivery of messages
         /// If we shut down without confirmation then messages will not be marked as sent in the Outbox
