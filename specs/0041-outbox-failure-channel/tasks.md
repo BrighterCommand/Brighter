@@ -1382,7 +1382,7 @@ ADR: steps 15 and 16; Key Component `UseOutboxNotifications` and the `OutboxNoti
 ## Phase 9A: The producer type a message names
 ADR: steps 1 and 14; the `Expired` routing table, step 1; FR-14, FR-20
 
-- [ ] **STRUCTURAL: 36C — Move the producer type lookup to `Message`**
+- [x] **STRUCTURAL: 36C — Move the producer type lookup to `Message`**
   - Depends on: 1
   - Needed by: 36D
   - Why: master's PR #4817 added `Message.PRODUCER_TYPE_HEADER_NAME`. The mediator's `Dispatch`, `DispatchAsync` and bulk grouping now look a producer up by that bag entry when a message has one, through a private `GetProducerLookupType` in `OutboxProducerMediator`. The archiver's `Expired` routing needs the same rule, so the method moves to `Message`, beside `ProducerLookupTopic()`, as task 1 did for the topic.
