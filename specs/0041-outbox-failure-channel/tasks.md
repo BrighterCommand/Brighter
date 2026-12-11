@@ -1390,7 +1390,7 @@ ADR: steps 1 and 14; the `Expired` routing table, step 1; FR-14, FR-20
   - No behaviour change, so no new test. The existing suites stay green. In this repository only the `RMQNativeDelay` tests of `Paramore.Brighter.RMQ.Async.Tests` and `Paramore.Brighter.RMQ.Sync.Tests` reach the lookup by type, through `DispatchAsync`, so the task runs them against the broker of `docker-compose-rmq-native-delay.yaml` as well as the full suite.
   - Commit as `refactor:`.
 
-- [ ] **TEST + IMPLEMENT: 36D — `Expired` follows the producer type a message names**
+- [x] **TEST + IMPLEMENT: 36D — `Expired` follows the producer type a message names**
   - Depends on: 31, 36C
   - Why: step 1 of the ADR's `Expired` routing sends it to the channel of the publication `Dispatch` would send the message through. `RaiseExpired` still takes that key's type from `MessageHeader.Type`, so, for a message that names a producer type, `Expired` can reach the channel of a publication that would never send it. A RabbitMQ retry of a message that has a type, kept in the outbox by `UseRequeueOutbox`, is one: it keeps that type and names the empty producer type, so `Dispatch` sends it through the untyped replay publication, while its `Expired` takes step 2 to a publication on the retried message's topic.
   - Test location: "tests/Paramore.Brighter.Core.Tests/Archiving"
