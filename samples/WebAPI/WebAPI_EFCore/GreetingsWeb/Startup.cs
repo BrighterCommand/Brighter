@@ -14,9 +14,10 @@ using Microsoft.OpenApi;
 using Paramore.Brighter;
 using Paramore.Brighter.BoxProvisioning;
 using Paramore.Brighter.Extensions.DependencyInjection;
-using Paramore.Darker.AspNetCore;
+using Paramore.Darker.Extensions.AspNetCore;
+using Paramore.Darker.Extensions.DependencyInjection;
 using Paramore.Darker.Policies;
-using Paramore.Darker.QueryLogging;
+using Paramore.Darker.Logging.Attributes;
 using TransportMaker;
 
 namespace GreetingsWeb
@@ -133,7 +134,7 @@ namespace GreetingsWeb
                 })
                 .AddHandlersFromAssemblies(typeof(FindPersonByNameHandlerAsync).Assembly)
                 .AddJsonQueryLogging()
-                .AddPolicies(new GreetingsPolicy());
+                .AddResiliencePipelines(GreetingsResiliencePipelines.Create());
         }
 
         private void ConfigureEfCore(IServiceCollection services)

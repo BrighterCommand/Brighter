@@ -12,7 +12,8 @@ using GreetingsApp.Responses;
 using Paramore.Brighter;
 using Paramore.Darker;
 using Paramore.Darker.Policies;
-using Paramore.Darker.QueryLogging;
+using Paramore.Darker.Policies.Attributes;
+using Paramore.Darker.Logging.Attributes;
 
 namespace GreetingsApp.Handlers;
 
@@ -26,7 +27,7 @@ public class FindPersonByNameHandlerAsync : QueryHandlerAsync<FindPersonByName, 
     }
 
     [QueryLogging(0)]
-    [RetryableQuery(1, Retry.EXPONENTIAL_RETRYPOLICYASYNC)]
+    [UseResiliencePipelineAttributeAsync(1, Retry.EXPONENTIAL_RETRYPOLICYASYNC)]
     public override async Task<FindPersonResult?> ExecuteAsync(FindPersonByName query,
         CancellationToken cancellationToken = new())
     {

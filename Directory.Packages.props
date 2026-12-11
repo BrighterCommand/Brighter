@@ -132,10 +132,9 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.20.1" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.20.1" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.20.1" />
-    <PackageVersion Include="Paramore.Darker" Version="4.1.1" />
-    <PackageVersion Include="Paramore.Darker.AspNetCore" Version="4.1.1" />
-    <PackageVersion Include="Paramore.Darker.Policies" Version="4.1.1" />
-    <PackageVersion Include="Paramore.Darker.QueryLogging" Version="4.1.1" />
+    <PackageVersion Include="Paramore.Darker" Version="5.0.0" />
+    <PackageVersion Include="Paramore.Darker.Extensions.AspNetCore" Version="5.0.0" />
+    <PackageVersion Include="Paramore.Darker.Extensions.DependencyInjection" Version="5.0.0" />
     <PackageVersion Include="Polly" Version="8.9.1" />
     <PackageVersion Include="Polly.Contrib.WaitAndRetry" Version="1.1.1" />
     <PackageVersion Include="Polly.Extensions.Http" Version="3.0.0" />
