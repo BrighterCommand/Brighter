@@ -1560,7 +1560,7 @@ None. Two items were ruled before this list was approved:
   - Acceptance: each item holds.
   - Traces to: ADR 0094 step 9; FR-1, FR-22, FR-26; AC-4, AC-42, AC-55, AC-70, AC-71, AC-73, AC-74, AC-81. Depends on: T14.3.
 
-- [!] **PROJECT: T14.5 — Hand-verify tasks: AC-4 (tasks), AC-50, AC-53 and AC-55 (tasks part)** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+- [x] **PROJECT: T14.5 — Hand-verify tasks: AC-4 (tasks), AC-50, AC-53 and AC-55 (tasks part)** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
   - Do, after S5, on a scratch branch (S6) cut from T14.4's `{design-approved}` commit, selecting its spec with `/spec:switch`:
     - AC-4: copy `mod-requirements-approved` into `specs/` with its slip and record, commit it on the scratch branch, select it with `/spec:switch`, and run tasks. It prints the tasks precondition message (T1) and changes nothing. Re-select the `{design-approved}` spec afterwards.
     - AC-53: tasks writes `tasks.md`. Its last printed line is the route report's next-step line, with no hand-written command list.
