@@ -4,7 +4,7 @@
 **Design:** `docs/adr/0093-outbox-failure-channel.md` (Accepted)
 
 **Ordering constraint.**
-- Dependencies come first. Each STRUCTURAL task comes before the slice that needs it, and the three STRUCTURAL tasks come before all behaviour, as the ADR's Implementation Approach asks.
+- Dependencies come first. Each STRUCTURAL task comes before the slice that needs it, and STRUCTURAL tasks 1 to 3 come before all behaviour, as the ADR's Implementation Approach asks. Tasks 36C, 36D and 37A come after the merge of master that brought PR #4817's lookup by producer type.
 - The registry comes before the mediator, and the mediator's raise sites come before the channel's delivery rules.
 - The max age on the sweep comes before the stores. The stores come before the archiver, and the archiver before DI. Documentation comes last.
 - Task 29 runs before task 28, because task 28 writes the CI index from the query task 29 builds. Task 28 alone may wait for PR #4790, as it says.
@@ -1379,6 +1379,29 @@ ADR: steps 15 and 16; Key Component `UseOutboxNotifications` and the `OutboxNoti
     - 🔁 Characterisation — green on first run: the check builds the archiver type from the outbox's transaction type. RED mutation: build it from `CommittableTransaction`. Confirm the test fails on the warning.
     - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
 
+## Phase 9A: The producer type a message names
+ADR: steps 1 and 14; the `Expired` routing table, step 1; FR-14, FR-20
+
+- [ ] **STRUCTURAL: 36C — Move the producer type lookup to `Message`**
+  - Depends on: 1
+  - Needed by: 36D
+  - Why: master's PR #4817 added `Message.PRODUCER_TYPE_HEADER_NAME`. The mediator's `Dispatch`, `DispatchAsync` and bulk grouping now look a producer up by that bag entry when a message has one, through a private `GetProducerLookupType` in `OutboxProducerMediator`. The archiver's `Expired` routing needs the same rule, so the method moves to `Message`, beside `ProducerLookupTopic()`, as task 1 did for the topic.
+  - Change: add `internal CloudEventsType? ProducerLookupType()` to `Message`, with the body of `GetProducerLookupType`: the bag entry as a `CloudEventsType` when it is a string, otherwise null. `LookupProducer` and the bulk grouping key call it, and `GetProducerLookupType` is removed.
+  - No behaviour change, so no new test. The existing suites stay green. In this repository only the `RMQNativeDelay` tests of `Paramore.Brighter.RMQ.Async.Tests` and `Paramore.Brighter.RMQ.Sync.Tests` reach the lookup by type, through `DispatchAsync`, so the task runs them against the broker of `docker-compose-rmq-native-delay.yaml` as well as the full suite.
+  - Commit as `refactor:`.
+
+- [ ] **TEST + IMPLEMENT: 36D — `Expired` follows the producer type a message names**
+  - Depends on: 31, 36C
+  - Why: step 1 of the ADR's `Expired` routing sends it to the channel of the publication `Dispatch` would send the message through. `RaiseExpired` still takes that key's type from `MessageHeader.Type`, so, for a message that names a producer type, `Expired` can reach the channel of a publication that would never send it. A RabbitMQ retry of a message that has a type, kept in the outbox by `UseRequeueOutbox`, is one: it keeps that type and names the empty producer type, so `Dispatch` sends it through the untyped replay publication, while its `Expired` takes step 2 to a publication on the retried message's topic.
+  - Test location: "tests/Paramore.Brighter.Core.Tests/Archiving"
+  - Test file: `When_an_expired_message_names_a_producer_type_should_raise_on_the_channel_dispatch_would_use.cs` (FR-14, FR-20; ADR: `Expired` routing, step 1, as task 37A amends it)
+    - **USE COMMAND**: `/tdd:test-first when an expired message names a producer type should raise on the channel dispatch would use`
+  - Test should verify: there are two publications, the untyped replay publication `replays` that `UseRequeueOutbox` asks for, and `orders` with the type `order.created` and a max age of 10 minutes. `m1` is stored on `orders` with the type `order.created`, is 15 minutes old, and carries `replays` under `Message.ProducerTopicHeaderName` and an empty string under `Message.PRODUCER_TYPE_HEADER_NAME`, as such a retry does. After `ArchiveAsync`, the only notification is (`m1`, `orders`, `Expired`, null, the archiver's time), on the `replays` channel. The `orders` channel gets nothing.
+  - RED before the change: step 1 looks for the key (`replays`, `order.created`), which has no publication, so step 2 raises on the `orders` channel and the `replays` channel gets nothing.
+  - One file: the sync and async archiver paths raise through the same `RaiseExpired`, so a sync twin would be green on arrival.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: build step 1's key from `Message.ProducerLookupTopic()` and `Message.ProducerLookupType()`, falling back to `MessageHeader.Type` when the message names no producer type. Step 2 is unchanged.
+
 ## Phase 10: Documentation
 ADR: step 17; NFR-11; AC-40
 
@@ -1436,6 +1459,17 @@ ADR: step 17; NFR-11; AC-40
     - the `InMemoryOutbox` clean-up that it calls "expired" is not the `Expired` notification (Decision).
   - Why no test of its own: AC-40 is checked by a person reading the PR and the Docs page. The Docs page lives outside this repository.
 
+- [ ] **DOC: 37A — The producer type in the ADR and the release notes**
+  - Depends on: 36D
+  - ADR 0093-outbox-failure-channel:
+    - Under Terms, beside the lookup topic, a fifth term, the lookup type: the type `Dispatch` uses to find a producer, `Message.ProducerLookupType()` when the message names one, otherwise `MessageHeader.Type`. The sentence before the list then says it adds five terms.
+    - In the `Expired` routing table, step 1 looks for the key of the message's lookup topic and lookup type.
+    - In "Where each type is touched", the `Message` row also names the internal `ProducerLookupType`, moved from the mediator beside `ProducerLookupTopic`.
+    - Under Consequences, beside causation replay: a RabbitMQ retry that `UseRequeueOutbox` keeps in the outbox has the topic and `TimeStamp` of the message it retries, so the max age of that topic applies to it, counted from that `TimeStamp`. A max age on the replay publication applies to it only when the replay topic is that same topic. Its notifications, `Expired` included, arrive on the replay publication's channel.
+  - `release_notes.md`, in the spec's `#### Max age` section, the same about such a retry: the max age that applies to it, counted from the original `TimeStamp`, and the replay publication's channel for its notifications. It goes there, not under `#### Breaking changes`, because neither the retries nor the max age has been released.
+  - In the PR description, add to the Docs checklist: a RabbitMQ retry kept in the outbox, the max age of its topic, its `TimeStamp`, and the replay publication's channel.
+  - Why no test of its own: these are statements about the code of 36D and of PR #4817, read by a person.
+
 ---
 
 ## Coverage cross-reference
@@ -1459,13 +1493,13 @@ ADR: step 17; NFR-11; AC-40
 | FR-11 | 16, 18.7, 18.8, 18.9, 18.13, 34 |
 | FR-12 | 18.9, 18.10 |
 | FR-13 | 15, 18.1, 16 |
-| FR-14 | 5, 6.2, 7, 8, 13.6, 13.7, 13.9, 13.11, 14.8, 18.4, 31, 32A, 33.11, 35 |
+| FR-14 | 5, 6.2, 7, 8, 13.6, 13.7, 13.9, 13.11, 14.8, 18.4, 31, 32A, 33.11, 35, 36D |
 | FR-15 | 34, 35, 36.2, 36.3 |
 | FR-16 | Withdrawn |
 | FR-17 | 19, 20, 22.4, 22.5, 22.11, 22.12, 33.1, 33.2 |
 | FR-18 | 20, 22.1, 22.2, 22.3, 22.4, 22.5, 22.6, 23-29 |
 | FR-19 | 21, 22.13, 23-30, 31, 32, 32A, 33.2, 33.9, 33.10, 33.12 |
-| FR-20 | 31, 33.3, 33.4, 33.5, 33.6 |
+| FR-20 | 31, 33.3, 33.4, 33.5, 33.6, 36D |
 | FR-21 | 35, 36A.4, 36B.2, 37 |
 | FR-22 | 4, 11, 33.4, 33.7, 33.8, 36.5 |
 
@@ -1526,7 +1560,7 @@ ADR: step 17; NFR-11; AC-40
 
 | Step | Tasks |
 | --- | --- |
-| 1 `Message.ProducerLookupTopic()` | 1 (used by 31 and 33.11) |
+| 1 `Message.ProducerLookupTopic()` | 1 (used by 31 and 33.11), and 36C for the producer type (used by 36D) |
 | 2 `TryExecute` helpers | 2 |
 | 3 Archiver dispatched-pass extract | 3 |
 | 4 Types, validation, keys, lookups, reads, close | 4, 5, 7, 15, 16 |
@@ -1539,10 +1573,10 @@ ADR: step 17; NFR-11; AC-40
 | 11 Generated templates | 23 |
 | 12 `IRelationalDatabaseOutboxExpiryQueries` and five dialects | 24, 25 |
 | 13 DynamoDB, DynamoDB.V4, MongoDb, Firestore | 26, 27, 28, 29 |
-| 14 Archiver parameters and expired pass | 30, 31, 32, 32A, 33.9, 33.10, 33.11, 33.12, 36A.1, 36A.2, 36A.3, 36B.1 |
+| 14 Archiver parameters and expired pass | 30, 31, 32, 32A, 33.9, 33.10, 33.11, 33.12, 36A.1, 36A.2, 36A.3, 36B.1, 36D |
 | 15 `UseOutboxNotifications`, helper, FR-21 check | 34, 35, 36A.4, 36A.5, 36B.2 |
 | 16 `UseOutboxArchiver` wiring | 35 |
-| 17 XML docs and release notes | 37 |
+| 17 XML docs and release notes | 37, 37A |
 
 **Raise-site table**
 
@@ -1581,13 +1615,13 @@ Reading notes:
 | Behaviour unchanged | 14.5, 14.6, 22.9 |
 | Delivery, order, full buffer | 16, 18.3, 17, 18.5, 18.6, 18.7, 18.8, 18.12, 18.13 |
 | Never blocks, shutdown | 15, 18.1, 16, 18.9, 18.10 |
-| Scope and routing | 6.2, 13.6, 13.7, 13.9, 13.11, 14.8, 18.4, 18.11, 31, 32A, 33.11 |
+| Scope and routing | 6.2, 13.6, 13.7, 13.9, 13.11, 14.8, 18.4, 18.11, 31, 32A, 33.11, 36D |
 | Success raises nothing | 14.7, 36.6 |
 | Hosted | 34, 35, 36.2 |
 | Max age on the sweep | 20, 22.1, 22.2, 22.3, 22.4, 22.5, 22.6, 33.1 |
-| Archiver | 30-32, 32A, 33.1, 33.2, 33.3, 33.4, 33.5, 33.6, 33.7, 33.8, 33.9, 33.10, 33.11, 33.12, 36A.1, 36A.2, 36A.3, 36B.1 |
+| Archiver | 30-32, 32A, 33.1, 33.2, 33.3, 33.4, 33.5, 33.6, 33.7, 33.8, 33.9, 33.10, 33.11, 33.12, 36A.1, 36A.2, 36A.3, 36B.1, 36D |
 | Store queries | 23-29, 29A, 29B |
-| Content and documents | 18.3 (a notification holds no message), 17, 37 |
+| Content and documents | 18.3 (a notification holds no message), 17, 37, 37A |
 
 **Further tests**
 
@@ -1643,19 +1677,19 @@ These tasks go beyond the criteria, each as risk mitigation:
 - 28, CI step for the Firestore index: the query of task 29 needs the index in the GCP project the CI uses (C-4).
 - 29A, the exclude template's cases that read every topic move behind a large minimum age: a store shared between tests, or between CI runs, cannot fill their page.
 - 36A.2, the token of the async expired pass: `ArchiveAsync` already hands its token to the dispatched pass, and this pins that the expired pass gets it too.
-- 5 (constructor probe, test 3), 11 (kind filter, test 3), 13.11 (shared producer), 14.6 (the four logger files), 17 (atomic clock, test 5), 18.13 (competing readers), 20 (stamp not write time, test 2; no registry, test 3), 21 (four query edge cases), 23 (several topics throw; a max age shorter than the minimum age), 24 (`NotSupportedException`, test 1; the store still read without an expiry key, test 2), 25 (the topic matches exactly on MsSql and MySql, tests 2 and 3), 26 (an empty page without a query; the key's topic without `"Topic"` and the strict cutoff, tests 2 and 3; a key with no topic, tests 4 and 5), 27 (a max age near the limit behind UTC, test 2), 29B (a key with no topic on Sqlite; the sync MongoDb read behind UTC; a Firestore page filled from further reads), 31 (another producer registry, test 6), 32A (the archiver and the registry read the max age once), 33.4 (Expired not chosen, second file), 33.10 (the args of the expired query), 33.11 (a reply's lookup topic and stored topic), 33.12 (the stop once a batch is moved, and one visit per topic), 36A (the order of the passes, the ordinal order of the topics, and the null builder), 36B.1 (the start topic after a run that fails): each pins an ADR decision with no AC of its own.
+- 5 (constructor probe, test 3), 11 (kind filter, test 3), 13.11 (shared producer), 14.6 (the four logger files), 17 (atomic clock, test 5), 18.13 (competing readers), 20 (stamp not write time, test 2; no registry, test 3), 21 (four query edge cases), 23 (several topics throw; a max age shorter than the minimum age), 24 (`NotSupportedException`, test 1; the store still read without an expiry key, test 2), 25 (the topic matches exactly on MsSql and MySql, tests 2 and 3), 26 (an empty page without a query; the key's topic without `"Topic"` and the strict cutoff, tests 2 and 3; a key with no topic, tests 4 and 5), 27 (a max age near the limit behind UTC, test 2), 29B (a key with no topic on Sqlite; the sync MongoDb read behind UTC; a Firestore page filled from further reads), 31 (another producer registry, test 6), 32A (the archiver and the registry read the max age once), 33.4 (Expired not chosen, second file), 33.10 (the args of the expired query), 33.11 (a reply's lookup topic and stored topic), 33.12 (the stop once a batch is moved, and one visit per topic), 36A (the order of the passes, the ordinal order of the topics, and the null builder), 36B.1 (the start topic after a run that fails), 36D (the producer type a message names): each pins an ADR decision with no AC of its own.
 
-No other ADR amendment is needed. Every decision maps to a task.
+Task 37A amends ADR 0093-outbox-failure-channel for the producer type. No other ADR amendment is needed. Every decision maps to a task.
 
 ### Slice count
 
-25 TEST + IMPLEMENT slices: 4, 5, 7, 8, 9, 10, 11, 12, 15, 16, 17, 19, 20, 21, 24, 25, 26, 27, 29, 30, 31, 32, 32A, 34, 35.
+26 TEST + IMPLEMENT slices: 4, 5, 7, 8, 9, 10, 11, 12, 15, 16, 17, 19, 20, 21, 24, 25, 26, 27, 29, 30, 31, 32, 32A, 34, 35, 36D.
 
 The rest of the list:
-- 3 STRUCTURAL;
+- 4 STRUCTURAL, 1, 2, 3 and 36C;
 - 10 CHARACTERISE, holding 77 items: one per phase that has born-green tests (6, 13, 14, 18, 22, 29B, 33 and 36), 36A and 36B. Seven slice tests, task 7 test 2, task 17 test 5, task 20 tests 2 and 3, task 21 test 4 and task 31 tests 3 and 6, are expected RED, with a fallback to their phase's CHARACTERISE task if they are green on arrival. Task 24 test 2 is green on first run and phase 7 had no CHARACTERISE task when task 24 ran, so task 24 commits it alone as `test:` after its `feat:`, with its RED mutation;
 - 2 GENERATE, 23 and 29A;
 - 1 PROJECT;
-- 1 DOC.
+- 2 DOC, 37 and 37A.
 
 The store slice 29 holds only generated tests, which were seen failing in task 23. Slices 25, 26 and 27 also hold hand-written tests: one for MsSql and one for MySql in 25, two for DynamoDB and two for DynamoDB.V4 in 26, and one for MongoDb in 27.
