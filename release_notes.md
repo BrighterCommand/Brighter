@@ -19,6 +19,8 @@ Without the dependency injection extensions, build an `OutboxNotificationRegistr
 
 When you set a max age, run the archiver as well as the sweeper. Keep the max age above the sweeper's `MinimumMessageAge`: at or below it, a send that failed is never tried again. Also keep it well above the time a sweep takes to send its page, retries included: a send that outlives the max age can reach the broker after the archiver has moved the message. Without an archiver, expired messages stay in the outbox and still count toward `MaxOutStandingMessages`, so where that limit is set a `Post` can throw `OutboxLimitReachedException`. When the mediator is built from the container and no archiver is registered in it, a warning is logged for each topic with a max age.
 
+A RabbitMQ retry that `UseRequeueOutbox` keeps in the outbox has the topic and `TimeStamp` of the message it retries. The max age of that topic applies to it, counted from that `TimeStamp`, not from the retry. A max age on the replay publication, the one for the topic passed to `UseRequeueOutbox`, applies to it only when that topic is the same topic. Its notifications, `Expired` included, arrive on the replay publication's channel.
+
 With a max age set, the archiver's query on `FirestoreOutbox` needs a composite index on the application's own outbox collection, with the Collection query scope, and `IsDispatched` ascending, `Topic` ascending and `TimeStamp` descending. Without it, each archiver run fails in its expired pass, after the dispatched pass, and logs the error. The sweep is unaffected.
 
 #### Breaking changes

@@ -27,11 +27,12 @@ A send from the outbox can fail and nobody in the application hears about it: th
 
 ### Terms
 
-The requirements of spec 0041 define *clear*, *explicit clear*, *sweep*, *attempt*, *raise*, *kind*, *capacity*, *dropped count*, *max age*, *age*, *expired message* and *archiver run*. This ADR uses those words with those meanings, narrows *notification channel* to one publication, and adds four terms:
+The requirements of spec 0041 define *clear*, *explicit clear*, *sweep*, *attempt*, *raise*, *kind*, *capacity*, *dropped count*, *max age*, *age*, *expired message* and *archiver run*. This ADR uses those words with those meanings, narrows *notification channel* to one publication, and adds five terms:
 
 - Notification channel, as narrowed here: one bounded in-memory buffer of notifications for one publication, with its own dropped count.
 - Stored topic: `MessageHeader.Topic`, the topic the outbox row holds.
 - Lookup topic: the topic `Dispatch` uses to find a producer, `Message.ProducerLookupTopic()`.
+- Lookup type: the type `Dispatch` uses to find a producer, `Message.ProducerLookupType()` when the message's bag holds a producer type, even an empty one, otherwise `MessageHeader.Type`.
 - Notification registry: the object that holds the notification channels for one producer registry.
 - Expiry bound: a pair of topic and max age that the mediator or the archiver passes to a store's outstanding query.
 
@@ -190,7 +191,7 @@ A raise first checks the kinds the options chose. A kind left out returns at onc
 
 | Step | The archiver looks for | Result |
 | --- | --- | --- |
-| 1 | The key of the message's lookup topic and `MessageHeader.Type`, the key the mediator's `Dispatch` finds | That publication's channel, the one `Dispatch` would send through |
+| 1 | The key of the message's lookup topic and lookup type, the key the mediator's `Dispatch` finds | That publication's channel, the one `Dispatch` would send through |
 | 2 | Publications on the message's stored topic, `MessageHeader.Topic`, whose own max age equals the age applied to that topic | The first such key in ordinal order of its text, `topic:type` |
 
 Step 2 always finds a channel when the archiver's producer registry is the one the notification registry was built from. A message is expired only if a publication on its stored topic sets the age applied, so such a publication always exists. With another producer registry, which the direct path allows, step 2 can find no channel, and then the archiver raises nothing. A send routed by `RequestContext.Destination` has no request context at the archiver, so its `Expired` follows the same two steps.
@@ -516,7 +517,7 @@ One trailing optional parameter, `OutboxNotificationRegistry? notifications = nu
 | --- | --- | --- |
 | `Paramore.Brighter` | `OutboxNotification`, `OutboxNotificationKind`, `OutboxNotificationOptions`, `IAmAnOutboxNotificationChannel`, `OutboxNotificationChannel`, `IAmAnOutboxNotificationRegistry`, `OutboxNotificationRegistry`, `OutboxMaxAges`, `IRelationalDatabaseOutboxExpiryQueries` | New |
 | `Paramore.Brighter` | `Publication` | `MaxAge` |
-| `Paramore.Brighter` | `Message` | `ExpiredAtHeaderName`, and an internal `ProducerLookupTopic` moved from the mediator |
+| `Paramore.Brighter` | `Message` | `ExpiredAtHeaderName`, and the internal `ProducerLookupTopic` and `ProducerLookupType`, moved from the mediator |
 | `Paramore.Brighter` | `OutboxProducerMediator` | The trailing parameter, a private helper, the fault on the async helper's result, the raises, the close, the sweep's bound |
 | `Paramore.Brighter` | `OutboxArchiver` | Three trailing parameters and the expired pass |
 | `Paramore.Brighter` | `RelationDatabaseOutbox`, `InMemoryOutbox` | Read the two keys in the outstanding query |
@@ -798,6 +799,7 @@ Further tests pin decisions of this ADR:
 - A max age on a reply publication has no effect, because a reply's topic is set per request.
 - A max age at or below the sweeper's minimum message age means a send that failed is never tried again.
 - Causation replay (`IAmACausationTrackingOutbox.ReplayCausation`) clears the dispatched state but keeps `TimeStamp`. With a max age set, a replayed message older than that age is left out of sweeps, and an archiver archives it as expired.
+- A RabbitMQ retry that `UseRequeueOutbox` keeps in the outbox has the topic and `TimeStamp` of the message it retries, so the max age of that topic applies to it, counted from that `TimeStamp`. A max age on the replay publication applies to it only when the replay topic is that same topic. Its notifications, `Expired` included, arrive on the replay publication's channel.
 - `OutboxNotificationKind.Expired` and the `InMemoryOutbox` clean-up of old dispatched entries both use the word "expired".
 
 ### Risks and Mitigations
