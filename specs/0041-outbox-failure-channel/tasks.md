@@ -1459,7 +1459,7 @@ ADR: step 17; NFR-11; AC-40
     - the `InMemoryOutbox` clean-up that it calls "expired" is not the `Expired` notification (Decision).
   - Why no test of its own: AC-40 is checked by a person reading the PR and the Docs page. The Docs page lives outside this repository.
 
-- [ ] **DOC: 37A — The producer type in the ADR and the release notes**
+- [x] **DOC: 37A — The producer type in the ADR and the release notes**
   - Depends on: 36D
   - ADR 0093-outbox-failure-channel:
     - Under Terms, beside the lookup topic, a fifth term, the lookup type: the type `Dispatch` uses to find a producer, `Message.ProducerLookupType()` when the message names one, otherwise `MessageHeader.Type`. The sentence before the list then says it adds five terms.
