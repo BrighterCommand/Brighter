@@ -1,0 +1,7 @@
+{
+  "schema": "refactor-modules-record",
+  "schema_version": 1,
+  "types": [
+    {"identity":"Acme.IRegistry","module":"Acme","namespace":"Acme","name":"IRegistry","arity":0,"kind":"interface","visibility":"public","marked":false,"abstract":false,"sealed":false,"static":false,"base_list":[],"declarations":[{"path":"src/Acme/IRegistry.cs","line":3}]}
+  ]
+}

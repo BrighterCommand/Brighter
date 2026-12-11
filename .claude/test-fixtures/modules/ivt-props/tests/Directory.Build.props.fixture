@@ -1,0 +1,5 @@
+<Project>
+  <ItemGroup>
+    <!-- <InternalsVisibleTo Include="M.Tests" /> -->
+  </ItemGroup>
+</Project>

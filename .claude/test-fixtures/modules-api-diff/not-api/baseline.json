@@ -1,0 +1,10 @@
+{
+  "schema": "refactor-modules-record",
+  "schema_version": 1,
+  "types": [
+    {"identity":"Acme.IGear","module":"Acme","namespace":"Acme","name":"IGear","arity":0,"kind":"interface","visibility":"public","marked":false,"abstract":false,"sealed":false,"static":false,"base_list":[],"declarations":[{"path":"src/Acme/Types.cs","line":3}]},
+    {"identity":"Acme.Sprocket","module":"Acme","namespace":"Acme","name":"Sprocket","arity":0,"kind":"class","visibility":"public","marked":false,"abstract":false,"sealed":false,"static":false,"base_list":["IGear"],"declarations":[{"path":"src/Acme/Types.cs","line":8}]},
+    {"identity":"Acme.Cog","module":"Acme","namespace":"Acme","name":"Cog","arity":0,"kind":"class","visibility":"public","marked":true,"abstract":false,"sealed":false,"static":false,"base_list":[],"declarations":[{"path":"src/Acme/Types.cs","line":19}]},
+    {"identity":"Acme.Washer","module":"Acme","namespace":"Acme","name":"Washer","arity":0,"kind":"class","visibility":"internal","marked":false,"abstract":false,"sealed":false,"static":false,"base_list":[],"declarations":[{"path":"src/Acme/Types.cs","line":26}]}
+  ]
+}

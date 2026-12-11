@@ -1,0 +1,7 @@
+{
+  "schema": "refactor-modules-record",
+  "schema_version": 1,
+  "types": [
+    {"identity":"Acme.StringExtensions","module":"Acme","namespace":"Acme","name":"StringExtensions","arity":0,"kind":"class","visibility":"public","marked":false,"abstract":false,"sealed":false,"static":true,"base_list":[],"declarations":[{"path":"src/Acme/StringExtensions.cs","line":3}]}
+  ]
+}

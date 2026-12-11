@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\C\C.csproj" />
+    <ProjectReference Include="..\..\tests\A.Tests\A.Tests.csproj" />
+  </ItemGroup>
+</Project>

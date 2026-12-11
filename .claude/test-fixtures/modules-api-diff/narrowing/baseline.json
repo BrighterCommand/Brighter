@@ -1,0 +1,8 @@
+{
+  "schema": "refactor-modules-record",
+  "schema_version": 1,
+  "types": [
+    {"identity":"Acme.Dial","module":"Acme","namespace":"Acme","name":"Dial","arity":0,"kind":"class","visibility":"public","marked":false,"abstract":false,"sealed":false,"static":false,"base_list":[],"declarations":[{"path":"src/Acme/Dial.cs","line":3}]},
+    {"identity":"Acme.Hidden","module":"Acme","namespace":"Acme","name":"Hidden","arity":0,"kind":"class","visibility":"public","marked":false,"abstract":false,"sealed":false,"static":false,"base_list":[],"declarations":[{"path":"src/Acme/Hidden.cs","line":3}]}
+  ]
+}

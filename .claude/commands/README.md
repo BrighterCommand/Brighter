@@ -146,6 +146,24 @@ Skills are invoked using slash commands in Claude Code:
 
 ---
 
+### 5. Modules refactoring
+
+**Commands**: `/refactor:modules-survey`, `/refactor:modules-suggest`, `/refactor:modules-evaluate`, `/refactor:modules-approve`, `/refactor:modules-design`, `/refactor:modules-tasks`, `/refactor:modules-check`
+
+**Purpose**: A flow for changing Brighter's module boundaries. It measures the tree, evaluates a suggested move against the measurement record, gates the move, then rejoins the ordinary design, tasks and implementation steps, and finally checks the result against the baseline. Every number the flow states comes from the measurement record; the commands judge, the script counts.
+
+**Workflow** (the `refactor-modules` flow):
+1. **Survey** (`/refactor:modules-survey`) - Measure the tree and list candidate moves
+2. **Suggest** (`/refactor:modules-suggest <candidate-id | issue-number | description>`) - Start a spec on the `refactor-modules` slip
+3. **Evaluate** (`/refactor:modules-evaluate`) - Record a baseline and write `evaluation.md`, with its verdict
+4. ✋ **Approve** (`/refactor:modules-approve`) - Approve the evaluation and write the requirements it gates
+5. **Design** (`/refactor:modules-design`) and **Tasks** (`/refactor:modules-tasks`) - Write the ADRs and `tasks.md`, then implement with `/spec:implement`
+6. **Check** (`/refactor:modules-check`) - Re-measure, compare with the baseline and targets, flag module smells and schedule follow-ups
+
+📖 **Documentation**: [.claude/commands/refactor/README.md](refactor/README.md), section *The modules flow*
+
+---
+
 ## Skill Categories
 
 ### Development Workflow Skills
@@ -154,6 +172,7 @@ Skills are invoked using slash commands in Claude Code:
 - **`/refactor:smells`** - Opt-in code smell review of completed work; schedules refactorings
 - **`/refactor:tidy-comments`** - Brings comments into line with the comment rules; schedules refactorings a comment side-stepped
 - **`/bugfix:*`** - Diagnosis-first bug workflow (Triage → Confirm → Test-first → Fix → Verify)
+- **`/refactor:modules-*`** - Measured module-boundary refactoring flow (Survey → Suggest → Evaluate → Approve → Design → Tasks → Check)
 
 ### Documentation Skills
 - **`/adr`** - Architecture Decision Records

@@ -1,0 +1,36 @@
+{
+  "run": [
+    "--spec",
+    "mod-done"
+  ],
+  "exit": 0,
+  "report": {
+    "flow": {
+      "name": "refactor-modules",
+      "source": "slip",
+      "definition_present": true
+    },
+    "valid": true,
+    "tampered": {
+      "value": false
+    },
+    "hand_off": {
+      "precondition": {
+        "holds": true
+      }
+    },
+    "next": {
+      "step": null,
+      "commands": [
+        "/spec:implement"
+      ],
+      "unattended_driver": "/spec:ralph-implement",
+      "detours": [
+        {
+          "command": "/refactor:modules-check",
+          "return_to": "hand-off"
+        }
+      ]
+    }
+  }
+}

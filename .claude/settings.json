@@ -40,6 +40,9 @@
       "Bash(dotnet --info)",
       "Bash(dotnet --list-sdks)",
       "Bash(dotnet run .claude/commands/spec/show_me_facts.cs -- specs/:*)",
+      "Bash(dotnet run .claude/commands/refactor/modules_measure.cs -- --root . --out :*)",
+      "Bash(rm -rf .work/modules)",
+      "Bash(dotnet run .claude/commands/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json :*)",
       "Bash(dotnet --list-runtimes)"
     ],
     "deny": [

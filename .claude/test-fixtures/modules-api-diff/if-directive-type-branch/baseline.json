@@ -1,0 +1,8 @@
+{
+  "schema": "refactor-modules-record",
+  "schema_version": 1,
+  "types": [
+    {"identity":"Acme.Widget","module":"Acme","namespace":"Acme","name":"Widget","arity":0,"kind":"class","visibility":"public","marked":false,"abstract":false,"sealed":false,"static":false,"base_list":["IDisposable"],"declarations":[{"path":"src/Acme/Types.cs","line":5}]},
+    {"identity":"Acme.Gadget","module":"Acme","namespace":"Acme","name":"Gadget","arity":0,"kind":"class","visibility":"public","marked":false,"abstract":false,"sealed":false,"static":false,"base_list":[],"declarations":[{"path":"src/Acme/Types.cs","line":12}]}
+  ]
+}
