@@ -2,6 +2,12 @@
 
 ## Master
 
+### FirestoreOutbox counts stale messages by topic (#4689)
+
+`FirestoreOutbox` now implements `IAmATopicCountingOutbox`, so the outbox stale-message monitor reports a series per topic for it too. It counts each topic with an aggregation query on the server, so no document is returned. The query needs a composite index on the outbox collection, with `IsDispatched` ascending, `Topic` ascending and `TimeStamp` descending. Each query is bounded by `FirestoreConfiguration.OutstandingCountTimeout`, so a call with several topics can take longer than that timeout.
+
+If you run the outbox stale-message monitor on Firestore and a publication has a topic, the monitor starts counting per topic after the upgrade, so create the index before you upgrade. Without it, each count per topic fails, and the monitor logs it and records it as `StaleMeasurementOutcome.Failed`, while the overall count goes on as before.
+
 ### RabbitMQ queue-targeted retries (#4594)
 
 RMQ.Sync and RMQ.Async now default to native RabbitMQ retries with durable quorum waiting queues, fixed TTLs and dead-letter routing. The consumer acknowledges the original **after RabbitMQ confirms the retry was routed**. For delayed retries, this confirms acceptance by the first waiting queue. On a retry scheduling failure, the pump holds the original on its open delivery channel and retries the transfer after `DontAckDelay`. This preserves a quorum queue’s delivery budget during routing outages. Shutdown releases the original for redelivery. An invalid RabbitMQ requeue configuration or out-of-range delay stops the message pump for operator correction. Retries preserve AMQP priority, application ID, content encoding and fractional CloudEvents timestamps. Acknowledgement failure after a successful publish can produce duplicates.
