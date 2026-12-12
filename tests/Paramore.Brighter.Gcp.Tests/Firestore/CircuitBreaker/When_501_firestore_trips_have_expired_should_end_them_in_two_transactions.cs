@@ -65,7 +65,7 @@ public class FirestoreEndExpiredBatchingTests : IAsyncLifetime
 
         // Assert
         Assert.Equal(TopicCount, ended.Count);
-        Assert.Equal(1 + 3 * 2, counter.Count);
+        Assert.Equal(1 + 2, counter.Count);
         var stillUnmarked = await seeder.ReadLiveAsync(new TripWindow(s_now - TimeSpan.FromDays(1), s_tripTime));
         Assert.Empty(stillUnmarked);
         Assert.Equal(TopicCount, await _provider.CountRowsAsync());

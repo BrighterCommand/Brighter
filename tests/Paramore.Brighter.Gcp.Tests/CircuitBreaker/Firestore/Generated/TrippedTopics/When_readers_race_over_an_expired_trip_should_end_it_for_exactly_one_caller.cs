@@ -53,7 +53,7 @@ public class TrippedTopicStoreEndExpiredRaceTests : IAsyncLifetime
 
     public async Task DisposeAsync() => await _provider.DeleteStoreAsync();
 
-    [Fact(Skip = "Deferred: #4813 ending a trip for exactly one racing caller is not yet conformant for this store")]
+    [Fact]
     public async Task When_readers_race_over_an_expired_trip_should_end_it_for_exactly_one_caller()
     {
         for (var repetition = 0; repetition < REPETITIONS; repetition++)
@@ -80,9 +80,7 @@ public class TrippedTopicStoreEndExpiredRaceTests : IAsyncLifetime
         }
     }
 
-    // A call that throws counts as returning nothing. On the relational stores and Firestore its work rolled back, so
-    // the row is still unended for a later call. On MongoDb and DynamoDB a call that throws after marking the row leaves
-    // it ended and unannounced, so the case fails there when no other call returned it.
+    // Only a caller that returns the ended trip can announce its Reset.
     private async Task<IReadOnlyList<TopicTrip>> EndExpiredOrNothingAsync()
     {
         try

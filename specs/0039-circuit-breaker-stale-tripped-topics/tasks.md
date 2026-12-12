@@ -3322,7 +3322,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - *Why the outbox database*:
       - MsSql, PostgreSql and MySql shipped first, and ADR 0093 adds the rest. Sqlite and Spanner need a store without a lock provider.
       - The DynamoDB sentence gives the bound of P scan pages plus k updates. P grows with rows marked ended, and ending k rows costs k updates.
-      - Add the Firestore sentence: `ReadLiveAsync` costs one RPC, and `EndExpiredAsync` one RPC, or one plus three per batch of 500 (AC-55).
+      - Add the Firestore sentence: `ReadLiveAsync` costs one RPC, and an uncontended `EndExpiredAsync` costs one query plus one commit per batch of up to 500 expired topics (AC-55).
     - *How a read ends trips*: keep "the store never deletes rows" and the purge script. Add that on a document store with a TTL the database also deletes rows (*How trip rows are removed*).
     - *Ended rows are always announced*: add the FR-4.4 TTL case, in which the database deletes a row before any call ends it, or before a MongoDb `EndExpiredAsync` reads it back.
     - *`IAmATrippedTopicStore`*: "All-or-nothing in one transaction" holds for the relational stores. MongoDb and DynamoDB are atomic per topic, and Firestore is all-or-nothing per 500 topics.
@@ -3343,7 +3343,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - `MongoDbTrippedTopicStore` with `IAmAMongoDbConfiguration.TrippedTopics`;
     - `DynamoDbTrippedTopicStore` (V3 and V4) with the `TrippedTopicItem` table definition;
     - `FirestoreTrippedTopicStore` with the new `FirestoreConfiguration.TrippedTopics`.
-  - The DynamoDB bound (P scan pages plus k updates, P growing with rows marked ended) and the Firestore bound (one RPC, or one plus three per batch of 500) (AC-55).
+  - The DynamoDB bound (P scan pages plus k updates, P growing with rows marked ended) and the Firestore bound (one query plus one commit per batch of up to 500 expired topics when uncontended) (AC-55).
   - Two new items in the existing *Breaking changes* list:
     - `IAmAMongoDbConfiguration.TrippedTopics` *(source)*. An outside implementation of the interface must add the property. Give a migration snippet: `public MongoDbCollectionConfiguration? TrippedTopics { get; set; }`.
     - The `Validate` failure in `BaseMongoDb` now names the collection *(behavioural)*, for anyone matching the old message.
@@ -3801,7 +3801,7 @@ Every requirement and acceptance criterion maps to at least one task. Phase 3 re
 | Properties 1-3, DynamoDB and V4 row (conditional `UpdateItem` with `ALL_OLD` and `ReturnValuesOnConditionCheckFailure`; consistent Scan then per-row conditional update; consistent Scan) | T3.60, T3.61, T3.61a (a lost end is skipped), T3.64, T3.67, T3.71, T3.72 |
 | Properties 1-3, Firestore row (a transaction per 500 topics, later-of in the store; `RunQuery` then batched transactions with one `ABORTED` retry; one `RunQuery`, filtering in the store) | T3.76, T3.76a (`ABORTED` retry), T3.76b (500-topic write batches), T3.81, T3.82 |
 | Property 5, stamp storage (UTC ticks: Sqlite, MongoDb, DynamoDB; `TIMESTAMP` on Spanner; `Timestamp` on Firestore; MongoDb `TimeStamp` date) | T3.22, T3.35, T3.45, T3.49, T3.61, T3.76 |
-| Property 5, read cost (one statement on Sqlite and Spanner; MongoDb one and two commands plus `getMore`; DynamoDB P pages and P pages plus k with P growing over ended rows; Firestore one RPC or one plus three per 500) | T3.12, T3.53, T3.68, T3.72, T3.82 |
+| Property 5, read cost (one statement on Sqlite and Spanner; MongoDb one and two commands plus `getMore`; DynamoDB P pages and P pages plus k with P growing over ended rows; Firestore one query plus one commit per batch of up to 500 expired topics when uncontended) | T3.12, T3.53, T3.68, T3.72, T3.82 |
 | Property 5, cancellation (Sqlite always on the thread pool, including the always-offload of an uncancellable token, waits behind an abandoned call, blocked step ends at the command timeout; Spanner token and timeout on gRPC; MongoDb async calls and async first resolution; DynamoDB SDK token; Firestore `CallSettings.FromCancellationToken`) | T3.13, T3.21, T3.23, T3.23a, T3.25, T3.35, T3.44, T3.45, T3.61, T3.76 |
 | Property 5, missing table or collection (Sqlite `no such table`; Spanner `SpannerException`; MongoDb Validate, Assume and CreateIfNotExists; DynamoDB `ConfigurationException` wrapping `ResourceNotFoundException`; Firestore cannot be missing; a hand-written breaker-level case per store) | T3.29, T3.39, T3.43, T3.57, T3.58, T3.69, T3.72 |
 | Property 5, purge column | T3.27, T3.37, T3.56, T3.70, T3.87 |
