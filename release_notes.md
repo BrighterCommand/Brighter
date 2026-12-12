@@ -2,6 +2,16 @@
 
 ## Master
 
+### Encrypt the message body (#4649)
+
+New `[Encrypt]` and `[Decrypt]` attributes add a transform that encrypts the body of a message
+before it is sent and decrypts it when it is received. It uses envelope encryption: each message
+gets a new data key from an `IAmAKeyStore` (or `IAmAKeyStoreAsync`), and the key store wraps that
+key under a key id you name. The algorithms are A256GCM (not available on netstandard2.0) and
+A256CBC-HS512. `InMemoryKeyStore` keeps keys in process memory and is for tests and samples only.
+
+Key store calls run through the `EncryptPayloadTransformer.KeyStorePipeline` resilience pipeline,
+which `AddBrighterDefault` registers.
 ### RabbitMQ queue-targeted retries (#4594)
 
 RMQ.Sync and RMQ.Async now default to native RabbitMQ retries with durable quorum waiting queues, fixed TTLs and dead-letter routing. The consumer acknowledges the original **after RabbitMQ confirms the retry was routed**. For delayed retries, this confirms acceptance by the first waiting queue. On a retry scheduling failure, the pump holds the original on its open delivery channel and retries the transfer after `DontAckDelay`. This preserves a quorum queue’s delivery budget during routing outages. Shutdown releases the original for redelivery. An invalid RabbitMQ requeue configuration or out-of-range delay stops the message pump for operator correction. Retries preserve AMQP priority, application ID, content encoding and fractional CloudEvents timestamps. Acknowledgement failure after a successful publish can produce duplicates.
