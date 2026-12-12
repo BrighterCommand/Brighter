@@ -53,14 +53,8 @@ public static class ResiliencePipelineRegistryExtensions
     ///    BackoffType = DelayBackoffType.Linear
     /// }) 
     ///
-    /// EncryptPayloadTransformer.KeyStorePipeline => new RetryStrategyOptions
-    /// {
-    ///    Delay = TimeSpan.FromMilliseconds(50),
-    ///    MaxRetryAttempts = 3,
-    ///    BackoffType = DelayBackoffType.Linear,
-    ///    ShouldHandle = every exception except EncryptionKeyNotFoundException, CryptographicException
-    ///                   and OperationCanceledException, which are permanent or deliberate
-    /// })
+    /// EncryptPayloadTransformer.KeyStorePipeline: the same linear retry for key store calls. It does not retry
+    /// EncryptionKeyNotFoundException, CryptographicException or OperationCanceledException.
     /// 
     /// </summary>
     /// <param name="registry">The resilience pipeline registry</param>
