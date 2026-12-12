@@ -1,0 +1,40 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.Extensions.Time.Testing;
+using Xunit;
+
+namespace Paramore.Brighter.Core.Tests.OutboxMaxAge;
+
+public class InMemoryOutboxOnlyExpiredLateWriteTests
+{
+    [Fact]
+    public void When_in_memory_outbox_is_asked_for_only_expired_messages_written_late_should_return_them_by_their_stamp()
+    {
+        //Arrange
+        var start = new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero);
+        var timeProvider = new FakeTimeProvider(start);
+        var orders = new RoutingKey("orders");
+        var maxAge = TimeSpan.FromMinutes(10);
+        var outbox = new InMemoryOutbox(timeProvider);
+        var context = new RequestContext();
+
+        timeProvider.SetUtcNow(start + maxAge + TimeSpan.FromSeconds(1));
+        outbox.Add(
+            new Message(
+                new MessageHeader(new Id("m1"), orders, MessageType.MT_EVENT, timeStamp: start),
+                new MessageBody("{}")),
+            context);
+
+        var onlyExpiredOrders = new Dictionary<string, object>
+        {
+            [OutboxMaxAges.OnlyExpiredArgsKey] = OutboxMaxAges.From([new Publication { Topic = orders, MaxAge = maxAge }])
+        };
+
+        //Act
+        var expired = outbox.OutstandingMessages(TimeSpan.Zero, context, args: onlyExpiredOrders);
+
+        //Assert
+        Assert.Equal(["m1"], expired.Select(message => message.Id.Value));
+    }
+}

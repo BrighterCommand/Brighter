@@ -1,6 +1,8 @@
-﻿namespace Paramore.Brighter.Outbox.Spanner;
+﻿using System;
 
-public class SpannerQueries : IRelationDatabaseOutboxQueries, IRelationalDatabaseOutboxCountQueries, IRelationalDatabaseOutboxTopicCountQueries, IRelationalDatabaseOutboxCausationQueries, IRelationalDatabaseOutboxDataRefQueries
+namespace Paramore.Brighter.Outbox.Spanner;
+
+public class SpannerQueries : IRelationDatabaseOutboxQueries, IRelationalDatabaseOutboxCountQueries, IRelationalDatabaseOutboxTopicCountQueries, IRelationalDatabaseOutboxExpiryQueries, IRelationalDatabaseOutboxCausationQueries, IRelationalDatabaseOutboxDataRefQueries
 {
     /// <inheritdoc />
     public string PagedDispatchedCommand => "SELECT * FROM `{0}` WHERE `Dispatched` IS NOT NULL AND `Dispatched` < @DispatchedSince ORDER BY `Timestamp` DESC LIMIT @Take OFFSET @Skip";
@@ -48,6 +50,12 @@ public class SpannerQueries : IRelationDatabaseOutboxQueries, IRelationalDatabas
 
     /// <inheritdoc />
     public string GetOutstandingMessageCountByTopicCommand => "SELECT COUNT(1) FROM (SELECT 1 FROM `{0}` WHERE `Dispatched` IS NULL AND `Timestamp` < @TimestampSince AND `Topic` = @Topic LIMIT @Take) AS OutstandingMessages";
+
+    /// <inheritdoc />
+    public string ExpiredMessageFragment => "(`Topic` IS NOT NULL AND `Timestamp` IS NOT NULL AND `Topic` = {0} AND `Timestamp` < {1})";
+
+    /// <inheritdoc />
+    public DateTimeOffset EarliestTimestamp => DateTimeOffset.MinValue;
 
     /// <inheritdoc />
     public string GetNumberOfOutstandingMessagesCommand => "SELECT COUNT(1) FROM `{0}` WHERE `Dispatched` IS NULL";

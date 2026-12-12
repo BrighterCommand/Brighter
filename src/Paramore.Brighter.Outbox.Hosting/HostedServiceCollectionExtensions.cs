@@ -55,6 +55,23 @@ namespace Paramore.Brighter.Outbox.Hosting
             return brighterBuilder;
         }
 
+        /// <summary>
+        /// Use a timer based outbox archiver as a Hosted Service.
+        /// </summary>
+        /// <remarks>
+        /// The archiver reads each topic's <see cref="Publication.MaxAge"/> from the container's
+        /// <see cref="IAmAProducerRegistry"/>. Besides the dispatched messages, each run moves the messages that were
+        /// never dispatched and are older than their topic's max age, and raises
+        /// <see cref="OutboxNotificationKind.Expired"/> for them on the registry that <c>UseOutboxNotifications</c>
+        /// registers, if you call it. Use the outbox's own transaction type as <typeparamref name="TTransaction"/>:
+        /// with another type, the archiver finds no outbox to read, and the warning about a max age with no archiver
+        /// does not see it.
+        /// </remarks>
+        /// <typeparam name="TTransaction">The transaction type of the outbox</typeparam>
+        /// <param name="brighterBuilder">The Brighter Builder</param>
+        /// <param name="archiveProvider">The archive provider that receives the archived messages</param>
+        /// <param name="timedOutboxArchiverOptionsAction">Configuration actions for the Timed outbox Archiver <see cref="TimedOutboxArchiver{TMessage,TTransaction}"/></param>
+        /// <returns>The Brighter Builder</returns>
         public static IBrighterBuilder UseOutboxArchiver<TTransaction>(this IBrighterBuilder brighterBuilder,
             IAmAnArchiveProvider archiveProvider,
             Action<TimedOutboxArchiverOptions>? timedOutboxArchiverOptionsAction = null)
@@ -69,7 +86,10 @@ namespace Paramore.Brighter.Outbox.Hosting
                 provider.GetService<IAmARequestContextFactory>(),
                 options.ArchiveBatchSize,
                 provider.GetService<IAmABrighterTracer>(),
-                options.Instrumentation));
+                options.Instrumentation,
+                provider.GetService<IAmAProducerRegistry>(),
+                ServiceCollectionExtensions.OutboxNotifications(provider),
+                TimeProvider.System));
             
             brighterBuilder.Services.AddHostedService<TimedOutboxArchiver<Message, TTransaction>>();
 

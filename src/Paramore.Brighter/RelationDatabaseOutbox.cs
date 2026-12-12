@@ -937,6 +937,14 @@ namespace Paramore.Brighter
         /// <param name="trippedTopics">Collection of tripped topics</param>
         /// <param name="args">Additional parameters required for search, if any</param>
         /// <returns>Outstanding Messages</returns>
+        /// <exception cref="NotSupportedException">
+        /// <paramref name="args"/> carries <see cref="OutboxMaxAges.ExcludeExpiredArgsKey"/> or
+        /// <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/>, and the outbox queries do not implement
+        /// <see cref="IRelationalDatabaseOutboxExpiryQueries"/>.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// The <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/> entry of <paramref name="args"/> has more than one topic.
+        /// </exception>
         public IEnumerable<Message> OutstandingMessages(
             TimeSpan dispatchedSince,
             RequestContext? requestContext,
@@ -945,10 +953,14 @@ namespace Paramore.Brighter
             IEnumerable<RoutingKey>? trippedTopics = null,
             Dictionary<string, object>? args = null)
         {
-            return ReadOutstandingMessages(dispatchedSince, requestContext, pageSize, pageNumber, trippedTopics, -1);
+            var expiryBounds = ReadExpiryBounds(args);
+            if (expiryBounds.GiveAnEmptyPage)
+                return [];
+
+            return ReadOutstandingMessages(dispatchedSince, requestContext, pageSize, pageNumber, trippedTopics, -1, expiryBounds);
         }
 
-        private IEnumerable<Message> ReadOutstandingMessages(TimeSpan dispatchedSince, RequestContext? requestContext, int pageSize, int pageNumber, IEnumerable<RoutingKey>? trippedTopics, int commandTimeout)
+        private IEnumerable<Message> ReadOutstandingMessages(TimeSpan dispatchedSince, RequestContext? requestContext, int pageSize, int pageNumber, IEnumerable<RoutingKey>? trippedTopics, int commandTimeout, ExpiryBounds expiryBounds)
         {
             var dbAttributes = new Dictionary<string, string>()
             {
@@ -964,7 +976,7 @@ namespace Paramore.Brighter
             try
             {
                 var result = ReadFromStore(
-                    connection => CreatePagedOutstandingCommand(connection, dispatchedSince, pageSize, pageNumber, trippedTopics ?? [], commandTimeout),
+                    connection => CreatePagedOutstandingCommand(connection, dispatchedSince, pageSize, pageNumber, trippedTopics ?? [], commandTimeout, expiryBounds),
                     MapListFunction);
 
                 span?.AddTag("db.response.returned_rows", result.Count());
@@ -987,6 +999,14 @@ namespace Paramore.Brighter
         /// <param name="args">Additional parameters required for search, if any</param>
         /// <param name="cancellationToken">Async Cancellation Token</param>
         /// <returns>Outstanding Messages</returns>
+        /// <exception cref="NotSupportedException">
+        /// <paramref name="args"/> carries <see cref="OutboxMaxAges.ExcludeExpiredArgsKey"/> or
+        /// <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/>, and the outbox queries do not implement
+        /// <see cref="IRelationalDatabaseOutboxExpiryQueries"/>.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// The <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/> entry of <paramref name="args"/> has more than one topic.
+        /// </exception>
         public async Task<IEnumerable<Message>> OutstandingMessagesAsync(
             TimeSpan dispatchedSince,
             RequestContext? requestContext,
@@ -996,10 +1016,14 @@ namespace Paramore.Brighter
             Dictionary<string, object>? args = null,
             CancellationToken cancellationToken = default)
         {
-            return await ReadOutstandingMessagesAsync(dispatchedSince, requestContext, pageSize, pageNumber, trippedTopics, -1, cancellationToken);
+            var expiryBounds = ReadExpiryBounds(args);
+            if (expiryBounds.GiveAnEmptyPage)
+                return [];
+
+            return await ReadOutstandingMessagesAsync(dispatchedSince, requestContext, pageSize, pageNumber, trippedTopics, -1, expiryBounds, cancellationToken);
         }
 
-        private async Task<IEnumerable<Message>> ReadOutstandingMessagesAsync(TimeSpan dispatchedSince, RequestContext? requestContext, int pageSize, int pageNumber, IEnumerable<RoutingKey>? trippedTopics, int commandTimeout, CancellationToken cancellationToken)
+        private async Task<IEnumerable<Message>> ReadOutstandingMessagesAsync(TimeSpan dispatchedSince, RequestContext? requestContext, int pageSize, int pageNumber, IEnumerable<RoutingKey>? trippedTopics, int commandTimeout, ExpiryBounds expiryBounds, CancellationToken cancellationToken)
         {
             var dbAttributes = new Dictionary<string, string>()
             {
@@ -1015,7 +1039,7 @@ namespace Paramore.Brighter
             try
             {
                 var result = await ReadFromStoreAsync(
-                    connection => CreatePagedOutstandingCommand(connection, dispatchedSince, pageSize, pageNumber, trippedTopics ?? [], commandTimeout),
+                    connection => CreatePagedOutstandingCommand(connection, dispatchedSince, pageSize, pageNumber, trippedTopics ?? [], commandTimeout, expiryBounds),
                     dr => MapListFunctionAsync(dr, cancellationToken), cancellationToken);
 
                 span?.AddTag("db.response.returned_rows", result.Count());
@@ -1031,7 +1055,7 @@ namespace Paramore.Brighter
         public int GetOutstandingMessageCount(TimeSpan dispatchedSince, RequestContext? requestContext, int maxCount = 100, Dictionary<string, object>? args = null)
         {
             if (queries is not IRelationalDatabaseOutboxCountQueries countQueries)
-                return ReadOutstandingMessages(dispatchedSince, requestContext, maxCount, 1, null, _outstandingCountTimeoutSeconds).Count();
+                return ReadOutstandingMessages(dispatchedSince, requestContext, maxCount, 1, null, _outstandingCountTimeoutSeconds, ExpiryBounds.None).Count();
 
             var dbAttributes = new Dictionary<string, string>()
             {
@@ -1062,7 +1086,7 @@ namespace Paramore.Brighter
         public async Task<int> GetOutstandingMessageCountAsync(TimeSpan dispatchedSince, RequestContext? requestContext, int maxCount = 100, Dictionary<string, object>? args = null, CancellationToken cancellationToken = default)
         {
             if (queries is not IRelationalDatabaseOutboxCountQueries countQueries)
-                return (await ReadOutstandingMessagesAsync(dispatchedSince, requestContext, maxCount, 1, null, _outstandingCountTimeoutSeconds, cancellationToken)).Count();
+                return (await ReadOutstandingMessagesAsync(dispatchedSince, requestContext, maxCount, 1, null, _outstandingCountTimeoutSeconds, ExpiryBounds.None, cancellationToken)).Count();
 
             var dbAttributes = new Dictionary<string, string>()
             {
@@ -1482,12 +1506,14 @@ namespace Paramore.Brighter
             int pageSize,
             int pageNumber,
             IEnumerable<RoutingKey> trippedTopics,
-            int outboxTimeout)
+            int outboxTimeout,
+            ExpiryBounds expiryBounds)
         {
             var inClause = GeneratePagedOutstandingCommandInStatementAndAddParameters(trippedTopics.ToList());
+            var expiryClause = GenerateExpiryClauseAndAddParameters(expiryBounds);
 
-            return CreateCommand(connection, GenerateSqlText(queries.PagedOutstandingCommand, inClause.inClause), outboxTimeout,
-                CreatePagedOutstandingParameters(timeSinceAdded, pageSize, pageNumber, inClause.parameters));
+            return CreateCommand(connection, GenerateSqlText(queries.PagedOutstandingCommand, inClause.inClause + expiryClause.clause), outboxTimeout,
+                CreatePagedOutstandingParameters(timeSinceAdded, pageSize, pageNumber, inClause.parameters.Concat(expiryClause.parameters).ToArray()));
         }
 
         private (string inClause, IDbDataParameter[] parameters) GeneratePagedOutstandingCommandInStatementAndAddParameters(
@@ -1501,6 +1527,73 @@ namespace Paramore.Brighter
                 : string.Empty;
 
             return (inClauseSql, inClause.parameters);
+        }
+
+        private ExpiryBounds ReadExpiryBounds(Dictionary<string, object>? args)
+        {
+            if (args is null || !CarriesAnExpiryKey(args))
+                return ExpiryBounds.None;
+
+            if (queries is not IRelationalDatabaseOutboxExpiryQueries expiryQueries)
+                throw new NotSupportedException(
+                    $"The outbox queries do not implement {nameof(IRelationalDatabaseOutboxExpiryQueries)}.");
+
+            var onlyExpired = MaxAgesUnder(OutboxMaxAges.OnlyExpiredArgsKey, args);
+            if (onlyExpired?.ByTopic.Count > 1)
+                throw new ArgumentException($"The {OutboxMaxAges.OnlyExpiredArgsKey} entry accepts only one topic.", nameof(args));
+
+            return new ExpiryBounds(expiryQueries, MaxAgesUnder(OutboxMaxAges.ExcludeExpiredArgsKey, args), onlyExpired, DateTimeOffset.UtcNow);
+        }
+
+        private static bool CarriesAnExpiryKey(Dictionary<string, object> args) =>
+            args.ContainsKey(OutboxMaxAges.ExcludeExpiredArgsKey) || args.ContainsKey(OutboxMaxAges.OnlyExpiredArgsKey);
+
+        private static OutboxMaxAges? MaxAgesUnder(string argsKey, Dictionary<string, object> args) =>
+            args.TryGetValue(argsKey, out var maxAges) ? maxAges as OutboxMaxAges : null;
+
+        private (string clause, IDbDataParameter[] parameters) GenerateExpiryClauseAndAddParameters(ExpiryBounds expiryBounds)
+        {
+            var parameters = new List<IDbDataParameter>();
+            var excluded = GenerateExpiredMessagePredicate(expiryBounds, expiryBounds.Excluded, "Excluded", parameters);
+            var onlyExpired = GenerateExpiredMessagePredicate(expiryBounds, expiryBounds.OnlyExpired, "OnlyExpired", parameters);
+
+            var clause = (excluded.Length > 0 ? $" AND NOT ({excluded})" : string.Empty)
+                + (onlyExpired.Length > 0 ? $" AND ({onlyExpired})" : string.Empty);
+            return (clause, parameters.ToArray());
+        }
+
+        private string GenerateExpiredMessagePredicate(ExpiryBounds expiryBounds, OutboxMaxAges? maxAges, string parameterPrefix,
+            List<IDbDataParameter> parameters)
+        {
+            if (maxAges is null)
+                return string.Empty;
+
+            var fragments = new List<string>();
+            foreach (var maxAge in maxAges.ByTopic.Where(maxAge => !expiryBounds.PutsCutoffBeforeTheEarliestTimestamp(maxAge.Value)))
+            {
+                var topicParameter = $"@{parameterPrefix}Topic{fragments.Count}";
+                var cutoffParameter = $"@{parameterPrefix}Cutoff{fragments.Count}";
+                parameters.Add(CreateSqlParameter(topicParameter, DbType.String, maxAge.Key.Value));
+                parameters.Add(CreateSqlParameter(cutoffParameter, DbType.DateTimeOffset, expiryBounds.Now - maxAge.Value));
+                fragments.Add(string.Format(expiryBounds.Queries!.ExpiredMessageFragment, topicParameter, cutoffParameter));
+            }
+
+            return string.Join(" OR ", fragments);
+        }
+
+        private readonly record struct ExpiryBounds(
+            IRelationalDatabaseOutboxExpiryQueries? Queries,
+            OutboxMaxAges? Excluded,
+            OutboxMaxAges? OnlyExpired,
+            DateTimeOffset Now)
+        {
+            public static ExpiryBounds None => default;
+
+            public bool GiveAnEmptyPage =>
+                OnlyExpired is not null
+                && (OnlyExpired.ByTopic.Count == 0 || OnlyExpired.ByTopic.Values.Any(PutsCutoffBeforeTheEarliestTimestamp));
+
+            public bool PutsCutoffBeforeTheEarliestTimestamp(TimeSpan maxAge) => maxAge > Now - Queries!.EarliestTimestamp;
         }
 
         private DbCommand CreateOutstandingCountCommand(DbConnection connection,

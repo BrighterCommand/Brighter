@@ -23,6 +23,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Paramore.Brighter.Extensions.AspNetCore\Paramore.Brighter.Extensions.AspNetCore.csproj" />
     <ProjectReference Include="..\..\src\Paramore.Brighter.Extensions.DependencyInjection\Paramore.Brighter.Extensions.DependencyInjection.csproj" />
+    <ProjectReference Include="..\..\src\Paramore.Brighter.Extensions.OpenTelemetry\Paramore.Brighter.Extensions.OpenTelemetry.csproj" />
     <ProjectReference Include="..\..\src\Paramore.Brighter.Outbox.Hosting\Paramore.Brighter.Outbox.Hosting.csproj" />
     <ProjectReference Include="..\..\src\Paramore.Brighter.Outbox.Sqlite\Paramore.Brighter.Outbox.Sqlite.csproj" />
     <ProjectReference Include="..\..\src\Paramore.Brighter.ServiceActivator.Control.Api\Paramore.Brighter.ServiceActivator.Control.Api.csproj" />

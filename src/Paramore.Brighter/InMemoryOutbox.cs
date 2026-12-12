@@ -543,6 +543,7 @@ namespace Paramore.Brighter
         /// <param name="trippedTopics">Collection of tripped topics to filter out</param>
         /// <param name="args">Additional parameters required for search, if any</param>
         /// <returns>Outstanding Messages</returns>
+        /// <exception cref="ArgumentException">The <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/> entry of <paramref name="args"/> has more than one topic.</exception>
         public IEnumerable<Message> OutstandingMessages(
             TimeSpan dispatchedSince,
             RequestContext? requestContext,
@@ -553,6 +554,8 @@ namespace Paramore.Brighter
         )
         {
             trippedTopics ??= [];
+            var onlyExpiredMaxAges = MaxAgesUnder(OutboxMaxAges.OnlyExpiredArgsKey, args);
+            CheckOnlyExpiredHasOneTopic(onlyExpiredMaxAges, nameof(args));
 
             ClearExpiredMessages();
 
@@ -565,14 +568,20 @@ namespace Paramore.Brighter
             try
             {
                 var now = _timeProvider.GetUtcNow();
+                if (HasCutoffBeforeTheEarliestTime(onlyExpiredMaxAges, now))
+                    return [];
+
                 var sentBefore = now - dispatchedSince;
+                var maxAgesToExclude = MaxAgesUnder(OutboxMaxAges.ExcludeExpiredArgsKey, args);
                 var outstandingMessages = Requests.Values
                     .OrderBy(oe => oe.Message.Header.TimeStamp)
                     .ThenBy(oe => oe.Message.Id.Value, StringComparer.Ordinal)
                     .Where(oe => 
                         oe.TimeFlushed == DateTimeOffset.MinValue 
                         && oe.WriteTime <= sentBefore
-                        && !trippedTopics.Contains(oe.Message.Header.Topic))
+                        && !trippedTopics.Contains(oe.Message.Header.Topic)
+                        && !IsPastMaxAge(oe.Message, maxAgesToExclude, now)
+                        && (onlyExpiredMaxAges is null || IsPastMaxAge(oe.Message, onlyExpiredMaxAges, now)))
                     .Skip((int)Math.Min(((long)pageNumber - 1) * pageSize, int.MaxValue))
                     .Take(pageSize)
                     .Select(oe => oe.Message).ToArray();
@@ -595,6 +604,7 @@ namespace Paramore.Brighter
         /// <param name="args">Additional arguments needed to find a message, if any</param>
         /// <param name="cancellationToken">A cancellation token for the ongoing asynchronous operation</param>
         /// <returns></returns>
+        /// <exception cref="ArgumentException">The <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/> entry of <paramref name="args"/> has more than one topic.</exception>
         public Task<IEnumerable<Message>> OutstandingMessagesAsync(
             TimeSpan dispatchedSince,
             RequestContext requestContext,
@@ -672,6 +682,12 @@ namespace Paramore.Brighter
             tcs.SetResult(GetOutstandingMessageCountsByTopic(dispatchedSinceByTopic, requestContext, maxCountPerTopic));
 
             return tcs.Task;
+        }
+
+        private static void CheckOnlyExpiredHasOneTopic(OutboxMaxAges? onlyExpiredMaxAges, string argsName)
+        {
+            if (onlyExpiredMaxAges?.ByTopic.Count > 1)
+                throw new ArgumentException($"The {OutboxMaxAges.OnlyExpiredArgsKey} entry accepts only one topic.", argsName);
         }
 
         private static void CheckRequestedTopics(IReadOnlyDictionary<RoutingKey, TimeSpan> dispatchedSinceByTopic)
@@ -834,5 +850,22 @@ namespace Paramore.Brighter
             => requestContext?.Bag.TryGetValue(RequestContextBagNames.CausationId, out var value) == true
                 ? value as string
                 : null;
+
+        private static OutboxMaxAges? MaxAgesUnder(string argsKey, Dictionary<string, object>? args) =>
+            args is not null && args.TryGetValue(argsKey, out var maxAges)
+                ? maxAges as OutboxMaxAges
+                : null;
+
+        private static bool HasCutoffBeforeTheEarliestTime(OutboxMaxAges? maxAges, DateTimeOffset now) =>
+            maxAges is not null && maxAges.ByTopic.Values.Any(maxAge => PutsCutoffBeforeTheEarliestTime(maxAge, now));
+
+        private static bool IsPastMaxAge(Message message, OutboxMaxAges? maxAges, DateTimeOffset now) =>
+            maxAges is not null
+            && maxAges.ByTopic.TryGetValue(message.Header.Topic, out var maxAge)
+            && !PutsCutoffBeforeTheEarliestTime(maxAge, now)
+            && message.Header.TimeStamp < now - maxAge;
+
+        private static bool PutsCutoffBeforeTheEarliestTime(TimeSpan maxAge, DateTimeOffset now) =>
+            maxAge > now - DateTimeOffset.MinValue;
     }
 }

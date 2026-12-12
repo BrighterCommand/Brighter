@@ -16,8 +16,8 @@ tools/Paramore.Brighter.Test.Generator/
 │   ├── IAmAMessageBuilder.cs.liquid        ← Message builder interface
 │   ├── IAmAMessageAssertion.cs.liquid      ← Message assertion interface
 │   ├── Outbox/
-│   │   ├── Sync/       ← 14 Liquid templates for sync outbox tests (13 tests + 1 interface)
-│   │   ├── Async/      ← 14 Liquid templates for async outbox tests (13 tests + 1 interface)
+│   │   ├── Sync/       ← 16 Liquid templates for sync outbox tests (15 tests + 1 interface)
+│   │   ├── Async/      ← 16 Liquid templates for async outbox tests (15 tests + 1 interface)
 │   │   ├── Causation/  ← Liquid template for causation-tracking outbox tests (subclass of CausationTrackingOutboxBaseTests)
 │   │   └── OutstandingCount/  ← 3 tests + 1 interface for the overall outstanding count
 │   ├── MessagingGateway/
@@ -96,7 +96,7 @@ Generated into the test project root. These provide common helpers used by both 
 
 ### Outbox Templates
 
-**Sync** (14 templates) and **Async** (14 templates) — each contains 1 provider interface + 13 test scenarios:
+**Sync** (16 templates) and **Async** (16 templates) — each contains 1 provider interface + 15 test scenarios:
 
 | Template | Description |
 |---|---|
@@ -113,6 +113,8 @@ Generated into the test project root. These provide common helpers used by both 
 | `When_Retrieving_All_Messages_They_Should_Include_Dispatched_And_Undispatched` | Full message listing |
 | `When_Retrieving_Outstanding_Messages_It_Should_Filter_By_Age` | Outstanding message age filtering |
 | `When_Retrieving_Dispatched_Messages_It_Should_Filter_By_Age` | Dispatched message age filtering |
+| `When_Retrieving_Outstanding_Messages_It_Should_Exclude_Expired_Messages` | Outstanding messages past their topic's max age left out of the page (`OutboxMaxAges.ExcludeExpiredArgsKey`) |
+| `When_Retrieving_Outstanding_Messages_For_Expiry_It_Should_Return_Only_A_Topics_Expired_Messages` | Only one topic's outstanding expired messages returned (`OutboxMaxAges.OnlyExpiredArgsKey`) |
 | `When_Storing_A_Message_With_A_Relative_DataSchema_It_Should_Be_Read_Back` | Relative `DataSchema` URI survives round-trip |
 
 Templates containing `Transaction` in the filename are skipped when `SupportsTransactions` is `false`.

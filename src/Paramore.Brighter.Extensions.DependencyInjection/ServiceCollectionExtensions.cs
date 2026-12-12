@@ -829,7 +829,7 @@ namespace Paramore.Brighter.Extensions.DependencyInjection
             //container-registered, so the mediator is their sole owner and disposes them at container teardown
             //(the trailing ownsRegistry/ownsTransformerFactories arguments). Activator.CreateInstance does not
             //apply constructor default values, so these positional arguments must be supplied explicitly.
-            return (IAmAnOutboxProducerMediator?)Activator.CreateInstance(
+            var mediator = (IAmAnOutboxProducerMediator?)Activator.CreateInstance(
                 busType,
                 busConfiguration.ProducerRegistry,
                 resiliencePipelineRegistry,
@@ -849,7 +849,38 @@ namespace Paramore.Brighter.Extensions.DependencyInjection
                 busConfiguration.InstrumentationOptions,
                 true,
                 true,
-                OutboxMeter(serviceProvider));
+                OutboxMeter(serviceProvider),
+                OutboxNotifications(serviceProvider));
+
+            WarnOfMaxAgesWithoutArchiver(serviceProvider, transactionType, busConfiguration.ProducerRegistry);
+
+            return mediator;
+        }
+
+        private static void WarnOfMaxAgesWithoutArchiver(
+            IServiceProvider serviceProvider,
+            Type transactionType,
+            IAmAProducerRegistry? producerRegistry)
+        {
+            var loggerFactory = serviceProvider.GetService<ILoggerFactory>();
+            if (loggerFactory is null || producerRegistry is null || IsArchiverRegistered(serviceProvider, transactionType))
+                return;
+
+            var logger = loggerFactory.CreateLogger(typeof(ServiceCollectionExtensions));
+            var maxAges = OutboxMaxAges.From(producerRegistry.Producers.Select(producer => producer.Publication));
+            foreach (var maxAge in maxAges.ByTopic)
+            {
+                logger.LogWarning(
+                    "Topic {Topic} has a max age of {MaxAge}, but no outbox archiver is registered in this container: unless an archiver runs elsewhere, its expired messages stay in the outbox",
+                    maxAge.Key,
+                    maxAge.Value);
+            }
+        }
+
+        private static bool IsArchiverRegistered(IServiceProvider serviceProvider, Type transactionType)
+        {
+            var archiverType = typeof(OutboxArchiver<,>).MakeGenericType(typeof(Message), transactionType);
+            return serviceProvider.GetService<IServiceProviderIsService>()?.IsService(archiverType) == true;
         }
 
         /// <summary>
@@ -1040,6 +1071,66 @@ namespace Paramore.Brighter.Extensions.DependencyInjection
         public static ServiceProviderTransformerFactoryAsync TransformFactoryAsync(IServiceProvider provider)
         {
             return new ServiceProviderTransformerFactoryAsync(provider);
+        }
+
+        /// <summary>
+        /// Turns on outbox notifications: registers an <see cref="IAmAnOutboxNotificationRegistry"/> with one channel
+        /// for each publication of the producer registry. The outbox producer mediator raises notifications on it, and
+        /// so does the outbox archiver that <c>UseOutboxArchiver</c> adds.
+        /// </summary>
+        /// <param name="brighterBuilder">The Brighter builder to add notifications to</param>
+        /// <param name="configure">
+        /// An optional action that sets the <see cref="OutboxNotificationOptions"/>; when null, the defaults apply
+        /// </param>
+        /// <returns>The Brighter builder to allow chaining of requests</returns>
+        /// <remarks>
+        /// The registry is built over the <see cref="IAmAProducerRegistry"/> that <c>AddProducers</c> registers, so use
+        /// this with <c>AddProducers</c>; without it, resolving the registry fails. Each container built from the
+        /// service collection gets its own registry. When called more than once, the options of the first call are
+        /// kept.
+        /// </remarks>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="brighterBuilder"/> is null</exception>
+        /// <exception cref="ConfigurationException">Thrown when the options are invalid; nothing is registered</exception>
+        public static IBrighterBuilder UseOutboxNotifications(
+            this IBrighterBuilder brighterBuilder,
+            Action<OutboxNotificationOptions>? configure = null)
+        {
+            if (brighterBuilder is null)
+                throw new ArgumentNullException(nameof(brighterBuilder));
+
+            var options = new OutboxNotificationOptions();
+            configure?.Invoke(options);
+            options.Validate();
+
+            brighterBuilder.Services.TryAddSingleton<IAmAnOutboxNotificationRegistry>(provider =>
+                new OutboxNotificationRegistry(provider.GetRequiredService<IAmAProducerRegistry>(), options));
+
+            return brighterBuilder;
+        }
+
+        /// <summary>
+        /// Gets the outbox notification registry, which <see cref="UseOutboxNotifications"/> registers.
+        /// </summary>
+        /// <param name="provider">The IoC container to request the registry from</param>
+        /// <returns>The registry, or null when outbox notifications are not turned on</returns>
+        /// <remarks>
+        /// Normally you don't need to call this. The container builds the outbox producer mediator with it, and
+        /// <c>UseOutboxArchiver</c> calls it, so both use the container's one registry. To read notifications, resolve
+        /// <see cref="IAmAnOutboxNotificationRegistry"/> instead.
+        /// </remarks>
+        /// <exception cref="ConfigurationException">
+        /// Thrown when another implementation of <see cref="IAmAnOutboxNotificationRegistry"/> is registered
+        /// </exception>
+        public static OutboxNotificationRegistry? OutboxNotifications(IServiceProvider provider)
+        {
+            var registry = provider.GetService<IAmAnOutboxNotificationRegistry>();
+            return registry switch
+            {
+                null => null,
+                OutboxNotificationRegistry notifications => notifications,
+                _ => throw new ConfigurationException(
+                    $"Outbox notifications need {nameof(OutboxNotificationRegistry)}, but {registry.GetType().FullName} is registered as {nameof(IAmAnOutboxNotificationRegistry)}.")
+            };
         }
         
         /// <summary>
