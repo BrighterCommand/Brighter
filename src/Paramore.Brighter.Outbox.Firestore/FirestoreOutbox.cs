@@ -34,7 +34,7 @@ namespace Paramore.Brighter.Outbox.Firestore;
 /// transaction, preventing data loss in case of application failures before
 /// message dispatch.
 /// </remarks>
-public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, IAmAnOutboxAsync<Message, FirestoreTransaction>, IAmACausationTrackingOutbox
+public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, IAmAnOutboxAsync<Message, FirestoreTransaction>, IAmACausationTrackingOutbox, IAmATopicCountingOutbox
 {
     private static readonly TimeSpan s_defaultOutstandingCountTimeout = TimeSpan.FromSeconds(15);
 
@@ -79,6 +79,7 @@ public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, I
 
     private const string Dispatched = "Dispatched";
     private const string IsDispatched = "IsDispatched";
+    private const int MAX_TOPIC_AGE_DAYS = 365;
     private const string CausationId = "CausationId";
     private const string Topic = "Topic";
     
@@ -1203,7 +1204,7 @@ public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, I
        try
        {
            var timeStamp = _configuration.TimeProvider.GetUtcNow().Subtract(dispatchedSince);
-           return await CountOutstandingAsync(timeStamp, maxCount, cancellationToken)
+           return await CountOutstandingAsync(timeStamp, null, maxCount, cancellationToken)
                .ConfigureAwait(ContinueOnCapturedContext);
        }
        finally
@@ -1212,7 +1213,77 @@ public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, I
        }
     }
 
-    private async Task<int> CountOutstandingAsync(DateTimeOffset olderThan, int maxCount, CancellationToken cancellationToken)
+    /// <inheritdoc />
+    /// <remarks>
+    /// Each requested topic is counted by its own aggregation query on the server, so no document is returned.
+    /// The query filters on <c>IsDispatched</c>, <c>Topic</c> and <c>TimeStamp</c>, which needs a composite index on
+    /// the outbox collection: <c>IsDispatched</c> ascending, <c>Topic</c> ascending and <c>TimeStamp</c> descending.
+    /// Each query is bounded by <see cref="FirestoreConfiguration.OutstandingCountTimeout"/>.
+    /// </remarks>
+    public async Task<IReadOnlyDictionary<RoutingKey, int>> GetOutstandingMessageCountsByTopicAsync(
+        IReadOnlyDictionary<RoutingKey, TimeSpan> dispatchedSinceByTopic,
+        RequestContext? requestContext,
+        int maxCountPerTopic,
+        Dictionary<string, object>? args = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (dispatchedSinceByTopic is null)
+            throw new ArgumentNullException(nameof(dispatchedSinceByTopic));
+        if (maxCountPerTopic < 1)
+            throw new ArgumentOutOfRangeException(nameof(maxCountPerTopic), maxCountPerTopic, "The ceiling per topic must be at least 1.");
+        CheckRequestedTopics(dispatchedSinceByTopic);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var counts = new Dictionary<RoutingKey, int>();
+        if (dispatchedSinceByTopic.Count == 0)
+            return counts;
+
+        var span = Tracer?.CreateDbSpan(
+            new BoxSpanInfo(DbSystem.Firestore,
+                _configuration.Database,
+                BoxDbOperation.OutStandingMessageCount,
+                _outboxCollection.Name),
+            requestContext?.Span,
+            options: _configuration.Instrumentation);
+        try
+        {
+            var now = _configuration.TimeProvider.GetUtcNow();
+            foreach (var request in dispatchedSinceByTopic)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var count = await CountOutstandingAsync(now.Subtract(request.Value), request.Key, maxCountPerTopic, cancellationToken)
+                    .ConfigureAwait(ContinueOnCapturedContext);
+                counts.Add(request.Key, count);
+            }
+
+            span?.AddTag("db.response.returned_rows", counts.Count);
+            return counts;
+        }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
+        }
+        finally
+        {
+            Tracer?.EndSpan(span);
+        }
+    }
+
+    private static void CheckRequestedTopics(IReadOnlyDictionary<RoutingKey, TimeSpan> dispatchedSinceByTopic)
+    {
+        foreach (var request in dispatchedSinceByTopic)
+        {
+            if (RoutingKey.IsNullOrEmpty(request.Key))
+                throw new ArgumentException("A requested topic is null or empty.", nameof(dispatchedSinceByTopic));
+            if (request.Value <= TimeSpan.Zero || request.Value > TimeSpan.FromDays(MAX_TOPIC_AGE_DAYS))
+                throw new ArgumentException(
+                    $"The age requested for topic {request.Key} must be greater than zero and no greater than {MAX_TOPIC_AGE_DAYS} days.",
+                    nameof(dispatchedSinceByTopic));
+        }
+    }
+
+    private async Task<int> CountOutstandingAsync(DateTimeOffset olderThan, RoutingKey? topic, int maxCount, CancellationToken cancellationToken)
     {
         var filters = new List<StructuredQuery.Types.Filter>
         {
@@ -1235,6 +1306,19 @@ public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, I
                 }
             }
         };
+
+        if (topic is not null)
+        {
+            filters.Add(new StructuredQuery.Types.Filter
+            {
+                FieldFilter = new StructuredQuery.Types.FieldFilter
+                {
+                    Field = new StructuredQuery.Types.FieldReference { FieldPath = nameof(MessageHeader.Topic) },
+                    Op = StructuredQuery.Types.FieldFilter.Types.Operator.Equal,
+                    Value = new Value { StringValue = topic.Value }
+                }
+            });
+        }
 
         var structuredAggregationQuery = new StructuredAggregationQuery
         {
