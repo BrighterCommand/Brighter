@@ -85,7 +85,6 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.12.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Analyzer.Testing" Version="1.1.4" />
     <PackageVersion Include="Microsoft.Bcl.TimeProvider" Version="10.0.12" />
-    <PackageVersion Include="Microsoft.Data.SqlClient" Version="8.0.0" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Data.Sqlite.Core" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.16" />
@@ -175,6 +174,8 @@
     <PackageVersion Include="xunit.v3.runner.msbuild" Version="3.1.0" />
   </ItemGroup>
   <ItemGroup Condition=" '$(TargetFramework)' == 'net8.0' ">
+    <!-- SqlClient 8 only ships a real implementation for net10.0/net462; net8.0/net9.0 resolve to a PlatformNotSupported netstandard2.0 stub, so stay on 7.x there. -->
+    <PackageVersion Include="Microsoft.Data.SqlClient" Version="7.0.2" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="8.0.34" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.34" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="8.0.34" />
@@ -194,6 +195,7 @@
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup Condition=" '$(TargetFramework)' == 'net9.0' ">
+    <PackageVersion Include="Microsoft.Data.SqlClient" Version="7.0.2" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="9.0.23" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="9.0.23" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="9.0.23" />
@@ -214,6 +216,7 @@
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup Condition=" '$(TargetFramework)' == 'net10.0' ">
+    <PackageVersion Include="Microsoft.Data.SqlClient" Version="8.0.0" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16" />
@@ -230,12 +233,14 @@
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup Condition=" '$(TargetFramework)' == 'netstandard2.0' ">
+    <PackageVersion Include="Microsoft.Data.SqlClient" Version="8.0.0" />
     <!-- Quartz 4.x dropped netstandard2.0; stay on 3.x there -->
     <PackageVersion Include="Quartz" Version="3.22.14" />
     <PackageVersion Include="Quartz.Extensions.DependencyInjection" Version="3.22.14"/>
     <PackageVersion Include="Quartz.Extensions.Hosting" Version="3.22.14" />
   </ItemGroup>
   <ItemGroup Condition=" '$(TargetFramework)' == 'net462' ">
+    <PackageVersion Include="Microsoft.Data.SqlClient" Version="8.0.0" />
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
     <PackageVersion Include="Quartz" Version="3.22.14" />
     <PackageVersion Include="Quartz.Extensions.DependencyInjection" Version="3.22.14"/>
