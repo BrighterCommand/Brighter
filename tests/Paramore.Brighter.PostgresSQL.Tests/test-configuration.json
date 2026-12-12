@@ -4,12 +4,14 @@
     "Text": {
       "Transaction": "System.Data.Common.DbTransaction",
       "OutboxProvider": "PostgresTextOutboxProvider",
+      "SupportsTopicCounting": true,
       "Category": "PostgresSql",
       "CollectionName": "PostgresTextOutbox"
     },
     "Binary": {
       "Transaction": "System.Data.Common.DbTransaction",
       "OutboxProvider": "PostgresBinaryOutboxProvider",
+      "SupportsTopicCounting": true,
       "Category": "PostgresSql",
       "CollectionName": "PostgresBinaryOutbox"
     }
