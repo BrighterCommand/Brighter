@@ -298,6 +298,13 @@ static async Task PurgeEndedBeforeAsync(
 
 In the Firestore snippet, `Value` is `Google.Cloud.Firestore.V1.Value` and `Timestamp` is `Google.Protobuf.WellKnownTypes.Timestamp`.
 
+If you write your own trip store, the contract and its helpers are public in `Paramore.Brighter.CircuitBreaker`:
+
+- `IAmATrippedTopicStore` has three calls. `EndExpiredAsync` marks each trip that has run out as ended and returns it to exactly one caller, however many callers race for it. `ReadLiveAsync` returns the trips that are not ended and have not run out, and changes nothing. `WriteAsync` takes trips with distinct topics, keeps the later of the stored and the written stamp for each, and returns one `TripWriteResult` per trip. The breaker starts a sweep's read and a dispatch call's write on the caller's thread, so an implementation must not block before its first `await`.
+- `EndExpiredAsync` and `ReadLiveAsync` take a `TripWindow(Now, TripLength)`, the caller's clock and how long a trip lasts. Its `Cutoff` is `Now - TripLength`: a trip stamped at or before it has run out.
+- `TripTimeToLive` holds the 7-day floor for a store that lets the database delete old rows. `TripTimeToLive.Minimum` is the floor, and `TripTimeToLive.AssertAtLeastTheMinimum(timeToLive, storeKind)` throws a `ConfigurationException` for a shorter time to live, as the built-in stores do. A null time to live passes.
+- `RelationDatabaseTrippedTopicStore` is the base of `MsSqlTrippedTopicStore`, `PostgreSqlTrippedTopicStore`, `MySqlTrippedTopicStore`, `SqliteTrippedTopicStore` and `SpannerTrippedTopicStore`. Derive from it to add another relational database. Its constructor takes an `IAmARelationalDbConnectionProvider` that creates a new connection for each call (one that shares a connection with a transaction is rejected with a `ConfigurationException`), the quoted and qualified table name, and an optional command timeout (default 2 seconds). You supply `EndExpiredOnceAsync`, `ReadLiveOnceAsync` and `WriteOnceAsync`, and may override `IsDeadlock` to have the base retry a deadlock once. The base offers `InOrdinalTopicOrder` to apply topics in ordinal order, and `RequireSafeNames` to reject an unsafe table or schema name.
+
 #### Breaking changes
 
 - `IAmAMongoDbConfiguration` gains the property `TrippedTopics`. *(source)* An implementation outside Brighter must add it: `public MongoDbCollectionConfiguration? TrippedTopics { get; set; }`. It may stay null unless you use `MongoDbTrippedTopicStore`.
