@@ -84,6 +84,25 @@ public class WhenGeneratingRequeueBudgetTestShouldAssertDispatchCountWithinBudge
         AssertVariantObligations(proactor, "Proactor");
     }
 
+    [Fact]
+    public async Task When_generating_requeue_budget_test_should_wait_for_the_dead_letter_queue_in_a_bounded_poll()
+    {
+        // Arrange
+        var ledger = PassLedger("FR-23");
+        var configuration = BuildConfiguration();
+        var generator = new Generators.MessagingGatewayGenerator(_logger, ledger);
+
+        // Act
+        await generator.GenerateAsync(configuration);
+
+        // Assert
+        var reactor = GeneratedPollLoops.In(await File.ReadAllTextAsync(ReactorFr23Path()));
+        Assert.Equal(new[] { GeneratedPollLoops.RejectionArrival }, reactor);
+
+        var proactor = GeneratedPollLoops.In(await File.ReadAllTextAsync(ProactorFr23Path()));
+        Assert.Equal(new[] { GeneratedPollLoops.RejectionArrival }, proactor);
+    }
+
     // ── Helpers ──────────────────────────────────────────────────────────────
 
     private static void AssertVariantObligations(string content, string label)

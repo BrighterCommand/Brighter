@@ -3,7 +3,6 @@
 // </auto-generated>
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Threading.Tasks;
 
 using Xunit;
@@ -74,17 +73,10 @@ public class WhenRejectingMessageWithUnacceptableReasonShouldSendToInvalidChanne
         Assert.True(rejected, "RejectAsync should return true when the message was routed");
 
         // Assert
-        var invalidMessage = new Message();
-        var stopwatch = Stopwatch.StartNew();
-        while (stopwatch.Elapsed < TimeSpan.FromSeconds(60))
-        {
-            invalidMessage = await _messageGatewayProvider.GetMessageFromInvalidChannelAsync(_subscription);
-            if (invalidMessage.Header.MessageType != MessageType.MT_NONE)
-            {
-                break;
-            }
-            await Task.Delay(500);
-        }
+        var invalidMessage = await ConformancePolling.ReceiveUntilArrivedAsync(
+            () => _messageGatewayProvider.GetMessageFromInvalidChannelAsync(_subscription),
+            ceiling: TimeSpan.FromSeconds(60),
+            pauseAfterMiss: TimeSpan.FromMilliseconds(500));
 
         Assert.NotEqual(MessageType.MT_NONE, invalidMessage.Header.MessageType);
         Assert.Equal(message.Body.Value, invalidMessage.Body.Value);

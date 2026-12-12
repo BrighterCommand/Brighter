@@ -3,7 +3,6 @@
 // </auto-generated>
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Threading.Tasks;
 
 using Xunit;
@@ -92,17 +91,10 @@ public class WhenRequeuingAMessageTooManyTimesShouldMoveToDeadLetterQueueAsync :
         var pumping = Task.Factory.StartNew(() => pump.Run(), TaskCreationOptions.LongRunning);
 
         // Assert
-        var dlqMessage = new Message();
-        var stopwatch = Stopwatch.StartNew();
-        while (stopwatch.Elapsed < TimeSpan.FromSeconds(60))
-        {
-            dlqMessage = await _messageGatewayProvider.GetMessageFromDeadLetterQueueAsync(_subscription);
-            if (dlqMessage.Header.MessageType != MessageType.MT_NONE)
-            {
-                break;
-            }
-            await Task.Delay(500);
-        }
+        var dlqMessage = await ConformancePolling.ReceiveUntilArrivedAsync(
+            () => _messageGatewayProvider.GetMessageFromDeadLetterQueueAsync(_subscription),
+            ceiling: TimeSpan.FromSeconds(60),
+            pauseAfterMiss: TimeSpan.FromMilliseconds(500));
 
         _channel.Enqueue(MessageFactory.CreateQuitMessage(_subscription.RoutingKey));
         await pumping;
