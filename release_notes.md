@@ -13,6 +13,13 @@ Such a sweep now counts as completed, so it no longer raises the consecutive fai
 condition. Without a circuit breaker, the Error log and the trace are the only signals, and the
 Error repeats on each sweep that reads the message. A sweep with no producers registered at all
 still fails, and `ClearOutbox`, `ClearOutboxAsync` and `Post` still throw to their caller.
+### Quartz scheduler jobs no longer fail after a successful send (#4828)
+
+`QuartzBrighterJob.Execute` now returns after it sends a `FireSchedulerMessage` or
+`FireSchedulerRequest`. It used to fall through to its "No message or request found in the job"
+`InvalidOperationException` every time, so Quartz recorded each scheduled job as failed even
+though the message or request had been sent. The exception is now thrown only when the job holds
+neither.
 
 ### SNS FIFO topic with an SQS Standard queue (#4637)
 
