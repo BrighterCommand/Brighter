@@ -1129,8 +1129,6 @@ namespace Paramore.Brighter
             return _producerRegistry.LookupBy(topic, message.Header.Type, requestContext);
         }
 
-        // Returns null when a sweep should skip the topic, so that one unroutable message cannot block the rest.
-        // An explicit clear still throws, as the exception is its caller's only signal; so does an empty registry.
         private IAmAMessageProducer? LookupProducerOrSkipInSweep(
             Func<IAmAMessageProducer> lookup,
             RoutingKey wireTopic,
