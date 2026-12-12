@@ -34,6 +34,8 @@ using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Logging;
 using Paramore.Brighter.Observability;
 
+using KafkaRecord = Confluent.Kafka.Message<string, byte[]>;
+
 namespace Paramore.Brighter.MessagingGateway.Kafka
 {
     /// <summary>
@@ -68,61 +70,101 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
             public required HeaderResult<Baggage?> Baggage { get; set; } 
         }
 
-        public Message CreateMessage(ConsumeResult<string, byte[]> consumeResult)
+        /// <summary>Decodes the Kafka record and captures its partition offset for settlement.</summary>
+        /// <param name="consumeResult">The record delivered by the Kafka consumer.</param>
+        /// <returns>The decoded <see cref="Message"/> or a failure message if decoding fails.</returns>
+        public Message CreateMessage(ConsumeResult<string, byte[]> consumeResult) => CreateMessage(consumeResult, null, null);
+
+        internal Message CreateMessage(ConsumeResult<string, byte[]> consumeResult,
+            Func<KafkaRecord, KafkaRecord>? mapFromWire, WireMessageMapping? wireMapping)
         {
             try
             {
-                var headerResults = KafkaMessageCreator.ReadAllHeaders(consumeResult);
-                return CreateMessageFromHeaders(headerResults, consumeResult);
+                var record = consumeResult.Message;
+                if (mapFromWire != null)
+                    record = mapFromWire(CopyRecord(record)) ?? throw new InvalidOperationException("MapFromWire must return a Kafka message.");
+
+                record.Headers ??= new Headers();
+                var headers = ReadAllHeaders(consumeResult.Topic, record);
+                if (!(headers.Topic.Success && headers.MessageId.Success && headers.MessageType.Success && headers.TimeStamp.Success))
+                    return mapFromWire == null && wireMapping == null ? Message.FailureMessage(headers.Topic.Result, headers.MessageId.Result) : FailedDelivery(consumeResult);
+
+                var message = SuccessMessage(headers, record);
+                if (wireMapping == null)
+                    AddPartitionOffset(message, consumeResult);
+
+                AddCustomHeaders(message, record.Headers, wireMapping);
+                if (wireMapping != null)
+                {
+                    message = wireMapping.Read(message,
+                        key => record.Headers.TryGetLastBytes(key, out var value) ? value?.FromByteArray() : null);
+                    message.Header.Bag[HeaderNames.PARTITION_OFFSET] = consumeResult.TopicPartitionOffset;
+                }
+
+                return message;
             }
             catch (Exception e)
             {
                 Log.FailedToCreateMessageFromKafkaOffset(s_logger, e);
-                return Message.FailureMessage(RoutingKey.Empty, Id.Empty);
+                return mapFromWire == null && wireMapping == null ? Message.FailureMessage(RoutingKey.Empty, Id.Empty) : FailedDelivery(consumeResult);
             }
         }
 
-        private static MessageHeaderResults ReadAllHeaders(ConsumeResult<string, byte[]> consumeResult)
+        // A failing mapper may mutate the record. Preserve the broker payload for the invalid-message destination.
+        private static KafkaRecord CopyRecord(KafkaRecord record)
+        {
+            var headers = new Headers();
+            if (record.Headers != null)
+            {
+                foreach (var header in record.Headers)
+                    headers.Add(header.Key, header.GetValueBytes()?.ToArray());
+            }
+
+            return new KafkaRecord
+            {
+                Key = record.Key,
+                Value = record.Value?.ToArray()!,
+                Headers = headers,
+                Timestamp = record.Timestamp
+            };
+        }
+
+        private Message FailedDelivery(ConsumeResult<string, byte[]> delivery)
+        {
+            var id = delivery.Message.Headers is { } headers ? ReadMessageId(headers).Result : Id.Empty;
+            var failure = Message.FailureMessage(new RoutingKey(delivery.Topic), id);
+            failure.Body = new MessageBody(delivery.Message.Value ?? []);
+            AddPartitionOffset(failure, delivery);
+            return failure;
+        }
+
+        private static MessageHeaderResults ReadAllHeaders(string topic, KafkaRecord record)
         {
             var result = new MessageHeaderResults
             {
-                Topic = ReadTopic(consumeResult.Topic),
-                MessageId = ReadMessageId(consumeResult.Message.Headers),
-                TimeStamp = ReadTimeStamp(consumeResult.Message.Headers),
-                MessageType = ReadMessageType(consumeResult.Message.Headers),
-                CorrelationId = ReadCorrelationId(consumeResult.Message.Headers),
-                PartitionKey = ReadPartitionKey(consumeResult.Message),
-                ReplyTo = ReadReplyTo(consumeResult.Message.Headers),
-                ContentType = ReadContentType(consumeResult.Message.Headers),
-                Delay = ReadDelay(consumeResult.Message.Headers),
-                HandledCount = ReadHandledCount(consumeResult.Message.Headers),
-                Subject = ReadSubject(consumeResult.Message.Headers),
-                DataSchema = ReadDataSchema(consumeResult.Message.Headers),
-                Type = ReadType(consumeResult.Message.Headers),
-                Source = ReadSource(consumeResult.Message.Headers),
-                TraceParent = ReadTraceParent(consumeResult.Message.Headers),
-                TraceState = ReadTraceState(consumeResult.Message.Headers),
-                Baggage = ReadBaggage(consumeResult.Message.Headers)
+                Topic = ReadTopic(topic),
+                MessageId = ReadMessageId(record.Headers),
+                TimeStamp = ReadTimeStamp(record.Headers),
+                MessageType = ReadMessageType(record.Headers),
+                CorrelationId = ReadCorrelationId(record.Headers),
+                PartitionKey = ReadPartitionKey(record),
+                ReplyTo = ReadReplyTo(record.Headers),
+                ContentType = ReadContentType(record.Headers),
+                Delay = ReadDelay(record.Headers),
+                HandledCount = ReadHandledCount(record.Headers),
+                Subject = ReadSubject(record.Headers),
+                DataSchema = ReadDataSchema(record.Headers),
+                Type = ReadType(record.Headers),
+                Source = ReadSource(record.Headers),
+                TraceParent = ReadTraceParent(record.Headers),
+                TraceState = ReadTraceState(record.Headers),
+                Baggage = ReadBaggage(record.Headers)
             };
 
             return result;
         }
 
-        private Message CreateMessageFromHeaders(MessageHeaderResults headers, ConsumeResult<string, byte[]> consumeResult)
-        {
-            if (!(headers.Topic.Success && headers.MessageId.Success && headers.MessageType.Success && headers.TimeStamp.Success))
-            {
-                return Message.FailureMessage(headers.Topic.Result, headers.MessageId.Result);
-            }
-
-            var message = SuccessMessage(headers, consumeResult);
-            AddPartitionOffset(message, consumeResult);
-            AddCustomHeaders(message, consumeResult.Message.Headers);
-            
-            return message;
-        }
-
-        private static Message SuccessMessage(MessageHeaderResults headers, ConsumeResult<string, byte[]> consumeResult)
+        private static Message SuccessMessage(MessageHeaderResults headers, KafkaRecord record)
         {
             var messageHeader = new MessageHeader(
                 messageId: (headers.MessageId.Success ? headers.MessageId.Result : Id.Empty)!,
@@ -134,7 +176,7 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
                 correlationId: headers.CorrelationId.Success ? headers.CorrelationId.Result : "",
                 replyTo: headers.ReplyTo.Success ? headers.ReplyTo.Result : RoutingKey.Empty,
                 contentType: headers.ContentType.Success ? headers.ContentType.Result : new ContentType(MediaTypeNames.Text.Plain),
-                partitionKey: headers.PartitionKey.Success ? headers.PartitionKey.Result : new PartitionKey(consumeResult.Message.Key),
+                partitionKey: headers.PartitionKey.Success ? headers.PartitionKey.Result : new PartitionKey(record.Key),
                 handledCount: headers.HandledCount.Success ? headers.HandledCount.Result : 0,
                 dataSchema: headers.DataSchema.Result,
                 subject: headers.Subject.Result,
@@ -144,7 +186,7 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
                 baggage: headers.Baggage.Result
             );
 
-            return new Message(messageHeader, new MessageBody(consumeResult.Message.Value, messageHeader.ContentType ?? new ContentType(MediaTypeNames.Text.Plain)));
+            return new Message(messageHeader, new MessageBody(record.Value, messageHeader.ContentType ?? new ContentType(MediaTypeNames.Text.Plain)));
         }
 
         private void AddPartitionOffset(Message message, ConsumeResult<string, byte[]> consumeResult)
@@ -153,9 +195,27 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
                 message.Header.Bag.Add(HeaderNames.PARTITION_OFFSET, consumeResult.TopicPartitionOffset);
         }
 
-        private void AddCustomHeaders(Message message, Headers headers)
+        // Mapped attributes use the last occurrence of a repeated Kafka header.
+        private void AddCustomHeaders(Message message, Headers headers, WireMessageMapping? mapping)
         {
-            headers.Each(header => ReadBagEntry(header, message));
+            foreach (var header in headers)
+            {
+                if (mapping?.MapsBag(header.Key) == true)
+                {
+                    if (header.GetValueBytes() is { } bytes)
+                        message.Header.Bag[header.Key] = bytes.FromByteArray();
+                    else
+                        message.Header.Bag.Remove(header.Key);
+                    continue;
+                }
+                if (mapping?.MapsAttribute(header.Key) == true)
+                {
+                    message.Header.Bag.Remove(header.Key);
+                    if (header.GetValueBytes() == null)
+                        continue;
+                }
+                ReadBagEntry(header, message);
+            }
         }
 
         private static HeaderResult<ContentType?> ReadContentType(Headers headers)
@@ -318,7 +378,7 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
                 });
         }
 
-        private static HeaderResult<PartitionKey?> ReadPartitionKey(Message<string, byte[]> message)
+        private static HeaderResult<PartitionKey?> ReadPartitionKey(KafkaRecord message)
         {
 
             var pKey = ReadHeader(message.Headers, HeaderNames.PARTITIONKEY)

@@ -27,6 +27,32 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
         private bool _requeueProducerInitialized;
         private object? _requeueProducerLock;
         private readonly bool _isIndependentSubscriber;
+        private Func<Message, string, string>? _mapToWire;
+        private WireMessageMapping? _wireMapping;
+
+        internal void ConfigureWireMapping(Subscription subscription)
+        {
+            var native = subscription as MsSqlSubscription;
+            _mapToWire = native?.MapToWire;
+            _wireMapping = JsonWireMessage.Validate(subscription.WireMapping);
+            if (_wireMapping != null || native?.MapFromWire != null)
+                _sqlMessageQueue.Decode = wire => Decode(wire, subscription.RoutingKey, native?.MapFromWire);
+        }
+
+        private Message Decode(string wire, RoutingKey topic, Func<string, string>? normalize)
+        {
+            try
+            {
+                var envelope = normalize == null ? wire : normalize(wire)
+                    ?? throw new InvalidOperationException("MapFromWire must return a SQL Server message envelope.");
+                return JsonWireMessage.Read(envelope, topic, _wireMapping);
+            }
+            catch (Exception exception)
+            {
+                Log.CouldNotMapWireMessage(s_logger, exception, _topic);
+                return new Message(MessageHeader.FailureMessageHeader(new RoutingKey(_topic), Id.Random()), new MessageBody(wire));
+            }
+        }
 
         public MsSqlMessageConsumer(
             RelationalDatabaseConfiguration msSqlConfiguration,
@@ -345,7 +371,7 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
                 Log.SubscriberRetryDelayIgnored(s_logger, message.Id.Value, _topic, delay.Value);
             }
 
-            _sqlMessageQueue.Send(message, new RoutingKey(_topic));
+            _sqlMessageQueue.SendPayload(MsSqlQueuePublication.Encode(message, _wireMapping, _mapToWire, isRequeue: true), new RoutingKey(_topic));
             return true;
         }
 
@@ -391,7 +417,7 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
                 Log.SubscriberRetryDelayIgnored(s_logger, message.Id.Value, _topic, delay.Value);
             }
 
-            await _sqlMessageQueue.SendAsync(message, _topic, null, cancellationToken: cancellationToken);
+            await _sqlMessageQueue.SendPayloadAsync(MsSqlQueuePublication.Encode(message, _wireMapping, _mapToWire, isRequeue: true), _topic, null, cancellationToken: cancellationToken);
             return true;
         }
 
@@ -413,7 +439,7 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
         private void EnsureRequeueProducer()
         {
             LazyInitializer.EnsureInitialized(ref _requeueProducer, ref _requeueProducerInitialized,
-                ref _requeueProducerLock, () => new MsSqlMessageProducer(_msSqlConfiguration)
+                ref _requeueProducerLock, () => new MsSqlMessageProducer(_msSqlConfiguration, new MsSqlQueuePublication { WireMapping = _wireMapping, MapToWire = _mapToWire })
                 {
                     Scheduler = _scheduler
                 });
@@ -491,6 +517,9 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
 
         private static partial class Log
         {
+            [LoggerMessage(LogLevel.Warning, "Could not map the incoming SQL Server payload from queue {Queue}")]
+            public static partial void CouldNotMapWireMessage(ILogger logger, Exception exception, string queue);
+
             [LoggerMessage(LogLevel.Debug, "MsSqlMessagingConsumer: purging queue")]
             public static partial void PurgingQueue(ILogger logger);
 

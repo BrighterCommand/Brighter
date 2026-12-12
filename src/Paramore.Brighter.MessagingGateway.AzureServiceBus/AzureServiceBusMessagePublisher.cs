@@ -1,10 +1,4 @@
-﻿using System;
-using System.Linq;
-using System.Net.Mime;
-using Azure.Messaging.ServiceBus;
-using Paramore.Brighter.Extensions;
-
-#region Licence
+﻿#region Licence
 /* The MIT License (MIT)
 Copyright © 2022 Ian Cooper <ian_hammond_cooper@yahoo.co.uk>
 
@@ -28,6 +22,13 @@ THE SOFTWARE. */
 
 #endregion
 
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net.Mime;
+using Azure.Messaging.ServiceBus;
+using Paramore.Brighter.Extensions;
+
 namespace Paramore.Brighter.MessagingGateway.AzureServiceBus;
 
 /// <summary>
@@ -35,6 +36,17 @@ namespace Paramore.Brighter.MessagingGateway.AzureServiceBus;
 /// </summary>
 public class AzureServiceBusMessagePublisher
 {
+    private static readonly (WireField Field, string Header)[] s_optionalHeaders =
+    [
+        (WireField.TraceParent, ASBConstants.TraceParent),
+        (WireField.TraceState, ASBConstants.TraceState),
+        (WireField.Baggage, ASBConstants.Baggage),
+        (WireField.Subject, ASBConstants.CloudEventsSubject),
+        (WireField.DataSchema, ASBConstants.CloudEventsSchema),
+        (WireField.DataRef, ASBConstants.CloudEventDataRef),
+        (WireField.ReplyTo, ASBConstants.ReplyToHeaderBagKey),
+    ];
+
     /// <summary>
     /// Map a Brighter <see cref="Message"/> to an Azure Service Bus <see cref="ServiceBusMessage"/>.
     /// </summary>
@@ -47,17 +59,39 @@ public class AzureServiceBusMessagePublisher
     public static ServiceBusMessage ConvertToServiceBusMessage(Message message)
         => ConvertToServiceBusMessage(message, null);
 
-    internal static ServiceBusMessage ConvertToServiceBusMessage(Message message, TimeSpan? timeToLive)
+    internal static ServiceBusMessage ConvertToServiceBusMessage(Message source, AzureServiceBusPublication? publication,
+        bool requeue = false)
     {
-        var azureServiceBusMessage = new ServiceBusMessage(message.Body.Value);
-        if (timeToLive.HasValue)
-            azureServiceBusMessage.TimeToLive = timeToLive.Value;
-        
-        AddBrighterHeaders(message, azureServiceBusMessage);
-        AddCloudEventHeaders(message, azureServiceBusMessage);
-        AddOtelHeaders(message, azureServiceBusMessage);
+        Dictionary<string, string>? attributes = null;
+        var mapping = publication?.WireMapping;
+        var message = mapping?.Write(source, out attributes) ?? source;
+        var wire = requeue
+            ? new ServiceBusMessage(new BinaryData(message.Body.Memory))
+            : new ServiceBusMessage(message.Body.Value);
+        if (!requeue && publication?.TimeToLive is { } timeToLive)
+            wire.TimeToLive = timeToLive;
 
-        return azureServiceBusMessage;
+        AddBrighterHeaders(message, wire);
+        AddCloudEventHeaders(message, wire);
+        AddOtelHeaders(message, wire);
+        if (mapping != null)
+        {
+            foreach (var (field, key) in s_optionalHeaders)
+            {
+                if (mapping.MapsBag(key) && message.Header.Bag.TryGetValue(key, out var bagValue))
+                    wire.ApplicationProperties[key] = bagValue;
+                else if (mapping.IsMapped(field))
+                    wire.ApplicationProperties.Remove(key);
+            }
+            foreach (var key in wire.ApplicationProperties.Keys.Where(key => mapping.MapsAttribute(key) && !attributes!.ContainsKey(key)).ToArray())
+                wire.ApplicationProperties.Remove(key);
+            foreach (var attribute in attributes!)
+                wire.ApplicationProperties[attribute.Key] = attribute.Value;
+        }
+
+        return publication?.MapToWire is { } map
+            ? map(source, wire) ?? throw new InvalidOperationException("MapToWire returned a null Service Bus message.")
+            : wire;
     }
 
     private static void AddBrighterHeaders(Message message, ServiceBusMessage azureServiceBusMessage)

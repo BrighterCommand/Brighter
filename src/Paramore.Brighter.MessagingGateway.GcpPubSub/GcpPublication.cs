@@ -8,6 +8,23 @@ namespace Paramore.Brighter.MessagingGateway.GcpPubSub;
 /// </summary>
 public class GcpPublication : Publication
 {
+    /// <inheritdoc />
+    public override WireMessageMapping? WireMapping
+    {
+        get => base.WireMapping;
+        set
+        {
+            HeaderNames.ValidateWireMapping(value);
+            base.WireMapping = value;
+        }
+    }
+
+    /// <summary>
+    /// Customizes the native message after Brighter has written its default headers and body.
+    /// </summary>
+    /// <value>A delegate returning the <see cref="PubsubMessage"/> to send, or <see langword="null"/> to use the gateway's encoder.</value>
+    public Func<Message, PubsubMessage, PubsubMessage>? MapToWire { get; set; }
+
     /// <summary>
     /// Gets or sets the attributes for the Google Cloud Pub/Sub Topic.
     /// This includes settings such as the ProjectId, Topic Name, and potentially more advanced configurations.

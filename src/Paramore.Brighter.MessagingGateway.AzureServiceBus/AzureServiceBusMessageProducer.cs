@@ -192,7 +192,12 @@ public abstract partial class AzureServiceBusMessageProducer : IAmAMessageProduc
             new AzureServiceBusMessageBatches(serviceBusSenderWrapper, topic);
 
         foreach (Message message in messages)
-            await azureServiceBusMessageBatches.AddMessageToBatchAsync(message, _publication.TimeToLive, cancellationToken);
+        {
+            if (_publication.MapToWire != null || _publication.WireMapping != null)
+                BrighterTracer.WriteProducerEvent(Span, "azure_service_bus", message, _options);
+            var wire = AzureServiceBusMessagePublisher.ConvertToServiceBusMessage(message, _publication);
+            await azureServiceBusMessageBatches.AddMessageToBatchAsync(message, wire, cancellationToken);
+        }
 
         Log.SendingMessagesInBatches(Logger, topic, azureServiceBusMessageBatches.Batches.Count(), _bulkSendBatchSize);
 
@@ -252,7 +257,7 @@ public abstract partial class AzureServiceBusMessageProducer : IAmAMessageProduc
             Log.PublishingMessage(Logger, message.Header.Topic, delay, message.Body.Value, message.Id.Value);
 
             BrighterTracer.WriteProducerEvent(Span, "azure_service_bus", message, _options);
-            var azureServiceBusMessage = AzureServiceBusMessagePublisher.ConvertToServiceBusMessage(message, _publication.TimeToLive);
+            var azureServiceBusMessage = AzureServiceBusMessagePublisher.ConvertToServiceBusMessage(message, _publication);
             if (delay == TimeSpan.Zero)
             {
                 await serviceBusSenderWrapper.SendAsync(azureServiceBusMessage, cancellationToken);

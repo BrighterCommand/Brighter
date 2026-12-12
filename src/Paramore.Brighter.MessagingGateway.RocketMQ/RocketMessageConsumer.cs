@@ -31,6 +31,9 @@ public partial class RocketMessageConsumer(SimpleConsumer consumer,
     RoutingKey? invalidMessageRoutingKey = null)
     : IAmAMessageConsumerAsync, IAmAMessageConsumerSync, IHaveAMessagingSystem
 {
+    internal WireMessageMapping? WireMapping { get; set; }
+    internal Func<MessageView, Message>? MapFromWire { get; set; }
+
     /// <inheritdoc />
     public MessagingSystem MessagingSystem => MessagingSystem.RocketMQ;
 
@@ -96,7 +99,11 @@ public partial class RocketMessageConsumer(SimpleConsumer consumer,
         var messages = new Message[messageView.Count];
         for (int i = 0; i < messageView.Count; i++)
         {
-            messages[i] = CreateMessage(messageView[i]);
+            var view = messageView[i];
+            var mapped = MapMessage(view);
+            mapped.Header.Bag["ReceiptHandle"] = view;
+            mapped.Header.HandledCount = DeliveryCount.Resolve(mapped.Header.HandledCount, view.DeliveryAttempt, mapped.Header.Bag);
+            messages[i] = mapped;
         }
         
         return messages;
@@ -330,6 +337,36 @@ public partial class RocketMessageConsumer(SimpleConsumer consumer,
         }
     }
 
+    private Message MapMessage(MessageView view)
+    {
+        var map = MapFromWire;
+        if (map == null && WireMapping == null)
+            return CreateMessage(view);
+
+        var id = ReadMessageId(view);
+        var body = map == null ? view.Body : view.Body.AsSpan().ToArray();
+        try
+        {
+            var decoded = map == null ? CreateMessage(view)
+                : map(view) ?? throw new InvalidOperationException("MapFromWire must return a Brighter message.");
+            return WireMapping?.Read(decoded, key => view.Properties.TryGetValue(key, out var value) ? value : null) ?? decoded;
+        }
+        catch (Exception exception)
+        {
+            Log.WireMappingFailed(s_logger, exception, id.Value);
+            var failure = Message.FailureMessage(new RoutingKey(view.Topic), id);
+            failure.Body = new MessageBody(body);
+            return failure;
+        }
+    }
+
+    private static Id ReadMessageId(MessageView message)
+    {
+        return message.Properties.TryGetValue(HeaderNames.MessageId, out var messageId)
+            ? Id.Create(messageId)
+            : Id.Create(message.MessageId);
+    }
+
     private static Message CreateMessage(MessageView message)
     {
         var topic = ReadTopic(message);
@@ -381,26 +418,12 @@ public partial class RocketMessageConsumer(SimpleConsumer consumer,
             header.Bag[property.Key] = property.Value;
         }
 
-        header.Bag["ReceiptHandle"] = message;
-
-        // R-1/R-2/R-3 (ADR 0077): present the broker's own delivery counter, normalised so a first
-        // delivery reads 0, unless the message is a Brighter-routed rejection copy (R-28), in which
-        // case the stamped header count is kept. Runs after the bag is filled so the rejectionReason
-        // discriminator (if present) is visible to Resolve. No allocation, no RPC (NFR-1, NFR-2):
-        // DeliveryAttempt is already on the MessageView this Receive call returned.
-        header.HandledCount = DeliveryCount.Resolve(header.HandledCount, message.DeliveryAttempt, header.Bag);
-
         var body = new MessageBody(message.Body, header.ContentType);
         
         return new Message(header, body);
 
         static RoutingKey ReadTopic(MessageView message) => new(message.Topic);
-        static Id ReadMessageId(MessageView message)
-        {
-            return message.Properties.TryGetValue(HeaderNames.MessageId, out var messageId)
-                ? Id.Create(messageId)
-                : Id.Create(message.MessageId);
-        }
+
 
         static DateTimeOffset ReadTimeStamp(MessageView message)
         {
@@ -603,6 +626,9 @@ public partial class RocketMessageConsumer(SimpleConsumer consumer,
 
     private static partial class Log
     {
+        [LoggerMessage(LogLevel.Warning, "Could not map RocketMQ message {MessageId}")]
+        public static partial void WireMappingFailed(ILogger logger, Exception exception, string messageId);
+
         [LoggerMessage(LogLevel.Information, "RocketMessageConsumer: Rejecting message {MessageId}")]
         public static partial void RejectingMessage(ILogger logger, string messageId);
 

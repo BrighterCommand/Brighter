@@ -36,36 +36,50 @@ using Paramore.Brighter.Observability;
 
 namespace Paramore.Brighter.MessagingGateway.AWSSQS;
 
-internal sealed partial class SqsInlineMessageCreator : SqsMessageCreatorBase, ISqsMessageCreator
+internal sealed partial class SqsInlineMessageCreator(SqsSubscription? subscription = null) : SqsMessageCreatorBase, ISqsMessageCreator
 {
     private static readonly ILogger s_logger = ApplicationLogging.CreateLogger<SqsInlineMessageCreator>();
 
     private Dictionary<string, JsonElement> _messageAttributes = new();
 
-    public Message CreateMessage(Amazon.SQS.Model.Message sqsMessage)
+    public Message CreateMessage(Amazon.SQS.Model.Message received)
     {
         var topic = HeaderResult<RoutingKey>.Empty();
         var messageId = HeaderResult<Id>.Empty();
 
         try
         {
-            var jsonDocument = JsonDocument.Parse(sqsMessage.Body);
+            if (subscription?.MapFromWire != null)
+            {
+                Dictionary<string, JsonElement>? attributes = null;
+                return DecodeCustom(received, subscription, name =>
+                {
+                    if (attributes == null)
+                    {
+                        using var envelope = JsonDocument.Parse(received.Body);
+                        attributes = ReadMessageAttributes(envelope);
+                    }
+                    return attributes.TryGetValue(name, out var attribute) ? attribute.GetValueInString() : null;
+                });
+            }
+            var sqsMessage = received;
+            using var jsonDocument = JsonDocument.Parse(sqsMessage.Body);
             _messageAttributes = ReadMessageAttributes(jsonDocument);
 
             topic = ReadTopic();
             messageId = ReadMessageId();
-            var cloudEvents = ReadMessageCloudEvents(); 
+            var cloudEvents = ReadMessageCloudEvents();
             var contentType = ReadContentType(cloudEvents);
             var correlationId = ReadCorrelationId();
             var bag = ReadMessageBag();
-            var handledCount = ReadHandledCount(sqsMessage, bag);
+            var handledCount = ReadHandledCount(received, bag);
             var messageType = ReadMessageType();
             var timeStamp = ReadTimestamp(cloudEvents);
             var replyTo = ReadReplyTo();
             var subject = ReadMessageSubject(jsonDocument, cloudEvents);
-            var receiptHandle = ReadReceiptHandle(sqsMessage);
-            var partitionKey = ReadPartitionKey(sqsMessage);
-            var deduplicationId = ReadDeduplicationId(sqsMessage);
+            var receiptHandle = ReadReceiptHandle(received);
+            var partitionKey = ReadPartitionKey(received);
+            var deduplicationId = ReadDeduplicationId(received);
             var type = ReadType(cloudEvents);
             var source = ReadSource(cloudEvents);
             var dataSchema = ReadDataSchema(cloudEvents);
@@ -81,7 +95,7 @@ internal sealed partial class SqsInlineMessageCreator : SqsMessageCreatorBase, I
 
             if (receiptHandle.Success)
             {
-                bag["ReceiptHandle"] = sqsMessage.ReceiptHandle;
+                bag["ReceiptHandle"] = receiptHandle.Result;
             }
 
             var messageHeader = new MessageHeader(
@@ -108,12 +122,14 @@ internal sealed partial class SqsInlineMessageCreator : SqsMessageCreatorBase, I
                 Bag = bag
             };
 
-            return new Message(messageHeader, ReadMessageBody(jsonDocument));
+            var decoded = new Message(messageHeader, ReadMessageBody(jsonDocument));
+            return subscription?.WireMapping?.Read(decoded, name =>
+                _messageAttributes.TryGetValue(name, out var attr) ? attr.GetValueInString() : null) ?? decoded;
         }
         catch (Exception e)
         {
             Log.FailedToCreateMessageFromAwsSqsMessage(s_logger, e);
-            return Message.FailureMessage(topic.Result, messageId.Result);
+            return FailureMessage(received, topic.Result, messageId.Result, subscription);
         }
     }
 
@@ -177,10 +193,7 @@ internal sealed partial class SqsInlineMessageCreator : SqsMessageCreatorBase, I
                 var json = headerBag.GetValueInString();
                 if (!string.IsNullOrEmpty(json))
                 {
-                    var parsed = JsonSerializer.Deserialize<Dictionary<string, object>>(json!,
-                        JsonSerialisationOptions.Options);
-                    if (parsed != null)
-                        bag = parsed;
+                    bag = AwsWireAttributes.ReadBag(json!, subscription?.WireMapping);
                 }
             }
             catch (Exception)
@@ -194,7 +207,7 @@ internal sealed partial class SqsInlineMessageCreator : SqsMessageCreatorBase, I
         // own JSON bag attribute take precedence.
         foreach (var attribute in _messageAttributes)
         {
-            if (HeaderNames.IsKnown(attribute.Key) || bag.ContainsKey(attribute.Key))
+            if (HeaderNames.IsKnown(attribute.Key) || subscription?.WireMapping?.MapsAttribute(attribute.Key) == true || bag.ContainsKey(attribute.Key))
                 continue;
             var raw = attribute.Value.GetValueInString();
             if (raw != null)

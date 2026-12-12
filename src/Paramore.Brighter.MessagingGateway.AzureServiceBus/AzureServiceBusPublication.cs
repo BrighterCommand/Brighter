@@ -26,11 +26,28 @@ THE SOFTWARE. */
 
 using System;
 using Azure.Messaging;
+using Azure.Messaging.ServiceBus;
 
 namespace Paramore.Brighter.MessagingGateway.AzureServiceBus;
 
 public class AzureServiceBusPublication : Publication
 {
+
+    /// <inheritdoc/>
+    public override WireMessageMapping? WireMapping
+    {
+        get => base.WireMapping;
+        set
+        {
+            ASBConstants.ValidateWireMapping(value);
+            base.WireMapping = value;
+        }
+    }
+
+    /// <summary>Customizes the native message after Brighter applies the publication settings and message headers.</summary>
+    /// <value>A delegate returning the <see cref="ServiceBusMessage"/> to send, or <see langword="null"/> to use the gateway's encoder.</value>
+    public Func<Message, ServiceBusMessage, ServiceBusMessage>? MapToWire { get; set; }
+
     private TimeSpan? _timeToLive;
 
     /// <summary>

@@ -10,6 +10,20 @@ namespace Paramore.Brighter.MessagingGateway.Postgres;
 public class PostgresPublication : Publication
 {
     /// <summary>
+    /// Converts the Brighter message and its default serialized envelope into the payload to publish.
+    /// </summary>
+    /// <remarks>The return value must be valid JSON for the queue's JSON or JSONB column.</remarks>
+    /// <value>A delegate returning the queue payload, or <see langword="null"/> to use the gateway's encoder.</value>
+    public Func<Message, string, string>? MapToWire { get; set; }
+
+    internal static string Encode(Message message, WireMessageMapping? mapping, Func<Message, string, string>? mapToWire, bool isRequeue = false)
+    {
+        var envelope = JsonWireMessage.Write(message, mapping, isRequeue: isRequeue);
+        return mapToWire is null ? envelope : mapToWire(message, envelope)
+            ?? throw new InvalidOperationException("The publication wire mapping returned a null payload.");
+    }
+
+    /// <summary>
     /// Gets or sets the schema name where the queue store table resides in the PostgreSQL database.
     /// If not explicitly set, the default schema name configured in the
     /// <see cref="PostgresMessagingGatewayConnection"/> will be used.

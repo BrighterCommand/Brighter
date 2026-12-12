@@ -25,7 +25,9 @@ THE SOFTWARE. */
 
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.Net.Mime;
+using Azure.Messaging.ServiceBus;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Logging;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus.AzureServiceBusWrappers;
@@ -39,6 +41,8 @@ namespace Paramore.Brighter.MessagingGateway.AzureServiceBus;
 /// <param name="subscription">Subscription information, used to help populate the message</param>
 public partial class AzureServiceBusMessageCreator(AzureServiceBusSubscription subscription)
 {
+    // The editable copy carries message content only. Settlement always uses the original delivery.
+    private static readonly BinaryData s_emptyLockToken = new(Guid.Empty.ToByteArray());
     private readonly RoutingKey _topic = subscription.RoutingKey;
     private static readonly ILogger s_logger =
         ApplicationLogging.CreateLogger<AzureServiceBusMessageCreator>();
@@ -65,7 +69,48 @@ public partial class AzureServiceBusMessageCreator(AzureServiceBusSubscription s
             return Message.FailureMessage(_topic);
         }
 
-        if (azureServiceBusMessage!.MessageBodyValue is null)
+        var mapping = subscription.WireMapping;
+        var normalize = subscription.MapFromWire;
+        if (normalize == null && mapping == null)
+            return DecodeMessage(azureServiceBusMessage);
+
+        try
+        {
+            var wire = azureServiceBusMessage;
+            if (normalize != null)
+            {
+                var normalized = normalize(BrokeredMessageWrapper.CreateEditableCopy(azureServiceBusMessage))
+                    ?? throw new InvalidOperationException("MapFromWire returned a null Service Bus message.");
+                var received = ServiceBusReceivedMessage.FromAmqpMessage(normalized.GetRawAmqpMessage(), s_emptyLockToken);
+                wire = new BrokeredMessageWrapper(received);
+            }
+            var decoded = DecodeMessage(wire, azureServiceBusMessage);
+            var message = mapping?.Read(decoded, key => wire.ApplicationProperties.TryGetValue(key, out var value) && value != null
+                ? Convert.ToString(value, CultureInfo.InvariantCulture) : null) ?? decoded;
+            SetDeliveryProperties(message.Header, azureServiceBusMessage);
+            return message;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Log.WireMappingFailed(s_logger, exception, azureServiceBusMessage.Id);
+            var failure = new Message(MessageHeader.FailureMessageHeader(_topic, azureServiceBusMessage.Id),
+                new MessageBody(BrokeredMessageWrapper.GetFailurePayload(azureServiceBusMessage)));
+            SetDeliveryProperties(failure.Header, azureServiceBusMessage);
+            return failure;
+        }
+    }
+
+    private static void SetDeliveryProperties(MessageHeader header, IBrokeredMessageWrapper delivery)
+    {
+        header.Bag[ASBConstants.LockTokenHeaderBagKey] = delivery.LockToken;
+        header.Bag[ASBConstants.SequenceNumberBagKey] = delivery.SequenceNumber;
+        if (delivery is BrokeredMessageWrapper { SessionId: { Length: > 0 } sessionId })
+            header.Bag[ASBConstants.SessionIdKey] = sessionId;
+    }
+
+    private Message DecodeMessage(IBrokeredMessageWrapper azureServiceBusMessage, IBrokeredMessageWrapper? original = null)
+    {
+        if (azureServiceBusMessage.MessageBodyValue is null)
         {
             Log.NullMessageBodyReceived(s_logger, _topic, subscription.Name);
         }
@@ -126,16 +171,14 @@ public partial class AzureServiceBusMessageCreator(AzureServiceBusSubscription s
             partitionKey: partitionKey
         );
 
-        headers.Bag.Add(ASBConstants.LockTokenHeaderBagKey, azureServiceBusMessage.LockToken);
-        headers.Bag.Add(ASBConstants.SequenceNumberBagKey, azureServiceBusMessage.SequenceNumber);
-
-        var sessionId = (azureServiceBusMessage as BrokeredMessageWrapper)?.SessionId;
-        if (!string.IsNullOrEmpty(sessionId))
-            headers.Bag[ASBConstants.SessionIdKey] = sessionId!;
-
+        SetDeliveryProperties(headers, original ?? azureServiceBusMessage);
+        var hasSession = headers.Bag.ContainsKey(ASBConstants.SessionIdKey);
         foreach (var property in azureServiceBusMessage.ApplicationProperties)
         {
-            if (!string.IsNullOrEmpty(sessionId) && ASBConstants.IsBagKey(property.Key, ASBConstants.SessionIdKey))
+            if ((hasSession || original != null) && ASBConstants.IsBagKey(property.Key, ASBConstants.SessionIdKey))
+                continue;
+            if (original != null && (ASBConstants.IsBagKey(property.Key, ASBConstants.LockTokenHeaderBagKey)
+                || ASBConstants.IsBagKey(property.Key, ASBConstants.SequenceNumberBagKey)))
                 continue;
 
             headers.Bag[property.Key] = property.Value;
@@ -399,6 +442,9 @@ public partial class AzureServiceBusMessageCreator(AzureServiceBusSubscription s
 
     private static partial class Log
     {
+        [LoggerMessage(LogLevel.Warning, "Unable to map incoming Service Bus message {MessageId}")]
+        public static partial void WireMappingFailed(ILogger logger, Exception exception, string messageId);
+
         [LoggerMessage(
             LogLevel.Warning,
             "Null message received from topic {Topic} via subscription {SubscriptionName}"

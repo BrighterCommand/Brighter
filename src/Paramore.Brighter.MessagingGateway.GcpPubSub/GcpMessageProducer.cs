@@ -65,14 +65,7 @@ public class GcpMessageProducer(
     {
         if (delay == null || delay == TimeSpan.Zero)
         {
-            // Write instrumentation event for the producer
-            BrighterTracer.WriteProducerEvent(Span, MessagingSystem.PubSub, message, instrumentation);
-            
-            // Convert the Brighter message to a Google Pub/Sub message
-            var pubSubMessage = Parser.ToPubSubMessage(message, _enableMessageOrdering);
-
-            // Publish the message to Google Cloud Pub/Sub
-            await client.PublishAsync(pubSubMessage);
+            await PublishAsync(message, recordEvent: true);
         }
         else if (Scheduler is IAmAMessageSchedulerAsync scheduler)
         {
@@ -141,9 +134,45 @@ public class GcpMessageProducer(
         // The underlying Google PublisherClient will buffer and batch these calls efficiently.
         foreach (var message in messageBatch.Content)
         {
-            // No explicit trace for bulk individual sends; rely on underlying client instrumentation
-            await client.PublishAsync(Parser.ToPubSubMessage(message, _enableMessageOrdering));
+            await PublishAsync(message, recordEvent: publication.MapToWire != null || publication.WireMapping != null);
         }
+    }
+
+    private Task<string> PublishAsync(Message message, bool recordEvent)
+    {
+        if (recordEvent)
+            BrighterTracer.WriteProducerEvent(Span, MessagingSystem.PubSub, message, instrumentation);
+        var projected = message;
+        Dictionary<string, string>? attributes = null;
+        var mapping = publication.WireMapping;
+        if (mapping != null)
+        {
+            projected = mapping.Write(message, out attributes);
+            mapping.RemoveStaleFlattenedBagEntries(projected.Header.Bag, HeaderNames.OptionalWireHeaders);
+        }
+
+        var wireMessage = Parser.ToPubSubMessage(projected, _enableMessageOrdering,
+            writeBaggage: mapping?.IsMapped(WireField.Baggage) != true);
+        if (mapping != null)
+        {
+            mapping.ValidateBagTargets((_, key) =>
+            {
+                wireMessage.Attributes.Remove(key);
+                if (projected.Header.Bag.TryGetValue(key, out var value))
+                    wireMessage.Attributes[key] = (string)value;
+            });
+            mapping.ValidateAttributes((_, key) =>
+            {
+                wireMessage.Attributes.Remove(key);
+                if (attributes!.TryGetValue(key, out var value))
+                    wireMessage.Attributes[key] = value;
+            });
+        }
+
+        if (publication.MapToWire is { } map)
+            wireMessage = map(message, wireMessage) ?? throw new InvalidOperationException("MapToWire must return a Pub/Sub message.");
+
+        return client.PublishAsync(wireMessage);
     }
 
     /// <summary>

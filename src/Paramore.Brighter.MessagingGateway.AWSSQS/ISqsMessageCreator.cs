@@ -21,6 +21,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE. */
 #endregion
 
+using System;
+using System.Collections.Generic;
+
 namespace Paramore.Brighter.MessagingGateway.AWSSQS
 {
     internal interface ISqsMessageCreator
@@ -30,6 +33,50 @@ namespace Paramore.Brighter.MessagingGateway.AWSSQS
 
     internal class SqsMessageCreatorBase
     {
+        protected static Message DecodeCustom(Amazon.SQS.Model.Message received, SqsSubscription subscription,
+            Func<string, string?> readAttribute)
+        {
+            var input = new Amazon.SQS.Model.Message
+            {
+                MessageId = received.MessageId,
+                Body = received.Body,
+                MessageAttributes = received.MessageAttributes,
+                Attributes = received.Attributes == null ? null : new Dictionary<string, string>(received.Attributes),
+                ReceiptHandle = received.ReceiptHandle,
+                MD5OfBody = received.MD5OfBody,
+                MD5OfMessageAttributes = received.MD5OfMessageAttributes
+            };
+            var decoded = subscription.MapFromWire!(input) ?? throw new ConfigurationException("MapFromWire returned a null Brighter message.");
+            if (received.Attributes?.TryGetValue("MessageGroupId", out var group) == true)
+                decoded.Header.PartitionKey = new PartitionKey(group);
+            var message = subscription.WireMapping?.Read(decoded, readAttribute) ?? decoded;
+            var bag = message.Header.Bag;
+            if (!string.IsNullOrEmpty(received.ReceiptHandle))
+                bag["ReceiptHandle"] = received.ReceiptHandle;
+            if (received.Attributes?.TryGetValue("MessageDeduplicationId", out var deduplication) == true)
+                bag[HeaderNames.DeduplicationId] = deduplication;
+            int? count = received.Attributes?.TryGetValue("ApproximateReceiveCount", out var raw) == true
+                && int.TryParse(raw, out var parsed) ? parsed : null;
+            message.Header.HandledCount = DeliveryCount.Resolve(message.Header.HandledCount, count, bag);
+            return message;
+        }
+
+        protected static Message FailureMessage(Amazon.SQS.Model.Message received, RoutingKey? topic, Id? id, SqsSubscription? subscription)
+        {
+            var mapped = subscription?.MapFromWire != null || subscription?.WireMapping != null;
+            if (mapped && !string.IsNullOrEmpty(received.MessageId))
+                id = new Id(received.MessageId);
+
+            var failure = Message.FailureMessage(topic, id);
+            if (mapped)
+                failure.Body = new MessageBody(received.Body);
+
+            if (!string.IsNullOrEmpty(received.ReceiptHandle))
+                failure.Header.Bag["ReceiptHandle"] = received.ReceiptHandle;
+
+            return failure;
+        }
+
         protected static HeaderResult<string> ReadReceiptHandle(Amazon.SQS.Model.Message sqsMessage)
         {
             if (sqsMessage.ReceiptHandle != null)

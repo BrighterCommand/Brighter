@@ -2,13 +2,20 @@ using System.Net.Mime;
 using Google.Cloud.PubSub.V1;
 using Google.Protobuf;
 using Google.Protobuf.Collections;
+using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Extensions;
+using Paramore.Brighter.Logging;
 using Paramore.Brighter.Observability;
 
 namespace Paramore.Brighter.MessagingGateway.GcpPubSub;
 
-internal static class Parser
+internal static partial class Parser
 {
+    private static readonly ILogger s_logger = ApplicationLogging.CreateLogger(typeof(Parser));
+
+    [LoggerMessage(LogLevel.Warning, "Could not map Pub/Sub message {MessageId}")]
+    private static partial void WireMappingFailed(ILogger logger, Exception exception, string messageId);
+
     private static readonly HashSet<string> s_ignoreHeaders = new(StringComparer.InvariantCultureIgnoreCase)
     {
         HeaderNames.MessageType,
@@ -32,24 +39,70 @@ internal static class Parser
     };
 
 
-    public static Message ToBrighterMessage(GcpStreamMessage receivedMessage)
+    public static Message ToBrighterMessage(GcpStreamMessage received, Func<PubsubMessage, PubsubMessage>? mapFromWire, WireMessageMapping? wireMapping)
+        => ToBrighterMessage(received.Message, received, PubsubExtensions.GetDeliveryAttempt(received.Message), mapFromWire, wireMapping);
+
+    public static Message ToBrighterMessage(ReceivedMessage received, Func<PubsubMessage, PubsubMessage>? mapFromWire, WireMessageMapping? wireMapping)
+        => ToBrighterMessage(received.Message, received.AckId, received.DeliveryAttempt, mapFromWire, wireMapping);
+
+    private static Message ToBrighterMessage(PubsubMessage message, object receipt, int? deliveryAttempt,
+        Func<PubsubMessage, PubsubMessage>? mapFromWire, WireMessageMapping? wireMapping)
     {
-        var partitionKey = ReadPartitionKey(receivedMessage.Message);
-        var topic = ReadTopic(receivedMessage.Message.Attributes);
-        var messageId = ReadMessageId(receivedMessage.Message.Attributes);
-        var handleCount = ReadHandleCount(receivedMessage.Message.Attributes);
-        var contentType = ReadContentType(receivedMessage.Message.Attributes);
-        var messageType = ReadMessageType(receivedMessage.Message.Attributes);
-        var timestamp = ReadTimestamp(receivedMessage.Message.Attributes);
-        var replyTo = ReadReplyTo(receivedMessage.Message.Attributes);
-        var correlationId = ReadCorrelationId(receivedMessage.Message.Attributes);
-        var subject = ReadSubject(receivedMessage.Message.Attributes);
-        var type = ReadType(receivedMessage.Message.Attributes);
-        var source = ReadSource(receivedMessage.Message.Attributes);
-        var dataSchema = ReadDataSchema(receivedMessage.Message.Attributes);
-        var traceParent = ReadTraceParent(receivedMessage.Message.Attributes);
-        var traceState = ReadTraceState(receivedMessage.Message.Attributes);
-        var baggage = ReadBaggage(receivedMessage.Message.Attributes);
+        Message result;
+        if (mapFromWire == null && wireMapping == null)
+        {
+            result = ReadMessage(message);
+        }
+        else
+        {
+            try
+            {
+                var mapped = mapFromWire == null ? message : mapFromWire(message.Clone())
+                    ?? throw new InvalidOperationException("MapFromWire must return a Pub/Sub message.");
+                result = ReadMessage(mapped);
+                if (wireMapping != null)
+                {
+                    wireMapping.ValidateBagTargets((_, key) =>
+                    {
+                        if (mapped.Attributes.TryGetValue(key, out var value))
+                            result.Header.Bag[key] = value;
+                    });
+                    result = wireMapping.Read(result, key => mapped.Attributes.TryGetValue(key, out var value) ? value : null);
+                }
+            }
+            catch (Exception exception)
+            {
+                var id = message.Attributes.TryGetValue(HeaderNames.Id, out var originalId) ? originalId : message.MessageId;
+                WireMappingFailed(s_logger, exception, id);
+                result = Message.FailureMessage(ReadTopic(message.Attributes), id);
+                result.Body = new MessageBody(message.Data.ToByteArray());
+                result.Header.HandledCount = ReadHandleCount(message.Attributes);
+            }
+        }
+
+        result.Header.Bag["ReceiptHandle"] = receipt;
+        result.Header.HandledCount = DeliveryCount.Resolve(result.Header.HandledCount, deliveryAttempt, result.Header.Bag);
+        return result;
+    }
+
+    private static Message ReadMessage(PubsubMessage message)
+    {
+        var partitionKey = ReadPartitionKey(message);
+        var topic = ReadTopic(message.Attributes);
+        var messageId = ReadMessageId(message.Attributes);
+        var handleCount = ReadHandleCount(message.Attributes);
+        var contentType = ReadContentType(message.Attributes);
+        var messageType = ReadMessageType(message.Attributes);
+        var timestamp = ReadTimestamp(message.Attributes);
+        var replyTo = ReadReplyTo(message.Attributes);
+        var correlationId = ReadCorrelationId(message.Attributes);
+        var subject = ReadSubject(message.Attributes);
+        var type = ReadType(message.Attributes);
+        var source = ReadSource(message.Attributes);
+        var dataSchema = ReadDataSchema(message.Attributes);
+        var traceParent = ReadTraceParent(message.Attributes);
+        var traceState = ReadTraceState(message.Attributes);
+        var baggage = ReadBaggage(message.Attributes);
 
         var messageHeader = new MessageHeader(
             messageId: messageId,
@@ -71,84 +124,13 @@ internal static class Parser
             traceState: traceState
         );
 
-        foreach (var header in receivedMessage.Message.Attributes
+        foreach (var header in message.Attributes
                      .Where(x => !s_ignoreHeaders.Contains(x.Key)))
         {
             messageHeader.Bag[header.Key] = header.Value;
         }
 
-        messageHeader.Bag["ReceiptHandle"] = receivedMessage;
-
-        // R-1/R-2/R-3 (ADR 0077): present the broker's own delivery counter, normalised so a first
-        // delivery reads 0, unless the message is a Brighter-routed rejection copy (R-28), in which
-        // case the stamped header count is kept. Runs after the bag is filled so the rejectionReason
-        // discriminator (if present) is visible to Resolve. No allocation, no RPC (NFR-1, NFR-2):
-        // GetDeliveryAttempt reads the already-received PubsubMessage's own attribute.
-        messageHeader.HandledCount = DeliveryCount.Resolve(
-            handleCount, PubsubExtensions.GetDeliveryAttempt(receivedMessage.Message), messageHeader.Bag);
-
-        var body = new MessageBody(receivedMessage.Message.Data.ToByteArray());
-        return new Message(messageHeader, body);
-    }
-    
-    public static Message ToBrighterMessage(ReceivedMessage receivedMessage)
-    {
-        var receiptHandle = receivedMessage.AckId;
-        var partitionKey = ReadPartitionKey(receivedMessage.Message);
-        var topic = ReadTopic(receivedMessage.Message.Attributes);
-        var messageId = ReadMessageId(receivedMessage.Message.Attributes);
-        var handleCount = ReadHandleCount(receivedMessage.Message.Attributes);
-        var contentType = ReadContentType(receivedMessage.Message.Attributes);
-        var messageType = ReadMessageType(receivedMessage.Message.Attributes);
-        var timestamp = ReadTimestamp(receivedMessage.Message.Attributes);
-        var replyTo = ReadReplyTo(receivedMessage.Message.Attributes);
-        var correlationId = ReadCorrelationId(receivedMessage.Message.Attributes);
-        var subject = ReadSubject(receivedMessage.Message.Attributes);
-        var type = ReadType(receivedMessage.Message.Attributes);
-        var source = ReadSource(receivedMessage.Message.Attributes);
-        var dataSchema = ReadDataSchema(receivedMessage.Message.Attributes);
-        var traceParent = ReadTraceParent(receivedMessage.Message.Attributes);
-        var traceState = ReadTraceState(receivedMessage.Message.Attributes);
-        var baggage = ReadBaggage(receivedMessage.Message.Attributes);
-
-        var messageHeader = new MessageHeader(
-            messageId: messageId,
-            topic: topic,
-            messageType: messageType,
-            source: source,
-            type: type,
-            timeStamp: timestamp,
-            correlationId: correlationId,
-            replyTo: replyTo,
-            contentType: contentType,
-            handledCount: handleCount,
-            dataSchema: dataSchema,
-            subject: subject,
-            delayed: TimeSpan.Zero,
-            partitionKey: partitionKey,
-            traceParent: traceParent,
-            traceState: traceState,
-            baggage: baggage
-        );
-
-        foreach (var header in receivedMessage.Message.Attributes
-                     .Where(x => !s_ignoreHeaders.Contains(x.Key)))
-        {
-            messageHeader.Bag[header.Key] = header.Value;
-        }
-
-        messageHeader.Bag["ReceiptHandle"] = receiptHandle;
-
-        // R-1/R-2/R-3 (ADR 0077): present the broker's own delivery counter, normalised so a first
-        // delivery reads 0, unless the message is a Brighter-routed rejection copy (R-28), in which
-        // case the stamped header count is kept. Runs after the bag is filled so the rejectionReason
-        // discriminator (if present) is visible to Resolve. No allocation, no RPC (NFR-1, NFR-2):
-        // DeliveryAttempt is already on the ReceivedMessage the Pull call returned.
-        messageHeader.HandledCount = DeliveryCount.Resolve(handleCount, receivedMessage.DeliveryAttempt, messageHeader.Bag);
-
-        var body = new MessageBody(receivedMessage.Message.Data.ToByteArray());
-
-        return new Message(messageHeader, body);
+        return new Message(messageHeader, new MessageBody(message.Data.ToByteArray()));
     }
 
     private static string ReadPartitionKey(PubsubMessage message)
@@ -317,7 +299,7 @@ internal static class Parser
         return baggage;
     }
 
-    public static PubsubMessage ToPubSubMessage(Message message, bool enableMessageOrdering)
+    public static PubsubMessage ToPubSubMessage(Message message, bool enableMessageOrdering, bool writeBaggage = true)
     {
         // The Google client refuses an ordering key unless message ordering is enabled; the partition key attribute
         // carries the key either way
@@ -327,11 +309,11 @@ internal static class Parser
             OrderingKey = enableMessageOrdering ? message.Header.PartitionKey : string.Empty
         };
 
-        AddHeaders(pubSubMessage.Attributes, message);
+        AddHeaders(pubSubMessage.Attributes, message, writeBaggage);
         return pubSubMessage;
     }
 
-    private static void AddHeaders(MapField<string, string> headers, Message message)
+    private static void AddHeaders(MapField<string, string> headers, Message message, bool writeBaggage)
     {
         headers.Add(HeaderNames.Id, message.Header.MessageId.Value);
         headers.Add(HeaderNames.Topic, message.Header.Topic.Value);
@@ -343,7 +325,8 @@ internal static class Parser
         headers.Add(HeaderNames.Source, message.Header.Source.ToString());
         headers.Add(HeaderNames.Timestamp, message.Header.TimeStamp.ToRfc3339());
         headers.Add(HeaderNames.ContentType, message.Header.ContentType.ToString());
-        headers.Add(HeaderNames.Baggage, message.Header.Baggage.ToString());
+        if (writeBaggage)
+            headers.Add(HeaderNames.Baggage, message.Header.Baggage.ToString());
 
         if (message.Header.Type != CloudEventsType.Empty)
         {

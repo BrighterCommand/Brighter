@@ -1,6 +1,9 @@
 using System;
+using System.Text;
+using System.Net.Mime;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using MQTTnet;
 using Paramore.Brighter.JsonConverters;
 using Paramore.Brighter.Logging;
 
@@ -10,10 +13,7 @@ namespace Paramore.Brighter.MessagingGateway.MQTT
     /// Turns an MQTT payload into a Brighter message, or reports that it could not be read.
     /// </summary>
     /// <remarks>
-    /// The inverse of <see cref="MqttMessagePublisher.CreateMqttMessage"/>, and the MQTT
-    /// counterpart of <c>KafkaMessageCreator</c> and <c>RmqMessageCreator</c>: the mapping between
-    /// the wire form and <see cref="Message"/> lives on its own type rather than inside the
-    /// consumer, so it can be exercised — by us or by a caller — without a broker.
+    /// Decodes the envelope produced by <see cref="MqttMessagePublisher.CreateMqttMessage(Message, object)"/>.
     /// </remarks>
     public static partial class MqttMessageCreator
     {
@@ -69,8 +69,39 @@ namespace Paramore.Brighter.MessagingGateway.MQTT
             }
         }
 
+        internal static Message? CreateMessage(MqttApplicationMessage packet, object? prefix, WireMessageMapping? mapping,
+            Func<MqttApplicationMessage, Message>? map)
+        {
+            var payload = packet.PayloadSegment.ToArray();
+            if (map == null && mapping == null)
+                return CreateMessage(payload, prefix);
+
+            var topic = packet.Topic;
+            try
+            {
+                if (map != null)
+                {
+                    var decoded = map(packet) ?? throw new ConfigurationException("MapFromWire returned a null MQTT message.");
+                    return mapping?.Read(decoded) ?? decoded;
+                }
+
+                var topicPrefix = prefix + "/";
+                var logicalTopic = topic.StartsWith(topicPrefix, StringComparison.Ordinal) ? topic.Substring(topicPrefix.Length) : topic;
+                return JsonWireMessage.Read(Encoding.UTF8.GetString(payload), new RoutingKey(logicalTopic), mapping);
+            }
+            catch (Exception ex)
+            {
+                Log.WireMappingFailed(s_logger, ex, topic);
+                return new Message(MessageHeader.FailureMessageHeader(new RoutingKey(topic), Id.Random()),
+                    new MessageBody(payload, new ContentType(MediaTypeNames.Application.Octet), CharacterEncoding.Raw));
+            }
+        }
+
         private static partial class Log
         {
+            [LoggerMessage(Level = LogLevel.Warning, Message = "Could not map the incoming MQTT packet on {Topic}.")]
+            public static partial void WireMappingFailed(ILogger logger, Exception ex, string topic);
+
             [LoggerMessage(Level = LogLevel.Warning, Message = "MQTTMessageConsumer: Dropped a payload on {TopicPrefix} that was the JSON literal null.")]
             public static partial void MqttMessageConsumerDroppedUnreadablePayload(ILogger logger, object? topicPrefix);
 

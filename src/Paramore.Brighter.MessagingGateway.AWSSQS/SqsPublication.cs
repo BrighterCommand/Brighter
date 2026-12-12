@@ -1,4 +1,5 @@
 ﻿using System;
+using Amazon.SQS.Model;
 
 namespace Paramore.Brighter.MessagingGateway.AWSSQS;
 
@@ -7,6 +8,21 @@ namespace Paramore.Brighter.MessagingGateway.AWSSQS;
 /// </summary>
 public class SqsPublication : Publication
 {
+    /// <summary>Customizes the completed AWS request before it is sent.</summary>
+    /// <value>A delegate returning the <see cref="SendMessageRequest"/> to send, or <see langword="null"/> to use the gateway's encoder.</value>
+    public Func<Message, SendMessageRequest, SendMessageRequest>? MapToWire { get; set; }
+
+    /// <inheritdoc />
+    public override WireMessageMapping? WireMapping
+    {
+        get => base.WireMapping;
+        set
+        {
+            AwsWireAttributes.Validate(value);
+            base.WireMapping = value;
+        }
+    }
+
     /// <summary>
     /// Creates a new SQS Publication for a point-to-point channel
     /// </summary>

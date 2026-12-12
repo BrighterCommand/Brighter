@@ -35,6 +35,10 @@ namespace Paramore.Brighter
     /// </summary>
     public class Publication
     {
+        /// <summary>Configures how the gateway maps metadata on outbound messages.</summary>
+        /// <value>The partner's mapping rules. Null selects the gateway's default wire format.</value>
+        public virtual WireMessageMapping? WireMapping { get; set; }
+
         /// <summary>
         /// OPTIONAL
         /// From <see href="https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md#context-attributes">Cloud Events Spec</see>

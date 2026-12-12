@@ -22,6 +22,7 @@ public partial class SqsMessageSender
     private static readonly ILogger s_logger = ApplicationLogging.CreateLogger<SqsMessageSender>();
     private static readonly TimeSpan s_maxDelay = TimeSpan.FromSeconds(900);
     
+    private readonly SqsPublication? _publication;
     private readonly string _queueUrl;
     private readonly AmazonSQSClient _client;
 
@@ -31,9 +32,15 @@ public partial class SqsMessageSender
     /// <param name="queueUrl">The queue ARN</param>
     /// <param name="client">The SQS Client</param>
     public SqsMessageSender(string queueUrl, AmazonSQSClient client)
+        : this(queueUrl, client, null)
+    {
+    }
+
+    internal SqsMessageSender(string queueUrl, AmazonSQSClient client, SqsPublication? publication)
     {
         _queueUrl = queueUrl;
         _client = client;
+        _publication = publication;
     }
     
     /// <summary>
@@ -59,15 +66,30 @@ public partial class SqsMessageSender
 
     private SendMessageRequest CreateSendMessageRequest(Message message, TimeSpan? delay)
     {
+        Dictionary<string, string>? attributes = null;
+        var projected = _publication?.WireMapping?.Write(message, out attributes) ?? message;
         var request = new SendMessageRequest
         {
             QueueUrl = _queueUrl,
-            MessageBody = message.Body.Value
+            MessageBody = projected.Body.Value
         };
 
         SetMessageDelay(request, delay);
         SetFifoQueueProperties(request, message);
-        SetMessageAttributes(request, message);
+        SetMessageAttributes(request, projected);
+
+        if (attributes != null)
+            foreach (var attribute in attributes)
+                request.MessageAttributes[attribute.Key] = new MessageAttributeValue { DataType = "String", StringValue = attribute.Value };
+
+        if (_publication?.MapToWire is { } map)
+            request = map(message, request) ?? throw new ConfigurationException("MapToWire returned a null AWS request.");
+
+        AwsWireAttributes.ValidateValues(_publication?.WireMapping, name =>
+            request.MessageAttributes?.TryGetValue(name, out var attribute) == true ? attribute?.StringValue : null);
+
+        if (_publication?.WireMapping != null || _publication?.MapToWire != null)
+            AwsWireAttributes.CheckAttributeCount(request.MessageAttributes?.Count ?? 0);
 
         return request;
     }
@@ -103,13 +125,10 @@ public partial class SqsMessageSender
 
     private void SetMessageAttributes(SendMessageRequest request, Message message)
     {
-        string cloudEventHeadersJson = CreateCloudEventHeadersJson(message);
-
         var contentType = message.Header.ContentType ?? new ContentType(MediaTypeNames.Text.Plain);
         var messageAttributes = new Dictionary<string, MessageAttributeValue>
         {
             [HeaderNames.Id] = new() { StringValue = message.Header.MessageId, DataType = "String" },
-            [HeaderNames.CloudEventHeaders] = new() { StringValue = cloudEventHeadersJson, DataType = "String" },
             [HeaderNames.Topic] = new() { StringValue = _queueUrl, DataType = "String" },
 #pragma warning disable CS0618 // Preserve the legacy message type for transport compatibility.
             [HeaderNames.MessageType] = new() { StringValue = message.Header.MessageType.ToString(), DataType = "String" },
@@ -131,10 +150,18 @@ public partial class SqsMessageSender
 
         var bagJson = System.Text.Json.JsonSerializer.Serialize(message.Header.BagWithoutLocalHeaders(), JsonSerialisationOptions.Options);
         messageAttributes[HeaderNames.Bag] = new() { StringValue = bagJson, DataType = "String" };
+
+        var cloudEvents = CreateCloudEventHeaders(message);
+        AwsWireAttributes.RemoveEmptyMappedFields(cloudEvents, _publication?.WireMapping);
+        messageAttributes.Add(HeaderNames.CloudEventHeaders, new MessageAttributeValue
+        {
+            DataType = "String",
+            StringValue = System.Text.Json.JsonSerializer.Serialize(cloudEvents, JsonSerialisationOptions.Options)
+        });
         request.MessageAttributes = messageAttributes;
     }
 
-    private static string CreateCloudEventHeadersJson(Message message)
+    private static Dictionary<string, string> CreateCloudEventHeaders(Message message)
     {
         var contentType = message.Header.ContentType ?? new ContentType(MediaTypeNames.Text.Plain);
         var cloudEventHeaders = new Dictionary<string, string>
@@ -164,8 +191,7 @@ public partial class SqsMessageSender
         if (message.Header.TraceState != null)
             cloudEventHeaders[HeaderNames.TraceState] = message.Header.TraceState.Value;
 
-        var cloudEventHeadersJson = System.Text.Json.JsonSerializer.Serialize(cloudEventHeaders, JsonSerialisationOptions.Options);
-        return cloudEventHeadersJson;
+        return cloudEventHeaders;
     }
 
     private static partial class Log

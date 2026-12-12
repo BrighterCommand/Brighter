@@ -71,8 +71,10 @@ namespace Paramore.Brighter.MessagingGateway.Redis
         ///
         /// </summary>
         /// <param name="redisMessage">The raw message read from the wire</param>
-        /// <returns></returns>
-        public static Message CreateMessage(string redisMessage)
+        /// <returns>The decoded <see cref="Message"/> or a no-op message for an unreadable envelope.</returns>
+        public static Message CreateMessage(string redisMessage) => CreateMessage(redisMessage, null);
+
+        internal static Message CreateMessage(string redisMessage, WireMessageMapping? mapping)
         {
             var message = new Message();
             if (redisMessage.IsNullOrEmpty())
@@ -88,7 +90,7 @@ namespace Paramore.Brighter.MessagingGateway.Redis
                 return message;
             }
                 
-            var messageHeader = ReadHeader(reader.ReadLine());
+            var messageHeader = ReadHeader(reader.ReadLine(), mapping);
                 
             header = reader.ReadLine();
             if (header is null || header.TrimStart() != "HEADER/>")
@@ -142,7 +144,7 @@ namespace Paramore.Brighter.MessagingGateway.Redis
         /// </summary>
         /// <param name="headersJson">The raw header JSON</param>
         /// <returns></returns>
-        private static MessageHeader ReadHeader(string? headersJson)
+        private static MessageHeader ReadHeader(string? headersJson, WireMessageMapping? mapping)
         {
             if (headersJson is null)
                 return MessageHeader.FailureMessageHeader(RoutingKey.Empty, Id.Empty);
@@ -158,7 +160,7 @@ namespace Paramore.Brighter.MessagingGateway.Redis
             var messageType = ReadMessageType(headers);
             var handledCount = ReadHandledCount(headers);
             var delayed = ReadDelay(headers);
-            var bag = ReadMessageBag(headers);
+            var bag = ReadMessageBag(headers, mapping);
             var replyTo = ReadReplyTo(headers);
             var contentType = ReadContentType(headers);
             var correlationId = ReadCorrelationId(headers);
@@ -275,11 +277,21 @@ namespace Paramore.Brighter.MessagingGateway.Redis
         /// </summary>
         /// <param name="headers">The raw json</param>
         /// <returns>A dictionary, either empty if key missing or matching contents if present (could be mepty)</returns>
-        private static HeaderResult<Dictionary<string, object>> ReadMessageBag(Dictionary<string, string> headers)
+        private static HeaderResult<Dictionary<string, object>> ReadMessageBag(Dictionary<string, string> headers, WireMessageMapping? mapping)
         {
             if (headers.TryGetValue(HeaderNames.BAG, out string? header))
             {
                 var bag = JsonSerializer.Deserialize<Dictionary<string, object>>(header, JsonSerialisationOptions.Options);
+                if (bag != null && mapping != null)
+                {
+                    using var document = JsonDocument.Parse(header, new JsonDocumentOptions
+                    {
+                        AllowTrailingCommas = JsonSerialisationOptions.Options.AllowTrailingCommas,
+                        CommentHandling = JsonSerialisationOptions.Options.ReadCommentHandling,
+                        MaxDepth = JsonSerialisationOptions.Options.MaxDepth
+                    });
+                    mapping.RestoreBagStrings(bag, document.RootElement);
+                }
                 if (bag is null)
                     return new HeaderResult<Dictionary<string, object>>(new Dictionary<string, object>(), false);
                 

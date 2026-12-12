@@ -34,11 +34,20 @@ public static class RocketMqMessagePublisher
         TimeSpan? delay,
         TimeProvider timeProvider)
     {
+        var source = message;
+        Dictionary<string, string>? attributes = null;
+        var mapping = publication.WireMapping;
+        if (mapping != null)
+        {
+            message = mapping.Write(source, out attributes);
+            mapping.RemoveStaleFlattenedBagEntries(message.Header.Bag, HeaderNames.OptionalWireHeaders);
+        }
+
         var builder = new Org.Apache.Rocketmq.Message.Builder()
             .SetBody(message.Body.ToByteArray())
             .SetTopic(publication.Topic!.Value);
 
-        var headerOwnedKeys = AddHeaderProperties(builder, message.Id, message.Header);
+        var headerOwnedKeys = AddHeaderProperties(builder, message.Id, message.Header, mapping);
 
         if (publication.TopicType == TopicType.Delay || delay.HasValue && delay.Value != TimeSpan.Zero)
         {
@@ -86,7 +95,17 @@ public static class RocketMqMessagePublisher
             builder.SetTag(publication.Tag);
         }
 
-        return builder.Build();
+        if (attributes != null)
+        {
+            foreach (var attribute in attributes)
+                builder.AddProperty(attribute.Key, attribute.Value);
+        }
+
+        var wireMessage = builder.Build();
+        if (publication.MapToWire is { } map)
+            return map(source, wireMessage) ?? throw new InvalidOperationException("MapToWire must return a RocketMQ message.");
+
+        return wireMessage;
     }
 
     /// <summary>
@@ -104,12 +123,14 @@ public static class RocketMqMessagePublisher
     /// not set would otherwise fail the send rather than be omitted.
     /// </remarks>
     private static HashSet<string> AddHeaderProperties(
-        Org.Apache.Rocketmq.Message.Builder builder, Id messageId, MessageHeader header)
+        Org.Apache.Rocketmq.Message.Builder builder, Id messageId, MessageHeader header, WireMessageMapping? mapping)
     {
         var writtenKeys = new HashSet<string>(StringComparer.Ordinal);
 
         void Add(string key, string? value)
         {
+            if (mapping != null && (mapping.MapsAttribute(key) || mapping.MapsBag(key)))
+                return;
             builder.AddProperty(key, value);
             writtenKeys.Add(key);
         }

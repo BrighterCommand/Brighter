@@ -32,6 +32,9 @@ using Confluent.Kafka;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Observability;
 
+using Paramore.Brighter.Tasks;
+using KafkaRecord = Confluent.Kafka.Message<string, byte[]>;
+
 namespace Paramore.Brighter.MessagingGateway.Kafka
 {
     /// <inheritdoc cref="IAmAMessageConsumerSync" />
@@ -52,6 +55,9 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
 
         private readonly KafkaMessagingGatewayConfiguration _configuration;
         private readonly IConsumer<string, byte[]> _consumer;
+        internal Func<Message, KafkaRecord, KafkaRecord>? MapToWire { get; set; }
+        internal WireMessageMapping? WireMapping { get; set; }
+        internal Func<KafkaRecord, KafkaRecord>? MapFromWire { get; set; }
         private readonly KafkaMessageCreator _creator;
         private readonly ConsumerConfig _consumerConfig;
         private List<TopicPartition> _partitions = [];
@@ -534,7 +540,7 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
                 Log.UsableMessageRetrieved(s_logger, consumeResult.Message.Value);
                 Log.PartitionOffsetValue(s_logger, consumeResult.Partition, consumeResult.Offset, consumeResult.Message.Value);
 
-                return [_creator.CreateMessage(consumeResult)];
+                return [_creator.CreateMessage(consumeResult, MapFromWire, WireMapping)];
             }
             catch (ConsumeException consumeException)
             {
@@ -732,7 +738,7 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
         /// Requeues the specified message. Kafka streams are immutable, so requeue publishes a new
         /// message to the same topic via a lazily-created producer. When a delay is specified and a
         /// scheduler is configured, the producer delegates to the scheduler for delayed redelivery.
-        /// For immediate requeue (zero or null delay) the message is produced directly and flushed.
+        /// For immediate requeue (zero or null delay) the broker must confirm the replacement before the original offset is acknowledged.
         /// </summary>
         /// <param name="message">The message to requeue.</param>
         /// <param name="delay">Delay before the message should be redelivered.</param>
@@ -741,19 +747,25 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
         {
             delay ??= TimeSpan.Zero;
             var partitionOffset = ExtractPartitionOffset(message);
+            EnsureRequeueProducer();
             CleanBagForResend(message);
-
-            if (delay > TimeSpan.Zero)
+            try
             {
-                EnsureRequeueProducer();
-                _requeueProducer!.SendWithDelay(message, delay);
+                if (delay > TimeSpan.Zero)
+                {
+                    _requeueProducer!.SendWithDelay(message, delay);
+                }
+                else
+                {
+                    BrighterAsyncContext.Run(() => _requeueProducer!.PublishAsync(message, RetryDestination(message, partitionOffset),
+                        CancellationToken.None, requirePersistence: true));
+                }
             }
-            else
+            catch
             {
-                // Kafka streams are immutable — immediate requeue must produce a new message
-                EnsureRequeueProducer();
-                _requeueProducer!.Send(message);
-                _requeueProducer.Flush();
+                if (partitionOffset != null)
+                    message.Header.Bag[HeaderNames.PARTITION_OFFSET] = partitionOffset;
+                throw;
             }
 
             AcknowledgeOffset(partitionOffset);
@@ -764,7 +776,7 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
         /// Requeues the specified message. Kafka streams are immutable, so requeue publishes a new
         /// message to the same topic via a lazily-created producer. When a delay is specified and a
         /// scheduler is configured, the producer delegates to the scheduler for delayed redelivery.
-        /// For immediate requeue (zero or null delay) the message is produced directly and flushed.
+        /// For immediate requeue (zero or null delay) the broker must confirm the replacement before the original offset is acknowledged.
         /// </summary>
         /// <param name="message">The message to requeue.</param>
         /// <param name="delay">Delay before the message should be redelivered.</param>
@@ -774,19 +786,25 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
         {
             delay ??= TimeSpan.Zero;
             var partitionOffset = ExtractPartitionOffset(message);
+            EnsureRequeueProducer();
             CleanBagForResend(message);
-
-            if (delay > TimeSpan.Zero)
+            try
             {
-                EnsureRequeueProducer();
-                await _requeueProducer!.SendWithDelayAsync(message, delay, cancellationToken);
+                if (delay > TimeSpan.Zero)
+                {
+                    await _requeueProducer!.SendWithDelayAsync(message, delay, cancellationToken);
+                }
+                else
+                {
+                    await _requeueProducer!.PublishAsync(message, RetryDestination(message, partitionOffset),
+                        cancellationToken, requirePersistence: true);
+                }
             }
-            else
+            catch
             {
-                // Kafka streams are immutable — immediate requeue must produce a new message
-                EnsureRequeueProducer();
-                await _requeueProducer!.SendAsync(message, cancellationToken);
-                _requeueProducer.Flush(cancellationToken);
+                if (partitionOffset != null)
+                    message.Header.Bag[HeaderNames.PARTITION_OFFSET] = partitionOffset;
+                throw;
             }
 
             AcknowledgeOffset(partitionOffset);
@@ -1027,6 +1045,11 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
             }
         }
         
+        private RoutingKey RetryDestination(Message message, TopicPartitionOffset? partitionOffset)
+            => WireMapping?.IsMapped(WireField.Topic) == true && partitionOffset != null
+                ? new RoutingKey(partitionOffset.Topic)
+                : message.Header.Topic;
+
         private void EnsureRequeueProducer()
         {
             LazyInitializer.EnsureInitialized(ref _requeueProducer, ref _requeueProducerInitialized,
@@ -1035,7 +1058,7 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
                     if (Topic is null)
                         throw new ConfigurationException("Cannot create requeue producer: Topic is not configured.");
 
-                    var producer = CreateProducer(Topic)
+                    var producer = CreateProducer(Topic, mapToWire: MapToWire, wireMapping: WireMapping)
                         ?? throw new ConfigurationException(
                             $"Failed to create requeue producer for topic {Topic}. Check broker connectivity and configuration.");
                     producer.Scheduler = _scheduler;
@@ -1043,11 +1066,14 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
                 });
         }
 
-        private KafkaMessageProducer? CreateProducer(RoutingKey topic, Action<ILogger, Exception>? logError = null)
+        private KafkaMessageProducer? CreateProducer(RoutingKey topic, Action<ILogger, Exception>? logError = null,
+            Func<Message, KafkaRecord, KafkaRecord>? mapToWire = null, WireMessageMapping? wireMapping = null)
         {
             var publication = new KafkaPublication
             {
                 Topic = topic,
+                MapToWire = mapToWire,
+                WireMapping = wireMapping,
                 NumPartitions = NumPartitions,
                 ReplicationFactor = ReplicationFactor,
                 MessageTimeoutMs = 2000,

@@ -31,6 +31,46 @@ namespace Paramore.Brighter.MessagingGateway.AzureServiceBus
         public static readonly string[] ReservedHeaders = [LockTokenHeaderBagKey, SequenceNumberBagKey, MessageTypeHeaderBagKey, HandledCountHeaderBagKey, ReplyToHeaderBagKey, SessionIdKey
         ];
 
+        internal static void ValidateWireMapping(WireMessageMapping? mapping)
+        {
+            if (mapping == null) return;
+            mapping.ValidateAttributes((field, key) =>
+            {
+                ValidateWireKey(key);
+                ValidateRequiredTarget(field, key);
+                if (mapping.MapsBag(key))
+                    throw new ConfigurationException($"The bag and attribute targets share the same wire header '{key}'.");
+            });
+            mapping.ValidateBagKeys(ValidateWireKey);
+            mapping.ValidateBagTargets(ValidateRequiredTarget);
+        }
+
+        private static void ValidateRequiredTarget(WireField field, string key)
+        {
+            var required = key switch
+            {
+                MessageTypeHeaderBagKey => WireField.MessageType,
+                CloudEventsId => WireField.MessageId,
+                CloudEventsType => WireField.Type,
+                CloudEventsSource => WireField.Source,
+                CloudEventsSpecVersion => WireField.SpecVersion,
+                CloudEventsContentType => WireField.ContentType,
+                CloudEventsTime => WireField.TimeStamp,
+                CloudEventsParitionKey => WireField.PartitionKey,
+                _ => null
+            };
+            if (key == HandledCountHeaderBagKey || (required != null && required != field))
+                throw new ConfigurationException($"The wire header '{key}' is required by the gateway.");
+        }
+
+        private static void ValidateWireKey(string key)
+        {
+            if (MessageHeader.IsLocalHeader(key) || IsBagKey(key, LockTokenHeaderBagKey)
+                || IsBagKey(key, SequenceNumberBagKey) || IsBagKey(key, SessionIdKey)
+                || IsBagKey(key, Message.OriginalMessageIdHeaderName))
+                throw new ConfigurationException($"'{key}' is reserved for Service Bus delivery.");
+        }
+
         /// <summary>
         /// Does a header bag <paramref name="key"/> refer to the reserved key <paramref name="reservedKey"/>?
         /// Brighter's Outbox serializes the bag with <see cref="JsonSerialisationOptions.Options"/>, whose

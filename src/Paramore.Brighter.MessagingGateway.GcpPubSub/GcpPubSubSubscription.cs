@@ -9,6 +9,23 @@ namespace Paramore.Brighter.MessagingGateway.GcpPubSub;
 /// </summary>
 public class GcpPubSubSubscription : Subscription, IUseBrighterDeadLetterSupport, IUseBrighterInvalidMessageSupport, IAmADeliveryCountingSubscription
 {
+    /// <inheritdoc />
+    public override WireMessageMapping? WireMapping
+    {
+        get => base.WireMapping;
+        set
+        {
+            HeaderNames.ValidateWireMapping(value);
+            base.WireMapping = value;
+        }
+    }
+
+    /// <summary>
+    /// Normalizes the native message before Brighter reads its headers and body. Broker settlement uses the original delivery.
+    /// </summary>
+    /// <value>A delegate returning the <see cref="PubsubMessage"/> to decode, or <see langword="null"/> to use the gateway's decoder.</value>
+    public Func<PubsubMessage, PubsubMessage>? MapFromWire { get; set; }
+
     /// <summary>
     /// Gets the Google Cloud Project ID where the subscription and its topic reside.
     /// If null, the default project ID from the connection will be used.

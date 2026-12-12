@@ -38,11 +38,18 @@ namespace Paramore.Brighter.MessagingGateway.AWSSQS;
 
 public class SnsMessagePublisher
 {
+    private readonly SnsPublication? _publication;
     private readonly string _topicArn;
     private readonly AmazonSimpleNotificationServiceClient _client;
 
     public SnsMessagePublisher(string topicArn, AmazonSimpleNotificationServiceClient client)
+        : this(topicArn, client, null)
     {
+    }
+
+    internal SnsMessagePublisher(string topicArn, AmazonSimpleNotificationServiceClient client, SnsPublication? publication)
+    {
+        _publication = publication;
         _topicArn = topicArn;
         _client = client;
     }
@@ -63,12 +70,26 @@ public class SnsMessagePublisher
 
     private PublishRequest CreatePublishRequest(Message message)
     {
-        var publishRequest = new PublishRequest(_topicArn, message.Body.Value, message.Header.Subject);
+        Dictionary<string, string>? attributes = null;
+        var projected = _publication?.WireMapping?.Write(message, out attributes) ?? message;
+        var publishRequest = new PublishRequest(_topicArn, projected.Body.Value, projected.Header.Subject);
         
         ConfigureFifoSettings(message, publishRequest);
 
-        var cloudEventHeadersJson = CreateCloudEventHeadersJson(message);
-        publishRequest.MessageAttributes = BuildMessageAttributes(message, cloudEventHeadersJson);
+        publishRequest.MessageAttributes = BuildMessageAttributes(projected);
+
+        if (attributes != null)
+            foreach (var attribute in attributes)
+                publishRequest.MessageAttributes[attribute.Key] = new MessageAttributeValue { DataType = "String", StringValue = attribute.Value };
+
+        if (_publication?.MapToWire is { } map)
+            publishRequest = map(message, publishRequest) ?? throw new ConfigurationException("MapToWire returned a null AWS request.");
+
+        AwsWireAttributes.ValidateValues(_publication?.WireMapping, name =>
+            publishRequest.MessageAttributes?.TryGetValue(name, out var attribute) == true ? attribute?.StringValue : null);
+
+        if (_publication?.WireMapping != null)
+            AwsWireAttributes.CheckAttributeCount(publishRequest.MessageAttributes?.Count ?? 0);
 
         return publishRequest;
     }
@@ -87,13 +108,12 @@ public class SnsMessagePublisher
         }
     }
 
-    private Dictionary<string, MessageAttributeValue> BuildMessageAttributes(Message message, string cloudEventHeadersJson)
+    private Dictionary<string, MessageAttributeValue> BuildMessageAttributes(Message message)
     {
         var contentType = message.Header.ContentType ?? new ContentType(MediaTypeNames.Text.Plain);
         var messageAttributes = new Dictionary<string, MessageAttributeValue>
         {
             [HeaderNames.Id] = new (){ StringValue = message.Header.MessageId, DataType = "String" },
-            [HeaderNames.CloudEventHeaders] = new() { StringValue = cloudEventHeadersJson, DataType = "String" },
             [HeaderNames.Topic] = new() { StringValue = _topicArn, DataType = "String" },
 #pragma warning disable CS0618 // Preserve the legacy message type for transport compatibility.
             [HeaderNames.MessageType] = new() { StringValue = message.Header.MessageType.ToString(), DataType = "String" },
@@ -114,10 +134,17 @@ public class SnsMessagePublisher
         var bagJson = JsonSerializer.Serialize(message.Header.BagWithoutLocalHeaders(), JsonSerialisationOptions.Options);
         messageAttributes[HeaderNames.Bag] = new MessageAttributeValue { StringValue = Convert.ToString(bagJson), DataType = "String" };
 
+        var cloudEvents = CreateCloudEventHeaders(message);
+        AwsWireAttributes.RemoveEmptyMappedFields(cloudEvents, _publication?.WireMapping);
+        messageAttributes.Add(HeaderNames.CloudEventHeaders, new MessageAttributeValue
+        {
+            DataType = "String",
+            StringValue = JsonSerializer.Serialize(cloudEvents, JsonSerialisationOptions.Options)
+        });
         return messageAttributes;
     }
 
-    private static string CreateCloudEventHeadersJson(Message message)
+    private static Dictionary<string, string> CreateCloudEventHeaders(Message message)
     {
         var contentType = message.Header.ContentType ?? new ContentType(MediaTypeNames.Text.Plain);
         var cloudEventHeaders = new Dictionary<string, string>
@@ -146,7 +173,6 @@ public class SnsMessagePublisher
         if (message.Header.TraceState != null)
             cloudEventHeaders[HeaderNames.TraceState] = message.Header.TraceState.Value;
 
-        var cloudEventHeadersJson = JsonSerializer.Serialize(cloudEventHeaders, JsonSerialisationOptions.Options);
-        return cloudEventHeadersJson;
+        return cloudEventHeaders;
     }
 }

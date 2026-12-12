@@ -26,6 +26,8 @@ using System;
 using Confluent.Kafka;
 using Microsoft.Extensions.Logging;
 
+using KafkaRecord = Confluent.Kafka.Message<string, byte[]>;
+
 namespace Paramore.Brighter.MessagingGateway.Kafka
 {
     /// <summary>
@@ -33,6 +35,29 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
     /// </summary>
     public class KafkaSubscription : Subscription, IUseBrighterDeadLetterSupport, IUseBrighterInvalidMessageSupport
     {
+        /// <inheritdoc />
+        public override WireMessageMapping? WireMapping
+        {
+            get => base.WireMapping;
+            set
+            {
+                HeaderNames.ValidateWireMapping(value);
+                base.WireMapping = value;
+            }
+        }
+
+        /// <summary>
+        /// Customizes the native message when the consumer republishes to this subscription's topic on requeue.
+        /// </summary>
+        /// <value>A delegate returning the <see cref="KafkaRecord"/> to send, or <see langword="null"/> to use the gateway's encoder.</value>
+        public Func<Message, KafkaRecord, KafkaRecord>? MapToWire { get; set; }
+
+        /// <summary>
+        /// Normalizes the native message before Brighter reads its headers and body. Broker settlement uses the original delivery.
+        /// </summary>
+        /// <value>A delegate returning the <see cref="KafkaRecord"/> to decode, or <see langword="null"/> to use the gateway's decoder.</value>
+        public Func<KafkaRecord, KafkaRecord>? MapFromWire { get; set; }
+
         /// <summary>
         /// The routing key used for the Dead Letter Channel
         /// </summary>

@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Data.Common;
 using System.IO;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -11,7 +12,6 @@ using Paramore.Brighter.JsonConverters;
 using Paramore.Brighter.Logging;
 using Paramore.Brighter.PostgreSql;
 using Paramore.Brighter.Observability;
-using JsonSerializer = System.Text.Json.JsonSerializer;
 
 namespace Paramore.Brighter.MessagingGateway.Postgres;
 
@@ -31,6 +31,7 @@ public partial class PostgresMessageConsumer(
 
     private static readonly ILogger s_logger = ApplicationLogging.CreateLogger<PostgresMessageConsumer>();
     private readonly RelationalDatabaseConfiguration _configuration = configuration;
+    private readonly WireMessageMapping? _wireMapping = JsonWireMessage.Validate(subscription.WireMapping);
     private readonly PostgreSqlConnectionProvider _connectionProvider = new(configuration);
     private readonly RoutingKey? _deadLetterRoutingKey = deadLetterRoutingKey;
     private readonly RoutingKey? _invalidMessageRoutingKey = invalidMessageRoutingKey;
@@ -156,7 +157,12 @@ public partial class PostgresMessageConsumer(
             var messages = new List<Message>(BufferSize);
             while (await reader.ReadAsync(cancellationToken))
             {
-                if (HasLargeMessage)
+                if (_wireMapping != null || subscription.MapFromWire != null)
+                {
+                    var wire = await reader.GetFieldValueAsync<string>(3, cancellationToken);
+                    messages.Add(DecodeMapped(wire, reader.GetInt64(0)));
+                }
+                else if (HasLargeMessage)
                 {
                     messages.Add(await ToLargeMessageAsync(reader,cancellationToken));
                 }
@@ -349,7 +355,7 @@ public partial class PostgresMessageConsumer(
 
             command.CommandText = $"UPDATE \"{SchemaName}\".\"{TableName}\" SET \"visible_timeout\" = CURRENT_TIMESTAMP + $1, \"content\" = $2 WHERE \"id\" = $3";
             command.Parameters.Add(new NpgsqlParameter { Value = delay ?? TimeSpan.Zero });
-            command.Parameters.Add(new NpgsqlParameter { Value = JsonSerializer.Serialize(message, JsonSerialisationOptions.Options), NpgsqlDbType = DbType});
+            command.Parameters.Add(new NpgsqlParameter { Value = PostgresPublication.Encode(message, _wireMapping, subscription.MapToWire, isRequeue: true), NpgsqlDbType = DbType});
             command.Parameters.Add(new NpgsqlParameter { Value = receiptHandle });
             await command.ExecuteNonQueryAsync(cancellationToken);
             
@@ -422,7 +428,10 @@ public partial class PostgresMessageConsumer(
             var messages = new List<Message>(BufferSize);
             while (reader.Read())
             {
-                messages.Add(HasLargeMessage ? ToLargeMessage(reader) : ToMessage(reader));
+                if (_wireMapping != null || subscription.MapFromWire != null)
+                    messages.Add(DecodeMapped(reader.GetString(3), reader.GetInt64(0)));
+                else
+                    messages.Add(HasLargeMessage ? ToLargeMessage(reader) : ToMessage(reader));
             }
             
             if (messages.Count == 0)
@@ -462,7 +471,7 @@ public partial class PostgresMessageConsumer(
             command.CommandText = $"UPDATE \"{SchemaName}\".\"{TableName}\" SET \"visible_timeout\" = CURRENT_TIMESTAMP + $1, \"content\" = $2 WHERE \"id\" = $3";
 
             command.Parameters.Add(new NpgsqlParameter { Value = delay ?? TimeSpan.Zero });
-            command.Parameters.Add(new NpgsqlParameter { Value = JsonSerializer.Serialize(message, JsonSerialisationOptions.Options), NpgsqlDbType = DbType });
+            command.Parameters.Add(new NpgsqlParameter { Value = PostgresPublication.Encode(message, _wireMapping, subscription.MapToWire, isRequeue: true), NpgsqlDbType = DbType });
             command.Parameters.Add(new NpgsqlParameter { Value = receiptHandle });
             command.ExecuteNonQuery();
             
@@ -492,7 +501,7 @@ public partial class PostgresMessageConsumer(
         var id = reader.GetInt64(0);
         var content = reader.GetFieldValue<byte[]>(3);
         var message = JsonSerializer.Deserialize<Message>(content, JsonSerialisationOptions.Options)!;
-        
+
         message.Header.Bag["ReceiptHandle"] = id;
         return message;
     }
@@ -531,6 +540,26 @@ public partial class PostgresMessageConsumer(
         return message;
     }
     
+    private Message DecodeMapped(string wire, long receiptHandle)
+    {
+        Message message;
+        try
+        {
+            var envelope = subscription.MapFromWire is { } normalize
+                ? normalize(wire) ?? throw new InvalidOperationException("MapFromWire must return a PostgreSQL message envelope.")
+                : wire;
+            message = JsonWireMessage.Read(envelope, subscription.RoutingKey, _wireMapping);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Log.CouldNotMapWireMessage(s_logger, exception, QueueName);
+            message = new Message(MessageHeader.FailureMessageHeader(subscription.RoutingKey, Id.Random()), new MessageBody(wire));
+        }
+
+        message.Header.Bag["ReceiptHandle"] = receiptHandle;
+        return message;
+    }
+
     private static PostgresMessageProducer? CreateProducer(RelationalDatabaseConfiguration config, RoutingKey routingKey)
     {
         try
@@ -620,6 +649,9 @@ public partial class PostgresMessageConsumer(
 
     private static partial class Log
     {
+        [LoggerMessage(LogLevel.Warning, "Could not map the incoming PostgreSQL payload from queue {Queue}")]
+        public static partial void CouldNotMapWireMessage(ILogger logger, Exception exception, string queue);
+
         [LoggerMessage(LogLevel.Information, "PostgresPullMessageConsumer: Deleted the message {Id} with receipt handle {ReceiptHandle} on the queue {QueueName}")]
         public static partial void DeletedMessage(ILogger logger, string id, object receiptHandle, string queueName);
         

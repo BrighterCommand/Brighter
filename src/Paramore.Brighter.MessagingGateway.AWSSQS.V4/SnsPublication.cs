@@ -21,6 +21,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE. */
 #endregion
 
+using System;
+using Amazon.SimpleNotificationService.Model;
+
 namespace Paramore.Brighter.MessagingGateway.AWSSQS.V4;
 
 /// <summary>
@@ -32,6 +35,21 @@ namespace Paramore.Brighter.MessagingGateway.AWSSQS.V4;
 /// </remarks>
 public class SnsPublication : Publication
 {
+    /// <summary>Customizes the completed AWS request before it is sent.</summary>
+    /// <value>A delegate returning the <see cref="PublishRequest"/> to send, or <see langword="null"/> to use the gateway's encoder.</value>
+    public Func<Message, PublishRequest, PublishRequest>? MapToWire { get; set; }
+
+    /// <inheritdoc />
+    public override WireMessageMapping? WireMapping
+    {
+        get => base.WireMapping;
+        set
+        {
+            AwsWireAttributes.Validate(value);
+            base.WireMapping = value;
+        }
+    }
+
     /// <summary>
     /// Creates a publication for an SNS Topic
     /// </summary>

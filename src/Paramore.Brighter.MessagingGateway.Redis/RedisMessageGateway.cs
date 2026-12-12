@@ -23,6 +23,7 @@ THE SOFTWARE. */
 #endregion
 
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using ServiceStack.Redis;
 
@@ -30,6 +31,14 @@ namespace Paramore.Brighter.MessagingGateway.Redis
 {
     public class RedisMessageGateway
     {
+        private const string NEXT_ID = "nextid";
+
+        internal long IncrementMessageCounter(IRedisClient client)
+            => client.IncrementValue(Topic + "." + NEXT_ID);
+
+        internal ValueTask<long> IncrementMessageCounterAsync(IRedisClientAsync client, CancellationToken cancellationToken)
+            => client.IncrementValueAsync(Topic + "." + NEXT_ID, cancellationToken);
+
         protected TimeSpan MessageTimeToLive;
         protected RoutingKey Topic;
         private readonly RedisMessagingGatewayConfiguration _gatewayConfiguration;
@@ -61,6 +70,13 @@ namespace Paramore.Brighter.MessagingGateway.Redis
             using var redisMessageFactory = new RedisMessagePublisher();
             string redisMessage = redisMessageFactory.Create(message);
             return redisMessage;
+        }
+
+        internal static string CreateRedisMessage(Message message, WireMessageMapping? mapping, Func<Message, string, string>? mapToWire, bool isRequeue = false)
+        {
+            var envelope = JsonWireMessage.Write(message, mapping, CreateRedisMessage, isRequeue: isRequeue);
+            return mapToWire is null ? envelope : mapToWire(message, envelope)
+                ?? throw new InvalidOperationException("The publication wire mapping returned a null payload.");
         }
         
         /// <summary>
