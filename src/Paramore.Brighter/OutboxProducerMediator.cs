@@ -1129,6 +1129,27 @@ namespace Paramore.Brighter
             return _producerRegistry.LookupBy(topic, message.Header.Type, requestContext);
         }
 
+        // Returns null when a sweep should skip the topic, so that one unroutable message cannot block the rest.
+        // An explicit clear still throws, as the exception is its caller's only signal; so does an empty registry.
+        private IAmAMessageProducer? LookupProducerOrSkipInSweep(
+            Func<IAmAMessageProducer> lookup,
+            RoutingKey wireTopic,
+            OutboxClearSource clearSource,
+            DispatchSpans dispatchSpans)
+        {
+            try
+            {
+                return lookup();
+            }
+            catch (ConfigurationException ex) when (clearSource == OutboxClearSource.Sweeper && _producerRegistry.Producers.Any())
+            {
+                Log.NoMatchingProducerForTopic(s_logger, wireTopic.Value, ex);
+                dispatchSpans.RecordError(_tracer, ex);
+                TripTopic(wireTopic);
+                return null;
+            }
+        }
+
         private void Dispatch(IEnumerable<Message> posts, RequestContext requestContext, OutboxClearSource clearSource, Dictionary<string, object>? args = null)
         {
             var parentSpan = requestContext.Span;
@@ -1218,7 +1239,11 @@ namespace Paramore.Brighter
 
                 foreach (var topicBatch in messagesByTopic)
                 {
-                    var producer = _producerRegistry.LookupBy(topicBatch.Key.LookupTopic, topicBatch.Key.LookupType);
+                    var producer = LookupProducerOrSkipInSweep(
+                        () => _producerRegistry.LookupBy(topicBatch.Key.LookupTopic, topicBatch.Key.LookupType),
+                        topicBatch.Key.WireTopic, clearSource, dispatchSpans);
+                    if (producer is null) continue;
+
                     var span = _tracer?.CreateProducerSpan(producer.Publication, null, requestContext.Span,
                         _instrumentationOptions);
 
@@ -1346,7 +1371,11 @@ namespace Paramore.Brighter
                     // a mapper overrode it (e.g. Reply messages routed to a dynamic reply address).
                     Log.DecoupledInvocationOfMessage(s_logger, message.Header.Topic.Value, message.Id.Value);
 
-                    var producer = LookupProducer(message, requestContext);
+                    var producer = LookupProducerOrSkipInSweep(
+                        () => LookupProducer(message, requestContext),
+                        message.Header.Topic, clearSource, dispatchSpans);
+                    if (producer is null) continue;
+
                     var span = _tracer?.CreateProducerSpan(producer.Publication, message, parentSpan,
                         _instrumentationOptions);
                     producer.Span = span;
@@ -1758,6 +1787,9 @@ namespace Paramore.Brighter
             
             [LoggerMessage(LogLevel.Error, "Error while dispatching from outbox")]
             public static partial void ErrorWhileDispatchingFromOutbox(ILogger logger, Exception exception);
+
+            [LoggerMessage(LogLevel.Error, "No matching producer found for topic {Topic}; leaving its message(s) in the outbox and continuing the sweep")]
+            public static partial void NoMatchingProducerForTopic(ILogger logger, string topic, Exception exception);
             
             [LoggerMessage(LogLevel.Information, "Skipping dispatch of messages as another thread is running")]
             public static partial void SkippingDispatchOfMessages(ILogger logger);
