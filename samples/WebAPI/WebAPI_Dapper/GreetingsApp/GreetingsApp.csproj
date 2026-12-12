@@ -13,8 +13,7 @@
     <PackageReference Include="DapperExtensions"/>
     <PackageReference Include="Npgsql"/>
     <PackageReference Include="Paramore.Darker"/>
-    <PackageReference Include="Paramore.Darker.Policies"/>
-    <PackageReference Include="Paramore.Darker.QueryLogging"/>
+    <PackageReference Include="Paramore.Darker.Extensions.DependencyInjection"/>
     <PackageReference Include="Polly.Contrib.WaitAndRetry"/>
   </ItemGroup>
 

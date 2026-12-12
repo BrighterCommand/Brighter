@@ -12,8 +12,7 @@
     <PackageReference Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting"/>
     <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore"/>
-    <PackageReference Include="Paramore.Darker.AspNetCore"/>
-    <PackageReference Include="Paramore.Darker.Policies"/>
+    <PackageReference Include="Paramore.Darker.Extensions.AspNetCore"/>
     <PackageReference Include="Swashbuckle.AspNetCore"/>
   </ItemGroup>
 
