@@ -27,11 +27,9 @@ using System.Threading.Tasks;
 
 namespace Paramore.Brighter.Outbox.Sqlite;
 
-// Runs a Sqlite call on the thread pool so that a cancelled token ends the wait for it: Microsoft.Data.Sqlite runs a
-// step that is blocked on a lock synchronously, so the token cannot interrupt it. The call keeps its thread until it
-// ends. While an abandoned call has not ended, a later call with a token that can be cancelled waits for it first,
-// and ends with OperationCanceledException without running if its own token is cancelled first. A token that cannot
-// be cancelled runs the call inline, unless the guard offloads uncancellable calls too.
+// Microsoft.Data.Sqlite blocks synchronously on a lock, so a token cannot interrupt it. This runs the call on the thread
+// pool and abandons the wait when the token is cancelled; the call keeps its thread until it ends, and a later
+// cancellable call waits for it first. A token that cannot be cancelled runs inline unless offloadUncancellableCalls is set.
 internal sealed class SqliteAbandonOnCancelGuard(bool offloadUncancellableCalls = false)
 {
     private readonly object _abandonedLock = new();

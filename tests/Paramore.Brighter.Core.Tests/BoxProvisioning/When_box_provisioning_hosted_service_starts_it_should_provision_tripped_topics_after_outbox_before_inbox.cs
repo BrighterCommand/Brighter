@@ -42,11 +42,10 @@ public class BoxProvisioningHostedServiceStartsTests
         var trippedTopicsProvisioner = new OrderTrackingBoxProvisioner(BoxType.TrippedTopics, callOrder);
         var outboxProvisioner = new OrderTrackingBoxProvisioner(BoxType.Outbox, callOrder);
 
-        // Deliberately register in the reverse of the expected order
-        var provisioners = new List<IAmABoxProvisioner> { inboxProvisioner, trippedTopicsProvisioner, outboxProvisioner };
+        var provisionersRegisteredInReverseOfExpectedOrder = new List<IAmABoxProvisioner> { inboxProvisioner, trippedTopicsProvisioner, outboxProvisioner };
 
         var hostedService = new BoxProvisioningHostedService(
-            provisioners,
+            provisionersRegisteredInReverseOfExpectedOrder,
             NullLogger<BoxProvisioningHostedService>.Instance
         );
 
