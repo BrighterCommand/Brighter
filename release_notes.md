@@ -2,6 +2,16 @@
 
 ## Master
 
+### SNS FIFO topic with an SQS Standard queue (#4637)
+
+A PubSub `SqsSubscription` in the AWS SDK V3 and V4 gateways can now subscribe a Standard queue
+to a FIFO topic, which SNS has supported since 2023. Previously the subscription threw
+`InvalidOperationException` unless the queue and topic types matched. The Standard queue gives
+best-effort ordering and at-least-once delivery, not the strict ordering and exactly-once delivery
+of a FIFO queue. A Standard topic with a FIFO queue is still rejected, because SNS cannot deliver
+from a Standard topic to a FIFO queue. `ChannelFactory` now names the topic from the topic's type
+rather than the queue's, so a FIFO topic is found by name, convention or ARN whichever queue type
+subscribes to it.
 ### RabbitMQ queue-targeted retries (#4594)
 
 RMQ.Sync and RMQ.Async now default to native RabbitMQ retries with durable quorum waiting queues, fixed TTLs and dead-letter routing. The consumer acknowledges the original **after RabbitMQ confirms the retry was routed**. For delayed retries, this confirms acceptance by the first waiting queue. On a retry scheduling failure, the pump holds the original on its open delivery channel and retries the transfer after `DontAckDelay`. This preserves a quorum queue’s delivery budget during routing outages. Shutdown releases the original for redelivery. An invalid RabbitMQ requeue configuration or out-of-range delay stops the message pump for operator correction. Retries preserve AMQP priority, application ID, content encoding and fractional CloudEvents timestamps. Acknowledgement failure after a successful publish can produce duplicates.
