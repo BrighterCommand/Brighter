@@ -2,6 +2,14 @@
 
 ## Master
 
+### Quartz scheduler jobs no longer fail after a successful send (#4828)
+
+`QuartzBrighterJob.Execute` now returns after it sends a `FireSchedulerMessage` or
+`FireSchedulerRequest`. It used to fall through to its "No message or request found in the job"
+`InvalidOperationException` every time, so Quartz recorded each scheduled job as failed even
+though the message or request had been sent. The exception is now thrown only when the job holds
+neither.
+
 ### SNS FIFO topic with an SQS Standard queue (#4637)
 
 A PubSub `SqsSubscription` in the AWS SDK V3 and V4 gateways can now subscribe a Standard queue
