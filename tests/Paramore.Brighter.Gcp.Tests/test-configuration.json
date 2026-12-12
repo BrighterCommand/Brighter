@@ -58,12 +58,14 @@
     "SpannerBinary": {
       "Transaction": "System.Data.Common.DbTransaction",
       "OutboxProvider": "SpannerBinaryOutboxProvider",
+      "SupportsTopicCounting": true,
       "Category": "Spanner",
       "CollectionName": "Spanner"
     },
     "SpannerText": {
       "Transaction": "System.Data.Common.DbTransaction",
       "OutboxProvider": "SpannerTextOutboxProvider",
+      "SupportsTopicCounting": true,
       "Category": "Spanner",
       "CollectionName": "Spanner"
     }
