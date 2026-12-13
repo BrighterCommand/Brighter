@@ -107,6 +107,11 @@ public class BlockedPerTopicCountTests
                     () => readings.GetTotal(StaleMessageCount.Overall, StaleMeasurementOutcome.Completed) >= dueTimes,
                     TimeSpan.FromSeconds(5));
             }
+            if (now == blockedAt)
+            {
+                var started = SpinWait.SpinUntil(() => outbox.TopicCountCalls.Count > 0, TimeSpan.FromSeconds(5));
+                Assert.True(started);
+            }
             if (now == deadline)
             {
                 SpinWait.SpinUntil(() => IsTopicCountCancelled(outbox), TimeSpan.FromSeconds(5));
