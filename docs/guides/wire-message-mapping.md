@@ -10,7 +10,8 @@ An order partner expects the W3C trace parent in a native attribute named `x-tra
 var mapping = new WireMessageMapping()
     .Map(WireField.TraceParent, WireTarget.Attribute("x-trace-id"))
     .Map(WireField.TraceState, WireTarget.Body("metadata", "traceState"))
-    .Map(WireField.Baggage, WireTarget.Bag("order-context"));
+    .Map(WireField.Baggage, WireTarget.Bag("order-context"))
+    .Map(WireField.ReplyTo, WireTarget.Bag("reply-address"));
 
 var publication = new SqsPublication(new ChannelName(queueName))
 {
@@ -26,7 +27,7 @@ var subscription = new SqsSubscription<OrderPlaced>(
 };
 ```
 
-Register the publication and subscription with the application as usual. Either can be configured independently. The producer applies the rules at dispatch, after trace propagation, to a copy of the Brighter message. The persisted outbox message retains its original headers and body. The consumer restores the fields before passing the message to the application. If an alias is absent, the reader retains the field decoded by the gateway. This allows readers to be deployed ahead of writers.
+Register the publication and subscription with the application as usual. Either can be configured independently. The producer applies the rules at dispatch, after trace propagation, to a copy of the Brighter message. The persisted outbox message retains its original headers and body. The consumer restores the fields before passing the message to the application. An inbound non-string JSON alias supplies its JSON text. If an alias is absent or null, the reader retains the field decoded by the gateway. This allows readers to be deployed ahead of writers.
 
 Mappings are immutable. Each call to `Map` returns a new mapping. You can also map application metadata, for example `.Map(WireField.CorrelationId, WireTarget.Attribute("order-reference"))` or `.Map(WireField.Bag("tenant"), WireTarget.Body("customer", "tenantId"))`.
 
@@ -36,7 +37,7 @@ Bag strings retain their exact spelling while they remain strings. An outbox can
 | --- | --- |
 | `WireTarget.Attribute("name")` | One native string attribute, header or user property. Supported by AWS, Azure Service Bus, Google Pub/Sub, Kafka, RabbitMQ and RocketMQ. |
 | `WireTarget.Bag("name")` | A textual entry in the gateway's representation of the Brighter bag. AWS carries this bag in a JSON attribute. Some brokers flatten bag entries into application headers. |
-| `WireTarget.Body("metadata", "trace")` | A string at `{"metadata":{"trace":"…"}}` in the application JSON object. Each argument is a literal property name. Requires a UTF-8 or ASCII JSON object. |
+| `WireTarget.Body("metadata", "trace")` | A string at `{"metadata":{"trace":"…"}}` in the application JSON object. Each argument is a literal property name. Requires a UTF-8 or ASCII JSON object with unique property names at each level. |
 
 The rules relocate optional fields such as trace context, correlation ID, reply address and subject. For identity and routing fields, such as message ID, topic and partition key, the writer also keeps the canonical value the broker or the default encoder needs. The consumer keeps the application JSON, including mapped fields. Duplicate rules, overlapping JSON paths and reserved settlement keys are configuration errors. On gateways that flatten the bag into broker headers, a bag destination and an attribute destination must have distinct names. If you clear a mapped field before republishing, the writer removes its previous alias from the outgoing headers.
 
@@ -44,7 +45,7 @@ A mapped application bag entry preserves an empty string (`""`) in JSON, in anot
 
 ## Transport details
 
-- Both AWS SDK packages support direct SQS and SNS-to-SQS with raw or wrapped delivery. SQS and raw SNS-to-SQS allow ten message attributes in total, including Brighter's defaults. An SNS publication with a declarative mapping checks the final count because an over-limit message can be dropped for raw subscribers. Bag and body fields can share existing wire containers. [Amazon SQS message metadata](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-message-metadata.html)
+- Both AWS SDK packages support direct SQS and SNS-to-SQS with raw or wrapped delivery. SQS and raw SNS-to-SQS allow ten message attributes in total, including Brighter's defaults. The publication validates the worst-case count, including all optional canonical attributes. In the example, moving ReplyTo into the bag frees a slot for x-trace-id. A writer callback is checked against the limit after it returns. Bag and body fields can share existing wire containers. [Amazon SQS message metadata](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-message-metadata.html)
 - SQL Server, PostgreSQL, Redis and MQTT 3.1.1 carry the message in a single payload. Use bag or body destinations on these gateways. With a body rule, the wire payload is the application JSON object and Brighter's other headers travel under a reserved top-level `$brighter` property. A consumer can also read a partner's plain object without that property. For example, map `WireField.MessageId` to the partner's event ID to retain its identity. A bag-only mapping retains the gateway's usual envelope. Previously stored native text or binary messages can still be consumed and retried with their original bodies.
 - MQTT immediate retries publish to the exact broker topic that delivered the message, including the full prefix. The writer can encode a different logical topic in the payload. For a delayed MQTT retry, configure the external scheduler’s publisher with the physical destination and mapping.
 - RabbitMQ native retries target the original queue. When decoding fails, rejecting an unacceptable delivery forwards the original bytes and rejection metadata to the invalid route. The gateway acknowledges the source after the broker confirms routing. If the route is unbound, the source remains available for redelivery.
@@ -73,3 +74,10 @@ When both settings are present, the SQS reader applies the subscription's rules 
 | MQTT | Write an `MqttApplicationMessage` or decode a received packet to a Brighter `Message`. |
 | RocketMQ | Write an SDK `Message` or decode a `MessageView` to a Brighter `Message`. |
 | SQL Server, PostgreSQL and Redis | Customize the serialized wire content on send, or normalize it for the gateway's decoder on receive. |
+
+
+## Dispatch failures and bulk tracing
+
+A WireMappingException leaves the stored message outstanding. The diagnostic identifies its ID, publication topic and encoding error. Correct the data or mapping and run the sweep again. If every message on a full page fails encoding, the sweeper checks the next page so later messages can still be sent. Each new sweep starts at the first page and retries outstanding rows. The default outbox pipeline applies transient backoff to broker errors.
+
+Azure Service Bus and Google Pub/Sub preserve their existing unmapped bulk behavior. Single sends and mapped bulk sends inject the producer context. An unmapped bulk send carries the trace fields already on the message. Use a configured mapping if a partner needs the dispatch span on a bulk publish.

@@ -2,6 +2,18 @@
 
 ## Master
 
+### User-defined wire mapping (#4170)
+
+Publications and subscriptions can project Brighter metadata into partner headers or payloads. Deploy readers before writers when switching a single-payload gateway to a body rule. A deterministic encoding failure leaves its outbox row outstanding and logs the message ID and topic so the other rows can progress. [Wire mapping guide](docs/guides/wire-message-mapping.md)
+
+Several delivery fixes also apply to existing deployments with default encoders.
+
+- Kafka immediate retries wait for broker persistence before acknowledging the source offset. An unconfirmed retry throws and the consumer can nack the original. The synchronous Reactor uses the native buffered producer and flushes its delivery report.
+- SQS SDK v3 and v4 preserve the receipt handle and available message ID when decoding fails, so an unacceptable delivery can be settled.
+- MQTT immediate retries publish back to the original physical topic, including nested prefixes, even when the envelope carries another logical topic.
+- Redis stores the retry payload before exposing its ID on the queue list. An immediate consumer can read the updated body.
+- RabbitMQ sync and async capture AMQP retry properties after importing application headers. Retry publishing preserves original wire properties, application headers and body while routing the retry to the original queue.
+
 ### RabbitMQ queue-targeted retries (#4594)
 
 RMQ.Sync and RMQ.Async now default to native RabbitMQ retries with durable quorum waiting queues, fixed TTLs and dead-letter routing. The consumer acknowledges the original **after RabbitMQ confirms the retry was routed**. For delayed retries, this confirms acceptance by the first waiting queue. On a retry scheduling failure, the pump holds the original on its open delivery channel and retries the transfer after `DontAckDelay`. This preserves a quorum queue’s delivery budget during routing outages. Shutdown releases the original for redelivery. An invalid RabbitMQ requeue configuration or out-of-range delay stops the message pump for operator correction. Retries preserve AMQP priority, application ID, content encoding and fractional CloudEvents timestamps. Acknowledgement failure after a successful publish can produce duplicates.
