@@ -36,7 +36,7 @@ using System.Threading.Tasks;
 
 namespace Paramore.Brighter.Extensions.Tests;
 
-[NotInParallel(LoggerCaptureCollection.NAME)]
+[NotInParallel]
 public class CompletedPipelineScopeDisposalLoggingTests
 {
     [Test]

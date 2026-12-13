@@ -31,7 +31,7 @@ using Paramore.Brighter.Extensions.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Extensions.Tests;
 
-[NotInParallel(LoggerCaptureCollection.NAME)]
+[NotInParallel]
 public class FailedBuildScopeDisposalLoggingTests
 {
     [Test]

@@ -32,7 +32,7 @@ using Paramore.Brighter.Logging;
 
 namespace Paramore.Brighter.Extensions.Tests;
 
-[NotInParallel(LoggerCaptureCollection.NAME)]
+[NotInParallel]
 public class LateLoggingFactoryTests : IDisposable
 {
     private readonly ILoggerFactory _originalFactory = ApplicationLogging.LoggerFactory;

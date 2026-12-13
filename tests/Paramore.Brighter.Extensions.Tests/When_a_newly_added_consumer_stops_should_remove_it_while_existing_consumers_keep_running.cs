@@ -34,7 +34,7 @@ using Paramore.Brighter.ServiceActivator;
 
 namespace Paramore.Brighter.Extensions.Tests;
 
-[NotInParallel(DispatcherHealthCheckCollection.NAME)]
+[NotInParallel]
 public class DispatcherAddedConsumerCompletionTests
 {
     private static readonly TimeSpan s_guard = TimeSpan.FromSeconds(10);

@@ -34,7 +34,7 @@ using Paramore.Brighter.ServiceActivator.Extensions.Diagnostics.HealthChecks;
 
 namespace Paramore.Brighter.Extensions.Tests;
 
-[NotInParallel(LoggerCaptureCollection.NAME)]
+[NotInParallel]
 public class ConsumerReceiveFailureHealthCheckTests
 {
     [Test]
