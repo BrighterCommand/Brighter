@@ -80,15 +80,11 @@ public class GatewaySkipConventionAuditTests
         Assert.False(isConforming, $"Expected '{noNumberValue}' to fail the Deferred marker audit.");
     }
 
-
     [Fact]
     public void When_scanning_in_tree_artifacts_every_gateway_skip_should_be_a_deferred_marker()
     {
         // Arrange
-        var repoRoot = FindRepoRoot(AppContext.BaseDirectory)
-            ?? throw new InvalidOperationException(
-                "Could not locate repo root from AppContext.BaseDirectory. " +
-                "Expected to walk up and find 'tests/Paramore.Brighter.Kafka.Tests'.");
+        var repoRoot = TestRepository.FindRepoRoot();
 
         // Act
         var result = GatewaySkipConventionAudit.ScanTree(repoRoot);
@@ -111,7 +107,6 @@ public class GatewaySkipConventionAuditTests
             string.Join("\n", result.Violations.Select(v =>
                 $"  {v.FilePath}:{v.LineNumber}  Skip = \"{v.SkipValue}\"")));
     }
-
 
     /// <summary>
     /// The live-tree fact can only prove the absence of violations, so it would pass if the scan
@@ -164,17 +159,4 @@ public class GatewaySkipConventionAuditTests
             "[Fact(Skip = \"flaky\")]\n" +
             "[Fact(Skip = \"Deferred: #NNNN — placeholder\")]\n" +
             "[Fact(Skip=\"\")]\n");
-
-    private static string? FindRepoRoot(string startDir)
-    {
-        var dir = new DirectoryInfo(startDir);
-        while (dir != null)
-        {
-            var marker = Path.Combine(dir.FullName, "tests", "Paramore.Brighter.Kafka.Tests");
-            if (Directory.Exists(marker))
-                return dir.FullName;
-            dir = dir.Parent;
-        }
-        return null;
-    }
 }

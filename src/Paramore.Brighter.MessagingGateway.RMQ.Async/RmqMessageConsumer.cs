@@ -27,6 +27,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -37,6 +38,7 @@ using Paramore.Brighter.Tasks;
 using Paramore.Brighter.Observability;
 using Polly.CircuitBreaker;
 using RabbitMQ.Client.Exceptions;
+using RabbitMQ.Client;
 
 namespace Paramore.Brighter.MessagingGateway.RMQ.Async;
 
@@ -53,6 +55,7 @@ public partial class RmqMessageConsumer : RmqMessageGateway, IAmAMessageConsumer
 
     private static readonly ILogger s_logger = ApplicationLogging.CreateLogger<RmqMessageConsumer>();
 
+    private readonly ConditionalWeakTable<Message, IChannel> _deliveryChannels = new();
     private PullConsumer? _consumer;
     private int _disposed;
     private RmqMessageProducer? _requeueProducer;
@@ -74,6 +77,7 @@ public partial class RmqMessageConsumer : RmqMessageGateway, IAmAMessageConsumer
     private readonly int? _maxQueueLength;
     private readonly QueueType _queueType;
 
+    internal RequeueSchedulerMode RetryMode { get; init; }
     internal RoutingKey? InvalidMessageRoutingKey { get; set; }
 
     /// <summary>
@@ -157,6 +161,7 @@ public partial class RmqMessageConsumer : RmqMessageGateway, IAmAMessageConsumer
         _maxQueueLength = maxQueueLength;
         _queueType = queueType;
         _scheduler = scheduler;
+        RetryMode = connection.RequeueScheduler;
 
         // Validate quorum queue requirements
         if (_queueType == QueueType.Quorum)
@@ -180,12 +185,10 @@ public partial class RmqMessageConsumer : RmqMessageGateway, IAmAMessageConsumer
         var deliveryTag = message.DeliveryTag;
         try
         {
-            await EnsureBrokerAsync(cancellationToken: cancellationToken);
-            
-            if (Channel is null) throw new ChannelFailureException($"RmqMessageConsumer: channel {_queueName.Value} is null");
+            var channel = DeliveryChannel(message);
             
             Log.AcknowledgingMessage(s_logger, message.Id.Value, deliveryTag);
-            await Channel.BasicAckAsync(deliveryTag, false, cancellationToken);
+            await channel.BasicAckAsync(deliveryTag, false, cancellationToken);
         }
         catch (Exception exception)
         {
@@ -277,7 +280,7 @@ public partial class RmqMessageConsumer : RmqMessageGateway, IAmAMessageConsumer
         {
             await EnsureChannelAsync(cancellationToken);
             
-            if (_consumer is null) throw new ChannelFailureException($"RmwMessageConsumer: consumer for {_queueName.Value} is null");
+            var consumer = _consumer ?? throw new ChannelFailureException($"RmqMessageConsumer: consumer for {_queueName.Value} is null");
             if (Connection.Exchange is null) throw new ConfigurationException($"RmqMessageConsumer: exchange for {_queueName.Value} is null");
            if (Connection.AmpqUri is null) throw new ConfigurationException($"RmqMessageConsumer: ampqUri for {_queueName.Value} is null");
 
@@ -286,7 +289,7 @@ public partial class RmqMessageConsumer : RmqMessageGateway, IAmAMessageConsumer
                 Connection.Exchange.Name,
                 Connection.AmpqUri.GetSanitizedUri());
         
-            var (resultCount, results) = await _consumer.DeQueue(timeOut.Value, _batchSize);
+            var (resultCount, results) = await consumer.DeQueue(timeOut.Value, _batchSize);
 
             if (results is not null && results.Length == 0) return [_noopMessage];
             
@@ -294,6 +297,7 @@ public partial class RmqMessageConsumer : RmqMessageGateway, IAmAMessageConsumer
             for (var i = 0; i < resultCount; i++)
             {
                 var message = RmqMessageCreator.CreateMessage(results![i]);
+                _deliveryChannels.Add(message, consumer.Channel);
                 messages[i] = message;
 
                 Log.ReceivedMessage(s_logger, _queueName.Value,
@@ -345,12 +349,10 @@ public partial class RmqMessageConsumer : RmqMessageGateway, IAmAMessageConsumer
         var deliveryTag = message.DeliveryTag;
         try
         {
-            await EnsureBrokerAsync(cancellationToken: cancellationToken);
-
-            if (Channel is null) throw new ChannelFailureException($"RmqMessageConsumer: channel {_queueName.Value} is null");
+            var channel = DeliveryChannel(message);
 
             Log.NackingMessage(s_logger, message.Id.Value, deliveryTag);
-            await Channel.BasicNackAsync(deliveryTag, false, true, cancellationToken);
+            await channel.BasicNackAsync(deliveryTag, false, true, cancellationToken);
         }
         catch (Exception exception)
         {
@@ -387,9 +389,7 @@ public partial class RmqMessageConsumer : RmqMessageGateway, IAmAMessageConsumer
         ThrowIfDisposed();
         try
         {
-            await EnsureBrokerAsync(_queueName, cancellationToken: cancellationToken);
-            
-            if (Channel is null) throw new InvalidOperationException($"RmqMessageConsumer: channel {_queueName.Value} is null");
+            var channel = DeliveryChannel(message);
             
             var reasonString = reason is null ? nameof(RejectionReason.DeliveryError) : reason.RejectionReason.ToString();
             var description = reason is null ? "unknown" : reason.Description ?? "unknown";
@@ -398,13 +398,13 @@ public partial class RmqMessageConsumer : RmqMessageGateway, IAmAMessageConsumer
             
             if (reason?.RejectionReason == RejectionReason.Unacceptable && !RoutingKey.IsNullOrEmpty(InvalidMessageRoutingKey))
             {
-                await ForwardToInvalidChannelAsync(message, reason, cancellationToken);
+                await ForwardToInvalidChannelAsync(channel, message, reason, cancellationToken);
                 await AcknowledgeAsync(message, cancellationToken);
                 return true;
             }
 
             //if we have a DLQ, this will force over to the DLQ
-            await Channel.BasicRejectAsync(message.DeliveryTag, false, cancellationToken);
+            await channel.BasicRejectAsync(message.DeliveryTag, false, cancellationToken);
             return true;
         }
         catch (Exception exception)
@@ -419,7 +419,7 @@ public partial class RmqMessageConsumer : RmqMessageGateway, IAmAMessageConsumer
     /// </summary>
     /// <param name="message">The message to requeue.</param>
     /// <param name="timeout">Time to delay delivery of the message.</param>
-    /// <returns>True if the message was successfully requeued and the original acknowledged, false otherwise.</returns>
+    /// <returns>True once the retry is accepted and the original delivery is acknowledged.</returns>
     /// <remarks>
     /// <para>
     /// This operation is not atomic. The message is first published back to the queue, and only then 
@@ -436,7 +436,7 @@ public partial class RmqMessageConsumer : RmqMessageGateway, IAmAMessageConsumer
     ///   </item>
     /// </list>
     /// </remarks>
-    public bool Requeue(Message message, TimeSpan? timeout = null) => BrighterAsyncContext.Run(() => RequeueAsync(message, timeout));
+    public bool Requeue(Message message, TimeSpan? timeout = null) => BrighterAsyncContext.Run(() => RequeueCoreAsync(message, timeout, true, default));
 
     /// <summary>
     /// Requeues the specified message asynchronously.
@@ -444,7 +444,7 @@ public partial class RmqMessageConsumer : RmqMessageGateway, IAmAMessageConsumer
     /// <param name="message">The message to requeue.</param>
     /// <param name="timeout">Time to delay delivery of the message.</param>
     /// <param name="cancellationToken">Allows the asynchronous operation to be canceled.</param>
-    /// <returns>True if the message was successfully requeued and the original acknowledged, false otherwise.</returns>
+    /// <returns>True once the retry is accepted and the original delivery is acknowledged.</returns>
     /// <remarks>
     /// <para>
     /// This operation is not atomic. The message is first published back to the queue, and only then 
@@ -461,55 +461,75 @@ public partial class RmqMessageConsumer : RmqMessageGateway, IAmAMessageConsumer
     ///   </item>
     /// </list>
     /// </remarks>
-    public async Task<bool> RequeueAsync(Message message, TimeSpan? timeout = null,
-        CancellationToken cancellationToken = default)
+    public Task<bool> RequeueAsync(Message message, TimeSpan? timeout = null,
+        CancellationToken cancellationToken = default) => RequeueCoreAsync(message, timeout, false, cancellationToken);
+
+    private async Task<bool> RequeueCoreAsync(Message message, TimeSpan? timeout, bool synchronous, CancellationToken cancellationToken)
     {
         ThrowIfDisposed();
-        timeout ??= TimeSpan.Zero;
-
+        cancellationToken.ThrowIfCancellationRequested();
         try
         {
+            timeout ??= TimeSpan.Zero;
+            if (timeout < TimeSpan.Zero)
+                throw new ArgumentOutOfRangeException(nameof(timeout));
+            if (RetryMode == RequeueSchedulerMode.Native)
+                RmqRetry.Seconds(timeout.Value);
+
             Log.RequeueingMessage(s_logger, message.Id.Value, timeout.Value.TotalMilliseconds);
 
-            await EnsureChannelAsync(cancellationToken);
+            var deliveryChannel = DeliveryChannel(message);
 
-            if (Channel is null) throw new ChannelFailureException($"RmqMessageConsumer: channel {_queueName.Value} is null");
-
-            // Step 1: Publish the message back to the queue first.
-            // This ordering ensures at-least-once delivery: if publish fails, the original remains unacked.
-            // timeout is guaranteed non-null here due to the ??= TimeSpan.Zero coalescing at the top of this method
-            if (DelaySupported || timeout <= TimeSpan.Zero)
+            var scheduler = RetryMode == RequeueSchedulerMode.Native ? NativeScheduler() : _scheduler;
+            try
             {
-                var rmqMessagePublisher = new RmqMessagePublisher(Channel, Connection);
-                await rmqMessagePublisher.RequeueMessageAsync(message, _queueName, timeout.Value, cancellationToken);
+                if (synchronous && scheduler is IAmAMessageRequeueSchedulerSync sync)
+                    sync.Requeue(message, _queueName, timeout.Value);
+                else if (!synchronous && scheduler is IAmAMessageRequeueSchedulerAsync asyncScheduler)
+                    await asyncScheduler.RequeueAsync(message, _queueName, timeout.Value, cancellationToken);
+                else
+                    throw new ConfigurationException("The selected scheduler must support queue-targeted retries for this consumer API.");
             }
-            else
+            catch (Exception ex) when (deliveryChannel.IsOpen && !cancellationToken.IsCancellationRequested
+                && ex is not ConfigurationException and not ArgumentOutOfRangeException)
             {
-                EnsureProducer();
-                await _requeueProducer!.SendWithDelayAsync(message, timeout, cancellationToken);
+                throw new ChannelFailureException("RabbitMQ retry scheduling failed while the original delivery was still open.", ex)
+                {
+                    RetryOnSameDelivery = true
+                };
             }
 
-            // Step 2: Ack the original message to remove it from the queue.
-            // If this fails after a successful publish, the message may be duplicated (not lost).
-            // Consumers should be idempotent to handle potential duplicates.
             var deliveryTag = message.DeliveryTag;
             Log.DeletingMessage(s_logger, message.Id.Value, deliveryTag);
-            await Channel.BasicAckAsync(deliveryTag, false, cancellationToken);
+            await deliveryChannel.BasicAckAsync(deliveryTag, false, cancellationToken);
 
             return true;
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is ConfigurationException or ArgumentOutOfRangeException)
+        {
+            exception.Data[ChannelFailureException.StopPumpOnRequeueFailureKey] = true;
+            throw;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException and not ChannelFailureException)
         {
             Log.ErrorRequeueingMessage(s_logger, exception, message.Id.Value);
-            return false;
+            throw new ChannelFailureException("RabbitMQ could not complete the retry and acknowledge the original delivery.", exception);
         }
     }
  
+    private IChannel DeliveryChannel(Message message)
+    {
+        // Delivery tags are scoped to the channel that RabbitMQ used to deliver the message.
+        if (_deliveryChannels.TryGetValue(message, out var channel) && channel.IsOpen)
+            return channel;
+        throw new ChannelFailureException("The original RabbitMQ delivery channel is unavailable.");
+    }
+
     protected virtual async Task EnsureChannelAsync(CancellationToken cancellationToken = default)
     {
         if (Channel == null || Channel.IsClosed)
         {
-            await EnsureBrokerAsync(_queueName, cancellationToken: cancellationToken);
+            await EnsureBrokerAsync(_queueName, _makeChannels, cancellationToken: cancellationToken);
 
             if (_makeChannels == OnMissingChannel.Create)
             {
@@ -525,8 +545,8 @@ public partial class RmqMessageConsumer : RmqMessageGateway, IAmAMessageConsumer
                 //-- pass, here for clarity on fall through to use of queue directly on assume
             }
 
-            if (DelaySupported)
-                await RmqDelayedRequeue.EnsureTopologyAsync(Channel!, Connection, _queueName, _makeChannels, cancellationToken);
+            if (RetryMode == RequeueSchedulerMode.Native)
+                await RmqDelayedRequeue.EnsureTopologyAsync(Channel!, Connection.RequeueTopologyPrefix, _queueName, _makeChannels, cancellationToken);
 
             await CreateConsumerAsync(cancellationToken);
             
@@ -589,7 +609,7 @@ public partial class RmqMessageConsumer : RmqMessageGateway, IAmAMessageConsumer
             Connection.AmpqUri.GetSanitizedUri());
     }
 
-    private async Task ForwardToInvalidChannelAsync(Message message, MessageRejectionReason reason, CancellationToken cancellationToken)
+    private async Task ForwardToInvalidChannelAsync(IChannel channel, Message message, MessageRejectionReason reason, CancellationToken cancellationToken)
     {
         var originalTopic = message.Header.Topic;
         try
@@ -602,7 +622,7 @@ public partial class RmqMessageConsumer : RmqMessageGateway, IAmAMessageConsumer
             message.Header.Bag[HeaderNames.REJECTION_MESSAGE] = reason.Description ?? string.Empty;
             message.Header.Bag[HeaderNames.REJECTION_TIMESTAMP] = DateTimeOffset.UtcNow.ToString("o");
             message.Header.Topic = InvalidMessageRoutingKey!;
-            var publisher = new RmqMessagePublisher(Channel!, Connection);
+            var publisher = new RmqMessagePublisher(channel, Connection);
             await publisher.PublishMessageAsync(message, cancellationToken: cancellationToken, mandatory: true);
         }
         finally
@@ -725,20 +745,17 @@ public partial class RmqMessageConsumer : RmqMessageGateway, IAmAMessageConsumer
         if (_maxQueueLength.HasValue)
         {
             arguments.Add("x-max-length", _maxQueueLength.Value);
-            arguments.Add("x-overflow", _hasDlq ? "reject-publish-dlx" : "reject-publish");
+            arguments.Add("x-overflow", _hasDlq && _queueType != QueueType.Quorum ? "reject-publish-dlx" : "reject-publish");
         }
 
         return arguments;
     }
 
-    private void EnsureProducer()
+    private RmqMessageProducer NativeScheduler()
     {
 #pragma warning disable CS0420 // LazyInitializer handles the memory barrier for the volatile field
-        LazyInitializer.EnsureInitialized(ref _requeueProducer, ref _requeueProducerInitialized,
-            ref _requeueProducerLock, () => new RmqMessageProducer(Connection)
-            {
-                Scheduler = _scheduler
-            });
+        return LazyInitializer.EnsureInitialized(ref _requeueProducer, ref _requeueProducerInitialized,
+            ref _requeueProducerLock, () => new RmqMessageProducer(Connection, new RmqPublication { MakeChannels = OnMissingChannel.Assume }))!;
 #pragma warning restore CS0420
     }
 

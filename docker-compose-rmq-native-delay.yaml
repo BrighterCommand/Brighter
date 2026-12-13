@@ -1,16 +1,14 @@
 services:
   rabbitmq-native-delay:
-    build:
-      context: ./docker/RabbitMQ
-    image: brighter-4388-rabbitmq-native:local
+    image: rabbitmq:4.2-management
     user: rabbitmq
     ports:
       - "127.0.0.1:5673:5672"
     environment:
       RABBITMQ_DEFAULT_USER: guest
       RABBITMQ_DEFAULT_PASS: guest
-      # The delayed-message plugin cannot route topic bindings correctly with Khepri.
-      RABBITMQ_FEATURE_FLAGS: "-khepri_db"
+      # Keep the broken-route recovery test within a few seconds after the binding is restored.
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "-rabbit dead_letter_worker_publisher_confirm_timeout 1000"
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
       interval: 5s

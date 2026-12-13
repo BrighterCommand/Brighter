@@ -182,8 +182,9 @@ public class {Backend}OutboxProvisioner : SqlBoxProvisioner<{Backend}Connection,
         IAmABoxMigrationCatalog catalog,
         IAmABoxPayloadModeValidator<{Backend}Connection> payloadValidator,
         IAmARelationalDatabaseConfiguration configuration,
-        IAmABoxMigrationRunner migrationRunner)
-        : base(detectionHelper, catalog, payloadValidator, configuration, migrationRunner, BoxType.Outbox)
+        IAmABoxMigrationRunner migrationRunner,
+        ILogger? logger = null)
+        : base(detectionHelper, catalog, payloadValidator, configuration, migrationRunner, BoxType.Outbox, logger)
     {
     }
 
@@ -207,6 +208,7 @@ Each registration:
 
 - Uses `TryAddSingleton` for the shared role implementations (detection helper, payload validator, UoW class) so a second Outbox/Inbox registration on the same backend re-uses them.
 - Uses `AddSingleton` for the provisioner itself (one per box-type).
+- Resolves `ILogger<T>` for each component that logs, using its concrete type as the category, and passes it to the constructor.
 - Defers connection-string lookup until the registration delegate runs inside `UseBoxProvisioning` (so the `IConfiguration` is available).
 
 **Reference implementation**: [`MsSqlBoxProvisioningExtensions.cs`](../../src/Paramore.Brighter.BoxProvisioning.MsSql/MsSqlBoxProvisioningExtensions.cs).

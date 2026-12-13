@@ -29,7 +29,7 @@ namespace Paramore.Brighter.Test.Generator.Tests.GeneratedFileAudit;
 
 /// <summary>
 /// <see cref="GatewayConformanceAudit"/> over the real repository tree: every
-/// <c>src/Paramore.Brighter.MessagingGateway.*</c> directory is named by exactly one configuration.
+/// <c>src/Paramore.Brighter.MessagingGateway.*</c> project directory is named by exactly one configuration.
 /// </summary>
 public class RealTreeGatewayConformanceAuditTests
 {

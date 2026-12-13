@@ -51,18 +51,11 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
 
         private static void CreateExchange(IModel channel, RmqMessagingGatewayConnection connection)
         {
-            var arguments = new Dictionary<string, object>();
-            if (connection.Exchange!.SupportDelay)
-            {
-                arguments.Add("x-delayed-type", connection.Exchange.Type);
-            }
-
             channel.ExchangeDeclare(
-                connection.Exchange.Name, 
-                connection.Exchange.SupportDelay ? "x-delayed-message" : connection.Exchange.Type,
+                connection.Exchange!.Name,
+                connection.Exchange.Type,
                 connection.Exchange.Durable, 
-                autoDelete: false,
-                arguments: arguments);
+                autoDelete: false);
 
             if (connection.DeadLetterExchange == null)
                 return;

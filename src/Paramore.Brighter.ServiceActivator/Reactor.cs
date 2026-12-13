@@ -121,6 +121,11 @@ namespace Paramore.Brighter.ServiceActivator
                         {
                             receiveSpan = Tracer?.CreateReceiveSpan(Channel.RoutingKey, messagingSystem, InstrumentationOptions);
                             message = Channel.Receive(TimeOut);
+                            if (TryTakeRequeue(message, out var pendingDelay))
+                            {
+                                PublishRequeue(message, pendingDelay);
+                                continue;
+                            }
                             headerJson = Tracer?.EnrichReceiveSpan(receiveSpan, message, InstrumentationOptions);
                             // only propagate consumer context when we have a receive span: baggage propagation was
                             // historically gated on the span existing (sampled in, instrumentation enabled), so keep it so
@@ -541,13 +546,30 @@ namespace Paramore.Brighter.ServiceActivator
 
             Log.RequeueingMessage(s_logger, message.Id.Value, Thread.CurrentThread.ManagedThreadId, Channel.Name, Channel.RoutingKey.Value);
 
+            return PublishRequeue(message, delay ?? RequeueDelay);
+        }
+
+        private bool PublishRequeue(Message message, TimeSpan delay)
+        {
             try
             {
-                return Channel.Requeue(message, delay ?? RequeueDelay);
+                return Channel.Requeue(message, delay);
             }
             catch (Exception exception)
             {
                 Log.FailedToRequeueMessage(s_logger, exception, message.Id.Value, Channel.Name, Channel.RoutingKey.Value, Environment.CurrentManagedThreadId);
+                if (exception is ChannelFailureException { RetryOnSameDelivery: true })
+                {
+                    ScheduleRequeue(Channel, message, delay);
+                    Thread.Sleep(DontAckDelay);
+                    return true;
+                }
+                if (exception.Data[ChannelFailureException.StopPumpOnRequeueFailureKey] is true)
+                {
+                    Log.StoppingReceivingMessages(s_logger, exception, Channel.Name, Channel.RoutingKey.Value, Environment.CurrentManagedThreadId);
+                    Channel.Stop(Channel.RoutingKey);
+                    return true;
+                }
                 NackAfterRequeueFailure(message);
                 // Skip acknowledgment: the broker may still hold the original delivery.
                 return true;
@@ -700,7 +722,7 @@ namespace Paramore.Brighter.ServiceActivator
             [LoggerMessage(LogLevel.Debug, "MessagePump: Re-queueing message {Id} from {ManagementThreadId} on thread # {ChannelName} with {RoutingKey}")]
             internal static partial void RequeueingMessage(ILogger logger, string id, int managementThreadId, string? channelName, string routingKey);
 
-            [LoggerMessage(LogLevel.Error, "MessagePump: Failed to requeue message {Id} from {ChannelName} with {RoutingKey} on thread # {ManagementThreadId}; requesting redelivery")]
+            [LoggerMessage(LogLevel.Error, "MessagePump: Failed to requeue message {Id} from {ChannelName} with {RoutingKey} on thread # {ManagementThreadId}")]
             internal static partial void FailedToRequeueMessage(ILogger logger, Exception exception, string id, string? channelName, string routingKey, int managementThreadId);
 
             [LoggerMessage(LogLevel.Error, "MessagePump: Failed to negatively acknowledge message {Id} from {ChannelName} with {RoutingKey} on thread # {ManagementThreadId} after requeue failure; leaving it unacknowledged")]

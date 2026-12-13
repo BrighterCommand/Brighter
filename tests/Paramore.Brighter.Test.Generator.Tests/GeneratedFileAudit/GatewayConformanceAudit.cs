@@ -149,6 +149,7 @@ public sealed class GatewayConformanceAudit
 
         var gatewayNamespaces = Directory
             .EnumerateDirectories(srcRoot, "Paramore.Brighter.MessagingGateway.*")
+            .Where(directory => Directory.EnumerateFiles(directory, "*.csproj").Any())
             .Select(Path.GetFileName)!;
 
         var configuredSubjects = Directory.EnumerateDirectories(testsRoot)

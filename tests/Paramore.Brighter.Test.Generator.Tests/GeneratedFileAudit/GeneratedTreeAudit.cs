@@ -66,7 +66,6 @@ namespace Paramore.Brighter.Test.Generator.Tests.GeneratedFileAudit;
 public sealed class GeneratedTreeAudit
 {
     private const string GENERATED_FOLDER_NAME = "Generated";
-    private const string SOLUTION_FILE_NAME = "Brighter.slnx";
 
     private static readonly string[] s_buildOutputFolderNames = ["bin", "obj"];
 
@@ -124,22 +123,13 @@ public sealed class GeneratedTreeAudit
     /// <exception cref="InvalidOperationException">The folder could not be found.</exception>
     public static string LocateTestsRoot()
     {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory);
-             directory != null;
-             directory = directory.Parent)
+        var testsRoot = Path.Combine(TestRepository.FindRepoRoot(), "tests");
+        if (!Directory.Exists(testsRoot))
         {
-            var testsRoot = Path.Combine(directory.FullName, "tests");
-            if (File.Exists(Path.Combine(directory.FullName, SOLUTION_FILE_NAME))
-                && Directory.Exists(testsRoot))
-            {
-                return testsRoot;
-            }
+            throw new InvalidOperationException($"Could not find the repository's tests folder at {testsRoot}.");
         }
 
-        throw new InvalidOperationException(
-            $"Could not locate the repository's tests folder by walking up from " +
-            $"{AppContext.BaseDirectory}; expected to find a directory holding both " +
-            $"{SOLUTION_FILE_NAME} and a tests folder.");
+        return testsRoot;
     }
 
     private static IReadOnlySet<string> ExpectedFilesUnder(string testsRoot)

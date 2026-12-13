@@ -11,7 +11,7 @@ services:
     working_dir: /home/dynamodblocal
     
   rabbitmq:
-    image: brightercommand/rabbitmq:4.2-management-delay
+    image: rabbitmq:4.2-management
     ports:
       - "5672:5672"
       - "15672:15672"

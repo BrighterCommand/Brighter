@@ -29,6 +29,11 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
         private readonly RmqMessagingGatewayConnection _rmqConnection;
         private IAmAMessageScheduler? _scheduler;
 
+        /// <summary>Optional publication whose retry scheduler mode overrides the connection default for this factory.</summary>
+        public RmqPublication? Publication { get; init; }
+
+        private RequeueSchedulerMode RetryMode => Publication?.RequeueScheduler ?? _rmqConnection.RequeueScheduler;
+
         /// <summary>
         /// Gets or sets the message scheduler for delayed requeue support.
         /// Can be set after construction to allow channel factories to forward the scheduler from DI.
@@ -59,8 +64,11 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
         {
             RmqSubscription? rmqSubscription = subscription as RmqSubscription;  
             if (rmqSubscription == null)
-                throw new ConfigurationException("We expect an SQSConnection or SQSConnection<T> as a parameter");
+                throw new ConfigurationException("RabbitMQ consumers require an RmqSubscription.");
             
+            if (RetryMode == RequeueSchedulerMode.Global && _scheduler is not IAmAMessageRequeueSchedulerSync)
+                throw new ConfigurationException("Global RabbitMQ retries require an IAmAMessageRequeueSchedulerSync.");
+
             return new RmqMessageConsumer(
                 _rmqConnection,
                 rmqSubscription.ChannelName, //RMQ Queue Name
@@ -75,6 +83,8 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
                 subscription.MakeChannels,
                 scheduler: _scheduler)
             {
+                QueueType = rmqSubscription.QueueType,
+                RetryMode = RetryMode,
                 InvalidMessageRoutingKey = rmqSubscription.InvalidMessageRoutingKey
             };
         }

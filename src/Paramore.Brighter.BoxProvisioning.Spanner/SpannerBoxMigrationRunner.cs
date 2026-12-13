@@ -31,7 +31,6 @@ using Grpc.Core;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Paramore.Brighter.Inbox.Spanner;
-using Paramore.Brighter.Logging;
 using Paramore.Brighter.Observability;
 using Paramore.Brighter.Outbox.Spanner;
 
@@ -88,7 +87,7 @@ public class SpannerBoxMigrationRunner : IAmABoxMigrationRunner
         _detectionHelper = detectionHelper;
         _configuration = configuration;
         _tracer = tracer;
-        _logger = logger ?? ApplicationLogging.CreateLogger<SpannerBoxMigrationRunner>();
+        _logger = logger ?? NullLogger.Instance;
     }
 
     /// <summary>
