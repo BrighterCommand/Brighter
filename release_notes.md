@@ -2,6 +2,14 @@
 
 ## Master
 
+### Quartz 4 on net10.0 (#4830)
+
+`Paramore.Brighter.MessageScheduler.Quartz` now uses Quartz 4.10.0 on net10.0. netstandard2.0, net8.0 and
+net9.0 stay on Quartz 3.22.14, because Quartz 4 targets net10.0 only. On net10.0, `QuartzBrighterJob`
+implements Quartz 4's `IJob.Execute(IJobExecutionContext, CancellationToken)`. When no `Group` is set, jobs and
+triggers now go in Quartz's default group, `DEFAULT`, on every target: Quartz 3 did that for a null group, and
+Quartz 4 rejects a null group.
+
 ### Quartz scheduler jobs no longer fail after a successful send (#4828)
 
 `QuartzBrighterJob.Execute` now returns after it sends a `FireSchedulerMessage` or

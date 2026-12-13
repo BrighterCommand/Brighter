@@ -23,7 +23,6 @@ THE SOFTWARE. */
 
 #nullable enable
 
-using System.Collections.Specialized;
 using Quartz;
 using Paramore.Brighter;
 using Paramore.Brighter.Scheduler;
@@ -48,14 +47,13 @@ public class QuartzSchedulerDeadlineTests : Xunit.IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        _backend = await SchedulerBuilder.Create(new NameValueCollection
-            { ["quartz.scheduler.instanceName"] = $"deadline-{Guid.NewGuid():N}" })
-            .Build().GetScheduler();
+        _backend = await QuartzTestScheduler.CreateAsync(
+            $"deadline-{Guid.NewGuid():N}", useBrighterResolver: false);
         _scheduler = new QuartzScheduler(_backend, GROUP, _clock, _ => "deadline-id", _ => "deadline-id");
         _context.Bag[RequestContextBagNames.PartitionKey] = new PartitionKey("deadline-partition");
     }
 
-    public Task DisposeAsync() => _backend.Shutdown();
+    public async Task DisposeAsync() => await _backend.Shutdown();
 
     [Xunit.Theory]
     [Xunit.InlineData("message", false, 0)]
