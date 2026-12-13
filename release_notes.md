@@ -14,6 +14,24 @@ Several delivery fixes also apply to existing deployments with default encoders.
 - Redis stores the retry payload before exposing its ID on the queue list. An immediate consumer can read the updated body.
 - RabbitMQ sync and async capture AMQP retry properties after importing application headers. Retry publishing preserves original wire properties, application headers and body while routing the retry to the original queue.
 
+### Quartz scheduler jobs no longer fail after a successful send (#4828)
+
+`QuartzBrighterJob.Execute` now returns after it sends a `FireSchedulerMessage` or
+`FireSchedulerRequest`. It used to fall through to its "No message or request found in the job"
+`InvalidOperationException` every time, so Quartz recorded each scheduled job as failed even
+though the message or request had been sent. The exception is now thrown only when the job holds
+neither.
+
+### SNS FIFO topic with an SQS Standard queue (#4637)
+
+A PubSub `SqsSubscription` in the AWS SDK V3 and V4 gateways can now subscribe a Standard queue
+to a FIFO topic, which SNS has supported since 2023. Previously the subscription threw
+`InvalidOperationException` unless the queue and topic types matched. The Standard queue gives
+best-effort ordering and at-least-once delivery, not the strict ordering and exactly-once delivery
+of a FIFO queue. A Standard topic with a FIFO queue is still rejected, because SNS cannot deliver
+from a Standard topic to a FIFO queue. `ChannelFactory` now names the topic from the topic's type
+rather than the queue's, so a FIFO topic is found by name, convention or ARN whichever queue type
+subscribes to it.
 ### RabbitMQ queue-targeted retries (#4594)
 
 RMQ.Sync and RMQ.Async now default to native RabbitMQ retries with durable quorum waiting queues, fixed TTLs and dead-letter routing. The consumer acknowledges the original **after RabbitMQ confirms the retry was routed**. For delayed retries, this confirms acceptance by the first waiting queue. On a retry scheduling failure, the pump holds the original on its open delivery channel and retries the transfer after `DontAckDelay`. This preserves a quorum queue’s delivery budget during routing outages. Shutdown releases the original for redelivery. An invalid RabbitMQ requeue configuration or out-of-range delay stops the message pump for operator correction. Retries preserve AMQP priority, application ID, content encoding and fractional CloudEvents timestamps. Acknowledgement failure after a successful publish can produce duplicates.
