@@ -89,25 +89,31 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
                 if (!(headers.Topic.Success && headers.MessageId.Success && headers.MessageType.Success && headers.TimeStamp.Success))
                     return mapFromWire == null && wireMapping == null ? Message.FailureMessage(headers.Topic.Result, headers.MessageId.Result) : FailedDelivery(consumeResult);
 
-                var message = SuccessMessage(headers, record);
-                if (wireMapping == null)
-                    AddPartitionOffset(message, consumeResult);
-
-                AddCustomHeaders(message, record.Headers, wireMapping);
-                if (wireMapping != null)
-                {
-                    message = wireMapping.Read(message,
-                        key => record.Headers.TryGetLastBytes(key, out var value) ? value?.FromByteArray() : null);
-                    message.Header.Bag[HeaderNames.PARTITION_OFFSET] = consumeResult.TopicPartitionOffset;
-                }
-
-                return message;
+                return RestoreDelivery(headers, record, consumeResult, wireMapping);
             }
             catch (Exception e)
             {
                 Log.FailedToCreateMessageFromKafkaOffset(s_logger, e);
                 return mapFromWire == null && wireMapping == null ? Message.FailureMessage(RoutingKey.Empty, Id.Empty) : FailedDelivery(consumeResult);
             }
+        }
+
+        private Message RestoreDelivery(MessageHeaderResults headers, KafkaRecord record,
+            ConsumeResult<string, byte[]> delivery, WireMessageMapping? mapping)
+        {
+            var message = SuccessMessage(headers, record);
+            if (mapping == null)
+            {
+                AddPartitionOffset(message, delivery);
+                AddCustomHeaders(message, record.Headers, null);
+                return message;
+            }
+
+            AddCustomHeaders(message, record.Headers, mapping);
+            var restored = mapping.Read(message,
+                key => record.Headers.TryGetLastBytes(key, out var value) ? value?.FromByteArray() : null);
+            restored.Header.Bag[HeaderNames.PARTITION_OFFSET] = delivery.TopicPartitionOffset;
+            return restored;
         }
 
         // A failing mapper may mutate the record. Preserve the broker payload for the invalid-message destination.
@@ -200,7 +206,7 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
         {
             foreach (var header in headers)
             {
-                if (mapping?.MapsBag(header.Key) == true)
+                if (mapping?.Gateway.MapsBag(header.Key) == true)
                 {
                     if (header.GetValueBytes() is { } bytes)
                         message.Header.Bag[header.Key] = bytes.FromByteArray();
@@ -208,7 +214,7 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
                         message.Header.Bag.Remove(header.Key);
                     continue;
                 }
-                if (mapping?.MapsAttribute(header.Key) == true)
+                if (mapping?.Gateway.MapsAttribute(header.Key) == true)
                 {
                     message.Header.Bag.Remove(header.Key);
                     if (header.GetValueBytes() == null)

@@ -4,6 +4,13 @@ namespace Paramore.Brighter.MessagingGateway.Redis
 {
     public class RedisMessagePublication : Publication
     {
+        /// <inheritdoc />
+        public override WireMessageMapping? WireMapping
+        {
+            get => base.WireMapping;
+            set => base.WireMapping = JsonWireMessage.Validate(value);
+        }
+
         /// <summary>
         /// Converts the Brighter message and its default serialized envelope into the payload to publish.
         /// </summary>

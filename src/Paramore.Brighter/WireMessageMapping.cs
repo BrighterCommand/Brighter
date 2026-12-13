@@ -39,11 +39,24 @@ public sealed class WireMessageMapping
     /// <summary>Starts with the gateway's default mapping.</summary>
     public WireMessageMapping() : this([]) { }
 
-    private WireMessageMapping((WireField, WireTarget)[] rules) => _rules = rules;
+    private WireMessageMapping((WireField Field, WireTarget Target)[] rules)
+    {
+        _rules = rules;
+        Gateway = new WireMappingPlan(rules);
+        HasBodyTargets = rules.Any(rule => rule.Target.Kind == WireTarget.Location.Body);
+        _legacyPlan = new Lazy<WireMessageMapping>(() => new WireMessageMapping(
+            rules.Where(rule => rule.Target.Kind != WireTarget.Location.Body).ToArray()));
+    }
+
+    private readonly Lazy<WireMessageMapping> _legacyPlan;
+
+    /// <summary>Protocol operations for the gateway encoding or decoding this mapping.</summary>
+    /// <value>The compiled operations shared by all gateways using these rules.</value>
+    public WireMappingPlan Gateway { get; }
 
     /// <summary>Whether these rules place metadata in the application JSON payload.</summary>
     /// <value>True when encoding and decoding these rules requires an application JSON object.</value>
-    public bool HasBodyTargets => _rules.Any(rule => rule.Target.Kind == WireTarget.Location.Body);
+    public bool HasBodyTargets { get; }
 
     /// <summary>Returns a new mapping with a bidirectional field rule.</summary>
     /// <param name="field">The Brighter header or application bag entry to map.</param>
@@ -63,109 +76,6 @@ public sealed class WireMessageMapping
     internal bool MapsBodyRoot(string name) => _rules.Any(rule =>
         rule.Target.Kind == WireTarget.Location.Body && rule.Target.Path[0] == name);
 
-    /// <summary>Restores the original JSON strings of mapped bag keys after the gateway has inferred their CLR types.</summary>
-    /// <param name="bag">The decoded application bag to update.</param>
-    /// <param name="wireBag">The JSON object that supplied the bag entries.</param>
-    public void RestoreBagStrings(Dictionary<string, object> bag, JsonElement wireBag)
-    {
-        if (wireBag.ValueKind != JsonValueKind.Object)
-            return;
-        foreach (var (field, target) in _rules)
-        {
-            if (field.BagKey is { } source)
-                Restore(source);
-            if (target.Kind == WireTarget.Location.Bag)
-                Restore(target.Path[0]);
-        }
-
-        void Restore(string name)
-        {
-            if (wireBag.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String)
-                bag[name] = value.GetString()!;
-        }
-    }
-
-    /// <summary>Whether a named broker attribute is consumed by this mapping.</summary>
-    /// <param name="name">The case-sensitive native attribute name.</param>
-    /// <returns>True if a rule targets this native attribute.</returns>
-    public bool MapsAttribute(string name) => _rules.Any(rule =>
-        rule.Target.Kind == WireTarget.Location.Attribute && rule.Target.Path[0] == name);
-
-    /// <summary>Whether a named Brighter bag entry is a wire destination.</summary>
-    /// <param name="name">The case-sensitive bag key.</param>
-    /// <returns>True if a rule targets this bag entry.</returns>
-    public bool MapsBag(string name) => _rules.Any(rule =>
-        rule.Target.Kind == WireTarget.Location.Bag && rule.Target.Path[0] == name);
-
-    /// <summary>Checks that bag and native attribute rules can share one broker header table.</summary>
-    /// <exception cref="ConfigurationException">Two bindings use the same physical header name.</exception>
-    public void ValidateDistinctBagAndAttributeTargets()
-    {
-        foreach (var (_, target) in _rules)
-        {
-            if (target.Kind == WireTarget.Location.Attribute && MapsBag(target.Path[0]))
-                throw new ConfigurationException($"'{target.Path[0]}' is mapped twice in the broker's header table.");
-        }
-    }
-
-    /// <summary>Removes stale copies of mapped values before a gateway flattens the projected bag into broker headers.</summary>
-    /// <param name="projectedBag">The private outbound bag returned by the mapping's write operation.</param>
-    /// <param name="optionalHeaders">The optional canonical header names used by this gateway for each field.</param>
-    public void RemoveStaleFlattenedBagEntries(Dictionary<string, object> projectedBag,
-        params (WireField Field, string Name)[] optionalHeaders)
-    {
-        if (projectedBag == null) throw new ArgumentNullException(nameof(projectedBag));
-        if (optionalHeaders == null) throw new ArgumentNullException(nameof(optionalHeaders));
-
-        foreach (var (_, target) in _rules)
-        {
-            if (target.Kind == WireTarget.Location.Attribute)
-                projectedBag.Remove(target.Path[0]);
-        }
-        foreach (var (field, name) in optionalHeaders)
-        {
-            if (IsMapped(field) && !MapsBag(name))
-                projectedBag.Remove(name);
-        }
-    }
-
-    /// <summary>Whether the plan maps a particular Brighter field.</summary>
-    /// <param name="field">The source field in a binding.</param>
-    /// <returns>True if the rules include the specified field.</returns>
-    public bool IsMapped(WireField field) => _rules.Any(rule => rule.Field.Name == field.Name);
-
-    /// <summary>Lets a gateway reserve the bag keys it uses for delivery and acknowledgement.</summary>
-    /// <param name="validate">A gateway validator invoked for every bag source and destination.</param>
-    public void ValidateBagKeys(Action<string> validate)
-    {
-        if (validate == null) throw new ArgumentNullException(nameof(validate));
-        foreach (var (field, target) in _rules)
-        {
-            if (field.BagKey is { } key) validate(key);
-            if (target.Kind == WireTarget.Location.Bag) validate(target.Path[0]);
-        }
-    }
-
-    /// <summary>Lets a gateway check bag destinations that share a namespace with native attributes.</summary>
-    /// <param name="validate">A gateway validator invoked with each source field and its bag destination key.</param>
-    public void ValidateBagTargets(Action<WireField, string> validate)
-    {
-        if (validate == null) throw new ArgumentNullException(nameof(validate));
-        foreach (var (field, target) in _rules)
-            if (target.Kind == WireTarget.Location.Bag)
-                validate(field, target.Path[0]);
-    }
-
-    /// <summary>Lets a gateway validate attribute names when the mapping is configured.</summary>
-    /// <param name="validate">A gateway validator invoked with each source field and its native attribute name.</param>
-    public void ValidateAttributes(Action<WireField, string> validate)
-    {
-        if (validate == null) throw new ArgumentNullException(nameof(validate));
-        foreach (var (field, target) in _rules)
-            if (target.Kind == WireTarget.Location.Attribute)
-                validate(field, target.Path[0]);
-    }
-
     /// <summary>Projects a private copy for the default encoder and collects native attributes.</summary>
     /// <param name="source">The Brighter message after producer trace propagation.</param>
     /// <param name="attributes">Receives the native string attributes to add to the outbound packet.</param>
@@ -183,7 +93,19 @@ public sealed class WireMessageMapping
     public Message Write(Message source, Action<string, string>? setAttribute = null)
     {
         if (source == null) throw new ArgumentNullException(nameof(source));
-        if (setAttribute == null) ValidateAttributes(UnsupportedAttribute);
+        if (setAttribute == null) Gateway.ForEachAttribute(UnsupportedAttribute);
+        try
+        {
+            return Project(source, setAttribute);
+        }
+        catch (Exception ex) when (ex is JsonException or ConfigurationException)
+        {
+            throw new WireMappingException($"Cannot encode message {source.Id} on {source.Header.Topic}: {ex.Message}", ex);
+        }
+    }
+
+    private Message Project(Message source, Action<string, string>? setAttribute)
+    {
         var wire = source.CopyForDelivery();
         var body = HasBodyTargets ? ParseBody(source.Body) : null;
         var bodyChanged = false;
@@ -207,7 +129,14 @@ public sealed class WireMessageMapping
                         wire.Header.Bag[target.Path[0]] = value;
                     break;
                 case WireTarget.Location.Body:
-                    bodyChanged |= WritePath(body!, target.Path, value);
+                    try
+                    {
+                        bodyChanged |= WritePath(body!, target.Path, value);
+                    }
+                    catch (ArgumentException ex)
+                    {
+                        throw new JsonException($"Cannot write '{string.Join(".", target.Path)}' into a JSON object with duplicate properties.", ex);
+                    }
                     break;
             }
         }
@@ -227,16 +156,21 @@ public sealed class WireMessageMapping
     internal Message Read(Message decoded, Func<string, string?>? getAttribute, bool allowLegacyBody)
     {
         if (decoded == null) throw new ArgumentNullException(nameof(decoded));
-        if (getAttribute == null) ValidateAttributes(UnsupportedAttribute);
+        if (getAttribute == null) Gateway.ForEachAttribute(UnsupportedAttribute);
         var result = decoded.CopyForDelivery();
         JsonObject? body = null;
-        var plan = allowLegacyBody ? ForLegacyBody(decoded.Body) : this;
+        var plan = this;
+        if (allowLegacyBody && HasBodyTargets)
+        {
+            try { body = ParseBody(decoded.Body); }
+            catch (Exception ex) when (ex is JsonException or ConfigurationException) { plan = _legacyPlan.Value; }
+        }
         foreach (var (field, target) in plan._rules)
         {
             var value = target.Kind switch
             {
                 WireTarget.Location.Attribute => getAttribute!(target.Path[0]),
-                WireTarget.Location.Bag => WireField.ReadBag(decoded.Header, target.Path[0]),
+                WireTarget.Location.Bag => WireField.ReadBagAlias(decoded.Header, target.Path[0]),
                 _ => ReadPath(body ??= ParseBody(decoded.Body), target.Path)
             };
             if (field.WireValue(value) is { } restored)
@@ -257,7 +191,7 @@ public sealed class WireMessageMapping
         }
         catch (Exception e) when (e is JsonException or ConfigurationException)
         {
-            return new WireMessageMapping(_rules.Where(rule => rule.Target.Kind != WireTarget.Location.Body).ToArray());
+            return _legacyPlan.Value;
         }
     }
 
@@ -282,7 +216,12 @@ public sealed class WireMessageMapping
                 throw new JsonException($"The parent of '{part}' must be a JSON object.");
             node = parent[part];
         }
-        return node?.GetValue<string>();
+        return node switch
+        {
+            null => null,
+            JsonValue value when value.TryGetValue<string>(out var text) => text,
+            _ => node.ToJsonString()
+        };
     }
 
     private static bool WritePath(JsonObject root, string[] path, string? value)

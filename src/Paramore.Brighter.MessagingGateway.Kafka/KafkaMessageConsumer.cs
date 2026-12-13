@@ -757,8 +757,7 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
                 }
                 else
                 {
-                    BrighterAsyncContext.Run(() => _requeueProducer!.PublishAsync(message, RetryDestination(message, partitionOffset),
-                        CancellationToken.None, requirePersistence: true));
+                    _requeueProducer!.Publish(message, RetryDestination(message, partitionOffset), requirePersistence: true);
                 }
             }
             catch
@@ -1046,7 +1045,7 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
         }
         
         private RoutingKey RetryDestination(Message message, TopicPartitionOffset? partitionOffset)
-            => WireMapping?.IsMapped(WireField.Topic) == true && partitionOffset != null
+            => WireMapping?.Gateway.IsMapped(WireField.Topic) == true && partitionOffset != null
                 ? new RoutingKey(partitionOffset.Topic)
                 : message.Header.Topic;
 

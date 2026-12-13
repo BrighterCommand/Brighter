@@ -24,6 +24,9 @@ THE SOFTWARE. */
 
 using System;
 using System.Net.Mime;
+using System.Security.Cryptography;
+using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Paramore.Brighter.JsonConverters;
@@ -35,17 +38,25 @@ public static class JsonWireMessage
 {
     private const string METADATA_NAME = "$brighter";
 
+    private static readonly ConditionalWeakTable<WireMessageMapping, WireMappingPlan> s_validated = new();
+
     /// <summary>Checks that this gateway can carry all destinations declared by the mapping.</summary>
     /// <param name="mapping">The publication or subscription mapping.</param>
     /// <returns>The validated mapping.</returns>
     public static WireMessageMapping? Validate(WireMessageMapping? mapping)
     {
-        mapping?.ValidateAttributes((field, name) => throw new ConfigurationException(
-            $"The gateway has no native attribute '{name}' for {field.Name}. Use a JSON body or bag target."));
-        mapping?.ValidateBagKeys(WireField.ValidateBagKey);
-        if (mapping?.MapsBodyRoot(METADATA_NAME) == true)
-            throw new ConfigurationException($"The top-level JSON property '{METADATA_NAME}' is reserved for Brighter delivery metadata.");
+        if (mapping != null) s_validated.GetValue(mapping, ValidatePlan);
         return mapping;
+    }
+
+    private static WireMappingPlan ValidatePlan(WireMessageMapping mapping)
+    {
+        mapping.Gateway.ForEachAttribute((field, name) => throw new ConfigurationException(
+            $"The gateway has no native attribute '{name}' for {field.Name}. Use a JSON body or bag target."));
+        mapping.Gateway.ValidateBagKeys(WireField.ValidateBagKey);
+        if (mapping.MapsBodyRoot(METADATA_NAME))
+            throw new ConfigurationException($"The top-level JSON property '{METADATA_NAME}' is reserved for Brighter delivery metadata.");
+        return mapping.Gateway;
     }
 
     /// <summary>Encodes the message using the native envelope or, for a JSON body rule, the projected application object.</summary>
@@ -70,7 +81,7 @@ public static class JsonWireMessage
 
         var body = ParseObject(projected.Body.Value);
         if (body.ContainsKey(METADATA_NAME))
-            throw new ConfigurationException($"The top-level JSON property '{METADATA_NAME}' is reserved for Brighter delivery metadata.");
+            throw new WireMappingException($"The top-level JSON property '{METADATA_NAME}' is reserved for Brighter delivery metadata.");
 
         var metadata = new JsonObject
         {
@@ -92,6 +103,16 @@ public static class JsonWireMessage
     /// <param name="deserializeEnvelope">The gateway's decoder for a native non-JSON envelope. Defaults to Brighter JSON.</param>
     /// <returns>The reconstructed message, with fields assigned by the subscription mapping.</returns>
     public static Message Read(string wire, RoutingKey topic, WireMessageMapping? mapping, Func<string, Message>? deserializeEnvelope = null)
+        => Read(wire, topic, mapping, deserializeEnvelope, null);
+
+    /// <summary>Decodes a packet, using the durable transport identity when a foreign payload supplies no message ID.</summary>
+    /// <param name="wire">The normalized payload.</param>
+    /// <param name="topic">The logical delivery topic.</param>
+    /// <param name="mapping">The subscription bindings, or null for the default decoder.</param>
+    /// <param name="deserializeEnvelope">An optional native envelope decoder.</param>
+    /// <param name="deliveryId">The stable transport identity when the sender supplied none.</param>
+    /// <returns>The decoded Brighter message.</returns>
+    public static Message Read(string wire, RoutingKey topic, WireMessageMapping? mapping, Func<string, Message>? deserializeEnvelope, Id? deliveryId)
     {
         var options = JsonSerialisationOptions.Options;
         if (mapping == null)
@@ -148,14 +169,33 @@ public static class JsonWireMessage
             return mapping.Read(message, null, allowLegacyBody: true);
         }
 
-        var foreign = new Message(new MessageHeader(Id.Random(), topic, MessageType.MT_EVENT), new MessageBody(wire));
+        var foreignBody = new MessageBody(wire);
+        var foreign = new Message(new MessageHeader(deliveryId ?? ContentId(topic, foreignBody), topic, MessageType.MT_EVENT), foreignBody);
         return mapping.Read(foreign);
+    }
+
+    /// <summary>Preserves the original payload and a stable identity for an unacceptable delivery.</summary>
+    /// <param name="topic">The destination of the original delivery.</param>
+    /// <param name="body">The payload before normalization.</param>
+    /// <param name="deliveryId">The native identity, or null to derive it from the topic and payload.</param>
+    /// <returns>An unacceptable delivery that can be correlated across redelivery.</returns>
+    public static Message Failure(RoutingKey topic, MessageBody body, Id? deliveryId = null)
+        => new(MessageHeader.FailureMessageHeader(topic, deliveryId ?? ContentId(topic, body)), body);
+
+    private static Id ContentId(RoutingKey topic, MessageBody body)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var topicBytes = Encoding.UTF8.GetBytes(topic.Value);
+        hash.AppendData(BitConverter.GetBytes(System.Net.IPAddress.HostToNetworkOrder(topicBytes.Length)));
+        hash.AppendData(topicBytes);
+        hash.AppendData(body.ToByteArray());
+        return new Id(Convert.ToBase64String(hash.GetHashAndReset()));
     }
 
     private static void RestoreHeaderBag(WireMessageMapping mapping, MessageHeader header, JsonElement wireHeader, JsonSerializerOptions options)
     {
         if (TryProperty(wireHeader, nameof(MessageHeader.Bag), options, out var bag))
-            mapping.RestoreBagStrings(header.Bag, bag);
+            mapping.Gateway.RestoreBagStrings(header.Bag, bag);
     }
 
     private static JsonObject ParseObject(string wire)

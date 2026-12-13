@@ -100,9 +100,9 @@ public class GcpMessageProducer(
     }
 
     /// <summary>
-    /// Creates batches from a collection of messages. For Google Pub/Sub, a simple batching strategy
-    /// where all messages are grouped into a single logical batch is used for simplicity in this implementation,
-    /// as the underlying Pub/Sub client handles the actual efficient batching.
+    /// Prepares mapped Pub/Sub packets before a batch is dispatched. Each prepared packet retains its
+    /// outbox message ID. The default encoder groups messages into one logical batch. The Pub/Sub client
+    /// handles batching of the actual publish requests.
     /// </summary>
     /// <param name="messages">The messages to batch.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
@@ -110,7 +110,9 @@ public class GcpMessageProducer(
     public ValueTask<IEnumerable<IAmAMessageBatch>> CreateBatchesAsync(IEnumerable<Message> messages,
         CancellationToken cancellationToken)
     {
-        // Simple batching: treat all messages as one logical batch
+        if (publication.WireMapping != null || publication.MapToWire != null)
+            return new ValueTask<IEnumerable<IAmAMessageBatch>>(messages.Select(message =>
+                (IAmAMessageBatch)new PreparedMessageBatch(message, Encode(message, recordEvent: true))).ToArray());
         return new ValueTask<IEnumerable<IAmAMessageBatch>>([new MessageBatch(messages)]);
     }
 
@@ -125,6 +127,12 @@ public class GcpMessageProducer(
     /// <exception cref="InvalidOperationException">Thrown if the batch is not of type <see cref="MessageBatch"/>.</exception>
     public async Task SendAsync(IAmAMessageBatch batch, CancellationToken cancellationToken)
     {
+        if (batch is PreparedMessageBatch prepared)
+        {
+            await client.PublishAsync(prepared.Packet);
+            return;
+        }
+
         if (batch is not MessageBatch messageBatch)
         {
             throw new InvalidOperationException("Batch must be a message batch");
@@ -134,11 +142,18 @@ public class GcpMessageProducer(
         // The underlying Google PublisherClient will buffer and batch these calls efficiently.
         foreach (var message in messageBatch.Content)
         {
-            await PublishAsync(message, recordEvent: publication.MapToWire != null || publication.WireMapping != null);
+            await PublishAsync(message, recordEvent: publication.WireMapping != null || publication.MapToWire != null);
         }
     }
 
-    private Task<string> PublishAsync(Message message, bool recordEvent)
+    private sealed class PreparedMessageBatch(Message message, PubsubMessage packet) : MessageBatch([message])
+    {
+        internal PubsubMessage Packet { get; } = packet;
+    }
+
+    private Task<string> PublishAsync(Message message, bool recordEvent) => client.PublishAsync(Encode(message, recordEvent));
+
+    private PubsubMessage Encode(Message message, bool recordEvent)
     {
         if (recordEvent)
             BrighterTracer.WriteProducerEvent(Span, MessagingSystem.PubSub, message, instrumentation);
@@ -148,20 +163,20 @@ public class GcpMessageProducer(
         if (mapping != null)
         {
             projected = mapping.Write(message, out attributes);
-            mapping.RemoveStaleFlattenedBagEntries(projected.Header.Bag, HeaderNames.OptionalWireHeaders);
+            mapping.Gateway.RemoveStaleFlattenedBagEntries(projected.Header.Bag, HeaderNames.OptionalWireHeaders);
         }
 
         var wireMessage = Parser.ToPubSubMessage(projected, _enableMessageOrdering,
-            writeBaggage: mapping?.IsMapped(WireField.Baggage) != true);
+            writeBaggage: mapping?.Gateway.IsMapped(WireField.Baggage) != true);
         if (mapping != null)
         {
-            mapping.ValidateBagTargets((_, key) =>
+            mapping.Gateway.ForEachBagTarget((_, key) =>
             {
                 wireMessage.Attributes.Remove(key);
                 if (projected.Header.Bag.TryGetValue(key, out var value))
                     wireMessage.Attributes[key] = (string)value;
             });
-            mapping.ValidateAttributes((_, key) =>
+            mapping.Gateway.ForEachAttribute((_, key) =>
             {
                 wireMessage.Attributes.Remove(key);
                 if (attributes!.TryGetValue(key, out var value))
@@ -170,9 +185,9 @@ public class GcpMessageProducer(
         }
 
         if (publication.MapToWire is { } map)
-            wireMessage = map(message, wireMessage) ?? throw new InvalidOperationException("MapToWire must return a Pub/Sub message.");
+            wireMessage = map(message, wireMessage) ?? throw new WireMappingException("MapToWire must return a Pub/Sub message.");
 
-        return client.PublishAsync(wireMessage);
+        return wireMessage;
     }
 
     /// <summary>

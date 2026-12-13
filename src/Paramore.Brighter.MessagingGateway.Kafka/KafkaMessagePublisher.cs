@@ -40,12 +40,12 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
     {
         private static readonly ILogger s_logger = ApplicationLogging.CreateLogger<KafkaMessagePublisher>();
 
-        public void PublishMessage(Message message, Action<DeliveryReport<string, byte[]>> deliveryReport,
+        public void PublishMessage(Message message, RoutingKey destination, Action<DeliveryReport<string, byte[]>> deliveryReport,
             KafkaPublication? publication)
         {
             var kafkaMessage = BuildMessage(message, publication);
             
-            producer.Produce(message.Header.Topic, kafkaMessage, deliveryReport);
+            producer.Produce(destination, kafkaMessage, deliveryReport);
         }
 
         public async Task PublishMessageAsync(Message message, RoutingKey destination, Action<DeliveryResult<string, byte[]>> deliveryReport,
@@ -88,13 +88,13 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
             var headers = headerBuilder.Build(projected);
             if (mapping != null)
             {
-                mapping.ValidateBagTargets((_, key) =>
+                mapping.Gateway.ForEachBagTarget((_, key) =>
                 {
                     headers.Remove(key);
                     if (projected.Header.Bag.TryGetValue(key, out var value))
                         headers.Add(key, ((string)value).ToByteArray());
                 });
-                mapping.ValidateAttributes((_, key) =>
+                mapping.Gateway.ForEachAttribute((_, key) =>
                 {
                     headers.Remove(key);
                     if (attributes!.TryGetValue(key, out var value))
@@ -110,7 +110,7 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
             };
 
             if (publication?.MapToWire is { } mapToWire)
-                return mapToWire(message, kafkaMessage) ?? throw new InvalidOperationException("MapToWire must return a Kafka message.");
+                return mapToWire(message, kafkaMessage) ?? throw new WireMappingException("MapToWire must return a Kafka message.");
 
             return kafkaMessage;
         }

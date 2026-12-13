@@ -19,41 +19,22 @@ public static class HeaderNames
 
     internal static void ValidateWireMapping(WireMessageMapping? mapping)
     {
-        if (mapping == null) return;
-        mapping.ValidateDistinctBagAndAttributeTargets();
-        mapping.ValidateBagKeys(ValidateKey);
-        mapping.ValidateBagTargets(ValidateTarget);
-        mapping.ValidateAttributes((field, key) =>
-        {
-            ValidateKey(key);
-            ValidateTarget(field, key);
-        });
+        mapping?.Gateway.ValidateHeaders("RocketMQ", key => key is "ReceiptHandle" or HandledCount or Keys or Tag, RequiredField);
     }
 
-    private static void ValidateKey(string key)
+    private static WireField? RequiredField(string key) => key switch
     {
-        if (MessageHeader.IsLocalHeader(key) || key is "ReceiptHandle" or HandledCount or Keys or Tag)
-            throw new ConfigurationException($"'{key}' is reserved for RocketMQ delivery.");
-    }
-
-    private static void ValidateTarget(WireField field, string key)
-    {
-        var owner = key switch
-        {
-            MessageType => WireField.MessageType,
-            MessageId => WireField.MessageId,
-            Topic => WireField.Topic,
-            ContentType => WireField.ContentType,
-            Source => WireField.Source,
-            TimeStamp => WireField.TimeStamp,
-            Type => WireField.Type,
-            SpecVersion => WireField.SpecVersion,
-            DataContentType => WireField.ContentType,
-            _ => null
-        };
-        if (owner != null && field != owner)
-            throw new ConfigurationException($"The wire header '{key}' is required by the gateway.");
-    }
+        MessageType => WireField.MessageType,
+        MessageId => WireField.MessageId,
+        Topic => WireField.Topic,
+        ContentType => WireField.ContentType,
+        Source => WireField.Source,
+        TimeStamp => WireField.TimeStamp,
+        Type => WireField.Type,
+        SpecVersion => WireField.SpecVersion,
+        DataContentType => WireField.ContentType,
+        _ => null
+    };
 
     /// <summary>
     /// The message key

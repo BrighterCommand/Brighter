@@ -258,7 +258,7 @@ namespace Paramore.Brighter.MessagingGateway.Redis
                 if (redisMessage.msgId == null || redisMessage.rawMsg == null || (redisMessage.rawMsg.Length == 0 && !HasWireMapping))
                     return [];
                 
-                var message = Decode(redisMessage.rawMsg);
+                var message = Decode(redisMessage.rawMsg, redisMessage.msgId);
 #pragma warning disable CS0618 // Preserve the legacy message type for transport compatibility.
                 if (message.Header.MessageType != MessageType.MT_NONE && message.Header.MessageType != MessageType.MT_UNACCEPTABLE)
 #pragma warning restore CS0618
@@ -308,7 +308,7 @@ namespace Paramore.Brighter.MessagingGateway.Redis
                 if (redisMessage.msgId == null || redisMessage.rawMsg == null || (redisMessage.rawMsg.Length == 0 && !HasWireMapping))
                     return [];
                 
-                var message = Decode(redisMessage.rawMsg);
+                var message = Decode(redisMessage.rawMsg, redisMessage.msgId);
 
 #pragma warning disable CS0618 // Preserve the legacy message type for transport compatibility.
                 if (message.Header.MessageType != MessageType.MT_NONE && message.Header.MessageType != MessageType.MT_UNACCEPTABLE)
@@ -563,18 +563,20 @@ namespace Paramore.Brighter.MessagingGateway.Redis
             }
         }
         
-        private Message Decode(string wire)
+        private Message Decode(string wire, string? messageId)
         {
             var normalize = Subscription?.MapFromWire;
-            if (normalize is null && WireSubscription?.WireMapping == null)
+            var plan = WireSubscription?.WireMapping;
+            if (normalize is null && plan == null)
                 return RedisMessageCreator.CreateMessage(wire);
+
+            var deliveryId = string.IsNullOrEmpty(messageId) ? null : new Id($"{Topic.Value}/{messageId}");
 
             try
             {
                 var envelope = normalize == null ? wire : normalize(wire)
                     ?? throw new InvalidOperationException("MapFromWire must return a Redis message envelope.");
-                var plan = WireSubscription?.WireMapping;
-                var message = JsonWireMessage.Read(envelope, Topic, plan, raw => RedisMessageCreator.CreateMessage(raw, plan));
+                var message = JsonWireMessage.Read(envelope, Topic, plan, raw => RedisMessageCreator.CreateMessage(raw, plan), deliveryId);
 #pragma warning disable CS0618 // The Redis decoder signals a malformed envelope with a no-op message.
                 if (message.Header.MessageType == MessageType.MT_NONE)
 #pragma warning restore CS0618
@@ -584,7 +586,7 @@ namespace Paramore.Brighter.MessagingGateway.Redis
             catch (Exception exception)
             {
                 Log.CouldNotMapWireMessage(s_logger, exception, _queueName.Value);
-                return new Message(MessageHeader.FailureMessageHeader(Topic, Id.Random()), new MessageBody(wire));
+                return JsonWireMessage.Failure(Topic, new MessageBody(wire), deliveryId);
             }
         }
 

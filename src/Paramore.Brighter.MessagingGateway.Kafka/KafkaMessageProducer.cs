@@ -287,6 +287,11 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
                     $"KafkaMessageProducer: delay of {delay} was requested but no scheduler is configured; configure a scheduler via MessageSchedulerFactory.");
             }
 
+            Publish(message, message.Header.Topic);
+        }
+
+        internal void Publish(Message message, RoutingKey destination, bool requirePersistence = false)
+        {
             if (_publisher is null)
                 throw new InvalidOperationException("The publisher cannot be null");
 
@@ -299,13 +304,24 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
                 //confirmation can be linked back to the original publish even on the synthetic path.
                 var publishContext = Activity.Current?.Context;
                 BrighterTracer.WriteProducerEvent(Span, MessagingSystem.Kafka, message, _instrumentation);
-                Log.SendingMessageToKafka(s_logger, _producerConfig.BootstrapServers, message.Header.Topic.Value, message.Body.Value);
+                Log.SendingMessageToKafka(s_logger, _producerConfig.BootstrapServers, destination.Value, message.Body.Value);
                 var publication = Publication as KafkaPublication;
                 var mappedId = publication?.MapToWire == null && publication?.WireMapping == null ? null : message.Id;
-                _publisher.PublishMessage(message,
-                    report => PublishResults(report.Status, report.Headers, mappedId, message.Header.Topic, publishContext), publication);
+                var persisted = 0;
+                _publisher.PublishMessage(message, destination, report =>
+                {
+                    if (requirePersistence && report.Status == PersistenceStatus.Persisted)
+                        Interlocked.Exchange(ref persisted, 1);
+                    PublishResults(report.Status, report.Headers, mappedId, destination, publishContext);
+                }, publication);
+                if (requirePersistence)
+                {
+                    Flush();
+                    if (Volatile.Read(ref persisted) == 0)
+                        throw new ChannelFailureException($"Kafka did not confirm persistence of the retry on {destination}.");
+                }
             }
-            catch (ProduceException<string, string> pe)
+            catch (ProduceException<string, byte[]> pe)
             {
                 Log.ErrorSendingMessageToKafka(s_logger, pe, _producerConfig.BootstrapServers, pe.Error.Reason);
                 throw new ChannelFailureException("Error talking to the broker, see inner exception for details", pe);

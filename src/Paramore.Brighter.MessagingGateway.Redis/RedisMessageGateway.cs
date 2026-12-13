@@ -76,7 +76,7 @@ namespace Paramore.Brighter.MessagingGateway.Redis
         {
             var envelope = JsonWireMessage.Write(message, mapping, CreateRedisMessage, isRequeue: isRequeue);
             return mapToWire is null ? envelope : mapToWire(message, envelope)
-                ?? throw new InvalidOperationException("The publication wire mapping returned a null payload.");
+                ?? throw new WireMappingException("The publication wire mapping returned a null payload.");
         }
         
         /// <summary>

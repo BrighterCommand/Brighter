@@ -83,7 +83,7 @@ public class SqsPublication : Publication
         get => base.WireMapping;
         set
         {
-            AwsWireAttributes.Validate(value);
+            AwsWireAttributes.ValidatePublication(value, sendsSubjectAttribute: true);
             base.WireMapping = value;
         }
     }

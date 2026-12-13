@@ -69,8 +69,12 @@ namespace Paramore.Brighter.MessagingGateway.Redis
         /// </summary>
         public Publication Publication
         {
-            get { return _publication; }
-            set {_publication = value;}
+            get => _publication;
+            set
+            {
+                JsonWireMessage.Validate(value.WireMapping);
+                _publication = value;
+            }
         }
 
         /// <inheritdoc />

@@ -31,6 +31,13 @@ namespace Paramore.Brighter.MessagingGateway.MQTT;
 /// <summary>Configures an MQTT publication that customizes its application packets.</summary>
 public class MqttPublication : Publication
 {
+    /// <inheritdoc />
+    public override WireMessageMapping? WireMapping
+    {
+        get => base.WireMapping;
+        set => base.WireMapping = JsonWireMessage.Validate(value);
+    }
+
     internal Func<Message, string?>? GetDeliveryTopic { get; init; }
 
     /// <summary>Maps the outgoing message and the default MQTT packet to the packet to publish.</summary>

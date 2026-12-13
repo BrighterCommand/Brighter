@@ -9,6 +9,13 @@ namespace Paramore.Brighter.MessagingGateway.Postgres;
 /// </summary>
 public class PostgresPublication : Publication
 {
+    /// <inheritdoc />
+    public override WireMessageMapping? WireMapping
+    {
+        get => base.WireMapping;
+        set => base.WireMapping = JsonWireMessage.Validate(value);
+    }
+
     /// <summary>
     /// Converts the Brighter message and its default serialized envelope into the payload to publish.
     /// </summary>
@@ -20,7 +27,7 @@ public class PostgresPublication : Publication
     {
         var envelope = JsonWireMessage.Write(message, mapping, isRequeue: isRequeue);
         return mapToWire is null ? envelope : mapToWire(message, envelope)
-            ?? throw new InvalidOperationException("The publication wire mapping returned a null payload.");
+            ?? throw new WireMappingException("The publication wire mapping returned a null payload.");
     }
 
     /// <summary>

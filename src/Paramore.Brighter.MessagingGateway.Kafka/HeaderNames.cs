@@ -65,37 +65,18 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
 
         internal static void RemoveStaleBagEntries(WireMessageMapping mapping, Dictionary<string, object> bag)
         {
-            mapping.RemoveStaleFlattenedBagEntries(bag);
+            mapping.Gateway.RemoveStaleFlattenedBagEntries(bag);
             foreach (var key in bag.Keys.ToArray())
             {
-                if (s_optionalFields.TryGetValue(key, out var field) && mapping.IsMapped(field) && !mapping.MapsBag(key))
+                if (s_optionalFields.TryGetValue(key, out var field) && mapping.Gateway.IsMapped(field) && !mapping.Gateway.MapsBag(key))
                     bag.Remove(key);
             }
         }
 
         internal static void ValidateWireMapping(WireMessageMapping? mapping)
         {
-            if (mapping == null) return;
-            mapping.ValidateDistinctBagAndAttributeTargets();
-            mapping.ValidateBagKeys(ValidateKey);
-            mapping.ValidateBagTargets(ValidateTarget);
-            mapping.ValidateAttributes((field, key) =>
-            {
-                ValidateKey(key);
-                ValidateTarget(field, key);
-            });
-        }
-
-        private static void ValidateKey(string key)
-        {
-            if (MessageHeader.IsLocalHeader(key) || s_deliveryHeaders.Contains(key))
-                throw new ConfigurationException($"'{key}' is reserved for Kafka delivery.");
-        }
-
-        private static void ValidateTarget(WireField field, string key)
-        {
-            if (s_requiredFields.TryGetValue(key, out var owner) && field != owner)
-                throw new ConfigurationException($"The wire header '{key}' is required by the gateway.");
+            mapping?.Gateway.ValidateHeaders("Kafka", s_deliveryHeaders.Contains,
+                key => s_requiredFields.TryGetValue(key, out var owner) ? owner : null);
         }
 
         /// <summary>

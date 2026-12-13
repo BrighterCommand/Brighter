@@ -18,7 +18,7 @@ namespace Paramore.Brighter.MessagingGateway.MsSql.SqlQueues
     public partial class MsSqlMessageQueue<T>
     {
         private const int RetryDelay = 100;
-        internal Func<string, T?>? Decode { get; set; }
+        internal Func<string, long, T?>? Decode { get; set; }
         private static readonly ILogger s_logger = ApplicationLogging.CreateLogger<MsSqlMessageQueue<T>>();
         private readonly RelationalDatabaseConfiguration _configuration;
         private readonly IAmARelationalDbConnectionProvider _connectionProvider;
@@ -141,7 +141,7 @@ namespace Paramore.Brighter.MessagingGateway.MsSql.SqlQueues
             var json = (string) reader[0];
             var messageType = (string) reader[1];
             var id = (long) reader[3];
-            var message = Decode is { } decode ? decode(json) : JsonSerializer.Deserialize<T>(json, JsonSerialisationOptions.Options);
+            var message = Decode is { } decode ? decode(json, id) : JsonSerializer.Deserialize<T>(json, JsonSerialisationOptions.Options);
             return new ReceivedResult<T>(true, json, topic, messageType, id, message);
         }
 
@@ -167,7 +167,7 @@ namespace Paramore.Brighter.MessagingGateway.MsSql.SqlQueues
             var json = (string) reader[0];
             var messageType = (string) reader[1];
             var id = (long) reader[3];
-            var message = Decode is { } decode ? decode(json) : JsonSerializer.Deserialize<T>(json, JsonSerialisationOptions.Options);
+            var message = Decode is { } decode ? decode(json, id) : JsonSerializer.Deserialize<T>(json, JsonSerialisationOptions.Options);
             return new ReceivedResult<T>(true, json, topic, messageType, id, message);
         }
 

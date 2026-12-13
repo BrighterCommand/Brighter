@@ -92,7 +92,7 @@ namespace Paramore.Brighter.MessagingGateway.MQTT
             catch (Exception ex)
             {
                 Log.WireMappingFailed(s_logger, ex, topic);
-                return new Message(MessageHeader.FailureMessageHeader(new RoutingKey(topic), Id.Random()),
+                return JsonWireMessage.Failure(new RoutingKey(topic),
                     new MessageBody(payload, new ContentType(MediaTypeNames.Application.Octet), CharacterEncoding.Raw));
             }
         }

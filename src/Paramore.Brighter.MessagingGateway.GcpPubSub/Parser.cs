@@ -62,7 +62,7 @@ internal static partial class Parser
                 result = ReadMessage(mapped);
                 if (wireMapping != null)
                 {
-                    wireMapping.ValidateBagTargets((_, key) =>
+                    wireMapping.Gateway.ForEachBagTarget((_, key) =>
                     {
                         if (mapped.Attributes.TryGetValue(key, out var value))
                             result.Header.Bag[key] = value;

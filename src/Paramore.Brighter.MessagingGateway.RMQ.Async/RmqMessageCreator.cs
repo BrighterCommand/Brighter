@@ -96,7 +96,7 @@ internal sealed partial class RmqMessageCreator
     private static BasicDeliverEventArgs NormalizeDelivery(BasicDeliverEventArgs delivery,
         Func<RmqWireMessage, RmqWireMessage> normalize)
     {
-        var wire = normalize(new RmqWireMessage(new BasicProperties(delivery.BasicProperties), delivery.Body));
+        var wire = normalize(RmqWireMessage.CopyDelivery(delivery.BasicProperties, delivery.Body));
         return new BasicDeliverEventArgs(delivery.ConsumerTag, delivery.DeliveryTag, delivery.Redelivered,
             delivery.Exchange, delivery.RoutingKey, wire.Properties, wire.Body, delivery.CancellationToken);
     }

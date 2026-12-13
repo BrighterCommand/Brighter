@@ -38,6 +38,13 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
     /// </remarks>
     public class MsSqlSubscription : Subscription, IUseBrighterDeadLetterSupport, IUseBrighterInvalidMessageSupport
     {
+        /// <inheritdoc />
+        public override WireMessageMapping? WireMapping
+        {
+            get => base.WireMapping;
+            set => base.WireMapping = JsonWireMessage.Validate(value);
+        }
+
         /// <summary>
         /// Converts the received payload into the envelope the gateway decodes.
         /// </summary>

@@ -281,7 +281,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
                     var messages = new Message[resultCount];
                     for (var i = 0; i < resultCount; i++)
                     {
-                        var message = RmqMessageCreator.CreateMessage(results[i], MapFromWire, WireMapping);
+                        var message = RmqMessageCreator.CreateMessage(results[i], consumer.Model, MapFromWire, WireMapping);
                         _deliveryChannels.Add(message, consumer.Model);
                         messages[i] = message;
 

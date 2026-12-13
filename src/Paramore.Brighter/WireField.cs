@@ -188,6 +188,19 @@ public sealed class WireField
         };
     }
 
+    internal static string? ReadBagAlias(MessageHeader header, string key)
+    {
+        if (!header.Bag.TryGetValue(key, out var value) || value is null)
+            return null;
+        return value switch
+        {
+            string or Guid or DateTime or DateTimeOffset => ReadBag(header, key),
+            JsonElement { ValueKind: JsonValueKind.String or JsonValueKind.Null } => ReadBag(header, key),
+            JsonElement json => json.GetRawText(),
+            _ => JsonSerializer.Serialize(value)
+        };
+    }
+
     internal static void ValidateBagKey(string key)
     {
         if (string.IsNullOrWhiteSpace(key) || MessageHeader.IsLocalHeader(key)

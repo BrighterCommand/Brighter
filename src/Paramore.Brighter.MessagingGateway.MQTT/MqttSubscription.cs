@@ -32,6 +32,13 @@ namespace Paramore.Brighter.MessagingGateway.MQTT
     /// </summary>
     public class MqttSubscription : Subscription, IUseBrighterDeadLetterSupport, IUseBrighterInvalidMessageSupport
     {
+        /// <inheritdoc />
+        public override WireMessageMapping? WireMapping
+        {
+            get => base.WireMapping;
+            set => base.WireMapping = JsonWireMessage.Validate(value);
+        }
+
         /// <summary>Decodes an incoming MQTT packet into a Brighter message.</summary>
         /// <value>A delegate returning the decoded <see cref="Message"/>, or <see langword="null"/> to use the gateway's decoder.</value>
         public Func<MqttApplicationMessage, Message>? MapFromWire { get; set; }

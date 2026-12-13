@@ -29,7 +29,11 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Paramore.Brighter.JsonConverters;
 
+#if AWS_SDK_V4
+namespace Paramore.Brighter.MessagingGateway.AWSSQS.V4;
+#else
 namespace Paramore.Brighter.MessagingGateway.AWSSQS;
+#endif
 
 internal static class AwsWireAttributes
 {
@@ -57,7 +61,7 @@ internal static class AwsWireAttributes
 
     internal static void Validate(WireMessageMapping? mapping)
     {
-        mapping?.ValidateAttributes((field, name) =>
+        mapping?.Gateway.ForEachAttribute((field, name) =>
         {
             if (name.Length > 256 || !Regex.IsMatch(name, @"\A[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\z")
                 || name.StartsWith("AWS.", StringComparison.OrdinalIgnoreCase)
@@ -67,11 +71,28 @@ internal static class AwsWireAttributes
             if (HeaderNames.IsKnown(name) && (!s_nativeFields.TryGetValue(name, out var existing) || existing != field))
                 throw new ConfigurationException($"AWS attribute '{name}' is reserved for a different field.");
         });
-        mapping?.ValidateBagKeys(name =>
+        mapping?.Gateway.ValidateBagKeys(name =>
         {
             if (name is HeaderNames.HandledCount or HeaderNames.DeduplicationId or "ReceiptHandle")
                 throw new ConfigurationException($"AWS uses bag key '{name}' to manage deliveries.");
         });
+    }
+
+    internal static void ValidatePublication(WireMessageMapping? mapping, bool sendsSubjectAttribute)
+    {
+        Validate(mapping);
+        if (mapping == null) return;
+        var names = new HashSet<string>(StringComparer.Ordinal)
+        {
+            HeaderNames.Id, HeaderNames.Topic, HeaderNames.MessageType, HeaderNames.ContentType,
+            HeaderNames.Timestamp, HeaderNames.Bag, HeaderNames.CloudEventHeaders
+        };
+        if (!mapping.Gateway.IsMapped(WireField.CorrelationId)) names.Add(HeaderNames.CorrelationId);
+        if (!mapping.Gateway.IsMapped(WireField.ReplyTo)) names.Add(HeaderNames.ReplyTo);
+        if (sendsSubjectAttribute && !mapping.Gateway.IsMapped(WireField.Subject)) names.Add(HeaderNames.Subject);
+        mapping.Gateway.ForEachAttribute((_, name) => names.Add(name));
+        if (names.Count > 10)
+            throw new ConfigurationException($"This publication can emit {names.Count} AWS message attributes; the limit is 10. Move an optional header or alias to a bag or body target.");
     }
 
     internal static Dictionary<string, object> ReadBag(string json, WireMessageMapping? mapping)
@@ -87,30 +108,30 @@ internal static class AwsWireAttributes
             MaxDepth = options.MaxDepth
         });
         var bag = document.RootElement.Deserialize<Dictionary<string, object>>(options) ?? new();
-        mapping.RestoreBagStrings(bag, document.RootElement);
+        mapping.Gateway.RestoreBagStrings(bag, document.RootElement);
         return bag;
     }
 
     internal static void RemoveEmptyMappedFields(Dictionary<string, string> cloudEvents, WireMessageMapping? mapping)
     {
-        if (mapping?.IsMapped(WireField.Baggage) == true)
+        if (mapping?.Gateway.IsMapped(WireField.Baggage) == true)
             cloudEvents.Remove(HeaderNames.Baggage);
-        if (mapping?.IsMapped(WireField.DataSchema) == true)
+        if (mapping?.Gateway.IsMapped(WireField.DataSchema) == true)
             cloudEvents.Remove(HeaderNames.DataSchema);
     }
 
     internal static void ValidateValues(WireMessageMapping? mapping, Func<string, string?> readAttribute)
     {
-        mapping?.ValidateAttributes((field, name) =>
+        mapping?.Gateway.ForEachAttribute((field, name) =>
         {
             if (readAttribute(name) == string.Empty)
-                throw new ConfigurationException($"AWS cannot send an empty string for {field} in message attribute '{name}'. Use a body or bag target.");
+                throw new WireMappingException($"AWS cannot send an empty string for {field} in message attribute '{name}'. Use a body or bag target.");
         });
     }
 
     internal static void CheckAttributeCount(int count)
     {
         if (count > 10)
-            throw new ConfigurationException($"The mapped request has {count} attributes. SQS and raw SNS-to-SQS delivery support at most ten. Remove unused attributes in MapToWire or configure fewer mapped fields.");
+            throw new WireMappingException($"The mapped request has {count} attributes. SQS and raw SNS-to-SQS delivery support at most ten. Remove unused attributes in MapToWire or configure fewer mapped fields.");
     }
 }

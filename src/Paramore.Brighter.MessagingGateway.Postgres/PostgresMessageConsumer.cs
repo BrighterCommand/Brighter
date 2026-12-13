@@ -542,18 +542,19 @@ public partial class PostgresMessageConsumer(
     
     private Message DecodeMapped(string wire, long receiptHandle)
     {
+        var deliveryId = new Id($"{subscription.ChannelName.Value}/{receiptHandle.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
         Message message;
         try
         {
             var envelope = subscription.MapFromWire is { } normalize
                 ? normalize(wire) ?? throw new InvalidOperationException("MapFromWire must return a PostgreSQL message envelope.")
                 : wire;
-            message = JsonWireMessage.Read(envelope, subscription.RoutingKey, _wireMapping);
+            message = JsonWireMessage.Read(envelope, subscription.RoutingKey, _wireMapping, null, deliveryId);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             Log.CouldNotMapWireMessage(s_logger, exception, QueueName);
-            message = new Message(MessageHeader.FailureMessageHeader(subscription.RoutingKey, Id.Random()), new MessageBody(wire));
+            message = JsonWireMessage.Failure(subscription.RoutingKey, new MessageBody(wire), deliveryId);
         }
 
         message.Header.Bag["ReceiptHandle"] = receiptHandle;

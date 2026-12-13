@@ -18,41 +18,22 @@ public static class HeaderNames
 
     internal static void ValidateWireMapping(WireMessageMapping? mapping)
     {
-        if (mapping == null) return;
-        mapping.ValidateDistinctBagAndAttributeTargets();
-        mapping.ValidateBagKeys(ValidateKey);
-        mapping.ValidateBagTargets(ValidateTarget);
-        mapping.ValidateAttributes((field, key) =>
-        {
-            ValidateKey(key);
-            ValidateTarget(field, key);
-        });
+        mapping?.Gateway.ValidateHeaders("GcpPubSub", key => key is "ReceiptHandle" or "googclient_deliveryattempt" or HandledCount, RequiredField);
     }
 
-    private static void ValidateKey(string key)
+    private static WireField? RequiredField(string key) => key switch
     {
-        if (MessageHeader.IsLocalHeader(key) || key is "ReceiptHandle" or "googclient_deliveryattempt" or HandledCount)
-            throw new ConfigurationException($"'{key}' is reserved for GcpPubSub delivery.");
-    }
-
-    private static void ValidateTarget(WireField field, string key)
-    {
-        var owner = key switch
-        {
-            MessageType => WireField.MessageType,
-            Topic => WireField.Topic,
-            ContentType => WireField.ContentType,
-            PartitionKey => WireField.PartitionKey,
-            Source => WireField.Source,
-            Type => WireField.Type,
-            SpecVersion => WireField.SpecVersion,
-            Id => WireField.MessageId,
-            Timestamp => WireField.TimeStamp,
-            _ => null
-        };
-        if (owner != null && field != owner)
-            throw new ConfigurationException($"The wire header '{key}' is required by the gateway.");
-    }
+        MessageType => WireField.MessageType,
+        Topic => WireField.Topic,
+        ContentType => WireField.ContentType,
+        PartitionKey => WireField.PartitionKey,
+        Source => WireField.Source,
+        Type => WireField.Type,
+        SpecVersion => WireField.SpecVersion,
+        Id => WireField.MessageId,
+        Timestamp => WireField.TimeStamp,
+        _ => null
+    };
 
     /// <summary>
     /// The message type

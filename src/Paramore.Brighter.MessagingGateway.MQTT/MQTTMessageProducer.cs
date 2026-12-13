@@ -61,7 +61,17 @@ namespace Paramore.Brighter.MessagingGateway.MQTT
         public Dictionary<string, object> OutBoxBag { get; set; } = [];
 
         /// <inheritdoc />
-        public Publication Publication { get; set; }
+        public Publication Publication
+        {
+            get => _publication;
+            set
+            {
+                JsonWireMessage.Validate(value.WireMapping);
+                _publication = value;
+            }
+        }
+
+        private Publication _publication = null!;
 
         /// <inheritdoc />
         public Activity? Span { get; set; }

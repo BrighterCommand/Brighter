@@ -270,7 +270,7 @@ public abstract partial class AzureServiceBusMessageProducer : IAmAMessageProduc
 
             Log.PublishedMessage(Logger, message.Header.Topic, delay, message.Body.Value, message.Id.Value);
         }
-        catch (Exception e)
+        catch (Exception e) when (e is not WireMappingException)
         {
             Log.FailedToPublishMessage(Logger, e, message.Header.Topic, message.Id.Value);
             throw new ChannelFailureException("Error talking to the broker, see inner exception for details", e);

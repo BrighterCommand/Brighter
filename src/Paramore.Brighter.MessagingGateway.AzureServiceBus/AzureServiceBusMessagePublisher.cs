@@ -76,21 +76,11 @@ public class AzureServiceBusMessagePublisher
         AddOtelHeaders(message, wire);
         if (mapping != null)
         {
-            foreach (var (field, key) in s_optionalHeaders)
-            {
-                if (mapping.MapsBag(key) && message.Header.Bag.TryGetValue(key, out var bagValue))
-                    wire.ApplicationProperties[key] = bagValue;
-                else if (mapping.IsMapped(field))
-                    wire.ApplicationProperties.Remove(key);
-            }
-            foreach (var key in wire.ApplicationProperties.Keys.Where(key => mapping.MapsAttribute(key) && !attributes!.ContainsKey(key)).ToArray())
-                wire.ApplicationProperties.Remove(key);
-            foreach (var attribute in attributes!)
-                wire.ApplicationProperties[attribute.Key] = attribute.Value;
+            mapping.Gateway.ApplyHeaders(wire.ApplicationProperties, message.Header.Bag, attributes!, s_optionalHeaders);
         }
 
         return publication?.MapToWire is { } map
-            ? map(source, wire) ?? throw new InvalidOperationException("MapToWire returned a null Service Bus message.")
+            ? map(source, wire) ?? throw new WireMappingException("MapToWire returned a null Service Bus message.")
             : wire;
     }
 

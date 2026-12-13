@@ -42,7 +42,7 @@ internal sealed partial class RmqMessageCreator
 {
     private static readonly ILogger s_logger = ApplicationLogging.CreateLogger<RmqMessageCreator>();
 
-    public static Message CreateMessage(BasicDeliverEventArgs fromQueue, Func<RmqWireMessage, RmqWireMessage>? mapFromWire = null,
+    public static Message CreateMessage(BasicDeliverEventArgs fromQueue, IModel channel, Func<RmqWireMessage, RmqWireMessage>? mapFromWire = null,
         WireMessageMapping? wireMapping = null)
     {
         var topic = HeaderResult<RoutingKey>.Empty();
@@ -54,7 +54,7 @@ internal sealed partial class RmqMessageCreator
         try
         {
             if (mapFromWire != null)
-                fromQueue = NormalizeDelivery(fromQueue, mapFromWire);
+                fromQueue = NormalizeDelivery(fromQueue, channel, mapFromWire);
 
             var basicProperties = fromQueue.BasicProperties;
             var headers = basicProperties.Headers ?? new Dictionary<string, object?>();
@@ -93,10 +93,10 @@ internal sealed partial class RmqMessageCreator
         return message;
     }
 
-    private static BasicDeliverEventArgs NormalizeDelivery(BasicDeliverEventArgs delivery,
+    private static BasicDeliverEventArgs NormalizeDelivery(BasicDeliverEventArgs delivery, IModel channel,
         Func<RmqWireMessage, RmqWireMessage> normalize)
     {
-        var wire = normalize(new RmqWireMessage(delivery.BasicProperties, delivery.Body));
+        var wire = normalize(RmqWireMessage.CopyDelivery(delivery.BasicProperties, delivery.Body, channel.CreateBasicProperties()));
         return new BasicDeliverEventArgs
         {
             ConsumerTag = delivery.ConsumerTag,

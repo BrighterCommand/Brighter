@@ -3,18 +3,20 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Net;
 using System.Net.Mime;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Amazon.SQS;
 using Amazon.SQS.Model;
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.JsonConverters;
 using Paramore.Brighter.Logging;
 
+#if AWS_SDK_V4
+namespace Paramore.Brighter.MessagingGateway.AWSSQS.V4;
+#else
 namespace Paramore.Brighter.MessagingGateway.AWSSQS;
+#endif
 
 /// <summary>
 /// Class responsible for sending a message to a SQS
@@ -85,7 +87,7 @@ public partial class SqsMessageSender
                 request.MessageAttributes[attribute.Key] = new MessageAttributeValue { DataType = "String", StringValue = attribute.Value };
 
         if (_publication?.MapToWire is { } map)
-            request = map(message, request) ?? throw new ConfigurationException("MapToWire returned a null AWS request.");
+            request = map(message, request) ?? throw new WireMappingException("MapToWire returned a null AWS request.");
 
         AwsWireAttributes.ValidateValues(_publication?.WireMapping, name =>
             request.MessageAttributes?.TryGetValue(name, out var attribute) == true ? attribute?.StringValue : null);

@@ -34,7 +34,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
     /// <summary>
     /// Class RmqMessagePublisher.
     /// </summary>
-    internal sealed class RmqMessagePublisher
+    internal sealed partial class RmqMessagePublisher
     {
         private static readonly (WireField Field, string Header)[] s_optionalHeaders =
         [
@@ -80,51 +80,9 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
             if (_connection.Exchange is null)
                 throw new InvalidOperationException("RmqMessagePublisher.PublishMessage: Connections Exchange is null");
 
-            var deliveryId = message.Id.Value;
             var retry = RmqRetry.Read(message);
             var (exchange, routingKey) = retry?.Route() ?? (_connection.Exchange.Name, message.Header.Topic.Value);
-            var source = retry == null ? message : RmqRetry.ForWire(message, retry);
-            Dictionary<string, string>? attributes = null;
-            message = _wireMapping?.Write(source, out attributes) ?? source;
-            var headers = AddCloudEventHeaders(message);
-            AddUserDefinedHeaders(message.Header.Bag, headers);
-            if (_wireMapping is { } mapping)
-            {
-                foreach (var (field, key) in s_optionalHeaders)
-                {
-                    if (mapping.MapsBag(key) && message.Header.Bag.TryGetValue(key, out var bagValue))
-                        headers[key] = bagValue;
-                    else if (mapping.IsMapped(field))
-                        headers.Remove(key);
-                }
-                foreach (var key in headers.Keys.Where(key => mapping.MapsAttribute(key) && !attributes!.ContainsKey(key)).ToArray())
-                    headers.Remove(key);
-                foreach (var attribute in attributes!)
-                    headers[attribute.Key] = attribute.Value;
-            }
-            if (retry != null)
-                headers[HeaderNames.HANDLED_COUNT] = retry.HandledCount;
-            if (source.Header.Bag.ContainsKey(HeaderNames.DELIVERY_TAG))
-                headers[HeaderNames.DELIVERY_TAG] = source.DeliveryTag.ToString();
-
-            var contentType = message.Header.ContentType ?? new ContentType(MediaTypeNames.Text.Plain);
-            var bodyContentType = message.Body.ContentType ?? contentType;
-            var properties = CreateBasicProperties(
-                deliveryId,
-                message.Header.TimeStamp,
-                retry?.BodyContentType ?? bodyContentType.ToString(),
-                contentType.ToString(),
-                retry?.WireProperties,
-                message.Header.ReplyTo?.Value ?? string.Empty,
-                message.Persist,
-                headers);
-            var wire = new RmqWireMessage(properties, message.Body.Memory);
-            if (_mapToWire != null)
-            {
-                wire = _mapToWire(source, wire);
-                if (wire.Properties == null)
-                    throw new InvalidOperationException("MapToWire must return RabbitMQ message properties.");
-            }
+            var wire = PreparePacket(message, retry);
             if (publishSequence.HasValue)
             {
                 wire.Properties.Headers ??= new Dictionary<string, object>();
@@ -133,7 +91,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
             _channel.BasicPublish(exchange, routingKey, mandatory, wire.Properties, wire.Body);
         }
 
-        private static Dictionary<string, object> AddCloudEventHeaders(Message message)
+        private static Dictionary<string, object> AddCloudEventsHeaders(Message message)
         {
             var headers = new Dictionary<string, object>
             {
@@ -177,7 +135,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
             foreach (var header in fields)
             {
                 if (!_headersToReset.Contains(header.Key) && !MessageHeader.IsLocalHeader(header.Key) && !RmqRetry.IsTransportHeader(header.Key)
-                    && !(_wireMapping != null && RmqWireMessage.RequiredField(header.Key) is { } required && _wireMapping.IsMapped(required)))
+                    && !(_wireMapping != null && RmqWireMessage.RequiredField(header.Key) is { } required && _wireMapping.Gateway.IsMapped(required)))
                 {
                     headers[header.Key] = header.Value;
                 }

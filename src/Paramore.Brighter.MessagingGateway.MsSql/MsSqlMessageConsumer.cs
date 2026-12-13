@@ -36,21 +36,22 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
             _mapToWire = native?.MapToWire;
             _wireMapping = JsonWireMessage.Validate(subscription.WireMapping);
             if (_wireMapping != null || native?.MapFromWire != null)
-                _sqlMessageQueue.Decode = wire => Decode(wire, subscription.RoutingKey, native?.MapFromWire);
+                _sqlMessageQueue.Decode = (wire, id) => Decode(wire, id, subscription.RoutingKey, native?.MapFromWire);
         }
 
-        private Message Decode(string wire, RoutingKey topic, Func<string, string>? normalize)
+        private Message Decode(string wire, long id, RoutingKey topic, Func<string, string>? normalize)
         {
+            var deliveryId = new Id($"{_topic}/{id.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
             try
             {
                 var envelope = normalize == null ? wire : normalize(wire)
                     ?? throw new InvalidOperationException("MapFromWire must return a SQL Server message envelope.");
-                return JsonWireMessage.Read(envelope, topic, _wireMapping);
+                return JsonWireMessage.Read(envelope, topic, _wireMapping, null, deliveryId);
             }
             catch (Exception exception)
             {
                 Log.CouldNotMapWireMessage(s_logger, exception, _topic);
-                return new Message(MessageHeader.FailureMessageHeader(new RoutingKey(_topic), Id.Random()), new MessageBody(wire));
+                return JsonWireMessage.Failure(topic, new MessageBody(wire), deliveryId);
             }
         }
 

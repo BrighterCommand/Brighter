@@ -40,7 +40,7 @@ public static class RocketMqMessagePublisher
         if (mapping != null)
         {
             message = mapping.Write(source, out attributes);
-            mapping.RemoveStaleFlattenedBagEntries(message.Header.Bag, HeaderNames.OptionalWireHeaders);
+            mapping.Gateway.RemoveStaleFlattenedBagEntries(message.Header.Bag, HeaderNames.OptionalWireHeaders);
         }
 
         var builder = new Org.Apache.Rocketmq.Message.Builder()
@@ -103,7 +103,7 @@ public static class RocketMqMessagePublisher
 
         var wireMessage = builder.Build();
         if (publication.MapToWire is { } map)
-            return map(source, wireMessage) ?? throw new InvalidOperationException("MapToWire must return a RocketMQ message.");
+            return map(source, wireMessage) ?? throw new WireMappingException("MapToWire must return a RocketMQ message.");
 
         return wireMessage;
     }
@@ -129,7 +129,7 @@ public static class RocketMqMessagePublisher
 
         void Add(string key, string? value)
         {
-            if (mapping != null && (mapping.MapsAttribute(key) || mapping.MapsBag(key)))
+            if (mapping != null && (mapping.Gateway.MapsAttribute(key) || mapping.Gateway.MapsBag(key)))
                 return;
             builder.AddProperty(key, value);
             writtenKeys.Add(key);

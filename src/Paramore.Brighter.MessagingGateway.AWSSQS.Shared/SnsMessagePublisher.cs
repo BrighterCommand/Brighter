@@ -34,7 +34,11 @@ using Amazon.SimpleNotificationService.Model;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.JsonConverters;
 
+#if AWS_SDK_V4
+namespace Paramore.Brighter.MessagingGateway.AWSSQS.V4;
+#else
 namespace Paramore.Brighter.MessagingGateway.AWSSQS;
+#endif
 
 public class SnsMessagePublisher
 {
@@ -83,12 +87,12 @@ public class SnsMessagePublisher
                 publishRequest.MessageAttributes[attribute.Key] = new MessageAttributeValue { DataType = "String", StringValue = attribute.Value };
 
         if (_publication?.MapToWire is { } map)
-            publishRequest = map(message, publishRequest) ?? throw new ConfigurationException("MapToWire returned a null AWS request.");
+            publishRequest = map(message, publishRequest) ?? throw new WireMappingException("MapToWire returned a null AWS request.");
 
         AwsWireAttributes.ValidateValues(_publication?.WireMapping, name =>
             publishRequest.MessageAttributes?.TryGetValue(name, out var attribute) == true ? attribute?.StringValue : null);
 
-        if (_publication?.WireMapping != null)
+        if (_publication?.WireMapping != null || _publication?.MapToWire != null)
             AwsWireAttributes.CheckAttributeCount(publishRequest.MessageAttributes?.Count ?? 0);
 
         return publishRequest;

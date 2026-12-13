@@ -290,7 +290,7 @@ namespace Paramore.Brighter.MessagingGateway.Redis
                         CommentHandling = JsonSerialisationOptions.Options.ReadCommentHandling,
                         MaxDepth = JsonSerialisationOptions.Options.MaxDepth
                     });
-                    mapping.RestoreBagStrings(bag, document.RootElement);
+                    mapping.Gateway.RestoreBagStrings(bag, document.RootElement);
                 }
                 if (bag is null)
                     return new HeaderResult<Dictionary<string, object>>(new Dictionary<string, object>(), false);

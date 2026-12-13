@@ -23,8 +23,15 @@ THE SOFTWARE. */
 
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Amazon.SQS.Model;
 
+#if AWS_SDK_V4
+namespace Paramore.Brighter.MessagingGateway.AWSSQS.V4
+#else
 namespace Paramore.Brighter.MessagingGateway.AWSSQS
+#endif
 {
     internal interface ISqsMessageCreator
     {
@@ -40,7 +47,7 @@ namespace Paramore.Brighter.MessagingGateway.AWSSQS
             {
                 MessageId = received.MessageId,
                 Body = received.Body,
-                MessageAttributes = received.MessageAttributes,
+                MessageAttributes = received.MessageAttributes?.ToDictionary(pair => pair.Key, pair => CopyAttribute(pair.Value)),
                 Attributes = received.Attributes == null ? null : new Dictionary<string, string>(received.Attributes),
                 ReceiptHandle = received.ReceiptHandle,
                 MD5OfBody = received.MD5OfBody,
@@ -60,6 +67,18 @@ namespace Paramore.Brighter.MessagingGateway.AWSSQS
             message.Header.HandledCount = DeliveryCount.Resolve(message.Header.HandledCount, count, bag);
             return message;
         }
+
+        private static MessageAttributeValue CopyAttribute(MessageAttributeValue value) => new()
+        {
+            DataType = value.DataType,
+            StringValue = value.StringValue,
+            StringListValues = value.StringListValues?.ToList(),
+            BinaryValue = value.BinaryValue == null ? null : CopyStream(value.BinaryValue),
+            BinaryListValues = value.BinaryListValues?.Select(CopyStream).ToList()
+        };
+
+        private static MemoryStream CopyStream(MemoryStream stream)
+            => new(stream.ToArray()) { Position = stream.Position };
 
         protected static Message FailureMessage(Amazon.SQS.Model.Message received, RoutingKey? topic, Id? id, SqsSubscription? subscription)
         {

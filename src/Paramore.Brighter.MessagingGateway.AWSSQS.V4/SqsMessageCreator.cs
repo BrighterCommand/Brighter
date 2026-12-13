@@ -275,7 +275,7 @@ internal sealed partial class SqsMessageCreator(SqsSubscription? subscription = 
         // own JSON bag attribute take precedence.
         foreach (var attribute in sqsMessage.MessageAttributes)
         {
-            if (HeaderNames.IsKnown(attribute.Key) || subscription?.WireMapping?.MapsAttribute(attribute.Key) == true || bag.ContainsKey(attribute.Key))
+            if (HeaderNames.IsKnown(attribute.Key) || subscription?.WireMapping?.Gateway.MapsAttribute(attribute.Key) == true || bag.ContainsKey(attribute.Key))
                 continue;
             var raw = attribute.Value.StringValue;
             if (raw != null)

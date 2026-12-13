@@ -33,43 +33,26 @@ namespace Paramore.Brighter.MessagingGateway.AzureServiceBus
 
         internal static void ValidateWireMapping(WireMessageMapping? mapping)
         {
-            if (mapping == null) return;
-            mapping.ValidateAttributes((field, key) =>
-            {
-                ValidateWireKey(key);
-                ValidateRequiredTarget(field, key);
-                if (mapping.MapsBag(key))
-                    throw new ConfigurationException($"The bag and attribute targets share the same wire header '{key}'.");
-            });
-            mapping.ValidateBagKeys(ValidateWireKey);
-            mapping.ValidateBagTargets(ValidateRequiredTarget);
+            mapping?.Gateway.ValidateHeaders("Service Bus", IsDeliveryKey, RequiredField);
         }
 
-        private static void ValidateRequiredTarget(WireField field, string key)
-        {
-            var required = key switch
-            {
-                MessageTypeHeaderBagKey => WireField.MessageType,
-                CloudEventsId => WireField.MessageId,
-                CloudEventsType => WireField.Type,
-                CloudEventsSource => WireField.Source,
-                CloudEventsSpecVersion => WireField.SpecVersion,
-                CloudEventsContentType => WireField.ContentType,
-                CloudEventsTime => WireField.TimeStamp,
-                CloudEventsParitionKey => WireField.PartitionKey,
-                _ => null
-            };
-            if (key == HandledCountHeaderBagKey || (required != null && required != field))
-                throw new ConfigurationException($"The wire header '{key}' is required by the gateway.");
-        }
+        private static bool IsDeliveryKey(string key) =>
+            IsBagKey(key, LockTokenHeaderBagKey) || IsBagKey(key, SequenceNumberBagKey)
+            || IsBagKey(key, SessionIdKey) || IsBagKey(key, Message.OriginalMessageIdHeaderName);
 
-        private static void ValidateWireKey(string key)
+        private static WireField? RequiredField(string key) => key switch
         {
-            if (MessageHeader.IsLocalHeader(key) || IsBagKey(key, LockTokenHeaderBagKey)
-                || IsBagKey(key, SequenceNumberBagKey) || IsBagKey(key, SessionIdKey)
-                || IsBagKey(key, Message.OriginalMessageIdHeaderName))
-                throw new ConfigurationException($"'{key}' is reserved for Service Bus delivery.");
-        }
+            HandledCountHeaderBagKey => throw new ConfigurationException($"The wire header '{key}' is required by the gateway."),
+            MessageTypeHeaderBagKey => WireField.MessageType,
+            CloudEventsId => WireField.MessageId,
+            CloudEventsType => WireField.Type,
+            CloudEventsSource => WireField.Source,
+            CloudEventsSpecVersion => WireField.SpecVersion,
+            CloudEventsContentType => WireField.ContentType,
+            CloudEventsTime => WireField.TimeStamp,
+            CloudEventsParitionKey => WireField.PartitionKey,
+            _ => null
+        };
 
         /// <summary>
         /// Does a header bag <paramref name="key"/> refer to the reserved key <paramref name="reservedKey"/>?

@@ -111,7 +111,7 @@ namespace Paramore.Brighter.MessagingGateway.MQTT
         {
             MqttApplicationMessage mqttMessage = CreateMqttMessage(message, _config.TopicPrefix, publication?.WireMapping, publication is MqttPublication { GetDeliveryTopic: not null });
             if (publication is MqttPublication { MapToWire: { } map })
-                mqttMessage = map(message, mqttMessage) ?? throw new ConfigurationException("MapToWire returned a null MQTT packet.");
+                mqttMessage = map(message, mqttMessage) ?? throw new WireMappingException("MapToWire returned a null MQTT packet.");
 
             if (publication is MqttPublication { GetDeliveryTopic: { } deliveryTopic } && deliveryTopic(message) is { } topic)
                 mqttMessage.Topic = topic;

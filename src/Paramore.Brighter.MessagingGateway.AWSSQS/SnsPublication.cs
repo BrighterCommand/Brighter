@@ -46,7 +46,7 @@ public class SnsPublication : Publication
         get => base.WireMapping;
         set
         {
-            AwsWireAttributes.Validate(value);
+            AwsWireAttributes.ValidatePublication(value, sendsSubjectAttribute: false);
             base.WireMapping = value;
         }
     }
