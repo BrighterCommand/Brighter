@@ -25,6 +25,7 @@ THE SOFTWARE. */
 
 #nullable enable
 
+using Microsoft.Extensions.Logging.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -67,7 +68,7 @@ public class SendCancellationTracingTests
         registry.RegisterAsync<MyCommand, ReceivedRequestHandlerAsync<MyCommand>>();
         using var pipelines = new ResiliencePipelineRegistry<string>();
         var processor = new Brighter.CommandProcessor(registry, new SimpleHandlerFactoryAsync(_ => handler),
-            new InMemoryRequestContextFactory(), new PolicyRegistry(), pipelines, new InMemorySchedulerFactory(),
+            new InMemoryRequestContextFactory(), new PolicyRegistry(), pipelines, new InMemorySchedulerFactory(NullLoggerFactory.Instance), NullLoggerFactory.Instance,
             tracer: tracer, instrumentationOptions: InstrumentationOptions.RequestInformation);
         var command = new MyCommand();
 

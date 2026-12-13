@@ -52,6 +52,7 @@ public class InboxServiceValidationTests
     {
         // Arrange
         var services = new ServiceCollection();
+        services.AddLogging();
         var inbox = new InMemoryInbox(TimeProvider.System);
         if (registerBeforeConsumers)
         {
@@ -96,6 +97,7 @@ public class InboxServiceValidationTests
     {
         // Arrange
         var services = new ServiceCollection();
+        services.AddLogging();
         var builder = services.AddConsumers(_ => new ConsumersOptions { InboxConfiguration = new InboxConfiguration() });
         if (useAsyncHandler)
             services.AddSingleton<IAmAnInboxAsync>(_ => factoryThrows ? throw new InvalidOperationException("inbox construction failed") : null!);
@@ -121,6 +123,7 @@ public class InboxServiceValidationTests
     {
         // Arrange
         var services = new ServiceCollection();
+        services.AddLogging();
         var created = new List<ValidationInMemoryInbox>();
         var builder = services.AddConsumers(options =>
         {
@@ -155,6 +158,7 @@ public class InboxServiceValidationTests
     {
         // Arrange
         var services = new ServiceCollection();
+        services.AddLogging();
         var registry = new SubscriberRegistry();
         registry.Register<ConsumerGlobalInboxCommand, ConsumerGlobalInboxCommandHandler>();
         services.AddSingleton<IAmASubscriberRegistryInspector>(registry);

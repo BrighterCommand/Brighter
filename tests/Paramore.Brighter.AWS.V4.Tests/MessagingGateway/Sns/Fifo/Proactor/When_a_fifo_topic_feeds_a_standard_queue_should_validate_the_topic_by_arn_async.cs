@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.Net.Mime;
@@ -29,7 +30,7 @@ public class SnsFifoTopicToStandardQueueValidateByArnTestsAsync : IAsyncDisposab
         var queueAttributes = new SqsAttributes(type: SqsType.Standard, tags: new Dictionary<string, string> { { "Environment", "Test" } });
 
         //create the FIFO topic, the Standard queue and the subscription between them
-        _channelFactory = new ChannelFactory(awsConnection);
+        _channelFactory = new ChannelFactory(awsConnection, loggerFactory: NullLoggerFactory.Instance);
         _channelFactory.CreateAsyncChannel(new SqsSubscription<MyCommand>(
             subscriptionName: new SubscriptionName(channelName),
             channelName: new ChannelName(channelName),
@@ -43,7 +44,7 @@ public class SnsFifoTopicToStandardQueueValidateByArnTestsAsync : IAsyncDisposab
         var topicArn = FindTopicArn(awsConnection, routingKey.ToValidSNSTopicName(true)).Result;
 
         //a FIFO topic's ARN ends in .fifo, though the queue that validates it is Standard
-        _validatingChannelFactory = new ChannelFactory(awsConnection);
+        _validatingChannelFactory = new ChannelFactory(awsConnection, loggerFactory: NullLoggerFactory.Instance);
         _validatingSubscription = new SqsSubscription<MyCommand>(
             subscriptionName: new SubscriptionName(channelName),
             channelName: new ChannelName(channelName),
@@ -64,7 +65,7 @@ public class SnsFifoTopicToStandardQueueValidateByArnTestsAsync : IAsyncDisposab
                 FindTopicBy = TopicFindBy.Arn,
                 MakeChannels = OnMissingChannel.Validate,
                 TopicAttributes = topicAttributes
-            });
+            }, loggerFactory: NullLoggerFactory.Instance);
 
         _message = new Message(
             new MessageHeader(Guid.NewGuid().ToString(), routingKey, MessageType.MT_COMMAND,

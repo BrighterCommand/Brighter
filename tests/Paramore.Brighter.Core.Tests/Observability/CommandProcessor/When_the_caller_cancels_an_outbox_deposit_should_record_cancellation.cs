@@ -25,6 +25,7 @@ THE SOFTWARE. */
 
 #nullable enable
 
+using Microsoft.Extensions.Logging.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -56,7 +57,7 @@ public class OutboxCancellationTracingTests : IDisposable
     private readonly RoutingKey _topic = new("cancel-outbox");
     private readonly InMemoryCancellationOutbox _outbox = new(TimeProvider.System);
     private readonly InMemoryCancellationMessageProducer _producer;
-    private readonly InMemoryOutboxCircuitBreaker _breaker = new();
+    private readonly InMemoryOutboxCircuitBreaker _breaker = new(NullLogger<InMemoryOutboxCircuitBreaker>.Instance);
     private readonly OutboxProducerMediator<Message, CommittableTransaction> _mediator;
     private readonly Brighter.CommandProcessor _processor;
     private readonly ResiliencePipelineRegistry<string> _pipelines = new();
@@ -75,9 +76,9 @@ public class OutboxCancellationTracingTests : IDisposable
         _mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             new ProducerRegistry(new Dictionary<RoutingKey, IAmAMessageProducer> { [_topic] = _producer }),
             _pipelines, _mappers, new EmptyMessageTransformerFactory(), new EmptyMessageTransformerFactoryAsync(),
-            _tracer, new FindPublicationByPublicationTopicOrRequestType(), _outbox, outboxCircuitBreaker: _breaker);
+            _tracer, new FindPublicationByPublicationTopicOrRequestType(), NullLoggerFactory.Instance, _outbox, outboxCircuitBreaker: _breaker);
         _processor = new Brighter.CommandProcessor(new InMemoryRequestContextFactory(), new PolicyRegistry(),
-            _pipelines, _mediator, new InMemorySchedulerFactory(), tracer: _tracer);
+            _pipelines, _mediator, new InMemorySchedulerFactory(NullLoggerFactory.Instance), NullLoggerFactory.Instance, tracer: _tracer);
     }
 
     [Theory]
@@ -251,7 +252,7 @@ public class OutboxCancellationTracingTests : IDisposable
     {
         // Arrange
         using var logs = TestCorrelator.CreateContext();
-        var archiver = new OutboxArchiver<Message, CommittableTransaction>(_outbox, new InMemoryArchiveProvider(), tracer: _tracer);
+        var archiver = new OutboxArchiver<Message, CommittableTransaction>(_outbox, new InMemoryArchiveProvider(), loggerFactory: NullLoggerFactory.Instance, tracer: _tracer);
         _caller.Cancel();
 
         // Act

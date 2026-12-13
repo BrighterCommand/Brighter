@@ -1,4 +1,6 @@
-﻿using System;
+﻿using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Mime;
@@ -24,19 +26,19 @@ namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway.Proactor
             _nameSpaceManagerWrapper = new FakeAdministrationClient();
             _topicClient = new FakeServiceBusSenderWrapper();
             _topicClientProvider = new FakeServiceBusSenderProvider(_topicClient);
-            
+
 
             _producer = new AzureServiceBusTopicMessageProducer(
-                _nameSpaceManagerWrapper, 
-                _topicClientProvider, 
-                new AzureServiceBusPublication{MakeChannels = OnMissingChannel.Create}
-            );
-            
+                _nameSpaceManagerWrapper,
+                _topicClientProvider,
+                new AzureServiceBusPublication { MakeChannels = OnMissingChannel.Create },
+                loggerFactory: NullLoggerFactory.Instance);
+
             _queueProducer = new AzureServiceBusQueueMessageProducer(
-                _nameSpaceManagerWrapper, 
-                _topicClientProvider, 
-                new AzureServiceBusPublication{MakeChannels = OnMissingChannel.Create}
-            );
+                _nameSpaceManagerWrapper,
+                _topicClientProvider,
+                new AzureServiceBusPublication { MakeChannels = OnMissingChannel.Create },
+                loggerFactory: NullLoggerFactory.Instance);
         }
 
         [Fact]
@@ -46,12 +48,12 @@ namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway.Proactor
 
             _nameSpaceManagerWrapper.ResetState();
             _nameSpaceManagerWrapper.Topics.Add("topic", []);
-            
+
             await _producer.SendAsync(new Message(
-                new MessageHeader(Id.Random(), new RoutingKey("topic"), MessageType.MT_EVENT), 
+                new MessageHeader(Id.Random(), new RoutingKey("topic"), MessageType.MT_EVENT),
                 new MessageBody(messageBody, new ContentType(MediaTypeNames.Application.Json)))
             );
-            
+
             ServiceBusMessage sentMessage = _topicClient.SentMessages.First();
 
             Assert.Equal(messageBody, sentMessage.Body.ToArray());
@@ -71,12 +73,12 @@ namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway.Proactor
             _nameSpaceManagerWrapper.Queues.Add("topic");
 
             var producer = useQueues ? _queueProducer : _producer;
-            
+
             await producer.SendAsync(new Message(
-                new MessageHeader(Id.Random(), new RoutingKey("topic"), MessageType.MT_COMMAND), 
+                new MessageHeader(Id.Random(), new RoutingKey("topic"), MessageType.MT_COMMAND),
                 new MessageBody(messageBody, new ContentType(MediaTypeNames.Application.Json)))
             );
-            
+
             ServiceBusMessage sentMessage = _topicClient.SentMessages.First();
 
             Assert.Equal(messageBody, sentMessage.Body.ToArray());
@@ -94,11 +96,11 @@ namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway.Proactor
             _nameSpaceManagerWrapper.ResetState();
 
             var producer = useQueues ? _queueProducer : _producer;
-            
+
             await producer.SendAsync(new Message(
-                new MessageHeader(Id.Random(), new RoutingKey("topic"), MessageType.MT_NONE), 
+                new MessageHeader(Id.Random(), new RoutingKey("topic"), MessageType.MT_NONE),
                 new MessageBody(messageBody, new ContentType(MediaTypeNames.Application.Json))));
-            
+
             ServiceBusMessage sentMessage = _topicClient.SentMessages.First();
 
             Assert.Equal(1, _nameSpaceManagerWrapper.CreateCount);
@@ -121,7 +123,7 @@ namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway.Proactor
             try
             {
                 await producer.SendAsync(new Message(
-                    new MessageHeader(Id.Random(), new RoutingKey("topic"), MessageType.MT_NONE), 
+                    new MessageHeader(Id.Random(), new RoutingKey("topic"), MessageType.MT_NONE),
                     new MessageBody("Message", new ContentType(MediaTypeNames.Application.Json))));
             }
             catch (Exception)
@@ -150,12 +152,12 @@ namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway.Proactor
             _nameSpaceManagerWrapper.Queues.Add("topic");
 
             var producer = useQueues ? _queueProducer : _producer;
-            
+
             await producer.SendWithDelayAsync(
                 new Message(
                     new MessageHeader(Id.Random(), new RoutingKey("topic"), MessageType.MT_EVENT),
                     new MessageBody(messageBody, new ContentType(MediaTypeNames.Application.Json))), TimeSpan.FromSeconds(1));
-            
+
             ServiceBusMessage sentMessage = _topicClient.SentMessages.First();
 
             Assert.Equal(messageBody, sentMessage.Body.ToArray());
@@ -179,7 +181,7 @@ namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway.Proactor
             await producer.SendWithDelayAsync(new Message(
                 new MessageHeader(Id.Random(), new RoutingKey("topic"), MessageType.MT_COMMAND),
                 new MessageBody(messageBody, new ContentType(MediaTypeNames.Application.Json))), TimeSpan.FromSeconds(1));
-            
+
             ServiceBusMessage sentMessage = _topicClient.SentMessages.First();
 
             Assert.Equal(messageBody, sentMessage.Body.ToArray());
@@ -200,12 +202,12 @@ namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway.Proactor
 
             await producer.SendWithDelayAsync(new Message(
                 new MessageHeader(Id.Random(), new RoutingKey("topic"), MessageType.MT_NONE),
-                new MessageBody(messageBody,new ContentType(MediaTypeNames.Application.Json))), TimeSpan.FromSeconds(1));
-            
+                new MessageBody(messageBody, new ContentType(MediaTypeNames.Application.Json))), TimeSpan.FromSeconds(1));
+
             ServiceBusMessage sentMessage = _topicClient.SentMessages.First();
 
             Assert.Equal(1, _nameSpaceManagerWrapper.CreateCount);
-            
+
             Assert.Equal(messageBody, sentMessage.Body.ToArray());
             Assert.Equal(0, _topicClient.ClosedCount);
         }
@@ -223,18 +225,18 @@ namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway.Proactor
             if (topicExists)
             {
                 _nameSpaceManagerWrapper.Topics.Add("topic", []);
-                _nameSpaceManagerWrapper.Queues.Add("topic");    
+                _nameSpaceManagerWrapper.Queues.Add("topic");
             }
 
             var producer = useQueues ? _queueProducer : _producer;
 
             var routingKey = new RoutingKey("topic");
-            
+
             await producer.SendWithDelayAsync(new Message(
-                new MessageHeader(Id.Random(), routingKey, MessageType.MT_NONE), 
+                new MessageHeader(Id.Random(), routingKey, MessageType.MT_NONE),
                 new MessageBody(messageBody, new ContentType(MediaTypeNames.Application.Json))), TimeSpan.FromSeconds(1));
             await producer.SendWithDelayAsync(new Message(
-                new MessageHeader(Id.Random(), routingKey, MessageType.MT_NONE), 
+                new MessageHeader(Id.Random(), routingKey, MessageType.MT_NONE),
                 new MessageBody(messageBody, new ContentType(MediaTypeNames.Application.Json))), TimeSpan.FromSeconds(1));
 
             if (topicExists == false)
@@ -253,10 +255,10 @@ namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway.Proactor
             _nameSpaceManagerWrapper.ExistsException = new Exception();
 
             var producer = useQueues ? _queueProducer : _producer;
-            
+
             await Assert.ThrowsAsync<Exception>(() => producer.SendWithDelayAsync(
                 new Message(
-                    new MessageHeader(Id.Random(), new RoutingKey("topic"), MessageType.MT_NONE), 
+                    new MessageHeader(Id.Random(), new RoutingKey("topic"), MessageType.MT_NONE),
                     new MessageBody(messageBody, new ContentType(MediaTypeNames.Application.Json))), TimeSpan.FromSeconds(1))
             );
             Assert.Equal(1, _nameSpaceManagerWrapper.ResetCount);
@@ -277,9 +279,9 @@ namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway.Proactor
             _topicClientProvider.SingleThrowGetException = new Exception();
 
             var producer = useQueues ? _queueProducer : _producer;
-            
+
             producer.SendWithDelay(new Message(
-               new MessageHeader(Id.Random(), new RoutingKey("topic"), MessageType.MT_NONE), 
+               new MessageHeader(Id.Random(), new RoutingKey("topic"), MessageType.MT_NONE),
                new MessageBody(messageBody, new ContentType(MediaTypeNames.Application.Json)))
            );
 
@@ -292,14 +294,14 @@ namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway.Proactor
             var messageBody = Encoding.UTF8.GetBytes("A message body");
 
             var producerValidate = new AzureServiceBusTopicMessageProducer(
-                _nameSpaceManagerWrapper, 
-                _topicClientProvider, 
-                new AzureServiceBusPublication{MakeChannels = OnMissingChannel.Validate})
+                _nameSpaceManagerWrapper,
+                _topicClientProvider,
+                new AzureServiceBusPublication { MakeChannels = OnMissingChannel.Validate }, loggerFactory: NullLoggerFactory.Instance)
             ;
 
             await Assert.ThrowsAsync<ChannelFailureException>(() => producerValidate.SendAsync(
                 new Message(
-                    new MessageHeader(Id.Random(), new RoutingKey("topic"), MessageType.MT_NONE), 
+                    new MessageHeader(Id.Random(), new RoutingKey("topic"), MessageType.MT_NONE),
                     new MessageBody(messageBody, new ContentType(MediaTypeNames.Application.Json))))
             );
         }

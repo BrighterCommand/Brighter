@@ -1,4 +1,6 @@
-﻿using System.Transactions;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
+using System.Transactions;
 using Microsoft.Extensions.DependencyInjection;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.MessageScheduler.TickerQ;
@@ -46,7 +48,7 @@ namespace Paramore.Brighter.TickerQ.Tests.TestDoubles.Fixtures
             };
 
             MessageProducer = new InMemoryMessageProducer(InternalBus,
-                new Publication { Topic = RoutingKey, RequestType = typeof(MyEvent) });
+                NullLoggerFactory.Instance, new Publication { Topic = RoutingKey, RequestType = typeof(MyEvent) });
             var producerRegistry = new ProducerRegistry(new Dictionary<RoutingKey, IAmAMessageProducer>
             {
                 [RoutingKey] = MessageProducer
@@ -65,7 +67,7 @@ namespace Paramore.Brighter.TickerQ.Tests.TestDoubles.Fixtures
                 new EmptyMessageTransformerFactoryAsync(),
                 trace,
                 new FindPublicationByPublicationTopicOrRequestType(),
-                Outbox
+                NullLoggerFactory.Instance, Outbox
             );
 
             _serviceCollection.AddSingleton(sp =>
@@ -93,7 +95,7 @@ namespace Paramore.Brighter.TickerQ.Tests.TestDoubles.Fixtures
                policyRegistry,
                new ResiliencePipelineRegistry<string>(),
                outboxBus,
-               scheduler);
+               scheduler, loggerFactory: NullLoggerFactory.Instance);
             });
 
 

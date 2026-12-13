@@ -21,13 +21,14 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE. */
 #endregion
 
+using Microsoft.Extensions.Logging.Abstractions;
 using Paramore.Brighter.MessagingGateway.RMQ.Sync;
 using RabbitMQ.Client;
 
 namespace Paramore.Brighter.RMQ.Sync.Tests.TestDoubles;
 
 internal sealed class InterruptedDeliveryConsumer(RmqMessagingGatewayConnection connection, ChannelName queue, RoutingKey topic)
-    : RmqMessageConsumer(connection, queue, topic, isDurable: true, makeChannels: OnMissingChannel.Assume)
+    : RmqMessageConsumer(connection, queue, topic, isDurable: true, makeChannels: OnMissingChannel.Assume, loggerFactory: NullLoggerFactory.Instance)
 {
     internal void CloseDeliveryChannel() => Channel!.Close();
 }

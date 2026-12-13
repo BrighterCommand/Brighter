@@ -53,7 +53,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
 
         _channel = new ChannelAsync(
             new(Channel), _routingKey,
-            _drain.Observe(new InMemoryMessageConsumer(_routingKey, _bus, _timeProvider, deadLetterTopic: _deadLetterKey, ackTimeout: TimeSpan.FromMilliseconds(1000)))
+            _drain.Observe(new InMemoryMessageConsumer(_routingKey, _bus, _timeProvider, deadLetterTopic: _deadLetterKey, ackTimeout: TimeSpan.FromMilliseconds(1000), loggerFactory: Initializer.TestLoggerFactory))
         );
 
         var messageMapperRegistry = new MessageMapperRegistry(
@@ -62,7 +62,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
         messageMapperRegistry.RegisterAsync<MyEvent, MyEventMessageMapperAsync>();
 
         _messagePump = new ServiceActivator.Proactor(commandProcessor, (message) => typeof(MyEvent),
-            messageMapperRegistry, null, new InMemoryRequestContextFactory(), _channel)
+            messageMapperRegistry, null, new InMemoryRequestContextFactory(), _channel, loggerFactory: Initializer.TestLoggerFactory)
         {
             Channel = _channel, TimeOut = TimeSpan.FromMilliseconds(5000), EmptyChannelDelay = TimeSpan.FromMilliseconds(10), RequeueCount = 3
         };

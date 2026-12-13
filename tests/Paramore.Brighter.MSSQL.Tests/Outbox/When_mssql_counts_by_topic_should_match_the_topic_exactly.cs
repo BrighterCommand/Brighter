@@ -25,6 +25,7 @@ THE SOFTWARE. */
 
 #nullable enable
 
+using Microsoft.Extensions.Logging.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -43,7 +44,7 @@ public class MsSqlTopicCountExactTopicTests
         //Arrange
         await using var store = new MsSqlMessageIdOutboxStore(binary: false);
         await store.InitializeAsync();
-        var outbox = new MsSqlOutbox(store.OutboxConfig);
+        var outbox = new MsSqlOutbox(store.OutboxConfig, logger: NullLogger<MsSqlOutbox>.Instance);
         var context = new RequestContext();
         await outbox.AddAsync(StaleMessage("orders"), context);
         await outbox.AddAsync(StaleMessage("orders"), context);

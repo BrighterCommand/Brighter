@@ -54,7 +54,7 @@ public class RelationalWriteCancellationTracingTests
             ActivityStopped = spans.Add
         };
         ActivitySource.AddActivityListener(listener);
-        var outbox = new SqliteOutbox(database.Configuration) { Tracer = tracer };
+        var outbox = new SqliteOutbox(database.Configuration, Microsoft.Extensions.Logging.Abstractions.NullLogger<SqliteOutbox>.Instance) { Tracer = tracer };
         var message = new Message(new MessageHeader(Id.Random(), new RoutingKey("sqlite-cancel"), MessageType.MT_EVENT), new MessageBody("event"));
 
         // Act

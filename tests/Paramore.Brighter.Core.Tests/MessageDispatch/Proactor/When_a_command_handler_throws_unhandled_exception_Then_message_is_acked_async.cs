@@ -27,27 +27,28 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
             SpyExceptionCommandProcessor commandProcessor = new();
 
             InternalBus bus = new();
-            
-            _channel = new ChannelAsync(new("myChannel"),_routingKey, _drain.Observe(new InMemoryMessageConsumer(_routingKey, bus, _timeProvider, ackTimeout: TimeSpan.FromMilliseconds(1000))));
-            
+
+            _channel = new ChannelAsync(new("myChannel"),_routingKey, _drain.Observe(new InMemoryMessageConsumer(_routingKey, bus, _timeProvider, ackTimeout: TimeSpan.FromMilliseconds(1000), loggerFactory: Initializer.TestLoggerFactory)));
+
             var messageMapperRegistry = new MessageMapperRegistry(
                 null,
                 new SimpleMessageMapperFactoryAsync(_ => new MyCommandMessageMapperAsync()));
             messageMapperRegistry.RegisterAsync<MyCommand, MyCommandMessageMapperAsync>();
-             
-            _messagePump = new ServiceActivator.Proactor(commandProcessor, (message) => typeof(MyCommand), 
-                messageMapperRegistry, new EmptyMessageTransformerFactoryAsync(), new InMemoryRequestContextFactory(), _channel
+
+            _messagePump = new ServiceActivator.Proactor(commandProcessor, (message) => typeof(MyCommand),
+                messageMapperRegistry, new EmptyMessageTransformerFactoryAsync(), new InMemoryRequestContextFactory(), _channel,
+                loggerFactory: Initializer.TestLoggerFactory
                 )
             {
                 Channel = _channel, TimeOut = TimeSpan.FromMilliseconds(5000), EmptyChannelDelay = TimeSpan.FromMilliseconds(10), RequeueCount = _requeueCount
             };
 
-            var msg = new TransformPipelineBuilderAsync(messageMapperRegistry, null, InstrumentationOptions.All)
+            var msg = new TransformPipelineBuilderAsync(messageMapperRegistry, null, Initializer.TestLoggerFactory, InstrumentationOptions.All)
                 .BuildWrapPipeline<MyCommand>()
                 .WrapAsync(new MyCommand(),  new RequestContext(), new Publication{Topic = _routingKey})
                 .Result;
             bus.Enqueue(msg);
-            
+
         }
 
         [Fact]
@@ -59,7 +60,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
                 await _drain.WhenDrainedAsync(_routingKey, task);
 
                 _timeProvider.Advance(TimeSpan.FromSeconds(2)); //This will trigger requeue of not acked/rejected messages
-                
+
                 var quitMessage = new Message(new MessageHeader(string.Empty, RoutingKey.Empty, MessageType.MT_QUIT),
                     new MessageBody(""));
                 _channel.Enqueue(quitMessage);

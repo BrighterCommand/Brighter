@@ -30,7 +30,6 @@ using System.Net.Mime;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Extensions;
-using Paramore.Brighter.Logging;
 using Paramore.Brighter.Observability;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
@@ -39,9 +38,14 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync;
 
 internal sealed partial class RmqMessageCreator
 {
-    private static readonly ILogger s_logger = ApplicationLogging.CreateLogger<RmqMessageCreator>();
+    private readonly ILogger _logger;
 
-    public static Message CreateMessage(BasicDeliverEventArgs fromQueue)
+    public RmqMessageCreator(ILogger<RmqMessageCreator> logger)
+    {
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    }
+
+    public Message CreateMessage(BasicDeliverEventArgs fromQueue)
     {
         var basicProperties = fromQueue.BasicProperties;
         var headers = basicProperties.Headers ?? new Dictionary<string, object?>();
@@ -67,7 +71,7 @@ internal sealed partial class RmqMessageCreator
         }
         catch (Exception e)
         {
-            Log.FailedToCreateMessageFromAmqpMessage(s_logger, e);
+            Log.FailedToCreateMessageFromAmqpMessage(_logger, e);
             message = Message.FailureMessage(topic.Result, messageId.Result);
         }
 
@@ -75,7 +79,7 @@ internal sealed partial class RmqMessageCreator
         return message;
     }
 
-    private static MessageHeader CreateMessageHeader(BasicDeliverEventArgs fromQueue, IDictionary<string, object?> headers,
+    private MessageHeader CreateMessageHeader(BasicDeliverEventArgs fromQueue, IDictionary<string, object?> headers,
         HeaderResult<RoutingKey?> topic, HeaderResult<Id?> messageId)
     {
         var properties = fromQueue.BasicProperties;
@@ -120,7 +124,7 @@ internal sealed partial class RmqMessageCreator
         );
     }
 
-    private static void ProcessHeaderBag(IDictionary<string, object?> headers, Message message)
+    private void ProcessHeaderBag(IDictionary<string, object?> headers, Message message)
     {
         foreach (var header in headers)
         {
@@ -129,7 +133,7 @@ internal sealed partial class RmqMessageCreator
         }
     }
 
-    private static void SetMessageMetadata(BasicDeliverEventArgs fromQueue, Message message)
+    private void SetMessageMetadata(BasicDeliverEventArgs fromQueue, Message message)
     {
         var deliveryTag = ReadDeliveryTag(fromQueue.DeliveryTag);
         var redelivered = ReadRedeliveredFlag(fromQueue.Redelivered);
@@ -139,7 +143,7 @@ internal sealed partial class RmqMessageCreator
         message.Persist = fromQueue.BasicProperties.DeliveryMode == 2;
     }
 
-    private static HeaderResult<string?> ReadHeader(IDictionary<string, object?> dict, string key, bool dieOnMissing = false)
+    private HeaderResult<string?> ReadHeader(IDictionary<string, object?> dict, string key, bool dieOnMissing = false)
     {
         if (false == dict.TryGetValue(key, out object? value))
         {
@@ -148,7 +152,7 @@ internal sealed partial class RmqMessageCreator
 
         if (!(value is byte[] bytes))
         {
-            Log.HeaderValueCouldNotBeCastToByteArray(s_logger, key);
+            Log.HeaderValueCouldNotBeCastToByteArray(_logger, key);
             return new HeaderResult<string?>(null, false);
         }
 
@@ -160,12 +164,12 @@ internal sealed partial class RmqMessageCreator
         catch (Exception e)
         {
             var firstTwentyBytes = BitConverter.ToString(bytes.Take(20).ToArray());
-            Log.FailedToReadHeaderValueAsUtf8(s_logger, key, firstTwentyBytes, e);
+            Log.FailedToReadHeaderValueAsUtf8(_logger, key, firstTwentyBytes, e);
             return new HeaderResult<string?>(null, false);
         }
     }
 
-    private static HeaderResult<Id?> ReadCorrelationId(IDictionary<string, object?> headers, string? amqpCorrelationId)
+    private HeaderResult<Id?> ReadCorrelationId(IDictionary<string, object?> headers, string? amqpCorrelationId)
     {
         if (headers.TryGetValue(HeaderNames.CORRELATION_ID, out var correlationHeader) && correlationHeader is byte[] { Length: > 0 } bytes)
         {
@@ -178,12 +182,12 @@ internal sealed partial class RmqMessageCreator
             : new HeaderResult<Id?>(new Id(amqpCorrelationId!), true);
     }
 
-    private static HeaderResult<ulong> ReadDeliveryTag(ulong deliveryTag)
+    private HeaderResult<ulong> ReadDeliveryTag(ulong deliveryTag)
     {
         return new HeaderResult<ulong>(deliveryTag, true);
     }
 
-    private static HeaderResult<MessageType> ReadMessageType(IDictionary<string, object?> headers)
+    private HeaderResult<MessageType> ReadMessageType(IDictionary<string, object?> headers)
     {
         return ReadHeader(headers, HeaderNames.MESSAGE_TYPE)
             .Map(s =>
@@ -198,7 +202,7 @@ internal sealed partial class RmqMessageCreator
             });
     }
 
-    private static HeaderResult<int> ReadHandledCount(IDictionary<string, object?> headers)
+    private HeaderResult<int> ReadHandledCount(IDictionary<string, object?> headers)
     {
         if (headers.TryGetValue(HeaderNames.HANDLED_COUNT, out object? header) == false)
         {
@@ -219,7 +223,7 @@ internal sealed partial class RmqMessageCreator
         }
     }
 
-    private static HeaderResult<RoutingKey?> ReadTopic(BasicDeliverEventArgs fromQueue, IDictionary<string, object?> headers)
+    private HeaderResult<RoutingKey?> ReadTopic(BasicDeliverEventArgs fromQueue, IDictionary<string, object?> headers)
     {
         var res = ReadHeader(headers, HeaderNames.TOPIC).Map(s =>
         {
@@ -231,11 +235,11 @@ internal sealed partial class RmqMessageCreator
         {
             return res;
         }
-        
+
         return new HeaderResult<RoutingKey?>(new RoutingKey(fromQueue.RoutingKey), true);
     }
 
-    private static HeaderResult<Id?> ReadMessageId(string? messageId, IDictionary<string, object?> headers)
+    private HeaderResult<Id?> ReadMessageId(string? messageId, IDictionary<string, object?> headers)
     {
         if (string.IsNullOrEmpty(messageId))
             messageId = ReadHeader(headers, "cloudEvents_id").Result;
@@ -245,19 +249,19 @@ internal sealed partial class RmqMessageCreator
         if (string.IsNullOrEmpty(messageId))
         {
             var newMessageId = Id.Random();
-            Log.NoMessageIdFoundInMessage(s_logger, newMessageId.Value);
+            Log.NoMessageIdFoundInMessage(_logger, newMessageId.Value);
             return new HeaderResult<Id?>(newMessageId, false);
         }
 
         return new HeaderResult<Id?>(Id.Create(messageId), true);
     }
 
-    private static HeaderResult<bool> ReadRedeliveredFlag(bool redelivered)
+    private HeaderResult<bool> ReadRedeliveredFlag(bool redelivered)
     {
         return new HeaderResult<bool>(redelivered, true);
     }
 
-    private static HeaderResult<RoutingKey?> ReadReplyTo(IBasicProperties basicProperties)
+    private HeaderResult<RoutingKey?> ReadReplyTo(IBasicProperties basicProperties)
     {
         if (basicProperties.IsReplyToPresent())
         {
@@ -267,7 +271,7 @@ internal sealed partial class RmqMessageCreator
         return new HeaderResult<RoutingKey?>(null, true);
     }
 
-    private static HeaderResult<CloudEventsType> ReadType(IDictionary<string, object?> headers)
+    private HeaderResult<CloudEventsType> ReadType(IDictionary<string, object?> headers)
     {
         if (headers.TryGetValue(HeaderNames.CLOUD_EVENTS_TYPE, out var type)
             && type is byte[] typeArray)
@@ -278,7 +282,7 @@ internal sealed partial class RmqMessageCreator
         return new HeaderResult<CloudEventsType>(CloudEventsType.Empty, true);
     }
 
-    private static HeaderResult<string?> ReadSubject(IDictionary<string, object?> headers)
+    private HeaderResult<string?> ReadSubject(IDictionary<string, object?> headers)
     {
         if (headers.TryGetValue(HeaderNames.CLOUD_EVENTS_SUBJECT, out var subject)
             && subject is byte[] subjectArray)
@@ -289,7 +293,7 @@ internal sealed partial class RmqMessageCreator
         return new HeaderResult<string?>(null, true);
     }
 
-    private static HeaderResult<Uri?> ReadDataSchema(IDictionary<string, object?> headers)
+    private HeaderResult<Uri?> ReadDataSchema(IDictionary<string, object?> headers)
     {
         if (headers.TryGetValue(HeaderNames.CLOUD_EVENTS_DATA_SCHEMA, out var dataSchema)
             && dataSchema is byte[] dataSchemaArray
@@ -301,7 +305,7 @@ internal sealed partial class RmqMessageCreator
         return new HeaderResult<Uri?>(null, true);
     }
 
-    private static HeaderResult<TraceParent?> ReadTraceParent(IDictionary<string, object?> headers)
+    private HeaderResult<TraceParent?> ReadTraceParent(IDictionary<string, object?> headers)
     {
         if (headers.TryGetValue(HeaderNames.CLOUD_EVENTS_TRACE_PARENT, out var traceParent)
             && traceParent is byte[] traceParentArray)
@@ -312,7 +316,7 @@ internal sealed partial class RmqMessageCreator
         return new HeaderResult<TraceParent?>(string.Empty, true);
     }
 
-    private static HeaderResult<TraceState?> ReadTraceState(IDictionary<string, object?> headers)
+    private HeaderResult<TraceState?> ReadTraceState(IDictionary<string, object?> headers)
     {
         if (headers.TryGetValue(HeaderNames.CLOUD_EVENTS_TRACE_STATE, out var traceState)
             && traceState is byte[] traceParentArray)
@@ -323,7 +327,7 @@ internal sealed partial class RmqMessageCreator
         return new HeaderResult<TraceState?>(string.Empty, true);
     }
 
-    private static HeaderResult<string?> ReadBaggage(IDictionary<string, object?> headers)
+    private HeaderResult<string?> ReadBaggage(IDictionary<string, object?> headers)
     {
         if (headers.TryGetValue(HeaderNames.W3C_BAGGAGE, out var traceParent)
             && traceParent is byte[] traceParentArray)

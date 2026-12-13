@@ -22,6 +22,7 @@ THE SOFTWARE. */
 
 #endregion
 
+using Microsoft.Extensions.Logging.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -57,7 +58,7 @@ public class RmqGlobalRetrySchedulerTests : IAsyncDisposable
             new MessageHeader(Guid.NewGuid().ToString(), topic, MessageType.MT_COMMAND),
             new MessageBody("test content for scheduler injection"));
 
-        _messageProducer = new RmqMessageProducer(_connection);
+        _messageProducer = new RmqMessageProducer(_connection, loggerFactory: NullLoggerFactory.Instance);
 
         _scheduler = new RecordingRequeueSchedulerAsync();
 
@@ -66,7 +67,7 @@ public class RmqGlobalRetrySchedulerTests : IAsyncDisposable
             _queue,
             topic,
             isDurable: true,
-            scheduler: _scheduler);
+            scheduler: _scheduler, loggerFactory: NullLoggerFactory.Instance);
 
         new QueueFactory(_connection, _queue, new RoutingKeys(topic))
             .CreateAsync()
@@ -130,7 +131,7 @@ public class RmqGlobalRetrySchedulerTests : IAsyncDisposable
 
         //Assert
         await using var recovery = new RmqMessageConsumer(_connection, _queue, _message.Header.Topic,
-            isDurable: true, makeChannels: OnMissingChannel.Assume);
+            isDurable: true, makeChannels: OnMissingChannel.Assume, loggerFactory: NullLoggerFactory.Instance);
         var ids = new HashSet<Id>();
         for (var i = 0; i < 2; i++)
         {

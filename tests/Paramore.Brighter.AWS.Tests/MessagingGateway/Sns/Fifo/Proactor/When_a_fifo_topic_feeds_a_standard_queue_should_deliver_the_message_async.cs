@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using System;
 using System.Collections.Generic;
 using Amazon.SimpleNotificationService.Model;
@@ -22,7 +23,7 @@ public class SnsFifoTopicToStandardQueueTestsAsync : IAsyncDisposable, IDisposab
     {
         var awsConnection = GatewayFactory.CreateFactory();
 
-        _channelFactory = new ChannelFactory(awsConnection);
+        _channelFactory = new ChannelFactory(awsConnection, loggerFactory: NullLoggerFactory.Instance);
         var channelName = $"Fifo-To-Std-Tests-{Guid.NewGuid().ToString()}".Truncate(45);
         _routingKey = new RoutingKey($"Fifo-To-Std-Tests-{Guid.NewGuid().ToString()}".Truncate(45));
         var topicAttributes = new SnsAttributes(type: SqsType.Fifo, tags: [new Tag { Key = "Environment", Value = "Test" }]);
@@ -45,7 +46,7 @@ public class SnsFifoTopicToStandardQueueTestsAsync : IAsyncDisposable, IDisposab
                 MakeChannels = OnMissingChannel.Create, 
                 Topic = _routingKey, 
                 TopicAttributes = topicAttributes
-            });
+            }, loggerFactory: NullLoggerFactory.Instance);
     }
 
     [Fact]

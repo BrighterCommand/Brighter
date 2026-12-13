@@ -60,7 +60,7 @@ public class TopicCountWithoutMessageBodiesTests : IDisposable
         command.Parameters.AddWithValue("@ThreeMinutes", DateTimeOffset.UtcNow.AddMinutes(-3));
         command.Parameters.AddWithValue("@Recent", DateTimeOffset.UtcNow.AddMinutes(-1));
         command.ExecuteNonQuery();
-        _outbox = new SqliteOutbox(new RelationalDatabaseConfiguration(connectionString, outBoxTableName: "outbox"));
+        _outbox = new SqliteOutbox(new RelationalDatabaseConfiguration(connectionString, outBoxTableName: "outbox"), Microsoft.Extensions.Logging.Abstractions.NullLogger<SqliteOutbox>.Instance);
     }
 
     [Theory]

@@ -22,6 +22,7 @@ THE SOFTWARE. */
 
 #endregion
 
+using Microsoft.Extensions.Logging.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -55,14 +56,14 @@ public class RmqRejectedRetryTests
             admin.QueueDeclare(queue.Value, durable: true, exclusive: false, autoDelete: false,
                 arguments: new Dictionary<string, object> { ["x-max-length"] = 1, ["x-overflow"] = "reject-publish" });
             admin.QueueBind(queue.Value, exchange.Name, topic.Value);
-            using var producer = new RmqMessageProducer(connection);
+            using var producer = new RmqMessageProducer(connection, loggerFactory: NullLoggerFactory.Instance);
             producer.Send(original);
 
             admin.ConfirmSelect();
             for (var attempt = 0; attempt < 3; attempt++)
             {
                 using var consumer = new RmqMessageConsumer(connection, queue, topic, isDurable: true, batchSize: 1,
-                    makeChannels: OnMissingChannel.Assume);
+                    makeChannels: OnMissingChannel.Assume, loggerFactory: NullLoggerFactory.Instance);
                 var received = consumer.Receive(TimeSpan.FromSeconds(5)).Single();
                 Assert.Equal(original.Id, received.Id);
                 admin.BasicPublish(string.Empty, queue.Value, mandatory: true, basicProperties: null, body: new byte[] { 1 });
@@ -80,7 +81,7 @@ public class RmqRejectedRetryTests
             var context = new RequestContext();
             var pending = Assert.Single(outbox.OutstandingMessages(TimeSpan.Zero, context));
             using var recovery = new RmqMessageConsumer(connection, queue, topic, isDurable: true,
-                makeChannels: OnMissingChannel.Assume);
+                makeChannels: OnMissingChannel.Assume, loggerFactory: NullLoggerFactory.Instance);
             var redelivered = recovery.Receive(TimeSpan.FromSeconds(5)).Single();
             Assert.Equal(original.Id, redelivered.Id);
             Assert.True(recovery.Requeue(redelivered, TimeSpan.Zero));

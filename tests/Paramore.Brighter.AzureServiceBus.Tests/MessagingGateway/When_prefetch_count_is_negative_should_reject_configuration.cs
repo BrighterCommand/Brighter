@@ -21,6 +21,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE. */
 #endregion
 
+using Microsoft.Extensions.Logging.Abstractions;
 using System;
 using System.Threading.Tasks;
 using Paramore.Brighter.AzureServiceBus.Tests.TestDoubles;
@@ -37,7 +38,7 @@ public class AzureServiceBusPrefetchCountValidationTests
         // Arrange
         await using var client = new RecordingReceiverOptionsServiceBusClient(
             new InMemoryLockingServiceBusReceiver(0, TimeSpan.FromMinutes(1)));
-        var factory = new AzureServiceBusConsumerFactory(client, new AzureServiceBusPublication());
+        var factory = new AzureServiceBusConsumerFactory(client, new AzureServiceBusPublication(), loggerFactory: NullLoggerFactory.Instance);
         var subscription = new AzureServiceBusSubscription(new SubscriptionName("prefetch"),
             new ChannelName("prefetch"), new RoutingKey("prefetch"), requestType: typeof(ASBTestCommand),
             messagePumpType: MessagePumpType.Proactor, makeChannels: OnMissingChannel.Assume,

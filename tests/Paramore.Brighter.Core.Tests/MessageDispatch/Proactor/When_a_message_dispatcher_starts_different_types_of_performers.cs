@@ -27,7 +27,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
         {
             var commandProcessor = new SpyCommandProcessor();
 
-            var container = new ServiceCollection();
+            var container = new ServiceCollection().AddLogging();
             container.AddTransient<MyEventMessageMapperAsync>();
             container.AddTransient<MyCommandMessageMapperAsync>();
 
@@ -45,7 +45,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
                 emptyChannelDelay: TimeSpan.FromMilliseconds(10),
                 channelFactory: _drain.ChannelFactory(_bus, _timeProvider), 
                 messagePumpType: MessagePumpType.Proactor,
-                channelName: new ChannelName("fakeEventChannel"), 
+                channelName: new ChannelName("fakeEventChannel"),
                 routingKey: _eventRoutingKey
             );
             var myCommandConnection = new Subscription<MyCommand>(
@@ -58,22 +58,22 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
                 messagePumpType: MessagePumpType.Proactor, 
                 routingKey: _commandRoutingKey
                 );
-            _dispatcher = new Dispatcher(commandProcessor, new List<Subscription> { myEventConnection, myCommandConnection }, messageMapperRegistryAsync: messageMapperRegistry);
+            _dispatcher = new Dispatcher(commandProcessor, new List<Subscription> { myEventConnection, myCommandConnection }, messageMapperRegistryAsync: messageMapperRegistry, loggerFactory: Initializer.TestLoggerFactory);
 
             var @event = new MyEvent();
             var eventMessage = new MyEventMessageMapperAsync().MapToMessageAsync(@event, new Publication{Topic = _eventRoutingKey})
                 .GetAwaiter()
                 .GetResult();
-            
+
             _bus.Enqueue(eventMessage);
 
             var command = new MyCommand();
             var commandMessage = new MyCommandMessageMapperAsync().MapToMessageAsync(command, new Publication{Topic = _commandRoutingKey})
                 .GetAwaiter()
                 .GetResult();
-            
+
             _bus.Enqueue(commandMessage);
-            
+
             Assert.Equal(DispatcherState.DS_AWAITING, _dispatcher.State);
             _dispatcher.Receive();
         }
@@ -86,9 +86,9 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
             await _drain.WhenDrainedAsync(_eventRoutingKey);
             
             _numberOfConsumers = _dispatcher.Consumers.Count();
-            
+
             _timeProvider.Advance(TimeSpan.FromSeconds(2)); //This will trigger requeue of not acked/rejected messages
-            
+
             await _dispatcher.End();
 
             Assert.Empty(_bus.Stream(_eventRoutingKey));
@@ -97,7 +97,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
             Assert.Empty(_dispatcher.Consumers);
             Assert.Equal(2, _numberOfConsumers);
         }
-        
+
         public void Dispose()
         {
             if (_dispatcher?.State == DispatcherState.DS_RUNNING)

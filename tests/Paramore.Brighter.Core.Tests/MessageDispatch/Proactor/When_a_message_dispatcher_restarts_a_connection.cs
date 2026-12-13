@@ -39,26 +39,26 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
                 messagePumpType: MessagePumpType.Proactor,
                 routingKey: _routingKey
             );
-            
+
             _publication = new Publication{Topic = _subscription.RoutingKey, RequestType = typeof(MyEvent)};
-            
-            _dispatcher = new Dispatcher(commandProcessor, new List<Subscription> { _subscription }, messageMapperRegistryAsync:messageMapperRegistry);
+
+            _dispatcher = new Dispatcher(commandProcessor, new List<Subscription> { _subscription }, messageMapperRegistryAsync:messageMapperRegistry, loggerFactory: Initializer.TestLoggerFactory);
 
             var @event = new MyEvent();
             var message = new MyEventMessageMapperAsync()
                 .MapToMessageAsync(@event, _publication)
                 .GetAwaiter()
                 .GetResult();
-            
+
             _bus.Enqueue(message);
 
             Assert.Equal(DispatcherState.DS_AWAITING, _dispatcher.State);
             _dispatcher.Receive();
             _drain.WhenDrainedAsync(_routingKey).Wait();
             _dispatcher.Shut(_subscription);
-            
+
         }
-        		 
+
 #pragma warning disable xUnit1031
         [Fact]
         public async Task When_A_Message_Dispatcher_Restarts_A_Connection()
@@ -79,7 +79,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
             Assert.Equal(DispatcherState.DS_STOPPED, _dispatcher.State);
         }
 #pragma warning restore xUnit1031
-        
+
         public void Dispose()
         {
             if (_dispatcher?.State == DispatcherState.DS_RUNNING)

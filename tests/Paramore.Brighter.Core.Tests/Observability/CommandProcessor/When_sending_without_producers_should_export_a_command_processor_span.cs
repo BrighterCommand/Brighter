@@ -1,4 +1,4 @@
-﻿#region Licence
+#region Licence
 
 /* The MIT License (MIT)
 Copyright © 2026 Irakli Gabisonia <irakli.gabisonia94@gmail.com>
@@ -48,6 +48,7 @@ public class CommandProcessorWithoutProducersTracingTests
     private ServiceProvider BuildServiceProvider(bool isAsync)
     {
         var services = new ServiceCollection();
+        services.AddLogging();
         services.AddSingleton<IDictionary<string, string>>(_receivedMessages);
         services.AddOpenTelemetry()
             .WithTracing(tracing => tracing.AddBrighterInstrumentation().AddInMemoryExporter(_exportedActivities));
@@ -69,7 +70,8 @@ public class CommandProcessorWithoutProducersTracingTests
             .NoExternalBus()
             .ConfigureInstrumentation(provider.GetRequiredService<IAmABrighterTracer>(), InstrumentationOptions.RequestInformation)
             .RequestContextFactory(new InMemoryRequestContextFactory())
-            .RequestSchedulerFactory(new InMemorySchedulerFactory())
+            .RequestSchedulerFactory(new InMemorySchedulerFactory(loggerFactory: Initializer.TestLoggerFactory))
+            .ConfigureLogging(Initializer.TestLoggerFactory)
             .Build());
 
         return services.BuildServiceProvider();

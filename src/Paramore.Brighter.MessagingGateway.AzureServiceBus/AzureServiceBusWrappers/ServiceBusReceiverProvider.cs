@@ -21,16 +21,18 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE. */
 #endregion
 
-using System;
 using System.Threading.Tasks;
 using Azure.Messaging.ServiceBus;
+using System;
+using Microsoft.Extensions.Logging;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus.ClientProvider;
 
 namespace Paramore.Brighter.MessagingGateway.AzureServiceBus.AzureServiceBusWrappers
 {
-    internal sealed class ServiceBusReceiverProvider(IServiceBusClientProvider clientProvider, TimeSpan maxAutoLockRenewalDuration, int prefetchCount) : IServiceBusReceiverProvider
+    internal sealed class ServiceBusReceiverProvider(IServiceBusClientProvider clientProvider, TimeSpan maxAutoLockRenewalDuration, int prefetchCount, ILoggerFactory loggerFactory) : IServiceBusReceiverProvider
     {
         private readonly ServiceBusClient _client = clientProvider.GetServiceBusClient();
+        private readonly ILoggerFactory _loggerFactory = loggerFactory ?? throw new ArgumentNullException(nameof(loggerFactory));
 
         private ServiceBusReceiverOptions ReceiverOptions() =>
             new() { ReceiveMode = ServiceBusReceiveMode.PeekLock, PrefetchCount = prefetchCount };
@@ -52,7 +54,7 @@ namespace Paramore.Brighter.MessagingGateway.AzureServiceBus.AzureServiceBusWrap
                 try
                 {
                     return new ServiceBusReceiverWrapper(await _client.AcceptNextSessionAsync(queueName,
-                        SessionReceiverOptions()), maxAutoLockRenewalDuration);
+                        SessionReceiverOptions()), maxAutoLockRenewalDuration, _loggerFactory);
                 }
                 catch (ServiceBusException e)
                 {
@@ -68,7 +70,7 @@ namespace Paramore.Brighter.MessagingGateway.AzureServiceBus.AzureServiceBusWrap
             else
             {
                 return new ServiceBusReceiverWrapper(_client.CreateReceiver(queueName,
-                    ReceiverOptions()), maxAutoLockRenewalDuration);
+                    ReceiverOptions()), maxAutoLockRenewalDuration, _loggerFactory);
             }
         }
 
@@ -87,7 +89,7 @@ namespace Paramore.Brighter.MessagingGateway.AzureServiceBus.AzureServiceBusWrap
                 try
                 {
                     return new ServiceBusReceiverWrapper(await _client.AcceptNextSessionAsync(topicName, subscriptionName,
-                        SessionReceiverOptions()), maxAutoLockRenewalDuration);
+                        SessionReceiverOptions()), maxAutoLockRenewalDuration, _loggerFactory);
                 }
                 catch (ServiceBusException e)
                 {
@@ -103,7 +105,7 @@ namespace Paramore.Brighter.MessagingGateway.AzureServiceBus.AzureServiceBusWrap
             else
             {
                 return new ServiceBusReceiverWrapper(_client.CreateReceiver(topicName, subscriptionName,
-                    ReceiverOptions()), maxAutoLockRenewalDuration);
+                    ReceiverOptions()), maxAutoLockRenewalDuration, _loggerFactory);
             }
         }
     }

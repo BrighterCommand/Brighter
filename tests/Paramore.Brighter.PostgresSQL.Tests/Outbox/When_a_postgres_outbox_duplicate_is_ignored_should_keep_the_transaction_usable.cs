@@ -21,6 +21,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE. */
 #endregion
 
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Threading;
 using System.Threading.Tasks;
 using Paramore.Brighter.Outbox.PostgreSql;
@@ -70,7 +71,7 @@ public class PostgreSqlOutboxDuplicateTransactionTests
     {
         //Arrange
         using var store = new PostgreSqlOutboxTestStore(binaryPayload, hasCausation, hasDataRef);
-        var outbox = new PostgreSqlOutbox(store.Configuration);
+        var outbox = new PostgreSqlOutbox(store.Configuration, logger: NullLogger<PostgreSqlOutbox>.Instance);
         var context = new RequestContext();
         var original = PostgreSqlOutboxTestStore.MessageWith(Id.Random(), "original body", dataRef: "claim://original");
         var duplicate = PostgreSqlOutboxTestStore.MessageWith(original.Id, "replacement body");

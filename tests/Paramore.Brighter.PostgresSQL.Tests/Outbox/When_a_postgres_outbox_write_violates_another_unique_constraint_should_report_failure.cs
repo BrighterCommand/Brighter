@@ -21,6 +21,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE. */
 #endregion
 
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Threading.Tasks;
 using Npgsql;
 using Paramore.Brighter.Outbox.PostgreSql;
@@ -70,7 +71,7 @@ public class PostgreSqlOutboxUniqueConstraintFailureTests
         //Arrange
         using var store = new PostgreSqlOutboxTestStore(binaryPayload, hasCausation, hasDataRef);
         store.Execute($"ALTER TABLE \"{store.TableName}\" ADD CONSTRAINT unique_topic UNIQUE (topic)");
-        var outbox = new PostgreSqlOutbox(store.Configuration);
+        var outbox = new PostgreSqlOutbox(store.Configuration, logger: NullLogger<PostgreSqlOutbox>.Instance);
         var context = new RequestContext();
         var original = PostgreSqlOutboxTestStore.MessageWith(Id.Random(), "existing", "same-topic");
         outbox.Add(original, context);

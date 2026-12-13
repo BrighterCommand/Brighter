@@ -58,7 +58,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch
             _dispatcher = new Dispatcher(
                 commandProcessor,
                 new List<Subscription> { subscription },
-                messageMapperRegistry,
+                Initializer.TestLoggerFactory, messageMapperRegistry,
                 ownsRegistry: true);
 
             //the factory can only read the dispatcher's state at dispose time once the dispatcher exists

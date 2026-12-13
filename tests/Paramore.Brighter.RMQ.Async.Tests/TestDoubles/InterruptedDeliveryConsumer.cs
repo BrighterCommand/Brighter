@@ -21,6 +21,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE. */
 #endregion
 
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Threading.Tasks;
 using Paramore.Brighter.MessagingGateway.RMQ.Async;
 using RabbitMQ.Client;
@@ -28,7 +29,7 @@ using RabbitMQ.Client;
 namespace Paramore.Brighter.RMQ.Async.Tests.TestDoubles;
 
 internal sealed class InterruptedDeliveryConsumer(RmqMessagingGatewayConnection connection, ChannelName queue, RoutingKey topic)
-    : RmqMessageConsumer(connection, queue, topic, isDurable: true, makeChannels: OnMissingChannel.Assume)
+    : RmqMessageConsumer(connection, queue, topic, isDurable: true, makeChannels: OnMissingChannel.Assume, loggerFactory: NullLoggerFactory.Instance)
 {
     internal Task CloseDeliveryChannelAsync() => Channel!.CloseAsync();
 }

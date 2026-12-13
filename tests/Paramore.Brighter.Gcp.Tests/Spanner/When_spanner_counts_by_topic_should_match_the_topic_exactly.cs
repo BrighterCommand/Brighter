@@ -25,6 +25,7 @@ THE SOFTWARE. */
 
 #nullable enable
 
+using Microsoft.Extensions.Logging.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -61,7 +62,7 @@ public class SpannerTopicCountExactTopicTests : IAsyncLifetime
     public async Task When_spanner_counts_by_topic_should_match_the_topic_exactly()
     {
         //Arrange
-        var outbox = new SpannerOutbox(_configuration);
+        var outbox = new SpannerOutbox(_configuration, logger: NullLogger<SpannerOutbox>.Instance);
         var context = new RequestContext();
         await outbox.AddAsync(StaleMessage("orders"), context);
         await outbox.AddAsync(StaleMessage("orders"), context);

@@ -42,7 +42,7 @@ public class TopicCountValidationTests
         var configuration = new RelationalDatabaseConfiguration(
             $"Data Source={Uuid.New():N};Mode=Memory;Cache=Shared", outBoxTableName: "outbox");
         _connectionProvider = new CountingSqliteConnectionProvider(configuration);
-        _outbox = new SqliteOutbox(configuration, _connectionProvider);
+        _outbox = new SqliteOutbox(configuration, _connectionProvider, Microsoft.Extensions.Logging.Abstractions.NullLogger<SqliteOutbox>.Instance);
     }
 
     [Theory]

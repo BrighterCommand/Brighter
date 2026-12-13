@@ -27,7 +27,7 @@ public static class MsSqlBoxProvisioningExtensions
             {
                 var catalog = sp.GetRequiredService<MsSqlOutboxMigrationCatalog>();
                 var runner = new MsSqlBoxMigrationRunner(catalog, configuration, options.MigrationLockTimeout,
-                    logger: sp.GetService<ILogger<MsSqlBoxMigrationRunner>>(),
+                    sp.GetRequiredService<ILoggerFactory>(),
                     tracer: sp.GetService<IAmABrighterTracer>(), scope: options.MigrationHistoryScope);
                 return new MsSqlOutboxProvisioner(
                     sp.GetRequiredService<MsSqlBoxDetectionHelper>(),
@@ -35,7 +35,7 @@ public static class MsSqlBoxProvisioningExtensions
                     sp.GetRequiredService<MsSqlPayloadModeValidator>(),
                     configuration,
                     runner,
-                    sp.GetService<ILogger<MsSqlOutboxProvisioner>>());
+                    sp.GetRequiredService<ILoggerFactory>());
             });
         });
         return options;
@@ -68,7 +68,7 @@ public static class MsSqlBoxProvisioningExtensions
                     binaryMessagePayload: binaryMessagePayload);
                 var catalog = sp.GetRequiredService<MsSqlOutboxMigrationCatalog>();
                 var runner = new MsSqlBoxMigrationRunner(catalog, dbConfig, options.MigrationLockTimeout,
-                    logger: sp.GetService<ILogger<MsSqlBoxMigrationRunner>>(),
+                    sp.GetRequiredService<ILoggerFactory>(),
                     tracer: sp.GetService<IAmABrighterTracer>(), scope: options.MigrationHistoryScope);
                 return new MsSqlOutboxProvisioner(
                     sp.GetRequiredService<MsSqlBoxDetectionHelper>(),
@@ -76,7 +76,7 @@ public static class MsSqlBoxProvisioningExtensions
                     sp.GetRequiredService<MsSqlPayloadModeValidator>(),
                     dbConfig,
                     runner,
-                    sp.GetService<ILogger<MsSqlOutboxProvisioner>>());
+                    sp.GetRequiredService<ILoggerFactory>());
             });
         });
         return options;
@@ -97,7 +97,7 @@ public static class MsSqlBoxProvisioningExtensions
             {
                 var catalog = sp.GetRequiredService<MsSqlInboxMigrationCatalog>();
                 var runner = new MsSqlBoxMigrationRunner(catalog, configuration, options.MigrationLockTimeout,
-                    logger: sp.GetService<ILogger<MsSqlBoxMigrationRunner>>(),
+                    sp.GetRequiredService<ILoggerFactory>(),
                     tracer: sp.GetService<IAmABrighterTracer>(), scope: options.MigrationHistoryScope);
                 return new MsSqlInboxProvisioner(
                     sp.GetRequiredService<MsSqlBoxDetectionHelper>(),
@@ -105,7 +105,7 @@ public static class MsSqlBoxProvisioningExtensions
                     sp.GetRequiredService<MsSqlPayloadModeValidator>(),
                     configuration,
                     runner,
-                    sp.GetService<ILogger<MsSqlInboxProvisioner>>());
+                    sp.GetRequiredService<ILoggerFactory>());
             });
         });
         return options;
@@ -138,7 +138,7 @@ public static class MsSqlBoxProvisioningExtensions
                     binaryMessagePayload: binaryMessagePayload);
                 var catalog = sp.GetRequiredService<MsSqlInboxMigrationCatalog>();
                 var runner = new MsSqlBoxMigrationRunner(catalog, dbConfig, options.MigrationLockTimeout,
-                    logger: sp.GetService<ILogger<MsSqlBoxMigrationRunner>>(),
+                    sp.GetRequiredService<ILoggerFactory>(),
                     tracer: sp.GetService<IAmABrighterTracer>(), scope: options.MigrationHistoryScope);
                 return new MsSqlInboxProvisioner(
                     sp.GetRequiredService<MsSqlBoxDetectionHelper>(),
@@ -146,7 +146,7 @@ public static class MsSqlBoxProvisioningExtensions
                     sp.GetRequiredService<MsSqlPayloadModeValidator>(),
                     dbConfig,
                     runner,
-                    sp.GetService<ILogger<MsSqlInboxProvisioner>>());
+                    sp.GetRequiredService<ILoggerFactory>());
             });
         });
         return options;

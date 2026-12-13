@@ -52,6 +52,7 @@ internal sealed class MultiSubscriptionReceiveHealthTestHost : IAsyncDisposable
     {
         _factory = new InMemoryPerSubscriptionReceiveHealthChannelFactory(new InternalBus(), subscriptions);
         var services = new ServiceCollection();
+        services.AddLogging();
         services.AddConsumers(options =>
         {
             options.DefaultChannelFactory = channelFactory ?? decorateChannelFactory?.Invoke(_factory) ?? _factory;

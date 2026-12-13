@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
@@ -24,29 +24,28 @@ public class MessageDispatchRejectMessageExceptionTestsAsync
     {
         var subscriberRegistry = new SubscriberRegistry();
         subscriberRegistry.RegisterAsync<MyRejectedEvent, MyRejectedEventHandlerAsync>();
-        
-        var handlerFactory = new SimpleHandlerFactory( 
+
+        var handlerFactory = new SimpleHandlerFactory(
             (type) => throw new ConfigurationException(),
-            (type) =>  new MyRejectedEventHandlerAsync()
+            (type) => new MyRejectedEventHandlerAsync()
         );
 
         var mapperFactory = new SimpleMessageMapperFactoryAsync((r) => new MyRejectedEventHandlerMessageMapperAsync());
         var messageMapperRegistryAsync = new MessageMapperRegistry(null, mapperFactory);
         messageMapperRegistryAsync.RegisterAsync<MyRejectedEvent, MyRejectedEventHandlerMessageMapperAsync>();
-            
+
 
         var resiliencePipelineRegistry = new ResiliencePipelineRegistry<string>();
         resiliencePipelineRegistry.AddBrighterDefault();
-        
+
         var commandProcessor = new CommandProcessor(
             subscriberRegistry,
             handlerFactory,
             new InMemoryRequestContextFactory(),
             new PolicyRegistry(),
             resiliencePipelineRegistry,
-            new InMemorySchedulerFactory()
-        );
-        
+            new InMemorySchedulerFactory(loggerFactory: Initializer.TestLoggerFactory), loggerFactory: Initializer.TestLoggerFactory);
+
         var subscription = new InMemorySubscription<MyRejectedEvent>(
             new SubscriptionName("test"), 
             noOfPerformers: 1, 
@@ -59,22 +58,22 @@ public class MessageDispatchRejectMessageExceptionTestsAsync
         );
 
         subscription.DeadLetterRoutingKey = _deadLetterRoutingKey;
-        
+
         _dispatcher = new Dispatcher(
-            commandProcessor, 
+            commandProcessor,
             new List<Subscription> { subscription },
-            null,
-            messageMapperRegistryAsync,
+            loggerFactory: Initializer.TestLoggerFactory,
+            messageMapperRegistryAsync: messageMapperRegistryAsync,
             requestContextFactory: new InMemoryRequestContextFactory()
         );
-        
+
         var @event = new MyRejectedEvent(Id.Random());
         var message = new MyRejectedEventHandlerMessageMapperAsync()
-            .MapToMessageAsync(@event, new Publication{Topic = _routingKey})
+            .MapToMessageAsync(@event, new Publication { Topic = _routingKey })
             .Result;
         _bus.Enqueue(message);
-        
-        _dispatcher.Receive(); 
+
+        _dispatcher.Receive();
     }
 
     [Fact]
@@ -84,13 +83,13 @@ public class MessageDispatchRejectMessageExceptionTestsAsync
         await _drain.WhenDrainedAsync(_routingKey);
 
         await _dispatcher.End();
-        
+
         Assert.Empty(_bus.Stream(_routingKey));
         Assert.NotEmpty(_bus.Stream(_deadLetterRoutingKey));
         var message = _bus.Dequeue(_deadLetterRoutingKey);
         var rejectionReason = $"Message rejected reason: {RejectionReason.DeliveryError} Description: {MyRejectedEventHandlerAsync.TestOfRejectionFlow}";
         Assert.Equal(rejectionReason, message.Header.Bag[Message.RejectionReasonHeaderName]);
     }
-    
-    
+
+
 }
