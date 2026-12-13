@@ -23,6 +23,7 @@ THE SOFTWARE. */
 #endregion
 
 using System;
+using System.Threading.Tasks;
 using Polly;
 using Polly.Registry;
 using Polly.Retry;
@@ -61,6 +62,8 @@ public static class ResiliencePipelineRegistryExtensions
             (builder, _) => builder
                 .AddRetry(new RetryStrategyOptions
                 {
+                    ShouldHandle = args => new ValueTask<bool>(
+                        args.Outcome.Exception is not (null or OperationCanceledException or WireMappingException)),
                     Delay = TimeSpan.FromMilliseconds(50),
                     MaxRetryAttempts = 3,
                     BackoffType = DelayBackoffType.Linear
