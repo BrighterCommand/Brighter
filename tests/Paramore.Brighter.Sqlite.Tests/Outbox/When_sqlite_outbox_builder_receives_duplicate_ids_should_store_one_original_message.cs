@@ -190,7 +190,7 @@ public class SqliteOutboxMessageIdUniquenessTests : IDisposable
         await Assert.That((await Assert.That(exception).IsTypeOf<SqliteException>()).SqliteErrorCode).IsEqualTo(19);
         await Assert.That(RowCount()).IsEqualTo(2L);
         var messages = outbox.Get(new[] { new Id("message-a") }, _context).ToArray();
-        await Assert.That(messages.Select(message => message.Body.Value).OrderBy(body => body).ToArray()).IsEqualTo(new[] { "conflicting payload", "original" });
+        await Assert.That(messages.Select(message => message.Body.Value).OrderBy(body => body).ToArray()).IsEquivalentTo(new[] { "conflicting payload", "original" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         var detection = new SqliteBoxDetectionHelper();
         await Assert.That(await detection.DoesHistoryExistAsync(_connection, TABLE, null, null)).IsEqualTo(hasHistory);
         if (hasHistory)

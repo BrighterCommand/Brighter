@@ -90,7 +90,6 @@ public class MySqlAdvisoryLockTimeoutValidationTests
                 connection, lockResource, boundaryTimeout, default));
 
         //Assert
-        await Assert.That(ex).IsNotTypeOf<ArgumentOutOfRangeException>();
         await Assert.That(ex).IsNull();
     }
 }

@@ -37,7 +37,7 @@ public class RmqScheduledMessageConfirmationTests : IDisposable
 
         var scheduled = NewMessage();
         _messageProducer.SendWithDelay(scheduled, TimeSpan.FromSeconds(5));
-        await Assert.That(_scheduler.Scheduled.Select(m => m.Id)).IsEqualTo([scheduled.Id]);
+        await Assert.That(_scheduler.Scheduled.Select(m => m.Id)).IsEquivalentTo([scheduled.Id], TUnit.Assertions.Enums.CollectionOrdering.Matching);
 
         var published = NewMessage();
         _messageProducer.Send(published);
@@ -46,7 +46,7 @@ public class RmqScheduledMessageConfirmationTests : IDisposable
         _messageProducer.Confirms.RaiseAck(deliveryTag: 1, multiple: false);
 
         //Assert
-        await Assert.That(confirmations.Select(c => c.MessageId)).IsEqualTo([published.Id]);
+        await Assert.That(confirmations.Select(c => c.MessageId)).IsEquivalentTo([published.Id], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     private Message NewMessage() => new(

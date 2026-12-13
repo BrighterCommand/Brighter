@@ -112,7 +112,7 @@ public class MongoDbTopicCountQueryTests
             await Assert.That(uncapped[orders]).IsEqualTo(3);
             await Assert.That(uncapped[payments]).IsEqualTo(1);
             await Assert.That(uncapped[refunds]).IsEqualTo(0);
-            await Assert.That(args.ToArray()).IsEqualTo(originalArgs);
+            await Assert.That(args.ToArray()).IsEquivalentTo(originalArgs, TUnit.Assertions.Enums.CollectionOrdering.Matching);
             await Assert.That(System.Linq.Enumerable.Any(commands, command => command.Name == "find")).IsFalse();
             var aggregates = commands.Where(command => command.Name == "aggregate").ToArray();
             await Assert.That(aggregates).IsNotEmpty();

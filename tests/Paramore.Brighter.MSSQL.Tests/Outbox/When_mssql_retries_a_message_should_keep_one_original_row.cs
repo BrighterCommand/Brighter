@@ -69,7 +69,7 @@ public class MsSqlMessageIdRetryTests
         var outstanding = await outbox.OutstandingMessagesAsync(TimeSpan.Zero, context);
         var stored = await Assert.That(outstanding).HasSingleItem();
         await Assert.That(stored.Id).IsEqualTo(original.Id);
-        await Assert.That(stored.Body.ToByteArray()).IsEqualTo(original.Body.ToByteArray());
+        await Assert.That(stored.Body.ToByteArray()).IsEquivalentTo(original.Body.ToByteArray(), TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(await outbox.GetNumberOfOutstandingMessagesAsync(context)).IsEqualTo(1);
     }
 }

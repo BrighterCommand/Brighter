@@ -34,6 +34,7 @@ using System.Threading.Tasks;
 
 namespace Paramore.Brighter.MSSQL.Tests.MessagingGateway;
 
+[NotInParallel]
 public class MsSqlMessageQueueLoggingTests
 {
     [Test]

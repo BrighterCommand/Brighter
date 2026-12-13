@@ -65,6 +65,6 @@ public class GcpStreamSubscriberConfigurationCompositionTests
         using var consumer = factory.Create(subscription);
 
         // Assert
-        await Assert.That(configurationsRun).IsEqualTo(["connection", "subscription"]);
+        await Assert.That(configurationsRun).IsEquivalentTo(["connection", "subscription"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 }

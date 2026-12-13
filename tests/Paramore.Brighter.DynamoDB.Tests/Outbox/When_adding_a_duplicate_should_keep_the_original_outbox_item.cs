@@ -33,6 +33,7 @@ public class DuplicateOutboxItemTests
     {
         //Arrange
         var provider = new DynamoDBOutboxProvider();
+        await provider.CreateStoreAsync();
         var outbox = provider.CreateOutboxAsync();
         var context = new RequestContext();
         var first = new DefaultMessageBuilder().Build();

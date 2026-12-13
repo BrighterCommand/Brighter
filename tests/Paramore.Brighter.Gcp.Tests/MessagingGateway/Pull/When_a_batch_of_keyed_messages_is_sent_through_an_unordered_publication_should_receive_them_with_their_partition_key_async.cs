@@ -97,7 +97,7 @@ public class GcpKeyedBatchOnUnorderedPublicationAsyncTests
             }
 
             // Assert
-            await Assert.That(received.Select(m => m.Id).OrderBy(id => id.Value)).IsEqualTo(sent.Select(m => m.Id).OrderBy(id => id.Value));
+            await Assert.That(received.Select(m => m.Id).OrderBy(id => id.Value)).IsEquivalentTo(sent.Select(m => m.Id).OrderBy(id => id.Value), TUnit.Assertions.Enums.CollectionOrdering.Matching);
             foreach (var message in received)
 {
     await Assert.That(message.Header.PartitionKey).IsEqualTo(partitionKey);

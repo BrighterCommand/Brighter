@@ -93,7 +93,7 @@ public class MongoDbCollectionTtlIndexTests : IDisposable
         BsonValue indexedValue = await Documents.Find(FilterDefinition<BsonDocument>.Empty).SingleAsync();
         foreach (var field in indexedField.Split('.'))
         {
-            await Assert.That(indexedValue).IsTypeOf<BsonDocument>();
+            indexedValue = (await Assert.That(indexedValue).IsTypeOf<BsonDocument>())[field];
         }
 
         var timestamp = await Assert.That(indexedValue).IsTypeOf<BsonDateTime>();

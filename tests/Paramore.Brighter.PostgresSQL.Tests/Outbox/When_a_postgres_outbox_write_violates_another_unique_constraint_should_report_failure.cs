@@ -68,7 +68,8 @@ public class PostgreSqlOutboxUniqueConstraintFailureTests
     {
         //Arrange
         using var store = new PostgreSqlOutboxTestStore(binaryPayload, hasCausation, hasDataRef);
-        store.Execute($"ALTER TABLE \"{store.TableName}\" ADD CONSTRAINT unique_topic UNIQUE (topic)");
+        var constraintName = $"unique_topic_{store.TableName}";
+        store.Execute($"ALTER TABLE \"{store.TableName}\" ADD CONSTRAINT {constraintName} UNIQUE (topic)");
         var outbox = new PostgreSqlOutbox(store.Configuration);
         var context = new RequestContext();
         var original = PostgreSqlOutboxTestStore.MessageWith(Id.Random(), "existing", "same-topic");
@@ -98,7 +99,7 @@ public class PostgreSqlOutboxUniqueConstraintFailureTests
         //Assert
         var postgresException = await Assert.That(exception).IsTypeOf<PostgresException>();
         await Assert.That(postgresException.SqlState).IsEqualTo(PostgresErrorCodes.UniqueViolation);
-        await Assert.That(postgresException.ConstraintName).IsEqualTo("unique_topic");
+        await Assert.That(postgresException.ConstraintName).IsEqualTo(constraintName);
         await Assert.That(store.Count()).IsEqualTo(1L);
         await Assert.That(outbox.Get(original.Id, context).Body.Value).IsEqualTo(original.Body.Value);
     }

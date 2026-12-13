@@ -50,7 +50,7 @@ public class RmqChannelResetConfirmationTests : IDisposable
         _messageProducer.Confirms.RaiseAck(deliveryTag: 2, multiple: true);
 
         //Assert — only the messages sent on the new channel are confirmed
-        await Assert.That(confirmations.Select(c => c.MessageId)).IsEqualTo(sentOnNewChannel.Select(m => m.Id));
+        await Assert.That(confirmations.Select(c => c.MessageId)).IsEquivalentTo(sentOnNewChannel.Select(m => m.Id), TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     private Message NewMessage() => new(

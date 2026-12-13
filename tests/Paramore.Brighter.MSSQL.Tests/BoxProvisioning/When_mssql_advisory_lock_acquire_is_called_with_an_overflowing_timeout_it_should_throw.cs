@@ -96,7 +96,6 @@ public class MsSqlAdvisoryLockTimeoutValidationTests
                 connection, transaction, lockResource, boundaryTimeout, default));
 
         //Assert
-        await Assert.That(ex).IsNotTypeOf<ArgumentOutOfRangeException>();
         await Assert.That(ex).IsNull();
 
         await transaction.RollbackAsync();

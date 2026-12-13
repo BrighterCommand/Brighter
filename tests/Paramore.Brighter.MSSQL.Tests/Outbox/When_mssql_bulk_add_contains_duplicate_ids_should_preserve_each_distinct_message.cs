@@ -89,7 +89,7 @@ public class MsSqlMessageIdBulkRetryTests
         foreach (var expected in new[] { existing, first, second, following })
         {
             var actual = await Assert.That(System.Linq.Enumerable.Where(stored, message => message.Id == expected.Id)).HasSingleItem();
-            await Assert.That(actual.Body.ToByteArray()).IsEqualTo(expected.Body.ToByteArray());
+            await Assert.That(actual.Body.ToByteArray()).IsEquivalentTo(expected.Body.ToByteArray(), TUnit.Assertions.Enums.CollectionOrdering.Matching);
         }
     }
 }

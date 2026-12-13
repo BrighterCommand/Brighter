@@ -14,7 +14,7 @@ using MyEventHandlerAsync = Paramore.Brighter.Hangfire.Tests.TestDoubles.MyEvent
 namespace Paramore.Brighter.Hangfire.Tests;
 
 // Scheduler tests rely on timing; serialize to avoid CI CPU starvation (equivalent to xUnit [NotInParallel("Scheduler")])
-[NotInParallel("HangfireScheduler")]
+[NotInParallel("Scheduler")]
 public class HangfireSchedulerRequestAsyncTests : IDisposable
 {
     private readonly HangfireMessageSchedulerFactory _scheduler;

@@ -13,6 +13,7 @@ using RabbitMQ.Client;
 
 namespace Paramore.Brighter.RMQ.Sync.Tests.MessageDispatch;
 
+[NotInParallel("RMQ")]
 public class DispatchBuilderTests
 {
     private static readonly Uri s_brokerUri = new("amqp://guest:guest@localhost:5672/%2f");

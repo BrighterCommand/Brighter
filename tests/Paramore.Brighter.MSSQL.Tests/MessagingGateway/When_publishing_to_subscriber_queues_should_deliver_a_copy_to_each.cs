@@ -386,7 +386,7 @@ public class MsSqlFanOutTests : IDisposable
         var expected = messages.ToDictionary(message => message.Id.Value);
         foreach (var received in deliveries)
         {
-            await Assert.That(received.Select(message => message.Id.Value).OrderBy(id => id)).IsEqualTo(expected.Keys.OrderBy(id => id));
+            await Assert.That(received.Select(message => message.Id.Value).OrderBy(id => id)).IsEquivalentTo(expected.Keys.OrderBy(id => id), TUnit.Assertions.Enums.CollectionOrdering.Matching);
             foreach (var message in received)
 {
     await AssertCopy(expected[message.Id.Value], message);

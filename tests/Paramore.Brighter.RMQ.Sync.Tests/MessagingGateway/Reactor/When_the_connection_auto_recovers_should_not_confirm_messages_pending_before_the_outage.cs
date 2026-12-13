@@ -77,7 +77,7 @@ public class RmqAutoRecoveryConfirmationTests : IDisposable
         _messageProducer.Confirms.RaiseAck(deliveryTag: 2, multiple: true);
 
         //Assert — only the messages sent after recovery are confirmed
-        await Assert.That(confirmations.Select(c => c.MessageId)).IsEqualTo(sentAfterRecovery.Select(m => m.Id));
+        await Assert.That(confirmations.Select(c => c.MessageId)).IsEquivalentTo(sentAfterRecovery.Select(m => m.Id), TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     private async System.Threading.Tasks.Task CloseConnectionFromTheBroker()

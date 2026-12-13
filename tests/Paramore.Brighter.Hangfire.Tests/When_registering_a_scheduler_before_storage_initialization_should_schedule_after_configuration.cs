@@ -32,12 +32,15 @@ using Microsoft.Extensions.DependencyInjection;
 using Paramore.Brighter.Extensions.DependencyInjection;
 using Paramore.Brighter.Hangfire.Tests.TestDoubles;
 using Paramore.Brighter.MessageScheduler.Hangfire;
+using Paramore.Brighter.Logging;
+using Microsoft.Extensions.Logging;
 using System.Threading.Tasks;
 namespace Paramore.Brighter.Hangfire.Tests;
 
 [NotInParallel("Scheduler")]
 public class HangfireSchedulerFactoryConfigurationTests : IDisposable
 {
+    private readonly ILoggerFactory _previousLoggerFactory = ApplicationLogging.LoggerFactory;
     private readonly JobStorage? _previousStorage;
     private readonly JobActivator _previousActivator = JobActivator.Current;
 
@@ -111,6 +114,7 @@ public class HangfireSchedulerFactoryConfigurationTests : IDisposable
 
     public void Dispose()
     {
+        ApplicationLogging.LoggerFactory = _previousLoggerFactory;
         JobStorage.Current = _previousStorage!;
         JobActivator.Current = _previousActivator;
         LogProvider.SetCurrentLogProvider(null!);

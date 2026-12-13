@@ -62,7 +62,7 @@ public class GcpPublisherConfigurationCompositionTests
         var producers = await factory.CreateAsync();
 
         // Assert
-        await Assert.That(configurationsRun).IsEqualTo(["connection", "publication"]);
+        await Assert.That(configurationsRun).IsEquivalentTo(["connection", "publication"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
 
         foreach (var producer in producers.Values)
         {

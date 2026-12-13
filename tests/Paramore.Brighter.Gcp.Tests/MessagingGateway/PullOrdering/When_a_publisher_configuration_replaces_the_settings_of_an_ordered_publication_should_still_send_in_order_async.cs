@@ -102,7 +102,7 @@ public class GcpOrderedPublicationSettingsReplacedAsyncTests
             }
 
             // Assert
-            await Assert.That(received.Select(m => m.Id)).IsEqualTo(sent.Select(m => m.Id));
+            await Assert.That(received.Select(m => m.Id)).IsEquivalentTo(sent.Select(m => m.Id), TUnit.Assertions.Enums.CollectionOrdering.Matching);
         }
         finally
         {

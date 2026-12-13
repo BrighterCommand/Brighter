@@ -40,7 +40,7 @@ using RabbitMQ.Client;
 namespace Paramore.Brighter.RMQ.Async.Tests.MessagingGateway;
 
 [Property("Category", "RMQ")]
-[NotInParallel("RMQ")]
+[NotInParallel]
 public class RmqPurgeBufferedMessagesTests
 {
     [Test]
@@ -164,7 +164,7 @@ public class RmqPurgeBufferedMessagesTests
             using var listing = JsonDocument.Parse(await management.GetStringAsync("connections"));
             brokerName = listing.RootElement.EnumerateArray()
                 .Where(c => c.GetProperty("client_properties").TryGetProperty("connection_name", out var name)
-                    && name.GetString() == connection.Name)
+                    && name.GetString() == shared.ClientProvidedName)
                 .Select(c => c.GetProperty("name").GetString())
                 .FirstOrDefault();
             if (brokerName == null)

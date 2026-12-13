@@ -48,7 +48,7 @@ public class RmqCoalescedAckConfirmationTests : IDisposable
         _messageProducer.Confirms.RaiseAck(deliveryTag: 3, multiple: true);
 
         //Assert — each covered message is confirmed once, in send order
-        await Assert.That(confirmations.Select(c => c.MessageId)).IsEqualTo(sent.Select(m => m.Id));
+        await Assert.That(confirmations.Select(c => c.MessageId)).IsEquivalentTo(sent.Select(m => m.Id), TUnit.Assertions.Enums.CollectionOrdering.Matching);
         foreach (var c in confirmations)
         {
             await Assert.That(c.Success).IsTrue();

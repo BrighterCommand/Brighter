@@ -32,6 +32,7 @@ using RabbitMQ.Client;
 namespace Paramore.Brighter.RMQ.Async.Tests.MessagingGateway.NativeDelay;
 
 [Property("Category", "RMQRestart")]
+[NotInParallel]
 public class RmqRestartRecoveryTests
 {
     [Test]

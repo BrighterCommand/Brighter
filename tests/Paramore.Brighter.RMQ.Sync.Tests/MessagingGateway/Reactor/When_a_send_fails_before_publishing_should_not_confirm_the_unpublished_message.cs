@@ -47,7 +47,7 @@ public class RmqSendFailureConfirmationTests : IDisposable
         _messageProducer.Confirms.RaiseAck(deliveryTag: 1, multiple: false);
 
         //Assert — only the published message is confirmed
-        await Assert.That(confirmations.Select(c => c.MessageId)).IsEqualTo([published.Id]);
+        await Assert.That(confirmations.Select(c => c.MessageId)).IsEquivalentTo([published.Id], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     private Message NewMessage() => new(

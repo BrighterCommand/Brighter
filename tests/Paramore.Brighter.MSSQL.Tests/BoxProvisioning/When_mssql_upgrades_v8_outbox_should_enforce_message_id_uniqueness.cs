@@ -57,7 +57,7 @@ public class MsSqlMessageIdMigrationTests
         await Assert.That(await store.MessageIdUniqueIndexesAsync() > 0).IsTrue();
         await Assert.That(await store.LatestVersionAsync()).IsEqualTo(9);
         var stored = await Assert.That(await outbox.OutstandingMessagesAsync(TimeSpan.Zero, context)).HasSingleItem();
-        await Assert.That(stored.Body.ToByteArray()).IsEqualTo(original.Body.ToByteArray());
+        await Assert.That(stored.Body.ToByteArray()).IsEquivalentTo(original.Body.ToByteArray(), TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(await store.ScalarAsync($"SELECT COUNT(*) FROM [{store.Schema}].[__BrighterMigrationHistory]")).IsEqualTo(2);
     }
 }

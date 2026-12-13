@@ -48,7 +48,7 @@ public class RmqCoalescedNackConfirmationTests : IDisposable
         _messageProducer.Confirms.RaiseNack(deliveryTag: 3, multiple: true);
 
         //Assert — each covered message is reported as failed once, in send order
-        await Assert.That(confirmations.Select(c => c.MessageId)).IsEqualTo(sent.Select(m => m.Id));
+        await Assert.That(confirmations.Select(c => c.MessageId)).IsEquivalentTo(sent.Select(m => m.Id), TUnit.Assertions.Enums.CollectionOrdering.Matching);
         foreach (var c in confirmations)
         {
             await Assert.That(c.Success).IsFalse();

@@ -77,11 +77,11 @@ public class GcpConsumerRejectsTwiceRoutingTests
             channel.Reject(second, new MessageRejectionReason(RejectionReason.Unacceptable, "cannot be parsed"));
 
             // Assert — the DeliveryError copy is on the DLQ
-            var dlqMessage = WaitFor(() => provider.GetMessageFromDeadLetterQueue(subscription));
+            var dlqMessage = await WaitFor(() => provider.GetMessageFromDeadLetterQueue(subscription));
             await Assert.That(dlqMessage.Id).IsEqualTo(deliveryErrorMessage.Id);
 
             // Assert — the Unacceptable copy is on the invalid-message topic, not the DLQ
-            var invalidMessage = WaitFor(() => provider.GetMessageFromInvalidChannel(subscription));
+            var invalidMessage = await WaitFor(() => provider.GetMessageFromInvalidChannel(subscription));
             await Assert.That(invalidMessage.Id).IsEqualTo(unacceptableMessage.Id);
         }
         finally

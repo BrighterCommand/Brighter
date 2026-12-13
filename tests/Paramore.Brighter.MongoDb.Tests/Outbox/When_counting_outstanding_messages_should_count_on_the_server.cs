@@ -125,7 +125,7 @@ public class OutstandingCountOnServerTests
         {
             var result = (await Assert.That(batch).HasSingleItem()).AsBsonDocument;
             await Assert.That(result["n"].ToInt32()).IsEqualTo(expected);
-            await Assert.That(result.Names.OrderBy(name => name)).IsEqualTo(new[] { "_id", "n" });
+            await Assert.That(result.Names.OrderBy(name => name)).IsEquivalentTo(new[] { "_id", "n" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         }
     }
 

@@ -45,6 +45,10 @@ public class PostgreSqlHistoryTableNonPublicSchemaTests
 
     public PostgreSqlHistoryTableNonPublicSchemaTests()
     {
+        _setupConnectionString = new NpgsqlConnectionStringBuilder(PostgreSqlSettings.TestsMasterConnectionString)
+        {
+            Database = _databaseName
+        }.ConnectionString;
         _runnerConnectionString = _setupConnectionString.TrimEnd(';') + $";Search Path={CollidingSchema},public";
         var config = new RelationalDatabaseConfiguration(_runnerConnectionString, outBoxTableName: _tableName);
         var runner = new PostgreSqlBoxMigrationRunner(new PostgreSqlOutboxMigrationCatalog(), config, TimeSpan.FromSeconds(30));
