@@ -63,6 +63,12 @@ public class RmqPurgeBufferedMessagesTests
             Exchange = new Exchange("paramore.brighter.exchange")
         };
         var factory = new ConnectionFactory { Uri = connection.AmpqUri.Uri };
+        if (recoverConnection)
+        {
+            var pool = new RmqMessageGatewayConnectionPool(connection.Name, connection.Heartbeat);
+            pool.RemoveConnection(factory);
+        }
+
         using var adminConnection = factory.CreateConnection();
         using var adminChannel = adminConnection.CreateModel();
         string? failure = null;
@@ -160,7 +166,7 @@ public class RmqPurgeBufferedMessagesTests
             using var listing = JsonDocument.Parse(await management.GetStringAsync("connections"));
             brokerName = listing.RootElement.EnumerateArray()
                 .Where(c => c.GetProperty("client_properties").TryGetProperty("connection_name", out var name)
-                    && name.GetString() == shared.ClientProvidedName)
+                    && name.GetString() == connection.Name)
                 .Select(c => c.GetProperty("name").GetString())
                 .FirstOrDefault();
             if (brokerName == null)
