@@ -53,6 +53,7 @@ internal sealed class ReceiveHealthTestHost : IAsyncDisposable
         var routingKey = new RoutingKey("receive-health");
         Transport = new InMemoryReceiveHealthConsumer(routingKey, new InternalBus(), failures, brokenCircuit);
         var services = new ServiceCollection();
+        services.AddLogging();
         services.AddConsumers(options =>
         {
             options.DefaultChannelFactory = new InMemoryReceiveHealthChannelFactory(Transport);

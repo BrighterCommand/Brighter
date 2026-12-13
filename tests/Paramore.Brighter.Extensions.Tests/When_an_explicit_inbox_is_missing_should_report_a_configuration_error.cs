@@ -50,6 +50,7 @@ public class ConsumerMissingExplicitInboxTests
             ? new InboxConfiguration(useAsyncHandler ? A.Fake<IAmAnInboxSync>() : A.Fake<IAmAnInboxAsync>())
             : null;
         var services = new ServiceCollection();
+        services.AddLogging();
         if (useOptionsFactory)
             services.AddConsumers(_ => new ConsumersOptions { InboxConfiguration = configuration });
         else

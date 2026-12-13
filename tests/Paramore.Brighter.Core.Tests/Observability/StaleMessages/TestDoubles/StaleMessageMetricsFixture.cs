@@ -55,6 +55,7 @@ public sealed class StaleMessageMetricsFixture : IDisposable
     public StaleMessageMetricsFixture(Action<IServiceCollection> configure)
     {
         var services = new ServiceCollection().AddSingleton<Microsoft.Extensions.Logging.ILoggerFactory>(Initializer.TestLoggerFactory);
+        services.AddLogging();
         services.AddMetrics();
         services.AddOpenTelemetry().WithMetrics(metrics => metrics.AddBrighterInstrumentation());
         configure(services);

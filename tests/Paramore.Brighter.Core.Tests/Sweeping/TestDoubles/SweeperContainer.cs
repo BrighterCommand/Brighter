@@ -27,6 +27,7 @@ public static class SweeperContainer
         var producers = new ProducerRegistry(new Dictionary<RoutingKey, IAmAMessageProducer> { { routingKey, producer } });
 
         var services = new ServiceCollection().AddSingleton<Microsoft.Extensions.Logging.ILoggerFactory>(Initializer.TestLoggerFactory);
+        services.AddLogging();
         services.AddSingleton(timeProvider);
         if (meterFactory is not null) services.AddSingleton(meterFactory);
 

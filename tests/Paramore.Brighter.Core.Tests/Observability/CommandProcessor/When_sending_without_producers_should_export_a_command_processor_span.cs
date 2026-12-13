@@ -48,6 +48,7 @@ public class CommandProcessorWithoutProducersTracingTests
     private ServiceProvider BuildServiceProvider(bool isAsync)
     {
         var services = new ServiceCollection();
+        services.AddLogging();
         services.AddSingleton<IDictionary<string, string>>(_receivedMessages);
         services.AddOpenTelemetry()
             .WithTracing(tracing => tracing.AddBrighterInstrumentation().AddInMemoryExporter(_exportedActivities));

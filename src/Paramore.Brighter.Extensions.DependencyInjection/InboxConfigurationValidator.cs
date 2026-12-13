@@ -39,11 +39,12 @@ internal sealed class InboxConfigurationValidator(IServiceProvider serviceProvid
         var inspector = serviceProvider.GetService<IAmASubscriberRegistryInspector>()
             ?? (IAmASubscriberRegistryInspector)serviceProvider.GetRequiredService<ServiceCollectionSubscriberRegistry>();
         var configuration = serviceProvider.GetService<IAmConsumerOptions>()?.InboxConfiguration;
-        using var builder = new PipelineBuilder<IRequest>(inspector, serviceProvider.GetRequiredService<ILoggerFactory>(), configuration);
+        var loggerFactory = serviceProvider.GetRequiredService<ILoggerFactory>();
+        using var builder = new PipelineBuilder<IRequest>(inspector, loggerFactory, configuration);
         var options = serviceProvider.GetService<IBrighterOptions>();
         using var scope = new ServiceProviderLifetimeScope(serviceProvider,
             options?.HandlerLifetime ?? ServiceLifetime.Transient,
-            serviceProvider.GetRequiredService<ILogger<ServiceProviderLifetimeScope>>(),
+            loggerFactory.CreateBrighterLogger<ServiceProviderLifetimeScope>(),
             options?.IsolateTransientHandlerScope ?? true);
         var failures = new Dictionary<Type, string?>();
         var errors = new List<ValidationError>();

@@ -50,6 +50,7 @@ public class ConsumerOptionalInboxEventTests
         // Arrange
         var bus = new InternalBus();
         var services = new ServiceCollection();
+        services.AddLogging();
 
         void Configure(ConsumersOptions options)
         {
