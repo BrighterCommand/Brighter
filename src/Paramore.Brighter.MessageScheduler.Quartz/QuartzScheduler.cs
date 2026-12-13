@@ -21,8 +21,8 @@ public class QuartzScheduler(
     Func<IRequest, string> getOrCreateRequestSchedulerId)
     : IAmAMessageSchedulerSync, IAmAMessageSchedulerAsync, IAmARequestSchedulerSyncWithContext, IAmARequestSchedulerAsyncWithContext
 {
-    // Quartz rejects a null group, so jobs and triggers without a configured group go in its default group.
-    private readonly string _group = group ?? "DEFAULT";
+    // Quartz 4 rejects a null group, so jobs and triggers without a configured group go in Quartz's default group.
+    private readonly string _group = group ?? JobKey.DefaultGroup;
 
     /// <inheritdoc />
     public string Schedule(Message message, DateTimeOffset at)
@@ -50,7 +50,7 @@ public class QuartzScheduler(
             .StartAt(at)
             .Build();
 
-        BrighterAsyncContext.Run(() => scheduler.ScheduleJob(job, trigger));
+        BrighterAsyncContext.Run(async () => await scheduler.ScheduleJob(job, trigger));
         return id;
     }
 
@@ -108,7 +108,7 @@ public class QuartzScheduler(
             .StartAt(at)
             .Build();
 
-        BrighterAsyncContext.Run(() => scheduler.ScheduleJob(job, trigger));
+        BrighterAsyncContext.Run(async () => await scheduler.ScheduleJob(job, trigger));
         return id;
     }
 
