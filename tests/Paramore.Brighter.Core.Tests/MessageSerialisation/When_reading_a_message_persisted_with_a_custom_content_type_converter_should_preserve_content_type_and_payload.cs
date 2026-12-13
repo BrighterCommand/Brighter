@@ -69,6 +69,6 @@ public class CustomContentTypePersistedMessageTests
         await Assert.That(message.Body.ContentType.CharSet).IsEqualTo("utf-8");
         await Assert.That(message.Body.ContentType.Parameters["profile"]).IsEqualTo("orders");
         await Assert.That(message.Body.Value).IsEqualTo("hello");
-        await Assert.That(message.Body.Memory.ToArray()).IsEqualTo("hello"u8.ToArray());
+        await Assert.That(message.Body.Memory.ToArray()).IsEquivalentTo("hello"u8.ToArray(), TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 }

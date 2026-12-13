@@ -47,7 +47,7 @@ public class When_consecutive_failed_sweeps_reach_the_threshold_should_report_de
         await Assert.That(result.Description).Contains("3");
         await Assert.That(result.Description).Contains("10s");
         await Assert.That(result.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
-        await Assert.That((await Assert.That(result.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEqualTo(new[] { "consecutive_failed_sweeps" });
+        await Assert.That((await Assert.That(result.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "consecutive_failed_sweeps" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         var failed = ((IDictionary<string, object>)(((IDictionary<string, object>)(await Assert.That(result.Data["consecutive_failed_sweeps"]).IsAssignableTo<IDictionary<string, object>>()))));
         await Assert.That((await Assert.That(failed["count"]).IsTypeOf<int>())).IsEqualTo(failures);
         await Assert.That((await Assert.That(failed["threshold"]).IsTypeOf<int>())).IsEqualTo(3);

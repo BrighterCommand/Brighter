@@ -59,7 +59,7 @@ public class NoSweepInProgressZeroRunningTimeGaugeTests
         await Task.Run(recorded.Observe).WaitAsync(TimeSpan.FromSeconds(1));
 
         //Assert
-        await Assert.That(recorded.Values).IsEqualTo([0.0]);
+        await Assert.That(recorded.Values).IsEquivalentTo([0.0], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     [Test]
@@ -72,7 +72,7 @@ public class NoSweepInProgressZeroRunningTimeGaugeTests
         var values = await ObserveHalfAnIntervalAfterTheFirstSweepEnds(outbox.ScopeFactory, new InMemoryLock(), SweepOutcome.Completed);
 
         //Assert
-        await Assert.That(values).IsEqualTo([0.0]);
+        await Assert.That(values).IsEquivalentTo([0.0], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     [Test]
@@ -88,7 +88,7 @@ public class NoSweepInProgressZeroRunningTimeGaugeTests
             provider.GetRequiredService<IServiceScopeFactory>(), new InMemoryLock(), SweepOutcome.Failed);
 
         //Assert
-        await Assert.That(values).IsEqualTo([0.0]);
+        await Assert.That(values).IsEquivalentTo([0.0], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     [Test]
@@ -101,7 +101,7 @@ public class NoSweepInProgressZeroRunningTimeGaugeTests
         var values = await ObserveHalfAnIntervalAfterTheFirstSweepEnds(outbox.ScopeFactory, new HeldDistributedLock(), SweepOutcome.LockUnavailable);
 
         //Assert
-        await Assert.That(values).IsEqualTo([0.0]);
+        await Assert.That(values).IsEquivalentTo([0.0], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     [Test]
@@ -140,7 +140,7 @@ public class NoSweepInProgressZeroRunningTimeGaugeTests
             //Assert
             await Assert.That(reachedMediator).IsTrue().Because("The sweep did not reach the mediator");
             await Assert.That(state.Read().IsSweepInProgress).IsFalse();
-            await Assert.That(recorded.Values).IsEqualTo([0.0]);
+            await Assert.That(recorded.Values).IsEquivalentTo([0.0], TUnit.Assertions.Enums.CollectionOrdering.Matching);
         }
         finally
         {

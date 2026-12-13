@@ -98,12 +98,12 @@ public class ExistingSweeperInstrumentsUnchangedTests
             var duration = instruments["paramore.brighter.outbox_sweeper.sweep.duration"];
             await Assert.That(duration.Kind).IsEqualTo("Histogram`1");
             await Assert.That(duration.Unit).IsEqualTo("s");
-            await Assert.That(duration.TagKeys).IsEqualTo(["paramore.brighter.outbox_sweeper.outcome"]);
+            await Assert.That(duration.TagKeys).IsEquivalentTo(["paramore.brighter.outbox_sweeper.outcome"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
 
             var sweeps = instruments["paramore.brighter.outbox_sweeper.sweeps"];
             await Assert.That(sweeps.Kind).IsEqualTo("Counter`1");
             await Assert.That(sweeps.Unit).IsEqualTo("{sweep}");
-            await Assert.That(sweeps.TagKeys).IsEqualTo(["paramore.brighter.outbox_sweeper.outcome"]);
+            await Assert.That(sweeps.TagKeys).IsEquivalentTo(["paramore.brighter.outbox_sweeper.outcome"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
 
             await Assert.That(options.CooldownCount).IsEqualTo(10);
         }

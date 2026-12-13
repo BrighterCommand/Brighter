@@ -96,24 +96,24 @@ public class StoppedSweeperFailuresAndTrippedTopicsTests
             await Assert.That(failuresEntry.Status).IsEqualTo(HealthStatus.Degraded);
             await Assert.That(failuresEntry.Status).IsNotEqualTo(HealthStatus.Unhealthy);
             await Assert.That(failuresEntry.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
-            await Assert.That((await Assert.That(failuresEntry.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEqualTo(new[] { "consecutive_failed_sweeps" });
+            await Assert.That((await Assert.That(failuresEntry.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "consecutive_failed_sweeps" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
 
             await Assert.That(completed).IsTrue().Because("The sweep did not complete");
             await Assert.That(completedEntry.Status).IsEqualTo(HealthStatus.Healthy);
             await Assert.That(completedEntry.Status).IsNotEqualTo(HealthStatus.Unhealthy);
             await Assert.That(completedEntry.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
             await Assert.That((await Assert.That(completedEntry.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEmpty();
-            await Assert.That(afterCompleted.TrippedTopics.Values).IsEqualTo([0L]);
-            await Assert.That(afterCompleted.RunningTime.Values).IsEqualTo([0.0]);
+            await Assert.That(afterCompleted.TrippedTopics.Values).IsEquivalentTo([0L], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+            await Assert.That(afterCompleted.RunningTime.Values).IsEquivalentTo([0.0], TUnit.Assertions.Enums.CollectionOrdering.Matching);
 
             await Assert.That(reachedMediator).IsTrue().Because("The sweep did not reach the mediator");
-            await Assert.That(afterAbandoned.TrippedTopics.Values).IsEqualTo([0L]);
-            await Assert.That(afterAbandoned.RunningTime.Values).IsEqualTo([56.0]);
+            await Assert.That(afterAbandoned.TrippedTopics.Values).IsEquivalentTo([0L], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+            await Assert.That(afterAbandoned.RunningTime.Values).IsEquivalentTo([56.0], TUnit.Assertions.Enums.CollectionOrdering.Matching);
             var restart = abandonedReport.Entries[RestartCheck];
             await Assert.That(restart.Status).IsEqualTo(HealthStatus.Degraded);
             await Assert.That(restart.Status).IsNotEqualTo(HealthStatus.Unhealthy);
             await Assert.That(restart.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Restart));
-            await Assert.That((await Assert.That(restart.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEqualTo(new[] { "hung_sweep" });
+            await Assert.That((await Assert.That(restart.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "hung_sweep" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
             await Assert.That(restart.Description).Contains("56");
         }
         finally

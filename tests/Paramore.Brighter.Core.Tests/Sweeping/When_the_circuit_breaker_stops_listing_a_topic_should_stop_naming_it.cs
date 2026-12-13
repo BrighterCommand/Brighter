@@ -37,11 +37,11 @@ public class When_the_circuit_breaker_stops_listing_a_topic_should_stop_naming_i
         //Assert
         await Assert.That(state.Read().IsActive).IsTrue();
         await Assert.That(bothTripped.Status).IsEqualTo(HealthStatus.Degraded);
-        await Assert.That(TrippedNames(bothTripped)).IsEqualTo(new[] { "orders", "payments" });
+        await Assert.That(await TrippedNames(bothTripped)).IsEquivalentTo(new[] { "orders", "payments" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(bothTripped.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
 
         await Assert.That(onlyOrders.Status).IsEqualTo(HealthStatus.Degraded);
-        await Assert.That(TrippedNames(onlyOrders)).IsEqualTo(new[] { "orders" });
+        await Assert.That(await TrippedNames(onlyOrders)).IsEquivalentTo(new[] { "orders" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(onlyOrders.Description).DoesNotContain("payments");
         await Assert.That(onlyOrders.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
 

@@ -27,7 +27,7 @@ public class When_the_failure_threshold_is_one_or_not_positive_should_degrade_or
         await Assert.That(result.Status).IsEqualTo(HealthStatus.Degraded);
         await Assert.That(result.Status).IsNotEqualTo(HealthStatus.Unhealthy);
         await Assert.That(result.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
-        await Assert.That((await Assert.That(result.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEqualTo(new[] { "consecutive_failed_sweeps" });
+        await Assert.That((await Assert.That(result.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "consecutive_failed_sweeps" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     [Test]

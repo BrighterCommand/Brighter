@@ -110,7 +110,7 @@ public class StoppingWithACountInProgressTests
         await Assert.That(timeoutReturned).IsTrue();
         await Assert.That(stopped).IsTrue();
         await Assert.That(laterReturned).IsTrue();
-        await Assert.That(outbox.CountCalls.Select(call => call.CalledAt)).IsEqualTo([s_start.AddMinutes(1)]);
+        await Assert.That(outbox.CountCalls.Select(call => call.CalledAt)).IsEquivalentTo(new DateTimeOffset?[] { s_start.AddMinutes(1) }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(System.Linq.Enumerable.Any(_logs.Entries, entry => entry.LogLevel >= LogLevel.Warning)).IsFalse();
         await Assert.That(System.Linq.Enumerable.Where(_logs.Entries, entry => entry.LogLevel == LogLevel.Information && entry.Message.Contains("stopped"))).HasSingleItem();
     }

@@ -23,6 +23,7 @@ namespace Paramore.Brighter.Core.Tests.CommandProcessors.Pipeline
     // Even with two same-simple-name handlers (the collision this fix targets), each built pipeline
     // gets its own UseInbox, and the cached memento value for each handler Type excludes UseInbox.
     // Not RED-able: this holds pre-fix too, so it is a preservation guard, not a /test-first cycle.
+    [NotInParallel]
     public class When_Building_A_Pipeline_With_Global_Inbox_Each_Handler_Gets_Its_Own_UseInbox
     {
         [Test]

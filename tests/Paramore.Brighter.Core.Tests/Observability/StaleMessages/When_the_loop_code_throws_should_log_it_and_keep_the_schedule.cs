@@ -130,7 +130,7 @@ public class LoopCodeFailureTests
         await Assert.That(heldAt).IsNull();
         var error = await Assert.That(System.Linq.Enumerable.Where(_logs.Entries, entry => entry.LogLevel == LogLevel.Error)).HasSingleItem();
         await Assert.That(error.Exception?.GetBaseException()).IsSameReferenceAs(loggerFailed);
-        await Assert.That(outbox.CountCalls.Select(call => call.CalledAt)).IsEqualTo([failedAt, measuredAt]);
+        await Assert.That(outbox.CountCalls.Select(call => call.CalledAt)).IsEquivalentTo(new DateTimeOffset?[] { failedAt, measuredAt }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(CompletedOverall(afterTheMeasurement) > CompletedOverall(afterTheFailure)).IsTrue();
     }
 

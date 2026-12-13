@@ -122,12 +122,12 @@ public class PerTopicCountBlockingItsThreadTests
 
         //Assert
         await Assert.That(heldAt).IsNull();
-        await Assert.That(outbox.CountCalls.Select(call => call.CalledAt)).IsEqualTo([dueTime]);
+        await Assert.That(outbox.CountCalls.Select(call => call.CalledAt)).IsEquivalentTo(new DateTimeOffset?[] { dueTime }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         var overall = beforeTheDeadline
             .Where(m => m.Instrument == ObservedStaleMessageInstruments.MESSAGES)
             .Select(m => m.Value)
             .Distinct();
-        await Assert.That(overall).IsEqualTo([1]);
+        await Assert.That(overall).IsEquivalentTo([1L], TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(cancelledAt).IsEqualTo(deadline);
         await Assert.That(System.Linq.Enumerable.Any(collected, m => m.Instrument == ObservedStaleMessageInstruments.TOPIC_MESSAGES)).IsFalse();
     }

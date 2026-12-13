@@ -82,7 +82,7 @@ public class ActiveHungSweepWithTrippedTopicTests
             await Assert.That(restart.Status).IsEqualTo(HealthStatus.Degraded);
             await Assert.That(restart.Status).IsNotEqualTo(HealthStatus.Unhealthy);
             await Assert.That(restart.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Restart));
-            await Assert.That((await Assert.That(restart.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEqualTo(new[] { "hung_sweep" });
+            await Assert.That((await Assert.That(restart.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "hung_sweep" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
             await Assert.That(restart.Description).Contains("31");
             await Assert.That(restart.Description).Contains("30");
 
@@ -90,7 +90,7 @@ public class ActiveHungSweepWithTrippedTopicTests
             await Assert.That(investigate.Status).IsEqualTo(HealthStatus.Degraded);
             await Assert.That(investigate.Status).IsNotEqualTo(HealthStatus.Unhealthy);
             await Assert.That(investigate.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
-            await Assert.That((await Assert.That(investigate.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEqualTo(new[] { "tripped_topics" });
+            await Assert.That((await Assert.That(investigate.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "tripped_topics" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
             await Assert.That(investigate.Description).Contains("orders");
         }
         finally

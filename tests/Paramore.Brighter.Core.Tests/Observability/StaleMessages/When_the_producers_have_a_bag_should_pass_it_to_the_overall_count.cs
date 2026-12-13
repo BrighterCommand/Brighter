@@ -81,7 +81,7 @@ public class OverallCountProducersBagTests
     await Assert.That(call.Synchronous).IsFalse();
     await Assert.That(call.DispatchedSince).IsEqualTo(TimeSpan.FromMinutes(5));
     await Assert.That(call.MaxCount).IsEqualTo(100);
-    await Assert.That(call.Args).IsEqualTo(new Dictionary<string, object> { ["Topic"] = "orders" });
+    await Assert.That(call.Args).IsEquivalentTo(new Dictionary<string, object> { ["Topic"] = "orders" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     await Assert.That(call.RequestContext).IsNull();
     await Assert.That(call.CancellationToken.CanBeCanceled).IsTrue();
 }

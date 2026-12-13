@@ -69,7 +69,7 @@ public class SweeperRunningTimeIncludesLockGaugeTests
 
             //Assert
             await Assert.That(reachedLock).IsTrue().Because("The sweep did not reach the lock");
-            await Assert.That(recorded.Values).IsEqualTo([40.0]);
+            await Assert.That(recorded.Values).IsEquivalentTo([40.0], TUnit.Assertions.Enums.CollectionOrdering.Matching);
         }
         finally
         {

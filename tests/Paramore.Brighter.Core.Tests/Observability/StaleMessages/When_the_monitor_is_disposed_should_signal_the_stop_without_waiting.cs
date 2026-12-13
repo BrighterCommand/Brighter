@@ -96,7 +96,7 @@ public class DisposingTheMonitorTests
         await Assert.That(cancelled).IsTrue();
         await Assert.That(waitsForTheTimeout).IsTrue();
         await Assert.That(laterReturned).IsTrue();
-        await Assert.That(outbox.CountCalls.Select(call => call.CalledAt)).IsEqualTo([s_start.AddMinutes(1)]);
+        await Assert.That(outbox.CountCalls.Select(call => call.CalledAt)).IsEquivalentTo(new DateTimeOffset?[] { s_start.AddMinutes(1) }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     private static InMemoryMessageProducer Producer(string topic) =>

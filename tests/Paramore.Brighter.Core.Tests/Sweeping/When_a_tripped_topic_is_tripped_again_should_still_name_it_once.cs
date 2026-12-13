@@ -35,7 +35,7 @@ public class When_a_tripped_topic_is_tripped_again_should_still_name_it_once_tes
         {
             await Assert.That(result.Status).IsEqualTo(HealthStatus.Degraded);
             var tripped = ((IDictionary<string, object>)(((IDictionary<string, object>)(await Assert.That(result.Data["tripped_topics"]).IsAssignableTo<IDictionary<string, object>>()))));
-            await Assert.That((await Assert.That(tripped["topics"]).IsTypeOf<string[]>())).IsEqualTo(new[] { "orders" });
+            await Assert.That((await Assert.That(tripped["topics"]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "orders" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
             await Assert.That(tripped["count"]).IsEqualTo(1);
             await Assert.That(result.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
         }

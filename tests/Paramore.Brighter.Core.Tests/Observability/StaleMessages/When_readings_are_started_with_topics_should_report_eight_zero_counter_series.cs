@@ -53,12 +53,12 @@ public class StaleReadingsStartedWithTopicsTests
         var series = measurements.Where(m => m.Instrument == ObservedStaleMessageInstruments.MEASUREMENTS).ToArray();
         foreach (var m in series)
 {
-    await Assert.That(m.Attributes.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray()).IsEqualTo([IMPLEMENTATION, COUNT, OUTCOME]);
+    await Assert.That(m.Attributes.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray()).IsEquivalentTo([IMPLEMENTATION, COUNT, OUTCOME], TUnit.Assertions.Enums.CollectionOrdering.Matching);
 }
-        await Assert.That(series.Select(m => $"{m.Attributes[COUNT]}/{m.Attributes[OUTCOME]}").OrderBy(s => s, StringComparer.Ordinal).ToArray()).IsEqualTo([
+        await Assert.That(series.Select(m => $"{m.Attributes[COUNT]}/{m.Attributes[OUTCOME]}").OrderBy(s => s, StringComparer.Ordinal).ToArray()).IsEquivalentTo([
                 "overall/abandoned", "overall/completed", "overall/failed", "overall/skipped",
                 "per_topic/abandoned", "per_topic/completed", "per_topic/failed", "per_topic/skipped"
-            ]);
+            ], TUnit.Assertions.Enums.CollectionOrdering.Matching);
         foreach (var m in series)
 {
     await Assert.That(m.Value).IsEqualTo(0);

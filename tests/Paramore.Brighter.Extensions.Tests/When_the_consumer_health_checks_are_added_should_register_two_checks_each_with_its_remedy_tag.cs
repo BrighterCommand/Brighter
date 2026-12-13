@@ -54,10 +54,10 @@ public class ConsumerHealthChecksRegistrationTests
 
         //Assert
         var takeOutOfService = await Assert.That(System.Linq.Enumerable.Where(registrations, registration => registration.Name == "brighter-consumer-take-out-of-service")).HasSingleItem();
-        await Assert.That(takeOutOfService.Tags.ToArray()).IsEqualTo(new[] { "brighter-take-out-of-service" });
+        await Assert.That(takeOutOfService.Tags.ToArray()).IsEquivalentTo(new[] { "brighter-take-out-of-service" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(takeOutOfService.FailureStatus).IsEqualTo(HealthStatus.Degraded);
         var restart = await Assert.That(System.Linq.Enumerable.Where(registrations, registration => registration.Name == "brighter-consumer-restart")).HasSingleItem();
-        await Assert.That(restart.Tags.ToArray()).IsEqualTo(new[] { "brighter-restart" });
+        await Assert.That(restart.Tags.ToArray()).IsEquivalentTo(new[] { "brighter-restart" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(restart.FailureStatus).IsEqualTo(HealthStatus.Degraded);
         await Assert.That(registrations.Count).IsEqualTo(2);
     }

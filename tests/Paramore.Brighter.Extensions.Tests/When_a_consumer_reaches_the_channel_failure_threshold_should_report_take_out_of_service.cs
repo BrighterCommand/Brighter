@@ -72,7 +72,7 @@ public class ConsumerTakeOutOfServiceChannelFailureTests
         await Assert.That(atResult.Description).Contains(failing.Name.Value);
         await Assert.That(atResult.Description).Contains("3");
         await Assert.That(atResult.Data["remedy_kind"]).IsEqualTo("take_out_of_service");
-        await Assert.That((((IEnumerable<string>)(((IEnumerable<string>)(await Assert.That(atResult.Data["conditions"]).IsAssignableTo<IEnumerable<string>>())))))).IsEqualTo(new[] { "persistent_channel_failures" });
+        await Assert.That((((IEnumerable<string>)(((IEnumerable<string>)(await Assert.That(atResult.Data["conditions"]).IsAssignableTo<IEnumerable<string>>())))))).IsEquivalentTo(new[] { "persistent_channel_failures" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         var condition = ((IDictionary<string, object>)(((IDictionary<string, object>)(await Assert.That(atResult.Data["persistent_channel_failures"]).IsAssignableTo<IDictionary<string, object>>()))));
         await Assert.That(condition["threshold"]).IsEqualTo(3);
         var consumer = await Assert.That((((IEnumerable<IDictionary<string, object>>)(((IEnumerable<IDictionary<string, object>>)(await Assert.That(condition["consumers"]).IsAssignableTo<IEnumerable<IDictionary<string, object>>>())))))).HasSingleItem();

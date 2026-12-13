@@ -120,7 +120,7 @@ public class CountBlockingItsThreadTests
         await Assert.That(heldAt).IsNull();
         await Assert.That(cancelledAt).IsEqualTo(deadline);
         await Assert.That(System.Linq.Enumerable.Any(collected, m => m.Instrument == ObservedStaleMessageInstruments.MESSAGES)).IsFalse();
-        await Assert.That(outbox.CountCalls.Select(call => call.CalledAt)).IsEqualTo([dueTime]);
+        await Assert.That(outbox.CountCalls.Select(call => call.CalledAt)).IsEquivalentTo(new DateTimeOffset?[] { dueTime }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     private static InMemoryMessageProducer Producer(string topic) =>

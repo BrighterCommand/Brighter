@@ -30,6 +30,7 @@ using Paramore.Brighter.Observability;
 using System.Threading.Tasks;
 namespace Paramore.Brighter.Core.Tests.Observability.Metrics;
 
+[NotInParallel]
 public class MetricsRegistrationOrderTests
 {
     [Test]

@@ -122,7 +122,7 @@ public class CountStillRunningTests
 
         //Assert
         await Assert.That(cancelledBeforeTheTimeout).IsFalse();
-        await Assert.That(outbox.CountCalls.Select(call => call.CalledAt)).IsEqualTo([new DateTimeOffset(2026, 1, 1, 12, 1, 0, TimeSpan.Zero), new DateTimeOffset(2026, 1, 1, 12, 4, 0, TimeSpan.Zero)]);
+        await Assert.That(outbox.CountCalls.Select(call => call.CalledAt)).IsEquivalentTo(new DateTimeOffset?[] { new DateTimeOffset(2026, 1, 1, 12, 1, 0, TimeSpan.Zero), new DateTimeOffset(2026, 1, 1, 12, 4, 0, TimeSpan.Zero) }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         var skipWarnings = _logs.Entries
             .Where(entry => entry.LogLevel == LogLevel.Warning && entry.Message.Contains("skipped"))
             .Select(entry => entry.Message)

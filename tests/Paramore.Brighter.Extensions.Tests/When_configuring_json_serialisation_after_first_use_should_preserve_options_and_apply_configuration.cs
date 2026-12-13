@@ -86,12 +86,12 @@ public class JsonSerialisationCopyOnConfigureTests : IDisposable
         await Assert.That(configuredOptions.PropertyNameCaseInsensitive).IsTrue();
         await Assert.That(configuredOptions.PropertyNamingPolicy).IsSameReferenceAs(JsonNamingPolicy.SnakeCaseLower);
         await Assert.That(configuredOptions.Converters.Count).IsEqualTo(previousConverters.Length + 1);
-        await Assert.That(configuredOptions.Converters.Take(previousConverters.Length)).IsEqualTo(previousConverters);
+        await Assert.That(configuredOptions.Converters.Take(previousConverters.Length)).IsEquivalentTo(previousConverters, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(configuredOptions.Converters.Last()).IsSameReferenceAs(converter);
 
         await Assert.That(previousOptions.WriteIndented).IsFalse();
         await Assert.That(previousOptions.PropertyNamingPolicy).IsSameReferenceAs(JsonNamingPolicy.CamelCase);
-        await Assert.That(previousOptions.Converters).IsEqualTo(previousConverters);
+        await Assert.That(previousOptions.Converters).IsEquivalentTo(previousConverters, TUnit.Assertions.Enums.CollectionOrdering.Matching);
 
         using JsonDocument document = JsonDocument.Parse(json);
         await Assert.That(document.RootElement.GetProperty("order_id").GetString()).IsEqualTo("order-42");
@@ -121,7 +121,7 @@ public class JsonSerialisationCopyOnConfigureTests : IDisposable
         await Assert.That(secondOptions.WriteIndented).IsTrue();
         await Assert.That(secondOptions.PropertyNameCaseInsensitive).IsFalse();
         await Assert.That(secondOptions.PropertyNamingPolicy).IsSameReferenceAs(firstOptions.PropertyNamingPolicy);
-        await Assert.That(secondOptions.Converters).IsEqualTo(firstConverters);
+        await Assert.That(secondOptions.Converters).IsEquivalentTo(firstConverters, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(firstOptions.PropertyNameCaseInsensitive).IsTrue();
     }
 
@@ -152,6 +152,6 @@ public class JsonSerialisationCopyOnConfigureTests : IDisposable
         await Assert.That(exception).IsSameReferenceAs(failure);
         await Assert.That(JsonSerialisationOptions.Options).IsSameReferenceAs(previousOptions);
         await Assert.That(previousOptions.WriteIndented).IsFalse();
-        await Assert.That(previousOptions.Converters).IsEqualTo(previousConverters);
+        await Assert.That(previousOptions.Converters).IsEquivalentTo(previousConverters, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 }

@@ -86,7 +86,7 @@ public class MessageHeaderNewtonsoftContentTypeRoundTripTests
         foreach (DictionaryEntry parameter in header.ContentType.Parameters)
         {
             var key = (string)parameter.Key;
-            await Assert.That(roundTripped.ContentType.Parameters[key]).IsEqualTo(parameter.Value);
+            await Assert.That(roundTripped.ContentType.Parameters[key]).IsEqualTo((string?)parameter.Value);
             await Assert.That(System.Linq.Enumerable.Any(persistedParameters, entry =>
                 entry["Key"]!.Value<string>() == key && entry["Value"]!.Value<string>() == (string?)parameter.Value)).IsTrue();
         }

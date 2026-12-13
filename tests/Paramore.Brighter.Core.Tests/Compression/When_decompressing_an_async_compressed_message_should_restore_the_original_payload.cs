@@ -56,7 +56,7 @@ public class AsyncCompressedMessageRoundTripTests
         using var compressor = new CompressPayloadTransformer();
         compressor.InitializeWrapFromAttributeParams(compressionMethod, CompressionLevel.Optimal, 0);
         var compressed = await compressor.WrapAsync(message, new Publication());
-        await Assert.That(compressed.Header.ContentType.CharSet).IsNull();
+        await Assert.That(compressed.Header.ContentType.CharSet).IsEqualTo("utf-8");
         await Assert.That(compressed.Body.Memory.Length < originalBytes.Length).IsTrue();
 
         using var decompressor = new CompressPayloadTransformer();

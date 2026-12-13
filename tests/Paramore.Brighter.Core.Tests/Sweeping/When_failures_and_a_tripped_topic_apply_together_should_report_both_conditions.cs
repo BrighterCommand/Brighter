@@ -39,13 +39,13 @@ public class When_failures_and_a_tripped_topic_apply_together_should_report_both
         await Assert.That(parts[0]).Contains("3");
         await Assert.That(parts[1]).Contains("orders");
         await Assert.That(result.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
-        await Assert.That((await Assert.That(result.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEqualTo(new[] { "consecutive_failed_sweeps", "tripped_topics" });
+        await Assert.That((await Assert.That(result.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "consecutive_failed_sweeps", "tripped_topics" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         var failures = ((IDictionary<string, object>)(((IDictionary<string, object>)(await Assert.That(result.Data["consecutive_failed_sweeps"]).IsAssignableTo<IDictionary<string, object>>()))));
         await Assert.That((await Assert.That(failures["count"]).IsTypeOf<int>())).IsEqualTo(3);
         await Assert.That((await Assert.That(failures["threshold"]).IsTypeOf<int>())).IsEqualTo(3);
         await Assert.That((await Assert.That(failures["timer_interval_seconds"]).IsTypeOf<double>())).IsEqualTo(10.0);
         var tripped = ((IDictionary<string, object>)(((IDictionary<string, object>)(await Assert.That(result.Data["tripped_topics"]).IsAssignableTo<IDictionary<string, object>>()))));
         await Assert.That((await Assert.That(tripped["count"]).IsTypeOf<int>())).IsEqualTo(1);
-        await Assert.That((await Assert.That(tripped["topics"]).IsTypeOf<string[]>())).IsEqualTo(new[] { "orders" });
+        await Assert.That((await Assert.That(tripped["topics"]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "orders" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 }

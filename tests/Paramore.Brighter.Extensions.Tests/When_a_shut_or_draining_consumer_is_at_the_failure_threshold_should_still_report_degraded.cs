@@ -59,7 +59,7 @@ public class ConsumerTakeOutOfServiceDispatcherStateTests
         await Assert.That(consumer.State).IsEqualTo(ConsumerState.Shut);
         await Assert.That((((IHaveAChannelFailureCount)(((IHaveAChannelFailureCount)(await Assert.That(consumer.Performer).IsAssignableTo<IHaveAChannelFailureCount>()))))).ConsecutiveChannelFailures).IsEqualTo(3);
         await Assert.That(result.Status).IsEqualTo(HealthStatus.Degraded);
-        await Assert.That((((System.Collections.Generic.IEnumerable<string>)(((System.Collections.Generic.IEnumerable<string>)(await Assert.That(result.Data["conditions"]).IsAssignableTo<System.Collections.Generic.IEnumerable<string>>())))))).IsEqualTo(new[] { "persistent_channel_failures" });
+        await Assert.That((((System.Collections.Generic.IEnumerable<string>)(((System.Collections.Generic.IEnumerable<string>)(await Assert.That(result.Data["conditions"]).IsAssignableTo<System.Collections.Generic.IEnumerable<string>>())))))).IsEquivalentTo(new[] { "persistent_channel_failures" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     [Test]
@@ -79,7 +79,7 @@ public class ConsumerTakeOutOfServiceDispatcherStateTests
         await Assert.That(drain.IsCompleted).IsFalse();
         await Assert.That((await Assert.That(host.Dispatcher).IsTypeOf<Dispatcher>()).State).IsEqualTo(DispatcherState.DS_RUNNING);
         await Assert.That(result.Status).IsEqualTo(HealthStatus.Degraded);
-        await Assert.That((((System.Collections.Generic.IEnumerable<string>)(((System.Collections.Generic.IEnumerable<string>)(await Assert.That(result.Data["conditions"]).IsAssignableTo<System.Collections.Generic.IEnumerable<string>>())))))).IsEqualTo(new[] { "persistent_channel_failures" });
+        await Assert.That((((System.Collections.Generic.IEnumerable<string>)(((System.Collections.Generic.IEnumerable<string>)(await Assert.That(result.Data["conditions"]).IsAssignableTo<System.Collections.Generic.IEnumerable<string>>())))))).IsEquivalentTo(new[] { "persistent_channel_failures" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     [Test]

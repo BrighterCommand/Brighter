@@ -87,7 +87,7 @@ public class OutstandingCheckUnchangedTests
         {
             await Assert.That(withTheFeature.DispatchedSince).IsEqualTo(withoutTheFeature.DispatchedSince);
             await Assert.That(withTheFeature.MaxCount).IsEqualTo(withoutTheFeature.MaxCount);
-            await Assert.That(withTheFeature.Args).IsEqualTo(withoutTheFeature.Args);
+            await Assert.That(withTheFeature.Args).IsEquivalentTo(withoutTheFeature.Args, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         }
         await Assert.That(disabled.Thrown).IsTypeOf<OutboxLimitReachedException>();
         await Assert.That(enabled.Thrown).IsTypeOf<OutboxLimitReachedException>();

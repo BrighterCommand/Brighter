@@ -79,13 +79,13 @@ public class StopAbandonsBlockedSweepTests
 
             //Assert
             await Assert.That(reachedMediator).IsTrue().Because("The sweep did not reach the mediator");
-            await Assert.That(runningTime.Values).IsEqualTo([56.0]);
+            await Assert.That(runningTime.Values).IsEquivalentTo([56.0], TUnit.Assertions.Enums.CollectionOrdering.Matching);
 
             var restart = report.Entries[RestartCheck];
             await Assert.That(restart.Status).IsEqualTo(HealthStatus.Degraded);
             await Assert.That(restart.Status).IsNotEqualTo(HealthStatus.Unhealthy);
             await Assert.That(restart.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Restart));
-            await Assert.That((await Assert.That(restart.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEqualTo(new[] { "hung_sweep" });
+            await Assert.That((await Assert.That(restart.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "hung_sweep" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
             await Assert.That(restart.Description).Contains("56");
         }
         finally

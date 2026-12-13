@@ -60,19 +60,19 @@ public class StaleCountsCompletedTests
         //Assert
         var overall = (await Assert.That(System.Linq.Enumerable.Where(measurements, m => m.Instrument == ObservedStaleMessageInstruments.MESSAGES)).HasSingleItem());
         await Assert.That(overall.Value).IsEqualTo(2);
-        await Assert.That(overall.Attributes.Keys.ToArray()).IsEqualTo([IMPLEMENTATION]);
+        await Assert.That(overall.Attributes.Keys.ToArray()).IsEquivalentTo([IMPLEMENTATION], TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(overall.Attributes[IMPLEMENTATION]).IsEqualTo(OUTBOX_TYPE);
 
         var topics = measurements.Where(m => m.Instrument == ObservedStaleMessageInstruments.TOPIC_MESSAGES).ToArray();
         foreach (var m in topics)
 {
-    await Assert.That(m.Attributes.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray()).IsEqualTo([DESTINATION, IMPLEMENTATION]);
+    await Assert.That(m.Attributes.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray()).IsEquivalentTo([DESTINATION, IMPLEMENTATION], TUnit.Assertions.Enums.CollectionOrdering.Matching);
 }
         foreach (var m in topics)
 {
     await Assert.That(m.Attributes[DESTINATION]).IsTypeOf<string>();
 }
-        await Assert.That(topics.Select(m => $"{m.Attributes[DESTINATION]}={m.Value}").OrderBy(s => s, StringComparer.Ordinal).ToArray()).IsEqualTo(["orders=2", "payments=0"]);
+        await Assert.That(topics.Select(m => $"{m.Attributes[DESTINATION]}={m.Value}").OrderBy(s => s, StringComparer.Ordinal).ToArray()).IsEquivalentTo(["orders=2", "payments=0"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
         foreach (var m in topics)
 {
     await Assert.That(m.Attributes[IMPLEMENTATION]).IsEqualTo(OUTBOX_TYPE);
@@ -81,6 +81,6 @@ public class StaleCountsCompletedTests
         var completed = measurements
             .Where(m => m.Instrument == ObservedStaleMessageInstruments.MEASUREMENTS && Equals(m.Attributes[OUTCOME], "completed"))
             .ToArray();
-        await Assert.That(completed.Select(m => $"{m.Attributes[COUNT]}={m.Value}").OrderBy(s => s, StringComparer.Ordinal).ToArray()).IsEqualTo(["overall=1", "per_topic=1"]);
+        await Assert.That(completed.Select(m => $"{m.Attributes[COUNT]}={m.Value}").OrderBy(s => s, StringComparer.Ordinal).ToArray()).IsEquivalentTo(["overall=1", "per_topic=1"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 }

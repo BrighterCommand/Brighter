@@ -75,7 +75,7 @@ public class ThrowingLockFailureThresholdTests
             await Assert.That(report.Status).IsEqualTo(HealthStatus.Degraded);
             await Assert.That(report.Status).IsNotEqualTo(HealthStatus.Unhealthy);
             await Assert.That(report.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
-            await Assert.That((await Assert.That(report.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEqualTo(new[] { "consecutive_failed_sweeps" });
+            await Assert.That((await Assert.That(report.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "consecutive_failed_sweeps" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
             await Assert.That(report.Description).Contains("3");
         }
         finally

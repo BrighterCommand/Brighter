@@ -38,6 +38,7 @@ using Polly.Registry;
 using System.Threading.Tasks;
 namespace Paramore.Brighter.Core.Tests.Observability.Metrics;
 
+[NotInParallel]
 public class MessagePumpMetricsTests
 {
     [Test]

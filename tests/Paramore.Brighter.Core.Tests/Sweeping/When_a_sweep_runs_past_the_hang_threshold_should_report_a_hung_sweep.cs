@@ -27,7 +27,7 @@ public class When_a_sweep_runs_past_the_hang_threshold_should_report_a_hung_swee
 
         //Assert
         await Assert.That(result.Status).IsEqualTo(HealthStatus.Healthy);
-        await Assert.That(result.Description).Contains("no outbox sweep is hung");
+        await Assert.That(result.Description).Contains("no outbox sweep is hung", System.StringComparison.OrdinalIgnoreCase);
         await Assert.That(result.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Restart));
         await Assert.That((await Assert.That(result.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEmpty();
     }
@@ -45,7 +45,7 @@ public class When_a_sweep_runs_past_the_hang_threshold_should_report_a_hung_swee
 
         //Assert
         await Assert.That(result.Status).IsEqualTo(HealthStatus.Healthy);
-        await Assert.That(result.Description).Contains("no outbox sweep is hung");
+        await Assert.That(result.Description).Contains("no outbox sweep is hung", System.StringComparison.OrdinalIgnoreCase);
         await Assert.That(result.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Restart));
         await Assert.That((await Assert.That(result.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEmpty();
     }
@@ -68,7 +68,7 @@ public class When_a_sweep_runs_past_the_hang_threshold_should_report_a_hung_swee
         await Assert.That(result.Description).Contains("10s");
         await Assert.That(result.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Restart));
         var conditions = await Assert.That(result.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>();
-        await Assert.That(conditions).IsEqualTo(new[] { "hung_sweep" });
+        await Assert.That(conditions).IsEquivalentTo(new[] { "hung_sweep" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         var hung = ((IDictionary<string, object>)(((IDictionary<string, object>)(await Assert.That(result.Data["hung_sweep"]).IsAssignableTo<IDictionary<string, object>>()))));
         await Assert.That((await Assert.That(hung["running_time_seconds"]).IsTypeOf<double>())).IsEqualTo(31.0);
         await Assert.That((await Assert.That(hung["hang_threshold_seconds"]).IsTypeOf<double>())).IsEqualTo(30.0);

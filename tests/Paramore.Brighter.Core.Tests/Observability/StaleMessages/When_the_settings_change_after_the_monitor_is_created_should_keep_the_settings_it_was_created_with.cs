@@ -87,9 +87,9 @@ public class SettingsReadAtCreationTests
         WaitForOverallCompletions(readings, 3);
 
         //Assert
-        await Assert.That(OverallValues(metrics)).IsEqualTo(new[] { 50L });
+        await Assert.That(OverallValues(metrics)).IsEquivalentTo(new[] { 50L }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         var calls = outbox.CountCalls.ToArray();
-        await Assert.That(calls.Select(call => call.CalledAt)).IsEqualTo(new DateTimeOffset?[] { s_start.AddMinutes(1), s_start.AddMinutes(2), s_start.AddMinutes(3) });
+        await Assert.That(calls.Select(call => call.CalledAt)).IsEquivalentTo(new DateTimeOffset?[] { s_start.AddMinutes(1), s_start.AddMinutes(2), s_start.AddMinutes(3) }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         foreach (var call in calls)
 {
     await Assert.That(call.MaxCount).IsEqualTo(100);

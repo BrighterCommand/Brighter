@@ -36,6 +36,8 @@ using Paramore.Brighter.Outbox.Hosting.HealthChecks;
 using System.Threading.Tasks;
 namespace Paramore.Brighter.Core.Tests.Sweeping;
 
+// Keep other meter listeners out of the allocation measurement.
+[NotInParallel]
 public class ReadCostAfterManySweepsTests
 {
     private const int FewSweeps = 10;

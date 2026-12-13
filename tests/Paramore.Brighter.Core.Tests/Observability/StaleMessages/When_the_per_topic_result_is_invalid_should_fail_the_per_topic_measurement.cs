@@ -118,7 +118,7 @@ public class InvalidPerTopicResultTests
             .Where(m => m.Instrument == ObservedStaleMessageInstruments.MESSAGES)
             .Select(m => m.Value)
             .Distinct();
-        await Assert.That(overall).IsEqualTo([3]);
+        await Assert.That(overall).IsEquivalentTo([3L], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     private static IReadOnlyDictionary<RoutingKey, int>? TopicCounts(string result) =>

@@ -105,7 +105,7 @@ public class StoppingWithACountBlockingItsThreadTests
         await Assert.That(waitsForTheTimeout).IsTrue();
         await Assert.That(timeoutReturned).IsTrue();
         await Assert.That(stopped).IsTrue();
-        await Assert.That(outbox.CountCalls.Select(call => call.CalledAt)).IsEqualTo([s_start.AddMinutes(1)]);
+        await Assert.That(outbox.CountCalls.Select(call => call.CalledAt)).IsEquivalentTo(new DateTimeOffset?[] { s_start.AddMinutes(1) }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     private static InMemoryMessageProducer Producer(string topic) =>

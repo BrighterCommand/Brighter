@@ -82,8 +82,8 @@ public class OnePerTopicCallPerDueTimeTests
             new DateTimeOffset(2026, 1, 1, 12, 2, 0, TimeSpan.Zero),
             new DateTimeOffset(2026, 1, 1, 12, 3, 0, TimeSpan.Zero)
         };
-        await Assert.That(outbox.TopicCountCalls.Select(call => call.CalledAt)).IsEqualTo(dueTimes);
-        await Assert.That(outbox.CountCalls.Select(call => call.CalledAt)).IsEqualTo(dueTimes);
+        await Assert.That(outbox.TopicCountCalls.Select(call => call.CalledAt)).IsEquivalentTo(dueTimes, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(outbox.CountCalls.Select(call => call.CalledAt)).IsEquivalentTo(dueTimes, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     private static InMemoryMessageProducer Producer(string topic) =>

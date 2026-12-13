@@ -84,7 +84,7 @@ public class SweepersSharingALockHolderHungTests
             await Assert.That(holderReport.Status).IsEqualTo(HealthStatus.Degraded);
             await Assert.That(holderReport.Status).IsNotEqualTo(HealthStatus.Unhealthy);
             await Assert.That(holderReport.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Restart));
-            await Assert.That((await Assert.That(holderReport.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEqualTo(new[] { "hung_sweep" });
+            await Assert.That((await Assert.That(holderReport.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "hung_sweep" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
             await Assert.That(holderGauge).IsEqualTo(31.0);
             await Assert.That(maxGauge).IsEqualTo(31.0);
 

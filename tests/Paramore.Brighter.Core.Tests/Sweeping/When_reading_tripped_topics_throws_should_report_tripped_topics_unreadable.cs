@@ -68,7 +68,7 @@ public class When_reading_tripped_topics_throws_should_report_tripped_topics_unr
         await Assert.That(result.Status).IsEqualTo(HealthStatus.Degraded);
         await Assert.That(result.Status).IsNotEqualTo(HealthStatus.Unhealthy);
         await Assert.That(result.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
-        await Assert.That((await Assert.That(result.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEqualTo(new[] { "consecutive_failed_sweeps", "tripped_topics_unreadable" });
+        await Assert.That((await Assert.That(result.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "consecutive_failed_sweeps", "tripped_topics_unreadable" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         var unreadable = ((IDictionary<string, object>)(((IDictionary<string, object>)(await Assert.That(result.Data["tripped_topics_unreadable"]).IsAssignableTo<IDictionary<string, object>>()))));
         await Assert.That(unreadable["exception_type"]).IsEqualTo("System.InvalidOperationException");
         await Assert.That(result.Description).Contains("could not be read");

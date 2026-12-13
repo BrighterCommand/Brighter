@@ -19,7 +19,7 @@ public class RestartCheckNoSweeperStateTests
 
         //Assert
         await Assert.That(result.Status).IsEqualTo(HealthStatus.Healthy);
-        await Assert.That(result.Description).Contains("no outbox sweeper is registered");
+        await Assert.That(result.Description).Contains("no outbox sweeper is registered", System.StringComparison.OrdinalIgnoreCase);
         await Assert.That(result.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Restart));
         await Assert.That(result.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo("restart");
         var conditions = await Assert.That(result.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>();

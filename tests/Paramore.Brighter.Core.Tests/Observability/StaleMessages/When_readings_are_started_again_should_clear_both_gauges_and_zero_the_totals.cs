@@ -59,9 +59,9 @@ public class StaleReadingsRestartedTests
                 .Where(m => m.Instrument == ObservedStaleMessageInstruments.MEASUREMENTS)
                 .Select(m => $"{m.Attributes[COUNT]}/{m.Attributes[OUTCOME]}={m.Value}")
                 .OrderBy(s => s, StringComparer.Ordinal)
-                .ToArray()).IsEqualTo([
+                .ToArray()).IsEquivalentTo([
                 "overall/abandoned=0", "overall/completed=0", "overall/failed=0", "overall/skipped=0",
                 "per_topic/abandoned=0", "per_topic/completed=0", "per_topic/failed=0", "per_topic/skipped=0"
-            ]);
+            ], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 }

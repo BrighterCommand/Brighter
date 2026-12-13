@@ -77,7 +77,7 @@ public class InvestigateCheckReadsBreakerRegisteredInContainerTests
             await Assert.That(investigate.Status).IsNotEqualTo(HealthStatus.Unhealthy);
             await Assert.That(investigate.Description).Contains("payments");
             await Assert.That(investigate.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
-            await Assert.That((await Assert.That(investigate.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEqualTo(new[] { "tripped_topics" });
+            await Assert.That((await Assert.That(investigate.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "tripped_topics" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         }
         finally
         {

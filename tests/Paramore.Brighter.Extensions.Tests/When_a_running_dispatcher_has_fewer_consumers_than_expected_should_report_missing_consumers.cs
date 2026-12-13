@@ -66,7 +66,7 @@ public class ConsumerRestartMissingConsumersTests
         await Assert.That(oneMissing.Description).Contains("1");
         await Assert.That(oneMissing.Description).Contains("2");
         await Assert.That(oneMissing.Data["remedy_kind"]).IsEqualTo("restart");
-        await Assert.That((((IEnumerable<string>)(((IEnumerable<string>)(await Assert.That(oneMissing.Data["conditions"]).IsAssignableTo<IEnumerable<string>>())))))).IsEqualTo(new[] { "missing_consumers" });
+        await Assert.That((((IEnumerable<string>)(((IEnumerable<string>)(await Assert.That(oneMissing.Data["conditions"]).IsAssignableTo<IEnumerable<string>>())))))).IsEquivalentTo(new[] { "missing_consumers" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         var condition = ((IDictionary<string, object>)(((IDictionary<string, object>)(await Assert.That(oneMissing.Data["missing_consumers"]).IsAssignableTo<IDictionary<string, object>>()))));
         await Assert.That(condition["running_total"]).IsEqualTo(1);
         await Assert.That(condition["expected_total"]).IsEqualTo(2);

@@ -64,6 +64,6 @@ public class StaleMessageMonitorInvalidMeasurementTimeoutTests
         //Assert
         await Assert.That(exception.Message).Contains(nameof(TimedOutboxStaleMessageMonitorOptions.MeasurementTimeout));
         await Assert.That(exception.Message).Contains(measurementTimeout.ToString());
-        await Assert.That(services).IsEqualTo(registrationsBefore);
+        await Assert.That(services).IsEquivalentTo(registrationsBefore, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 }

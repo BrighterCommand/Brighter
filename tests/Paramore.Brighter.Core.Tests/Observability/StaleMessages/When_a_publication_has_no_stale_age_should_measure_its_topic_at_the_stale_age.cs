@@ -79,6 +79,6 @@ public class TopicWithoutAnAgeTests
 
         //Assert
         var call = await Assert.That(outbox.TopicCountCalls).HasSingleItem();
-        await Assert.That(call.DispatchedSinceByTopic).IsEqualTo(new Dictionary<RoutingKey, TimeSpan> { [new RoutingKey("orders")] = TimeSpan.FromMinutes(5) });
+        await Assert.That(call.DispatchedSinceByTopic).IsEquivalentTo(new Dictionary<RoutingKey, TimeSpan> { [new RoutingKey("orders")] = TimeSpan.FromMinutes(5) }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 }

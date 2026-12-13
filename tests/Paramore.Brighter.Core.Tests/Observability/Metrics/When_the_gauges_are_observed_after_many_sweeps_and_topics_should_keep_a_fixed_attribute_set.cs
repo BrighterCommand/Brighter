@@ -82,14 +82,14 @@ public class When_the_gauges_are_observed_after_many_sweeps_and_topics_should_ke
 
         //Assert
         await Assert.That(breaker.TrippedTopics.Count()).IsEqualTo(Topics);
-        await Assert.That(attributeSets.Keys.OrderBy(name => name).ToArray()).IsEqualTo([RunningTime, TrippedTopics]);
+        await Assert.That(attributeSets.Keys.OrderBy(name => name).ToArray()).IsEquivalentTo([RunningTime, TrippedTopics], TUnit.Assertions.Enums.CollectionOrdering.Matching);
         foreach (var name in attributeSets.Keys)
 {
     await Assert.That(name).StartsWith(GaugePrefix);
 }
         foreach (var sets in attributeSets.Values)
 {
-    await Assert.That(sets.ToArray()).IsEqualTo([string.Empty]);
+    await Assert.That(sets.ToArray()).IsEquivalentTo([string.Empty], TUnit.Assertions.Enums.CollectionOrdering.Matching);
 }
     }
 

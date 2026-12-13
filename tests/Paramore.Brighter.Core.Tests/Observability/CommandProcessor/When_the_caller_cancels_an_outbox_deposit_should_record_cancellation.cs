@@ -44,7 +44,7 @@ using Serilog.Sinks.TestCorrelator;
 
 namespace Paramore.Brighter.Core.Tests.Observability.CommandProcessor;
 
-[NotInParallel("Observability")]
+[NotInParallel]
 public class OutboxCancellationTracingTests : IDisposable
 {
     private readonly List<Activity> _spans = [];

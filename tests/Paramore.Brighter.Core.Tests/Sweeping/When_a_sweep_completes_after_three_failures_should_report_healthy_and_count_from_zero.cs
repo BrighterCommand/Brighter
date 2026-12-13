@@ -86,7 +86,7 @@ public class CompletedSweepAfterThreeFailuresTests
             await Assert.That(afterThreeFailures.Status).IsEqualTo(HealthStatus.Degraded);
             await Assert.That(afterThreeFailures.Status).IsNotEqualTo(HealthStatus.Unhealthy);
             await Assert.That(afterThreeFailures.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
-            await Assert.That((await Assert.That(afterThreeFailures.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEqualTo(new[] { "consecutive_failed_sweeps" });
+            await Assert.That((await Assert.That(afterThreeFailures.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "consecutive_failed_sweeps" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
 
             await AssertHealthy(afterCompleted);
             await AssertHealthy(afterFailedAgain);

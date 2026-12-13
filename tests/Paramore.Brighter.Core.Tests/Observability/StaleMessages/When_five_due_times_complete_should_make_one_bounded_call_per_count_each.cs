@@ -92,7 +92,7 @@ public class BoundedCallPerCountTests
             await Assert.That(topicCountCalls.Length).IsEqualTo(5);
             foreach (var call in topicCountCalls)
 {
-    await Assert.That(call.DispatchedSinceByTopic.Keys.OrderBy(topic => topic.Value)).IsEqualTo(new[] { new RoutingKey("orders"), new RoutingKey("payments") });
+    await Assert.That(call.DispatchedSinceByTopic.Keys.OrderBy(topic => topic.Value)).IsEquivalentTo(new[] { new RoutingKey("orders"), new RoutingKey("payments") }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     await Assert.That(call.MaxCountPerTopic).IsEqualTo(25);
 }
         }

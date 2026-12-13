@@ -56,8 +56,8 @@ public class HungSweepTests
 {
     await Assert.That(call.Synchronous).IsFalse();
 }
-        await Assert.That(enabled.Calls.Select(call => call.CalledAt)).IsEqualTo(Enumerable.Range(1, 5).Select(minutes => (DateTimeOffset?)s_start.AddMinutes(minutes)));
-        await Assert.That(enabled.LockCalls).IsEqualTo(disabled.LockCalls);
+        await Assert.That(enabled.Calls.Select(call => call.CalledAt)).IsEquivalentTo(Enumerable.Range(1, 5).Select(minutes => (DateTimeOffset?)s_start.AddMinutes(minutes)), TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(enabled.LockCalls).IsEquivalentTo(disabled.LockCalls, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         foreach (var item in enabled.MeasuredInTime) { await Assert.That(item).IsTrue(); }
         await Assert.That(disabled.Stopping).IsNull();
         await Assert.That(enabled.Stopping).IsNull();

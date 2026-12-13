@@ -146,11 +146,11 @@ public class BlockedPerTopicCountTests
         await Assert.That(overallByDueTime.Count).IsEqualTo(4);
         foreach (var values in overallByDueTime)
 {
-    await Assert.That(values).IsEqualTo([1]);
+    await Assert.That(values).IsEquivalentTo([1L], TUnit.Assertions.Enums.CollectionOrdering.Matching);
 }
         await Assert.That(cancelledAt).IsEqualTo(deadline);
         await Assert.That(topicsBeforeTheNextTopicCall).IsEmpty();
-        await Assert.That(outbox.TopicCountCalls.Select(call => call.CalledAt)).IsEqualTo([blockedAt, nextTopicCallAt]);
+        await Assert.That(outbox.TopicCountCalls.Select(call => call.CalledAt)).IsEquivalentTo(new DateTimeOffset?[] { blockedAt, nextTopicCallAt }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(whileBlocked.Count).IsEqualTo(2);
         foreach (var totals in whileBlocked)
 {

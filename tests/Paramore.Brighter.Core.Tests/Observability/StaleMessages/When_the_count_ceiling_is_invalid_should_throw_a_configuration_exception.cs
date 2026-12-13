@@ -59,6 +59,6 @@ public class StaleMessageMonitorInvalidCountCeilingTests
         //Assert
         await Assert.That(exception.Message).Contains(nameof(TimedOutboxStaleMessageMonitorOptions.CountCeiling));
         await Assert.That(exception.Message).Contains(countCeiling.ToString());
-        await Assert.That(services).IsEqualTo(registrationsBefore);
+        await Assert.That(services).IsEquivalentTo(registrationsBefore, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 }

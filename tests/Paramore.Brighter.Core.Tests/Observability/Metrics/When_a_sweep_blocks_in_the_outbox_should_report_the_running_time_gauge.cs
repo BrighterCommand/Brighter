@@ -71,7 +71,7 @@ public class SweeperRunningTimeGaugeTests
 
             //Assert
             await Assert.That(reachedMediator).IsTrue().Because("The sweep did not reach the mediator");
-            await Assert.That(recorded.Values).IsEqualTo([25.0]);
+            await Assert.That(recorded.Values).IsEquivalentTo([25.0], TUnit.Assertions.Enums.CollectionOrdering.Matching);
             await Assert.That(recorded.Unit).IsEqualTo("s");
             await Assert.That(recorded.TagCount).IsEqualTo(0);
         }
@@ -97,6 +97,6 @@ public class SweeperRunningTimeGaugeTests
         recorded.Observe();
 
         //Assert
-        await Assert.That(recorded.Values).IsEqualTo([0.0]);
+        await Assert.That(recorded.Values).IsEquivalentTo([0.0], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 }

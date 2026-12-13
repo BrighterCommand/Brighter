@@ -124,7 +124,7 @@ public class StoppingDuringBothCountsTests
         await Assert.That(timeoutReturned).IsTrue();
         await Assert.That(stopped).IsTrue();
         await Assert.That(afterTheStop).DoesNotContain(IsAGauge);
-        await Assert.That(Totals(afterTheStop)).IsEqualTo(Totals(beforeTheStop));
+        await Assert.That(Totals(afterTheStop)).IsEquivalentTo(Totals(beforeTheStop), TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(System.Linq.Enumerable.Any(_logs.Entries, entry => entry.LogLevel >= LogLevel.Warning)).IsFalse();
     }
 

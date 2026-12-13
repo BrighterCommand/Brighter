@@ -51,7 +51,7 @@ public class When_an_active_sweeper_has_topics_tripped_should_report_the_tripped
         var observed = Observe(state, () => breaker);
 
         //Assert
-        await Assert.That(observed.Values).IsEqualTo([2L]);
+        await Assert.That(observed.Values).IsEquivalentTo([2L], TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(observed.Unit).IsEqualTo("{topic}");
         await Assert.That(observed.TagCount).IsEqualTo(0);
     }
@@ -67,7 +67,7 @@ public class When_an_active_sweeper_has_topics_tripped_should_report_the_tripped
         var observed = Observe(state, () => breaker);
 
         //Assert
-        await Assert.That(observed.Values).IsEqualTo([0L]);
+        await Assert.That(observed.Values).IsEquivalentTo([0L], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     [Test]
@@ -80,7 +80,7 @@ public class When_an_active_sweeper_has_topics_tripped_should_report_the_tripped
         var observed = Observe(state, () => null);
 
         //Assert
-        await Assert.That(observed.Values).IsEqualTo([0L]);
+        await Assert.That(observed.Values).IsEquivalentTo([0L], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     [Test]
@@ -94,7 +94,7 @@ public class When_an_active_sweeper_has_topics_tripped_should_report_the_tripped
         var observed = Observe(null, () => breaker);
 
         //Assert
-        await Assert.That(observed.Values).IsEqualTo([0L]);
+        await Assert.That(observed.Values).IsEquivalentTo([0L], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     private static OutboxSweeperState ActiveState()

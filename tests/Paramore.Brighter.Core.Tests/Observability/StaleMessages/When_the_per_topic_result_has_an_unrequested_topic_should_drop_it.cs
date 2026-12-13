@@ -86,7 +86,7 @@ public class UnrequestedTopicTests
         var topics = at120100.Where(m => m.Instrument == ObservedStaleMessageInstruments.TOPIC_MESSAGES).ToList();
         await Assert.That(topics
                 .Select(m => $"{m.Attributes[DESTINATION]}={m.Value}")
-                .OrderBy(series => series, StringComparer.Ordinal)).IsEqualTo(new[] { "orders=2", "payments=0" });
+                .OrderBy(series => series, StringComparer.Ordinal)).IsEquivalentTo(new[] { "orders=2", "payments=0" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(System.Linq.Enumerable.Any(topics, m => m.Attributes.Values.Any(value => value?.ToString() == "audit"))).IsFalse();
     }
 

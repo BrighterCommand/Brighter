@@ -94,7 +94,7 @@ public class BlockedActiveSweeperTrippedTopicsTests
             await Assert.That(reachedMediator).IsTrue().Because("The current sweep did not reach the mediator");
             var result = report.Entries[InvestigateCheck];
             await Assert.That(result.Status).IsEqualTo(HealthStatus.Degraded);
-            await Assert.That((await Assert.That(result.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEqualTo(new[] { "tripped_topics" });
+            await Assert.That((await Assert.That(result.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "tripped_topics" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
             await Assert.That(result.Description).Contains("orders");
             await Assert.That(gauge).IsEqualTo(1L);
         }

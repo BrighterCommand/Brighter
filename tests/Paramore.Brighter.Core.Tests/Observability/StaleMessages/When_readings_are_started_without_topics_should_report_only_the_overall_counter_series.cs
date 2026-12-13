@@ -49,7 +49,7 @@ public class StaleReadingsStartedWithoutTopicsTests
 
         //Assert
         var series = measurements.Where(m => m.Instrument == ObservedStaleMessageInstruments.MEASUREMENTS).ToArray();
-        await Assert.That(series.Select(m => $"{m.Attributes[COUNT]}/{m.Attributes[OUTCOME]}").OrderBy(s => s, StringComparer.Ordinal).ToArray()).IsEqualTo(["overall/abandoned", "overall/completed", "overall/failed", "overall/skipped"]);
+        await Assert.That(series.Select(m => $"{m.Attributes[COUNT]}/{m.Attributes[OUTCOME]}").OrderBy(s => s, StringComparer.Ordinal).ToArray()).IsEquivalentTo(["overall/abandoned", "overall/completed", "overall/failed", "overall/skipped"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
         foreach (var m in series)
 {
     await Assert.That(m.Value).IsEqualTo(0);

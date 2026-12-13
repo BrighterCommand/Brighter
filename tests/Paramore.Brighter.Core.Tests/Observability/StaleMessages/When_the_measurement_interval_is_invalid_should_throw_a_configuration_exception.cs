@@ -60,6 +60,6 @@ public class StaleMessageMonitorInvalidMeasurementIntervalTests
         //Assert
         await Assert.That(exception.Message).StartsWith($"{nameof(TimedOutboxStaleMessageMonitorOptions.MeasurementInterval)} must");
         await Assert.That(exception.Message).Contains(measurementInterval.ToString());
-        await Assert.That(services).IsEqualTo(registrationsBefore);
+        await Assert.That(services).IsEquivalentTo(registrationsBefore, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 }

@@ -92,7 +92,7 @@ public class LockUnavailableSweepBetweenFailuresTests
             await Assert.That(afterFourth.Status).IsEqualTo(HealthStatus.Degraded);
             await Assert.That(afterFourth.Status).IsNotEqualTo(HealthStatus.Unhealthy);
             await Assert.That(afterFourth.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
-            await Assert.That((await Assert.That(afterFourth.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEqualTo(new[] { "consecutive_failed_sweeps" });
+            await Assert.That((await Assert.That(afterFourth.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "consecutive_failed_sweeps" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
             await Assert.That(afterFourth.Description).Contains("3");
         }
         finally

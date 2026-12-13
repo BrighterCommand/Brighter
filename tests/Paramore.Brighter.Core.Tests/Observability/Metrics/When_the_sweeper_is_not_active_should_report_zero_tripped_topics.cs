@@ -50,7 +50,7 @@ public class InactiveSweeperZeroTrippedTopicsGaugeTests
         var values = ObserveWithOrdersTripped(state);
 
         //Assert
-        await Assert.That(values).IsEqualTo([0L]);
+        await Assert.That(values).IsEquivalentTo([0L], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     [Test]
@@ -65,7 +65,7 @@ public class InactiveSweeperZeroTrippedTopicsGaugeTests
         var values = ObserveWithOrdersTripped(state);
 
         //Assert
-        await Assert.That(values).IsEqualTo([0L]);
+        await Assert.That(values).IsEquivalentTo([0L], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     [Test]
@@ -82,7 +82,7 @@ public class InactiveSweeperZeroTrippedTopicsGaugeTests
         var values = ObserveWithOrdersTripped(state);
 
         //Assert
-        await Assert.That(values).IsEqualTo([0L]);
+        await Assert.That(values).IsEquivalentTo([0L], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     [Test]
@@ -97,7 +97,7 @@ public class InactiveSweeperZeroTrippedTopicsGaugeTests
         var values = ObserveWithOrdersTripped(state);
 
         //Assert
-        await Assert.That(values).IsEqualTo([0L]);
+        await Assert.That(values).IsEquivalentTo([0L], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     [Test]
@@ -114,7 +114,7 @@ public class InactiveSweeperZeroTrippedTopicsGaugeTests
         var values = ObserveWithOrdersTripped(state);
 
         //Assert
-        await Assert.That(values).IsEqualTo([0L]);
+        await Assert.That(values).IsEquivalentTo([0L], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     [Test]
@@ -130,7 +130,7 @@ public class InactiveSweeperZeroTrippedTopicsGaugeTests
         var values = Observe(state, () => new ThrowingOutboxCircuitBreaker(marker));
 
         //Assert
-        await Assert.That(values).IsEqualTo([0L]);
+        await Assert.That(values).IsEquivalentTo([0L], TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(CapturingLogSink.Instance.Find(typeof(SweeperMeter).FullName!, marker)).IsEmpty();
     }
 

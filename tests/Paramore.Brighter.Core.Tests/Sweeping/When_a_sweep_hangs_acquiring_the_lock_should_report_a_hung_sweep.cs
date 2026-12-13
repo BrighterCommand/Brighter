@@ -74,7 +74,7 @@ public class SweepHangsAcquiringTheLockTests
             await Assert.That(restart.Status).IsNotEqualTo(HealthStatus.Unhealthy);
             await Assert.That(restart.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Restart));
             var conditions = await Assert.That(restart.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>();
-            await Assert.That(conditions).IsEqualTo(new[] { "hung_sweep" });
+            await Assert.That(conditions).IsEquivalentTo(new[] { "hung_sweep" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         }
         finally
         {

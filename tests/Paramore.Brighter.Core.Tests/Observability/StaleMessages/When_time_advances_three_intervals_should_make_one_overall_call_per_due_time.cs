@@ -81,12 +81,12 @@ public class OneOverallCallPerDueTimeTests
 {
     await Assert.That(call.Synchronous).IsFalse();
 }
-        await Assert.That(calls.Select(call => call.CalledAt)).IsEqualTo(new DateTimeOffset?[]
+        await Assert.That(calls.Select(call => call.CalledAt)).IsEquivalentTo(new DateTimeOffset?[]
             {
                 new DateTimeOffset(2026, 1, 1, 12, 1, 0, TimeSpan.Zero),
                 new DateTimeOffset(2026, 1, 1, 12, 2, 0, TimeSpan.Zero),
                 new DateTimeOffset(2026, 1, 1, 12, 3, 0, TimeSpan.Zero)
-            });
+            }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     private async Task WaitUntilTheMonitorWaits(int timers) =>

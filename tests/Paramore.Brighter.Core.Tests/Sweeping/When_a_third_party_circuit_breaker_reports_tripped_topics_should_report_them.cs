@@ -30,7 +30,7 @@ public class When_a_third_party_circuit_breaker_reports_tripped_topics_should_re
         await Assert.That(state.Read().IsActive).IsTrue();
         await Assert.That(result.Status).IsEqualTo(HealthStatus.Degraded);
         var tripped = ((IDictionary<string, object>)(((IDictionary<string, object>)(await Assert.That(result.Data["tripped_topics"]).IsAssignableTo<IDictionary<string, object>>()))));
-        await Assert.That((await Assert.That(tripped["topics"]).IsTypeOf<string[]>())).IsEqualTo(new[] { "orders", "payments" });
+        await Assert.That((await Assert.That(tripped["topics"]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "orders", "payments" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(tripped["count"]).IsEqualTo(2);
         await Assert.That(result.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
     }

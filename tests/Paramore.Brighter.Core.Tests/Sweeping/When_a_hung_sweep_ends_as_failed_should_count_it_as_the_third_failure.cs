@@ -92,7 +92,7 @@ public class HungSweepEndsAsFailedTests
             await Assert.That(investigate.Status).IsEqualTo(HealthStatus.Degraded);
             await Assert.That(investigate.Status).IsNotEqualTo(HealthStatus.Unhealthy);
             await Assert.That(investigate.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
-            await Assert.That((await Assert.That(investigate.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEqualTo(new[] { "consecutive_failed_sweeps" });
+            await Assert.That((await Assert.That(investigate.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "consecutive_failed_sweeps" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
             await Assert.That(investigate.Description).Contains("3");
             await Assert.That(investigate.Description).Contains("10");
         }

@@ -66,11 +66,11 @@ public class StaleReadingsInvalidWriteTests
         await Assert.That(readings.TryGetLatestOverall(out var overall)).IsTrue();
         await Assert.That(overall).IsEqualTo(5);
         await Assert.That(readings.TryGetLatestPerTopic(out var topics)).IsTrue();
-        await Assert.That(topics.Select(t => $"{t.Key.Value}={t.Value}").ToArray()).IsEqualTo(["orders=2"]);
-        await Assert.That(Totals(readings)).IsEqualTo([
+        await Assert.That(topics.Select(t => $"{t.Key.Value}={t.Value}").ToArray()).IsEquivalentTo(["orders=2"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(Totals(readings)).IsEquivalentTo([
                 "Overall/Completed=1", "Overall/Failed=0", "Overall/Abandoned=0", "Overall/Skipped=0",
                 "PerTopic/Completed=1", "PerTopic/Failed=0", "PerTopic/Abandoned=0", "PerTopic/Skipped=0"
-            ]);
+            ], TUnit.Assertions.Enums.CollectionOrdering.Matching);
 
         await Assert.That(readingsWithoutTopics.TryGetLatestPerTopic(out _)).IsFalse();
         foreach (var total in Totals(readingsWithoutTopics))

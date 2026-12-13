@@ -57,6 +57,6 @@ public class StaleMessageMonitorInvalidStaleAgeTests
         //Assert
         await Assert.That(exception.Message).Contains(nameof(TimedOutboxStaleMessageMonitorOptions.StaleMessageAge));
         await Assert.That(exception.Message).Contains(staleMessageAge.ToString());
-        await Assert.That(services).IsEqualTo(registrationsBefore);
+        await Assert.That(services).IsEquivalentTo(registrationsBefore, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 }

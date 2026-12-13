@@ -48,7 +48,7 @@ public class RemedyCheckConventionDataTests
 
         //Assert
         await Assert.That(data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
-        await Assert.That((((IEnumerable<string>)(((IEnumerable<string>)(await Assert.That(data[RemedyCheckConvention.ConditionsKey]).IsAssignableTo<IEnumerable<string>>()))))).ToArray()).IsEqualTo(new[] { "hung_sweep", "consecutive_failed_sweeps" });
+        await Assert.That((((IEnumerable<string>)(((IEnumerable<string>)(await Assert.That(data[RemedyCheckConvention.ConditionsKey]).IsAssignableTo<IEnumerable<string>>()))))).ToArray()).IsEquivalentTo(new[] { "hung_sweep", "consecutive_failed_sweeps" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(data["hung_sweep"]).IsSameReferenceAs(hung);
         await Assert.That(data["consecutive_failed_sweeps"]).IsSameReferenceAs(failed);
     }

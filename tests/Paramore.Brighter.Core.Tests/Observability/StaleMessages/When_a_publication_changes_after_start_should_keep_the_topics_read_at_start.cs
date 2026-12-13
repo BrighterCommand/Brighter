@@ -89,7 +89,7 @@ public class TopicsReadAtStartTests
         await Assert.That(calls.Length).IsEqualTo(3);
         foreach (var call in calls)
 {
-    await Assert.That(call.DispatchedSinceByTopic).IsEqualTo(new Dictionary<RoutingKey, TimeSpan> { [new RoutingKey("orders")] = TimeSpan.FromMinutes(2) });
+    await Assert.That(call.DispatchedSinceByTopic).IsEquivalentTo(new Dictionary<RoutingKey, TimeSpan> { [new RoutingKey("orders")] = TimeSpan.FromMinutes(2) }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
 }
     }
 

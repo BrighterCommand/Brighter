@@ -67,8 +67,8 @@ public class InstrumentationWithoutSweeperGaugesTests
         //Assert
         await Assert.That(published).Contains(RunningTime);
         await Assert.That(published).Contains(TrippedTopics);
-        await Assert.That(recorded[RunningTime]).IsEqualTo([0.0]);
-        await Assert.That(recorded[TrippedTopics]).IsEqualTo([0.0]);
+        await Assert.That(recorded[RunningTime]).IsEquivalentTo([0.0], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(recorded[TrippedTopics]).IsEquivalentTo([0.0], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     private static void Record(Dictionary<string, List<double>> recorded, Instrument instrument, double value)

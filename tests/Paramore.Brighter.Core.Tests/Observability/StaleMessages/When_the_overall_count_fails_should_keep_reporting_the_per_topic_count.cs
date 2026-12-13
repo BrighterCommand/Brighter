@@ -131,13 +131,13 @@ public class FailedOverallCountTests
 
         //Assert
         await Assert.That(heldAt).IsNull();
-        await Assert.That(outbox.TopicCountCalls.Select(call => call.CalledAt)).IsEqualTo(dueTimes.Select(time => (DateTimeOffset?)time));
+        await Assert.That(outbox.TopicCountCalls.Select(call => call.CalledAt)).IsEquivalentTo(dueTimes.Select(time => (DateTimeOffset?)time), TUnit.Assertions.Enums.CollectionOrdering.Matching);
         var topics = collected
             .Where(m => m.Instrument == ObservedStaleMessageInstruments.TOPIC_MESSAGES)
             .Select(m => $"{m.Attributes[DESTINATION]}={m.Value}")
             .Distinct()
             .OrderBy(topic => topic, StringComparer.Ordinal);
-        await Assert.That(topics).IsEqualTo(["orders=2", "payments=0"]);
+        await Assert.That(topics).IsEquivalentTo(["orders=2", "payments=0"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
 
         await Assert.That(Completed(afterTheLastDueTime, "overall")).IsEqualTo(0);
         await Assert.That(Completed(afterTheLastDueTime, "per_topic") > Completed(afterTheFirstDueTime, "per_topic")).IsTrue();

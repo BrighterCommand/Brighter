@@ -81,7 +81,7 @@ public class SmallestTopicAgeTests
 
         //Assert
         var call = await Assert.That(outbox.TopicCountCalls).HasSingleItem();
-        await Assert.That(call.DispatchedSinceByTopic).IsEqualTo(new Dictionary<RoutingKey, TimeSpan> { [new RoutingKey("orders")] = TimeSpan.FromMinutes(2) });
+        await Assert.That(call.DispatchedSinceByTopic).IsEquivalentTo(new Dictionary<RoutingKey, TimeSpan> { [new RoutingKey("orders")] = TimeSpan.FromMinutes(2) }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     private static InMemoryMessageProducer Producer(RoutingKey topic, string type, TimeSpan? staleMessageAge) =>

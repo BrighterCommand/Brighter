@@ -78,7 +78,7 @@ public class StaleOverallCountStopsAtTheCeilingTests
         var overall = OverallValues(metrics);
 
         //Assert
-        await Assert.That(overall).IsEqualTo(new[] { expected });
+        await Assert.That(overall).IsEquivalentTo(new[] { expected }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     private static Message OrdersEvent() =>

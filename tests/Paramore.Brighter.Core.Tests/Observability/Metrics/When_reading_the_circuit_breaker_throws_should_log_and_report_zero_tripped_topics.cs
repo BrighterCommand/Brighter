@@ -56,8 +56,8 @@ public class When_reading_the_circuit_breaker_throws_should_log_and_report_zero_
 
         //Assert
         await Assert.That(recordException).IsNull();
-        await Assert.That(observed[TrippedTopics]).IsEqualTo([0.0]);
-        await Assert.That(observed[RunningTime]).IsEqualTo([5.0]);
+        await Assert.That(observed[TrippedTopics]).IsEquivalentTo([0.0], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(observed[RunningTime]).IsEquivalentTo([5.0], TUnit.Assertions.Enums.CollectionOrdering.Matching);
         var logged = await Assert.That(CapturingLogSink.Instance.Find(typeof(SweeperMeter).FullName!, marker)).HasSingleItem();
         await Assert.That(logged.Level).IsEqualTo(Serilog.Events.LogEventLevel.Warning);
     }
@@ -76,8 +76,8 @@ public class When_reading_the_circuit_breaker_throws_should_log_and_report_zero_
 
         //Assert
         await Assert.That(recordException).IsNull();
-        await Assert.That(observed[TrippedTopics]).IsEqualTo([0.0]);
-        await Assert.That(observed[RunningTime]).IsEqualTo([5.0]);
+        await Assert.That(observed[TrippedTopics]).IsEquivalentTo([0.0], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(observed[RunningTime]).IsEquivalentTo([5.0], TUnit.Assertions.Enums.CollectionOrdering.Matching);
         var logged = await Assert.That(CapturingLogSink.Instance.Find(typeof(SweeperMeter).FullName!, marker)).HasSingleItem();
         await Assert.That(logged.Level).IsEqualTo(Serilog.Events.LogEventLevel.Warning);
     }

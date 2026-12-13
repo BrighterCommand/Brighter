@@ -87,7 +87,7 @@ public class CeilingForEachTopicTests
         await Assert.That(at120630
                 .Where(m => m.Instrument == ObservedStaleMessageInstruments.TOPIC_MESSAGES)
                 .Select(m => $"{m.Attributes[DESTINATION]}={m.Value}")
-                .OrderBy(series => series, StringComparer.Ordinal)).IsEqualTo(new[] { "orders=3", "payments=2", "refunds=0" });
+                .OrderBy(series => series, StringComparer.Ordinal)).IsEquivalentTo(new[] { "orders=3", "payments=2", "refunds=0" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     private static InMemoryMessageProducer Producer(string topic) =>

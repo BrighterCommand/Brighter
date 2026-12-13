@@ -82,9 +82,9 @@ public class PerTopicCountArgumentsTests
         await Assert.That(calls.Length).IsEqualTo(3);
         foreach (var call in calls)
 {
-    await Assert.That(call.DispatchedSinceByTopic).IsEqualTo(new Dictionary<RoutingKey, TimeSpan> { [new RoutingKey("orders")] = TimeSpan.FromMinutes(2), [new RoutingKey("payments")] = TimeSpan.FromMinutes(5) });
+    await Assert.That(call.DispatchedSinceByTopic).IsEquivalentTo(new Dictionary<RoutingKey, TimeSpan> { [new RoutingKey("orders")] = TimeSpan.FromMinutes(2), [new RoutingKey("payments")] = TimeSpan.FromMinutes(5) }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     await Assert.That(call.MaxCountPerTopic).IsEqualTo(100);
-    await Assert.That(call.Args).IsEqualTo(new Dictionary<string, object> { ["Topic"] = "orders" });
+    await Assert.That(call.Args).IsEquivalentTo(new Dictionary<string, object> { ["Topic"] = "orders" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     await Assert.That(call.RequestContext).IsNull();
     await Assert.That(call.CancellationToken.CanBeCanceled).IsTrue();
 }

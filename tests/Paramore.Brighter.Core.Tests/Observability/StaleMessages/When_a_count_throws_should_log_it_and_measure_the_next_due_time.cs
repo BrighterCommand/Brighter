@@ -128,13 +128,13 @@ public class FailedCountTests
 
         //Assert
         await Assert.That(heldAt).IsNull();
-        await Assert.That(outbox.CountCalls.Select(call => call.CalledAt)).IsEqualTo([failedAt, measuredAt]);
+        await Assert.That(outbox.CountCalls.Select(call => call.CalledAt)).IsEquivalentTo(new DateTimeOffset?[] { failedAt, measuredAt }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(System.Linq.Enumerable.Any(beforeTheNextDueTime, m => m.Instrument == ObservedStaleMessageInstruments.MESSAGES)).IsFalse();
         var overall = fromTheNextDueTime
             .Where(m => m.Instrument == ObservedStaleMessageInstruments.MESSAGES)
             .Select(m => m.Value)
             .Distinct();
-        await Assert.That(overall).IsEqualTo([2]);
+        await Assert.That(overall).IsEquivalentTo([2L], TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(CompletedOverall(afterTheMeasurement) > CompletedOverall(afterTheFailure)).IsTrue();
 
         var warning = await Assert.That(System.Linq.Enumerable.Where(_logs.Entries, entry => entry.LogLevel == LogLevel.Warning)).HasSingleItem();

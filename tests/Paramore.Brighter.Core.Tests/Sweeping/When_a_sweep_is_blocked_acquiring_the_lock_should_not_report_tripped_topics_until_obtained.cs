@@ -113,13 +113,13 @@ public class SweepBlockedAcquiringTheLockTrippedTopicsTests
             await Assert.That(blockedRestart.Status).IsEqualTo(HealthStatus.Degraded);
             await Assert.That(blockedRestart.Status).IsNotEqualTo(HealthStatus.Unhealthy);
             await Assert.That(blockedRestart.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Restart));
-            await Assert.That((await Assert.That(blockedRestart.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEqualTo(new[] { "hung_sweep" });
+            await Assert.That((await Assert.That(blockedRestart.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "hung_sweep" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
 
             await Assert.That(heldGauge).IsEqualTo(1L);
             await Assert.That(heldInvestigate.Status).IsEqualTo(HealthStatus.Degraded);
             await Assert.That(heldInvestigate.Status).IsNotEqualTo(HealthStatus.Unhealthy);
             await Assert.That(heldInvestigate.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
-            await Assert.That((await Assert.That(heldInvestigate.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEqualTo(new[] { "tripped_topics" });
+            await Assert.That((await Assert.That(heldInvestigate.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "tripped_topics" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
             await Assert.That(heldInvestigate.Description).Contains("orders");
         }
         finally

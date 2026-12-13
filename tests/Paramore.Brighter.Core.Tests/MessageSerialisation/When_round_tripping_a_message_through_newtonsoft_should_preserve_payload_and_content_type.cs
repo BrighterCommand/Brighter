@@ -56,7 +56,7 @@ public class MessageNewtonsoftPayloadRoundTripTests
 
         // Assert
         await Assert.That(roundTripped).IsNotNull();
-        await Assert.That(roundTripped.Body.Memory.ToArray()).IsEqualTo(payload);
+        await Assert.That(roundTripped.Body.Memory.ToArray()).IsEquivalentTo(payload, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(roundTripped.Body.CharacterEncoding).IsEqualTo(encoding);
         await Assert.That(roundTripped.Body.Value).IsEqualTo(body.Value);
         await Assert.That(roundTripped.Header.MessageId).IsEqualTo(header.MessageId);
@@ -77,7 +77,7 @@ public class MessageNewtonsoftPayloadRoundTripTests
         await Assert.That(actual.Parameters.Count).IsEqualTo(expected.Parameters.Count);
         foreach (DictionaryEntry parameter in expected.Parameters)
         {
-            await Assert.That(actual.Parameters[(string)parameter.Key]).IsEqualTo(parameter.Value);
+            await Assert.That(actual.Parameters[(string)parameter.Key]).IsEqualTo((string?)parameter.Value);
         }
     }
 }

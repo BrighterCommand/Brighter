@@ -92,10 +92,10 @@ public class FailingLockStoreWithTrippedTopicTests
             await Assert.That(report.Status).IsEqualTo(HealthStatus.Degraded);
             await Assert.That(report.Status).IsNotEqualTo(HealthStatus.Unhealthy);
             await Assert.That(report.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
-            await Assert.That((await Assert.That(report.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEqualTo(new[] { "consecutive_failed_sweeps" });
+            await Assert.That((await Assert.That(report.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "consecutive_failed_sweeps" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
             await Assert.That(report.Description).Contains("3");
             await Assert.That(report.Description).DoesNotContain("orders");
-            await Assert.That(trippedTopics.Values).IsEqualTo([0L]);
+            await Assert.That(trippedTopics.Values).IsEquivalentTo([0L], TUnit.Assertions.Enums.CollectionOrdering.Matching);
         }
         finally
         {

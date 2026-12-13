@@ -14,6 +14,7 @@ using Serilog.Sinks.TestCorrelator;
 using System.Threading.Tasks;
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker;
 
+[NotInParallel]
 public class InMemoryResetAnnouncementTests
 {
     private const string RESET_TEMPLATE_PREFIX = "Circuit breaker reset for topic {Topic}";

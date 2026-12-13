@@ -69,7 +69,7 @@ public class TrippedTopicCountTests
         await Assert.That(at120630
                 .Where(m => m.Instrument == ObservedStaleMessageInstruments.TOPIC_MESSAGES)
                 .Select(m => $"{m.Attributes[DESTINATION]}={m.Value}")
-                .OrderBy(series => series, StringComparer.Ordinal)).IsEqualTo(new[] { "orders=2", "payments=1" });
+                .OrderBy(series => series, StringComparer.Ordinal)).IsEquivalentTo(new[] { "orders=2", "payments=1" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     [Test]
@@ -90,7 +90,7 @@ public class TrippedTopicCountTests
         //Assert
         var at120100 = outbox.TopicCountCalls.First();
         await Assert.That(at120100.CalledAt).IsEqualTo(new DateTimeOffset(2026, 1, 1, 12, 1, 0, TimeSpan.Zero));
-        await Assert.That(at120100.DispatchedSinceByTopic.Keys.Select(topic => topic.Value).OrderBy(topic => topic, StringComparer.Ordinal)).IsEqualTo(new[] { "orders", "payments" });
+        await Assert.That(at120100.DispatchedSinceByTopic.Keys.Select(topic => topic.Value).OrderBy(topic => topic, StringComparer.Ordinal)).IsEquivalentTo(new[] { "orders", "payments" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     private StaleMessageMetricsFixture CreateMetrics(IAmAnOutbox outbox, IAmAnOutboxCircuitBreaker breaker) =>

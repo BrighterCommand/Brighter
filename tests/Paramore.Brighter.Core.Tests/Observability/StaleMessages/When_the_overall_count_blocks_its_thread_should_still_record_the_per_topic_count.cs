@@ -130,13 +130,13 @@ public class OverallCountBlockingItsThreadTests
 
         //Assert
         await Assert.That(heldAt).IsNull();
-        await Assert.That(outbox.TopicCountCalls.Select(call => call.CalledAt)).IsEqualTo([dueTime]);
+        await Assert.That(outbox.TopicCountCalls.Select(call => call.CalledAt)).IsEquivalentTo(new DateTimeOffset?[] { dueTime }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         var topics = beforeTheDeadline
             .Where(m => m.Instrument == ObservedStaleMessageInstruments.TOPIC_MESSAGES)
             .Select(m => $"{m.Attributes[DESTINATION]}={m.Value}")
             .Distinct()
             .OrderBy(topic => topic, StringComparer.Ordinal);
-        await Assert.That(topics).IsEqualTo(["orders=3", "payments=0"]);
+        await Assert.That(topics).IsEquivalentTo(["orders=3", "payments=0"], TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(cancelledAt).IsEqualTo(deadline);
         await Assert.That(System.Linq.Enumerable.Any(collected, m => m.Instrument == ObservedStaleMessageInstruments.MESSAGES)).IsFalse();
     }

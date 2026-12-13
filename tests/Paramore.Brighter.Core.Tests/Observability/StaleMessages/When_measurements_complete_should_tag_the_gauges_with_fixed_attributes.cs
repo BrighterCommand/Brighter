@@ -92,7 +92,7 @@ public class FixedGaugeAttributesTests
         foreach (var observed in observations)
 {
     var overall = (await Assert.That(System.Linq.Enumerable.Where(observed, m => m.Instrument == ObservedStaleMessageInstruments.MESSAGES)).HasSingleItem());
-    await Assert.That(overall.Attributes.Keys).IsEqualTo(new[] { IMPLEMENTATION });
+    await Assert.That(overall.Attributes.Keys).IsEquivalentTo(new[] { IMPLEMENTATION }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     await Assert.That(System.Linq.Enumerable.Any(overall.Attributes.Values, value => forbiddenValues.Contains(value?.ToString() ?? ""))).IsFalse();
     foreach (var counter in observed.Where(m => m.Instrument == ObservedStaleMessageInstruments.MEASUREMENTS))
     {
@@ -104,7 +104,7 @@ public class FixedGaugeAttributesTests
         await Assert.That(topics.Count).IsEqualTo(3);
         foreach (var topic in topics)
 {
-    await Assert.That(topic.Attributes.Keys.OrderBy(key => key, StringComparer.Ordinal)).IsEqualTo(new[] { DESTINATION, IMPLEMENTATION });
+    await Assert.That(topic.Attributes.Keys.OrderBy(key => key, StringComparer.Ordinal)).IsEquivalentTo(new[] { DESTINATION, IMPLEMENTATION }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     await Assert.That(System.Linq.Enumerable.Any(topic.Attributes.Values, value => perMessageValues.Contains(value?.ToString() ?? ""))).IsFalse();
 }
     }

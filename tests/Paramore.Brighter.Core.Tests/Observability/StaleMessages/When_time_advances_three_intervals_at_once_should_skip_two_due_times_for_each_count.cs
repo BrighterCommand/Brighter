@@ -91,8 +91,8 @@ public class SkippedDueTimesForEachCountTests
         await Assert.That(readings.GetTotal(StaleMessageCount.PerTopic, StaleMeasurementOutcome.Completed)).IsEqualTo(1);
 
         var dueTime = new DateTimeOffset(2026, 1, 1, 12, 3, 0, TimeSpan.Zero);
-        await Assert.That(outbox.CountCalls.Select(call => call.CalledAt)).IsEqualTo([dueTime]);
-        await Assert.That(outbox.TopicCountCalls.Select(call => call.CalledAt)).IsEqualTo([dueTime]);
+        await Assert.That(outbox.CountCalls.Select(call => call.CalledAt)).IsEquivalentTo(new DateTimeOffset?[] { dueTime }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(outbox.TopicCountCalls.Select(call => call.CalledAt)).IsEquivalentTo(new DateTimeOffset?[] { dueTime }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
 
         var warnings = _logs.Entries.Where(entry => entry.LogLevel == LogLevel.Warning).Select(entry => entry.Message).ToArray();
         await Assert.That(warnings.Length).IsEqualTo(2);

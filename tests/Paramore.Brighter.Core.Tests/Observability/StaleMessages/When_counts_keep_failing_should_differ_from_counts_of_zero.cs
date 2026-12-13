@@ -59,7 +59,7 @@ public class RepeatedFailureTests
         var zero = await CollectAsync(_ => { });
 
         //Assert
-        await Assert.That(failing.Select(totals => totals.At)).IsEqualTo(zero.Select(totals => totals.At));
+        await Assert.That(failing.Select(totals => totals.At)).IsEquivalentTo(zero.Select(totals => totals.At), TUnit.Assertions.Enums.CollectionOrdering.Matching);
         foreach (var pair in failing.Zip(zero))
         {
             await Assert.That(pair.First.Completed).IsNotEqualTo(pair.Second.Completed);

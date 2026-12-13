@@ -65,7 +65,7 @@ public class BlockedCountsPostingTests : IDisposable
         await Assert.That(disabled.AllMarked).IsTrue();
         await Assert.That(enabled.AllMarked).IsTrue();
         await Assert.That(enabled.Adds.Length).IsEqualTo(_ids.Length);
-        await Assert.That(enabled.Adds).IsEqualTo(disabled.Adds);
+        await Assert.That(enabled.Adds).IsEquivalentTo(disabled.Adds, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(enabled.Marks).IsEquivalentTo(disabled.Marks);
     }
 

@@ -86,14 +86,14 @@ public class ThrowingMediatorFailureThresholdTests
             await Assert.That(afterThree.Status).IsEqualTo(HealthStatus.Degraded);
             await Assert.That(afterThree.Status).IsNotEqualTo(HealthStatus.Unhealthy);
             await Assert.That(afterThree.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
-            await Assert.That((await Assert.That(afterThree.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEqualTo(new[] { "consecutive_failed_sweeps" });
+            await Assert.That((await Assert.That(afterThree.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "consecutive_failed_sweeps" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
             await Assert.That(afterThree.Description).Contains("3");
             await Assert.That(afterThree.Description).Contains("10s");
 
             await Assert.That(afterFour.Status).IsEqualTo(HealthStatus.Degraded);
             await Assert.That(afterFour.Status).IsNotEqualTo(HealthStatus.Unhealthy);
             await Assert.That(afterFour.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
-            await Assert.That((await Assert.That(afterFour.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEqualTo(new[] { "consecutive_failed_sweeps" });
+            await Assert.That((await Assert.That(afterFour.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "consecutive_failed_sweeps" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
             await Assert.That(afterFour.Description).Contains("4");
         }
         finally

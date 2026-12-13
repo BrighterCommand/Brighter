@@ -86,7 +86,7 @@ public class OutboxAboveTheCeilingTests
         await Assert.That(at120100
                 .Where(m => m.Instrument == ObservedStaleMessageInstruments.TOPIC_MESSAGES)
                 .Select(m => $"{m.Attributes[DESTINATION]}={m.Value}")
-                .OrderBy(series => series, StringComparer.Ordinal)).IsEqualTo(new[] { "orders=100", "payments=0" });
+                .OrderBy(series => series, StringComparer.Ordinal)).IsEquivalentTo(new[] { "orders=100", "payments=0" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     private static InMemoryMessageProducer Producer(string topic) =>

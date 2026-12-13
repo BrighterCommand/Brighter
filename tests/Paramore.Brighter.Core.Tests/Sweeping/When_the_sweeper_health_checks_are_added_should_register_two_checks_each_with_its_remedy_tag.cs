@@ -49,9 +49,9 @@ public class SweeperHealthChecksRegistrationTests
         //Assert
         await Assert.That(registrations.Count).IsEqualTo(2);
         var restart = await Assert.That(System.Linq.Enumerable.Where(registrations, r => r.Name == "brighter-outbox-sweeper-restart")).HasSingleItem();
-        await Assert.That(restart.Tags.ToArray()).IsEqualTo(new[] { RemedyCheckConvention.RestartTag });
+        await Assert.That(restart.Tags.ToArray()).IsEquivalentTo(new[] { RemedyCheckConvention.RestartTag }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         var investigate = await Assert.That(System.Linq.Enumerable.Where(registrations, r => r.Name == "brighter-outbox-sweeper-investigate")).HasSingleItem();
-        await Assert.That(investigate.Tags.ToArray()).IsEqualTo(new[] { RemedyCheckConvention.InvestigateTag });
+        await Assert.That(investigate.Tags.ToArray()).IsEquivalentTo(new[] { RemedyCheckConvention.InvestigateTag }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     [Test]

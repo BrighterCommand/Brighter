@@ -11,6 +11,7 @@ using Paramore.Brighter.Observability;
 using System.Threading.Tasks;
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker;
 
+[NotInParallel]
 public class InMemoryTripTopicObservesEndedTripTests
 {
     [Test]
@@ -26,7 +27,7 @@ public class InMemoryTripTopicObservesEndedTripTests
 
         // Assert
         provider.ForceFlush();
-        await Assert.That(SpansAfterTheFirstTrip(exported)).IsEqualTo([SpanName(orders, CircuitBreakerSpanOperation.Reset), SpanName(orders, CircuitBreakerSpanOperation.Trip)]);
+        await Assert.That(SpansAfterTheFirstTrip(exported)).IsEquivalentTo([SpanName(orders, CircuitBreakerSpanOperation.Reset), SpanName(orders, CircuitBreakerSpanOperation.Trip)], TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(breaker.TrippedTopics).Contains(orders);
     }
 
@@ -44,8 +45,8 @@ public class InMemoryTripTopicObservesEndedTripTests
 
         // Assert
         provider.ForceFlush();
-        await Assert.That(SpansAfterTheFirstTrip(exported)).IsEqualTo([SpanName(orders, CircuitBreakerSpanOperation.Reset), SpanName(invoices, CircuitBreakerSpanOperation.Trip)]);
-        await Assert.That(breaker.TrippedTopics).IsEqualTo([invoices]);
+        await Assert.That(SpansAfterTheFirstTrip(exported)).IsEquivalentTo([SpanName(orders, CircuitBreakerSpanOperation.Reset), SpanName(invoices, CircuitBreakerSpanOperation.Trip)], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(breaker.TrippedTopics).IsEquivalentTo([invoices], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     private static (InMemoryOutboxCircuitBreaker Breaker, List<Activity> Exported, TracerProvider Provider)

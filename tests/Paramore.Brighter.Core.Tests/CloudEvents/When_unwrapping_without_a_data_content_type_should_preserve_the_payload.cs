@@ -106,7 +106,7 @@ public class CloudEventsOptionalDataContentTypeTests
 
         //Assert
         await Assert.That(result).IsNotSameReferenceAs(message);
-        await Assert.That(result.Body.Memory.ToArray()).IsEqualTo(expectedBody);
+        await Assert.That(result.Body.Memory.ToArray()).IsEquivalentTo(expectedBody, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(result.Header.ContentType.MediaType).IsEqualTo(expectedContentType);
         await Assert.That(result.Body.ContentType.MediaType).IsEqualTo(expectedContentType);
         await Assert.That(result.Id).IsEqualTo(new Id("event-1"));

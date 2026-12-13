@@ -71,7 +71,7 @@ public class When_a_circuit_breaker_is_registered_as_a_shared_singleton_should_r
 
             //Assert
             await Assert.That(active).IsTrue().Because("The sweeper did not complete a sweep that obtained the lock");
-            await Assert.That(recorded.Values).IsEqualTo([1L]);
+            await Assert.That(recorded.Values).IsEquivalentTo([1L], TUnit.Assertions.Enums.CollectionOrdering.Matching);
         }
         finally
         {
@@ -102,7 +102,7 @@ public class When_a_circuit_breaker_is_registered_as_a_shared_singleton_should_r
 
             //Assert
             await Assert.That(active).IsTrue().Because("The sweeper did not complete a sweep that obtained the lock");
-            await Assert.That(recorded.Values).IsEqualTo([0L]);
+            await Assert.That(recorded.Values).IsEquivalentTo([0L], TUnit.Assertions.Enums.CollectionOrdering.Matching);
         }
         finally
         {

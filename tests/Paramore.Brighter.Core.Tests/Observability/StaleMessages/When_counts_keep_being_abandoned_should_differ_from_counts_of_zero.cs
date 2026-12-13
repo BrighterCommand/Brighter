@@ -59,7 +59,7 @@ public class RepeatedAbandonmentTests
         var zero = await CollectAsync(_ => { });
 
         //Assert
-        await Assert.That(abandoned.Select(totals => totals.At)).IsEqualTo(zero.Select(totals => totals.At));
+        await Assert.That(abandoned.Select(totals => totals.At)).IsEquivalentTo(zero.Select(totals => totals.At), TUnit.Assertions.Enums.CollectionOrdering.Matching);
         foreach (var pair in abandoned.Zip(zero))
         {
             await Assert.That(pair.First.Completed).IsNotEqualTo(pair.Second.Completed);

@@ -94,9 +94,9 @@ public class StaleOverallCountFollowsTheStoreTests
         var at121030 = OverallValues(metrics);
 
         //Assert
-        await Assert.That(at120630).IsEqualTo(new[] { 1L });
-        await Assert.That(at120730).IsEqualTo(new[] { 0L });
-        await Assert.That(at121030).IsEqualTo(new[] { 1L });
+        await Assert.That(at120630).IsEquivalentTo(new[] { 1L }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(at120730).IsEquivalentTo(new[] { 0L }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(at121030).IsEquivalentTo(new[] { 1L }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(System.Linq.Enumerable.Any(hostedServices, service => service is TimedOutboxSweeper)).IsFalse();
     }
 

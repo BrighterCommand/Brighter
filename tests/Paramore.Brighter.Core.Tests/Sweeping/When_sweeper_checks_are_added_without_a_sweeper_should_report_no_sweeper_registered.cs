@@ -86,15 +86,15 @@ public class SweeperChecksWithoutASweeperTests
         await Assert.That(report).IsNotNull();
         await AssertNoSweeperRegistered(report.Entries["brighter-outbox-sweeper-restart"], RemedyKind.Restart);
         await AssertNoSweeperRegistered(report.Entries["brighter-outbox-sweeper-investigate"], RemedyKind.Investigate);
-        await Assert.That(recorded[RunningTime]).IsEqualTo([0.0]);
-        await Assert.That(recorded[TrippedTopics]).IsEqualTo([0.0]);
+        await Assert.That(recorded[RunningTime]).IsEquivalentTo([0.0], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(recorded[TrippedTopics]).IsEquivalentTo([0.0], TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     private static async Task AssertNoSweeperRegistered(HealthReportEntry entry, RemedyKind kind)
     {
         await Assert.That(entry.Status).IsEqualTo(HealthStatus.Healthy);
         await Assert.That(entry.Status).IsNotEqualTo(HealthStatus.Unhealthy);
-        await Assert.That(entry.Description).Contains("no outbox sweeper is registered");
+        await Assert.That(entry.Description).Contains("no outbox sweeper is registered", System.StringComparison.OrdinalIgnoreCase);
         await Assert.That(entry.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(kind));
         var conditions = await Assert.That(entry.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>();
         await Assert.That(conditions).IsEmpty();

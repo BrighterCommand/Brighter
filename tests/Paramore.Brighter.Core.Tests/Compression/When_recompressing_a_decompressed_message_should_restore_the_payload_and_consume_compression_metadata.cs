@@ -82,7 +82,7 @@ public class DecompressedMessageRecompressionTests
         await Assert.That(recompressedBody.CharacterEncoding).IsEqualTo(CharacterEncoding.Raw);
         await Assert.That(recompressedBody.Memory.Length < originalBytes.Length).IsTrue();
         await Assert.That(savedContentType).IsEqualTo(originalContentType.ToString());
-        await Assert.That(restored.Body.Memory.ToArray()).IsEqualTo(originalBytes);
+        await Assert.That(restored.Body.Memory.ToArray()).IsEquivalentTo(originalBytes, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That(restored.Body.Value).IsEqualTo(payload);
         await Assert.That(restored.Header.ContentType).IsEqualTo(originalContentType);
         await Assert.That(restored.Body.ContentType).IsEqualTo(originalContentType);

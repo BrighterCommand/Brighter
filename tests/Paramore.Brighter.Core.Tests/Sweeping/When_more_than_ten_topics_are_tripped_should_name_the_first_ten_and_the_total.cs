@@ -42,6 +42,6 @@ public class When_more_than_ten_topics_are_tripped_should_name_the_first_ten_and
         await Assert.That(result.Description).Contains("2 more (12 in total)");
         var tripped = ((IDictionary<string, object>)(((IDictionary<string, object>)(await Assert.That(result.Data["tripped_topics"]).IsAssignableTo<IDictionary<string, object>>()))));
         await Assert.That((await Assert.That(tripped["count"]).IsTypeOf<int>())).IsEqualTo(12);
-        await Assert.That((await Assert.That(tripped["topics"]).IsTypeOf<string[]>())).IsEqualTo(ordinal);
+        await Assert.That((await Assert.That(tripped["topics"]).IsTypeOf<string[]>())).IsEquivalentTo(ordinal, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 }

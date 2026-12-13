@@ -106,7 +106,7 @@ public class HungLockHolderAfterLockUnavailableSweepTests
     await Assert.That(observation.Report.Status).IsEqualTo(HealthStatus.Degraded);
     await Assert.That(observation.Report.Status).IsNotEqualTo(HealthStatus.Unhealthy);
     await Assert.That(observation.Report.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
-    await Assert.That((await Assert.That(observation.Report.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEqualTo(new[] { "tripped_topics" });
+    await Assert.That((await Assert.That(observation.Report.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "tripped_topics" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     await Assert.That(observation.Report.Description).Contains("orders");
     await Assert.That(observation.Gauge).IsEqualTo(1L);
 }

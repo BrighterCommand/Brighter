@@ -98,9 +98,9 @@ public class BothGaugesWorkedExampleTests
         await Assert.That(System.Linq.Enumerable.Any(at120030, m => m.Instrument == ObservedStaleMessageInstruments.MESSAGES)).IsFalse();
         await Assert.That(System.Linq.Enumerable.Any(at120030, m => m.Instrument == ObservedStaleMessageInstruments.TOPIC_MESSAGES)).IsFalse();
         await Assert.That((await Assert.That(System.Linq.Enumerable.Where(at120100, m => m.Instrument == ObservedStaleMessageInstruments.MESSAGES)).HasSingleItem()).Value).IsEqualTo(0);
-        await Assert.That(Topics(at120100)).IsEqualTo(new[] { "orders=0", "payments=0" });
+        await Assert.That(Topics(at120100)).IsEquivalentTo(new[] { "orders=0", "payments=0" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         await Assert.That((await Assert.That(System.Linq.Enumerable.Where(at120630, m => m.Instrument == ObservedStaleMessageInstruments.MESSAGES)).HasSingleItem()).Value).IsEqualTo(2);
-        await Assert.That(Topics(at120630)).IsEqualTo(new[] { "orders=2", "payments=1" });
+        await Assert.That(Topics(at120630)).IsEquivalentTo(new[] { "orders=2", "payments=1" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     private static InMemoryMessageProducer Producer(string topic, TimeSpan? staleMessageAge) =>

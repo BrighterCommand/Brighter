@@ -65,7 +65,7 @@ public class UseOutboxSweeperRunningTimeGaugeTests
 
             //Assert
             await Assert.That(reachedLock).IsTrue().Because("The sweep did not reach the lock");
-            await Assert.That(recorded.Values).IsEqualTo([31.0]);
+            await Assert.That(recorded.Values).IsEquivalentTo([31.0], TUnit.Assertions.Enums.CollectionOrdering.Matching);
         }
         finally
         {

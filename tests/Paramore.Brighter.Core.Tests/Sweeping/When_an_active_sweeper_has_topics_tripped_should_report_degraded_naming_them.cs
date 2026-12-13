@@ -40,9 +40,9 @@ public class When_an_active_sweeper_has_topics_tripped_should_report_degraded_na
         await Assert.That(result.Description).Contains("payments");
         await Assert.That(result.Description).Contains("not being swept until their cooldown ends");
         await Assert.That(result.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
-        await Assert.That((await Assert.That(result.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEqualTo(new[] { "tripped_topics" });
+        await Assert.That((await Assert.That(result.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "tripped_topics" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
         var tripped = ((IDictionary<string, object>)(((IDictionary<string, object>)(await Assert.That(result.Data["tripped_topics"]).IsAssignableTo<IDictionary<string, object>>()))));
         await Assert.That((await Assert.That(tripped["count"]).IsTypeOf<int>())).IsEqualTo(2);
-        await Assert.That((await Assert.That(tripped["topics"]).IsTypeOf<string[]>())).IsEqualTo(new[] { "orders", "payments" });
+        await Assert.That((await Assert.That(tripped["topics"]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "orders", "payments" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 }

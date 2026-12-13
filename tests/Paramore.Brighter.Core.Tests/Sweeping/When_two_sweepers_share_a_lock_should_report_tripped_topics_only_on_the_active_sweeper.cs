@@ -92,7 +92,7 @@ public class SweepersSharingALockTrippedTopicsTests
             await Assert.That(activeReport.Status).IsEqualTo(HealthStatus.Degraded);
             await Assert.That(activeReport.Status).IsNotEqualTo(HealthStatus.Unhealthy);
             await Assert.That(activeReport.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
-            await Assert.That((await Assert.That(activeReport.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEqualTo(new[] { "tripped_topics" });
+            await Assert.That((await Assert.That(activeReport.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "tripped_topics" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
             await Assert.That(activeReport.Description).Contains("orders");
             await Assert.That(activeGauge).IsEqualTo(1L);
 
@@ -105,7 +105,7 @@ public class SweepersSharingALockTrippedTopicsTests
             await Assert.That(takenOverReport.Status).IsEqualTo(HealthStatus.Degraded);
             await Assert.That(takenOverReport.Status).IsNotEqualTo(HealthStatus.Unhealthy);
             await Assert.That(takenOverReport.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
-            await Assert.That((await Assert.That(takenOverReport.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEqualTo(new[] { "tripped_topics" });
+            await Assert.That((await Assert.That(takenOverReport.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>())).IsEquivalentTo(new[] { "tripped_topics" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
             await Assert.That(takenOverReport.Description).Contains("orders");
             await Assert.That(takenOverGauge).IsEqualTo(1L);
 
