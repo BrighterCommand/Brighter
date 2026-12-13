@@ -126,10 +126,10 @@ namespace Paramore.Brighter
         public MessageBody(string? body, ContentType? contentType = null, CharacterEncoding characterEncoding = CharacterEncoding.UTF8)
         {
 #if NETSTANDARD2_0
-            ContentType = contentType ?? new ContentType("application/json");
+            ContentType = contentType is null ? new ContentType("application/json") : CopyIfCharSetWouldChange(contentType, characterEncoding);
             SetCharacterEncoding(ContentType, characterEncoding);
 #else            
-            ContentType = contentType ?? new ContentType(MediaTypeNames.Application.Json);
+            ContentType = contentType is null ? new ContentType(MediaTypeNames.Application.Json) : CopyIfCharSetWouldChange(contentType, characterEncoding);
             SetCharacterEncoding(ContentType, characterEncoding);
 #endif
             CharacterEncoding = characterEncoding;
@@ -164,10 +164,10 @@ namespace Paramore.Brighter
         public MessageBody(byte[]? bytes, ContentType? contentType = null,  CharacterEncoding characterEncoding = CharacterEncoding.UTF8)
         {
 #if NETSTANDARD2_0
-            ContentType = contentType ?? new ContentType("application/json");
+            ContentType = contentType is null ? new ContentType("application/json") : CopyIfCharSetWouldChange(contentType, characterEncoding);
             SetCharacterEncoding(ContentType, characterEncoding);
 #else            
-            ContentType = contentType ?? new ContentType(MediaTypeNames.Application.Json);
+            ContentType = contentType is null ? new ContentType(MediaTypeNames.Application.Json) : CopyIfCharSetWouldChange(contentType, characterEncoding);
             SetCharacterEncoding(ContentType, characterEncoding);
 #endif
             CharacterEncoding = characterEncoding;
@@ -191,10 +191,10 @@ namespace Paramore.Brighter
         public MessageBody(in ReadOnlyMemory<byte> body, ContentType? contentType = null, CharacterEncoding characterEncoding = CharacterEncoding.UTF8)
         {
 #if NETSTANDARD2_0
-            ContentType = contentType ?? new ContentType("application/json");
+            ContentType = contentType is null ? new ContentType("application/json") : CopyIfCharSetWouldChange(contentType, characterEncoding);
             SetCharacterEncoding(ContentType, characterEncoding);
 #else            
-            ContentType = contentType ?? new ContentType(MediaTypeNames.Application.Json);
+            ContentType = contentType is null ? new ContentType(MediaTypeNames.Application.Json) : CopyIfCharSetWouldChange(contentType, characterEncoding);
             SetCharacterEncoding(ContentType, characterEncoding);
 #endif
             _memory = body;
@@ -289,10 +289,19 @@ namespace Paramore.Brighter
             return !Equals(left, right);
         }
         
+        private static ContentType CopyIfCharSetWouldChange(ContentType contentType, CharacterEncoding characterEncoding)
+        {
+            var characterEncodingString = characterEncoding.FromCharacterEncoding();
+            if (characterEncodingString is null || contentType.CharSet == characterEncodingString)
+                return contentType;
+
+            return new ContentType(contentType.ToString());
+        }
+
         private void SetCharacterEncoding(ContentType? contentType, CharacterEncoding characterEncoding)
         {
             var characterEncodingString = characterEncoding.FromCharacterEncoding();
-            if (contentType is not null && characterEncodingString is not null)
+            if (contentType is not null && characterEncodingString is not null && contentType.CharSet != characterEncodingString)
                 contentType.CharSet = characterEncodingString;
         }
 

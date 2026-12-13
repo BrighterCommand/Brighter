@@ -167,7 +167,7 @@ public class CompressPayloadTransformer : IAmAMessageTransform, IAmAMessageTrans
         else
             message.Body = new MessageBody(output.ToArray(), contentType);
 
-        message.Header.ContentType = contentType;
+        message.Header.ContentType = message.Body.ContentType!;
         message.Header.Bag.Remove(ORIGINAL_CONTENTTYPE_HEADER);
 
         return message;
@@ -240,7 +240,7 @@ public class CompressPayloadTransformer : IAmAMessageTransform, IAmAMessageTrans
         else
             message.Body = new MessageBody(output.ToArray(), contentType);
 
-        message.Header.ContentType = contentType;
+        message.Header.ContentType = message.Body.ContentType!;
         message.Header.Bag.Remove(ORIGINAL_CONTENTTYPE_HEADER);
 
         return message;
