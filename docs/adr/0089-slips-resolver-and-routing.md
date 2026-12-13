@@ -232,7 +232,7 @@ The three state names in rows 1–3 are fixed by FR-20. Tampered comes before in
 
 #### The states a route passes through
 
-The ladders above give the order of the checks. This diagram shows the same resolution as states, to make the stopped outcomes and the single way out of each visible. Every path that does not stop ends at a producer, a review, an approver or the hand-off, and an invalid slip, including one rejected by R17, has no next step.
+The ladders above give the order of the checks. This diagram shows the same resolution as states, to make the stopped outcomes and the single way out of each visible. Every path that does not stop ends at a producer, a review, an approver or the hand-off, and an invalid slip, including one rejected by R17, has no next step. The tamper check runs whatever the rules give, so a slip can be both invalid and tampered; the report carries both, and the diagram draws each stop on its own. `/adr:adr` does not stop on a missing, empty or stale `specs/.current-spec` (FR-10, FR-20), and the route-change command is not stopped by a tampered or invalid slip, because it is the recovery for both.
 
 ```mermaid
 stateDiagram-v2
@@ -244,7 +244,7 @@ stateDiagram-v2
     DefaultFeature --> Validate
     SpecCopy --> Validate
     Validate --> Invalid : a rule R0 to R17 fails
-    Validate --> Tampered : copy differs from its creation record
+    Validate --> Tampered : creation record check fails, case a, b or c
     Validate --> Valid : all rules pass
     Invalid --> Stopped_Report : route commands stop, status still lists it
     Tampered --> Stopped_Report
@@ -261,16 +261,21 @@ stateDiagram-v2
     Stopped_Report --> [*]
 ```
 
-A step moves through three states, and only the approver moves it to approved. A later step whose marker exists while an earlier one does not is reported as out of order, not repaired.
+A step is in one of the four states that `state` reports (*The route report*). Only the approver writes the marker, but the resolver reads approval from the marker alone, so a step can be `approved-no-artefacts`, as in `specs/0036-universal-transport-conformance-tests/` (`.tasks-approved`, no `tasks.md`) and `specs/0031-test_naming_conventions/` (no `.adr-list`). A later step approved while an earlier one is not is an out-of-order approval, reported as it is and not repaired.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Absent
-    Absent --> Present : producer writes artefacts
-    Present --> Approved : approver runs sub-flow then writes marker
-    Present --> Absent : artefacts deleted
-    Approved --> Present : marker removed by hand, later step may be stray
-    Approved --> [*]
+    state "approved-no-artefacts" as NoArtefacts
+    [*] --> pending
+    pending --> ready : producer writes the artefacts
+    ready --> pending : artefacts removed
+    ready --> approved : approver runs the sub-flow, then writes the marker
+    approved --> ready : marker removed
+    approved --> NoArtefacts : artefacts removed
+    pending --> NoArtefacts : marker present with no artefact
+    NoArtefacts --> approved : artefacts restored
+    NoArtefacts --> pending : marker removed
+    approved --> [*]
 ```
 
 Nothing in the resolver detects an artefact edited after its step was approved. The freeze on an approved `tasks.md` is a rule the commands that read it follow.

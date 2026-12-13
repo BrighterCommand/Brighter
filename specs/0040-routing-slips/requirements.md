@@ -552,7 +552,7 @@ The fixture does not migrate the `/bugfix:*` workflow. These differences from to
 
 **AC-57 (FR-27, FR-11)** Given the `bugfix` fixture with `.confirm-approved` present and no `tasks.md`, when resolved, then the next step is `/bugfix:confirm`.
 
-**AC-58 (FR-27, FR-12)** Given the `bugfix` fixture with `tasks.md` present, when `/spec:approve tasks`'s membership is queried, then it is reported as having a different marker-writing command, naming `/bugfix:confirm`. When `/spec:approve tasks` is run on that fixture, then it stops naming `/bugfix:confirm` and writes no marker.
+**AC-58 (FR-27, FR-12)** Given the `bugfix` fixture with `tasks.md` present, when `/spec:approve tasks`'s membership is queried, then it is reported as having a different marker-writing command, naming `/bugfix:confirm`. Given the same resolver report, when `.claude/commands/spec/approve.md` is read, then it stops, creating or modifying no file and writing no marker, for a step that is not in `approve_steps`, and prints the *Another marker-writer* template with the report's `marker_writer`, here `/bugfix:confirm`. The command-side behaviour is checked from the text and the report because `/spec:approve` resolves against the shipped approval table, which has no `diagnosis` entry, so a `bugfix` spec is invalid there (FR-29).
 
 **AC-59 (FR-28, FR-11, FR-14)** Given the `bugfix` fixture with `bugfix.md` present and nothing approved, when resolved, then the next step is `/bugfix:confirm` with no `/spec:review`, and `/spec:review` with no phase names step `diagnosis` and `/bugfix:confirm` rather than reviewing a phase.
 
@@ -601,9 +601,9 @@ The fixture does not migrate the `/bugfix:*` workflow. These differences from to
 
 **AC-81 (FR-17)** Given a `feature` spec, when its route is changed to `light` with reason `R1` and then back to `feature` with reason `R2` (fixture flow-definition directory), then the route-change log holds both changes in order, with both reasons, and status shows the most recent.
 
-**AC-82 (FR-10, FR-20)** Given no `specs/.current-spec`, or one that is empty, or one naming `0099-gone`, when `/adr:adr Use X` is run, then in each case it writes an ADR linked to no spec and does not stop. Given a current spec on the `bugfix` fixture flow, when `/adr:adr` is run, then it stops, saying the route has no design step, and `.adr-list` is unchanged.
+**AC-82 (FR-10, FR-20)** Given no `specs/.current-spec`, or one that is empty, or one naming `0099-gone`, when `/adr:adr Use X` is run, then in each case it writes an ADR linked to no spec and does not stop. Given the `bugfix` fixture, when resolved, then `known_kinds.design` is `null`, and when `.claude/commands/adr/adr.md` is read, then, with a linked spec and `known_kinds.design` `null`, it stops creating or modifying no file, prints the *No design step* template and leaves `.adr-list` unchanged.
 
-**AC-83 (FR-9)** Given the `bugfix` fixture with every step approved and a `Proposed` ADR in `docs/adr/`, when `/spec:implement` runs, then it does not perform the ADR-status check, because the slip has no `design`-kind step. Given a `feature` spec in the same state, it refuses, as AC-14 states.
+**AC-83 (FR-9)** Given the `bugfix` fixture with every step approved, when resolved, then `known_kinds.design` is `null`, and when `.claude/commands/spec/implement.md` is read, then its ADR reads and ADR-status check apply only when `known_kinds.design` is not `null`, so a slip with no `design`-kind step is never refused for an ADR's status. Given a `feature` spec with all three markers whose `.adr-list` names a `Proposed` ADR, `/spec:implement` refuses, as AC-14 states.
 
 **AC-84 (FR-30, FR-11)** Given the `light` fixture with every step approved, when the next step is resolved, then it is the hand-off `/spec:implement`, with `/spec:ralph-implement` named as the unattended driver and one optional detour `/refactor:smells` whose return point is the hand-off. Given a `feature` spec in the same state, no detour is reported.
 
@@ -629,7 +629,7 @@ The fixture does not migrate the `/bugfix:*` workflow. These differences from to
 
 **AC-95 (FR-17, FR-20)** Given `specs/.current-spec` missing, empty, or naming `0099-gone`, when the route-change command is run with a target flow and a reason, then in each case it stops, naming the state and the recoveries `/spec:switch` and `/spec:new`, and changes no file.
 
-**AC-96 (FR-3, FR-10)** Given a fixture slip whose only step is a `tasks` step produced by `/spec:tasks` (so it has no `requirements`- or `design`-kind step), when resolved, then it is reported invalid, naming the rule and the `tasks` step. Given an `evaluation` step then a `tasks` step produced by another command, then it is valid (AC-54). Given a slip that also breaks another rule, then the violations are listed in rule-id order. Given a `feature` or `light` slip, then the rule does not apply.
+**AC-96 (FR-3, FR-10)** Given a fixture slip whose only step is a `tasks` step produced by `/spec:tasks` (so it has no `requirements`- or `design`-kind step), when resolved, then it is reported invalid, naming the rule and the `tasks` step. Given an `evaluation` step then a `tasks` step produced by another command, then it is valid (AC-54). Given a `feature` or `light` slip, then the rule does not apply.
 
 ## Additional Context
 

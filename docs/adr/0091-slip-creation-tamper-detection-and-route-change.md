@@ -265,19 +265,19 @@ The analogue of `/spec:gear` (`gear.md:121-128`). It acts on the current spec, a
 
 #### The write order
 
-The states of a route change. `Abandoned` is the state in which the log has been written and the copy has not: the next run on the same target finds the log's last entry differing from the slip and runs again.
+The states of a route change. `Abandoned` is any state after W1 and before W5. The record is removed first (W1), so a spec with a `.flow` reads as tampered, case (c), until the next run repairs it, and one with none reads as legacy (the W1 row below). The next run does not stop as a no-op when the slip is tampered or the log's last entry differs from the slip (row 5), so it runs again. A tampered or invalid slip is not refused: the command is the recovery for both (rows 3 and 5). A missing reason is asked for, and refuses only when the question is dismissed (row 6).
 
 ```mermaid
 stateDiagram-v2
-    [*] --> OnFlowA
-    OnFlowA --> Checked : route change command run
-    Checked --> Refused : target unusable, no reason, tampered or invalid slip
-    Checked --> NoOp : already on target, slip valid, log consistent
-    Checked --> Installing : otherwise
-    Installing --> Abandoned : stops after log written, before copy
-    Installing --> OnFlowB : log, copy and record written
-    Abandoned --> Installing : rerun, log last entry differs from slip
-    OnFlowB --> [*]
+    [*] --> OnFlow
+    OnFlow --> Checked : route change command run
+    Checked --> Refused : usage error, tooling fault, no current spec, unusable target, or the reason question dismissed
+    Checked --> NoOp : already on target, slip valid, not tampered, log consistent
+    Checked --> Installing : otherwise, including a tampered or invalid slip
+    Installing --> Abandoned : stops after W1, before the record is written
+    Installing --> OnNewFlow : log, copy and record written
+    Abandoned --> Checked : run again, tampered or the log's last entry differs from the slip
+    OnNewFlow --> [*]
     NoOp --> [*]
     Refused --> [*]
 ```

@@ -205,7 +205,7 @@ The states of one approval, from the approver's checks to its closing lines. A f
 ```mermaid
 stateDiagram-v2
     [*] --> Checks
-    Checks --> Refused : not on slip, other approver, artefacts missing
+    Checks --> Refused : invalid or tampered slip, step not on the slip, other approver, no approval table entry, artefacts missing
     Checks --> Questions : on slip and artefacts present
     Questions --> Failed : fault, dismissed question
     Questions --> Actions : every answer kept
