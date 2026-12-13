@@ -44,7 +44,8 @@ public class AwsEmptyWireAttributeTests
         var connection = GatewayFactory.CreateFactory();
         var resources = new AwsTestResourceReaper(connection);
         var name = $"Empty-Attribute-{Guid.NewGuid():N}";
-        var mapping = new WireMessageMapping().Map(WireField.Bag("order-code"), WireTarget.Attribute("partner-id"));
+        var mapping = new WireMessageMapping().Map(WireField.ReplyTo, WireTarget.Bag("reply-address"))
+            .Map(WireField.Bag("order-code"), WireTarget.Attribute("partner-id"));
         var message = new Message(new MessageHeader(Id.Random(), new RoutingKey(name), MessageType.MT_EVENT), new MessageBody("order"));
         message.Header.Bag["order-code"] = "";
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -60,7 +61,7 @@ public class AwsEmptyWireAttributeTests
                     { WireMapping = mapping });
 
             //Act
-            var error = await Assert.ThrowsAsync<ConfigurationException>(() => producer.SendAsync(message, timeout.Token));
+            var error = await Assert.ThrowsAsync<WireMappingException>(() => producer.SendAsync(message, timeout.Token));
 
             //Assert
             Assert.Contains("order-code", error.Message);

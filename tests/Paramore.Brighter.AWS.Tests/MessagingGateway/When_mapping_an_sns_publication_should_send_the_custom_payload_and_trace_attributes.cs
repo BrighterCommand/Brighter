@@ -48,6 +48,7 @@ public class SnsWireMappingTests
         var topicName = reaper.TrackTopic($"Wire-Writer-{Guid.NewGuid():N}");
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var mapping = new WireMessageMapping()
+            .Map(WireField.ReplyTo, WireTarget.Bag("reply-address"))
             .Map(WireField.TraceState, WireTarget.Attribute("legacy-state"))
             .Map(WireField.Baggage, WireTarget.Attribute("legacy-bag"));
         var subscription = new SqsSubscription(new SubscriptionName(queueName), new ChannelName(queueName),

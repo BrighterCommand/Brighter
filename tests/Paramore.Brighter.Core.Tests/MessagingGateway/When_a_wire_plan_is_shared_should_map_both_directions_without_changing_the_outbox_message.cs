@@ -173,7 +173,7 @@ public class WireMessageMappingTests
         var error = Record.Exception(() => mapping.Write(message));
 
         //Assert
-        Assert.IsType<JsonException>(error);
+        Assert.IsType<JsonException>(Assert.IsType<WireMappingException>(error).InnerException);
     }
 
     [Fact]

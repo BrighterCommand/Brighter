@@ -58,6 +58,7 @@ public class SqsTraceParentAttributeMappingTests
             var publication = new SqsPublication(new ChannelName(queue.QueueUrl), findQueueBy: QueueFindBy.Url)
             {
                 WireMapping = new WireMessageMapping()
+                    .Map(WireField.ReplyTo, WireTarget.Bag("reply-address"))
                     .Map(WireField.TraceParent, WireTarget.Attribute(ATTRIBUTE_NAME))
             };
             using var span = source.StartActivity("publish", ActivityKind.Producer);

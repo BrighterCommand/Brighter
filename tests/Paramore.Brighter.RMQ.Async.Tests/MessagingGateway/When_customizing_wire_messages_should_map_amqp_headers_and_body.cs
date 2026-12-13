@@ -105,7 +105,7 @@ public class RmqWireMappingTests
         var error = await Record.ExceptionAsync(() => producer.SendAsync(message));
 
         //Assert
-        Assert.IsType<InvalidOperationException>(error);
+        Assert.IsType<WireMappingException>(error);
     }
 
     public enum MappingFailure
@@ -138,6 +138,8 @@ public class RmqWireMappingTests
             MapToWire = (brighter, wire) =>
             {
                 Assert.Equal(brighter.Header.CorrelationId.Value, wire.Properties.Headers!["partner-reference"]);
+                if (failure == MappingFailure.Exception)
+                    wire.Properties.MessageId = null;
                 wire.Properties.Headers!["external-id"] = brighter.Id.Value;
                 return new RmqWireMessage(wire.Properties, Encoding.UTF8.GetBytes("foreign body"));
             }
@@ -158,6 +160,9 @@ public class RmqWireMappingTests
                 if (failure == MappingFailure.Exception)
                 {
                     wire.Properties.MessageId = "partially normalized id";
+                    ((byte[])wire.Properties.Headers![HeaderNames.CLOUD_EVENTS_ID]!)[0] = 0;
+                    if (System.Runtime.InteropServices.MemoryMarshal.TryGetArray(wire.Body, out var payload))
+                        payload.Array![payload.Offset] = 0;
                     throw new FormatException("Unknown message format");
                 }
                 if (failure == MappingFailure.InvalidContentType)

@@ -46,7 +46,7 @@ public class FlattenedWireBagTests
 
         //Act
         var projected = mapping.Write(message, out var attributes);
-        mapping.RemoveStaleFlattenedBagEntries(projected.Header.Bag,
+        mapping.Gateway.RemoveStaleFlattenedBagEntries(projected.Header.Bag,
             (WireField.Subject, "subject"), (WireField.CorrelationId, "correlation"));
 
         //Assert
@@ -67,7 +67,7 @@ public class FlattenedWireBagTests
             .Map(WireField.Subject, WireTarget.Bag("x-state"));
 
         //Act
-        var error = Assert.Throws<ConfigurationException>(mapping.ValidateDistinctBagAndAttributeTargets);
+        var error = Assert.Throws<ConfigurationException>(mapping.Gateway.ValidateDistinctBagAndAttributeTargets);
 
         //Assert
         Assert.Contains("x-state", error.Message);

@@ -62,7 +62,8 @@ public class SqsOutboxWireTraceTests
         var reaper = new AwsTestResourceReaper(connection);
         var name = reaper.TrackQueue($"Outbox-Trace-{Guid.NewGuid():N}");
         var topic = new RoutingKey(name);
-        var mapping = new WireMessageMapping().Map(WireField.TraceParent, WireTarget.Attribute(ALIAS))
+        var mapping = new WireMessageMapping().Map(WireField.ReplyTo, WireTarget.Bag("reply-address"))
+                    .Map(WireField.TraceParent, WireTarget.Attribute(ALIAS))
             .Map(WireField.MessageId, WireTarget.Body("orderId"));
         using var sqs = new AWSClientFactory(connection).CreateSqsClient();
         try

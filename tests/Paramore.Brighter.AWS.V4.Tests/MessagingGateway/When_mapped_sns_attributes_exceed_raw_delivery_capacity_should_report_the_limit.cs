@@ -23,12 +23,7 @@ THE SOFTWARE. */
 
 #endregion
 
-using System;
-using System.Threading;
-using System.Threading.Tasks;
-using Paramore.Brighter.AWS.V4.Tests.Helpers;
 using Paramore.Brighter.MessagingGateway.AWSSQS.V4;
-using Paramore.Brighter.Observability;
 using Xunit;
 
 namespace Paramore.Brighter.AWS.V4.Tests.MessagingGateway;
@@ -37,38 +32,17 @@ namespace Paramore.Brighter.AWS.V4.Tests.MessagingGateway;
 public class SnsWireAttributeCapacityTests
 {
     [Fact]
-    public async Task When_mapped_sns_attributes_exceed_raw_delivery_capacity_should_report_the_limit()
+    public void When_mapped_sns_attributes_exceed_raw_delivery_capacity_should_report_the_limit()
     {
-        //Arrange
-        var connection = GatewayFactory.CreateFactory();
-        var reaper = new AwsTestResourceReaper(connection);
-        var topic = reaper.TrackTopic($"Attribute-Limit-{Guid.NewGuid():N}");
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        try
-        {
-            using var sns = new AWSClientFactory(connection).CreateSnsClient();
-            var arn = (await sns.CreateTopicAsync(topic, timeout.Token)).TopicArn;
-            using var producer = new SnsMessageProducer(connection, new SnsPublication(topicArn: arn)
-            {
-                WireMapping = new WireMessageMapping()
-                    .Map(WireField.TraceParent, WireTarget.Attribute("parent"))
-                    .Map(WireField.TraceState, WireTarget.Attribute("state"))
-                    .Map(WireField.Baggage, WireTarget.Attribute("context"))
-            });
-            var message = new Message(new MessageHeader(Id.Random(), new RoutingKey(topic), MessageType.MT_EVENT,
-                correlationId: Id.Random(), replyTo: new RoutingKey("reply"),
-                traceParent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
-                traceState: "orders=west", baggage: Baggage.FromString("tenant=demo")), new MessageBody("order"));
+        var mapping = new WireMessageMapping()
+            .Map(WireField.TraceParent, WireTarget.Attribute("parent"))
+            .Map(WireField.TraceState, WireTarget.Attribute("state"))
+            .Map(WireField.Baggage, WireTarget.Attribute("context"));
 
-            //Act
-            var failure = await Assert.ThrowsAsync<ConfigurationException>(() => producer.SendAsync(message, timeout.Token));
+        //Act
+        var failure = Assert.Throws<ConfigurationException>(() => new SnsPublication() { WireMapping = mapping });
 
-            //Assert
-            Assert.Contains("ten", failure.Message);
-        }
-        finally
-        {
-            await reaper.ReapAsync();
-        }
+        //Assert
+        Assert.Contains("10", failure.Message);
     }
 }

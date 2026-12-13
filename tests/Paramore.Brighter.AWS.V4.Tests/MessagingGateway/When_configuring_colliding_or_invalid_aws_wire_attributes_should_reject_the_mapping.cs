@@ -42,7 +42,8 @@ public class AwsTraceAttributeNameTests
     {
         //Arrange
         var mapping = new WireMessageMapping()
-            .Map(WireField.TraceParent, WireTarget.Attribute("partner-trace"));
+            .Map(WireField.ReplyTo, WireTarget.Bag("reply-address"))
+                    .Map(WireField.TraceParent, WireTarget.Attribute("partner-trace"));
 
         //Act
         var publication = new SqsPublication { WireMapping = mapping };
