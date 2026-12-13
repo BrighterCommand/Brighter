@@ -80,7 +80,7 @@ public class GcpStreamMessageGatewayProvider
                 cfg.EmulatorDetection = EmulatorDetection.EmulatorOrProduction;
             },
         };
-        _channelFactory = new GcpPubSubChannelFactory(_connection, loggerFactory: NullLoggerFactory.Instance);
+        _channelFactory = new GcpPubSubChannelFactory(_connection, loggerFactory: Initializer.Factory);
         _scheduler = new ConformanceHarnessMessageScheduler(RepublishToPubSub);
     }
 

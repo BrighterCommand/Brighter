@@ -44,6 +44,7 @@ public class DispatchBuilderWithNamedGateway
         var consumerFactory = new RocketMessageConsumerFactory(connection, loggerFactory: NullLoggerFactory.Instance);
 
         var container = new ServiceCollection();
+        container.AddLogging();
         var tracer = new BrighterTracer(TimeProvider.System);
         var instrumentationOptions = InstrumentationOptions.All;
 

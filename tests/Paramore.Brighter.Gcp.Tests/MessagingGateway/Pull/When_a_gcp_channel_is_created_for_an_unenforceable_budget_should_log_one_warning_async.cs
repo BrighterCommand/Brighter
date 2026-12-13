@@ -75,7 +75,7 @@ public class GcpChannelUnenforceableBudgetWarningAsyncTests
         var channelName = new ChannelName($"gen-budget-{Guid.NewGuid():N}");
 
         var connection = CreateConnection();
-        var channelFactory = new GcpPubSubChannelFactory(connection: connection, loggerFactory: Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
+        var channelFactory = new GcpPubSubChannelFactory(connection: connection, loggerFactory: Initializer.Factory);
 
         var subscription = new GcpPubSubSubscription<MyCommand>(
             subscriptionName: new SubscriptionName(channelName),
@@ -134,7 +134,7 @@ public class GcpChannelUnenforceableBudgetWarningAsyncTests
         var dlqChannelName = new ChannelName(dlqTopicName.Value);
 
         var connection = CreateConnection();
-        var channelFactory = new GcpPubSubChannelFactory(connection: connection, loggerFactory: Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
+        var channelFactory = new GcpPubSubChannelFactory(connection: connection, loggerFactory: Initializer.Factory);
 
         var subscription = new GcpPubSubSubscription<MyCommand>(
             subscriptionName: new SubscriptionName(channelName),

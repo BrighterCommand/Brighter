@@ -38,7 +38,7 @@ public class AzureServiceBusLockLoggingTests
 {
     private static readonly InMemoryServiceBusLogProvider s_logs = new();
 
-    private static readonly Microsoft.Extensions.Logging.ILoggerFactory s_factory = Microsoft.Extensions.Logging.LoggerFactory.Create(builder => builder.AddProvider(s_logs));
+    private static readonly Microsoft.Extensions.Logging.ILoggerFactory s_factory = Microsoft.Extensions.Logging.LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Debug).AddProvider(s_logs));
 
     [Fact]
     public async Task When_transient_failures_continue_until_lock_loss_should_warn_once_and_log_retries_at_debug()

@@ -131,7 +131,7 @@ public class GcpStreamBudgetExhaustedDlqProactorTests
                 PublisherConfiguration = cfg => { cfg.EmulatorDetection = EmulatorDetection.EmulatorOrProduction; },
                 SubscriptionManagerConfiguration = cfg => { cfg.EmulatorDetection = EmulatorDetection.EmulatorOrProduction; },
             };
-            readerChannelFactory = new GcpPubSubChannelFactory(connection: readerConnection, loggerFactory: Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
+            readerChannelFactory = new GcpPubSubChannelFactory(connection: readerConnection, loggerFactory: Initializer.Factory);
 
             readingSubscription = new GcpPubSubSubscription<ConformanceDeferredCommand>(
                 subscriptionName: new SubscriptionName(readingChannelName),

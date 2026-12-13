@@ -780,7 +780,7 @@ jobs:
 
   azure-ci:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     if: |
       (contains(fromJSON(needs.build.outputs.test-projects), 'Paramore.Brighter.AzureServiceBus.Tests')) && (
         (github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'master')) ||

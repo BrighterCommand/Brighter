@@ -29,6 +29,7 @@ public class DispatchBuilderTests
         var connection = GatewayFactory.CreateConnection();
         var consumerFactory = new RocketMessageConsumerFactory(connection, loggerFactory: NullLoggerFactory.Instance);
         var container = new ServiceCollection();
+        container.AddLogging();
 
         var tracer = new BrighterTracer(TimeProvider.System);
         const InstrumentationOptions instrumentationOptions = InstrumentationOptions.All;
