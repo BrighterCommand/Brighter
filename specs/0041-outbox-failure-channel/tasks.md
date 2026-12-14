@@ -1542,14 +1542,14 @@ ADR: "How the archiver finds expired messages", "How a max age too short for the
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
   - Commit as `test:`.
 
-- [ ] **STRUCTURAL: 40 — A query of its own for expired messages**
+- [x] **STRUCTURAL: 40 — A query of its own for expired messages**
   - Depends on: 37A
   - Needed by: 41
   - Change: add `PagedExpiredCommand` to `IRelationalDatabaseOutboxExpiryQueries`. Each of the five dialects returns the text of its `PagedOutstandingCommand`. `RelationDatabaseOutbox` uses it in place of that command when `OnlyExpiredArgsKey` is given, sync and async. The member has XML documentation, and the span attributes of `ReadOutstandingMessages` and `ReadOutstandingMessagesAsync` name the command that runs.
   - No behaviour change, so no new test. The existing suites stay green, the store suites included, in Docker and on the Spanner emulator.
   - Commit as `refactor:`.
 
-- [ ] **TEST + IMPLEMENT: 41 — PostgreSql, MySql, Sqlite and Spanner read expired messages oldest first**
+- [x] **TEST + IMPLEMENT: 41 — PostgreSql, MySql, Sqlite and Spanner read expired messages oldest first**
   - Depends on: 40
   - Test location: the `Outbox/Text` folder of the Sqlite, PostgresSQL and MySQL test projects, and `Outbox/SpannerText` of `Paramore.Brighter.Gcp.Tests`
   - Test files, one per store (AC-61): `When_reading_more_expired_messages_than_a_page_should_return_the_oldest.cs`
@@ -1559,7 +1559,7 @@ ADR: "How the archiver finds expired messages", "How a max age too short for the
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should: order `PagedExpiredCommand` ascending in the four dialects. `PagedOutstandingCommand` does not change.
 
-- [ ] **CHARACTERISE: 41A — Stores that already read expired messages oldest first, and the sweep's order**
+- [x] **CHARACTERISE: 41A — Stores that already read expired messages oldest first, and the sweep's order**
   - Depends on: 41
   - **41A.1** MsSql, `When_reading_more_expired_messages_than_a_page_should_return_the_oldest.cs`, in `tests/Paramore.Brighter.MSSQL.Tests/Outbox/Text`
     - **USE COMMAND**: `/tdd:test-first when reading more expired messages than a page should return the oldest`
