@@ -120,6 +120,10 @@ namespace Paramore.Brighter
         /// <remarks>
         /// When several publications share a topic, the topic uses the smallest positive age among them, and a
         /// publication with no limit does not lift it; see <see cref="OutboxMaxAges"/>.
+        /// <para>
+        /// A sweep sends only messages at least as old as the sweeper's minimum message age, so keep this age longer
+        /// than that. When it starts, <c>TimedOutboxSweeper</c> logs a warning for each topic whose age is not longer.
+        /// </para>
         /// </remarks>
         public TimeSpan? MaxAge { get; set; }
 
