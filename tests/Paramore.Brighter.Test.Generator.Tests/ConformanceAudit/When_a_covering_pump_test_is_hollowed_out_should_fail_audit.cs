@@ -10,28 +10,15 @@ namespace Paramore.Brighter.Test.Generator.Tests.ConformanceAudit;
 /// Audit tests enforcing that a pump test the ledger leans on still asserts something.
 /// </summary>
 /// <remarks>
-/// <para>
-/// Matching a file name proves a test has not been deleted or moved. It does not prove the test
-/// still does anything: strip the assertions out of a covering test and it keeps its name, keeps
-/// passing, and stops proving the pump's half of the claim. Every conformance cell stays green
-/// while the composite claim quietly becomes false — the same failure as deletion, wearing the
-/// name of the test it replaced.
-/// </para>
-/// <para>
-/// So a covering file must still assert. The bar is deliberately the lowest one that distinguishes
-/// a test from an empty method, because the audit cannot judge whether an assertion is a
-/// <em>good</em> one; that remains a code-review concern. What it can do is refuse to count a test
-/// body with nothing in it.
-/// </para>
+/// A covering test stripped of its assertions keeps its name and keeps passing, so a file-name match
+/// alone would count it as coverage. See <see cref="PumpCoverageAudit"/>.
 /// </remarks>
 public class HollowedOutPumpTestAuditTests
 {
     [Fact]
     public void When_a_covering_pump_test_is_hollowed_out_should_fail_audit()
     {
-        // Arrange — every required behaviour covered in both pump variants, except that the
-        // Proactor half of the requeue-count threshold kept its name and its [Fact] while its
-        // assertions were taken out
+        // Arrange
         var hollowed = "requeue count threshold reached";
         var repoRoot = BuildSyntheticRepo(hollowingTheProactorHalfOf: hollowed);
 
@@ -40,8 +27,7 @@ public class HollowedOutPumpTestAuditTests
             // Act
             var result = PumpCoverageAudit.CheckCoverage(repoRoot);
 
-            // Assert — the audit names the hollowed test rather than counting its file name as
-            // coverage, and says which file to go and look at
+            // Assert
             Assert.True(
                 result.Violations.Any(v =>
                     v.Kind == "PumpBehaviourCoverageHollowedOut"
@@ -50,7 +36,6 @@ public class HollowedOutPumpTestAuditTests
                 $"Expected a PumpBehaviourCoverageHollowedOut violation for '{hollowed}' but got:\n"
                 + FormatViolations(result.Violations));
 
-            // Assert — the behaviours whose tests still assert are not reported
             Assert.DoesNotContain(result.Violations, v => v.Behaviour != hollowed);
         }
         finally
@@ -61,11 +46,6 @@ public class HollowedOutPumpTestAuditTests
 
     // ── helpers ───────────────────────────────────────────────────────────────
 
-    /// <summary>
-    /// Builds a minimal repo whose MessageDispatch tree carries an asserting test in both pump
-    /// variants for every required behaviour, except that the Proactor half of the behaviour named
-    /// in <paramref name="hollowingTheProactorHalfOf"/> is left with its name and no assertions.
-    /// </summary>
     private static string BuildSyntheticRepo(string hollowingTheProactorHalfOf)
     {
         var repoRoot = Path.Combine(
@@ -91,11 +71,6 @@ public class HollowedOutPumpTestAuditTests
         return repoRoot;
     }
 
-    /// <summary>
-    /// Writes a canary test file that either asserts or has had its assertions removed while
-    /// keeping its name and its <c>[Fact]</c> — the shape a test hollowed out in place actually
-    /// takes.
-    /// </summary>
     private static void WriteTest(string directory, string testName, bool asserting) =>
         File.WriteAllText(
             Path.Combine(directory, $"{testName}.cs"),

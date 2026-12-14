@@ -23,6 +23,9 @@ public class WhenGeneratingNackTestShouldEmitRedeliveryAndTwoMessageVariantBothV
     // One message for the single-message fact, two for the two-message fact.
     private const int DISTINCTLY_BUILT_MESSAGES = 3;
 
+    // The single-message fact waits for the redelivery, the two-message fact for both messages.
+    private const int ARRIVAL_WAITS = 2;
+
     private readonly string _testDirectory;
     private readonly ILogger<Generators.MessagingGatewayGenerator> _logger;
 
@@ -90,7 +93,7 @@ public class WhenGeneratingNackTestShouldEmitRedeliveryAndTwoMessageVariantBothV
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
         var pollLoops = GeneratedPollLoops.In(content);
-        Assert.NotEmpty(pollLoops);
+        Assert.Equal(ARRIVAL_WAITS, pollLoops.Count);
         Assert.All(pollLoops, loop => Assert.Equal(ChannelArrival, loop));
     }
 

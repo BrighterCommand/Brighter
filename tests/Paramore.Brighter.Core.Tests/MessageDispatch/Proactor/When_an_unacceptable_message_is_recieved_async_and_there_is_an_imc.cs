@@ -37,6 +37,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor;
 public class AsyncMessagePumpUnacceptableMessageInvalidMessageChannelTests
 {
     private const string Channel = "MyChannel";
+    private readonly DrainSignal _drain = new();
     private readonly IAmAMessagePump _messagePump;
     private readonly ChannelAsync _channel;
     private readonly InternalBus _bus;
@@ -52,7 +53,7 @@ public class AsyncMessagePumpUnacceptableMessageInvalidMessageChannelTests
 
         _channel = new ChannelAsync(
             new(Channel), _routingKey,
-            new InMemoryMessageConsumer(_routingKey, _bus, _timeProvider, invalidMessageTopic: _invalidMessageKey, ackTimeout: TimeSpan.FromMilliseconds(1000))
+            _drain.Observe(new InMemoryMessageConsumer(_routingKey, _bus, _timeProvider, invalidMessageTopic: _invalidMessageKey, ackTimeout: TimeSpan.FromMilliseconds(1000)))
         );
 
         var messageMapperRegistry = new MessageMapperRegistry(
@@ -63,7 +64,7 @@ public class AsyncMessagePumpUnacceptableMessageInvalidMessageChannelTests
         _messagePump = new ServiceActivator.Proactor(commandProcessor, (message) => typeof(MyEvent),
             messageMapperRegistry, null, new InMemoryRequestContextFactory(), _channel)
         {
-            Channel = _channel, TimeOut = TimeSpan.FromMilliseconds(5000), RequeueCount = 3
+            Channel = _channel, TimeOut = TimeSpan.FromMilliseconds(5000), EmptyChannelDelay = TimeSpan.FromMilliseconds(10), RequeueCount = 3
         };
 
         var myMessage = JsonSerializer.Serialize(new MyEvent());
@@ -79,7 +80,7 @@ public class AsyncMessagePumpUnacceptableMessageInvalidMessageChannelTests
     public async Task When_An_Unacceptable_Message_Is_Recieved()
     {
         var task = Task.Factory.StartNew(() => _messagePump.Run(), TaskCreationOptions.LongRunning);
-        await Task.Delay(1000); // slopwatch:suppress SW004 - message pump runs on background thread with no sync point
+        await _drain.WhenDrainedAsync(_routingKey, task);
 
         _timeProvider.Advance(TimeSpan.FromSeconds(2)); //This will trigger requeue of not acked/rejected messages
 

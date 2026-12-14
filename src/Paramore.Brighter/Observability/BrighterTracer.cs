@@ -38,6 +38,7 @@ namespace Paramore.Brighter.Observability;
 /// </summary>
 public class BrighterTracer : IAmABrighterTracer
 {
+    internal const string ActiveClearBatchProperty = "Paramore.Brighter.ActiveClearBatch";
     internal const string RECEIVED_MESSAGE = "Paramore.Brighter.ReceivedMessage";
     private const string PreviousActivityCustomPropertyName = "Paramore.Brighter.PreviousActivity";
     private readonly TimeProvider _timeProvider;
@@ -65,6 +66,14 @@ public class BrighterTracer : IAmABrighterTracer
     public void Dispose()
     {
         ActivitySource.Dispose();
+    }
+
+    internal static void RecordCancellation(Activity? span)
+    {
+        if (span is null || span.GetCustomProperty(BrighterSemanticConventions.CancelledEvent) is not null) return;
+
+        span.SetCustomProperty(BrighterSemanticConventions.CancelledEvent, true);
+        span.AddEvent(new ActivityEvent(BrighterSemanticConventions.CancelledEvent));
     }
 
     /// <summary>
@@ -863,7 +872,7 @@ public class BrighterTracer : IAmABrighterTracer
         var previousActivity = span.GetCustomProperty(PreviousActivityCustomPropertyName) as Activity;
         var shouldRestorePreviousActivity = previousActivity is not null && Activity.Current == span;
 
-        if (span.Status == ActivityStatusCode.Unset)
+        if (span.Status == ActivityStatusCode.Unset && span.GetCustomProperty(BrighterSemanticConventions.CancelledEvent) is null)
             span.SetStatus(ActivityStatusCode.Ok);
         span.SetEndTime(_timeProvider.GetUtcNow().UtcDateTime);
         span.Dispose();

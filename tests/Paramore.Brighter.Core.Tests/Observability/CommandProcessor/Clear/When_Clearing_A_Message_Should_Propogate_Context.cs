@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
@@ -103,7 +104,7 @@ public class MessageDispatchPropogateContextTests
     }
 
     [Fact]
-    public async Task When_Producing_A_Message_Should_Propagate_Context()
+    public void When_Producing_A_Message_Should_Propagate_Context()
     {
         //arrange
         var parentActivity = new ActivitySource("Paramore.Brighter.Tests").StartActivity("MessageDispatchPropogateContextTests");
@@ -121,7 +122,8 @@ public class MessageDispatchPropogateContextTests
         context.Span = parentActivity;
         _commandProcessor.ClearOutbox([messageId], context);
 
-        await Task.Delay(3000);     //allow bulk clear to run -- can make test fragile
+        //wait for the clear to reach the bus
+        SpinWait.SpinUntil(() => _internalBus.Stream(_routingKey).Any(m => m.Id == messageId), TimeSpan.FromSeconds(5));
         
         parentActivity?.Stop();
         

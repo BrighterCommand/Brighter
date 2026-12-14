@@ -17,19 +17,13 @@ namespace Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates;
 /// </summary>
 public class GeneratingEverywhereShouldEmitSkippedCanonicalSuiteTests
 {
-    // A regression guard: wiring a new configuration changes it.
-    private const int EXPECTED_WIRED_CONFIGURATION_COUNT = 27;
-
     private readonly string _repoRoot;
     private readonly IReadOnlyList<string> _reactorGeneratedDirs;
     private readonly IReadOnlyList<string> _proactorGeneratedDirs;
 
     public GeneratingEverywhereShouldEmitSkippedCanonicalSuiteTests()
     {
-        _repoRoot = FindRepoRoot(AppContext.BaseDirectory)
-            ?? throw new InvalidOperationException(
-                "Could not locate repo root from AppContext.BaseDirectory. " +
-                "Expected to walk up and find 'tests/Paramore.Brighter.Kafka.Tests'.");
+        _repoRoot = TestRepository.FindRepoRoot();
 
         var testsRoot = Path.Combine(_repoRoot, "tests");
 
@@ -41,8 +35,8 @@ public class GeneratingEverywhereShouldEmitSkippedCanonicalSuiteTests
     public void When_generating_everywhere_should_find_all_wired_configurations()
     {
         // Assert
-        Assert.Equal(EXPECTED_WIRED_CONFIGURATION_COUNT, _reactorGeneratedDirs.Count);
-        Assert.Equal(EXPECTED_WIRED_CONFIGURATION_COUNT, _proactorGeneratedDirs.Count);
+        Assert.Equal(TestRepository.EXPECTED_WIRED_CONFIGURATION_COUNT, _reactorGeneratedDirs.Count);
+        Assert.Equal(TestRepository.EXPECTED_WIRED_CONFIGURATION_COUNT, _proactorGeneratedDirs.Count);
     }
 
     [Fact]
@@ -154,19 +148,6 @@ public class GeneratingEverywhereShouldEmitSkippedCanonicalSuiteTests
         while (dir != null)
         {
             if (File.Exists(Path.Combine(dir.FullName, "test-configuration.json")))
-                return dir.FullName;
-            dir = dir.Parent;
-        }
-        return null;
-    }
-
-    private static string? FindRepoRoot(string startDir)
-    {
-        var dir = new DirectoryInfo(startDir);
-        while (dir != null)
-        {
-            var marker = Path.Combine(dir.FullName, "tests", "Paramore.Brighter.Kafka.Tests");
-            if (Directory.Exists(marker))
                 return dir.FullName;
             dir = dir.Parent;
         }

@@ -339,37 +339,11 @@ namespace Paramore.Brighter
 
         /// <inheritdoc />
         public string Send<TRequest>(DateTimeOffset at, TRequest command, RequestContext? requestContext = null) where TRequest : class, IRequest
-        { 
-            var span = _tracer?.CreateSpan(CommandProcessorSpanOperation.Scheduler, command, requestContext?.Span, options: _instrumentationOptions);
-            try
-            {
-                var scheduler = (IAmARequestSchedulerSync)_schedulerFactory.CreateSync(this);
-                return scheduler is IAmARequestSchedulerSyncWithContext contextScheduler
-                    ? contextScheduler.Schedule(command, RequestSchedulerType.Send, at, requestContext)
-                    : scheduler.Schedule(command, RequestSchedulerType.Send, at);
-            }
-            finally
-            {
-                _tracer?.EndSpan(span);
-            }
-        }
+            => Schedule(command, RequestSchedulerType.Send, at, requestContext);
 
         /// <inheritdoc />
         public string Send<TRequest>(TimeSpan delay, TRequest command, RequestContext? requestContext = null) where TRequest : class, IRequest
-        {
-            var span = _tracer?.CreateSpan(CommandProcessorSpanOperation.Scheduler, command, requestContext?.Span, options: _instrumentationOptions);
-            try
-            {
-                var scheduler = _schedulerFactory.CreateSync(this);
-                return scheduler is IAmARequestSchedulerSyncWithContext contextScheduler
-                    ? contextScheduler.Schedule(command, RequestSchedulerType.Send, delay, requestContext)
-                    : scheduler.Schedule(command, RequestSchedulerType.Send, delay);
-            }
-            finally
-            {
-                _tracer?.EndSpan(span);
-            }
-        }
+            => Schedule(command, RequestSchedulerType.Send, delay, requestContext);
 
         /// <summary>
         /// Sends the specified command.
@@ -380,6 +354,10 @@ namespace Paramore.Brighter
         /// <param name="continueOnCapturedContext">Should we use the calling thread's synchronization context when continuing or a default thread synchronization context. Defaults to false</param>
         /// <param name="cancellationToken">Allows the sender to cancel the request pipeline. Optional</param>
         /// <returns>awaitable <see cref="Task"/>.</returns>
+        /// <remarks>
+        /// When a handler observes caller-requested cancellation, the send span records
+        /// <see cref="BrighterSemanticConventions.CancelledEvent"/> and its status stays unset.
+        /// </remarks>
         public async Task SendAsync<T>(
             T command, 
             RequestContext? requestContext = null, 
@@ -411,7 +389,7 @@ namespace Paramore.Brighter
             }
             catch (Exception e)
             {
-                _tracer?.AddExceptionToSpan(span, [e]);
+                _tracer?.RecordException(span, e, cancellationToken);
                 throw;
             }
             finally
@@ -421,40 +399,14 @@ namespace Paramore.Brighter
         }
 
         /// <inheritdoc />
-        public async Task<string> SendAsync<TRequest>(DateTimeOffset at, TRequest command, RequestContext? requestContext = null,
+        public Task<string> SendAsync<TRequest>(DateTimeOffset at, TRequest command, RequestContext? requestContext = null,
             bool continueOnCapturedContext = true, CancellationToken cancellationToken = default) where TRequest : class, IRequest
-        {
-            var span = _tracer?.CreateSpan(CommandProcessorSpanOperation.Scheduler, command, requestContext?.Span, options: _instrumentationOptions);
-            try
-            {
-                var scheduler = _schedulerFactory.CreateAsync(this);
-                return scheduler is IAmARequestSchedulerAsyncWithContext contextScheduler
-                    ? await contextScheduler.ScheduleAsync(command, RequestSchedulerType.Send, at, requestContext, cancellationToken)
-                    : await scheduler.ScheduleAsync(command, RequestSchedulerType.Send, at, cancellationToken);
-            }
-            finally
-            {
-                _tracer?.EndSpan(span);
-            }
-        }
+            => ScheduleAsync(command, RequestSchedulerType.Send, at, requestContext, cancellationToken);
 
         /// <inheritdoc />
-        public async Task<string> SendAsync<TRequest>(TimeSpan delay, TRequest command, RequestContext? requestContext = null,
+        public Task<string> SendAsync<TRequest>(TimeSpan delay, TRequest command, RequestContext? requestContext = null,
             bool continueOnCapturedContext = true, CancellationToken cancellationToken = default) where TRequest : class, IRequest
-        {
-            var span = _tracer?.CreateSpan(CommandProcessorSpanOperation.Scheduler, command, requestContext?.Span, options: _instrumentationOptions);
-            try
-            {
-                var scheduler = _schedulerFactory.CreateAsync(this);
-                return scheduler is IAmARequestSchedulerAsyncWithContext contextScheduler
-                    ? await contextScheduler.ScheduleAsync(command, RequestSchedulerType.Send, delay, requestContext, cancellationToken)
-                    : await scheduler.ScheduleAsync(command, RequestSchedulerType.Send, delay, cancellationToken);
-            }
-            finally
-            {
-                _tracer?.EndSpan(span);
-            }
-        }
+            => ScheduleAsync(command, RequestSchedulerType.Send, delay, requestContext, cancellationToken);
 
         /// <summary>
         /// Publishes the specified event. We expect zero or more handlers. The events are handled synchronously, in turn
@@ -496,27 +448,31 @@ namespace Paramore.Brighter
                 AssertRequiredHandlerFound<T>(handlerCount, requireHandler);
 
                 var exceptions = new ConcurrentBag<Exception>();
-                Parallel.ForEach(handlerChain, (handleRequests) =>
+                Parallel.ForEach(handlerChain, handler =>
                 {
+                    Activity? handlerSpan = null;
                     try
                     {
-                        var handlerName = handleRequests.Name.ToString();
-                        handlerSpans[handlerName] = _tracer?.CreateSpan(CommandProcessorSpanOperation.Publish, @event, span, options: _instrumentationOptions)!;
-                        if(handleRequests.Context is not null)
-                            handleRequests.Context.Span = handlerSpans[handlerName];
+                        handlerSpan = CreatePublishHandlerSpan(@event, span, handler.Name, handlerSpans);
+                        if (handler.Context is not null)
+                            handler.Context.Span = handlerSpan;
                         using (AmbientScopeSuppression.Suppress())
                         {
-                            handleRequests.Handle(@event);
+                            handler.Handle(@event);
                         }
-                        if(handleRequests.Context is not null)
-                            handleRequests.Context.Span = span;
                     }
                     catch (Exception e)
                     {
                         exceptions.Add(e);
+                        _tracer?.AddExceptionToSpan(handlerSpan, [e]);
+                    }
+                    finally
+                    {
+                        if (handler.Context is not null)
+                            handler.Context.Span = span;
                     }
                 });
-                
+
                 _tracer?.LinkSpans(handlerSpans);
 
                 if (exceptions.Any())
@@ -536,37 +492,11 @@ namespace Paramore.Brighter
 
         /// <inheritdoc />
         public string Publish<TRequest>(DateTimeOffset at, TRequest @event, RequestContext? requestContext = null) where TRequest : class, IRequest
-        {
-            var span = _tracer?.CreateSpan(CommandProcessorSpanOperation.Scheduler, @event, requestContext?.Span, options: _instrumentationOptions);
-            try
-            {
-                var scheduler = _schedulerFactory.CreateSync(this);
-                return scheduler is IAmARequestSchedulerSyncWithContext contextScheduler
-                    ? contextScheduler.Schedule(@event, RequestSchedulerType.Publish, at, requestContext)
-                    : scheduler.Schedule(@event, RequestSchedulerType.Publish, at);
-            }
-            finally
-            {
-                _tracer?.EndSpan(span);
-            }
-        }
+            => Schedule(@event, RequestSchedulerType.Publish, at, requestContext);
 
         /// <inheritdoc />
         public string  Publish<TRequest>(TimeSpan delay, TRequest @event, RequestContext? requestContext = null) where TRequest : class, IRequest
-        {
-            var span = _tracer?.CreateSpan(CommandProcessorSpanOperation.Scheduler, @event, requestContext?.Span, options: _instrumentationOptions);
-            try
-            {
-                var scheduler = _schedulerFactory.CreateSync(this);
-                return scheduler is IAmARequestSchedulerSyncWithContext contextScheduler
-                    ? contextScheduler.Schedule(@event, RequestSchedulerType.Publish, delay, requestContext)
-                    : scheduler.Schedule(@event, RequestSchedulerType.Publish, delay);
-            }
-            finally
-            {
-                _tracer?.EndSpan(span);
-            }
-        }
+            => Schedule(@event, RequestSchedulerType.Publish, delay, requestContext);
 
         /// <summary>
         /// Publishes the specified event. We expect zero or more handlers. The events are handled synchronously and concurrently
@@ -586,6 +516,9 @@ namespace Paramore.Brighter
         /// regardless of observer count. Configured resilience strategies receive
         /// <paramref name="cancellationToken"/> instead of the caller's resilience-context token.
         /// The caller's execution context is left unchanged.
+        /// A handler span records caller-requested cancellation with <see cref="BrighterSemanticConventions.CancelledEvent"/>.
+        /// If every unsuccessful handler was cancelled by the caller, the publish span also records cancellation.
+        /// Any handler fault gives the publish span error status.
         /// </remarks>
         public async Task PublishAsync<T>(
             T @event,
@@ -606,6 +539,7 @@ namespace Paramore.Brighter
             
             await using var builder = new PipelineBuilder<T>(_subscriberRegistry, _handlerFactoryAsync, _inboxConfiguration, isolateSubscribers: true);
             var handlerSpans = new ConcurrentDictionary<string, Activity>();
+            var handlerFaults = new ConcurrentQueue<Exception>();
             try
             {
                 Log.BuildingSendAsyncPipelineForEvent(s_logger, @event.GetType(), @event.Id.Value);
@@ -616,41 +550,29 @@ namespace Paramore.Brighter
                 Log.FoundAsyncHandlerCount(s_logger, handlerCount, @event.GetType(), @event.Id.Value);
                 AssertRequiredHandlerFound<T>(handlerCount, requireHandler);
 
-                var exceptions = new ConcurrentBag<Exception>();
-
                 try
                 {
                     var tasks = new List<Task>();
-                    foreach (var handleRequests in handlerChain)
+                    foreach (var handler in handlerChain)
                     {
-                        handlerSpans[handleRequests.Name.ToString()] = _tracer?.CreateSpan(CommandProcessorSpanOperation.Publish, @event, span, options: _instrumentationOptions)!;
-                        if(handleRequests.Context is not null)
-                            handleRequests.Context.Span = handlerSpans[handleRequests.Name.ToString()];
-                        using (AmbientScopeSuppression.Suppress())
-                        {
-                            tasks.Add(handleRequests.HandleAsync(@event, cancellationToken));
-                        }
-                        if(handleRequests.Context is not null)
-                            handleRequests.Context.Span = span;
+                        tasks.Add(InvokeHandlerAsync(handler));
                     }
-                    
+
                     await Task.WhenAll(tasks).ConfigureAwait(continueOnCapturedContext);
                 }
                 catch (Exception e)
                 {
-                    exceptions.Add(e);
-                }
+                    if (handlerFaults.IsEmpty)
+                        _tracer?.RecordException(span, e, cancellationToken);
+                    else
+                        _tracer?.AddExceptionToSpan(span, handlerFaults);
 
-                _tracer?.LinkSpans(handlerSpans);
-
-                if (exceptions.Any())
-                    _tracer?.AddExceptionToSpan(span, exceptions);
-
-                if (exceptions.Count > 0)
-                {
                     throw new AggregateException(
-                        "Failed to async publish to one more handlers successfully, see inner exceptions for details",
-                        exceptions);
+                        "Failed to async publish to one more handlers successfully, see inner exceptions for details", e);
+                }
+                finally
+                {
+                    _tracer?.LinkSpans(handlerSpans);
                 }
             }
             finally
@@ -658,43 +580,46 @@ namespace Paramore.Brighter
                 _tracer?.EndSpans(handlerSpans);
                 _tracer?.EndSpan(span);
             }
+
+            async Task InvokeHandlerAsync(IHandleRequestsAsync<T> handler)
+            {
+                var handlerSpan = CreatePublishHandlerSpan(@event, span, handler.Name, handlerSpans);
+                if (handler.Context is not null)
+                    handler.Context.Span = handlerSpan;
+
+                try
+                {
+                    using var suppression = AmbientScopeSuppression.Suppress();
+                    await handler.HandleAsync(@event, cancellationToken).ConfigureAwait(continueOnCapturedContext);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    BrighterTracer.RecordCancellation(handlerSpan);
+                    throw;
+                }
+                catch (Exception e)
+                {
+                    handlerFaults.Enqueue(e);
+                    _tracer?.AddExceptionToSpan(handlerSpan, [e]);
+                    throw;
+                }
+                finally
+                {
+                    if (handler.Context is not null)
+                        handler.Context.Span = span;
+                }
+            }
         }
 
         /// <inheritdoc />
-        public async Task<string> PublishAsync<TRequest>(DateTimeOffset at, TRequest @event, RequestContext? requestContext = null,
+        public Task<string> PublishAsync<TRequest>(DateTimeOffset at, TRequest @event, RequestContext? requestContext = null,
             bool continueOnCapturedContext = true, CancellationToken cancellationToken = default) where TRequest : class, IRequest
-        {
-            var span = _tracer?.CreateSpan(CommandProcessorSpanOperation.Scheduler, @event, requestContext?.Span, options: _instrumentationOptions);
-            try
-            {
-                var scheduler = _schedulerFactory.CreateAsync(this);
-                return scheduler is IAmARequestSchedulerAsyncWithContext contextScheduler
-                    ? await contextScheduler.ScheduleAsync(@event, RequestSchedulerType.Publish, at, requestContext, cancellationToken)
-                    : await scheduler.ScheduleAsync(@event, RequestSchedulerType.Publish, at, cancellationToken);
-            }
-            finally
-            {
-                _tracer?.EndSpan(span);
-            }
-        }
+            => ScheduleAsync(@event, RequestSchedulerType.Publish, at, requestContext, cancellationToken);
 
         /// <inheritdoc />
-        public async Task<string> PublishAsync<TRequest>(TimeSpan delay, TRequest @event, RequestContext? requestContext = null,
+        public Task<string> PublishAsync<TRequest>(TimeSpan delay, TRequest @event, RequestContext? requestContext = null,
             bool continueOnCapturedContext = true, CancellationToken cancellationToken = default) where TRequest : class, IRequest
-        {
-            var span = _tracer?.CreateSpan(CommandProcessorSpanOperation.Scheduler, @event, requestContext?.Span, options: _instrumentationOptions);
-            try
-            {
-                var scheduler = _schedulerFactory.CreateAsync(this);
-                return scheduler is IAmARequestSchedulerAsyncWithContext contextScheduler
-                    ? await contextScheduler.ScheduleAsync(@event, RequestSchedulerType.Publish, delay, requestContext, cancellationToken)
-                    : await scheduler.ScheduleAsync(@event, RequestSchedulerType.Publish, delay, cancellationToken);
-            }
-            finally
-            {
-                _tracer?.EndSpan(span);
-            }
-        }
+            => ScheduleAsync(@event, RequestSchedulerType.Publish, delay, requestContext, cancellationToken);
 
         /// <summary>
         /// Posts the specified request. The message is placed on a task queue and into a outbox for reposting in the event of failure.
@@ -723,37 +648,11 @@ namespace Paramore.Brighter
         /// <inheritdoc />
         public string Post<TRequest>(DateTimeOffset at, TRequest request, RequestContext? requestContext = null,
             Dictionary<string, object>? args = null) where TRequest : class, IRequest
-        {
-            var span = _tracer?.CreateSpan(CommandProcessorSpanOperation.Scheduler, request, requestContext?.Span, options: _instrumentationOptions);
-            try
-            {
-                var scheduler = _schedulerFactory.CreateSync(this);
-                return scheduler is IAmARequestSchedulerSyncWithContext contextScheduler
-                    ? contextScheduler.Schedule(request, RequestSchedulerType.Post, at, requestContext)
-                    : scheduler.Schedule(request, RequestSchedulerType.Post, at);
-            }
-            finally
-            {
-                _tracer?.EndSpan(span);
-            } 
-        }
+            => Schedule(request, RequestSchedulerType.Post, at, requestContext);
 
         /// <inheritdoc />
         public string Post<TRequest>(TimeSpan delay, TRequest request, RequestContext? requestContext = null, Dictionary<string, object>? args = null) where TRequest : class, IRequest
-        { 
-            var span = _tracer?.CreateSpan(CommandProcessorSpanOperation.Scheduler, request, requestContext?.Span, options: _instrumentationOptions);
-            try
-            {
-                var scheduler = _schedulerFactory.CreateSync(this);
-                return scheduler is IAmARequestSchedulerSyncWithContext contextScheduler
-                    ? contextScheduler.Schedule(request, RequestSchedulerType.Post, delay, requestContext)
-                    : scheduler.Schedule(request, RequestSchedulerType.Post, delay);
-            }
-            finally
-            {
-                _tracer?.EndSpan(span);
-            }        
-        }
+            => Schedule(request, RequestSchedulerType.Post, delay, requestContext);
 
         /// <summary>
         /// Posts the specified request. The message is placed on a task queue and into a outbox for reposting in the event of failure.
@@ -787,40 +686,14 @@ namespace Paramore.Brighter
         }
 
         /// <inheritdoc />
-        public async Task<string> PostAsync<TRequest>(DateTimeOffset at, TRequest request, RequestContext? requestContext = null,
+        public Task<string> PostAsync<TRequest>(DateTimeOffset at, TRequest request, RequestContext? requestContext = null,
             Dictionary<string, object>? args = null, bool continueOnCapturedContext = true, CancellationToken cancellationToken = default) where TRequest : class, IRequest
-        {
-            var span = _tracer?.CreateSpan(CommandProcessorSpanOperation.Scheduler, request, requestContext?.Span, options: _instrumentationOptions);
-            try
-            {
-                var scheduler = _schedulerFactory.CreateAsync(this);
-                return scheduler is IAmARequestSchedulerAsyncWithContext contextScheduler
-                    ? await contextScheduler.ScheduleAsync(request, RequestSchedulerType.Post, at, requestContext, cancellationToken)
-                    : await scheduler.ScheduleAsync(request, RequestSchedulerType.Post, at, cancellationToken);
-            }
-            finally
-            {
-                _tracer?.EndSpan(span);
-            }        
-        }
+            => ScheduleAsync(request, RequestSchedulerType.Post, at, requestContext, cancellationToken);
 
         /// <inheritdoc />
-        public async Task<string> PostAsync<TRequest>(TimeSpan delay, TRequest request, RequestContext? requestContext = null,
+        public Task<string> PostAsync<TRequest>(TimeSpan delay, TRequest request, RequestContext? requestContext = null,
             Dictionary<string, object>? args = null, bool continueOnCapturedContext = true, CancellationToken cancellationToken = default) where TRequest : class, IRequest
-        {
-            var span = _tracer?.CreateSpan(CommandProcessorSpanOperation.Scheduler, request, requestContext?.Span, options: _instrumentationOptions);
-            try
-            {
-                var scheduler = _schedulerFactory.CreateAsync(this);
-                return scheduler is IAmARequestSchedulerAsyncWithContext contextScheduler
-                    ? await contextScheduler.ScheduleAsync(request, RequestSchedulerType.Post, delay, requestContext, cancellationToken)
-                    : await scheduler.ScheduleAsync(request, RequestSchedulerType.Post, delay, cancellationToken);
-            }
-            finally
-            {
-                _tracer?.EndSpan(span);
-            }        
-        }
+            => ScheduleAsync(request, RequestSchedulerType.Post, delay, requestContext, cancellationToken);
 
         /// <summary>
         /// Adds a message into the outbox, and returns the id of the saved message.
@@ -1132,7 +1005,7 @@ namespace Paramore.Brighter
             }
             catch (Exception e)
             {
-                _tracer?.AddExceptionToSpan(span, [e]);
+                RecordDepositException(span, e, context, cancellationToken);
                 throw;
             }
             finally
@@ -1216,7 +1089,7 @@ namespace Paramore.Brighter
             }
             catch (Exception e)
             {
-                _tracer?.AddExceptionToSpan(span, [e]);
+                RecordDepositException(span, e, context, cancellationToken);
                 throw;
             }
             finally
@@ -1434,17 +1307,19 @@ namespace Paramore.Brighter
             var span = _tracer?.CreateClearSpan(CommandProcessorSpanOperation.Create, requestContext?.Span, options: _instrumentationOptions);
             var context = InitRequestContext(span, requestContext);
             
+            span?.SetCustomProperty(BrighterTracer.ActiveClearBatchProperty, true);
             try
             {
                 await _mediator!.ClearOutboxAsync(posts, context, continueOnCapturedContext, args, cancellationToken);
             }
             catch (Exception e)
             {
-                _tracer?.AddExceptionToSpan(span, [e]);
+                _tracer?.RecordException(span, e, cancellationToken);
                 throw;
             }
             finally
             {
+                span?.SetCustomProperty(BrighterTracer.ActiveClearBatchProperty, null);
                 _tracer?.EndSpan(span);
             }
         }
@@ -1547,6 +1422,116 @@ namespace Paramore.Brighter
         public static void ClearServiceBus()
         {
             // No-op: reflection caches are stateless and safe to share. Mediator state is instance-based since ADR 0034.
+        }
+
+        private Activity? CreatePublishHandlerSpan<TRequest>(TRequest request, Activity? parent, HandlerName handlerName,
+            ConcurrentDictionary<string, Activity> handlerSpans) where TRequest : class, IRequest
+        {
+            var span = _tracer?.CreateSpan(CommandProcessorSpanOperation.Publish, request, parent, options: _instrumentationOptions);
+            if (span is not null && !handlerSpans.TryAdd(handlerName.ToString(), span))
+                handlerSpans[$"{handlerName}/{Uuid.NewAsString()}"] = span;
+            return span;
+        }
+
+        private string Schedule<TRequest>(
+            TRequest request, RequestSchedulerType operation, DateTimeOffset at, RequestContext? requestContext)
+            where TRequest : class, IRequest
+        {
+            var span = _tracer?.CreateSpan(CommandProcessorSpanOperation.Scheduler, request, requestContext?.Span, options: _instrumentationOptions);
+            try
+            {
+                var scheduler = _schedulerFactory.CreateSync(this);
+                return scheduler is IAmARequestSchedulerSyncWithContext contextScheduler
+                    ? contextScheduler.Schedule(request, operation, at, requestContext)
+                    : scheduler.Schedule(request, operation, at);
+            }
+            catch (Exception e)
+            {
+                _tracer?.RecordException(span, e, CancellationToken.None);
+                throw;
+            }
+            finally
+            {
+                _tracer?.EndSpan(span);
+            }
+        }
+
+        private string Schedule<TRequest>(
+            TRequest request, RequestSchedulerType operation, TimeSpan delay, RequestContext? requestContext)
+            where TRequest : class, IRequest
+        {
+            var span = _tracer?.CreateSpan(CommandProcessorSpanOperation.Scheduler, request, requestContext?.Span, options: _instrumentationOptions);
+            try
+            {
+                var scheduler = _schedulerFactory.CreateSync(this);
+                return scheduler is IAmARequestSchedulerSyncWithContext contextScheduler
+                    ? contextScheduler.Schedule(request, operation, delay, requestContext)
+                    : scheduler.Schedule(request, operation, delay);
+            }
+            catch (Exception e)
+            {
+                _tracer?.RecordException(span, e, CancellationToken.None);
+                throw;
+            }
+            finally
+            {
+                _tracer?.EndSpan(span);
+            }
+        }
+
+        private async Task<string> ScheduleAsync<TRequest>(
+            TRequest request, RequestSchedulerType operation, DateTimeOffset at, RequestContext? requestContext, CancellationToken cancellationToken)
+            where TRequest : class, IRequest
+        {
+            var span = _tracer?.CreateSpan(CommandProcessorSpanOperation.Scheduler, request, requestContext?.Span, options: _instrumentationOptions);
+            try
+            {
+                var scheduler = _schedulerFactory.CreateAsync(this);
+                return scheduler is IAmARequestSchedulerAsyncWithContext contextScheduler
+                    ? await contextScheduler.ScheduleAsync(request, operation, at, requestContext, cancellationToken)
+                    : await scheduler.ScheduleAsync(request, operation, at, cancellationToken);
+            }
+            catch (Exception e)
+            {
+                _tracer?.RecordException(span, e, cancellationToken);
+                throw;
+            }
+            finally
+            {
+                _tracer?.EndSpan(span);
+            }
+        }
+
+        private async Task<string> ScheduleAsync<TRequest>(
+            TRequest request, RequestSchedulerType operation, TimeSpan delay, RequestContext? requestContext, CancellationToken cancellationToken)
+            where TRequest : class, IRequest
+        {
+            var span = _tracer?.CreateSpan(CommandProcessorSpanOperation.Scheduler, request, requestContext?.Span, options: _instrumentationOptions);
+            try
+            {
+                var scheduler = _schedulerFactory.CreateAsync(this);
+                return scheduler is IAmARequestSchedulerAsyncWithContext contextScheduler
+                    ? await contextScheduler.ScheduleAsync(request, operation, delay, requestContext, cancellationToken)
+                    : await scheduler.ScheduleAsync(request, operation, delay, cancellationToken);
+            }
+            catch (Exception e)
+            {
+                _tracer?.RecordException(span, e, cancellationToken);
+                throw;
+            }
+            finally
+            {
+                _tracer?.EndSpan(span);
+            }
+        }
+
+        private void RecordDepositException(Activity? span, Exception exception, RequestContext context, CancellationToken cancellationToken)
+        {
+            if (exception is ChannelFailureException { InnerException: OperationCanceledException }
+                && (context.ResilienceContext?.CancellationToken ?? cancellationToken).IsCancellationRequested)
+                BrighterTracer.RecordCancellation(span);
+            else
+                _tracer?.RecordException(span, exception, cancellationToken);
         }
 
         private static void AssertRequiredHandlerFound<T>(int handlerCount, bool requireHandler) where T : class, IRequest

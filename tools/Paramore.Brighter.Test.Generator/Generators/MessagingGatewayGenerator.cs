@@ -52,6 +52,19 @@ public class MessagingGatewayGenerator(
     // than return null.
     private IAmAConformanceLedger _ledger = null!;
 
+    /// <summary>Resolves the folder name for a gateway's generated suites.</summary>
+    /// <param name="gateway">The gateway whose prefix names the folder.</param>
+    /// <param name="key">The dictionary key used when a keyed gateway has no prefix.</param>
+    /// <returns>The gateway prefix, the fallback key, or an empty string for an unprefixed single gateway.</returns>
+    public static string GetFolderName(MessagingGatewayConfiguration gateway, string key = "") =>
+        string.IsNullOrEmpty(gateway.Prefix) ? key : gateway.Prefix;
+
+    /// <summary>Gets the project-relative directory containing a gateway's generated suites.</summary>
+    /// <param name="folderName">The folder name returned by <see cref="GetFolderName"/>.</param>
+    /// <returns>The path to the gateway's generated directory.</returns>
+    public static string GetGeneratedDirectory(string folderName) =>
+        Path.Combine("MessagingGateway", folderName, "Generated");
+
     /// <inheritdoc />
     protected override void PrepareGeneration() => _ledger = ledger ?? LoadLedgerFromFileSystem();
 
@@ -65,7 +78,7 @@ public class MessagingGatewayGenerator(
             suites.AddRange(SuitesFor(
                 configuration,
                 configuration.MessagingGateway,
-                folderName: configuration.MessagingGateway.Prefix,
+                folderName: GetFolderName(configuration.MessagingGateway),
                 modelPrefix: configuration.MessagingGateway.Prefix));
         }
         else if (configuration.MessagingGateways != null)
@@ -73,9 +86,7 @@ public class MessagingGatewayGenerator(
             foreach (var (key, messagingGatewayConfiguration) in configuration.MessagingGateways)
             {
                 logger.LogInformation("Describing messaging gateway test suites for {GatewayName}", key);
-                var folderName = string.IsNullOrEmpty(messagingGatewayConfiguration.Prefix)
-                    ? key
-                    : messagingGatewayConfiguration.Prefix;
+                var folderName = GetFolderName(messagingGatewayConfiguration, key);
 
                 var namespaceSuffix = $".{folderName}";
                 suites.AddRange(SuitesFor(
@@ -101,10 +112,12 @@ public class MessagingGatewayGenerator(
     {
         var model = messagingGatewayConfiguration.WithPrefix(modelPrefix).WithDefaultsFrom(configuration);
 
+        var generatedDirectory = GetGeneratedDirectory(folderName);
+
         foreach (var variant in new[] { "Reactor", "Proactor" })
         {
             yield return new GenerationSuite(
-                Path.Combine("MessagingGateway", folderName, "Generated", variant),
+                Path.Combine(generatedDirectory, variant),
                 Path.Combine("MessagingGateway", variant),
                 model,
                 filename => SkipTest(model, filename),
@@ -113,7 +126,7 @@ public class MessagingGatewayGenerator(
         }
 
         yield return new GenerationSuite(
-            Path.Combine("MessagingGateway", folderName, "Generated"),
+            generatedDirectory,
             Path.Combine("MessagingGateway", "Shared"),
             model
         );
