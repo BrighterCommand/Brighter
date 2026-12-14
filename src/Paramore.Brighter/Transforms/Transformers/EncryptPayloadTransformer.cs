@@ -196,6 +196,14 @@ public class EncryptPayloadTransformer : IAmAMessageTransform, IAmAMessageTransf
 
     private static bool IsEncrypted(Message message) => message.Header.Bag.ContainsKey(ALGORITHM_HEADER);
 
+    /// <summary>
+    /// Is this the name of a header bag entry that the transform writes? Their values are text and must be read
+    /// back exactly as written: a key id or key version can look like a <see cref="Guid"/> or a date, and it is
+    /// part of the data that the body is authenticated with.
+    /// </summary>
+    internal static bool IsEncryptionHeader(string name)
+        => name is ALGORITHM_HEADER or KEY_ID_HEADER or KEY_VERSION_HEADER or WRAPPED_KEY_HEADER or ORIGINAL_CONTENT_TYPE_HEADER;
+
     private int DataKeySizeInBytes() => _algorithm == EncryptionAlgorithm.A256CBC_HS512
         ? A256CbcHs512.KEY_SIZE_IN_BYTES
         : A256GCM_KEY_SIZE_IN_BYTES;
