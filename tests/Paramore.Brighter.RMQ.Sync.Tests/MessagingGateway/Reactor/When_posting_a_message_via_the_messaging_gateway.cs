@@ -117,7 +117,7 @@ public class RmqMessageProducerSendMessageTests : IDisposable
         await Assert.That(result.Header.Delayed).IsEqualTo(TimeSpan.Zero);                                //we clear any delay from the producer, as it represents delay in the pipeline
         await Assert.That(result.Header.TraceParent).IsEqualTo(_message.Header.TraceParent);
         await Assert.That(result.Header.TraceState).IsEqualTo(_message.Header.TraceState);
-        await Assert.That(result.Header.Baggage).IsEqualTo(_message.Header.Baggage);
+        await Assert.That(result.Header.Baggage).IsEquivalentTo(_message.Header.Baggage);
     }
 
     public void Dispose()

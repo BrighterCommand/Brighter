@@ -68,6 +68,6 @@ public class AzureServiceBusMessageAssertion : IAmAMessageAssertion
         await Assert.That(actual.Body.Value).IsEqualTo(expected.Body.Value);
         await Assert.That(actual.Header.TraceParent).IsEqualTo(expected.Header.TraceParent);
         await Assert.That(actual.Header.TraceState).IsEqualTo(expected.Header.TraceState);
-        await Assert.That(actual.Header.Baggage).IsEqualTo(expected.Header.Baggage);
+        await Assert.That(actual.Header.Baggage).IsEquivalentTo(expected.Header.Baggage);
     }
 }

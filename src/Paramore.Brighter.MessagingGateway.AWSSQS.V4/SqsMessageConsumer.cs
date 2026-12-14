@@ -457,12 +457,12 @@ public partial class SqsMessageConsumer : IAmAMessageConsumerSync, IAmAMessageCo
         if (_deadLetterProducer?.IsValueCreated == true && _deadLetterProducer.Value is IAsyncDisposable deadLetterAsync)
             await deadLetterAsync.DisposeAsync();
         else if (_deadLetterProducer?.IsValueCreated == true)
-            await _deadLetterProducer.Value!.DisposeAsync();
+            _deadLetterProducer.Value?.Dispose();
 
         if (_invalidMessageProducer?.IsValueCreated == true && _invalidMessageProducer.Value is IAsyncDisposable invalidAsync)
             await invalidAsync.DisposeAsync();
         else if (_invalidMessageProducer?.IsValueCreated == true)
-            await _invalidMessageProducer.Value!.DisposeAsync();
+            _invalidMessageProducer.Value?.Dispose();
 
         GC.SuppressFinalize(this);
     }

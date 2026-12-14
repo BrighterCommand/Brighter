@@ -64,7 +64,7 @@ namespace GreetingsSender
                     }
                 });
 
-                var producerRegistry = await new SnsProducerRegistryFactory(
+                var producerRegistry = new SnsProducerRegistryFactory(
                     awsConnection,
                     [
                         new SnsPublication<GreetingEvent>
@@ -80,7 +80,7 @@ namespace GreetingsSender
                             }
                         }
                     ]
-                ).CreateAsync();
+                ).Create();
 
                 serviceCollection
                     .AddBrighter()

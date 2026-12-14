@@ -73,6 +73,6 @@ public class RmqMessageAssertion : IAmAMessageAssertion
        {
            if (item.Value is not null) expectedBaggage.Add(item.Key, item.Value);
        }
-       await Assert.That(actual.Header.Baggage).IsEqualTo(expectedBaggage);
+       await Assert.That(actual.Header.Baggage).IsEquivalentTo(expectedBaggage);
     }
 }

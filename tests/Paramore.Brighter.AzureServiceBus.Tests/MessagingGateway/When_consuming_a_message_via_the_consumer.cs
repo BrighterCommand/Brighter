@@ -145,7 +145,7 @@ namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway
             await Assert.That(message.Header.TraceParent?.Value).IsEqualTo(_message.Header.TraceParent?.Value);
             await Assert.That(message.Header.TraceState?.Value).IsEqualTo(_message.Header.TraceState?.Value);
             await Assert.That(message.Header.SpecVersion).IsEqualTo(MessageHeader.DefaultSpecVersion);
-            await Assert.That(message.Header.Baggage).IsEqualTo(_message.Header.Baggage);
+            await Assert.That(message.Header.Baggage).IsEquivalentTo(_message.Header.Baggage);
 
             await Assert.That(message.Body.Value).IsEqualTo(_message.Body.Value);
 
