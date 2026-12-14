@@ -1521,7 +1521,7 @@ ADR: "How the archiver finds expired messages", "How a max age too short for the
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
   - Commit as `test:`.
 
-- [ ] **TEST + IMPLEMENT: 39 — A max age the sweeper cannot honour is warned about**
+- [x] **TEST + IMPLEMENT: 39 — A max age the sweeper cannot honour is warned about**
   - Depends on: 37A
   - Test location: "tests/Paramore.Brighter.Core.Tests/Sweeping"
   - Test files, in this order (FR-21, AC-62):
@@ -1533,7 +1533,7 @@ ADR: "How the archiver finds expired messages", "How a max age too short for the
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should: in `StartAsync`, create a scope, resolve `IAmAProducerRegistry` if the container has one, build `OutboxMaxAges.From` its publications and write the warnings. Catch and log a failure of that check. Say the same in the XML documentation of `Publication.MaxAge`.
 
-- [ ] **CHARACTERISE: 39A — A sweeper with no producer registry starts quietly**
+- [x] **CHARACTERISE: 39A — A sweeper with no producer registry starts quietly**
   - Depends on: 39
   - Test location: "tests/Paramore.Brighter.Core.Tests/Sweeping"
   - **39A.1** `When_there_is_no_producer_registry_should_start_the_sweeper_without_warning.cs`: no `Warning` and no `Error` from `TimedOutboxSweeper`.
