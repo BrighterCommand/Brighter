@@ -13,7 +13,7 @@ namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 public class MissingProducerSweepNotificationTests
 {
     [Fact]
-    public async Task When_sweeping_a_message_with_no_producer_should_throw_as_before_and_raise_nothing()
+    public async Task When_sweeping_a_message_with_no_producer_should_skip_it_and_raise_nothing()
     {
         //Arrange
         var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 12, 2, 12, 0, 0, TimeSpan.Zero));
@@ -56,8 +56,8 @@ public class MissingProducerSweepNotificationTests
         notifications.Dispose();
 
         //Assert
-        Assert.IsType<ConfigurationException>(exception);
-        Assert.Equal(0, producer.SendCount);
+        Assert.Null(exception);
+        Assert.Equal(1, producer.SendCount);
         Assert.Empty(await subscriber.ReceivedWhenClosedAsync());
     }
 }
