@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Paramore.Brighter.Transforms.Transformers;
 
 namespace Paramore.Brighter.Serialization
 {
@@ -42,7 +43,8 @@ namespace Paramore.Brighter.Serialization
                 reader.Read();
 
                 var value = reader.TokenType == JsonTokenType.String &&
-                    propertyName is Message.ProducerTopicHeaderName or Message.PRODUCER_TYPE_HEADER_NAME
+                    (propertyName is Message.ProducerTopicHeaderName or Message.PRODUCER_TYPE_HEADER_NAME
+                     || EncryptPayloadTransformer.IsEncryptionHeader(propertyName!))
                     ? reader.GetString() : ReadJsonElement(ref reader, options);
                 dictionary.Add(propertyName!, value);
             }
