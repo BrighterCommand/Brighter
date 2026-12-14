@@ -54,7 +54,7 @@ In scope:
 - FR-17, D-20: `Publication.MaxAge`. `OutboxMaxAges` reduces the publications to one max age per stored topic, the smallest.
 - FR-18, D-14, D-22: a sweep passes the expiry bounds to the store's outstanding query, and each store leaves expired messages out of the page. DynamoDB's scan departs from FR-18 while a topic is tripped, as the table of open items records. An explicit clear passes nothing new.
 - FR-19, FR-20, P-8, P-9: a second archiver pass reads expired messages one topic at a time, marks and archives each, and raises `Expired` after each one the provider accepts.
-- FR-21, D-17: the DI build of the mediator writes one `Warning` per topic with a max age when no archiver is registered in the container.
+- FR-21, D-17: the DI build of the mediator writes one `Warning` per topic with a max age when no archiver is registered in the container. `TimedOutboxSweeper` writes one, when it starts, per topic whose max age is at or below its minimum message age.
 - NFR-8: no listed interface gains a member. The binary breaks are trailing optional constructor parameters on `OutboxProducerMediator` and `OutboxArchiver`. NFR-8 lists binary breaks only. This ADR adds three behaviour lines under `#### Breaking changes`: two for third-party stores and one for causation replay.
 - NFR-9, NFR-10: the mediator's clock times its raises and the drop warning. The archiver's clock times `Expired`. Each store applies the age with the clock it already uses for the minimum age.
 - NFR-11, AC-40: the XML documentation, and the release notes that the documentation page builds on. The documentation advises running the archiver as well as the sweeper.
@@ -254,7 +254,7 @@ flowchart LR
     Timed --> Arch
 ```
 
-The dependencies point inward to the core. The mediator and the archiver know the registry, and the registry knows neither. Stores know `OutboxMaxAges`, and the relational dialects also implement `IRelationalDatabaseOutboxExpiryQueries`. Transports and the sweeper have no dependency on any new type.
+The dependencies point inward to the core. The mediator and the archiver know the registry, and the registry knows neither. Stores know `OutboxMaxAges`, and the relational dialects also implement `IRelationalDatabaseOutboxExpiryQueries`. Transports have no dependency on any new type, and the hosted sweeper reads `OutboxMaxAges` only for its warning at start.
 
 ### Key Components
 
@@ -473,6 +473,7 @@ public interface IRelationalDatabaseOutboxExpiryQueries
 {
     string ExpiredMessageFragment { get; }
     DateTimeOffset EarliestTimestamp { get; }
+    string PagedExpiredCommand { get; }
 }
 ```
 
@@ -480,6 +481,7 @@ public interface IRelationalDatabaseOutboxExpiryQueries
 | --- | --- | --- | --- |
 | `ExpiredMessageFragment` | None | A predicate with two placeholders, the topic parameter and the cutoff parameter, over the dialect's topic and timestamp columns | None |
 | `EarliestTimestamp` | None | The earliest time the dialect's timestamp column holds, such as 1753-01-01 for MsSql's `DATETIME` | None |
+| `PagedExpiredCommand` | None | `PagedOutstandingCommand` with the same placeholders and parameters, reading oldest first. `RelationDatabaseOutbox` uses it in place of that command when `OnlyExpiredArgsKey` is given | None |
 
 `RelationDatabaseOutbox` joins the fragments with `OR` and adds `AND NOT (...)` for `ExcludeExpiredArgsKey` or `AND (...)` for `OnlyExpiredArgsKey`. The fragment is NULL-safe for both columns. A row with a null topic or a null timestamp is never expired and stays in the sweep. Each dialect's queries class implements the role, as with `IRelationalDatabaseOutboxTopicCountQueries`. A queries class without the role, given a bound, makes the query throw `NotSupportedException`.
 
@@ -525,6 +527,8 @@ One trailing optional parameter, `OutboxNotificationRegistry? notifications = nu
 | `Paramore.Brighter.Outbox.DynamoDB`, `.DynamoDB.V4`, `.MongoDb`, `.Firestore` | Each outbox | Reads the two keys in the outstanding query |
 | `Paramore.Brighter.Extensions.DependencyInjection` | `ServiceCollectionExtensions` | The step, a public helper that resolves the registry, one more positional argument, the FR-21 warning |
 | `Paramore.Brighter.Outbox.Hosting` | `HostedServiceCollectionExtensions` | `UseOutboxArchiver` passes the three new arguments, with `TimeProvider.System` as the clock |
+| `Paramore.Brighter.Outbox.Hosting` | `TimedOutboxSweeper` | The warning at start about a max age at or below `MinimumMessageAge` |
+| `Paramore.Brighter.Outbox.*` relational | The five queries classes | `PagedExpiredCommand` |
 | `tools/Paramore.Brighter.Test.Generator` | Outbox templates | Two new templates, sync and async |
 | `release_notes.md` | None | The feature, and the change of behaviour a max age brings. Under `#### Breaking changes`, two *(binary)* lines and three behaviour lines: a third-party relational dialect without the role, a third-party outbox that ignores `ExcludeExpiredArgsKey`, and causation replay. The behaviour line for the dialect says every archiver run then fails in its expired pass, after the dispatched pass. The line for replay says a replayed message older than its max age is left out of sweeps and archived as expired |
 
@@ -537,8 +541,8 @@ These stay unchanged:
 - `IAmProducersConfiguration` and `ProducersConfiguration`.
 - `IAmAnArchiveProvider` and every archive provider.
 - `IAmACausationTrackingOutbox` and `ReplayCausation` in every store. A replayed message keeps its `TimeStamp`, so a max age applies to it.
-- `TimedOutboxSweeper`, `OutboxSweeper`, `TimedOutboxArchiver` and their options.
-- Every store schema, and the order of every outstanding query.
+- `OutboxSweeper`, `TimedOutboxArchiver`, their options and `TimedOutboxSweeperOptions`.
+- Every store schema, and the order of every outstanding query as a sweep reads it.
 - `BrighterPipelineValidationExtensions` and its validators.
 - The sync outbox-write sites and the `Call` send, which keep the bool-returning helper, and the async outbox writes, which keep their checks on the attempt's result.
 - The mediators the control bus builds. They receive no registry, so their failures do not notify.
@@ -585,6 +589,10 @@ On the direct path the application passes the same registry to the mediator and 
 
 `Validate` runs in the step, before anything is registered, so a DI application fails while it configures its services. It runs again in the registry's constructor, so the direct path fails no later than the mediator's construction. `ValidatePipelines()` adds no finding. The validator resolves the mediator when the validator is built (`BrighterPipelineValidationExtensions.ValidatePipelines`), so the constructor's exception comes first. With `ValidatePipelines()`, an invalid option stops the host at startup, whatever `throwOnError` says (AC-59). The step already fails earlier than any finding could.
 
+#### How a max age too short for the sweeper is warned about
+
+A sweep reads only messages at least `MinimumMessageAge` old and leaves out those older than the max age, so a max age at or below the minimum leaves nothing to send. `TimedOutboxSweeper` is the one place that knows the minimum: it is in `Paramore.Brighter.Outbox.Hosting`, which the dependency injection package does not reference. So `TimedOutboxSweeper.StartAsync` resolves `IAmAProducerRegistry`, builds `OutboxMaxAges.From` its publications and writes one `Warning` for each topic whose max age is not greater than `MinimumMessageAge`. With no registry in the container it writes nothing. A failure to resolve the registry or to read its publications is logged at `Error`, and the sweeper starts.
+
 #### How the sweep keeps expired messages out of its page
 
 The mediator builds `OutboxMaxAges` once from its producer registry. When it is not empty, a sweep copies the caller's `args` and adds `ExcludeExpiredArgsKey`. The caller's dictionary is never changed, and an empty set of ages passes `args` exactly as today. An explicit clear reads by id and passes nothing new, so it sends an expired message.
@@ -611,9 +619,15 @@ The archiver asks one topic at a time, with `OnlyExpiredArgsKey` holding that to
 
 The archiver then checks each returned message in memory, with its own clock: the stored topic and the age must match. A store that ignores the key returns messages that are not expired, and the check moves none of them. The store's clock and the archiver's clock agree by default, because both are the system clock or the same injected `TimeProvider`.
 
-The archiver archives every message of the page that passes the check, raising `Expired` after each one the provider accepts. It then deletes the ids of the archived messages in one call, as the dispatched pass does. A message that fails the check stays in the outbox.
+The archiver archives every message of the page that passes the check, raising `Expired` after each one the provider accepts. It then deletes the ids of the accepted messages in one call. A message that fails the check stays in the outbox.
 
-The archiver starts each run at the next topic in ordinal order, so one topic's backlog cannot starve the others. It then visits the topics in that order until it has moved its batch size of expired messages or has asked every topic. The batch size bounds the expired messages it moves in a run, apart from the dispatched pass.
+A message the provider rejects stays in the outbox too. The archiver logs it at `Error` and goes on to the next message, so it needs one `try` per message around the mark, the provider call and the raise. Each topic has its own `try` around the read and the delete, and each of the two passes has its own `try`. The archiver keeps the first exception and, after both passes, rethrows it with `ExceptionDispatchInfo`, so the caller and the span see the provider's own exception as before. Later failures are logged only. An `OperationCanceledException` raised because the caller's token was cancelled is not caught by any of these, and ends the run at once. The pass over dispatched messages is otherwise unchanged: it still deletes after the whole batch has been accepted.
+
+The read of expired messages is oldest first, so that a backlog larger than a batch drains from its oldest end. MsSql, MongoDb and `InMemoryOutbox` already read that way. PostgreSql, MySql, Sqlite and Spanner read their sweep newest first, so they use `PagedExpiredCommand`. `FirestoreOutbox` keeps newest first: reading ascending may need a second composite index, and the emulator does not check indexes. `DynamoDbOutbox` reads one shard at a time, oldest first within each, so with more than one shard it is not oldest first overall. The sweep's order changes on no store.
+
+A message the provider always rejects keeps its place in the store's order. Where such messages fill a batch, their topic stops draining until the application removes them or a dead-letter path exists.
+
+The archiver starts each run at the next topic in ordinal order, so one topic's backlog cannot starve the others. It then visits the topics in that order until it has moved its batch size of expired messages or has asked every topic. The batch size bounds the expired messages it moves in a run, apart from the dispatched pass. Only accepted messages count against it, so a rejected message does not hold back the others. The cost is that, while the provider is down, a run calls it for up to a batch of each expiring topic and logs each failure.
 
 #### When the age is measured, and by which clock
 
@@ -705,10 +719,11 @@ Each behavioural step starts with its failing tests, as `CONTRIBUTING.md` asks. 
 11. Add the generated templates under `tools/Paramore.Brighter.Test.Generator/Templates/Outbox/Sync` and `Async`, beside `When_Retrieving_Outstanding_Messages_It_Should_Filter_By_Age`. One excludes expired messages from a page, and one returns only a topic's expired messages. Each template also has a case with two topics of different ages. There, an expired backlog on one topic must not hide the other's unexpired message from a page (AC-56). Each also has a case with a huge age, and the DynamoDB run stores an expired message in a negative shard. The negative shard comes from a partition key whose hash gives a negative shard at the default three shards. The only-expired template passes `"Topic"`, as the archiver does. The exclude template has a case with `"Topic"`, so DynamoDB and MongoDb also run their per-topic path. Regenerate, and see them fail on every store before the stores change. Every store with a generated suite then runs both templates. `InMemoryOutbox` has none, so the Core tests of step 10 cover it. Never edit a generated file.
 12. Add `IRelationalDatabaseOutboxExpiryQueries`. Compose its fragments in `RelationDatabaseOutbox` next to `GeneratePagedOutstandingCommandInStatementAndAddParameters`, into the same `{1}` slot. Take the cutoff from `DateTimeOffset.UtcNow`, as `CreatePagedOutstandingParameters` does. Create it with the dialect's `CreateSqlParameter(name, DbType.DateTimeOffset, cutoff)`, and the topic with `DbType.String`. MsSql's paged command holds `{1}` twice, so its fragment appears twice and one cutoff parameter serves both. A cutoff before the earliest time the column holds adds no fragment for `ExcludeExpiredArgsKey`, and gives an empty page for `OnlyExpiredArgsKey`. When no topic adds a fragment, the command gains no clause. Throw `NotSupportedException` without the role, as in `GetOutstandingMessageCountsByTopicAsync`. Implement the role in each of the five dialects' queries classes.
 13. Read both keys in DynamoDB and DynamoDB.V4 beside the `"Topic"` read (`OutstandingMessagesAsync` in each `DynamoDbOutbox`). On the per-topic path, put the bound into the key condition, and keep the upper bound strict. With `OnlyExpiredArgsKey`, read the shards from `-(NumberOfShards - 1)`. Read both keys in MongoDb beside the `"Topic"` read in both `OutstandingMessages` and `OutstandingMessagesAsync` of `MongoDbOutbox`, and in Firestore's `FirestoreOutbox.OutstandingMessagesAsync`.
-14. Add the archiver's parameters after `instrumentationOptions` in the `OutboxArchiver` constructor, and the expired pass after the dispatched pass. The pass queries one topic at a time, passing `topic.Value` under `"Topic"`, and checks each message in memory. It sets the bag entry and archives every message of the page that passes the check, raising `Expired` after each one the provider accepts. Then it deletes the ids of those messages in one call.
+14. Add the archiver's parameters after `instrumentationOptions` in the `OutboxArchiver` constructor, and the expired pass after the dispatched pass. The pass queries one topic at a time, passing `topic.Value` under `"Topic"`, and checks each message in memory. It sets the bag entry and archives every message of the page that passes the check, raising `Expired` after each one the provider accepts. Then it deletes the ids of the accepted messages in one call. A rejected message, a topic that fails and a pass that fails are each logged, and the first exception is rethrown at the end.
 15. Add `UseOutboxNotifications` and the public `OutboxNotifications(IServiceProvider)` helper to `src/Paramore.Brighter.Extensions.DependencyInjection/ServiceCollectionExtensions.cs`, beside `TransformFactory`, the precedent for a public helper. Pass the registry after the `OutboxMeter(serviceProvider)` argument. Add the FR-21 check after the mediator's construction in `BuildOutBoxProducerMediator`.
 16. In `UseOutboxArchiver` in `src/Paramore.Brighter.Outbox.Hosting/HostedServiceCollectionExtensions.cs`, pass the producer registry, the registry from the helper and `TimeProvider.System` to the archiver's constructor, as the mediator's build does.
 17. Add the XML documentation and the `release_notes.md` entries: the feature, and the change of behaviour a max age brings. Under `#### Breaking changes`, add two *(binary)* lines and three behaviour lines: a third-party relational dialect without the role, a third-party outbox that ignores `ExcludeExpiredArgsKey`, and causation replay. The dialect line says every archiver run then fails in its expired pass, after the dispatched pass. The replay line says a replayed message older than its max age is left out of sweeps and archived as expired. The documentation advises running the archiver as well as the sweeper.
+18. After the review of the pull request: give each expired message, each topic and each pass its own `try` in `OutboxArchiver`; add the warning to `TimedOutboxSweeper.StartAsync`; add `PagedExpiredCommand` to `IRelationalDatabaseOutboxExpiryQueries`, and order it oldest first in PostgreSql, MySql, Sqlite and Spanner.
 
 Every raise site of the mediator:
 
@@ -750,8 +765,9 @@ The tests use the doubles of the requirements. `FakeTimeProvider` drives time, a
 | Success raises nothing | Core, DI | AC-43, AC-44 | A succeeding producer, sync and async, bulk and not, with a registry attached |
 | Hosted | `Paramore.Brighter.Extensions.AspNetCore.Tests` | AC-34, AC-54 | A hosted reader before and after the mediator's resolve. The warning with and without `UseOutboxArchiver` |
 | Max age on the sweep | Core | AC-45 to AC-48, AC-56 | `InMemoryOutbox` with a fake clock, bulk and not bulk |
-| Archiver | Core, `tests/Paramore.Brighter.Core.Tests/Archiving` | AC-49 to AC-53 | Sync and async, with the single-role outbox wrappers there |
-| Store queries | Generated tests per store | AC-50, AC-56 | The two new templates, in Docker where a container exists, and Firestore against the GCP project the CI uses |
+| Archiver | Core, `tests/Paramore.Brighter.Core.Tests/Archiving` | AC-49 to AC-53, AC-60 | Sync and async, with the single-role outbox wrappers there |
+| Max age too short | Core, `tests/Paramore.Brighter.Core.Tests/Sweeping` | AC-62 | `TimedOutboxSweeper` started with a registry, without one, and with one that fails |
+| Store queries | Generated tests per store, and hand-written tests for the order | AC-50, AC-56, AC-61 | The two new templates, in Docker where a container exists, and Firestore against the GCP project the CI uses |
 | Content and documents | Core, and by reading | AC-39, AC-40 | Captured entries hold no body. A person reads the page |
 
 Further tests pin decisions of this ADR:
@@ -786,18 +802,18 @@ Further tests pin decisions of this ADR:
 - A max age changes what Brighter sends, with or without notifications. The release notes list it as a change of behaviour.
 - Without an archiver, expired messages stay in the outbox. They count toward `MaxOutStandingMessages`, so where that limit is set a `Post` can throw `OutboxLimitReachedException` (`OutboxProducerMediator.CheckOutboxOutstandingLimit`, C-3). They also stay in the stale gauge.
 - With a max age set, the archiver also deletes undispatched rows, so it can contend with the sweep on the outbox table.
-- `Expired` is at least once. A failed delete, or several instances without a distributed lock, repeats it.
+- `Expired` is at least once. A failed delete, a cancelled run, or several instances without a distributed lock, repeats it.
 - A notification keeps its exception, which can hold a message body on Kafka's sync path.
 - A third-party relational dialect without the new role makes every sweep throw `NotSupportedException` once a max age is set. The sweeper then sends nothing from that outbox, and every archiver run fails in its expired pass, after the dispatched pass. `RelationDatabaseOutbox.GetOutstandingMessageCountsByTopicAsync` throws the same way without its role.
 - A third-party outbox that ignores `ExcludeExpiredArgsKey` keeps sending expired messages from a sweep.
-- A throw in the archiver's dispatched pass skips the expired pass for that run.
+- While the archive provider is down, a run calls it for up to a batch of each expiring topic, and logs each failure, where it used to stop at the first.
 - One failure inside the helper's own catch loses its notification. Its exception still reaches the caller.
 - A subscriber that resolves the registry early also builds the producer registry early.
 - Channels are per process, so `Expired` reaches only the subscribers of the process whose archiver holds the lock for that run.
 - An archiver built without a producer registry moves no expired message, while the sweep still leaves them out. The documentation says so (NFR-11).
-- A provider that always throws on one message ends each archiver run that reaches it. The `Expired` of the messages archived before it then repeats on each such run. FR-20 allows the repeat, and the stale gauge shows the message.
+- A provider that always throws on one expired message leaves that message in the outbox and fails each run that reads it. The other messages and topics are archived, and the stale gauge shows the message.
 - A max age on a reply publication has no effect, because a reply's topic is set per request.
-- A max age at or below the sweeper's minimum message age means a send that failed is never tried again.
+- A max age at or below the sweeper's minimum message age means a send that failed is never tried again. The sweeper warns about it when it starts.
 - Causation replay (`IAmACausationTrackingOutbox.ReplayCausation`) clears the dispatched state but keeps `TimeStamp`. With a max age set, a replayed message older than that age is left out of sweeps, and an archiver archives it as expired.
 - A RabbitMQ retry that `UseRequeueOutbox` keeps in the outbox has the topic and `TimeStamp` of the message it retries, so the max age of that topic applies to it, counted from that `TimeStamp`. A max age on the replay publication applies to it only when the replay topic is that same topic. Its notifications, `Expired` included, arrive on the replay publication's channel.
 - `OutboxNotificationKind.Expired` and the `InMemoryOutbox` clean-up of old dispatched entries both use the word "expired".

@@ -13,7 +13,7 @@
 - Each TEST + IMPLEMENT task is one slice of behaviour. Most slices hold more than one test.
 - Each test in a slice is written and seen failing one at a time, through its own `/tdd:test-first`. Only then is the production code for that test written.
 - The test files of a slice are listed in the order they are written. Each one fails before its own production code exists.
-- No slice test is known in advance to be green on arrival. A test that the code already written will make pass belongs to its phase's CHARACTERISE task. Phase 7 had none when task 24 ran, so task 24 test 2, which test 1's code makes pass, stays out of the slice's commit: task 24 writes it after that code, with the RED mutation it names, and commits it alone as `test:` after the slice's `feat:`. Phase 7's CHARACTERISE task, 29B, was added after its slices, for lines they left without a failing test. Tasks 7, 17, 20, 21 and 31 name the slice tests that may still turn out green on arrival. Each such test leaves its slice and moves to its phase's CHARACTERISE task with the RED mutation its task names. Its file is deleted before the slice's commit, and the CHARACTERISE task writes it again as its last item, or as its last items in slice order. The item counts below leave these fallback items out. If any other slice test turns out green on arrival, it has no named RED mutation, so stop and ask, as `.agent_instructions/testing.md` says.
+- No slice test is known in advance to be green on arrival. A test that the code already written will make pass belongs to its phase's CHARACTERISE task. Phase 7 had none when task 24 ran, so task 24 test 2, which test 1's code makes pass, stays out of the slice's commit: task 24 writes it after that code, with the RED mutation it names, and commits it alone as `test:` after the slice's `feat:`. Phase 7's CHARACTERISE task, 29B, was added after its slices, for lines they left without a failing test. Tasks 7, 17, 20, 21, 31 and 38 name the slice tests that may still turn out green on arrival. Each such test leaves its slice and moves to its phase's CHARACTERISE task with the RED mutation its task names. Its file is deleted before the slice's commit, and the CHARACTERISE task writes it again as its last item, or as its last items in slice order. The item counts below leave these fallback items out. If any other slice test turns out green on arrival, it has no named RED mutation, so stop and ask, as `.agent_instructions/testing.md` says.
 - Generated store tests are the other exception. A template cannot be written through `/tdd:test-first`. Its generated tests are seen failing on every store in the GENERATE task, and each store slice then makes them pass. Until a store's new generated max-age tests pass, every full-suite run leaves them out, because they are known to fail. The run filters them by name, with `--filter "FullyQualifiedName!~It_Should_Exclude_Expired_Messages&FullyQualifiedName!~It_Should_Return_Only_A_Topics_Expired_Messages"` on the projects of the stores not yet done. `Paramore.Brighter.Gcp.Tests` holds Spanner and Firestore, so once Spanner is done and until Firestore is, it runs with `--filter "(FullyQualifiedName!~It_Should_Exclude_Expired_Messages|FullyQualifiedName!~Outbox.Firestore)&(FullyQualifiedName!~It_Should_Return_Only_A_Topics_Expired_Messages|FullyQualifiedName!~Outbox.Firestore)"`. Task 25 counts each of its four dialects as done once that dialect's tests pass. Task 29 counts Firestore as done once its tests pass against the Firestore emulator, and the filter ends there. In a full-suite run, `Paramore.Brighter.Gcp.Tests` runs only its outbox suites, with `FullyQualifiedName~Paramore.Brighter.Gcp.Tests.Outbox` as its filter, joined with `&` to a filter above while one still applies. It runs against the Spanner and Firestore emulators, with `GOOGLE_CLOUD_PROJECT=brighter-tests`. Any task that runs those suites starts the Spanner emulator (`docker compose -f docker-compose-spanner.yaml up -d --wait`, with `SPANNER_EMULATOR_HOST=localhost:9010`) and the Firestore emulator (as in task 23) first, and stops both afterwards. Its other tests need the GCP project the CI uses: spec 0038 saw the Firestore inbox tests fail with `Unauthenticated` against the emulator, because only `CreateOutbox()` points at it. Every other test must pass.
 
 **Points this list follows from ADR 0093-outbox-failure-channel.** Q-6 and Q-8 are still marked Open there. The list follows the ADR's reading of both.
@@ -36,7 +36,7 @@
 - A reader in a test always waits with a bounded timeout (5 seconds unless a criterion sets another).
 - No generated file is written or edited by hand (`.agent_instructions/generated_tests.md`).
 
-**CHARACTERISE rules.** Each phase that has born-green tests ends in one CHARACTERISE task that holds them, numbered `N.1`, `N.2` and so on. Tasks 36A and 36B, at the end of phase 9, also hold tests for lines that phases 8 and 9 left without a failing test. Each of those tests is known in advance to pass on its first run, apart from a fallback item, which is known to have passed on arrival in its slice. For each test, in order:
+**CHARACTERISE rules.** Each phase that has born-green tests ends in one CHARACTERISE task that holds them (phase 11 has one after each slice that needs it), numbered `N.1`, `N.2` and so on. Tasks 36A and 36B, at the end of phase 9, also hold tests for lines that phases 8 and 9 left without a failing test. Each of those tests is known in advance to pass on its first run, apart from a fallback item, which is known to have passed on arrival in its slice. For each test, in order:
 1. Write the test through its own `/tdd:test-first` and run it. It passes.
 2. Apply the named temporary RED mutation to production code. Confirm the test fails on the assertion the test names.
 3. Revert the mutation, and stop at the test's own approval gate.
@@ -1470,6 +1470,101 @@ ADR: step 17; NFR-11; AC-40
   - In the PR description, add to the Docs checklist: a RabbitMQ retry kept in the outbox, the max age of its topic, its `TimeStamp`, and the replay publication's channel.
   - Why no test of its own: these are statements about the code of 36D and of PR #4817, read by a person.
 
+## Phase 11: Review amendments
+ADR: "How the archiver finds expired messages", "How a max age too short for the sweeper is warned about"; FR-19 to FR-21
+
+- [ ] **TEST + IMPLEMENT: 38 — A message the archive provider rejects does not stop the run**
+  - Depends on: 37A
+  - Test location: "tests/Paramore.Brighter.Core.Tests/Archiving"
+  - Test files, in this order (AC-51, AC-60):
+    - `When_the_archive_provider_rejects_a_message_async_should_raise_expired_once_for_each.cs`: takes the place of `When_the_archive_provider_fails_on_the_second_message_should_raise_expired_for_the_first_in_both_runs.cs`. `m2` of `m1`, `m2` and `m3` is rejected. The first run throws the provider's exception and leaves only `m2` in the outbox. After the second run, with the provider working, `Expired` was raised once for each message. RED: the first run leaves all three, and the second raises `m1` again.
+    - `When_the_archive_provider_rejects_a_message_should_raise_expired_once_for_each.cs`: the same through `Archive`.
+    - `When_the_archive_provider_rejects_a_message_async_should_log_it.cs`: one `Error` entry names `m2`.
+    - `When_the_archive_provider_rejects_a_message_should_log_it.cs`: the same through `Archive`.
+    - `When_a_rejected_message_async_should_not_count_against_the_batch.cs`: with a batch size of 1, a message rejected on one topic and a message on the next, the run moves the second topic's message.
+    - `When_a_rejected_message_should_not_count_against_the_batch.cs`: the same through `Archive`.
+    - `When_the_run_is_cancelled_while_the_provider_holds_a_message_should_give_it_no_other.cs`: a second topic has an expired message too. The provider cancels the token while it holds `m1` and throws `OperationCanceledException`. The run ends with that exception and the provider receives nothing more.
+    - `When_reading_a_topics_expired_messages_fails_async_should_still_move_the_next_topic.cs`: one `Error` entry names the topic that failed.
+    - `When_reading_a_topics_expired_messages_fails_should_still_move_the_next_topic.cs`: the same through `Archive`.
+    - `When_the_dispatched_pass_fails_async_should_still_move_the_expired_messages.cs`
+    - `When_the_dispatched_pass_fails_should_still_move_the_expired_messages.cs`
+    - **USE COMMAND**: `/tdd:test-first when <the phrase of the file name>`, once per file
+  - The two log files, the two batch files and the cancellation file are expected RED after the code of the files before them. Each one that is green on arrival moves to task 38A, with a RED mutation: remove the log of a rejected message, count it against the batch, or catch the cancellation in the per-message `try`.
+  - The tests that read the log filter it by the category of `OutboxArchiver` and join `[Collection(StaleMessageLoggingCollection.Name)]`.
+  - Existing tests that change, in the same commit: the file that the first test replaces is deleted, and so are the two `When_a_topic_fails_in_a_run_..._should_start_the_next_run_at_the_next_topic` files, whose second run would now meet the rejected message again. The two batch files take their place. If any other existing test fails, stop and ask.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: in both expired passes, give each message its own `try`, delete only the accepted ids and count only those against the batch size. Give each topic and each of the two passes its own `try`. Log each failure at `Error`, keep the first exception and rethrow it with `ExceptionDispatchInfo`. A cancellation by the caller's token is not caught.
+
+- [ ] **CHARACTERISE: 38A — Born-green tests for the rejected message**
+  - Depends on: 38
+  - Test location: "tests/Paramore.Brighter.Core.Tests/Archiving"
+  - **38A.1** `When_one_expired_message_is_always_rejected_async_should_move_the_others_and_the_other_topic.cs` (AC-60)
+    - 🔁 Characterisation: green on first run after task 38. RED mutation: in the async expired pass, leave the loop over messages after the first rejected one.
+  - **38A.2** `When_one_expired_message_is_always_rejected_should_move_the_others_and_the_other_topic.cs`
+    - 🔁 Characterisation: green on first run after task 38. RED mutation: the same, in the sync pass.
+  - **38A.3** `When_both_passes_have_a_rejected_message_should_end_with_the_first_exception_and_log_the_second.cs`
+    - 🔁 Characterisation: green on first run after task 38. RED mutation: keep the last exception instead of the first.
+  - **38A.4** `When_the_run_is_cancelled_in_the_dispatched_pass_should_not_read_expired_messages.cs`: the provider cancels the token while it holds a dispatched message and throws `OperationCanceledException`. The outbox is not asked for expired messages.
+    - 🔁 Characterisation: green on first run after task 38. RED mutation: let the `try` of the dispatched pass catch the cancellation.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
+  - Commit as `test:`.
+
+- [ ] **TEST + IMPLEMENT: 39 — A max age the sweeper cannot honour is warned about**
+  - Depends on: 37A
+  - Test location: "tests/Paramore.Brighter.Core.Tests/Sweeping"
+  - Test files, in this order (FR-21, AC-62):
+    - `When_a_max_age_is_at_or_below_the_minimum_message_age_should_warn_when_the_sweeper_starts.cs`: with a minimum message age of 5 seconds, `StartAsync` writes one `Warning` naming `orders` (3 seconds) and one naming `payments` (5 seconds), and none for `billing` (6 seconds).
+    - `When_reading_the_producer_registry_fails_at_start_should_log_and_start_the_sweeper.cs`: the registry's factory throws. `StartAsync` does not throw and writes one `Error`.
+    - **USE COMMAND**: `/tdd:test-first when <the phrase of the file name>`, once per file
+  - Both tests stop the sweeper, filter the log by the category of `TimedOutboxSweeper` and join `[Collection(StaleMessageLoggingCollection.Name)]`.
+  - Existing test that changes, in the same commit: `When_creating_the_sweep_scope_throws_should_release_the_lock_and_sweep_again.cs` fails the first scope the sweeper creates, which becomes the scope of `StartAsync`. Its factory fails the scope of the first sweep instead, and its assertions stay.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: in `StartAsync`, create a scope, resolve `IAmAProducerRegistry` if the container has one, build `OutboxMaxAges.From` its publications and write the warnings. Catch and log a failure of that check. Say the same in the XML documentation of `Publication.MaxAge`.
+
+- [ ] **CHARACTERISE: 39A — A sweeper with no producer registry starts quietly**
+  - Depends on: 39
+  - Test location: "tests/Paramore.Brighter.Core.Tests/Sweeping"
+  - **39A.1** `When_there_is_no_producer_registry_should_start_the_sweeper_without_warning.cs`: no `Warning` and no `Error` from `TimedOutboxSweeper`.
+    - 🔁 Characterisation: green on first run if task 39 treats the registry as optional. RED mutation: require the registry with `GetRequiredService`.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
+  - Commit as `test:`.
+
+- [ ] **STRUCTURAL: 40 — A query of its own for expired messages**
+  - Depends on: 37A
+  - Needed by: 41
+  - Change: add `PagedExpiredCommand` to `IRelationalDatabaseOutboxExpiryQueries`. Each of the five dialects returns the text of its `PagedOutstandingCommand`. `RelationDatabaseOutbox` uses it in place of that command when `OnlyExpiredArgsKey` is given, sync and async, and the span attributes of `ReadOutstandingMessages` and `ReadOutstandingMessagesAsync` name the command that runs.
+  - No behaviour change, so no new test. The existing suites stay green, the store suites included, in Docker and on the Spanner emulator.
+  - Commit as `refactor:`.
+
+- [ ] **TEST + IMPLEMENT: 41 — PostgreSql, MySql, Sqlite and Spanner read expired messages oldest first**
+  - Depends on: 40
+  - Test location: the `Outbox/Text` folder of the Sqlite, PostgresSQL and MySQL test projects, and `Outbox/SpannerText` of `Paramore.Brighter.Gcp.Tests`
+  - Test files, one per store (AC-61): `When_reading_more_expired_messages_than_a_page_should_return_the_oldest.cs`
+    - **USE COMMAND**: `/tdd:test-first when reading more expired messages than a page should return the oldest`, once per store
+  - Test should verify: of three expired messages on one topic, stamped a minute apart, a page of 2 given `OnlyExpiredArgsKey` returns the two oldest, through the sync and the async read. RED on each of the four: the page holds the two newest.
+  - Spanner does not run in CI, so it runs on the emulator.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should: order `PagedExpiredCommand` ascending in the four dialects. `PagedOutstandingCommand` does not change.
+
+- [ ] **CHARACTERISE: 41A — Stores that already read expired messages oldest first, and the sweep's order**
+  - Depends on: 41
+  - **41A.1** MsSql, `When_reading_more_expired_messages_than_a_page_should_return_the_oldest.cs`, in `tests/Paramore.Brighter.MSSQL.Tests/Outbox/Text`
+    - 🔁 Characterisation: green on first run. RED mutation: order descending inside the `ROW_NUMBER()` of the MsSql `PagedExpiredCommand`, which is what picks the page.
+  - **41A.2** MongoDb, the same file name, in `tests/Paramore.Brighter.MongoDb.Tests/Outbox`, outside `Generated`
+    - 🔁 Characterisation: green on first run. RED mutation: sort the MongoDb read descending.
+  - **41A.3** Core, `When_the_expired_backlog_is_larger_than_the_batch_should_move_the_oldest.cs`, on `InMemoryOutbox`
+    - 🔁 Characterisation: green on first run. RED mutation: reverse the order of the `InMemoryOutbox` read.
+  - **41A.4** Sqlite, `When_sweeping_a_page_should_keep_the_order_it_had.cs`, on a table of its own: without an expiry key, a page of 2 of three outstanding messages is still the two newest
+    - 🔁 Characterisation: green on first run. RED mutation: order the Sqlite `PagedOutstandingCommand` ascending.
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
+  - Commit as `test:`.
+
+- [ ] **DOC: 42 — Release notes and documentation points for the amendments**
+  - Depends on: 38, 39, 41
+  - `release_notes.md`, in the spec's max age section: what the archiver does with a message the provider rejects and its limit where such messages fill a batch, the warning of the sweeper, and the order in which each store drains expired messages.
+  - In the PR description, add to the Docs checklist: that order, DynamoDB and Firestore included, the warning, the limit, and an index to consider for the read of expired messages. Read the query plan of that read on the relational stores first, and suggest only an index the plan uses.
+  - Why no test of its own: these are statements read by a person.
+
 ---
 
 ## Coverage cross-reference
@@ -1498,9 +1593,9 @@ ADR: step 17; NFR-11; AC-40
 | FR-16 | Withdrawn |
 | FR-17 | 19, 20, 22.4, 22.5, 22.11, 22.12, 33.1, 33.2 |
 | FR-18 | 20, 22.1, 22.2, 22.3, 22.4, 22.5, 22.6, 23-29 |
-| FR-19 | 21, 22.13, 23-30, 31, 32, 32A, 33.2, 33.9, 33.10, 33.12 |
-| FR-20 | 31, 33.3, 33.4, 33.5, 33.6, 36D |
-| FR-21 | 35, 36A.4, 36B.2, 37 |
+| FR-19 | 21, 22.13, 23-30, 31, 32, 32A, 33.2, 33.9, 33.10, 33.12, 38, 38A, 40, 41, 41A |
+| FR-20 | 31, 33.4, 33.5, 33.6, 36D, 38, 38A |
+| FR-21 | 35, 36A.4, 36B.2, 37, 39, 39A |
 | FR-22 | 4, 11, 33.4, 33.7, 33.8, 36.5 |
 
 ### Non-functional requirements → tasks
@@ -1517,7 +1612,7 @@ ADR: step 17; NFR-11; AC-40
 | NFR-8 | 36.8, and the build and existing suite throughout |
 | NFR-9 | 17, 20, 22.1 (`FakeTimeProvider`) |
 | NFR-10 | 17 |
-| NFR-11 | 37 |
+| NFR-11 | 37, 42 |
 
 ### Acceptance criteria → tasks
 
@@ -1532,7 +1627,7 @@ ADR: step 17; NFR-11; AC-40
 | AC-7 | 9 | AC-37 | 18.11 |
 | AC-8 | 13.1 | AC-38 | 18.12 |
 | AC-9 | 13.2 | AC-39 | 17 |
-| AC-10 | 11 | AC-40 | 37 |
+| AC-10 | 11 | AC-40 | 37, 42 |
 | AC-11 | 11, 13.5 | AC-41, AC-42 | Withdrawn |
 | AC-12 | 10 | AC-43 | 14.7 |
 | AC-13 | 12, 13.8, 14.7 | AC-44 | 14.7, 36.6 |
@@ -1542,7 +1637,7 @@ ADR: step 17; NFR-11; AC-40
 | AC-17 | 14.4 | AC-48 | 22.6 |
 | AC-18 | 13.3 | AC-49 | 30, 31, 33.9 |
 | AC-19 | 13.4 | AC-50 | 32, 23-29, 33.12 |
-| AC-20 | 14.5, 22.9 | AC-51 | 33.3 |
+| AC-20 | 14.5, 22.9 | AC-51 | 38 |
 | AC-21 | 14.6 | AC-52 | 33.4, 33.5 |
 | AC-22 | 18.5 | AC-53 | 33.6 |
 | AC-23 | 16 | AC-54 | 35 |
@@ -1552,7 +1647,8 @@ ADR: step 17; NFR-11; AC-40
 | AC-27 | 18.8 | AC-58 | 6.2, 13.7, 31 |
 | AC-28 | 18.9 | AC-59 | 36.5 |
 | AC-29 | 18.10 | | |
-| AC-30 | 15 | | |
+| AC-30 | 15 | AC-60 | 38, 38A |
+| AC-61 | 41, 41A | AC-62 | 39 |
 
 ### ADR decisions → tasks
 
@@ -1668,6 +1764,15 @@ Reading notes:
 - Changed max age: 32A, 37.
 - Documentation commitments beyond NFR-11 (the `TagsFunc` tag, store TTL, drain rate, restart, send time, an archiver without a registry, `InMemoryOutbox` clean-up): 37.
 
+**Amendments after the review**
+
+| Decision | Tasks |
+| --- | --- |
+| A rejected message does not stop the run, and does not count against the batch | 38, 38A |
+| The warning for a max age the sweeper cannot honour | 39, 39A |
+| `PagedExpiredCommand` and the order of the read of expired messages | 40, 41, 41A |
+| Release notes and documentation points | 42 |
+
 ### Scope creep
 
 These tasks go beyond the criteria, each as risk mitigation:
@@ -1677,19 +1782,19 @@ These tasks go beyond the criteria, each as risk mitigation:
 - 28, CI step for the Firestore index: the query of task 29 needs the index in the GCP project the CI uses (C-4).
 - 29A, the exclude template's cases that read every topic move behind a large minimum age: a store shared between tests, or between CI runs, cannot fill their page.
 - 36A.2, the token of the async expired pass: `ArchiveAsync` already hands its token to the dispatched pass, and this pins that the expired pass gets it too.
-- 5 (constructor probe, test 3), 11 (kind filter, test 3), 13.11 (shared producer), 14.6 (the four logger files), 17 (atomic clock, test 5), 18.13 (competing readers), 20 (stamp not write time, test 2; no registry, test 3), 21 (four query edge cases), 23 (several topics throw; a max age shorter than the minimum age), 24 (`NotSupportedException`, test 1; the store still read without an expiry key, test 2), 25 (the topic matches exactly on MsSql and MySql, tests 2 and 3), 26 (an empty page without a query; the key's topic without `"Topic"` and the strict cutoff, tests 2 and 3; a key with no topic, tests 4 and 5), 27 (a max age near the limit behind UTC, test 2), 29B (a key with no topic on Sqlite; the sync MongoDb read behind UTC; a Firestore page filled from further reads), 31 (another producer registry, test 6), 32A (the archiver and the registry read the max age once), 33.4 (Expired not chosen, second file), 33.10 (the args of the expired query), 33.11 (a reply's lookup topic and stored topic), 33.12 (the stop once a batch is moved, and one visit per topic), 36A (the order of the passes, the ordinal order of the topics, and the null builder), 36B.1 (the start topic after a run that fails), 36D (the producer type a message names): each pins an ADR decision with no AC of its own.
+- 5 (constructor probe, test 3), 11 (kind filter, test 3), 13.11 (shared producer), 14.6 (the four logger files), 17 (atomic clock, test 5), 18.13 (competing readers), 20 (stamp not write time, test 2; no registry, test 3), 21 (four query edge cases), 23 (several topics throw; a max age shorter than the minimum age), 24 (`NotSupportedException`, test 1; the store still read without an expiry key, test 2), 25 (the topic matches exactly on MsSql and MySql, tests 2 and 3), 26 (an empty page without a query; the key's topic without `"Topic"` and the strict cutoff, tests 2 and 3; a key with no topic, tests 4 and 5), 27 (a max age near the limit behind UTC, test 2), 29B (a key with no topic on Sqlite; the sync MongoDb read behind UTC; a Firestore page filled from further reads), 31 (another producer registry, test 6), 32A (the archiver and the registry read the max age once), 33.4 (Expired not chosen, second file), 33.10 (the args of the expired query), 33.11 (a reply's lookup topic and stored topic), 33.12 (the stop once a batch is moved, and one visit per topic), 36A (the order of the passes, the ordinal order of the topics, and the null builder), 36B.1 (the start topic after a run that fails, replaced by the batch tests of 38), 36D (the producer type a message names): each pins an ADR decision with no AC of its own.
 
-Task 37A amends ADR 0093-outbox-failure-channel for the producer type. No other ADR amendment is needed. Every decision maps to a task.
+Task 37A amends ADR 0093-outbox-failure-channel for the producer type, and the amendment after the review adds the decisions of tasks 38 to 41. Every decision maps to a task.
 
 ### Slice count
 
-26 TEST + IMPLEMENT slices: 4, 5, 7, 8, 9, 10, 11, 12, 15, 16, 17, 19, 20, 21, 24, 25, 26, 27, 29, 30, 31, 32, 32A, 34, 35, 36D.
+29 TEST + IMPLEMENT slices: 4, 5, 7, 8, 9, 10, 11, 12, 15, 16, 17, 19, 20, 21, 24, 25, 26, 27, 29, 30, 31, 32, 32A, 34, 35, 36D, 38, 39, 41.
 
 The rest of the list:
-- 4 STRUCTURAL, 1, 2, 3 and 36C;
-- 10 CHARACTERISE, holding 77 items: one per phase that has born-green tests (6, 13, 14, 18, 22, 29B, 33 and 36), 36A and 36B. Seven slice tests, task 7 test 2, task 17 test 5, task 20 tests 2 and 3, task 21 test 4 and task 31 tests 3 and 6, are expected RED, with a fallback to their phase's CHARACTERISE task if they are green on arrival. Task 24 test 2 is green on first run and phase 7 had no CHARACTERISE task when task 24 ran, so task 24 commits it alone as `test:` after its `feat:`, with its RED mutation;
+- 5 STRUCTURAL, 1, 2, 3, 36C and 40;
+- 13 CHARACTERISE, holding 86 items: one per phase that has born-green tests (6, 13, 14, 18, 22, 29B, 33 and 36), 36A, 36B, 38A, 39A and 41A. Seven slice tests, task 7 test 2, task 17 test 5, task 20 tests 2 and 3, task 21 test 4 and task 31 tests 3 and 6, are expected RED, with a fallback to their phase's CHARACTERISE task if they are green on arrival. Five files of task 38, the two log files, the two batch files and the cancellation file, have the same fallback to 38A. Task 24 test 2 is green on first run and phase 7 had no CHARACTERISE task when task 24 ran, so task 24 commits it alone as `test:` after its `feat:`, with its RED mutation;
 - 2 GENERATE, 23 and 29A;
 - 1 PROJECT;
-- 2 DOC, 37 and 37A.
+- 3 DOC, 37, 37A and 42.
 
 The store slice 29 holds only generated tests, which were seen failing in task 23. Slices 25, 26 and 27 also hold hand-written tests: one for MsSql and one for MySql in 25, two for DynamoDB and two for DynamoDB.V4 in 26, and one for MongoDb in 27.
