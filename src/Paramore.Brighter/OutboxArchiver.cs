@@ -25,6 +25,7 @@ THE SOFTWARE. */
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -136,6 +137,11 @@ namespace Paramore.Brighter
         /// max age of their topic, up to the batch size. Each is marked with <see cref="Message.ExpiredAtHeaderName"/>
         /// before the archive provider receives it, and <see cref="OutboxNotificationKind.Expired"/> is raised for it
         /// when notifications are on.
+        /// <para>
+        /// An expired message the archive provider rejects is skipped and stays in the outbox, while a dispatched one
+        /// it rejects still stops the dispatched pass. Each pass and each topic runs even when another fails, and the
+        /// run ends with the first exception.
+        /// </para>
         /// </remarks>
          public void Archive(TimeSpan dispatchedSince, RequestContext? requestContext = null)
         {
@@ -150,8 +156,26 @@ namespace Paramore.Brighter
                 if (_outBox is null) throw new ArgumentException(NoSyncOutboxError);
                 if (_archiveProvider is null) throw new ArgumentException(NoArchiveProviderError);
 
-                ArchiveDispatched(_outBox, dispatchedSince, requestContext);
-                ArchiveExpired(_outBox, requestContext);
+                ExceptionDispatchInfo? failure = null;
+                try
+                {
+                    ArchiveDispatched(_outBox, dispatchedSince, requestContext);
+                }
+                catch (Exception e)
+                {
+                    failure = ExceptionDispatchInfo.Capture(e);
+                }
+
+                try
+                {
+                    ArchiveExpired(_outBox, requestContext);
+                }
+                catch (Exception e) when (failure is not null)
+                {
+                    Log.ErrorArchivingFromOutbox(s_logger, e);
+                }
+
+                failure?.Throw();
             }
             catch (Exception e)
             {
@@ -179,6 +203,11 @@ namespace Paramore.Brighter
         /// max age of their topic, up to the batch size. Each is marked with <see cref="Message.ExpiredAtHeaderName"/>
         /// before the archive provider receives it, and <see cref="OutboxNotificationKind.Expired"/> is raised for it
         /// when notifications are on.
+        /// <para>
+        /// An expired message the archive provider rejects is skipped and stays in the outbox, while a dispatched one
+        /// it rejects still stops the dispatched pass. Each pass and each topic runs even when another fails, and the
+        /// run ends with the first exception.
+        /// </para>
         /// </remarks>
         public async Task ArchiveAsync(TimeSpan dispatchedSince, RequestContext? requestContext = null, CancellationToken cancellationToken = default)
         {
@@ -193,8 +222,26 @@ namespace Paramore.Brighter
                 if (_asyncOutbox is null) throw new ArgumentException(NoAsyncOutboxError);
                 if (_archiveProvider is null) throw new ArgumentException(NoArchiveProviderError);
 
-                await ArchiveDispatchedAsync(_asyncOutbox, dispatchedSince, requestContext, cancellationToken);
-                await ArchiveExpiredAsync(_asyncOutbox, requestContext, cancellationToken);
+                ExceptionDispatchInfo? failure = null;
+                try
+                {
+                    await ArchiveDispatchedAsync(_asyncOutbox, dispatchedSince, requestContext, cancellationToken);
+                }
+                catch (Exception e) when (!cancellationToken.IsCancellationRequested)
+                {
+                    failure = ExceptionDispatchInfo.Capture(e);
+                }
+
+                try
+                {
+                    await ArchiveExpiredAsync(_asyncOutbox, requestContext, cancellationToken);
+                }
+                catch (Exception e) when (failure is not null && !cancellationToken.IsCancellationRequested)
+                {
+                    Log.ErrorArchivingFromOutbox(s_logger, e);
+                }
+
+                failure?.Throw();
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -274,16 +321,29 @@ namespace Paramore.Brighter
             var start = _nextExpiredStart % _expiringTopics.Length;
             _nextExpiredStart = start + 1;
             var remaining = _archiveBatchSize;
+            ExceptionDispatchInfo? failure = null;
             for (var visited = 0; visited < _expiringTopics.Length; visited++)
             {
                 if (remaining <= 0)
                     break;
                 var topic = _expiringTopics[(start + visited) % _expiringTopics.Length];
-                remaining -= ArchiveExpiredOfTopic(outbox, topic, remaining, requestContext);
+                try
+                {
+                    var (moved, rejection) = ArchiveExpiredOfTopic(outbox, topic, remaining, requestContext);
+                    remaining -= moved;
+                    failure ??= rejection;
+                }
+                catch (Exception e)
+                {
+                    Log.ErrorArchivingExpiredTopic(s_logger, e, topic.Value);
+                    failure ??= ExceptionDispatchInfo.Capture(e);
+                }
             }
+
+            failure?.Throw();
         }
 
-        private int ArchiveExpiredOfTopic(
+        private (int Moved, ExceptionDispatchInfo? Rejection) ArchiveExpiredOfTopic(
             IAmAnOutboxSync<TMessage, TTransaction> outbox,
             RoutingKey topic,
             int pageSize,
@@ -295,17 +355,43 @@ namespace Paramore.Brighter
                 .ToArray();
 
             if (messages.Length <= 0)
-                return 0;
+                return (0, null);
 
+            var accepted = new List<Id>();
+            ExceptionDispatchInfo? rejection = null;
             foreach (var message in messages)
             {
                 MarkExpired(message);
-                _archiveProvider.ArchiveMessage(message);
+                try
+                {
+                    _archiveProvider.ArchiveMessage(message);
+                }
+                catch (Exception e)
+                {
+                    Log.ErrorArchivingExpiredMessage(s_logger, e, message.Id.Value, topic.Value);
+                    rejection ??= ExceptionDispatchInfo.Capture(e);
+                    continue;
+                }
+
+                accepted.Add(message.Id);
                 _notifications?.RaiseExpired(message, _maxAges.ByTopic[topic], _timeProvider.GetUtcNow());
             }
 
-            outbox.Delete(messages.Select(e => e.Id).ToArray(), requestContext);
-            return messages.Length;
+            if (accepted.Count > 0)
+            {
+                try
+                {
+                    outbox.Delete(accepted.ToArray(), requestContext);
+                }
+                catch (Exception e)
+                {
+                    //the accepted messages stay in the outbox, but they still count against the batch
+                    Log.ErrorArchivingExpiredTopic(s_logger, e, topic.Value);
+                    rejection ??= ExceptionDispatchInfo.Capture(e);
+                }
+            }
+
+            return (accepted.Count, rejection);
         }
 
         private async Task ArchiveExpiredAsync(
@@ -319,16 +405,29 @@ namespace Paramore.Brighter
             var start = _nextExpiredStart % _expiringTopics.Length;
             _nextExpiredStart = start + 1;
             var remaining = _archiveBatchSize;
+            ExceptionDispatchInfo? failure = null;
             for (var visited = 0; visited < _expiringTopics.Length; visited++)
             {
                 if (remaining <= 0)
                     break;
                 var topic = _expiringTopics[(start + visited) % _expiringTopics.Length];
-                remaining -= await ArchiveExpiredOfTopicAsync(outbox, topic, remaining, requestContext, cancellationToken);
+                try
+                {
+                    var (moved, rejection) = await ArchiveExpiredOfTopicAsync(outbox, topic, remaining, requestContext, cancellationToken);
+                    remaining -= moved;
+                    failure ??= rejection;
+                }
+                catch (Exception e) when (!cancellationToken.IsCancellationRequested)
+                {
+                    Log.ErrorArchivingExpiredTopic(s_logger, e, topic.Value);
+                    failure ??= ExceptionDispatchInfo.Capture(e);
+                }
             }
+
+            failure?.Throw();
         }
 
-        private async Task<int> ArchiveExpiredOfTopicAsync(
+        private async Task<(int Moved, ExceptionDispatchInfo? Rejection)> ArchiveExpiredOfTopicAsync(
             IAmAnOutboxAsync<TMessage, TTransaction> outbox,
             RoutingKey topic,
             int pageSize,
@@ -341,20 +440,47 @@ namespace Paramore.Brighter
             )).Where(message => IsExpiredOn(topic, message)).ToArray();
 
             if (messages.Length <= 0)
-                return 0;
+                return (0, null);
 
+            var accepted = new List<Id>();
+            ExceptionDispatchInfo? rejection = null;
             foreach (var message in messages)
             {
                 MarkExpired(message);
-                await _archiveProvider.ArchiveMessageAsync(message, cancellationToken);
+                try
+                {
+                    await _archiveProvider.ArchiveMessageAsync(message, cancellationToken);
+                }
+                catch (Exception e) when (!cancellationToken.IsCancellationRequested)
+                {
+                    Log.ErrorArchivingExpiredMessage(s_logger, e, message.Id.Value, topic.Value);
+                    rejection ??= ExceptionDispatchInfo.Capture(e);
+                    continue;
+                }
+
+                accepted.Add(message.Id);
                 _notifications?.RaiseExpired(message, _maxAges.ByTopic[topic], _timeProvider.GetUtcNow());
             }
 
-            await outbox.DeleteAsync(messages.Select(e => e.Id).ToArray(), requestContext,
-                cancellationToken: cancellationToken
-            );
+            if (accepted.Count > 0)
+            {
+                try
+                {
+                    await outbox.DeleteAsync(
+                        accepted.ToArray(),
+                        requestContext,
+                        cancellationToken: cancellationToken
+                    );
+                }
+                catch (Exception e) when (!cancellationToken.IsCancellationRequested)
+                {
+                    //the accepted messages stay in the outbox, but they still count against the batch
+                    Log.ErrorArchivingExpiredTopic(s_logger, e, topic.Value);
+                    rejection ??= ExceptionDispatchInfo.Capture(e);
+                }
+            }
 
-            return messages.Length;
+            return (accepted.Count, rejection);
         }
 
         private Dictionary<string, object> OnlyExpiredArgs(RoutingKey topic) => new()
@@ -380,6 +506,12 @@ namespace Paramore.Brighter
 
             [LoggerMessage(LogLevel.Error, "Error while archiving from the outbox")]
             public static partial void ErrorArchivingFromOutbox(ILogger logger, Exception ex);
+
+            [LoggerMessage(LogLevel.Error, "Error while archiving the expired messages of topic {Topic}")]
+            public static partial void ErrorArchivingExpiredTopic(ILogger logger, Exception ex, string topic);
+
+            [LoggerMessage(LogLevel.Error, "Error while archiving expired message {MessageId} of topic {Topic}; it stays in the outbox")]
+            public static partial void ErrorArchivingExpiredMessage(ILogger logger, Exception ex, string messageId, string topic);
         }
     }
 }

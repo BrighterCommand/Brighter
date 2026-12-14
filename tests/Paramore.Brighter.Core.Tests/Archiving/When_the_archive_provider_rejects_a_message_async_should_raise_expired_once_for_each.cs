@@ -10,10 +10,10 @@ using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
-public class ArchiverProviderFailureExpiredNotificationTests
+public class ArchiverRejectedMessageNotificationAsyncTests
 {
     [Fact]
-    public async Task When_the_archive_provider_fails_on_the_second_message_should_raise_expired_for_the_first_in_both_runs()
+    public async Task When_the_archive_provider_rejects_a_message_async_should_raise_expired_once_for_each()
     {
         //Arrange
         var runAt = new DateTimeOffset(2026, 12, 4, 12, 30, 0, TimeSpan.Zero);
@@ -34,30 +34,36 @@ public class ArchiverProviderFailureExpiredNotificationTests
             notifications: notifications,
             timeProvider: timeProvider);
         var context = new RequestContext();
-        await outbox.AddAsync(
-            new Message(
-                new MessageHeader(new Id("m1"), orders, MessageType.MT_EVENT, timeStamp: runAt.AddMinutes(-30)),
-                new MessageBody("{}")),
-            context);
-        await outbox.AddAsync(
-            new Message(
-                new MessageHeader(new Id("m2"), orders, MessageType.MT_EVENT, timeStamp: runAt.AddMinutes(-29)),
-                new MessageBody("{}")),
-            context);
+        foreach (var (id, age) in new[] { ("m1", 30), ("m2", 29), ("m3", 28) })
+        {
+            await outbox.AddAsync(
+                new Message(
+                    new MessageHeader(new Id(id), orders, MessageType.MT_EVENT, timeStamp: runAt.AddMinutes(-age)),
+                    new MessageBody("{}")),
+                context);
+        }
 
         //Act
         await Assert.ThrowsAsync<InvalidOperationException>(() => archiver.ArchiveAsync(TimeSpan.FromMinutes(15), context));
+        var leftByTheFirstRun = (await outbox.OutstandingMessagesAsync(TimeSpan.Zero, context))
+            .Select(message => message.Id)
+            .ToArray();
         archiveProvider.StopFailing();
         await archiver.ArchiveAsync(TimeSpan.FromMinutes(15), context);
         notifications.Dispose();
 
         //Assert
+        Assert.Equal(new[] { new Id("m2") }, leftByTheFirstRun);
         var expiredIds = (await subscriber.ReceivedWhenClosedAsync())
             .Where(notification => notification.Kind == OutboxNotificationKind.Expired)
             .Select(notification => notification.MessageId)
             .ToArray();
-        Assert.Equal(2, expiredIds.Count(id => id == new Id("m1")));
+        Assert.Equal(1, expiredIds.Count(id => id == new Id("m1")));
         Assert.Equal(1, expiredIds.Count(id => id == new Id("m2")));
+        Assert.Equal(1, expiredIds.Count(id => id == new Id("m3")));
         Assert.Empty(await outbox.OutstandingMessagesAsync(TimeSpan.Zero, context));
+        Assert.Equal(
+            new[] { new Id("m1"), new Id("m2"), new Id("m3") },
+            archiveProvider.Accepted.Select(message => message.Id).OrderBy(id => id.Value));
     }
 }

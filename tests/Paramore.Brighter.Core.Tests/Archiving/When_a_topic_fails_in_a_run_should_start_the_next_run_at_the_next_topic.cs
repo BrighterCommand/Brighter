@@ -34,6 +34,7 @@ public class ArchiverRotationAfterFailureTests
         var context = new RequestContext();
         outbox.Add(NewMessage("b1", billing, At(10, 30)), context);
         outbox.Add(NewMessage("o1", orders, At(10, 30)), context);
+        outbox.Add(NewMessage("o2", orders, At(10, 31)), context);
 
         //Act
         Assert.Throws<InvalidOperationException>(() => archiver.Archive(TimeSpan.FromMinutes(15), context));
@@ -41,7 +42,7 @@ public class ArchiverRotationAfterFailureTests
 
         //Assert
         Assert.Null(secondRun);
-        Assert.Equal(["o1"], archiveProvider.Accepted.Select(message => message.Id.Value));
+        Assert.Equal(["o1", "o2"], archiveProvider.Accepted.Select(message => message.Id.Value));
         Assert.Equal(["b1"], outbox.OutstandingMessages(TimeSpan.Zero, context).Select(message => message.Id.Value));
         Assert.Equal(1, outbox.EntryCount);
     }
