@@ -2,6 +2,21 @@
 
 ## Master
 
+### Encrypt the message body (#4649)
+
+New `[Encrypt]` and `[Decrypt]` attributes add a transform that encrypts the body of a message
+before it is sent and decrypts it when it is received. It uses envelope encryption: each message
+gets a new data key from an `IAmAKeyStore` (or `IAmAKeyStoreAsync`), and the key store wraps that
+key under a key id you name. The algorithms are A256GCM (not available on netstandard2.0) and
+A256CBC-HS512. `InMemoryKeyStore` keeps keys in process memory and is for tests and samples only.
+
+Key store calls run through the `EncryptPayloadTransformer.KeyStorePipeline` resilience pipeline,
+which `AddBrighterDefault` registers: 3 retries with an exponential, jittered delay from 500 ms,
+and a 5 second timeout on each attempt. The timeout cancels an asynchronous key store through its
+`CancellationToken`; a synchronous key store has to enforce its own timeout. Register a pipeline
+of the same name before `AddBrighterDefault` to replace it; see
+[Key store resilience for message encryption](docs/guides/encryption-key-store-resilience.md).
+
 ### Outbox sweep skips messages with no matching producer (#4823)
 
 One outstanding message whose topic had no producer used to end every sweep with a
@@ -31,6 +46,7 @@ of a FIFO queue. A Standard topic with a FIFO queue is still rejected, because S
 from a Standard topic to a FIFO queue. `ChannelFactory` now names the topic from the topic's type
 rather than the queue's, so a FIFO topic is found by name, convention or ARN whichever queue type
 subscribes to it.
+
 ### RabbitMQ queue-targeted retries (#4594)
 
 RMQ.Sync and RMQ.Async now default to native RabbitMQ retries with durable quorum waiting queues, fixed TTLs and dead-letter routing. The consumer acknowledges the original **after RabbitMQ confirms the retry was routed**. For delayed retries, this confirms acceptance by the first waiting queue. On a retry scheduling failure, the pump holds the original on its open delivery channel and retries the transfer after `DontAckDelay`. This preserves a quorum queue’s delivery budget during routing outages. Shutdown releases the original for redelivery. An invalid RabbitMQ requeue configuration or out-of-range delay stops the message pump for operator correction. Retries preserve AMQP priority, application ID, content encoding and fractional CloudEvents timestamps. Acknowledgement failure after a successful publish can produce duplicates.
