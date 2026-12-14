@@ -5,7 +5,7 @@ status: Accepted
 author:
   - "Ian Cooper"
 created: 2026-10-28
-summary: "Flow definitions (.claude/flows/{name}.flow), a spec's .flow copy and the approval table (.claude/flows/approvals.md) are strictly parsed Markdown tables; a read-only C# file-based app, resolve_route.cs, validates them (rules R0–R16) and prints one deterministic JSON route report that every route-following command, /spec:status, /spec:switch, /spec:new and show_me_facts.cs (as a child process) act on instead of deciding the route themselves."
+summary: "Flow definitions (.claude/flows/{name}.flow), a spec's .flow copy and the approval table (.claude/flows/approvals.md) are strictly parsed Markdown tables; a read-only C# file-based app, resolve_route.cs, validates them (rules R0–R17) and prints one deterministic JSON route report that every route-following command, /spec:status, /spec:switch, /spec:new and show_me_facts.cs (as a child process) act on instead of deciding the route themselves."
 tags:
   - "meta"
   - "workflow"
@@ -50,7 +50,7 @@ The Decision also depends on these words, which this ADR introduces:
 
 - FR-1 — every flow definition is `.claude/flows/{name}.flow`. Only `feature.flow` ships. Rule R16 rejects a definition whose name differs from its filename stem.
 - FR-2 — the slip grammar: a heading, one step table, one `hand-off:` line and any `detour:` lines (*The slip format*).
-- FR-3 — rules R0–R16, reported as violations with a rule id, the offending step and a message (*The validity rules*). This includes FR-27's structural rules, R9 and R10, and the report's `gates` list.
+- FR-3 — rules R0–R17, reported as violations with a rule id, the offending step and a message (*The validity rules*). This includes FR-27's structural rules, R9 and R10, and the report's `gates` list.
 - FR-4 — the content of `.claude/flows/feature.flow`.
 - FR-5 — a spec with no `.flow` resolves to `feature`, from the definition current at resolution time, with `flow.source` set to `default`. A marker counts as approved when it exists, whatever it contains.
 - FR-6 — the report schema, the four modes (`--spec`, `--current`, `--all`, `--definition`) and the `--flows-dir` option.
@@ -112,7 +112,7 @@ The Decision also depends on these words, which this ADR introduces:
 | Is `requirements.md` part of this route? | Every command assumes it is | `known_kinds.requirements` |
 | May implementation start? | `implement.md` lists the three markers | `hand_off.precondition` |
 | Which phase does `/spec:review` review? | Fixed marker order | `next.kind` |
-| What does approving a `design` step do? | Steps written into `approve.md` | `steps[design].approval_subflow`, from the approval table |
+| What does approving a `design` step do? | Steps written into `approve.md` | `steps[{step}].approval_subflow`, from the approval table |
 | Is `.current-spec` usable? | Each command checks in its own way, if it checks at all | `current_spec.state` and `stop` |
 
 The table has the same shape in every row: a routing decision lives in prose that an agent interprets, separately in each command. That arrangement has three consequences:
@@ -230,6 +230,56 @@ The resolver sets `stop` from the first row that matches. Otherwise `stop` is `n
 
 The three state names in rows 1–3 are fixed by FR-20. Tampered comes before invalid because restoring `.flow` from version control can also clear the violations of a hand-edited copy. In a report that carries a slip (the `--spec` report, and the `--current` report when `current_spec.state` is `ok`), `tampered` and `violations` are always reported in full, whichever row sets `stop`. Until 0091 names the route-change command, `stop.message` uses the placeholder `{route-change command}`.
 
+#### The states a route passes through
+
+The ladders above give the order of the checks. This diagram shows the same resolution as states, to make the stopped outcomes and the single way out of each visible. Every path that does not stop ends at a producer, a review, an approver or the hand-off, and an invalid slip, including one rejected by R17, has no next step. The tamper check runs whatever the rules give, so a slip can be both invalid and tampered; the report carries both, and the diagram draws each stop on its own. `/adr:adr` does not stop on a missing, empty or stale `specs/.current-spec` (FR-10, FR-20), and the route-change command is not stopped by a tampered or invalid slip, because it is the recovery for both.
+
+```mermaid
+stateDiagram-v2
+    [*] --> CurrentSpec
+    CurrentSpec --> Stopped_NoSpec : current-spec missing, empty or stale
+    CurrentSpec --> SlipSource : names a spec directory
+    SlipSource --> DefaultFeature : no .flow, legacy spec
+    SlipSource --> SpecCopy : .flow present
+    DefaultFeature --> Validate
+    SpecCopy --> Validate
+    Validate --> Invalid : a rule R0 to R17 fails
+    Validate --> Tampered : creation record check fails, case a, b or c
+    Validate --> Valid : all rules pass
+    Invalid --> Stopped_Report : route commands stop, status still lists it
+    Tampered --> Stopped_Report
+    Valid --> Walk
+    Walk --> NextIsProducer : first unapproved step, artefacts absent
+    Walk --> NextIsReview : artefacts present, known kind
+    Walk --> NextIsApprover : artefacts present, flow specific kind
+    Walk --> HandOff : every step approved
+    NextIsProducer --> [*]
+    NextIsReview --> [*]
+    NextIsApprover --> [*]
+    HandOff --> [*]
+    Stopped_NoSpec --> [*]
+    Stopped_Report --> [*]
+```
+
+A step is in one of the four states that `state` reports (*The route report*). Only the approver writes the marker, but the resolver reads approval from the marker alone, so a step can be `approved-no-artefacts`, as in `specs/0036-universal-transport-conformance-tests/` (`.tasks-approved`, no `tasks.md`) and `specs/0031-test_naming_conventions/` (no `.adr-list`). A later step approved while an earlier one is not is an out-of-order approval, reported as it is and not repaired.
+
+```mermaid
+stateDiagram-v2
+    state "approved-no-artefacts" as NoArtefacts
+    [*] --> pending
+    pending --> ready : producer writes the artefacts
+    ready --> pending : artefacts removed
+    ready --> approved : approver runs the sub-flow, then writes the marker
+    approved --> ready : marker removed
+    approved --> NoArtefacts : artefacts removed
+    pending --> NoArtefacts : marker present with no artefact
+    NoArtefacts --> approved : artefacts restored
+    NoArtefacts --> pending : marker removed
+    approved --> [*]
+```
+
+Nothing in the resolver detects an artefact edited after its step was approved. The freeze on an approved `tasks.md` is a rule the commands that read it follow.
+
 ### Where the pieces live
 
 ```mermaid
@@ -282,7 +332,7 @@ The resolver is one file, so its roles are file-local classes and records, not p
 | Knows the slip format | `SlipReader` | Turns slip text into a `Slip`, or reports the first malformed line | knowing, doing | `Slip`, `Step`, `Detour` |
 | Knows the table format | `ApprovalTableReader` | Turns `approvals.md` into an `ApprovalTable`, or reports why it cannot | knowing, doing | `ApprovalTable` |
 | Knows which commands exist | `CommandCatalogue` | Answers, from a directory listing compared by ordinal, whether `/{family}:{name}` resolves to `{commands}/{family}/{name}.md` | knowing | — |
-| Decides whether a slip is valid | `SlipValidator` | Applies R1–R16 and returns every violation in rule order | deciding | `Slip`, `ApprovalTable`, `CommandCatalogue` |
+| Decides whether a slip is valid | `SlipValidator` | Applies R1–R17 and returns every violation in rule order | deciding | `Slip`, `ApprovalTable`, `CommandCatalogue` |
 | Decides which spec is current | `CurrentSpecLocator` | Classifies `.current-spec` as ok, missing, empty or stale | deciding | — |
 | Knows a spec's state | `SpecStateReader` | Lists the markers and artefacts present, and the stray markers, using the intent-marker set | knowing | `Slip` |
 | Decides the route record | `RouteRecordInspector` (contract here, logic in 0091) | Reports tampered or not, the tamper case, and the most recent route change | deciding | `Slip` |
@@ -396,7 +446,7 @@ Commands are compared as their full text after runs of spaces are collapsed to o
 
 #### The validity rules
 
-The resolver reports every violation, not only the first. When R0 fires, the slip has no usable steps, so the resolver evaluates only R0 and R12 (b) and (c), which check the table. It skips R1–R11 and R13–R16. Violations are ordered by rule id, then by slip order. `stop.message` quotes the first violation. Each violation is reported as `{rule, code, step, detail, message}`.
+The resolver reports every violation, not only the first. When R0 fires, the slip has no usable steps, so the resolver evaluates only R0 and R12 (b) and (c), which check the table. It skips R1–R11 and R13–R17. Violations are ordered by rule id, then by slip order. `stop.message` quotes the first violation. Each violation is reported as `{rule, code, step, detail, message}`.
 
 | Rule | Code | Rule (FR-3 clause) | Message template |
 | --- | --- | --- | --- |
@@ -417,6 +467,7 @@ The resolver reports every violation, not only the first. When R0 fires, the sli
 | R14 | `hand-off-not-implement` | The hand-off is `/spec:implement` | `The hand-off is {command}, not /spec:implement.` |
 | R15 | `bad-detour` | A detour's command resolves, and its attach point and return point are steps or `hand-off` | `Detour {command} at line {n}: {which part} is unknown.` |
 | R16 | `name-mismatch` | A definition's name equals its filename stem. Applies to definitions, and to `feature.flow` when a legacy spec resolves against it | `{file} declares flow {name}, which differs from its filename.` |
+| R17 | `tasks-without-inputs` | A slip with neither a `requirements`-kind nor a `design`-kind step does not name `/spec:tasks` as the producer of its `tasks` step | `{command} produces the tasks step, {step}, but the slip has no requirements or design step for it to break down.` |
 
 A violation's `step` holds the offending step when the rule names exactly one. When a rule names several steps (R3, R5, R8, R9), `step` is `null` and the message lists them.
 
@@ -594,7 +645,7 @@ Message templates serve the commands that carry the route instructions, and `/sp
 | --- | --- | --- | --- |
 | `/spec:requirements` | `--current` | `stop`; `known_kinds.requirements`; that step's `precondition`; `next` | Stops on `stop`. Not on route if the kind is null. Another-producer message if the producer differs. Prints `next` from the second report (closing instructions). It no longer creates a spec directory |
 | `/spec:design` | `--current` | as above, with `design`; `known_kinds.requirements` | Reads `requirements.md` and claims FR ids only if a `requirements` step exists. Otherwise the parent is `.issue-number`, else `README.md` (FR-10) |
-| `/spec:tasks` | `--current` | as above, with `tasks`; `known_kinds.requirements`, `known_kinds.design` | Checks FR coverage only with a `requirements` step. Reads ADRs only with a `design` step |
+| `/spec:tasks` | `--current` | as above, with `tasks`; `known_kinds.requirements`, `known_kinds.design` | Checks FR coverage only with a `requirements` step. Reads ADRs only with a `design` step. A slip with neither has a `tasks` producer other than `/spec:tasks` (R17), so it never reaches this command |
 | `/spec:approve {step}` | `--current` | `steps[name]`, `approve_steps`, `artefacts_present`, `approval_subflow`, `next` | Prints the step-not-on-the-slip template when the argument is missing or unknown. Prints the another-marker-writer template when `marker_writer` is not `/spec:approve {step}`. Prints the artefacts-missing template when `artefacts_present` is false. Otherwise runs the sub-flow and writes the marker as 0090 decides. Prints `next` from the second report |
 | `/spec:review [phase]` | `--current` | `next.step`, `next.kind`, `known_kinds`, `steps` | With no phase: reviews `next.kind` if it is known, `code` if `next.step` is null, otherwise names the step and its marker-writer. An explicit phase needs a `known_kinds` entry, and `code` is always accepted. Prints the no-requirements-step note and leaves out FR criteria with no `requirements` step. Prints the phase-not-on-the-route or no-review-criteria template where they apply. The closing Spec Status block lists `steps` |
 | `/spec:implement` | `--current` | `hand_off.precondition`, `known_kinds.design` | Stops with the precondition message. Runs the ADR-`Accepted` check and the ADR reads only with a `design` step |
@@ -688,12 +739,12 @@ Numbered in commit order. Structural steps add files that nothing yet reads. Eac
 1. **Prerequisite, 0090.** 0090's `design` sub-flow commands exist under `.claude/commands/adr/`, so that `approvals.md` can name them without violating R12 (c).
 2. **Structural.** Add `.claude/flows/feature.flow` and `.claude/flows/approvals.md`. No command reads them yet.
 3. **Structural.** Add `resolve_route.cs` with the argument grammar, usage errors (exit `1`), `ReportWriter`, and an empty `--definition` report. Model the exit constants on `show_me_facts.cs:10-12`.
-4. **Behavioural.** Add `SlipReader`, `ApprovalTableReader`, `CommandCatalogue` and `SlipValidator`, giving `--definition` mode its R0–R16 output. Each rule gets a 0092 fixture first.
+4. **Behavioural.** Add `SlipReader`, `ApprovalTableReader`, `CommandCatalogue` and `SlipValidator`, giving `--definition` mode its R0–R17 output. Each rule gets a 0092 fixture first.
 5. **Behavioural.** Add `--spec` mode: `SpecStateReader` and `RouteResolver`, covering steps, `known_kinds`, gates, preconditions and their messages, the stray and out-of-order lists, `next` from the ladder, detours, sub-flows and `approve_steps`. Run it against every legacy spec under `specs/`. `0036-universal-transport-conformance-tests`, `0031-test_naming_conventions` and `0028-box-provisioning-rdd-role-interfaces` (with its `.code-approved`) must each give the hand-off.
 6. **Behavioural.** Add `--current` and `--all` modes, `CurrentSpecLocator`, and the stop ladder. Use the missing/empty/stale wording that `show-me.md:51-56` already uses.
 7. **Behavioural, 0091.** `RouteRecordInspector` fills `tampered` and `route_change`. Until 0091 lands, they report `{false, null, null}` and `null`. No starter writes `.flow` before then.
 8. **Behavioural.** In `show_me_facts.cs`, add `--flows-dir` to the option loop (`show_me_facts.cs:45-70`), call `RouteProbe` after the gate (after `:72-100`), and branch the `requirements.md` block (`show_me_facts.cs:272-304`) on `has_requirements_step`. In `show-me.md`, add the route branch to row 8 at `:447` and `:559-560`, and the Inputs-used row at `:689-691`. Then run `dotnet run .claude/commands/spec/show_me_facts_tests.cs` and confirm it passes with no assertion edited.
-9. **Behavioural, one commit per command, after one documentation commit.** That first commit writes the canonical route instructions, closing instructions and message templates in `.claude/commands/spec/README.md` (0092 step 9), so that no copy lands before its canonical block. Do the reporters first, because they write the least. Each commit adds the command's resolver call (the route instructions, plus the closing instructions on a writing command, or its own mode) and the `allowed-tools` entry where needed, and replaces the cited text. Cited ranges name only lines that depend on the route, and advice that does not depend on it stays as it is (FR-11):
+9. **Behavioural, one commit per command, after one documentation commit.** That first commit writes the canonical route instructions, closing instructions and message templates in `.claude/commands/spec/README.md` (0092 step 9), so that no copy lands before its canonical block. Do the reporters first, because they write the least. Each commit adds the command's resolver call (the route instructions, plus the closing instructions on a writing command, or its own mode) and the `allowed-tools` entry where needed, and replaces the cited text. Cited ranges name only lines that depend on the route, and advice that does not depend on it stays (FR-11 lists it):
    1. `status.md:16-21`, `:45`, `:47-51`, `:53-54`, `:60` and `:71`, with `--all`. The gear block at `:56-58` stays (FR-15). Then `switch.md:15-18`, with `--spec` run before the `.current-spec` write. The match rule replaces the existence check at `:15` and the `[ID]-$ARGUMENTS` construction at `:16`. `show-me.md` and `switch.md` each carry the rule as prose, because it is not route data.
    2. `review.md:30` (auto-detect), `:57`, `:68`, `:78`, `:182-185`, `:294` and `:316` (FR criteria by kind), `:462` (the `/spec:approve {phase}` reminder, not the advice to work the findings) and `:469-471` (the Spec Status lines for requirements, design and tasks).
    3. `requirements.md:29-33` and the `Bash(mkdir:*)` grant at `:2` (no longer creates a directory) and `:207-208`.
@@ -701,7 +752,7 @@ Numbered in commit order. Structural steps add files that nothing yet reads. Eac
    5. `tasks.md:24-31`, `:46-47` (the sub-agent's inputs, chosen by kind: `requirements.md` only with a `requirements` step, ADR paths only with a `design` step), `:172-173` and `:205-206`.
    6. `approve.md:15-28`, `:64`, `:81-87` and `:95-100`. The kind-specific `design` text at `:34-58` and the report at `:60-61` move out in 0090's extraction. The "Regenerate the ADR index" section from `:102` moves with them.
       - Three lines stay in `approve.md` and become generic steps: the presence check at `:32`, the artefact read at `:33` (today it reads `.adr-list`), and the marker write at `:59`.
-      - The route-independent advice at `:62-63` and `:66-79` stays as it is.
+      - The route-independent advice at `:62-63` (naming the `design`-kind step's producer, not `/spec:design` by name), `:66-78` and `:88-93` stays. The first-ADR reminder at `:28` and the report and commit reminder at `:60-61` do not.
    7. `implement.md:65-70` and `:113-118`, then `ralph-implement.md:152-155` and `:222`.
    8. `adr.md:40-50` and `:345`.
    9. `new.md`: add the `--definition feature` check before step 1 (`new.md:15`) with its flow-not-usable template copy, and the resolver's `allowed-tools` entry at `new.md:2`. This commit lands before 0091's changes to the same file, which add the copy, the creation record and the numbering rule.

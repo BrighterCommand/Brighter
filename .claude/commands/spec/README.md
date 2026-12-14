@@ -1121,7 +1121,7 @@ The contract has nine clauses:
 5. Produces artefacts whose kinds and filenames match the slip.
 6. Ensures every gate on its slip meets the gate run contract.
 7. Takes routing decisions from the resolver and stops on an invalid or tampered slip.
-8. Adds an approval-table entry for every flow-specific kind its slip uses, and runs a step's approval sub-flow before writing the marker.
+8. Adds an approval-table entry for every flow-specific kind its slip uses, and, before writing the marker, checks the step is on the slip, the command is its marker-writer and its artefacts are present, then runs the step's approval sub-flow.
 9. Ships resolver fixture tests that cover its slip at each step's approved and unapproved state.
 
 **Rule: a starter edits no `/spec:*` file.** A reviewer checks it with `git diff --stat -- .claude/commands/spec/`. It is a rule above the table, not an item in it.
