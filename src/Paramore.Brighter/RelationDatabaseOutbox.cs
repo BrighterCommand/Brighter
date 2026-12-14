@@ -962,10 +962,11 @@ namespace Paramore.Brighter
 
         private IEnumerable<Message> ReadOutstandingMessages(TimeSpan dispatchedSince, RequestContext? requestContext, int pageSize, int pageNumber, IEnumerable<RoutingKey>? trippedTopics, int commandTimeout, ExpiryBounds expiryBounds)
         {
+            var pagedCommand = PagedCommandFor(expiryBounds);
             var dbAttributes = new Dictionary<string, string>()
             {
-                { "db.operation.name", ExtractSqlOperationName(queries.PagedOutstandingCommand) },
-                { "db.query.text", queries.PagedOutstandingCommand }
+                { "db.operation.name", ExtractSqlOperationName(pagedCommand) },
+                { "db.query.text", pagedCommand }
             };
             var span = Tracer?.CreateDbSpan(
                 new BoxSpanInfo(dbSystem, DatabaseConfiguration.DatabaseName, BoxDbOperation.OutStandingMessages, DatabaseConfiguration.OutBoxTableName,
@@ -1025,10 +1026,11 @@ namespace Paramore.Brighter
 
         private async Task<IEnumerable<Message>> ReadOutstandingMessagesAsync(TimeSpan dispatchedSince, RequestContext? requestContext, int pageSize, int pageNumber, IEnumerable<RoutingKey>? trippedTopics, int commandTimeout, ExpiryBounds expiryBounds, CancellationToken cancellationToken)
         {
+            var pagedCommand = PagedCommandFor(expiryBounds);
             var dbAttributes = new Dictionary<string, string>()
             {
-                { "db.operation.name", ExtractSqlOperationName(queries.PagedOutstandingCommand) },
-                { "db.query.text", queries.PagedOutstandingCommand }
+                { "db.operation.name", ExtractSqlOperationName(pagedCommand) },
+                { "db.query.text", pagedCommand }
             };
             var span = Tracer?.CreateDbSpan(
                 new BoxSpanInfo(dbSystem, DatabaseConfiguration.DatabaseName, BoxDbOperation.OutStandingMessages, DatabaseConfiguration.OutBoxTableName,
@@ -1512,9 +1514,12 @@ namespace Paramore.Brighter
             var inClause = GeneratePagedOutstandingCommandInStatementAndAddParameters(trippedTopics.ToList());
             var expiryClause = GenerateExpiryClauseAndAddParameters(expiryBounds);
 
-            return CreateCommand(connection, GenerateSqlText(queries.PagedOutstandingCommand, inClause.inClause + expiryClause.clause), outboxTimeout,
+            return CreateCommand(connection, GenerateSqlText(PagedCommandFor(expiryBounds), inClause.inClause + expiryClause.clause), outboxTimeout,
                 CreatePagedOutstandingParameters(timeSinceAdded, pageSize, pageNumber, inClause.parameters.Concat(expiryClause.parameters).ToArray()));
         }
+
+        private string PagedCommandFor(ExpiryBounds expiryBounds) =>
+            expiryBounds.OnlyExpired is null ? queries.PagedOutstandingCommand : expiryBounds.Queries!.PagedExpiredCommand;
 
         private (string inClause, IDbDataParameter[] parameters) GeneratePagedOutstandingCommandInStatementAndAddParameters(
             IEnumerable<RoutingKey> topics)

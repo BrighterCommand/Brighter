@@ -55,4 +55,14 @@ public interface IRelationalDatabaseOutboxExpiryQueries
     /// nothing.
     /// </value>
     DateTimeOffset EarliestTimestamp { get; }
+
+    /// <summary>
+    /// The command that reads a page of one topic's expired messages.
+    /// </summary>
+    /// <value>
+    /// The command as a <see cref="string"/>, with {0} for the table name and {1} for the clause that selects the
+    /// expired messages. It takes the parameters of
+    /// <see cref="IRelationDatabaseOutboxQueries.PagedOutstandingCommand"/>.
+    /// </value>
+    string PagedExpiredCommand { get; }
 }

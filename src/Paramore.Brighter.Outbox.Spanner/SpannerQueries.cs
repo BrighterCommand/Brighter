@@ -14,6 +14,9 @@ public class SpannerQueries : IRelationDatabaseOutboxQueries, IRelationalDatabas
     public string PagedOutstandingCommand => "SELECT * FROM `{0}` WHERE `Dispatched` IS NULL AND `Timestamp` < @TimestampSince {1} ORDER BY `Timestamp` DESC LIMIT @Take OFFSET @Skip";
 
     /// <inheritdoc />
+    public string PagedExpiredCommand => "SELECT * FROM `{0}` WHERE `Dispatched` IS NULL AND `Timestamp` < @TimestampSince {1} ORDER BY `Timestamp` DESC LIMIT @Take OFFSET @Skip";
+
+    /// <inheritdoc />
     public string PagedOutstandingCommandInStatement => "AND `Topic` NOT IN ( {0} )";
 
     /// <inheritdoc />
