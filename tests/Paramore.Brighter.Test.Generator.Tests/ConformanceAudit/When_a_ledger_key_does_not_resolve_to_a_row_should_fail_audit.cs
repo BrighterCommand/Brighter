@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.ConformanceAudit;
 
@@ -45,8 +44,8 @@ public class LedgerResolutionAuditTests
             string.Join(" | ", Enumerable.Repeat("Pass", kept.Length)));
     }
 
-    [Fact]
-    public void When_a_ledger_key_does_not_resolve_to_a_row_should_fail_audit()
+    [Test]
+    public async Task When_a_ledger_key_does_not_resolve_to_a_row_should_fail_audit()
     {
         // Arrange
         using var tree = SyntheticLedgerTree.Create(
@@ -58,13 +57,13 @@ public class LedgerResolutionAuditTests
         var result = LedgerSkipCrossCheckAudit.CheckLedgerResolution(tree.RepoRoot, tree.LedgerPath);
 
         // Assert
-        var violation = Assert.Single(result.Violations);
-        Assert.Equal("UnresolvedLedgerKey", violation.Kind);
-        Assert.Contains("Canary / CanaryGatway", violation.Detail);
+        var violation = await Assert.That(result.Violations).HasSingleItem();
+        await Assert.That(violation.Kind).IsEqualTo("UnresolvedLedgerKey");
+        await Assert.That(violation.Detail).Contains("Canary / CanaryGatway");
     }
 
-    [Fact]
-    public void When_a_canonical_fr_column_is_absent_from_the_matrix_should_fail_audit()
+    [Test]
+    public async Task When_a_canonical_fr_column_is_absent_from_the_matrix_should_fail_audit()
     {
         // Arrange
         var (header, cells) = MatrixWithout("FR-16");
@@ -78,13 +77,13 @@ public class LedgerResolutionAuditTests
         var result = LedgerSkipCrossCheckAudit.CheckLedgerResolution(tree.RepoRoot, tree.LedgerPath);
 
         // Assert
-        var violation = Assert.Single(result.Violations);
-        Assert.Equal("MissingFrColumn", violation.Kind);
-        Assert.Contains("FR-16", violation.Detail);
+        var violation = await Assert.That(result.Violations).HasSingleItem();
+        await Assert.That(violation.Kind).IsEqualTo("MissingFrColumn");
+        await Assert.That(violation.Detail).Contains("FR-16");
     }
 
-    [Fact]
-    public void When_a_cell_carries_an_unrecognised_value_should_fail_audit()
+    [Test]
+    public async Task When_a_cell_carries_an_unrecognised_value_should_fail_audit()
     {
         // Arrange
         using var tree = SyntheticLedgerTree.Create(
@@ -96,13 +95,13 @@ public class LedgerResolutionAuditTests
         var result = LedgerSkipCrossCheckAudit.CheckLedgerResolution(tree.RepoRoot, tree.LedgerPath);
 
         // Assert
-        var violation = Assert.Single(result.Violations);
-        Assert.Equal("UnrecognisedCellValue", violation.Kind);
-        Assert.Contains("probably fine", violation.Detail);
+        var violation = await Assert.That(result.Violations).HasSingleItem();
+        await Assert.That(violation.Kind).IsEqualTo("UnrecognisedCellValue");
+        await Assert.That(violation.Detail).Contains("probably fine");
     }
 
-    [Fact]
-    public void When_a_wired_gateway_declares_no_ledger_key_should_fail_audit()
+    [Test]
+    public async Task When_a_wired_gateway_declares_no_ledger_key_should_fail_audit()
     {
         // Arrange
         using var tree = SyntheticLedgerTree.Create(
@@ -114,13 +113,13 @@ public class LedgerResolutionAuditTests
         var result = LedgerSkipCrossCheckAudit.CheckLedgerResolution(tree.RepoRoot, tree.LedgerPath);
 
         // Assert
-        var violation = Assert.Single(result.Violations);
-        Assert.Equal("MissingLedgerKey", violation.Kind);
-        Assert.Equal(0, result.ConfigurationsResolved);
+        var violation = await Assert.That(result.Violations).HasSingleItem();
+        await Assert.That(violation.Kind).IsEqualTo("MissingLedgerKey");
+        await Assert.That(result.ConfigurationsResolved).IsEqualTo(0);
     }
 
-    [Fact]
-    public void When_every_declared_key_resolves_should_report_no_violation()
+    [Test]
+    public async Task When_every_declared_key_resolves_should_report_no_violation()
     {
         // Arrange
         using var tree = SyntheticLedgerTree.Create(
@@ -132,13 +131,13 @@ public class LedgerResolutionAuditTests
         var result = LedgerSkipCrossCheckAudit.CheckLedgerResolution(tree.RepoRoot, tree.LedgerPath);
 
         // Assert
-        Assert.Empty(result.Violations);
-        Assert.Equal(1, result.ConfigurationsResolved);
-        Assert.Equal(CanonicalBehaviours.TEMPLATE_FR_COLUMNS.Values.Distinct().Count(), result.CellsChecked);
+        await Assert.That(result.Violations).IsEmpty();
+        await Assert.That(result.ConfigurationsResolved).IsEqualTo(1);
+        await Assert.That(result.CellsChecked).IsEqualTo(CanonicalBehaviours.TEMPLATE_FR_COLUMNS.Values.Distinct().Count());
     }
 
-    [Fact]
-    public void When_checking_the_real_tree_every_declared_ledger_key_should_resolve_to_a_parseable_row()
+    [Test]
+    public async Task When_checking_the_real_tree_every_declared_ledger_key_should_resolve_to_a_parseable_row()
     {
         // Arrange
         var repoRoot = TestRepository.FindRepoRoot();
@@ -149,10 +148,9 @@ public class LedgerResolutionAuditTests
         var result = LedgerSkipCrossCheckAudit.CheckLedgerResolution(repoRoot, ledgerPath);
 
         // Assert
-        Assert.Equal(TestRepository.EXPECTED_WIRED_CONFIGURATION_COUNT, result.ConfigurationsResolved);
+        await Assert.That(result.ConfigurationsResolved).IsEqualTo(TestRepository.EXPECTED_WIRED_CONFIGURATION_COUNT);
 
-        Assert.True(result.Violations.Count == 0,
-            "Configuration(s) whose ledger lookup fails open — the lookup returns \"no Skip\" for " +
+        await Assert.That(result.Violations.Count == 0).IsTrue().Because("Configuration(s) whose ledger lookup fails open — the lookup returns \"no Skip\" for " +
             "an absent row, an absent column or an unrecognised cell, so these would run unskipped " +
             "with nothing reporting it:\n" +
             string.Join("\n", result.Violations.Select(v => $"  [{v.Kind}] {v.Detail}")));

@@ -6,11 +6,10 @@ using System.Threading.Tasks;
 using Paramore.Brighter.AWS.V4.Tests.Helpers;
 using Paramore.Brighter.AWS.V4.Tests.TestDoubles;
 using Paramore.Brighter.MessagingGateway.AWSSQS.V4;
-using Xunit;
 
 namespace Paramore.Brighter.AWS.V4.Tests.MessagingGateway.Sns.Fifo.Proactor;
 
-[Trait("Category", "AWS")]
+[Property("Category", "AWS")]
 public class SnsFifoTopicToStandardQueueTestsAsync : IAsyncDisposable, IDisposable
 {
     private readonly SnsMessageProducer _messageProducer;
@@ -48,7 +47,7 @@ public class SnsFifoTopicToStandardQueueTestsAsync : IAsyncDisposable, IDisposab
             });
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_fifo_topic_feeds_a_standard_queue_should_deliver_the_message_async()
     {
         // Arrange
@@ -76,15 +75,15 @@ public class SnsFifoTopicToStandardQueueTestsAsync : IAsyncDisposable, IDisposab
         await _channel.AcknowledgeAsync(messageReceived);
 
         // Assert
-        Assert.Equal(messageToSend.Id, messageReceived.Id);
-        Assert.Equal(messageToSend.Header.Topic.ToValidSNSTopicName(true), messageReceived.Header.Topic);
-        Assert.Equal(messageToSend.Header.MessageType, messageReceived.Header.MessageType);
-        Assert.Equal(messageToSend.Header.CorrelationId, messageReceived.Header.CorrelationId);
-        Assert.Equal(messageToSend.Header.ReplyTo, messageReceived.Header.ReplyTo);
-        Assert.Equal(messageToSend.Header.ContentType, messageReceived.Header.ContentType);
-        Assert.Contains(customHeaderItem.Key, messageReceived.Header.Bag);
-        Assert.Equal(customHeaderItem.Value, messageReceived.Header.Bag[customHeaderItem.Key]);
-        Assert.Equal(messageToSend.Body.Value, messageReceived.Body.Value);
+        await Assert.That(messageReceived.Id).IsEqualTo(messageToSend.Id);
+        await Assert.That(messageReceived.Header.Topic).IsEqualTo(messageToSend.Header.Topic.ToValidSNSTopicName(true));
+        await Assert.That(messageReceived.Header.MessageType).IsEqualTo(messageToSend.Header.MessageType);
+        await Assert.That(messageReceived.Header.CorrelationId).IsEqualTo(messageToSend.Header.CorrelationId);
+        await Assert.That(messageReceived.Header.ReplyTo).IsEqualTo(messageToSend.Header.ReplyTo);
+        await Assert.That(messageReceived.Header.ContentType).IsEqualTo(messageToSend.Header.ContentType);
+        await Assert.That(messageReceived.Header.Bag).ContainsKey(customHeaderItem.Key);
+        await Assert.That(messageReceived.Header.Bag[customHeaderItem.Key]).IsEqualTo(customHeaderItem.Value);
+        await Assert.That(messageReceived.Body.Value).IsEqualTo(messageToSend.Body.Value);
     }
 
     public void Dispose()

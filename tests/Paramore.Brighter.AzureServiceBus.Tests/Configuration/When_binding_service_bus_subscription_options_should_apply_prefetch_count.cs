@@ -26,18 +26,17 @@ THE SOFTWARE. */
 using System.Collections.Generic;
 using Microsoft.Extensions.Configuration;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus;
-using Xunit;
 
 namespace Paramore.Brighter.AzureServiceBus.Tests.Configuration;
 
 public class AzureSubscriptionPrefetchCountBindingTests
 {
-    [Fact]
-    public void When_binding_service_bus_subscription_options_should_apply_prefetch_count()
+    [Test]
+    public async Task When_binding_service_bus_subscription_options_should_apply_prefetch_count()
     {
         // Arrange
         var options = new AzureServiceBusSubscriptionConfiguration();
-        Assert.Equal(0, options.PrefetchCount);
+        await Assert.That(options.PrefetchCount).IsEqualTo(0);
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["PrefetchCount"] = "25"
@@ -47,8 +46,8 @@ public class AzureSubscriptionPrefetchCountBindingTests
         configuration.Bind(options);
 
         // Assert
-        Assert.Equal(25, options.PrefetchCount);
+        await Assert.That(options.PrefetchCount).IsEqualTo(25);
         options.PrefetchCount = 0;
-        Assert.Equal(0, options.PrefetchCount);
+        await Assert.That(options.PrefetchCount).IsEqualTo(0);
     }
 }

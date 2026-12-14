@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates;
 
@@ -23,22 +22,21 @@ public class LedgerResolutionFailureTests : IDisposable
         Directory.CreateDirectory(_testDirectory);
     }
 
-    [Fact]
-    public void When_no_ledger_exists_above_the_start_directory_should_throw()
+    [Test]
+    public async Task When_no_ledger_exists_above_the_start_directory_should_throw()
     {
         // Arrange
         var directoryWithNoLedger = Path.Combine(_testDirectory, "no-ledger-above-here");
         Directory.CreateDirectory(directoryWithNoLedger);
 
         // Act / Assert
-        var exception = Assert.Throws<InvalidOperationException>(
-            () => ConformanceLedger.LoadFrom(directoryWithNoLedger));
+        var exception = await Assert.That(() => ConformanceLedger.LoadFrom(directoryWithNoLedger)).ThrowsExactly<InvalidOperationException>();
 
-        Assert.Contains("conformance-status.md", exception.Message);
+        await Assert.That(exception.Message).Contains("conformance-status.md");
     }
 
-    [Fact]
-    public void When_a_ledger_exists_above_the_start_directory_should_load_it()
+    [Test]
+    public async Task When_a_ledger_exists_above_the_start_directory_should_load_it()
     {
         // Arrange
         var directoryInsideTheRepository = AppContext.BaseDirectory;
@@ -47,7 +45,7 @@ public class LedgerResolutionFailureTests : IDisposable
         var ledger = ConformanceLedger.LoadFrom(directoryInsideTheRepository);
 
         // Assert
-        Assert.True(ledger.HasRow("Redis / RedisMessagingGateway"));
+        await Assert.That(ledger.HasRow("Redis / RedisMessagingGateway")).IsTrue();
     }
 
     public void Dispose()

@@ -26,7 +26,6 @@ THE SOFTWARE. */
 using System.Linq;
 using Microsoft.Extensions.Logging.Abstractions;
 using Paramore.Brighter.Test.Generator.Configuration;
-using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.GeneratorPlan;
 
@@ -48,8 +47,8 @@ public class GenerationPlanPurityTests
         Outboxes = new() { ["Sample"] = new OutboxConfiguration() },
     };
 
-    [Fact]
-    public void When_planning_twice_should_not_change_the_configuration()
+    [Test]
+    public async Task When_planning_twice_should_not_change_the_configuration()
     {
         // Arrange
         var configuration = MultipleGatewaysAndOutboxes();
@@ -61,12 +60,12 @@ public class GenerationPlanPurityTests
             NullLogger<Generators.OutboxGenerator>.Instance).Plan(configuration);
 
         // Assert
-        Assert.Equal(string.Empty, configuration.MessagingGateways!["Sample"].Prefix);
-        Assert.Equal(string.Empty, configuration.Outboxes!["Sample"].Prefix);
+        await Assert.That(configuration.MessagingGateways!["Sample"].Prefix).IsEqualTo(string.Empty);
+        await Assert.That(configuration.Outboxes!["Sample"].Prefix).IsEqualTo(string.Empty);
     }
 
-    [Fact]
-    public void When_planning_twice_should_produce_the_same_files_both_times()
+    [Test]
+    public async Task When_planning_twice_should_produce_the_same_files_both_times()
     {
         // Arrange
         var configuration = MultipleGatewaysAndOutboxes();
@@ -78,7 +77,7 @@ public class GenerationPlanPurityTests
         var second = gatewayGenerator.Plan(configuration).Select(file => file.DestinationPath).ToArray();
 
         // Assert
-        Assert.NotEmpty(first);
-        Assert.Equal(first, second);
+        await Assert.That(first).IsNotEmpty();
+        await Assert.That(second).IsEquivalentTo(first, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 }

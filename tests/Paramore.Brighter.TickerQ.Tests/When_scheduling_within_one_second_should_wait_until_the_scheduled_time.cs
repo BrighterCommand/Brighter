@@ -23,45 +23,39 @@ THE SOFTWARE. */
 
 #endregion
 
-using Microsoft.Extensions.DependencyInjection;
 using Paramore.Brighter.TickerQ.Tests.TestDoubles;
-using Paramore.Brighter.TickerQ.Tests.TestDoubles.Fixtures;
-using TickerQ.Utilities.Interfaces;
 
 namespace Paramore.Brighter.TickerQ.Tests;
 
-[Collection("Scheduler")]
-public class TickerQScheduledTimeTests
+[ClassDataSource<TickerQTestHost>(Shared = SharedType.PerAssembly)]
+public class TickerQScheduledTimeTests(TickerQTestHost fixture)
 {
-    [Theory]
-    [InlineData(false, false, false)]
-    [InlineData(false, false, true)]
-    [InlineData(false, true, false)]
-    [InlineData(false, true, true)]
-    [InlineData(true, false, false)]
-    [InlineData(true, false, true)]
-    [InlineData(true, true, false)]
-    [InlineData(true, true, true)]
+    [Test]
+    [Arguments(false, false, false)]
+    [Arguments(false, false, true)]
+    [Arguments(false, true, false)]
+    [Arguments(false, true, true)]
+    [Arguments(true, false, false)]
+    [Arguments(true, false, true)]
+    [Arguments(true, true, false)]
+    [Arguments(true, true, true)]
     public async Task When_scheduling_within_one_second_should_wait_until_the_scheduled_time(
         bool isRequest, bool isAsync, bool useDateTime)
     {
         //Arrange
-        BaseTickerQFixture fixture = isRequest
-            ? isAsync ? new TickerQRequestAsyncTestFixture() : new TickerQRequestTestFixture()
-            : new TickerQMessageTestFixture();
-        var host = fixture.ServiceProvider.GetRequiredService<ITickerQHostScheduler>();
+        var request = new MyEvent();
+        var message = new Message(
+            new MessageHeader { MessageId = request.Id, Topic = fixture.RoutingKey },
+            new MessageBody("scheduled message"));
+        var publishedAt = new TaskCompletionSource<DateTimeOffset>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnPublished(PublishConfirmationResult result)
+        {
+            if (result.MessageId == request.Id)
+                publishedAt.TrySetResult(fixture.TimeProvider.GetUtcNow());
+        }
+        fixture.MessageProducer.OnMessagePublished += OnPublished;
         try
         {
-            var request = new MyEvent();
-            var message = new Message(
-                new MessageHeader { MessageId = request.Id, Topic = fixture.RoutingKey },
-                new MessageBody("scheduled message"));
-            var publishedAt = new TaskCompletionSource<DateTimeOffset>(TaskCreationOptions.RunContinuationsAsynchronously);
-            fixture.MessageProducer.OnMessagePublished += result =>
-            {
-                if (result.MessageId == request.Id)
-                    publishedAt.TrySetResult(fixture.TimeProvider.GetUtcNow());
-            };
             var delay = TimeSpan.FromSeconds(1);
             var scheduledFor = fixture.TimeProvider.GetUtcNow().Add(delay);
 
@@ -97,14 +91,12 @@ public class TickerQScheduledTimeTests
             var actualPublishedAt = await publishedAt.Task.WaitAsync(TimeSpan.FromSeconds(15));
 
             //Assert
-            Assert.True(actualPublishedAt >= scheduledFor,
-                $"Message {request.Id} was published at {actualPublishedAt:O}, before its scheduled time {scheduledFor:O}.");
-            Assert.Contains(fixture.InternalBus.Stream(fixture.RoutingKey), item => item.Id == request.Id);
+            await Assert.That(actualPublishedAt >= scheduledFor).IsTrue().Because($"Message {request.Id} was published at {actualPublishedAt:O}, before its scheduled time {scheduledFor:O}.");
+            await Assert.That(fixture.BusContains<MyEvent>(request.Id)).IsTrue();
         }
         finally
         {
-            await host.StopAsync();
-            await ((IAsyncDisposable)fixture.ServiceProvider).DisposeAsync();
+            fixture.MessageProducer.OnMessagePublished -= OnPublished;
         }
     }
 }

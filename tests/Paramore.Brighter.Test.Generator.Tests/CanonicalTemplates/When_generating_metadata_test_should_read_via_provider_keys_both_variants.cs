@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using Xunit;
 using static Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates.CanonicalTemplateSetup;
 using static Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates.GeneratedPollLoops;
 
@@ -34,9 +33,9 @@ public class WhenGeneratingMetadataTestShouldReadViaProviderKeysBothVariants : I
         _logger = factory.CreateLogger<Generators.MessagingGatewayGenerator>();
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_metadata_test_file_should_exist_with_correct_name(string variant)
     {
         // Arrange
@@ -49,13 +48,12 @@ public class WhenGeneratingMetadataTestShouldReadViaProviderKeysBothVariants : I
 
         // Assert
         var path = OutputPath(_testDirectory, variant, TEMPLATE_NAME);
-        Assert.True(File.Exists(path),
-            $"{variant} canonical metadata file not found at {path}");
+        await Assert.That(File.Exists(path)).IsTrue().Because($"{variant} canonical metadata file not found at {path}");
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_metadata_test_should_read_original_topic_via_provider_keys(string variant)
     {
         // Arrange
@@ -68,13 +66,13 @@ public class WhenGeneratingMetadataTestShouldReadViaProviderKeysBothVariants : I
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
-        Assert.Contains("keys.OriginalTopic", content);
-        Assert.Contains("_publication.Topic!.Value", content);
+        await Assert.That(content).Contains("keys.OriginalTopic");
+        await Assert.That(content).Contains("_publication.Topic!.Value");
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_metadata_test_should_assert_original_type_matches_sent_message(string variant)
     {
         // Arrange
@@ -87,13 +85,13 @@ public class WhenGeneratingMetadataTestShouldReadViaProviderKeysBothVariants : I
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
-        Assert.Contains("keys.OriginalType", content);
-        Assert.Contains("message.Header.MessageType.ToString()", content);
+        await Assert.That(content).Contains("keys.OriginalType");
+        await Assert.That(content).Contains("message.Header.MessageType.ToString()");
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_metadata_test_should_assert_rejection_reason_equals_delivery_error(string variant)
     {
         // Arrange
@@ -106,13 +104,13 @@ public class WhenGeneratingMetadataTestShouldReadViaProviderKeysBothVariants : I
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
-        Assert.Contains("keys.RejectionReason", content);
-        Assert.Contains("DeliveryError", content);
+        await Assert.That(content).Contains("keys.RejectionReason");
+        await Assert.That(content).Contains("DeliveryError");
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_metadata_test_should_assert_rejection_message_equals_description(string variant)
     {
         // Arrange
@@ -125,12 +123,12 @@ public class WhenGeneratingMetadataTestShouldReadViaProviderKeysBothVariants : I
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
-        Assert.Contains("keys.RejectionMessage", content);
+        await Assert.That(content).Contains("keys.RejectionMessage");
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_metadata_test_should_assert_rejection_timestamp_is_parseable_iso8601(
         string variant)
     {
@@ -144,14 +142,14 @@ public class WhenGeneratingMetadataTestShouldReadViaProviderKeysBothVariants : I
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
-        Assert.Contains("keys.RejectionTimestamp", content);
-        Assert.Contains("DateTimeOffset.TryParse", content);
-        Assert.Contains("TimeSpan.FromMinutes(1)", content);
+        await Assert.That(content).Contains("keys.RejectionTimestamp");
+        await Assert.That(content).Contains("DateTimeOffset.TryParse");
+        await Assert.That(content).Contains("TimeSpan.FromMinutes(1)");
     }
 
-    [Theory]
-    [InlineData(REACTOR, "GetMessageFromDeadLetterQueue")]
-    [InlineData(PROACTOR, "GetMessageFromDeadLetterQueueAsync")]
+    [Test]
+    [Arguments(REACTOR, "GetMessageFromDeadLetterQueue")]
+    [Arguments(PROACTOR, "GetMessageFromDeadLetterQueueAsync")]
     public async Task When_generating_metadata_test_should_poll_dlq_inside_bounded_retry_loop(
         string variant, string deadLetterQueueRead)
     {
@@ -165,15 +163,16 @@ public class WhenGeneratingMetadataTestShouldReadViaProviderKeysBothVariants : I
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
-        Assert.Contains(deadLetterQueueRead, content);
+        await Assert.That(content).Contains(deadLetterQueueRead);
         var pollLoops = GeneratedPollLoops.In(content);
-        Assert.NotEmpty(pollLoops);
-        Assert.All(pollLoops, loop => Assert.Equal(RejectionArrival, loop));
+        await Assert.That(pollLoops).IsNotEmpty();
+        foreach (var loop in pollLoops)
+            await Assert.That(loop).IsEqualTo(RejectionArrival);
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_ledger_is_pass_should_emit_fact_without_skip(string variant)
     {
         // Arrange
@@ -186,11 +185,11 @@ public class WhenGeneratingMetadataTestShouldReadViaProviderKeysBothVariants : I
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
-        Assert.Contains("[Fact]", content);
-        Assert.DoesNotContain("Skip =", content);
+        await Assert.That(content).Contains("[Test]");
+        await Assert.That(content).DoesNotContain("Skip =");
     }
 
-    [Fact]
+    [Test]
     public async Task When_ledger_is_deferred_reactor_should_emit_skip_on_fact()
     {
         // Arrange
@@ -207,7 +206,7 @@ public class WhenGeneratingMetadataTestShouldReadViaProviderKeysBothVariants : I
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, REACTOR, TEMPLATE_NAME));
-        Assert.Contains("Skip = \"Deferred: #9012", content);
+        await Assert.That(content).Contains("Skip(\"Deferred: #9012");
     }
 
     public void Dispose()

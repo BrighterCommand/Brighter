@@ -26,17 +26,16 @@ using System.Threading.Tasks;
 using Azure.Messaging.ServiceBus;
 using Paramore.Brighter.AzureServiceBus.Tests.TestDoubles;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus;
-using Xunit;
 
 namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway;
 
 public class AzureServiceBusPrefetchCountTests
 {
-    [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, false)]
-    [InlineData(true, true)]
-    [InlineData(false, true)]
+    [Test]
+    [Arguments(true, false)]
+    [Arguments(false, false)]
+    [Arguments(true, true)]
+    [Arguments(false, true)]
     public async Task When_creating_a_consumer_should_apply_the_configured_prefetch_count_to_the_receiver(
         bool useQueue, bool requireSession)
     {
@@ -62,18 +61,18 @@ public class AzureServiceBusPrefetchCountTests
         var messages = consumer.Receive(TimeSpan.FromMilliseconds(10));
 
         // Assert
-        Assert.Empty(messages);
+        await Assert.That(messages).IsEmpty();
         if (requireSession)
         {
-            Assert.NotNull(client.SessionReceiverOptions);
-            Assert.Equal(20, client.SessionReceiverOptions!.PrefetchCount);
-            Assert.Equal(ServiceBusReceiveMode.PeekLock, client.SessionReceiverOptions.ReceiveMode);
+            await Assert.That(client.SessionReceiverOptions).IsNotNull();
+            await Assert.That(client.SessionReceiverOptions!.PrefetchCount).IsEqualTo(20);
+            await Assert.That(client.SessionReceiverOptions.ReceiveMode).IsEqualTo(ServiceBusReceiveMode.PeekLock);
         }
         else
         {
-            Assert.NotNull(client.ReceiverOptions);
-            Assert.Equal(20, client.ReceiverOptions!.PrefetchCount);
-            Assert.Equal(ServiceBusReceiveMode.PeekLock, client.ReceiverOptions.ReceiveMode);
+            await Assert.That(client.ReceiverOptions).IsNotNull();
+            await Assert.That(client.ReceiverOptions!.PrefetchCount).IsEqualTo(20);
+            await Assert.That(client.ReceiverOptions.ReceiveMode).IsEqualTo(ServiceBusReceiveMode.PeekLock);
         }
     }
 }

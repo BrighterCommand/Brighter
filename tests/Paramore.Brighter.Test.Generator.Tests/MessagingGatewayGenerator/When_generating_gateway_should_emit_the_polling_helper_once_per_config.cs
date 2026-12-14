@@ -28,7 +28,6 @@ using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Test.Generator.Configuration;
-using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.MessagingGatewayGenerator;
 
@@ -46,7 +45,7 @@ public class PollingHelperEmissionTests : IDisposable
         _logger = factory.CreateLogger<Generators.MessagingGatewayGenerator>();
     }
 
-    [Fact]
+    [Test]
     public async Task When_generating_gateway_should_emit_the_polling_helper_once_per_config()
     {
         // Arrange
@@ -72,13 +71,13 @@ public class PollingHelperEmissionTests : IDisposable
 
         // Assert
         var emitted = Directory.GetFiles(_testDirectory, "ConformancePolling.cs", SearchOption.AllDirectories);
-        Assert.Single(emitted);
+        await Assert.That(emitted).HasSingleItem();
 
         var expectedPath = Path.Combine(_testDirectory, "MessagingGateway", "Test", "Generated", "ConformancePolling.cs");
-        Assert.True(File.Exists(expectedPath), $"Expected ConformancePolling.cs at {expectedPath}");
+        await Assert.That(File.Exists(expectedPath)).IsTrue().Because($"Expected ConformancePolling.cs at {expectedPath}");
 
         var content = await File.ReadAllTextAsync(expectedPath);
-        Assert.Contains("namespace MyApp.Tests.MessagingGatewayTest;", content);
+        await Assert.That(content).Contains("namespace MyApp.Tests.MessagingGatewayTest;");
     }
 
     public void Dispose()

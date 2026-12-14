@@ -6,7 +6,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading.Tasks;
 
-using Xunit;
+using TUnit.Core;
+using TUnit.Assertions;
 
 namespace Paramore.Brighter.AWS.V4.Tests.MessagingGateway.SqsStandard.Proactor;
 
@@ -14,9 +15,9 @@ namespace Paramore.Brighter.AWS.V4.Tests.MessagingGateway.SqsStandard.Proactor;
 /// A zero delay is not special-cased: the message is back within 5 s, timed from RequeueAsync returning,
 /// because the call's own duration is the cost of asking the broker, not a delay on the message.
 /// </summary>
-[Trait("Category", "Sqs")]
-[Collection("SqsStandard")]
-public class WhenRequeuingAFailedMessageWithZeroDelayShouldRedeliverImmediatelyAsync : IAsyncLifetime
+[Property("Category", "Sqs")]
+[NotInParallel("SqsStandard")]
+public class WhenRequeuingAFailedMessageWithZeroDelayShouldRedeliverImmediatelyAsync
 {
     private readonly IAmAMessageGatewayProactorProvider _messageGatewayProvider;
     private readonly IAmAMessageBuilder _messageBuilder;
@@ -37,17 +38,20 @@ public class WhenRequeuingAFailedMessageWithZeroDelayShouldRedeliverImmediatelyA
         _messageAssertion = new AwsMessageAssertion();
     }
 
+    [Before(HookType.Test)]
     public Task InitializeAsync()
     {
         return Task.CompletedTask;
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         await _messageGatewayProvider.CleanUpAsync(_producer, _channel, _sentMessages);
     }
 
-    [Fact]
+    [Test]
+
     public async Task When_requeuing_a_failed_message_with_zero_delay_should_redeliver_immediately_async()
     {
         // Arrange
@@ -66,10 +70,10 @@ public class WhenRequeuingAFailedMessageWithZeroDelayShouldRedeliverImmediatelyA
 
         // Act
         var received = await _channel.ReceiveAsync(TimeSpan.FromMilliseconds(4000));
-        Assert.NotEqual(MessageType.MT_NONE, received.Header.MessageType);
+        await Assert.That(received.Header.MessageType).IsNotEqualTo(MessageType.MT_NONE);
 
         var requeued = await _channel.RequeueAsync(received, TimeSpan.Zero);
-        Assert.True(requeued);
+        await Assert.That(requeued).IsTrue();
 
         var stopwatch = Stopwatch.StartNew();
 
@@ -84,19 +88,16 @@ public class WhenRequeuingAFailedMessageWithZeroDelayShouldRedeliverImmediatelyA
             }
         }
 
-        Assert.NotEqual(MessageType.MT_NONE, redelivered.Header.MessageType);
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5),
-            $"Expected redelivery within 5 s of RequeueAsync(M, TimeSpan.Zero) returning; elapsed: {stopwatch.Elapsed}");
-        AssertIsRedeliveryOf(message, redelivered);
+        await Assert.That(redelivered.Header.MessageType).IsNotEqualTo(MessageType.MT_NONE);
+        await Assert.That(stopwatch.Elapsed < TimeSpan.FromSeconds(5)).IsTrue().Because($"Expected redelivery within 5 s of RequeueAsync(M, TimeSpan.Zero) returning; elapsed: {stopwatch.Elapsed}");
+        await AssertIsRedeliveryOf(message, redelivered);
     }
 
     // HandledCount may rise on redelivery (ADR 0077, Conformance oracle change for the redelivery
     // arms), so it is normalised to let the shared assertion compare the rest of the header.
-    private void AssertIsRedeliveryOf(Message message, Message redelivered)
+    private async Task AssertIsRedeliveryOf(Message message, Message redelivered)
     {
-        Assert.True(redelivered.Header.HandledCount >= message.Header.HandledCount,
-            $"Redelivered HandledCount {redelivered.Header.HandledCount} must be >= sent {message.Header.HandledCount} (R-1)");
+        await Assert.That(redelivered.Header.HandledCount >= message.Header.HandledCount).IsTrue().Because($"Redelivered HandledCount {redelivered.Header.HandledCount} must be >= sent {message.Header.HandledCount} (R-1)");
         redelivered.Header.HandledCount = message.Header.HandledCount;
-        _messageAssertion.Assert(message, redelivered);
-    }
-}
+        await _messageAssertion.AssertAsync(message, redelivered);
+    }}

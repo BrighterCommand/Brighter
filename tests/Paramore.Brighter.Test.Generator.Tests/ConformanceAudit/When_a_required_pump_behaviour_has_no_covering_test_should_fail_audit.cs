@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.ConformanceAudit;
 
@@ -15,8 +14,8 @@ namespace Paramore.Brighter.Test.Generator.Tests.ConformanceAudit;
 /// </remarks>
 public class PumpCoverageAuditTests
 {
-    [Fact]
-    public void When_a_required_pump_behaviour_has_no_covering_test_should_fail_audit()
+    [Test]
+    public async Task When_a_required_pump_behaviour_has_no_covering_test_should_fail_audit()
     {
         // Arrange
         var omitted = "requeue count threshold reached";
@@ -28,10 +27,8 @@ public class PumpCoverageAuditTests
             var result = PumpCoverageAudit.CheckCoverage(repoRoot);
 
             // Assert
-            Assert.True(
-                result.Violations.Any(v =>
-                    v.Kind == "PumpBehaviourNotCovered" && v.Behaviour == omitted),
-                $"Expected a PumpBehaviourNotCovered violation for '{omitted}' but got:\n"
+            await Assert.That(result.Violations.Any(v =>
+                    v.Kind == "PumpBehaviourNotCovered" && v.Behaviour == omitted)).IsTrue().Because($"Expected a PumpBehaviourNotCovered violation for '{omitted}' but got:\n"
                 + FormatViolations(result.Violations));
         }
         finally

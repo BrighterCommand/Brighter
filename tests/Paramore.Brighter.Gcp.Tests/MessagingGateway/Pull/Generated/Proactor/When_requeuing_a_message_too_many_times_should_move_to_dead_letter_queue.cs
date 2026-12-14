@@ -6,13 +6,14 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading.Tasks;
 
-using Xunit;
+using TUnit.Assertions;
+using TUnit.Core;
 
 namespace Paramore.Brighter.Gcp.Tests.MessagingGateway.Pull.Proactor;
 
-[Trait("Category", "GcpPubSubPull")]
-[Collection("Pull")]
-public class WhenRequeuingAMessageTooManyTimesShouldMoveToDeadLetterQueueAsync : IAsyncLifetime
+[Property("Category", "GcpPubSubPull")]
+[NotInParallel("Pull")]
+public class WhenRequeuingAMessageTooManyTimesShouldMoveToDeadLetterQueueAsync
 {
     private readonly IAmAMessageGatewayProactorProvider _messageGatewayProvider;
     private readonly IAmAMessageBuilder _messageBuilder;
@@ -32,10 +33,14 @@ public class WhenRequeuingAMessageTooManyTimesShouldMoveToDeadLetterQueueAsync :
         _messageBuilder = new DefaultMessageBuilder();
     }
 
+    [Before(HookType.Test)]
+
     public Task InitializeAsync()
     {
         return Task.CompletedTask;
     }
+
+    [After(HookType.Test)]
 
     public async Task DisposeAsync()
     {
@@ -60,7 +65,8 @@ public class WhenRequeuingAMessageTooManyTimesShouldMoveToDeadLetterQueueAsync :
     /// (ADR 0077, What the FR-23 harness can assert).
     /// </para>
     /// </remarks>
-    [Fact]
+    [Test]
+
     public async Task When_requeuing_a_message_too_many_times_should_move_to_dead_letter_queue_async()
     {
         // Arrange
@@ -73,8 +79,7 @@ public class WhenRequeuingAMessageTooManyTimesShouldMoveToDeadLetterQueueAsync :
         _producer = await _messageGatewayProvider.CreateProducerAsync(_publication);
         _channel = await _messageGatewayProvider.CreateChannelAsync(_subscription);
 
-        Assert.True(_subscription.RequeueCount > 0,
-            "FR-23 needs a positive RequeueCount on the subscription; the provider declares none.");
+        await Assert.That(_subscription.RequeueCount > 0).IsTrue().Because("FR-23 needs a positive RequeueCount on the subscription; the provider declares none.");
 
         var message = _messageBuilder
             .SetTopic(_publication.Topic!)
@@ -108,25 +113,21 @@ public class WhenRequeuingAMessageTooManyTimesShouldMoveToDeadLetterQueueAsync :
         await pumping;
 
         var dispatchCount = ConformanceDeferredPump.GetDispatchCount(ConformanceDeferredPump.KeyOf(message));
-        Assert.True(dispatchCount <= _subscription.RequeueCount,
-            $"expected at most {_subscription.RequeueCount} dispatches (RequeueCount), "
-            + $"but got {dispatchCount} — the budget was not enforced");
+        await Assert.That(dispatchCount <= _subscription.RequeueCount).IsTrue();
 
-        Assert.NotEqual(MessageType.MT_NONE, dlqMessage.Header.MessageType);
+        await Assert.That(dlqMessage.Header.MessageType).IsNotEqualTo(MessageType.MT_NONE);
 
-        ConformanceDeferredPump.AssertIsTheMessageSent(message, dlqMessage);
+        await ConformanceDeferredPump.AssertIsTheMessageSent(message, dlqMessage);
 
         var deliveriesExpected = MinimumRecordedDeliveries(_subscription.RequeueCount);
-        Assert.True(dlqMessage.Header.HandledCount >= deliveriesExpected,
-            $"expected at least {deliveriesExpected} deliveries before dead-lettering, "
+        await Assert.That(dlqMessage.Header.HandledCount >= deliveriesExpected).IsTrue().Because($"expected at least {deliveriesExpected} deliveries before dead-lettering, "
             + $"but the dead-lettered message reports {dlqMessage.Header.HandledCount}");
 
         var keys = _messageGatewayProvider.RejectionMetadataKeys;
         if (keys.StampsRejectionMetadata)
         {
-            Assert.True(dlqMessage.Header.Bag.ContainsKey(keys.RejectionReason),
-                $"dead-letter message must carry rejection reason key '{keys.RejectionReason}'");
-            Assert.Equal("DeliveryError", dlqMessage.Header.Bag[keys.RejectionReason].ToString());
+            await Assert.That(dlqMessage.Header.Bag.ContainsKey(keys.RejectionReason)).IsTrue().Because($"dead-letter message must carry rejection reason key '{keys.RejectionReason}'");
+            await Assert.That(dlqMessage.Header.Bag[keys.RejectionReason].ToString()).IsEqualTo("DeliveryError");
         }
     }
 

@@ -15,8 +15,8 @@ using Quartz.Impl.Matchers;
 
 namespace ParamoreBrighter.Quartz.Tests;
 
-[Collection("Scheduler")]
-public class QuartzBrighterJobCompletionTests : IAsyncLifetime
+[NotInParallel("Scheduler")]
+public class QuartzBrighterJobCompletionTests
 {
     private readonly RoutingKey _routingKey = new($"Test-{Guid.NewGuid():N}");
     private readonly InternalBus _internalBus = new();
@@ -26,6 +26,7 @@ public class QuartzBrighterJobCompletionTests : IAsyncLifetime
     private QuartzSchedulerFactory _scheduler = null!;
     private IAmACommandProcessor _processor = null!;
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync()
     {
         var handlerFactory = new SimpleHandlerFactoryAsync(type =>
@@ -93,12 +94,13 @@ public class QuartzBrighterJobCompletionTests : IAsyncLifetime
             outboxBus,
             _scheduler);
 
-        BrighterResolver.Processor = _processor;
+        _backend.Context.Put(BrighterResolver.ProcessorContextKey, _processor);
     }
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _backend.Shutdown();
 
-    [Fact]
+    [Test]
     public async Task When_a_scheduled_message_is_sent_should_complete_the_job()
     {
         //Arrange
@@ -113,11 +115,11 @@ public class QuartzBrighterJobCompletionTests : IAsyncLifetime
         var jobException = await _listener.Outcome.WaitAsync(TimeSpan.FromSeconds(10));
 
         //Assert
-        Assert.NotEmpty(_internalBus.Stream(_routingKey));
-        Assert.Null(jobException);
+        await Assert.That(_internalBus.Stream(_routingKey)).IsNotEmpty();
+        await Assert.That(jobException).IsNull();
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_scheduled_request_is_sent_should_complete_the_job()
     {
         //Arrange
@@ -129,7 +131,7 @@ public class QuartzBrighterJobCompletionTests : IAsyncLifetime
         var jobException = await _listener.Outcome.WaitAsync(TimeSpan.FromSeconds(10));
 
         //Assert
-        Assert.Contains(nameof(MyEventHandlerAsync), _receivedMessages);
-        Assert.Null(jobException);
+        await Assert.That(_receivedMessages).ContainsKey(nameof(MyEventHandlerAsync));
+        await Assert.That(jobException).IsNull();
     }
 }

@@ -23,14 +23,13 @@ THE SOFTWARE. */
 
 using System.Text.Json;
 using Paramore.Brighter.JsonConverters;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessageSerialisation;
 
 public class MessageHeaderJobAndWorkflowIdTests
 {
-    [Fact]
-    public void When_a_message_header_round_trips_through_json_should_keep_its_job_and_workflow_ids()
+    [Test]
+    public async Task When_a_message_header_round_trips_through_json_should_keep_its_job_and_workflow_ids()
     {
         //Arrange
         var header = new MessageHeader(Id.Random(), new RoutingKey("orders"), MessageType.MT_EVENT,
@@ -41,7 +40,7 @@ public class MessageHeaderJobAndWorkflowIdTests
         var deserialized = JsonSerializer.Deserialize<MessageHeader>(json, JsonSerialisationOptions.Options);
 
         //Assert
-        Assert.Equal(new Id("workflow-7"), deserialized!.WorkflowId);
-        Assert.Equal(new Id("job-7"), deserialized.JobId);
+        await Assert.That(deserialized!.WorkflowId).IsEqualTo(new Id("workflow-7"));
+        await Assert.That(deserialized.JobId).IsEqualTo(new Id("job-7"));
     }
 }

@@ -2,7 +2,6 @@
 
 using System.Collections.Generic;
 using System.Linq;
-using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.ConformanceAudit;
 
@@ -16,8 +15,8 @@ namespace Paramore.Brighter.Test.Generator.Tests.ConformanceAudit;
 /// </remarks>
 public class RealTreePollContractTests
 {
-    [Fact]
-    public void When_the_tree_regains_an_internal_poll_loop_should_fail_audit()
+    [Test]
+    public async Task When_the_tree_regains_an_internal_poll_loop_should_fail_audit()
     {
         // Arrange
         var repoRoot = TestRepository.FindRepoRoot();
@@ -26,12 +25,10 @@ public class RealTreePollContractTests
         var result = DeadLetterPollContractAudit.Audit(repoRoot);
 
         // Assert
-        Assert.True(result.HelpersScanned > 0,
-            "The audit found no rejection-destination helpers at all. It is passing vacuously, "
+        await Assert.That(result.HelpersScanned > 0).IsTrue().Because("The audit found no rejection-destination helpers at all. It is passing vacuously, "
             + "which is worse than failing: fix the scan before trusting this test.");
 
-        Assert.True(result.Violations.Count == 0,
-            "A rejection-destination helper retries inside itself. That makes the generated test's "
+        await Assert.That(result.Violations.Count == 0).IsTrue().Because("A rejection-destination helper retries inside itself. That makes the generated test's "
             + "bounded loop decorative - the first call overruns its ceiling, so the loop never "
             + "runs a second iteration - and it makes every AC-20 absence check pay the helper's "
             + "full ceiling on every run, because the message it waits for is asserted never to "
