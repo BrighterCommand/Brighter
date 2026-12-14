@@ -16,6 +16,17 @@ and a 5 second timeout on each attempt. The timeout cancels an asynchronous key 
 `CancellationToken`; a synchronous key store has to enforce its own timeout. Register a pipeline
 of the same name before `AddBrighterDefault` to replace it.
 
+### Outbox sweep skips messages with no matching producer (#4823)
+
+One outstanding message whose topic had no producer used to end every sweep with a
+`ConfigurationException`, blocking the messages after it. The sweeper now logs an Error naming the
+topic, trips the topic if an outbox circuit breaker is registered, and dispatches the rest. The
+message stays in the outbox until you register a producer for it or remove it.
+
+Such a sweep now counts as completed, so it no longer raises the consecutive failed sweeps health
+condition. Without a circuit breaker, the Error log and the trace are the only signals, and the
+Error repeats on each sweep that reads the message. A sweep with no producers registered at all
+still fails, and `ClearOutbox`, `ClearOutboxAsync` and `Post` still throw to their caller.
 ### Quartz scheduler jobs no longer fail after a successful send (#4828)
 
 `QuartzBrighterJob.Execute` now returns after it sends a `FireSchedulerMessage` or
