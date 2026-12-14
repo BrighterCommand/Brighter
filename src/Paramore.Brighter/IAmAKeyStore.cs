@@ -27,6 +27,10 @@ namespace Paramore.Brighter;
 /// A key store that generates and unwraps data keys for envelope encryption of a message body.
 /// The store holds the key encryption keys, identified by a key id and a version, and never hands them out.
 /// </summary>
+/// <remarks>
+/// These calls take no <see cref="System.Threading.CancellationToken"/>, so the timeout of the key store resilience
+/// pipeline cannot end them. An implementation that calls a remote service must enforce its own timeout.
+/// </remarks>
 public interface IAmAKeyStore
 {
     /// <summary>

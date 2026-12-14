@@ -53,8 +53,8 @@ public static class ResiliencePipelineRegistryExtensions
     ///    BackoffType = DelayBackoffType.Linear
     /// }) 
     ///
-    /// EncryptPayloadTransformer.KeyStorePipeline: the same linear retry for key store calls. It does not retry
-    /// EncryptionKeyNotFoundException, CryptographicException or OperationCanceledException.
+    /// EncryptPayloadTransformer.KeyStorePipeline: 3 retries with an exponential, jittered delay from 500 ms, and a
+    /// 5 second timeout on each attempt. It does not retry EncryptionKeyNotFoundException or CryptographicException.
     /// 
     /// </summary>
     /// <param name="registry">The resilience pipeline registry</param>
@@ -86,12 +86,18 @@ public static class ResiliencePipelineRegistryExtensions
                 (builder, _) => builder
                     .AddRetry(new RetryStrategyOptions
                     {
-                        Delay = TimeSpan.FromMilliseconds(50),
+                        Delay = TimeSpan.FromMilliseconds(500),
                         MaxRetryAttempts = 3,
-                        BackoffType = DelayBackoffType.Linear,
+                        BackoffType = DelayBackoffType.Exponential,
+                        UseJitter = true,
+                        // A timeout from HttpClient is a TaskCanceledException, so cancellation is not excluded here;
+                        // the retry strategy itself stops when the caller's token is cancelled
                         ShouldHandle = new PredicateBuilder().Handle<Exception>(exception =>
-                            exception is not (EncryptionKeyNotFoundException or CryptographicException or OperationCanceledException))
-                    }));
+                            exception is not (EncryptionKeyNotFoundException or CryptographicException))
+                    })
+                    // Per attempt, so a key store that stops answering cannot block a pump for ever. It cancels
+                    // the token given to the key store; a synchronous key store has to enforce its own timeout
+                    .AddTimeout(TimeSpan.FromSeconds(5)));
         return registry;
     }
 }

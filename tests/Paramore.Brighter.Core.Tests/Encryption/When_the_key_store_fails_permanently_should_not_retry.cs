@@ -25,6 +25,8 @@ using System;
 using System.Net.Mime;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading.Tasks;
+using System.Threading;
 using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
@@ -71,18 +73,23 @@ public class PermanentKeyStoreFailureTests
     }
 
     [Fact]
-    public void When_the_key_store_call_is_canceled_should_not_retry()
+    public async Task When_the_caller_cancels_the_key_store_call_should_not_retry()
     {
         //Arrange
-        var keyStore = new ThrowingUnwrapKeyStore(new InMemoryKeyStore(), () => new OperationCanceledException("The key store call was canceled"));
+        using var cancellation = new CancellationTokenSource();
+        var keyStore = new ThrowingUnwrapKeyStore(new InMemoryKeyStore(), () =>
+        {
+            cancellation.Cancel();
+            return new OperationCanceledException(cancellation.Token);
+        });
         using var transformer = CreateEncryptor(keyStore);
         var encrypted = transformer.Wrap(CreateMessage(), new Publication());
 
         //Act
-        var exception = Record.Exception(() => transformer.Unwrap(encrypted));
+        var exception = await Record.ExceptionAsync(() => transformer.UnwrapAsync(encrypted, cancellation.Token));
 
         //Assert
-        Assert.IsType<OperationCanceledException>(exception);
+        Assert.IsAssignableFrom<OperationCanceledException>(exception);
         Assert.Equal(1, keyStore.UnwrapDataKeyCalls);
     }
 

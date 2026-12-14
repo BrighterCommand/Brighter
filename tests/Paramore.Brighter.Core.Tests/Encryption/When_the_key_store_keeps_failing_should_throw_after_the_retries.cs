@@ -24,6 +24,7 @@ THE SOFTWARE. */
 using System;
 using System.Net.Mime;
 using System.Text;
+using System.Threading.Tasks;
 using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
@@ -49,6 +50,24 @@ public class ExhaustedKeyStoreRetriesTests
 
         //Assert
         Assert.IsType<TimeoutException>(exception);
+        Assert.Equal(4, keyStore.UnwrapDataKeyCalls);
+    }
+
+    [Fact]
+    public void When_the_key_store_times_out_with_a_canceled_task_should_retry()
+    {
+        //Arrange - HttpClient reports a timeout as a TaskCanceledException, with no cancellation from the caller
+        var keyStore = new ThrowingUnwrapKeyStore(new InMemoryKeyStore(), () => new TaskCanceledException("The request timed out"));
+        using var registry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
+        using var transformer = new EncryptPayloadTransformer(keyStore, keyStore, registry);
+        transformer.InitializeWrapFromAttributeParams("orders");
+        var encrypted = transformer.Wrap(CreateMessage(), new Publication());
+
+        //Act
+        var exception = Record.Exception(() => transformer.Unwrap(encrypted));
+
+        //Assert
+        Assert.IsType<TaskCanceledException>(exception);
         Assert.Equal(4, keyStore.UnwrapDataKeyCalls);
     }
 
