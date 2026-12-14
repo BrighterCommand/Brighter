@@ -1580,7 +1580,7 @@ ADR: "How the archiver finds expired messages", "How a max age too short for the
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE once RED is observed — before committing if the test was green on arrival, before implementing if it was not** *(fires in the `review-before` gear, which is the default)*
   - Commit as `test:`.
 
-- [ ] **DOC: 42 — Release notes and documentation points for the amendments**
+- [x] **DOC: 42 — Release notes and documentation points for the amendments**
   - Depends on: 38, 39, 41
   - `release_notes.md`, in the spec's max age section: what the archiver does with a message the provider rejects and its limit where such messages fill a batch, the warning of the sweeper, and the order in which each store drains expired messages.
   - In the PR description, add to the Docs checklist: that order, DynamoDB and Firestore included, the warning, the limit, and an index to consider for the read of expired messages. Read the query plan of that read on the relational stores first, and suggest only an index the plan uses.
