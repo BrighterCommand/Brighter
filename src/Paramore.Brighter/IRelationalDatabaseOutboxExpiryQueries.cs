@@ -57,7 +57,7 @@ public interface IRelationalDatabaseOutboxExpiryQueries
     DateTimeOffset EarliestTimestamp { get; }
 
     /// <summary>
-    /// The command that reads a page of one topic's expired messages.
+    /// The command that reads a page of one topic's expired messages, oldest first by timestamp.
     /// </summary>
     /// <value>
     /// The command as a <see cref="string"/>, with {0} for the table name and {1} for the clause that selects the

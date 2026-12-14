@@ -10,7 +10,7 @@ namespace Paramore.Brighter.Outbox.PostgreSql
         public string PagedOutstandingCommand { get; } = "SELECT * FROM {0} WHERE \"dispatched\" IS NULL AND \"timestamp\" < @TimestampSince {1} ORDER BY \"timestamp\" DESC LIMIT @Take OFFSET @Skip";
 
         /// <inheritdoc />
-        public string PagedExpiredCommand { get; } = "SELECT * FROM {0} WHERE \"dispatched\" IS NULL AND \"timestamp\" < @TimestampSince {1} ORDER BY \"timestamp\" DESC LIMIT @Take OFFSET @Skip";
+        public string PagedExpiredCommand { get; } = "SELECT * FROM {0} WHERE \"dispatched\" IS NULL AND \"timestamp\" < @TimestampSince {1} ORDER BY \"timestamp\" ASC LIMIT @Take OFFSET @Skip";
         public string PagedOutstandingCommandInStatement { get; } = "AND \"topic\" NOT IN ( {0} )";
         public string AddCommand { get; } =
             "INSERT INTO {0} " +
