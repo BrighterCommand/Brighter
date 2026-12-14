@@ -1,0 +1,54 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Transactions;
+using Microsoft.Extensions.Time.Testing;
+using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
+using Xunit;
+
+namespace Paramore.Brighter.Core.Tests.Archiving;
+
+public class ArchiverAlwaysRejectedMessageTests
+{
+    [Fact]
+    public void When_one_expired_message_is_always_rejected_should_move_the_others_and_the_other_topic()
+    {
+        //Arrange
+        var runAt = new DateTimeOffset(2026, 12, 4, 12, 30, 0, TimeSpan.Zero);
+        var timeProvider = new FakeTimeProvider(runAt);
+        var orders = new RoutingKey("orders");
+        var payments = new RoutingKey("payments");
+        var bus = new InternalBus();
+        var producerRegistry = new ProducerRegistry(new Dictionary<RoutingKey, IAmAMessageProducer>
+        {
+            { orders, new InMemoryMessageProducer(bus, new Publication { Topic = orders, MaxAge = TimeSpan.FromMinutes(10) }) },
+            { payments, new InMemoryMessageProducer(bus, new Publication { Topic = payments, MaxAge = TimeSpan.FromMinutes(10) }) }
+        });
+        var outbox = new InMemoryOutbox(timeProvider);
+        var archiveProvider = new ScriptedFailingArchiveProvider(new Id("m2"));
+        var archiver = new OutboxArchiver<Message, CommittableTransaction>(
+            new SyncOnlyOutboxWrapper(outbox),
+            archiveProvider,
+            producerRegistry: producerRegistry,
+            timeProvider: timeProvider);
+        var context = new RequestContext();
+        foreach (var (id, topic, age) in new[] { ("m1", orders, 30), ("m2", orders, 29), ("m3", orders, 28), ("p1", payments, 27) })
+        {
+            outbox.Add(
+                new Message(
+                    new MessageHeader(new Id(id), topic, MessageType.MT_EVENT, timeStamp: runAt.AddMinutes(-age)),
+                    new MessageBody("{}")),
+                context);
+        }
+
+        //Act
+        Assert.Throws<InvalidOperationException>(() => archiver.Archive(TimeSpan.FromMinutes(15), context));
+
+        //Assert
+        Assert.Equal(
+            new[] { new Id("m1"), new Id("m3"), new Id("p1") },
+            archiveProvider.Accepted.Select(message => message.Id));
+        var outstanding = outbox.OutstandingMessages(TimeSpan.Zero, context);
+        Assert.Equal(new[] { new Id("m2") }, outstanding.Select(message => message.Id));
+    }
+}
