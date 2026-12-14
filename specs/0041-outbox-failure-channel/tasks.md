@@ -1475,7 +1475,7 @@ ADR: step 17; NFR-11; AC-40
 ## Phase 11: Review amendments
 ADR: "How the archiver finds expired messages", "How a max age too short for the sweeper is warned about"; FR-19 to FR-21
 
-- [ ] **TEST + IMPLEMENT: 38 — A message the archive provider rejects does not stop the run**
+- [x] **TEST + IMPLEMENT: 38 — A message the archive provider rejects does not stop the run**
   - Depends on: 37A
   - Test location: "tests/Paramore.Brighter.Core.Tests/Archiving"
   - Test files, in this order (AC-51, AC-60):
@@ -1499,7 +1499,7 @@ ADR: "How the archiver finds expired messages", "How a max age too short for the
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should: in both expired passes, give each message its own `try`, delete only the accepted ids and count only those against the batch size, even where the delete then fails. Give each topic and each of the two passes its own `try`, keep the first exception and rethrow it with `ExceptionDispatchInfo`. Log a rejected message and a failed topic at `Error` where they are caught. A pass handler logs only a later exception, because the first one is logged where it is rethrown, as today. Say in the `<remarks>` of `Archive` and `ArchiveAsync` that a rejected expired message is skipped and a rejected dispatched one still stops its pass. A cancellation by the caller's token is not caught.
 
-- [ ] **CHARACTERISE: 38A — Born-green tests for the rejected message**
+- [x] **CHARACTERISE: 38A — Born-green tests for the rejected message**
   - Depends on: 38
   - Test location: "tests/Paramore.Brighter.Core.Tests/Archiving"
   - **38A.1** `When_one_expired_message_is_always_rejected_async_should_move_the_others_and_the_other_topic.cs` (AC-60)
