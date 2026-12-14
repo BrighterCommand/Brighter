@@ -14,7 +14,8 @@ Key store calls run through the `EncryptPayloadTransformer.KeyStorePipeline` res
 which `AddBrighterDefault` registers: 3 retries with an exponential, jittered delay from 500 ms,
 and a 5 second timeout on each attempt. The timeout cancels an asynchronous key store through its
 `CancellationToken`; a synchronous key store has to enforce its own timeout. Register a pipeline
-of the same name before `AddBrighterDefault` to replace it.
+of the same name before `AddBrighterDefault` to replace it; see
+[Key store resilience for message encryption](docs/guides/encryption-key-store-resilience.md).
 
 ### Outbox sweep skips messages with no matching producer (#4823)
 
