@@ -47,6 +47,9 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
         /// </remarks>
         public RoutingKey? InvalidMessageRoutingKey { get; set; }
 
+        /// <summary>The type of destination queue to declare. Defaults to classic.</summary>
+        public QueueType QueueType { get; init; }
+
         /// <summary>
         /// Is the channel mirrored across node in the cluster
         /// Required when the API for queue creation in the Message Oriented Middleware needs us to set the value

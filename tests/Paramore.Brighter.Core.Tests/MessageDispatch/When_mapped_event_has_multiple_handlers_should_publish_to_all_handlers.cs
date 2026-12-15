@@ -178,7 +178,7 @@ public class MessagePumpRequestRoutingTests
             channel.Enqueue(message);
             channel.Enqueue(MessageFactory.CreateQuitMessage(routingKey));
             pump = new ServiceActivator.Reactor(commandProcessor, _ => typeof(TRequest), mapperRegistry,
-                null, new InMemoryRequestContextFactory(), channel);
+                null, new InMemoryRequestContextFactory(), channel) { EmptyChannelDelay = TimeSpan.FromMilliseconds(10) };
         }
         else
         {
@@ -186,7 +186,7 @@ public class MessagePumpRequestRoutingTests
             channel.Enqueue(message);
             channel.Enqueue(MessageFactory.CreateQuitMessage(routingKey));
             pump = new ServiceActivator.Proactor(commandProcessor, _ => typeof(TRequest), mapperRegistry,
-                null, new InMemoryRequestContextFactory(), channel);
+                null, new InMemoryRequestContextFactory(), channel) { EmptyChannelDelay = TimeSpan.FromMilliseconds(10) };
         }
 
         pump.Run();

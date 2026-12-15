@@ -76,7 +76,7 @@ public class MessagePumpRequeueRejectionMessageIdAsyncTests
             mapperRegistry, new EmptyMessageTransformerFactoryAsync(),
             new InMemoryRequestContextFactory(), channel)
         {
-            RequeueCount = 1
+            EmptyChannelDelay = TimeSpan.FromMilliseconds(10), RequeueCount = 1
         };
 
         var message = new Message(

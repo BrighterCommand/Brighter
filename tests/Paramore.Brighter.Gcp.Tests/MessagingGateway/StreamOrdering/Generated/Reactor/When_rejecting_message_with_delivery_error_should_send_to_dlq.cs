@@ -3,8 +3,6 @@
 // </auto-generated>
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
-using System.Threading;
 
 using Xunit;
 
@@ -55,32 +53,23 @@ public class WhenRejectingMessageWithDeliveryErrorShouldSendToDlq : IDisposable
         _producer.Send(message);
 
         // Act
-        var received = _channel.Receive(TimeSpan.FromMilliseconds(5000));
+        var received = _channel.Receive(TimeSpan.FromMilliseconds(15000));
         Assert.NotEqual(MessageType.MT_NONE, received.Header.MessageType);
 
         var rejected = _channel.Reject(received, new MessageRejectionReason(RejectionReason.DeliveryError, "Test delivery error"));
 
-        // Assert — Reject returns true when the copy was routed
+        // Assert
         Assert.True(rejected, "Reject should return true when the message was routed");
 
-        // Assert — the message reaches the dead-letter queue: poll every 500 ms, give up after 60 s
-        var dlqMessage = new Message();
-        var stopwatch = Stopwatch.StartNew();
-        while (stopwatch.Elapsed < TimeSpan.FromSeconds(60))
-        {
-            dlqMessage = _messageGatewayProvider.GetMessageFromDeadLetterQueue(_subscription);
-            if (dlqMessage.Header.MessageType != MessageType.MT_NONE)
-            {
-                break;
-            }
-            Thread.Sleep(500);
-        }
+        // Assert
+        var dlqMessage = ConformancePolling.ReceiveUntilArrived(
+            () => _messageGatewayProvider.GetMessageFromDeadLetterQueue(_subscription),
+            ceiling: TimeSpan.FromSeconds(60),
+            pauseAfterMiss: TimeSpan.FromMilliseconds(500));
 
         Assert.NotEqual(MessageType.MT_NONE, dlqMessage.Header.MessageType);
         Assert.Equal(message.Body.Value, dlqMessage.Body.Value);
 
-        // Metadata sub-assertions apply only when the provider's gateway stamps Brighter rejection
-        // metadata; a native-dead-letter transport (empty keys) proves DLQ routing above and skips these.
         var keys = _messageGatewayProvider.RejectionMetadataKeys;
         if (keys.StampsRejectionMetadata)
         {

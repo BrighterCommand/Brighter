@@ -3,13 +3,15 @@
 // </auto-generated>
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
-using System.Threading;
 
 using Xunit;
 
 namespace Paramore.Brighter.Kafka.Tests.MessagingGateway.Consumer.Reactor;
 
+/// <summary>
+/// An unacceptable message goes to the invalid-message channel and not the dead-letter queue; the
+/// absence is checked with one bounded receive, since a poll could only wait out its ceiling.
+/// </summary>
 [Trait("Category", "Kafka")]
 [Collection("Kafka")]
 public class WhenRejectingMessageWithUnacceptableReasonShouldSendToInvalidChannel : IDisposable
@@ -61,21 +63,14 @@ public class WhenRejectingMessageWithUnacceptableReasonShouldSendToInvalidChanne
 
         var rejected = _channel.Reject(received, new MessageRejectionReason(RejectionReason.Unacceptable, "Test unacceptable message"));
 
-        // Assert — Reject returns true when the copy was routed
+        // Assert
         Assert.True(rejected, "Reject should return true when the message was routed");
 
-        // Assert — the message reaches the invalid-message channel: poll every 500 ms, give up after 60 s
-        var invalidMessage = new Message();
-        var stopwatch = Stopwatch.StartNew();
-        while (stopwatch.Elapsed < TimeSpan.FromSeconds(60))
-        {
-            invalidMessage = _messageGatewayProvider.GetMessageFromInvalidChannel(_subscription);
-            if (invalidMessage.Header.MessageType != MessageType.MT_NONE)
-            {
-                break;
-            }
-            Thread.Sleep(500);
-        }
+        // Assert
+        var invalidMessage = ConformancePolling.ReceiveUntilArrived(
+            () => _messageGatewayProvider.GetMessageFromInvalidChannel(_subscription),
+            ceiling: TimeSpan.FromSeconds(60),
+            pauseAfterMiss: TimeSpan.FromMilliseconds(500));
 
         Assert.NotEqual(MessageType.MT_NONE, invalidMessage.Header.MessageType);
         Assert.Equal(message.Body.Value, invalidMessage.Body.Value);
@@ -89,8 +84,7 @@ public class WhenRejectingMessageWithUnacceptableReasonShouldSendToInvalidChanne
             Assert.Equal(RejectionReason.Unacceptable.ToString(), invalidMessage.Header.Bag[keys.RejectionReason].ToString());
         }
 
-        // Assert — nothing reached the dead-letter queue. A single receive rather than a poll
-        // loop: the claim is that no message arrives, so polling could only wait out the ceiling.
+        // Assert
         var dlqMessage = _messageGatewayProvider.GetMessageFromDeadLetterQueue(_subscription);
         Assert.Equal(MessageType.MT_NONE, dlqMessage.Header.MessageType);
     }

@@ -37,6 +37,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
     public class MessagePumpEventProcessingDeferMessageActionTestsAsync
     {
         private const string Topic = "MyEvent";
+        private readonly DrainSignal _drain = new();
         private const string Channel = "MyChannel";
         private readonly IAmAMessagePump _messagePump;
         private readonly int _requeueCount = 5;
@@ -50,7 +51,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
             SpyRequeueCommandProcessor commandProcessor = new();
 
             _bus = new InternalBus();
-            _channel = new ChannelAsync(new (Channel), _routingKey, new InMemoryMessageConsumer(_routingKey, _bus, _timeProvider, ackTimeout: TimeSpan.FromMilliseconds(1000)));
+            _channel = new ChannelAsync(new (Channel), _routingKey, _drain.Observe(new InMemoryMessageConsumer(_routingKey, _bus, _timeProvider, ackTimeout: TimeSpan.FromMilliseconds(1000))));
             
             var messageMapperRegistry = new MessageMapperRegistry(
                 null,
@@ -59,7 +60,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
              
             _messagePump = new ServiceActivator.Proactor(commandProcessor, (message) => typeof(MyEvent), 
                     messageMapperRegistry, new EmptyMessageTransformerFactoryAsync(), new InMemoryRequestContextFactory(), _channel) 
-                { Channel = _channel, TimeOut = TimeSpan.FromMilliseconds(5000), RequeueCount = _requeueCount };
+                { Channel = _channel, TimeOut = TimeSpan.FromMilliseconds(5000), EmptyChannelDelay = TimeSpan.FromMilliseconds(10), RequeueCount = _requeueCount };
 
             var msg = new TransformPipelineBuilderAsync(messageMapperRegistry, null, InstrumentationOptions.All)
                 .BuildWrapPipeline<MyEvent>()
@@ -74,7 +75,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
         public async Task When_an_event_handler_throws_a_defer_message_the_message_is_requeued_until_rejectedAsync()
         {
             var task = Task.Factory.StartNew(() => _messagePump.Run(), TaskCreationOptions.LongRunning);
-            await Task.Delay(1000);
+            await _drain.WhenDrainedAsync(_routingKey, task);
             
             _timeProvider.Advance(TimeSpan.FromSeconds(2)); //This will trigger requeue of not acked/rejected messages
             

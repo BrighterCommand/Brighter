@@ -32,35 +32,45 @@ namespace Paramore.Brighter.BoxProvisioning.MsSql;
 /// Defines the migration history for MSSQL outbox tables.
 /// </summary>
 /// <remarks>
-/// V1's <c>UpScript</c> is the literal historical baseline DDL — the first MSSQL outbox
-/// builder shape (commit <c>695522367</c>, March 2019; pre-Dispatched, pre-CloudEvents).
-/// Spec 0027 R1 split "live builder DDL" away from V1.UpScript: the fresh-install fast path
-/// (ADR 0057 §3) now sources its DDL from <see cref="FreshInstallDdl"/>, so V1.UpScript is
-/// free to carry the honest historical shape it always represented. V2..V7 are conditional
+/// V1's <c>UpScript</c> is the literal historical baseline DDL — the MSSQL outbox builder
+/// shape before <c>Dispatched</c> (as at commit <c>3c30343fa^</c>; pre-CloudEvents). The outbox
+/// first shipped in commit <c>3cf37bbe9</c> (June 2015); the <c>Id</c> column was added in
+/// <c>e6ff9e673</c> (October 2016).
+/// The fresh-install fast path (ADR 0057 §3) takes its DDL from <see cref="FreshInstallDdl"/>
+/// instead, so V1.UpScript carries the historical shape. V2..V7 are conditional
 /// <c>ALTER TABLE ADD</c> statements guarded by <c>IF COL_LENGTH(...) IS NULL</c> per ADR
 /// 0057 §5, so each one is idempotent and safe to re-execute on chain replay. V8 adds
-/// <c>CausationId</c> (Spec 0027, #2541) plus a replay index on it.
+/// <c>CausationId</c> plus a replay index on it. V9 adds a unique MessageId index that ignores
+/// duplicate inserts without discarding distinct messages from a bulk insert. Existing duplicate
+/// IDs stop the migration without changing rows or advancing history; resolve them and retry.
 /// <para>
-/// The MSSQL outbox is the only one of the four relational outboxes whose first-shipped
-/// state matches the "logical pre-V2 baseline" — see the asymmetry note in the
-/// PostgreSQL/MySQL/SQLite outbox catalogs. The accumulated <c>LogicalColumns</c> across
-/// V1..V8 plus the MSSQL housekeeping <c>Id</c> column equals the live builder's column set
+/// V9 takes an exclusive table lock while checking duplicates and creating the index. Schedule
+/// provisioning accordingly for large or busy outboxes. To identify conflicts before upgrading,
+/// substitute the configured schema and table in this query:
+/// <code>
+/// SELECT [MessageId], COUNT_BIG(*) AS [Copies]
+/// FROM [dbo].[Outbox]
+/// GROUP BY [MessageId] HAVING COUNT_BIG(*) &gt; 1;
+/// </code>
+/// Review payloads and dispatch state before choosing which conflicting rows to retain.
+/// </para>
+/// <para>
+/// The accumulated <c>LogicalColumns</c> across
+/// V1..V9 plus the MSSQL housekeeping <c>Id</c> column equals the live builder's column set
 /// — verified by the drift test in <c>tests/Paramore.Brighter.MSSQL.Tests/BoxProvisioning</c>.
 /// </para>
 /// </remarks>
 public class MsSqlOutboxMigrationCatalog : IAmABoxMigrationCatalog
 {
+    internal const int MESSAGE_ID_UNIQUENESS_VERSION = 9;
+
     private const string DefaultSchema = "dbo";
 
     private static readonly string[] s_v1Columns =
         ["MessageId", "Topic", "MessageType", "Timestamp", "HeaderBag", "Body"];
 
-    // Literal historical MSSQL outbox DDL extracted from commit 695522367 (March 2019). The
-    // exact pre-Dispatched shape that shipped as "V1" — preserved here so chain replay against
-    // a legacy table sees the same starting DDL it always saw. {0} = table name (validated).
-    // The table identifier is bracket-quoted so legal-but-reserved T-SQL keyword names
-    // (User, Order, Group, …) bootstrap correctly — V2..V7 already bracket-quote, so V1
-    // is the only asymmetric step. Per PR #4039 reviewer item F2-1.
+    // The outbox DDL before Dispatched (as at 3c30343fa^). {0} is the validated table
+    // name, bracket-quoted so reserved words (User, Order) parse.
     private const string V1HistoricalDdl =
         """
         CREATE TABLE [{0}]
@@ -93,12 +103,6 @@ public class MsSqlOutboxMigrationCatalog : IAmABoxMigrationCatalog
         Identifiers.AssertSafe(
             configuration.OutBoxTableName,
             nameof(IAmARelationalDatabaseConfiguration.OutBoxTableName));
-        // Pass SchemaName so the builder schema-qualifies the CREATE TABLE — otherwise the
-        // table lands in the connection's default schema (typically [dbo]) regardless of
-        // SchemaName, and the V2..V7 chain ALTERs (which use [schema].[table]) cannot find
-        // it on a subsequent run. Schema identifier safety is enforced at the All(...)
-        // catalog entry below; FreshInstallDdl's contract is "pass through what the
-        // configuration provides", so the identifier check is re-applied here for defence in depth.
         if (configuration.SchemaName is not null)
         {
             Identifiers.AssertSafe(
@@ -115,7 +119,7 @@ public class MsSqlOutboxMigrationCatalog : IAmABoxMigrationCatalog
     /// Returns all migrations for the MSSQL outbox, ordered by version.
     /// </summary>
     /// <param name="configuration">The relational database configuration.</param>
-    /// <returns>An ordered list of migrations from V1 to V8.</returns>
+    /// <returns>An ordered list of migrations from V1 to V9.</returns>
     public IReadOnlyList<IAmABoxMigration> All(IAmARelationalDatabaseConfiguration configuration)
     {
         var schema = configuration.SchemaName ?? DefaultSchema;
@@ -195,9 +199,43 @@ public class MsSqlOutboxMigrationCatalog : IAmABoxMigrationCatalog
                     + Environment.NewLine
                     + AddCausationIndex(schema, table),
                 LogicalColumns: Cumulative(8),
-                SourceReference: "#2541")
+                SourceReference: "#2541"),
+
+            new BoxMigration(
+                Version: MESSAGE_ID_UNIQUENESS_VERSION,
+                Description: "Enforce MessageId uniqueness",
+                UpScript: AddMessageIdIndex(schema, table),
+                LogicalColumns: Cumulative(9),
+                SourceReference: "#4677")
         ];
     }
+
+    internal static string MessageIdIndexQuery(string objectId) => $"""
+        SELECT 1 FROM sys.indexes i
+        WHERE i.object_id = {objectId}
+          AND i.is_unique = 1 AND i.ignore_dup_key = 1
+          AND i.is_disabled = 0 AND i.is_hypothetical = 0 AND i.has_filter = 0
+          AND (SELECT COUNT(*) FROM sys.index_columns ic
+               WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.key_ordinal > 0) = 1
+          AND EXISTS (SELECT 1 FROM sys.index_columns ic
+                      JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+                      WHERE ic.object_id = i.object_id AND ic.index_id = i.index_id
+                        AND ic.key_ordinal = 1 AND c.name = 'MessageId')
+        """;
+
+    private static string AddMessageIdIndex(string schema, string table) => $"""
+        IF NOT EXISTS ({MessageIdIndexQuery($"OBJECT_ID(N'[{schema}].[{table}]')")})
+        BEGIN
+            IF EXISTS (
+                SELECT [MessageId] FROM [{schema}].[{table}] WITH (TABLOCKX, HOLDLOCK)
+                GROUP BY [MessageId] HAVING COUNT_BIG(*) > 1
+            )
+                THROW 50001, 'Cannot enforce MessageId uniqueness on [{schema}].[{table}]: duplicate MessageId values exist. Resolve the conflicting rows and retry provisioning. No messages have been removed.', 1;
+
+            CREATE UNIQUE INDEX [UX_BrighterOutbox_MessageId]
+                ON [{schema}].[{table}] ([MessageId]) WITH (IGNORE_DUP_KEY = ON);
+        END;
+        """;
 
     private static IReadOnlyCollection<string> Cumulative(int upToVersion)
     {
@@ -220,11 +258,8 @@ public class MsSqlOutboxMigrationCatalog : IAmABoxMigrationCatalog
         $"IF COL_LENGTH(N'[{schema}].[{table}]', N'{column}') IS NULL{Environment.NewLine}" +
         $"    ALTER TABLE [{schema}].[{table}] ADD [{column}] {type} NULL;";
 
-    // Idempotent replay index (Spec 0027, #2541) on CausationId — none of the outbox catalogs
-    // indexed any column before V8. The CREATE INDEX is wrapped in EXEC so it compiles at run
-    // time rather than at batch parse time, which decouples it from the CausationId column the
-    // preceding ALTER adds in the same UpScript (avoiding the "invalid column name" deferred-name
-    // resolution trap when adding a column and indexing it in one batch).
+    // The CREATE INDEX runs through EXEC so it compiles after the preceding ALTER has added
+    // CausationId; in the same batch it would fail with "invalid column name".
     private static string AddCausationIndex(string schema, string table) =>
         $"IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE [name] = N'idx_{table}_CausationId' " +
         $"AND [object_id] = OBJECT_ID(N'[{schema}].[{table}]')){Environment.NewLine}" +

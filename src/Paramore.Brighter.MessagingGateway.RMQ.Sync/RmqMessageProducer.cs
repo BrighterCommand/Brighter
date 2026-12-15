@@ -25,8 +25,10 @@ THE SOFTWARE. */
 
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -35,6 +37,7 @@ using Paramore.Brighter.JsonConverters;
 using Paramore.Brighter.Logging;
 using Paramore.Brighter.Observability;
 using Paramore.Brighter.Tasks;
+using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 
 namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
@@ -48,7 +51,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
     /// an Async operation.
     /// </remarks>
     /// </summary>
-    public partial class RmqMessageProducer : RmqMessageGateway, IAmAMessageProducerSync, IAmAMessageProducerAsync, ISupportPublishConfirmation, ISupportPublishConfirmationAsync
+    public partial class RmqMessageProducer : RmqMessageGateway, IAmAMessageProducerSync, IAmAMessageProducerAsync, ISupportPublishConfirmation, ISupportPublishConfirmationAsync, IAmAMessageRequeueSchedulerSync
     {
         private readonly InstrumentationOptions _instrumentationOptions;
         private static readonly ILogger s_logger = ApplicationLogging.CreateLogger<RmqMessageProducer>();
@@ -56,14 +59,17 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
         static readonly object s_lock = new();
         private RmqPublication _publication;
         private readonly ConcurrentDictionary<ulong, PendingConfirmation> _pendingConfirmations = new ConcurrentDictionary<ulong, PendingConfirmation>();
-        private bool _confirmsSelected;
+        // The channel in confirm mode with our handlers on it; the gateway replaces a closed channel with a new instance
+        private IModel? _confirmChannel;
+        // The highest delivery tag actually published on _confirmChannel; a tag at or below it means the client restarted the sequence
+        private ulong _lastPublishedDeliveryTag;
         private readonly int _waitForConfirmsTimeOutInMilliseconds;
         private event Func<PublishConfirmationResult, Task>? _onMessagePublishedAsync;
         // The ack/nack handlers run on the client's connection loop, which must never block on a
-        // subscriber, so awaited callbacks run on worker tasks. The tracker lets Dispose wait for
-        // them — including the awaited Outbox mark-dispatched — after WaitForConfirms has drained
-        // the broker acks themselves.
-        private readonly InFlightCallbackTracker _confirmationCallbacks = new();
+        // subscriber, so awaited callbacks run on the queue's single worker, in batches started in ack order
+        // (never one thread-pool item per ack). The queue lets Dispose wait for them — including the
+        // awaited Outbox mark-dispatched — after WaitForConfirms has drained the broker acks themselves.
+        private readonly BatchedCallbackQueue _confirmationCallbacks;
 
         /// <summary>
         /// Action taken when a message is published, following receipt of a confirmation from the broker
@@ -122,6 +128,21 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
         {
             _publication = publication ?? new RmqPublication { MakeChannels = OnMissingChannel.Create };
             _waitForConfirmsTimeOutInMilliseconds = _publication.WaitForConfirmsTimeOutInMilliseconds;
+            // A publication without a topic publishes to many routing keys on its exchange, so report it by the exchange
+            var destination = RoutingKey.IsNullOrEmpty(_publication.Topic)
+                ? new RoutingKey(connection.Exchange?.Name ?? string.Empty)
+                : _publication.Topic!;
+            _confirmationCallbacks = new BatchedCallbackQueue(MessagingSystem.RabbitMQ, destination);
+        }
+
+        /// <inheritdoc />
+        public void Requeue(Message message, ChannelName destination, TimeSpan delay)
+        {
+            var store = Connection.PublishFromOutbox;
+            if (store != null)
+                store(message, destination, delay, Send);
+            else
+                Send(RmqRetry.Create(message, destination, delay, Connection.RequeueTopologyPrefix));
         }
 
         /// <summary>
@@ -140,7 +161,8 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
         /// <param name="delay">Delay to delivery of the message.</param>
         /// <returns>Task.</returns>
         public void SendWithDelay(Message message, TimeSpan? delay = null) => SendWithDelay(message, delay, false);
-        private void SendWithDelay(Message message, TimeSpan? delay, bool useSchedulerAsync)
+
+        private void SendWithDelay(Message message, TimeSpan? delay, bool useSchedulerAsync, CancellationToken cancellationToken = default)
         {
             delay ??= TimeSpan.Zero;
 
@@ -148,73 +170,102 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
             // raise (ack or nack) can link the settle span back to the producer (S1) span. Activity.Current
             // flows via AsyncLocal/ExecutionContext, so it is captured even when SendAsync routes via Task.Run.
             var publishContext = Activity.Current?.Context;
+            ulong? pendingDeliveryTag = null;
+            TaskCompletionSource<bool>? accepted = RmqRetry.IsRetry(message)
+                ? new(TaskCreationOptions.RunContinuationsAsynchronously) : null;
 
+            using var cancellation = accepted != null && cancellationToken.CanBeCanceled
+                ? cancellationToken.Register(() => accepted.TrySetResult(false))
+                : default;
+            var publishesOnChannel = accepted != null || delay == TimeSpan.Zero;
             try
             {
                 lock (s_lock)
                 {
-                    EnsureBroker(makeExchange: _publication.MakeChannels);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    EnsureBroker(makeExchange: accepted == null ? _publication.MakeChannels : OnMissingChannel.Assume);
                     //NOTE: EnsureBroker will create a channel if one does not exist
                     Log.PreparingToSend(s_logger, Connection.Exchange!.Name);
 
                     var rmqMessagePublisher = new RmqMessagePublisher(Channel!, Connection);
 
-                    message.Persist = Connection.PersistMessages;
-                    Channel!.BasicAcks += OnPublishSucceeded;
-                    Channel.BasicNacks += OnPublishFailed;
-                    Channel.ConfirmSelect();
-                    _confirmsSelected = true;
+                    message.Persist = accepted != null || Connection.PersistMessages;
+                    SelectConfirmsOnChannel();
 
                     BrighterTracer.WriteProducerEvent(Span, MessagingSystem.RabbitMQ, message, _instrumentationOptions);
 
                     Log.PublishingMessage(s_logger, Connection.Exchange.Name, Connection.AmpqUri!.GetSanitizedUri(), delay.Value.TotalMilliseconds,
                         message.Header.Topic.Value, message.Persist, message.Id.Value, message.Body.Value);
 
-                    _pendingConfirmations.TryAdd(Channel.NextPublishSeqNo, new PendingConfirmation(message.Id, message.Header.Topic, publishContext));
-
-                     if (delay == TimeSpan.Zero || DelaySupported || Scheduler == null)
-                     {
-                         rmqMessagePublisher.PublishMessage(message, delay.Value);
-                     }
-                     else if(useSchedulerAsync)
-                     {
-                         var schedulerAsync = (IAmAMessageSchedulerAsync)Scheduler!;
-                         BrighterAsyncContext.Run(() => schedulerAsync.ScheduleAsync(message, delay.Value));
-                     }
-                     else
-                     {
-                         var schedulerSync = (IAmAMessageSchedulerSync)Scheduler!;
-                         schedulerSync.Schedule(message, delay.Value);
-                     }
-
-                    Log.PublishedMessage(s_logger, Connection.Exchange.Name, Connection.AmpqUri.GetSanitizedUri(), delay,
-                        message.Header.Topic.Value, message.Persist, message.Id.Value,
-                        JsonSerializer.Serialize(message, JsonSerialisationOptions.Options), DateTime.UtcNow);
+                    if (publishesOnChannel)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        pendingDeliveryTag = RecordPendingConfirmation(message, publishContext, accepted);
+                        rmqMessagePublisher.PublishMessage(message, mandatory: accepted != null,
+                            publishSequence: accepted != null ? pendingDeliveryTag : null);
+                        _lastPublishedDeliveryTag = pendingDeliveryTag.Value;
+                        if (accepted == null)
+                            pendingDeliveryTag = null;
+                    }
                 }
+
+                if (accepted != null)
+                    WaitForRetryConfirmation(accepted, cancellationToken);
+                else if (!publishesOnChannel)
+                    Schedule(message, delay.Value, useSchedulerAsync, cancellationToken);
+
+                Log.PublishedMessage(s_logger, Connection.Exchange!.Name, Connection.AmpqUri!.GetSanitizedUri(), delay,
+                    message.Header.Topic.Value, message.Persist, message.Id.Value,
+                    JsonSerializer.Serialize(message, JsonSerialisationOptions.Options), DateTime.UtcNow);
             }
             catch (IOException io)
             {
                 Log.ErrorTalkingToSocket(s_logger, io, Connection.AmpqUri!.GetSanitizedUri());
+                DetachConfirms();
+                // The new channel numbers its delivery tags from 1 again, so its acks must not settle the old channel's
+                _pendingConfirmations.Clear();
                 ResetConnectionToBroker();
                 throw new ChannelFailureException("Error talking to the broker, see inner exception for details", io);
             }
+            finally
+            {
+                // A Send that failed before publishing never takes the tag, so the next message would collide with this entry
+                if (pendingDeliveryTag.HasValue && _pendingConfirmations.TryGetValue(pendingDeliveryTag.Value, out var own)
+                    && own.Accepted == accepted && own.MessageId == message.Id)
+                    ((ICollection<KeyValuePair<ulong, PendingConfirmation>>)_pendingConfirmations)
+                        .Remove(new KeyValuePair<ulong, PendingConfirmation>(pendingDeliveryTag.Value, own));
+            }
         }
 
-        /// <summary>
-        /// Sends the specified message
-        /// NOTE: RMQ's client has no async support, so this is not actually async and will block whilst it sends 
-        /// </summary>
-        /// <param name="message"></param>
-        /// <param name="cancellationToken">Cancel the ongoing operation</param>
-        /// <returns></returns>
-        public async Task SendAsync(Message message, CancellationToken cancellationToken = default)
+        private void WaitForRetryConfirmation(TaskCompletionSource<bool> accepted, CancellationToken cancellationToken)
         {
-            await Task.Run(() => Send(message), cancellationToken);
+            if (!accepted.Task.Wait(TimeSpan.FromSeconds(Connection.ContinuationTimeout)))
+                accepted.TrySetResult(false);
+            if (accepted.Task.Result)
+                return;
+
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new ChannelFailureException("RabbitMQ did not confirm routing the retry.");
         }
 
+        private void Schedule(Message message, TimeSpan delay, bool useSchedulerAsync, CancellationToken cancellationToken)
+        {
+            if (useSchedulerAsync && Scheduler is IAmAMessageSchedulerAsync asyncScheduler)
+                BrighterAsyncContext.Run(() => asyncScheduler.ScheduleAsync(message, delay, cancellationToken));
+            else if (Scheduler is IAmAMessageSchedulerSync syncScheduler)
+                syncScheduler.Schedule(message, delay);
+            else
+                throw new ConfigurationException("Delayed RabbitMQ publishing requires a compatible message scheduler.");
+        }
+
+        /// <inheritdoc />
+        public Task SendAsync(Message message, CancellationToken cancellationToken = default)
+            => SendWithDelayAsync(message, null, cancellationToken);
+
+        /// <inheritdoc />
         public async Task SendWithDelayAsync(Message message, TimeSpan? delay, CancellationToken cancellationToken = default)
         {
-            await Task.Run(() => SendWithDelay(message, delay), cancellationToken);
+            await Task.Run(() => SendWithDelay(message, delay, useSchedulerAsync: true, cancellationToken), cancellationToken);
         }
 
         public sealed override void Dispose()
@@ -239,7 +290,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
             {
                 if (disposing)
                 {
-                    if (Channel != null && Channel.IsOpen && _confirmsSelected)
+                    if (Channel != null && Channel.IsOpen && ReferenceEquals(Channel, _confirmChannel))
                     {
                         //In the event this fails, then consequence is not marked as sent in outbox
                         //As we are disposing, just let that happen
@@ -251,48 +302,122 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
                     // WaitForConfirms drains the broker acks; the callbacks those acks spawned (including
                     // the awaited Outbox mark-dispatched) run on worker tasks, so wait for them too.
                     WaitForConfirmationCallbacks();
+                    _confirmationCallbacks.Complete();
                 }
             }
             finally
             {
-                base.Dispose(disposing);
+                try
+                {
+                    // Detach while the channel is still alive, even if waiting failed; base.Dispose disposes it
+                    if (disposing) DetachConfirms();
+                }
+                finally
+                {
+                    base.Dispose(disposing);
+                }
             }
         }
 
-        private void OnPublishFailed(object? sender, BasicNackEventArgs e)
+        // Confirm mode, and the handlers, are set up once per channel, not once per Send
+        private void SelectConfirmsOnChannel()
         {
-            if (_pendingConfirmations.TryGetValue(e.DeliveryTag, out PendingConfirmation confirmation))
+            if (ReferenceEquals(Channel, _confirmChannel)) return;
+
+            DetachConfirms();
+            // The gateway replaced a closed channel without an IOException; the new one numbers its delivery tags
+            // from 1 again, so its acks must not settle the old channel's messages
+            _pendingConfirmations.Clear();
+            _lastPublishedDeliveryTag = 0;
+            Channel!.ConfirmSelect();
+            Channel.BasicAcks += OnPublishSucceeded;
+            Channel.BasicNacks += OnPublishFailed;
+            Channel.BasicReturn += OnPublishReturned;
+            _confirmChannel = Channel;
+        }
+
+        private ulong RecordPendingConfirmation(Message message, ActivityContext? publishContext, TaskCompletionSource<bool>? accepted)
+        {
+            var deliveryTag = Channel!.NextPublishSeqNo;
+            ClearPendingConfirmationsIfTagsRestarted(deliveryTag);
+            if (!_pendingConfirmations.TryAdd(deliveryTag, new PendingConfirmation(message.Id, message.Header.Topic, publishContext, accepted)))
+                throw new ChannelFailureException($"RabbitMQ publish sequence {deliveryTag} is already pending.");
+            return deliveryTag;
+        }
+
+        // The client's auto-recovery rebuilds the channel under the same instance and restarts its delivery tags at 1,
+        // so a channel we already track can still begin a new tag sequence without the gateway replacing it
+        private void ClearPendingConfirmationsIfTagsRestarted(ulong nextDeliveryTag)
+        {
+            if (nextDeliveryTag > _lastPublishedDeliveryTag) return;
+
+            _pendingConfirmations.Clear();
+        }
+
+        private void DetachConfirms()
+        {
+            if (_confirmChannel is null) return;
+
+            _confirmChannel.BasicAcks -= OnPublishSucceeded;
+            _confirmChannel.BasicNacks -= OnPublishFailed;
+            _confirmChannel.BasicReturn -= OnPublishReturned;
+            _confirmChannel = null;
+        }
+
+        private void OnPublishReturned(object? sender, BasicReturnEventArgs args)
+        {
+            if (args.BasicProperties.Headers?.TryGetValue(RmqRetry.SEQUENCE_HEADER, out var tag) == true && tag is long sequence)
+                SettleConfirmations((ulong)sequence, false, success: false);
+        }
+
+        private void OnPublishFailed(object? sender, BasicNackEventArgs e) => SettleConfirmations(e.DeliveryTag, e.Multiple, success: false);
+
+        private void OnPublishSucceeded(object? sender, BasicAckEventArgs e) => SettleConfirmations(e.DeliveryTag, e.Multiple, success: true);
+
+        private void SettleConfirmations(ulong deliveryTag, bool multiple, bool success)
+        {
+            foreach (var confirmedTag in ConfirmedDeliveryTags(deliveryTag, multiple))
             {
-                RaisePublishConfirmation(new PublishConfirmationResult(false, confirmation.MessageId, confirmation.Topic, confirmation.Context));
-                _pendingConfirmations.TryRemove(e.DeliveryTag, out PendingConfirmation _);
-                Log.FailedToPublishMessage(s_logger, confirmation.MessageId.Value);
+                // Claim before raising, so a tag is settled at most once even if its ack and nack handlers race
+                if (_pendingConfirmations.TryRemove(confirmedTag, out PendingConfirmation confirmation))
+                {
+                    if (confirmation.Accepted is { } accepted && !accepted.TrySetResult(success))
+                        continue;
+                    RaisePublishConfirmation(new PublishConfirmationResult(success, confirmation.MessageId, confirmation.Topic, confirmation.Context));
+                    if (success)
+                        Log.PublishedMessageInformation(s_logger, confirmation.MessageId.Value);
+                    else
+                        Log.FailedToPublishMessage(s_logger, confirmation.MessageId.Value);
+                }
             }
         }
 
-        private void OnPublishSucceeded(object? sender, BasicAckEventArgs e)
-        {
-            if (_pendingConfirmations.TryGetValue(e.DeliveryTag, out PendingConfirmation confirmation))
-            {
-                RaisePublishConfirmation(new PublishConfirmationResult(true, confirmation.MessageId, confirmation.Topic, confirmation.Context));
-                _pendingConfirmations.TryRemove(e.DeliveryTag, out PendingConfirmation _);
-                Log.PublishedMessageInformation(s_logger, confirmation.MessageId.Value);
-            }
-        }
+        // The broker may coalesce confirms: with multiple set, one frame settles every tag up to and including its own
+        private IEnumerable<ulong> ConfirmedDeliveryTags(ulong deliveryTag, bool multiple)
+            => multiple
+                ? _pendingConfirmations.Keys.Where(pending => pending <= deliveryTag).OrderBy(pending => pending).ToArray()
+                : [deliveryTag];
 
         private void RaisePublishConfirmation(PublishConfirmationResult result)
         {
-            // The sync event stays on the connection loop thread, matching its long-standing behavior.
-            OnMessagePublished?.Invoke(result);
+            // The sync event stays on the connection loop thread, matching its long-standing behavior. A subscriber
+            // that throws must not stop the rest of a coalesced ack from settling.
+            try
+            {
+                OnMessagePublished?.Invoke(result);
+            }
+            catch (Exception ex)
+            {
+                Log.ConfirmationCallbackFault(s_logger, result.MessageId.Value, ex);
+            }
 
             var handlers = _onMessagePublishedAsync;
             if (handlers is null)
                 return;
 
             // Awaited callbacks must not block the connection loop (WaitForConfirms depends on it to
-            // process acks), so they run on a worker task; Dispose waits on the in-flight tracker,
-            // which must be released on every path or that wait would hang until its timeout.
-            _confirmationCallbacks.Begin();
-            Task.Run(async () =>
+            // process acks), so they run on the confirmation queue's worker, in batches started in ack order.
+            _confirmationCallbacks.Enqueue(async () =>
             {
                 try
                 {
@@ -301,10 +426,6 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
                 catch (Exception ex)
                 {
                     Log.ConfirmationCallbackFault(s_logger, result.MessageId.Value, ex);
-                }
-                finally
-                {
-                    _confirmationCallbacks.End();
                 }
             });
         }
@@ -359,6 +480,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
     /// <param name="MessageId">The id of the published message.</param>
     /// <param name="Topic">The wire topic the message was published to (<c>message.Header.Topic</c>).</param>
     /// <param name="Context">The publish span context captured at send time, used to link the settle span; null when no <see cref="Activity"/> was active.</param>
-    internal readonly record struct PendingConfirmation(Id MessageId, RoutingKey Topic, ActivityContext? Context);
+    /// <param name="Accepted">A native retry caller waiting for the routed confirmation, if applicable.</param>
+    internal readonly record struct PendingConfirmation(Id MessageId, RoutingKey Topic, ActivityContext? Context, TaskCompletionSource<bool>? Accepted);
 }
 

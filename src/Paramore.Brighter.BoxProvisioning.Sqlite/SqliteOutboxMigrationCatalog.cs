@@ -32,22 +32,23 @@ namespace Paramore.Brighter.BoxProvisioning.Sqlite;
 /// Defines the migration history for SQLite outbox tables.
 /// </summary>
 /// <remarks>
-/// V1's <c>UpScript</c> is the literal historical baseline DDL — the first SQLite outbox
-/// builder shape (commit <c>695522367</c>, March 2019; pre-Dispatched). Spec 0027 R1 split
-/// "live builder DDL" away from V1.UpScript: the fresh-install fast path (ADR 0057 §3) now
-/// sources its DDL from <see cref="FreshInstallDdl"/>, so V1.UpScript is free to carry the
-/// honest historical shape. V2..V7 are plain <c>ALTER TABLE ADD COLUMN</c> statements —
+/// V1's <c>UpScript</c> is the literal historical baseline DDL — the SQLite outbox builder
+/// shape before <c>Dispatched</c> (as at commit <c>3c30343fa^</c>; first shipped in commit
+/// <c>2af33f3e7</c>, August 2016). The fresh-install fast
+/// path (ADR 0057 §3) uses <see cref="FreshInstallDdl"/> instead. V2..V7 are plain <c>ALTER TABLE ADD COLUMN</c> statements —
 /// SQLite's grammar lacks <c>ALTER TABLE ADD COLUMN IF NOT EXISTS</c>, so the idempotency
 /// guard lives in a separate <see cref="IAmABoxMigration.IdempotencyCheckSql"/> field per
-/// ADR 0057 §6 (probing <c>pragma_table_info</c>). The <c>SqliteBoxMigrationRunner</c>
+/// ADR 0057 §5 (probing <c>pragma_table_info</c>). The <c>SqliteBoxMigrationRunner</c>
 /// evaluates this scalar before running <c>UpScript</c> and skips the ALTER (still stamping
 /// history) when the column is already present.
 /// <para>
-/// SQLite outbox V1 is one of three relational outboxes whose first-shipped state matches
-/// the "logical pre-V2 baseline" (alongside MSSQL and MySQL). The PostgreSQL outbox is the
-/// lone exception — see the born-past-V1 note in <see cref="PostgreSqlOutboxMigrationCatalog"/>.
-/// V8 adds <c>CausationId</c> (Spec 0027, #2541) plus a replay index on it.
-/// The accumulated <c>LogicalColumns</c> across V1..V8 equals the live builder's column set
+/// SQLite outbox V1, like every relational outbox's, is the pre-<c>Dispatched</c> baseline.
+/// V8 adds <c>CausationId</c> plus a replay index on it.
+/// V9 enforces case-insensitive MessageId uniqueness without changing the column set.
+/// Its index check also participates in version detection for tables without migration history.
+/// Existing duplicates cause the migration to fail and roll back without deleting messages;
+/// resolve those duplicates before retrying provisioning.
+/// The accumulated <c>LogicalColumns</c> across V1..V9 equals the live builder's column set
 /// — verified by the drift test in <c>tests/Paramore.Brighter.Sqlite.Tests/BoxProvisioning</c>.
 /// </para>
 /// </remarks>
@@ -56,13 +57,8 @@ public class SqliteOutboxMigrationCatalog : IAmABoxMigrationCatalog
     private static readonly string[] s_v1Columns =
         ["MessageId", "Topic", "MessageType", "Timestamp", "HeaderBag", "Body"];
 
-    // Literal historical SQLite outbox DDL extracted from commit 695522367 (March 2019). The
-    // exact pre-Dispatched shape that shipped as "V1" — preserved here so chain replay against
-    // a legacy table sees the same starting DDL it always saw. {0} = table name (validated).
-    // The table identifier is bracket-quoted so legal-but-reserved SQLite keyword names
-    // bootstrap correctly — V2..V7 already bracket-quote the table identifier (and SQLite
-    // accepts brackets, backticks, or double-quotes for identifier quoting), so V1 is the
-    // only asymmetric step. Per PR #4039 reviewer item F2-1.
+    // The outbox DDL before Dispatched (as at 3c30343fa^), kept verbatim so chain replay starts
+    // from the same shape. {0} is the validated table name, bracket-quoted so reserved words work.
     private const string V1HistoricalDdl =
         """
         CREATE TABLE [{0}] (
@@ -100,7 +96,7 @@ public class SqliteOutboxMigrationCatalog : IAmABoxMigrationCatalog
     /// Returns all migrations for the SQLite outbox, ordered by version.
     /// </summary>
     /// <param name="configuration">The relational database configuration.</param>
-    /// <returns>An ordered list of migrations from V1 to V8.</returns>
+    /// <returns>An ordered list of migrations from V1 to V9.</returns>
     public IReadOnlyList<IAmABoxMigration> All(IAmARelationalDatabaseConfiguration configuration)
     {
         var table = configuration.OutBoxTableName;
@@ -171,7 +167,15 @@ public class SqliteOutboxMigrationCatalog : IAmABoxMigrationCatalog
                 UpScript: AddColumns(table, "CausationId") + Environment.NewLine + AddCausationIndex(table),
                 LogicalColumns: Cumulative(8),
                 SourceReference: "#2541",
-                IdempotencyCheckSql: ColumnExistsCheck(table, "CausationId"))
+                IdempotencyCheckSql: ColumnExistsCheck(table, "CausationId")),
+
+            new BoxMigration(
+                Version: 9,
+                Description: "Enforce case-insensitive MessageId uniqueness; resolve existing duplicates before retrying",
+                UpScript: $"CREATE UNIQUE INDEX [idx_{table}_MessageId] ON [{table}] ([MessageId] COLLATE NOCASE);",
+                LogicalColumns: Cumulative(9),
+                SourceReference: "#4676",
+                IdempotencyCheckSql: MessageIdUniquenessCheck(table))
         ];
     }
 
@@ -195,13 +199,21 @@ public class SqliteOutboxMigrationCatalog : IAmABoxMigrationCatalog
     private static string AddColumn(string table, string column) =>
         $"ALTER TABLE [{table}] ADD COLUMN [{column}] TEXT NULL;";
 
-    // Idempotent replay index (Spec 0027, #2541) on CausationId via SQLite's native
-    // CREATE INDEX IF NOT EXISTS. The V8 UpScript is gated as a whole by the column
-    // IdempotencyCheckSql, so on chain replay the index statement is skipped alongside the
-    // ALTER (the index was created on the first, column-adding pass).
+    // V8's column check gates the whole UpScript, so replay skips the index with the ALTER.
     private static string AddCausationIndex(string table) =>
         $"CREATE INDEX IF NOT EXISTS [idx_{table}_CausationId] ON [{table}] ([CausationId]);";
 
     private static string ColumnExistsCheck(string table, string column) =>
         $"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name='{column}';";
+
+    private static string MessageIdUniquenessCheck(string table) =>
+        $"""
+        SELECT COUNT(*) FROM pragma_index_list('{table}') AS indexes
+        WHERE indexes.[unique] = 1 AND indexes.partial = 0
+          AND (SELECT COUNT(*) FROM pragma_index_xinfo(indexes.name) WHERE [key] = 1) = 1
+          AND EXISTS (
+              SELECT 1 FROM pragma_index_xinfo(indexes.name)
+              WHERE [key] = 1 AND name = 'MessageId' COLLATE NOCASE AND coll = 'NOCASE' COLLATE NOCASE
+          );
+        """;
 }

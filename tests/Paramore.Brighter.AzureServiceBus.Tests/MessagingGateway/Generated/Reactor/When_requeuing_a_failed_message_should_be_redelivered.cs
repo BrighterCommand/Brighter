@@ -3,7 +3,6 @@
 // </auto-generated>
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 
 using Xunit;
 
@@ -29,7 +28,7 @@ public class WhenRequeuingAFailedMessageShouldBeRedelivered : IDisposable
     {
         _messageGatewayProvider = new Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway.AzureServiceBusMessageGatewayProvider();
         _messageBuilder = new DefaultMessageBuilder();
-        _messageAssertion = new DefaultMessageAssertion();
+        _messageAssertion = new AzureServiceBusMessageAssertion();
     }
 
     public void Dispose()
@@ -61,21 +60,20 @@ public class WhenRequeuingAFailedMessageShouldBeRedelivered : IDisposable
         var requeued = _channel.Requeue(received);
         Assert.True(requeued);
 
-        // Assert — the requeued message is redelivered: poll every 500 ms, give up after 30 s
-        var redelivered = new Message();
-        var stopwatch = Stopwatch.StartNew();
-        while (stopwatch.Elapsed < TimeSpan.FromSeconds(30))
-        {
-            redelivered = _channel.Receive(TimeSpan.FromMilliseconds(500));
-            if (redelivered.Header.MessageType != MessageType.MT_NONE)
-            {
-                break;
-            }
-        }
+        // Assert
+        var redelivered = ConformancePolling.ReceiveUntilArrived(
+            () => _channel.Receive(timeout: TimeSpan.FromMilliseconds(500)),
+            ceiling: TimeSpan.FromSeconds(30),
+            pauseAfterMiss: TimeSpan.Zero);
 
         Assert.NotEqual(MessageType.MT_NONE, redelivered.Header.MessageType);
-        // R-1 vs R-23 (ADR 0077): the redelivered count must be >= the sent count; normalise
-        // it back so the transport's equality assertion can still compare the rest of the header.
+        AssertIsRedeliveryOf(message, redelivered);
+    }
+
+    // HandledCount may rise on redelivery (ADR 0077, Conformance oracle change for the redelivery
+    // arms), so it is normalised to let the shared assertion compare the rest of the header.
+    private void AssertIsRedeliveryOf(Message message, Message redelivered)
+    {
         Assert.True(redelivered.Header.HandledCount >= message.Header.HandledCount,
             $"Redelivered HandledCount {redelivered.Header.HandledCount} must be >= sent {message.Header.HandledCount} (R-1)");
         redelivered.Header.HandledCount = message.Header.HandledCount;

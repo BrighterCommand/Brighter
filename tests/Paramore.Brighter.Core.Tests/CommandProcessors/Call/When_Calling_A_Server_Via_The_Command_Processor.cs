@@ -100,7 +100,7 @@ namespace Paramore.Brighter.Core.Tests.CommandProcessors.Call
             
             var messagePump = new Reactor(_commandProcessor, (message) => typeof(MyRequest),_messageMapperRegistry, 
                     new EmptyMessageTransformerFactory(), new InMemoryRequestContextFactory(), channel) 
-                { Channel = channel, TimeOut = TimeSpan.FromMilliseconds(5000) };
+                { Channel = channel, TimeOut = TimeSpan.FromMilliseconds(5000), EmptyChannelDelay = TimeSpan.FromMilliseconds(10) };
 
             //RunAsync the pump on a new thread
             Task.Factory.StartNew(() => messagePump.Run());

@@ -61,6 +61,12 @@ public class OutboxConfiguration
     public bool SupportsTransactions { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets whether to generate per-topic outstanding-count conformance and cancellation tests.
+    /// Defaults to false for outboxes that do not implement the optional topic-counting capability.
+    /// </summary>
+    public bool SupportsTopicCounting { get; set; }
+
+    /// <summary>
     /// Gets or sets the test category to apply to generated test classes.
     /// </summary>
     public string? Category { get; set; }
@@ -77,24 +83,39 @@ public class OutboxConfiguration
     public int ReadConsistencyTimeoutInMilliseconds { get; set; }
 
     /// <summary>
-    /// Returns a copy of this configuration carrying <paramref name="prefix"/>.
+    /// Gets or sets the polling timeout for the overall outstanding count in the outstanding-count tests.
+    /// Defaults to zero, requiring the count to reflect writes immediately. Independent of
+    /// <see cref="ReadConsistencyTimeoutInMilliseconds"/>.
     /// </summary>
-    /// <param name="prefix">The prefix the copy should carry.</param>
-    /// <returns>A copy; this instance is unchanged.</returns>
-    /// <remarks>
-    /// <para>
-    /// Templates read <see cref="Prefix"/> to build a namespace suffix, and the value they need is
-    /// not always the one the configuration file declares. Handing each rendering its own copy keeps
-    /// that difference out of the caller's object, so planning what would be generated can be asked
-    /// as a question rather than performed as an edit.
-    /// </para>
-    /// <para>
-    /// The copy is a <see cref="object.MemberwiseClone"/>, which is a deep copy only because every
-    /// property here is a string or a value type. A property holding a list or a dictionary would be
-    /// shared with the caller's object, and the purity this method exists for would be lost without
-    /// anything failing to compile.
-    /// </para>
-    /// </remarks>
+    public int OutstandingCountReadConsistencyTimeoutInMilliseconds { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the store fans the overall count out over parallel
+    /// scans, so a ceiling below the scan concurrency can return more than the ceiling. When true,
+    /// the ceiling tests also render two facts that write the count observed for a ceiling of one
+    /// and of two to the test output and assert nothing.
+    /// </summary>
+    public bool OutstandingCountBelowScanConcurrency { get; set; }
+
+    /// <summary>
+    /// Gets or sets the issue number that tracks the store's gap in the age column of the overall
+    /// count. When set, the age fact renders with a deferred skip naming the issue.
+    /// </summary>
+    public int? OutstandingCountAgeGap { get; set; }
+
+    /// <summary>
+    /// Gets or sets the issue number that tracks the store's gap in the ceiling column of the overall
+    /// count. When set, the ceiling facts render with a deferred skip naming the issue.
+    /// </summary>
+    public int? OutstandingCountCeilingGap { get; set; }
+
+    /// <summary>
+    /// Gets or sets the issue number that tracks the store's gap in the cancellation column of the
+    /// overall count. When set, the cancellation fact renders with a deferred skip naming the issue.
+    /// </summary>
+    public int? OutstandingCountCancellationGap { get; set; }
+
+    // MemberwiseClone is a shallow copy: safe only while every property is a string or a value type.
     internal OutboxConfiguration WithPrefix(string prefix)
     {
         var copy = (OutboxConfiguration)MemberwiseClone();
@@ -102,18 +123,6 @@ public class OutboxConfiguration
         return copy;
     }
 
-    /// <summary>
-    /// Returns a copy of this configuration with values it does not set taken from the root
-    /// <paramref name="configuration"/>.
-    /// </summary>
-    /// <param name="configuration">The root configuration to inherit unset values from.</param>
-    /// <returns>A copy; this instance is unchanged.</returns>
-    /// <remarks>
-    /// Applied where the model a rendering reads is built, so that describing the work and
-    /// performing it see the same model. Applying it on only one of those paths is how the
-    /// generator's expected set and its output would come to disagree - which is the drift the
-    /// generated-tree audit exists to catch, and so the last place it should be reintroduced.
-    /// </remarks>
     internal OutboxConfiguration WithDefaultsFrom(TestConfiguration configuration)
     {
         var copy = (OutboxConfiguration)MemberwiseClone();

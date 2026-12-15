@@ -39,6 +39,7 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.JsonConverters;
 using Paramore.Brighter.Observability;
 using Paramore.Brighter.Transforms.Storage;
+using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
 
 namespace Paramore.Brighter.Extensions.DependencyInjection
@@ -50,7 +51,6 @@ namespace Paramore.Brighter.Extensions.DependencyInjection
         /// Registers the following with the service collection :-
         ///  - BrighterOptions - how should we configure Brighter
         ///  - Feature Switch Registry - optional if features switch support is desired
-        ///  - Inbox - defaults to InMemoryInbox if none supplied
         ///  - SubscriberRegistry - what handlers subscribe to what requests
         ///  - MapperRegistry - what mappers translate what messages
         /// </summary>
@@ -104,7 +104,6 @@ namespace Paramore.Brighter.Extensions.DependencyInjection
         /// Registers the following with the service collection :-
         ///  - BrighterOptions - how should we configure Brighter
         ///  - Feature Switch Registry - optional if features switch support is desired
-        ///  - Inbox - defaults to InMemoryInbox if none supplied
         ///  - SubscriberRegistry - what handlers subscribe to what requests
         ///  - MapperRegistry - what mappers translate what messages
         ///  - Request Context Factory - how do we create a request context for a pipeline
@@ -127,7 +126,6 @@ namespace Paramore.Brighter.Extensions.DependencyInjection
         /// Registers the following with the service collection :-
         ///  - BrighterOptions - how should we configure Brighter
         ///  - Feature Switch Registry - optional if features switch support is desired
-        ///  - Inbox - defaults to InMemoryInbox if none supplied
         ///  - SubscriberRegistry - what handlers subscribe to what requests
         ///  - MapperRegistry - what mappers translate what messages
         ///  - Request Context Factory - how do we create a request context for a pipeline
@@ -194,6 +192,7 @@ namespace Paramore.Brighter.Extensions.DependencyInjection
             );
 
             RegisterResiliencePipelineRegistry(builder);
+            RegisterEncryptPayloadTransformer(services);
 
             // Register built-in Brighter handlers, mappers, and transforms from Paramore.Brighter assemblies.
             // This is done here rather than in the constructor so that direct construction of the builder
@@ -277,6 +276,16 @@ namespace Paramore.Brighter.Extensions.DependencyInjection
 
             services.Add(descriptor);
             services.AddSingleton(new BrighterOptionsRegistration(descriptor));
+        }
+
+        // By factory, and before the transforms are scanned, so a container with no key store still passes ValidateOnBuild
+        // and the transformer takes Brighter's registry, which holds the key store pipeline, not one the host registered
+        private static void RegisterEncryptPayloadTransformer(IServiceCollection services)
+        {
+            services.TryAddTransient(sp => new EncryptPayloadTransformer(
+                sp.GetRequiredService<IAmAKeyStore>(),
+                sp.GetRequiredService<IAmAKeyStoreAsync>(),
+                sp.GetRequiredService<BrighterResiliencePipelineRegistry>().Registry));
         }
 
         private static void RegisterResiliencePipelineRegistry(IBrighterBuilder builder)
@@ -851,7 +860,8 @@ namespace Paramore.Brighter.Extensions.DependencyInjection
                 TimeProvider.System,
                 busConfiguration.InstrumentationOptions,
                 true,
-                true);
+                true,
+                OutboxMeter(serviceProvider));
         }
 
         /// <summary>
@@ -1013,6 +1023,11 @@ namespace Paramore.Brighter.Extensions.DependencyInjection
         private static IAmAnOutboxCircuitBreaker? OutboxCircuitBreaker(IServiceProvider serviceProvider)
         {
             return serviceProvider.GetService<IAmAnOutboxCircuitBreaker>();
+        }
+
+        private static IAmABrighterOutboxMeter? OutboxMeter(IServiceProvider serviceProvider)
+        {
+            return serviceProvider.GetService<IAmABrighterOutboxMeter>();
         }
 
         /// <summary>                                                            x

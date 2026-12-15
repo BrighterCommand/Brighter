@@ -58,6 +58,19 @@ public class AzureServiceBusSubscriptionConfiguration
     public TimeSpan MaxAutoLockRenewalDuration { get; set; } = TimeSpan.FromMinutes(5);
 
     /// <summary>
+    /// The number of messages the receiver asks the broker for in advance and holds in a local buffer. Defaults to
+    /// zero, which disables prefetching and fetches each batch on demand.
+    /// </summary>
+    /// <value>A count of zero or more. Zero disables prefetching. Negative values are invalid.</value>
+    /// <remarks>
+    /// Prefetch trades a larger local buffer for fewer round trips to the broker. With <c>PeekLock</c> the lock timer
+    /// starts when a message enters the buffer, so a large value holds locks longer than the handler takes to run and
+    /// can let them expire before dispatch. This is independent of the channel's buffer size, which only caps a single
+    /// receive call. A common starting point is a small multiple of the number of performers on the subscription.
+    /// </remarks>
+    public int PrefetchCount { get; set; } = 0;
+
+    /// <summary>
     /// How long messages sit in the queue before they expire
     /// </summary>
     public TimeSpan DefaultMessageTimeToLive { get; set; } = TimeSpan.FromDays(3);
@@ -89,7 +102,7 @@ public class AzureServiceBusSubscriptionConfiguration
     /// are preserved; remove obsolete rules explicitly when changing the configured rule name.
     /// Null uses <see cref="SqlFilter"/> when specified, or the default rule for a new subscription.
     /// Existing rules are left unchanged when neither option is specified.
-    /// <see cref="OnMissingChannel.Validate"/> checks subscription existence only;
+    /// <see cref="OnMissingChannel.Validate"/> does not reconcile rules;
     /// <see cref="OnMissingChannel.Assume"/> performs no administration operations.
     /// </remarks>
     /// <value>The subscription's <see cref="CreateRuleOptions"/>, or null to use the legacy filter or default behavior.</value>
@@ -107,6 +120,30 @@ public class AzureServiceBusSubscriptionConfiguration
     /// does not allow the session requirement to be changed after queue creation.
     /// </remarks>
     public bool UseServiceBusQueue { get; set; } = false;
+
+    /// <summary>
+    /// The queue in the same namespace that receives this topic subscription's messages and retries.
+    /// Null consumes the topic subscription directly.
+    /// </summary>
+    /// <remarks>
+    /// Use a different queue for each independent subscription. The routing key remains the topic name.
+    /// Create provisions the queue before the subscription; Validate checks both entities and forwarding;
+    /// Assume uses infrastructure provisioned externally. Existing subscriptions must already forward to
+    /// this queue. Session settings apply to the destination queue, not the forwarding subscription.
+    /// This option cannot be combined with UseServiceBusQueue.
+    /// Retaining a retry delay requires this option or UseServiceBusQueue. Direct subscriptions abandon
+    /// immediately and warn when a delay is requested.
+    /// Purge requires Create because it deletes and recreates the destination queue. Validate and Assume reject
+    /// purge before changing the receiver or queue.
+    /// </remarks>
+    /// <example>
+    /// <code>
+    /// new AzureServiceBusSubscriptionConfiguration { ForwardTo = "orders-accounting" }
+    /// </code>
+    /// Keep the subscription's routing key set to the source topic and its channel name set to
+    /// the topic subscription. Publishers continue sending to the source topic.
+    /// </example>
+    public string? ForwardTo { get; set; }
 
     internal CreateRuleOptions? GetRuleOptions()
     {
