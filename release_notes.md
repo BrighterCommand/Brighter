@@ -2,6 +2,33 @@
 
 ## Master
 
+### Encrypt the message body (#4649)
+
+New `[Encrypt]` and `[Decrypt]` attributes add a transform that encrypts the body of a message
+before it is sent and decrypts it when it is received. It uses envelope encryption: each message
+gets a new data key from an `IAmAKeyStore` (or `IAmAKeyStoreAsync`), and the key store wraps that
+key under a key id you name. The algorithms are A256GCM (not available on netstandard2.0) and
+A256CBC-HS512. `InMemoryKeyStore` keeps keys in process memory and is for tests and samples only.
+
+Key store calls run through the `EncryptPayloadTransformer.KeyStorePipeline` resilience pipeline,
+which `AddBrighterDefault` registers: 3 retries with an exponential, jittered delay from 500 ms,
+and a 5 second timeout on each attempt. The timeout cancels an asynchronous key store through its
+`CancellationToken`; a synchronous key store has to enforce its own timeout. Register a pipeline
+of the same name before `AddBrighterDefault` to replace it; see
+[Key store resilience for message encryption](docs/guides/encryption-key-store-resilience.md).
+
+### Outbox sweep skips messages with no matching producer (#4823)
+
+One outstanding message whose topic had no producer used to end every sweep with a
+`ConfigurationException`, blocking the messages after it. The sweeper now logs an Error naming the
+topic, trips the topic if an outbox circuit breaker is registered, and dispatches the rest. The
+message stays in the outbox until you register a producer for it or remove it.
+
+Such a sweep now counts as completed, so it no longer raises the consecutive failed sweeps health
+condition. Without a circuit breaker, the Error log and the trace are the only signals, and the
+Error repeats on each sweep that reads the message. A sweep with no producers registered at all
+still fails, and `ClearOutbox`, `ClearOutboxAsync` and `Post` still throw to their caller.
+
 ### User-defined wire mapping (#4170)
 
 Publications and subscriptions can project Brighter metadata into partner headers or payloads. Deploy readers before writers when switching a single-payload gateway to a body rule. A deterministic encoding failure leaves its outbox row outstanding and logs the message ID and topic so the other rows can progress. [Wire mapping guide](docs/guides/wire-message-mapping.md)
@@ -32,6 +59,7 @@ of a FIFO queue. A Standard topic with a FIFO queue is still rejected, because S
 from a Standard topic to a FIFO queue. `ChannelFactory` now names the topic from the topic's type
 rather than the queue's, so a FIFO topic is found by name, convention or ARN whichever queue type
 subscribes to it.
+
 ### RabbitMQ queue-targeted retries (#4594)
 
 RMQ.Sync and RMQ.Async now default to native RabbitMQ retries with durable quorum waiting queues, fixed TTLs and dead-letter routing. The consumer acknowledges the original **after RabbitMQ confirms the retry was routed**. For delayed retries, this confirms acceptance by the first waiting queue. On a retry scheduling failure, the pump holds the original on its open delivery channel and retries the transfer after `DontAckDelay`. This preserves a quorum queue’s delivery budget during routing outages. Shutdown releases the original for redelivery. An invalid RabbitMQ requeue configuration or out-of-range delay stops the message pump for operator correction. Retries preserve AMQP priority, application ID, content encoding and fractional CloudEvents timestamps. Acknowledgement failure after a successful publish can produce duplicates.

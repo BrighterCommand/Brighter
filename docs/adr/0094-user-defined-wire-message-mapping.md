@@ -1,5 +1,5 @@
 ---
-id: 0093-user-defined-wire-message-mapping
+id: 0094-user-defined-wire-message-mapping
 title: "User-defined wire message mapping"
 status: Proposed
 author:
@@ -12,7 +12,7 @@ tags:
   - "observability"
 ---
 
-# 93. User-defined wire message mapping
+# 94. User-defined wire message mapping
 
 Date: 2026-12-10
 
