@@ -20,9 +20,9 @@ public class GcpPublication : Publication
     }
 
     /// <summary>
-    /// Customizes the native message after Brighter has written its default headers and body.
+    /// Customizes the <see cref="PubsubMessage"/> after Brighter applies the publication rules.
     /// </summary>
-    /// <value>A delegate returning the <see cref="PubsubMessage"/> to send, or <see langword="null"/> to use the gateway's encoder.</value>
+    /// <value>A delegate returning the <see cref="PubsubMessage"/> to send, or <see langword="null"/> to send the message the gateway built.</value>
     public Func<Message, PubsubMessage, PubsubMessage>? MapToWire { get; set; }
 
     /// <summary>

@@ -12,9 +12,9 @@ namespace Paramore.Brighter.MessagingGateway.Redis
         }
 
         /// <summary>
-        /// Converts the Brighter message and its default serialized envelope into the payload to publish.
+        /// Customizes the string the producer writes to the queue after applying the publication rules.
         /// </summary>
-        /// <value>A delegate returning the queue payload, or <see langword="null"/> to use the gateway's encoder.</value>
+        /// <value>A delegate returning the queue payload, or <see langword="null"/> to send the message the gateway built.</value>
         public Func<Message, string, string>? MapToWire { get; set; }
     }
 

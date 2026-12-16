@@ -29,7 +29,7 @@ using System.Text.Json;
 
 namespace Paramore.Brighter;
 
-/// <summary>Immutable protocol-facing operations compiled from the endpoint's field bindings.</summary>
+/// <summary>Helps a gateway validate <see cref="WireMessageMapping"/> rules and apply them to broker headers.</summary>
 public sealed class WireMappingPlan
 {
     private readonly (WireField Field, WireTarget Target)[] _rules;
@@ -48,10 +48,10 @@ public sealed class WireMappingPlan
         }
     }
 
-    /// <summary>Checks the shared physical namespace using the transport's reserved names and required field owners.</summary>
-    /// <param name="gateway">The protocol name for configuration diagnostics.</param>
-    /// <param name="isReserved">Identifies protocol delivery keys in addition to local Brighter headers.</param>
-    /// <param name="requiredField">Returns the field that owns a required wire header, or null for a free name.</param>
+    /// <summary>Checks for duplicate header names and protects the headers the gateway requires for routing or acknowledgement.</summary>
+    /// <param name="gateway">The gateway name to include in configuration errors.</param>
+    /// <param name="isReserved">Identifies names the gateway reserves for delivery information.</param>
+    /// <param name="requiredField">Returns the <see cref="WireField"/> required for a header name, or <see langword="null"/> if any field can use it.</param>
     public void ValidateHeaders(string gateway, Func<string, bool> isReserved, Func<string, WireField?> requiredField)
     {
         ValidateDistinctBagAndAttributeTargets();
@@ -76,11 +76,11 @@ public sealed class WireMappingPlan
         }
     }
 
-    /// <summary>Replaces native aliases and removes displaced optional headers from a prepared packet.</summary>
-    /// <param name="headers">Mutable application header table on the outgoing packet.</param>
-    /// <param name="bag">The projected message bag.</param>
-    /// <param name="attributes">Native attributes produced by the declared bindings.</param>
-    /// <param name="optionalHeaders">The protocol's optional canonical names for Brighter fields.</param>
+    /// <summary>Sets the configured broker headers and removes optional headers whose values moved elsewhere.</summary>
+    /// <param name="headers">The outgoing broker headers to update.</param>
+    /// <param name="bag">The <see cref="MessageHeader.Bag"/> on the copy returned by <c>WireMessageMapping.Write</c>.</param>
+    /// <param name="attributes">The broker attributes that <c>WireMessageMapping.Write</c> collected.</param>
+    /// <param name="optionalHeaders">The header names the gateway normally uses for optional fields.</param>
     public void ApplyHeaders(IDictionary<string, object?> headers, Dictionary<string, object> bag,
         Dictionary<string, string> attributes, (WireField Field, string Header)[] optionalHeaders)
     {
@@ -121,8 +121,8 @@ public sealed class WireMappingPlan
     }
 
     /// <summary>Whether a named broker attribute is consumed by this mapping.</summary>
-    /// <param name="name">The case-sensitive native attribute name.</param>
-    /// <returns>True if a rule targets this native attribute.</returns>
+    /// <param name="name">The case-sensitive broker attribute name.</param>
+    /// <returns>True if a rule targets this broker attribute.</returns>
     public bool MapsAttribute(string name) => _attributes.Contains(name);
 
     /// <summary>Whether a named Brighter bag entry is a wire destination.</summary>
@@ -130,8 +130,8 @@ public sealed class WireMappingPlan
     /// <returns>True if a rule targets this bag entry.</returns>
     public bool MapsBag(string name) => _bags.Contains(name);
 
-    /// <summary>Checks that bag and native attribute rules can share one broker header table.</summary>
-    /// <exception cref="ConfigurationException">Two bindings use the same physical header name.</exception>
+    /// <summary>Checks that bag entries and broker attributes use distinct header names.</summary>
+    /// <exception cref="ConfigurationException">Two rules write to the same broker header.</exception>
     public void ValidateDistinctBagAndAttributeTargets()
     {
         foreach (var (_, target) in _rules)
@@ -141,9 +141,9 @@ public sealed class WireMappingPlan
         }
     }
 
-    /// <summary>Removes stale copies of mapped values before a gateway flattens the projected bag into broker headers.</summary>
-    /// <param name="projectedBag">The private outbound bag returned by the mapping's write operation.</param>
-    /// <param name="optionalHeaders">The optional canonical header names used by this gateway for each field.</param>
+    /// <summary>Removes old values before the gateway copies bag entries into broker headers.</summary>
+    /// <param name="projectedBag">The <see cref="MessageHeader.Bag"/> on the copy returned by <c>WireMessageMapping.Write</c>.</param>
+    /// <param name="optionalHeaders">The header names the gateway normally uses for optional fields.</param>
     public void RemoveStaleFlattenedBagEntries(Dictionary<string, object> projectedBag,
         params (WireField Field, string Name)[] optionalHeaders)
     {
@@ -163,7 +163,7 @@ public sealed class WireMappingPlan
     }
 
     /// <summary>Whether the plan maps a particular Brighter field.</summary>
-    /// <param name="field">The source field in a binding.</param>
+    /// <param name="field">The <see cref="WireField"/> to look up.</param>
     /// <returns>True if the rules include the specified field.</returns>
     public bool IsMapped(WireField field) => _fields.Contains(field.Name);
 
@@ -189,8 +189,8 @@ public sealed class WireMappingPlan
                 visit(field, target.Path[0]);
     }
 
-    /// <summary>Visits each native attribute destination in declaration order.</summary>
-    /// <param name="visit">An action invoked with each source field and its native attribute name.</param>
+    /// <summary>Visits the broker attributes in the order the application added the rules.</summary>
+    /// <param name="visit">An action invoked with each source field and its broker attribute name.</param>
     public void ForEachAttribute(Action<WireField, string> visit)
     {
         if (visit == null) throw new ArgumentNullException(nameof(visit));

@@ -70,7 +70,7 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
             public required HeaderResult<Baggage?> Baggage { get; set; } 
         }
 
-        /// <summary>Decodes the Kafka record and captures its partition offset for settlement.</summary>
+        /// <summary>Reads the Kafka record and keeps its partition offset for acknowledgement.</summary>
         /// <param name="consumeResult">The record delivered by the Kafka consumer.</param>
         /// <returns>The decoded <see cref="Message"/> or a failure message if decoding fails.</returns>
         public Message CreateMessage(ConsumeResult<string, byte[]> consumeResult) => CreateMessage(consumeResult, null, null);

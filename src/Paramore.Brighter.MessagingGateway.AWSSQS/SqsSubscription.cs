@@ -38,8 +38,8 @@ namespace Paramore.Brighter.MessagingGateway.AWSSQS;
 /// </summary>
 public class SqsSubscription : Subscription, IUseBrighterDeadLetterSupport, IUseBrighterInvalidMessageSupport, IAmADeliveryCountingSubscription
 {
-    /// <summary>Decodes an incoming AWS delivery into a Brighter message before any declarative rules are applied.</summary>
-    /// <value>A delegate returning the decoded <see cref="Message"/>, or <see langword="null"/> to use the gateway's decoder.</value>
+    /// <summary>Converts an <see cref="Amazon.SQS.Model.Message"/> to a Brighter <see cref="Message"/> before Brighter applies the subscription rules.</summary>
+    /// <value>A delegate returning the decoded <see cref="Message"/>, or <see langword="null"/> to let the gateway read the delivery directly.</value>
     public Func<SqsMessage, Message>? MapFromWire { get; set; }
 
     /// <inheritdoc />

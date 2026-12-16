@@ -21,9 +21,9 @@ public class GcpPubSubSubscription : Subscription, IUseBrighterDeadLetterSupport
     }
 
     /// <summary>
-    /// Normalizes the native message before Brighter reads its headers and body. Broker settlement uses the original delivery.
+    /// Edits the <see cref="PubsubMessage"/> before Brighter reads it. Brighter keeps the original acknowledgement ID.
     /// </summary>
-    /// <value>A delegate returning the <see cref="PubsubMessage"/> to decode, or <see langword="null"/> to use the gateway's decoder.</value>
+    /// <value>A delegate returning the <see cref="PubsubMessage"/> to decode, or <see langword="null"/> to let the gateway read the delivery directly.</value>
     public Func<PubsubMessage, PubsubMessage>? MapFromWire { get; set; }
 
     /// <summary>

@@ -28,7 +28,7 @@ using MQTTnet;
 
 namespace Paramore.Brighter.MessagingGateway.MQTT;
 
-/// <summary>Configures an MQTT publication that customizes its application packets.</summary>
+/// <summary>Configures how the MQTT producer builds an <see cref="MqttApplicationMessage"/>.</summary>
 public class MqttPublication : Publication
 {
     /// <inheritdoc />
@@ -40,7 +40,7 @@ public class MqttPublication : Publication
 
     internal Func<Message, string?>? GetDeliveryTopic { get; init; }
 
-    /// <summary>Maps the outgoing message and the default MQTT packet to the packet to publish.</summary>
-    /// <value>A delegate returning the <see cref="MqttApplicationMessage"/> to send, or <see langword="null"/> to use the gateway's encoder.</value>
+    /// <summary>Customizes the <see cref="MqttApplicationMessage"/> before the producer sends it.</summary>
+    /// <value>A delegate returning the <see cref="MqttApplicationMessage"/> to send, or <see langword="null"/> to send the message the gateway built.</value>
     public Func<Message, MqttApplicationMessage, MqttApplicationMessage>? MapToWire { get; set; }
 }

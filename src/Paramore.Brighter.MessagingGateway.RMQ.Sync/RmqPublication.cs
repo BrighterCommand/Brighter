@@ -17,7 +17,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
         }
 
         /// <summary>Customizes the AMQP properties and body after Brighter builds the outgoing message.</summary>
-        /// <value>A delegate returning the <see cref="RmqWireMessage"/> to send, or <see langword="null"/> to use the gateway's encoder.</value>
+        /// <value>A delegate returning the <see cref="RmqWireMessage"/> to send, or <see langword="null"/> to send the message the gateway built.</value>
         public Func<Message, RmqWireMessage, RmqWireMessage>? MapToWire { get; set; }
 
         /// <summary>

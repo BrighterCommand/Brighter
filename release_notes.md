@@ -31,15 +31,18 @@ still fails, and `ClearOutbox`, `ClearOutboxAsync` and `Post` still throw to the
 
 ### User-defined wire mapping (#4170)
 
-Publications and subscriptions can project Brighter metadata into partner headers or payloads. Deploy readers before writers when switching a single-payload gateway to a body rule. A deterministic encoding failure leaves its outbox row outstanding and logs the message ID and topic so the other rows can progress. [Wire mapping guide](docs/guides/wire-message-mapping.md)
+Use `Publication.WireMapping` and `Subscription.WireMapping` to send and read Brighter header values in broker headers, bag entries or JSON properties.
+On SQL Server, PostgreSQL, Redis and MQTT, deploy consumers that understand `$brighter` before producers start writing header values into JSON bodies.
+If a producer cannot encode a message, Brighter logs its ID and topic. The outbox keeps the row outstanding and continues with other messages.
+See the [wire mapping guide](docs/guides/wire-message-mapping.md).
 
-Several delivery fixes also apply to existing deployments with default encoders.
+These delivery fixes also apply without mapping rules.
 
-- Kafka immediate retries wait for broker persistence before acknowledging the source offset. An unconfirmed retry throws and the consumer can nack the original. The synchronous Reactor uses the native buffered producer and flushes its delivery report.
-- SQS SDK v3 and v4 preserve the receipt handle and available message ID when decoding fails, so an unacceptable delivery can be settled.
-- MQTT immediate retries publish back to the original physical topic, including nested prefixes, even when the envelope carries another logical topic.
-- Redis stores the retry payload before exposing its ID on the queue list. An immediate consumer can read the updated body.
-- RabbitMQ sync and async capture AMQP retry properties after importing application headers. Retry publishing preserves original wire properties, application headers and body while routing the retry to the original queue.
+- Kafka waits for broker confirmation before acknowledging the original delivery on immediate retry. The synchronous producer calls `Flush` and checks the delivery report. If confirmation fails, Brighter leaves the original offset uncommitted.
+- SQS SDK v3 and v4 keep the receipt handle and available message ID when a consumer cannot read the body. The consumer can still reject the delivery.
+- MQTT retries immediately on the original broker topic, including nested prefixes, even if the body contains another topic.
+- Redis stores the retry body before adding its ID to the queue. An immediate consumer can read the updated body.
+- Both RabbitMQ gateways preserve AMQP properties, application headers and the body when retrying on the original queue.
 
 ### Quartz scheduler jobs no longer fail after a successful send (#4828)
 

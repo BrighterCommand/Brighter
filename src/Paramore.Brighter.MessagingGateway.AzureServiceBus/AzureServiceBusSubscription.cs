@@ -46,9 +46,9 @@ public class AzureServiceBusSubscription : Subscription
         }
     }
 
-    /// <summary>Normalizes the received body and application properties before Brighter decodes the message.</summary>
-    /// <remarks>The mapper receives an editable SDK copy. Brighter retains the original delivery for settlement.</remarks>
-    /// <value>A delegate returning the <see cref="ServiceBusMessage"/> to decode, or <see langword="null"/> to use the gateway's decoder.</value>
+    /// <summary>Edits a copy of the received body and application properties before Brighter reads them.</summary>
+    /// <remarks>Brighter uses the original lock token to complete or abandon the delivery.</remarks>
+    /// <value>A delegate returning the <see cref="ServiceBusMessage"/> to decode, or <see langword="null"/> to let the gateway read the delivery directly.</value>
     public Func<ServiceBusMessage, ServiceBusMessage>? MapFromWire { get; set; }
 
     public AzureServiceBusSubscriptionConfiguration Configuration { get; }

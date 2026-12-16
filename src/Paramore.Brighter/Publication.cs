@@ -36,7 +36,7 @@ namespace Paramore.Brighter
     public class Publication
     {
         /// <summary>Configures how the gateway maps metadata on outbound messages.</summary>
-        /// <value>The partner's mapping rules. Null selects the gateway's default wire format.</value>
+        /// <value>The <see cref="WireMessageMapping"/> to apply, or <see langword="null"/> to skip the mapping rules.</value>
         public virtual WireMessageMapping? WireMapping { get; set; }
 
         /// <summary>

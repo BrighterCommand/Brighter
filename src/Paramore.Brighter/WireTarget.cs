@@ -43,8 +43,8 @@ public sealed class WireTarget
         Path = (string[])path.Clone();
     }
 
-    /// <summary>A native broker header, application property, or message attribute.</summary>
-    /// <param name="name">Case-sensitive name of a native header.</param>
+    /// <summary>Selects a broker header, application property or message attribute.</summary>
+    /// <param name="name">Case-sensitive name of the header or attribute.</param>
     /// <returns>The location to use in a mapping rule.</returns>
     public static WireTarget Attribute(string name) => new(Location.Attribute, [name]);
 

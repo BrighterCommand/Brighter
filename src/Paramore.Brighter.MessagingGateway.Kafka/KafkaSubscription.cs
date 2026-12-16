@@ -47,15 +47,15 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
         }
 
         /// <summary>
-        /// Customizes the native message when the consumer republishes to this subscription's topic on requeue.
+        /// Customizes the Kafka record when the consumer republishes it to this subscription's topic.
         /// </summary>
-        /// <value>A delegate returning the <see cref="KafkaRecord"/> to send, or <see langword="null"/> to use the gateway's encoder.</value>
+        /// <value>A delegate returning the <see cref="KafkaRecord"/> to send, or <see langword="null"/> to send the message the gateway built.</value>
         public Func<Message, KafkaRecord, KafkaRecord>? MapToWire { get; set; }
 
         /// <summary>
-        /// Normalizes the native message before Brighter reads its headers and body. Broker settlement uses the original delivery.
+        /// Edits a copy of the Kafka record before Brighter reads it. Brighter commits the original partition offset.
         /// </summary>
-        /// <value>A delegate returning the <see cref="KafkaRecord"/> to decode, or <see langword="null"/> to use the gateway's decoder.</value>
+        /// <value>A delegate returning the <see cref="KafkaRecord"/> to decode, or <see langword="null"/> to let the gateway read the delivery directly.</value>
         public Func<KafkaRecord, KafkaRecord>? MapFromWire { get; set; }
 
         /// <summary>

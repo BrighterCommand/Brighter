@@ -126,8 +126,8 @@ public sealed class WireField
         (h, v) => h.PartitionKey = new PartitionKey(v!), keepOnWire: true);
 
 #pragma warning disable CS0618 // The legacy message type is part of the transport contract.
-    /// <summary>Maps the legacy wire classification MT_COMMAND, MT_EVENT or MT_DOCUMENT.</summary>
-    /// <value>The field containing the application classification. Broker control signals retain their native meaning.</value>
+    /// <summary>Maps <see cref="MessageHeader.MessageType"/> for commands, events and documents.</summary>
+    /// <value>The field for <c>MT_COMMAND</c>, <c>MT_EVENT</c> or <c>MT_DOCUMENT</c>. Other message types stay unchanged.</value>
     public static WireField MessageType { get; } = new(nameof(MessageType),
         h => IsApplicationMessageType(h.MessageType) ? h.MessageType.ToString() : null,
         (h, value) =>

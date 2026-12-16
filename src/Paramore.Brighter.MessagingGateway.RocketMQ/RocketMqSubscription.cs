@@ -23,7 +23,7 @@ public class RocketSubscription : Subscription, IUseBrighterDeadLetterSupport, I
     /// <summary>
     /// Maps a received RocketMQ message to Brighter. The consumer supplies the receipt handle and broker delivery count.
     /// </summary>
-    /// <value>A delegate returning the decoded <see cref="Message"/>, or <see langword="null"/> to use the gateway's decoder.</value>
+    /// <value>A delegate returning the decoded <see cref="Message"/>, or <see langword="null"/> to let the gateway read the delivery directly.</value>
     public Func<MessageView, Message>? MapFromWire { get; set; }
 
     /// <summary>

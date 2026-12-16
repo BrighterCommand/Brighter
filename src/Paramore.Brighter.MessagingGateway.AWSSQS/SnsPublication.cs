@@ -37,7 +37,7 @@ namespace Paramore.Brighter.MessagingGateway.AWSSQS;
 public class SnsPublication : Publication
 {
     /// <summary>Customizes the completed AWS request before it is sent.</summary>
-    /// <value>A delegate returning the <see cref="PublishRequest"/> to send, or <see langword="null"/> to use the gateway's encoder.</value>
+    /// <value>A delegate returning the <see cref="PublishRequest"/> to send, or <see langword="null"/> to send the message the gateway built.</value>
     public Func<Message, PublishRequest, PublishRequest>? MapToWire { get; set; }
 
     /// <inheritdoc />

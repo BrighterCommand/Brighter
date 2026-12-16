@@ -33,14 +33,14 @@ using Paramore.Brighter.JsonConverters;
 
 namespace Paramore.Brighter;
 
-/// <summary>Applies a declared mapping to a gateway that stores its message in a single payload.</summary>
+/// <summary>Reads and writes a <see cref="Message"/> when the gateway stores the headers and body together.</summary>
 public static class JsonWireMessage
 {
     private const string METADATA_NAME = "$brighter";
 
     private static readonly ConditionalWeakTable<WireMessageMapping, WireMappingPlan> s_validated = new();
 
-    /// <summary>Checks that this gateway can carry all destinations declared by the mapping.</summary>
+    /// <summary>Rejects broker attributes and JSON paths that start with the reserved <c>$brighter</c> property.</summary>
     /// <param name="mapping">The publication or subscription mapping.</param>
     /// <returns>The validated mapping.</returns>
     public static WireMessageMapping? Validate(WireMessageMapping? mapping)
@@ -59,11 +59,11 @@ public static class JsonWireMessage
         return mapping.Gateway;
     }
 
-    /// <summary>Encodes the message using the native envelope or, for a JSON body rule, the projected application object.</summary>
+    /// <summary>Writes the usual header and body together. A body rule puts the remaining headers under <c>$brighter</c> in the application JSON.</summary>
     /// <param name="message">The original message, including propagated trace context.</param>
-    /// <param name="mapping">The publication's declared mapping.</param>
-    /// <param name="serializeEnvelope">The gateway's existing envelope encoder. Defaults to Brighter JSON.</param>
-    /// <param name="isRequeue">Allows a previously received text or binary envelope to retain its native format on redelivery.</param>
+    /// <param name="mapping">The rules from <see cref="Publication.WireMapping"/>.</param>
+    /// <param name="serializeEnvelope">Optional function that writes the usual header and body. Defaults to Brighter JSON.</param>
+    /// <param name="isRequeue">Set to <see langword="true"/> on retry to preserve older text or binary bodies when a JSON rule cannot apply.</param>
     /// <returns>The payload to publish.</returns>
     public static string Write(Message message, WireMessageMapping? mapping, Func<Message, string>? serializeEnvelope = null, bool isRequeue = false)
     {
@@ -96,21 +96,21 @@ public static class JsonWireMessage
         return body.ToJsonString();
     }
 
-    /// <summary>Decodes a projected application object, a foreign JSON object, or a native envelope from before mapping was enabled.</summary>
-    /// <param name="wire">The payload after optional gateway normalization.</param>
-    /// <param name="topic">The delivery topic to use for a foreign object that carries no Brighter header.</param>
-    /// <param name="mapping">The subscription's declared mapping.</param>
-    /// <param name="deserializeEnvelope">The gateway's decoder for a native non-JSON envelope. Defaults to Brighter JSON.</param>
+    /// <summary>Reads a Brighter message or, with a body rule, an application JSON object with or without <c>$brighter</c>.</summary>
+    /// <param name="wire">The string returned by <c>MapFromWire</c>, or the received string if no callback is set.</param>
+    /// <param name="topic">The topic to use when the JSON contains no Brighter header.</param>
+    /// <param name="mapping">The rules from <see cref="Subscription.WireMapping"/>.</param>
+    /// <param name="deserializeEnvelope">Optional function that reads the usual header and body. Defaults to Brighter JSON.</param>
     /// <returns>The reconstructed message, with fields assigned by the subscription mapping.</returns>
     public static Message Read(string wire, RoutingKey topic, WireMessageMapping? mapping, Func<string, Message>? deserializeEnvelope = null)
         => Read(wire, topic, mapping, deserializeEnvelope, null);
 
-    /// <summary>Decodes a packet, using the durable transport identity when a foreign payload supplies no message ID.</summary>
-    /// <param name="wire">The normalized payload.</param>
+    /// <summary>Reads a <see cref="Message"/>. For application JSON without a Brighter header, a mapped message ID takes precedence over <paramref name="deliveryId"/>.</summary>
+    /// <param name="wire">The received string after any <c>MapFromWire</c> callback.</param>
     /// <param name="topic">The logical delivery topic.</param>
-    /// <param name="mapping">The subscription bindings, or null for the default decoder.</param>
-    /// <param name="deserializeEnvelope">An optional native envelope decoder.</param>
-    /// <param name="deliveryId">The stable transport identity when the sender supplied none.</param>
+    /// <param name="mapping">The rules from <see cref="Subscription.WireMapping"/>, or <see langword="null"/> to read the usual message format.</param>
+    /// <param name="deserializeEnvelope">Optional function that reads the usual header and body. Defaults to Brighter JSON.</param>
+    /// <param name="deliveryId">The ID derived from the queue row or Redis key. If absent, Brighter hashes the topic and body.</param>
     /// <returns>The decoded Brighter message.</returns>
     public static Message Read(string wire, RoutingKey topic, WireMessageMapping? mapping, Func<string, Message>? deserializeEnvelope, Id? deliveryId)
     {
@@ -174,10 +174,10 @@ public static class JsonWireMessage
         return mapping.Read(foreign);
     }
 
-    /// <summary>Preserves the original payload and a stable identity for an unacceptable delivery.</summary>
+    /// <summary>Creates an unacceptable <see cref="Message"/> with the original body so the consumer can reject the delivery.</summary>
     /// <param name="topic">The destination of the original delivery.</param>
-    /// <param name="body">The payload before normalization.</param>
-    /// <param name="deliveryId">The native identity, or null to derive it from the topic and payload.</param>
+    /// <param name="body">The body received from the broker before any callback ran.</param>
+    /// <param name="deliveryId">The ID derived from the queue row or Redis key, or <see langword="null"/> to hash the topic and body.</param>
     /// <returns>An unacceptable delivery that can be correlated across redelivery.</returns>
     public static Message Failure(RoutingKey topic, MessageBody body, Id? deliveryId = null)
         => new(MessageHeader.FailureMessageHeader(topic, deliveryId ?? ContentId(topic, body)), body);

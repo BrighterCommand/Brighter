@@ -65,9 +65,9 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
         }
 
         /// <summary>
-        /// Customizes the native message after Brighter has written its default headers and body.
+        /// Customizes the <see cref="KafkaRecord"/> after Brighter applies the publication rules.
         /// </summary>
-        /// <value>A delegate returning the <see cref="KafkaRecord"/> to send, or <see langword="null"/> to use the gateway's encoder.</value>
+        /// <value>A delegate returning the <see cref="KafkaRecord"/> to send, or <see langword="null"/> to send the message the gateway built.</value>
         public Func<Message, KafkaRecord, KafkaRecord>? MapToWire { get; set; }
 
         /// <summary>

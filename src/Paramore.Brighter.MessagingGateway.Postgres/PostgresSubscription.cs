@@ -17,16 +17,16 @@ public class PostgresSubscription : Subscription, IUseBrighterDeadLetterSupport,
     }
 
     /// <summary>
-    /// Converts the received payload into the envelope the gateway decodes.
+    /// Converts the received string to the format the gateway reads before applying the subscription rules.
     /// </summary>
-    /// <value>A delegate returning the serialized envelope, or <see langword="null"/> to use the gateway's decoder.</value>
+    /// <value>A delegate returning the string to read, or <see langword="null"/> to let the gateway read the delivery directly.</value>
     public Func<string, string>? MapFromWire { get; set; }
 
     /// <summary>
-    /// Converts a requeued message and its default envelope into the payload for this queue.
-    /// Set this to the publication's writer when this subscription requires a custom format on redelivery.
+    /// Customizes the string the consumer writes to the queue on retry.
+    /// Use the same <c>MapToWire</c> function as the publication to preserve the format on retry.
     /// </summary>
-    /// <value>A delegate returning the queue payload, or <see langword="null"/> to use the gateway's encoder.</value>
+    /// <value>A delegate returning the queue payload, or <see langword="null"/> to send the message the gateway built.</value>
     public Func<Message, string, string>? MapToWire { get; set; }
 
     /// <inheritdoc />

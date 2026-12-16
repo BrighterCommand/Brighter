@@ -50,9 +50,9 @@ public class RocketMqPublication : Publication
     }
 
     /// <summary>
-    /// Customizes the native message after Brighter has written its default headers and body.
+    /// Customizes the <see cref="Org.Apache.Rocketmq.Message"/> after Brighter applies the publication rules.
     /// </summary>
-    /// <value>A delegate returning the <see cref="Org.Apache.Rocketmq.Message"/> to send, or <see langword="null"/> to use the gateway's encoder.</value>
+    /// <value>A delegate returning the <see cref="Org.Apache.Rocketmq.Message"/> to send, or <see langword="null"/> to send the message the gateway built.</value>
     public Func<Message, Org.Apache.Rocketmq.Message, Org.Apache.Rocketmq.Message>? MapToWire { get; set; }
 
     /// <summary>

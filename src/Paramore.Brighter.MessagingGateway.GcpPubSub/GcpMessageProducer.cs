@@ -100,9 +100,9 @@ public class GcpMessageProducer(
     }
 
     /// <summary>
-    /// Prepares mapped Pub/Sub packets before a batch is dispatched. Each prepared packet retains its
-    /// outbox message ID. The default encoder groups messages into one logical batch. The Pub/Sub client
-    /// handles batching of the actual publish requests.
+    /// With mapping rules or a send callback, Brighter prepares each <see cref="PubsubMessage"/> and keeps its
+    /// outbox message ID. Otherwise Brighter passes one batch to the Pub/Sub client, which
+    /// groups messages into publish requests.
     /// </summary>
     /// <param name="messages">The messages to batch.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
