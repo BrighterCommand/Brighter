@@ -106,6 +106,10 @@ public class BlockedPerTopicCountTests
                 SpinWait.SpinUntil(
                     () => readings.GetTotal(StaleMessageCount.Overall, StaleMeasurementOutcome.Completed) >= dueTimes,
                     TimeSpan.FromSeconds(5));
+                if (now == blockedAt)
+                    SpinWait.SpinUntil(() => outbox.TopicCountCalls.Count >= 1, TimeSpan.FromSeconds(5));
+                else
+                    WaitUntilTheMonitorWaits(dueTimes + 1);
             }
             if (now == blockedAt)
                 Assert.True(SpinWait.SpinUntil(() => outbox.TopicCountCalls.Count >= 1, TimeSpan.FromSeconds(5)));
@@ -115,6 +119,7 @@ public class BlockedPerTopicCountTests
                 SpinWait.SpinUntil(
                     () => readings.GetTotal(StaleMessageCount.PerTopic, StaleMeasurementOutcome.Abandoned) >= 1,
                     TimeSpan.FromSeconds(5));
+                WaitUntilTheMonitorWaits(2);
             }
             if (now == releasedAt)
             {
