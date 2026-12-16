@@ -83,6 +83,35 @@ These gateways store the headers and body together. Use `WireTarget.Bag` or `Wir
 
 [ADR 0094](../adr/0094-user-defined-wire-message-mapping.md) explains how Brighter chooses a message ID when the sender supplies none.
 
+### Send JSON to a consumer that rejects extra properties
+
+Suppose a SQL Server consumer accepts only `orderId` and `trace`. The order body is `{"orderId":42}`.
+The publication rule adds `trace`. The gateway also writes `$brighter` so a Brighter consumer can recover the remaining headers.
+
+Use `MsSqlQueuePublication.MapToWire` to remove `$brighter` for this consumer. The callback receives the JSON after the rule has run.
+This example uses `System.Text.Json.Nodes` and `Paramore.Brighter.MessagingGateway.MsSql`.
+
+```csharp
+var orders = new MsSqlQueuePublication
+{
+    Topic = new RoutingKey("orders"),
+    WireMapping = new WireMessageMapping()
+        .Map(WireField.TraceParent, WireTarget.Body("trace")),
+    MapToWire = (_, json) =>
+    {
+        var order = JsonNode.Parse(json)!.AsObject();
+        order.Remove("$brighter");
+        return order.ToJsonString();
+    }
+};
+```
+
+The callback leaves all application properties in place. Check that they match the consumer’s schema.
+The consumer loses headers stored only in `$brighter`. If it needs the sender’s ID, agree on a property name and map `WireField.MessageId` too.
+A Brighter subscriber reading this JSON needs a body rule. Without a mapped message ID, the SQL Server consumer uses the topic and row ID.
+
+Rules match JSON properties by name, regardless of order. To specify an order, construct the final JSON in `MapToWire` and check that the transport preserves it.
+
 ### Retries and acknowledgement
 
 When a broker redelivers the original message, it keeps the original format. When Brighter republishes, configure the same rules and callbacks on the subscription or retry publisher.
@@ -124,9 +153,15 @@ If the callback fails, the consumer retains the original body and receipt so it 
 
 ## Dispatch failures and bulk tracing
 
-If a producer throws `WireMappingException`, Brighter logs the message ID, topic and reason. That row stays outstanding. Other messages on the topic can still be sent.
-If every row on a full page fails to encode, the sweeper checks the next page. Each sweep starts at the first page.
-Correct the data or mapping before retrying. Temporary broker failures still follow the usual retry policy.
+If a producer throws `WireMappingException`, `OutboxProducerMediator` logs the exception, topic and affected message IDs at error level.
+The affected rows stay outstanding. Other messages on the topic can still be sent.
+
+- Alert on these errors and group repeated reports by topic and message ID.
+- If the rule is wrong, deploy a corrected publication. The next sweep applies the new rules to the original `Message`.
+- If the stored body is invalid, repair the data. A later sweep can report the same error until the cause is fixed.
+
+Each sweep starts at the first page. If every row on a full page fails to encode, the sweeper checks the next page.
+Temporary broker failures still follow the usual retry policy.
 
 Azure Service Bus and Google Pub/Sub add the producer’s trace information to each individual send.
 For bulk sends they do so when `WireMapping` or `MapToWire` is set. Otherwise the batch carries the trace values already on each message.

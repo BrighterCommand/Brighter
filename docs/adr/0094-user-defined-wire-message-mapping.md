@@ -5,7 +5,7 @@ status: Proposed
 author:
   - "Irakli Gabisonia"
 created: 2026-12-10
-summary: "A publication chooses where to send Brighter header values. A subscription reads them from broker headers, bag entries or JSON properties."
+summary: "Publications and subscriptions can override how a gateway maps Brighter headers and bodies to another framework’s message format."
 tags:
   - "message-mapping"
   - "transports"
@@ -22,9 +22,10 @@ Proposed
 
 ## Context
 
-The Brighter Kafka producer normally writes trace information to `ce_traceparent`. An order service expects the same value in `x-trace-id`.
-The order arrives, but the service cannot connect its work to the sender’s trace.
-The request mapper cannot add the producer’s trace information if it stores the order before the producer starts work.
+Each Brighter gateway chooses how to represent a `Message` on its transport.
+Another framework may expect the same `MessageHeader` values under different names, or inside the body alongside the application data.
+If the two frameworks disagree, the receiving service can lose a trace, miss a reply address or reject the message.
+Applications need to override those choices in either direction without replacing the gateway.
 
 ### Terms
 
@@ -32,7 +33,7 @@ The request mapper cannot add the producer’s trace information if it stores th
 - The *wire format* describes how a gateway represents a Brighter `Message` outside the application. Kafka uses a record with a key, headers and a value.
 - A *mapping rule* pairs a `WireField`, such as `WireField.TraceParent`, with a `WireTarget`, such as a Kafka header named `x-trace-id`.
 - The *bag* is `MessageHeader.Bag`, a dictionary of extra headers such as a tenant name.
-- An *envelope* stores the header and body together. For example, the SQL Server gateway normally writes one JSON object with `header` and `body` properties.
+- An *envelope* carries metadata and application data in the same body. The SQL Server gateway normally writes one JSON object with `header` and `body` properties.
 
 ### Scope
 
@@ -51,7 +52,7 @@ The request mapper cannot add the producer’s trace information if it stores th
 - The outbox schema, trace propagation and [CloudEvents structured encoding](./0008-support-cloud-events.md) stay unchanged.
 - [Issue #4876](https://github.com/BrighterCommand/Brighter/issues/4876) proposes a separate destination for outbox messages that a producer cannot encode. [ADR 0047](./0047-message-rejection-routing-strategy.md) covers rejection by a consumer.
 
-### Sending an order and continuing its trace
+### Example of sending an order over Kafka
 
 | Stage | What Brighter knows | What Brighter does |
 | --- | --- | --- |
@@ -59,19 +60,23 @@ The request mapper cannot add the producer’s trace information if it stores th
 | Send | The producer span and the publication’s rules | Writes `MessageHeader.TraceParent` to `x-trace-id` on the Kafka record. |
 | Receive | The record and the subscription’s rules | Reads `x-trace-id` into `MessageHeader.TraceParent` before the message pump starts the consumer span. |
 
-Dispatch is the first point where Brighter knows both the producer span and the header name. The stored order can stay unchanged.
+In this Kafka example, Brighter normally writes `ce_traceparent`. The order service looks for `x-trace-id` instead.
+The producer span starts after Brighter stores the order. The gateway can write the span’s trace information when it sends the order.
 
 ### The forces
 
-- Two subscribers may use different names for the same value.
-- Kafka can carry headers alongside the body. A SQL queue stores the header and body together.
-- Existing messages may still be waiting for dispatch or delivery when an application changes its configuration.
+- Two frameworks can use the same broker and still disagree about the names and locations of header values.
+- Some brokers limit the number of headers or carry only a body. The receiving framework may also require its own envelope.
+- The outbox can hold a message across deployments. A corrected rule must apply to the next dispatch of that message.
 
 ## Decision
 
 **Let each messaging gateway apply the publication’s rules when it sends a message and the subscription’s rules when it receives one.**
 
-A `WireMessageMapping` describes both directions. Applications can share it between a publication and a subscription. They can also supply functions to customise how a gateway builds or reads the broker message.
+A `WireMessageMapping` describes both directions. Each rule tells the gateway where to write a header value and where to find it on receipt.
+For a different envelope or broker-specific change, the application can supply `MapToWire` or `MapFromWire`.
+
+The sequence diagrams use Kafka to show when gateways apply these rules. Each gateway handles its own delivery acknowledgements.
 
 ### The mechanism, end to end
 
@@ -101,7 +106,7 @@ sequenceDiagram
     end
 ```
 
-#### Use the same rule on send and receive
+#### Example of sharing a Kafka rule
 
 Here `publication` is a `KafkaPublication` and `subscription` is a `KafkaSubscription`.
 
@@ -150,12 +155,12 @@ flowchart TD
     D -->|No| F["Write the JSON property and keep other headers in $brighter"]
 ```
 
-Kafka writes both bag entries and attributes as record headers. The gateway rejects two rules that would write the same header.
+For example, Kafka writes both bag entries and attributes as record headers. The gateway rejects two rules that would write the same header.
 The SQL Server gateway has no separate broker headers and rejects `WireTarget.Attribute`.
 
 ### Where the pieces live
 
-The arrows show which types the Kafka and PostgreSQL gateways use. The other gateways use the same core types.
+Kafka and PostgreSQL illustrate the two ways a gateway uses the core types. PostgreSQL uses `JsonWireMessage` to carry headers and data together.
 
 ```mermaid
 flowchart TB
@@ -199,6 +204,8 @@ flowchart TB
 
 A body rule such as `WireTarget.Body("metadata", "trace")` addresses the `trace` property inside `metadata`.
 Each argument names one JSON property. The body must be a UTF-8 or ASCII JSON object with unique property names.
+Brighter looks up each property by name, so its position in the object does not matter. Brighter makes no guarantee about property order.
+For a receiver that depends on order, use `MapToWire` to write the final body and check that the transport preserves it.
 
 #### When to use MapToWire and MapFromWire
 
@@ -209,19 +216,26 @@ A callback is a function supplied by the application. A rule can rename a header
 | `MapToWire` | Original `Message` and the broker message built using the publication’s rules | The broker message to send | Returning null or throwing an exception prevents the send. |
 | `MapFromWire` | The incoming value for the gateway below | A value for the gateway to read, or a Brighter `Message` | An invalid result or a decoding error makes the delivery unacceptable. |
 
-#### What runs first?
+#### When do callbacks run?
 
-1. On send, `KafkaMessagePublisher` builds a record containing `x-trace-id`. It passes the original `Message` and that record to `KafkaPublication.MapToWire` if configured.
-2. The function can change the record key or return a replacement record. Treat the original `Message` as read-only.
-3. On receipt, `KafkaMessageCreator` calls `KafkaSubscription.MapFromWire` with a copy of the record if configured. It then builds a Brighter `Message` from the returned record.
+On send, the gateway applies the publication rules before calling `MapToWire`. Treat the original `Message` as read-only.
+On receipt, the gateway calls `MapFromWire` before applying the subscription rules. Either callback may return a replacement value.
+
+The Kafka example shows where the application can change a record.
+
+1. `KafkaMessagePublisher` builds the record with `x-trace-id`. It passes the original `Message` and the record to `KafkaPublication.MapToWire` if configured.
+2. The application can change the record key in that function. The producer sends the returned record.
+3. On receipt, `KafkaMessageCreator` passes a copy of the record to `KafkaSubscription.MapFromWire` if configured. It builds a Brighter `Message` from the returned record.
 4. `WireMessageMapping.Read` reads `x-trace-id` from that record and sets `MessageHeader.TraceParent`.
 
 #### Why do the functions take different types?
 
-Kafka and RabbitMQ can read the usual headers and body after the application edits a broker message. SQL Server, PostgreSQL and Redis instead read a string.
-For SQS, MQTT and RocketMQ, `MapFromWire` can interpret the entire body and return a Brighter `Message` directly.
+Each gateway exposes the type it can read or write. Kafka supplies a record with its key, headers and body. A SQL queue stores a string.
+The RabbitMQ client takes AMQP properties and body bytes as separate arguments when publishing. Brighter pairs them in `RmqWireMessage` so one callback can return both.
+On receipt, the RabbitMQ gateway keeps the channel and delivery tag separately. Wrapping a Kafka record or SQL string would add no information.
 
-Subscription rules still apply to that `Message`. For example, SQS restores configured fields and attaches the original `ReceiptHandle` so Brighter can acknowledge the right delivery.
+On SQS, MQTT and RocketMQ, `MapFromWire` returns a Brighter `Message` directly. The subscription rules still apply to that message.
+For example, the SQS consumer keeps the original `ReceiptHandle` so Brighter can acknowledge the right delivery.
 
 | Gateway | Second argument and return type of `MapToWire` | `MapFromWire` input → result | What the consumer keeps |
 | --- | --- | --- | --- |
@@ -240,8 +254,9 @@ Copy any broker buffer the application needs after the callback returns.
 
 #### Why a reserved `$brighter` property?
 
-Consider the same order in a SQL queue. The receiving service expects `orderId` and `trace` at the top level of the JSON.
-Brighter’s usual envelope puts the order inside `body`. Sending just the order would discard the message ID and other headers needed for redelivery.
+A service may require metadata in the body even when the broker supports headers. For example, a Kafka body rule can put `trace` beside `orderId`.
+Kafka can still carry the remaining headers separately. Consider the same order in a SQL queue.
+Brighter’s usual envelope puts the order inside `body`. The receiving service expects `orderId` and `trace` at the top level. Sending just the order would discard the message ID and other headers.
 
 The SQL Server, PostgreSQL, Redis and MQTT 3.1.1 gateways store or send one value per message.
 On these gateways, a `WireTarget.Body` rule tells `JsonWireMessage.Write` to put the application fields at the top level.
@@ -252,7 +267,7 @@ var bodyMapping = new WireMessageMapping()
     .Map(WireField.TraceParent, WireTarget.Body("trace"));
 ```
 
-For an order with body `{"orderId":42}`, the gateway sends the following JSON. Only the message ID is shown inside `header`.
+For an order with body `{"orderId":42}`, the gateway sends the following JSON. The example shows only the message ID inside `header`.
 
 ```json
 {
@@ -281,6 +296,15 @@ Brighter also copies `trace` into `MessageHeader.TraceParent`.
 | `JsonWireMessage.Write` | A `Message` and the publication’s rules | The usual envelope or the application JSON with `$brighter` | If a body rule would overwrite an existing top-level `$brighter` property, the producer throws `WireMappingException`. |
 | `JsonWireMessage.Read` | The received string, topic, subscription rules and optional delivery ID | A `Message` with `$brighter` removed from the application body | A missing `header` or unsupported `version` inside `$brighter` raises `JsonException`. The gateway marks the delivery unacceptable. |
 
+#### What if the receiver rejects extra JSON properties?
+
+Some third-party consumers reject JSON that contains an unknown property such as `$brighter`.
+For a strict receiver, use [`MapToWire` on its publication](../guides/wire-message-mapping.md#send-json-to-a-consumer-that-rejects-extra-properties) to remove `$brighter` after Brighter writes the mapped values.
+The SQL Server example then sends just `orderId` and `trace`.
+
+Removing `$brighter` loses every header stored only there. Map any required values, such as `WireField.MessageId`, to properties the receiver accepts.
+Use the same callback when republishing to that receiver.
+
 #### How the consumer identifies a message without `$brighter`
 
 A subscription with a body rule recognises an older Brighter envelope and reads its existing header.
@@ -294,8 +318,8 @@ Another application might send only `{"orderId":42,"eventId":"placed-42"}`. Brig
 | No mapped ID, but the gateway identifies the stored message | SQL Server uses `topic/rowId` (for example, `orders/21`), PostgreSQL uses `channel/rowId` and Redis uses `topic/messageKey`. |
 | Neither source provides an ID | `JsonWireMessage` computes a SHA-256 hash of the topic length, topic name and body bytes. It encodes the result as Base64. |
 
-This gives an MQTT delivery the same ID on retry. It also gives two distinct events the same ID if their topic and body bytes match.
-Map the sender’s unique event ID if the inbox must distinguish them.
+When MQTT relies on the hash, two distinct events with identical bytes on the same topic share an ID.
+Changing JSON property order can also change the bytes and therefore the ID. Map the sender’s unique event ID when the inbox needs it.
 
 #### What happens when a message cannot be sent or read?
 
@@ -304,26 +328,47 @@ Map the sender’s unique event ID if the inbox must distinguish them.
 | Rules conflict with a gateway restriction | Rejects the configuration with `ConfigurationException`. | Check reserved names, overlapping paths and attribute limits. |
 | A producer cannot encode a value | Throws `WireMappingException` before publication. The default outbox policy skips transient retries for this error. | Check the message ID, topic and logged reason. Repair the message or configuration. |
 | The broker is temporarily unavailable | Leaves the row outstanding. The usual retry policy and topic circuit breaker apply. | Check the broker and publish confirmations. |
-| A callback or rule fails while reading a delivery | Returns `MT_UNACCEPTABLE` with the original body and delivery details. The message pump rejects it. | Check the invalid-message route and [ADR 0047](./0047-message-rejection-routing-strategy.md). |
+| A callback or rule fails while reading a delivery | The message pump rejects the original delivery as unacceptable. | Check the invalid message queue and the dead letter queue. |
 | RabbitMQ cannot route a rejected message | Keeps the original delivery available if RabbitMQ cannot deliver the rejected message to the configured queue. | Restore the binding before redelivery. |
+
+#### Why store the Brighter message in the outbox?
+
+Brighter stores the original `Message` in the outbox before the producer applies any mapping rules.
+On each dispatch attempt the gateway builds the broker message again using the current publication settings.
+A corrected rule can therefore fix an outstanding message without anyone rewriting the row.
+Storing only the broker message could discard the original header values needed to correct it.
 
 #### What happens to the next outbox row?
 
-Suppose the first order contains text and the second contains a JSON object. The publication maps `WireField.TraceParent` to `WireTarget.Body("trace")`, which requires a JSON object.
+Suppose two orders await dispatch to Kafka. The first contains plain text and the second contains a JSON object. The publication maps `WireField.TraceParent` to `WireTarget.Body("trace")`, which requires a JSON object.
 `OutboxProducerMediator` logs the first order’s encoding failure and leaves that row outstanding. The failure does not trip the circuit breaker for the topic.
 Brighter can still send the second order and mark it dispatched after confirmation.
+If the receiver accepts a Kafka header instead, switching to `WireTarget.Attribute("x-trace-id")` lets the next sweep send the text order too.
 
 - The sweeper reads the next page only if every row on a full page failed to encode. Those rows still occupy their original positions.
 - If the page was short or any row could be encoded, the sweep stops after processing that page. A successful send can change the positions of outstanding rows.
 - The next sweep starts at the first page. The same error can recur until the operator repairs the row or the application changes its mapping.
 
-#### Retries and acknowledgement
+#### How can an operator detect an encoding failure?
 
-- Broker redelivery preserves the original message. When Brighter republishes a message, the retry publisher or subscription needs the same rules and `MapToWire` function.
-- For an immediate Kafka retry, Brighter waits for confirmation before committing the original offset. The synchronous producer calls `Flush` and checks the delivery report.
-- RabbitMQ targets the original queue. An immediate MQTT retry uses the original broker topic, including its prefix.
-- Azure Service Bus uses the publication’s rules for a queue retry and can use the subscription’s rules when the publication has none. Each built-in scheduler uses its own publication.
-- For an external scheduler, configure its publisher with the rules and the destination that received the original message.
+`OutboxProducerMediator` catches `WireMappingException` and logs an error with the topic and message ID, or the IDs in a failed batch.
+Asynchronous dispatch also records the exception on the available tracing spans. Alert on the error log and group repeats by topic and message ID.
+
+[PR #4725](https://github.com/BrighterCommand/Brighter/pull/4725) proposes a notification channel per publication.
+Once that API is available, the mediator should report `OutboxNotificationKind.SendFailed` with the original `WireMappingException` for each affected message.
+The notification would leave the row outstanding. [Issue #4876](https://github.com/BrighterCommand/Brighter/issues/4876) covers forwarding the message to a separate queue after an encoding failure.
+
+#### How does mapping affect retries and rejection?
+
+Mapping adds no delivery order guarantee. For example, changing a Kafka record key can change which partition receives the message.
+
+- On broker redelivery, the consumer applies its rules again. Brighter uses the broker’s receipt, lock or offset even if a callback replaces the message.
+- When Brighter republishes, configure the retry publisher or subscription with the same rules and `MapToWire` callback. This preserves the receiving service’s format.
+- If the gateway cannot read the delivery, it returns `MT_UNACCEPTABLE` with the original body and delivery details.
+  `Reactor` and `Proactor` reject it with `RejectionReason.Unacceptable`, just as they do for a `MessageMappingException` from a request mapper.
+  The gateway handles both failures the same way. For example, Kafka follows [ADR 0047](./0047-message-rejection-routing-strategy.md).
+  It uses the configured invalid message queue or falls back to the dead letter queue when available.
+  Azure Service Bus sends the delivery directly to its dead letter queue.
 
 #### Compatibility and rollout
 
@@ -353,7 +398,7 @@ A custom `MapFromWire` function must handle both formats during the transition.
 | `Paramore.Brighter` | `MessageHeader` | `SetWireMessageId` and `SetWireTimeStamp` let the reader restore the sender’s values. |
 | `Paramore.Brighter` | `JsonWireMessage` | Reads and writes headers alongside the application JSON. |
 | `Paramore.Brighter` | `OutboxProducerMediator`, `WireMappingException` | Keep an encoding error isolated to the affected message. |
-| RabbitMQ sync and async | `RmqWireMessage` | Gives callbacks access to AMQP properties and body. |
+| RabbitMQ sync and async | `RmqWireMessage` | Pairs the separate AMQP properties and body for the callback. |
 | Azure Service Bus | `IAmAnAzureServiceBusRequeueSchedulerFactory` | `CreateRequeueScheduler` associates a scheduler with a publication. |
 | SQL Server | `MsSqlQueuePublication` | Supplies the mapping and `MapToWire` for a SQL queue. |
 | Gateway assemblies | Publication and subscription subclasses | Expose the callback types listed above. |
@@ -369,8 +414,8 @@ The gateway can check the names against its restrictions when the application as
 
 #### Why also offer callbacks?
 
-A field name cannot describe how to decode a proprietary binary body. A callback can read those bytes without making the application manage a broker connection or acknowledge a delivery.
-Keeping the functions on each gateway’s own types keeps broker libraries out of `Paramore.Brighter`.
+A field rule cannot describe a proprietary body format. A callback can read those bytes while Brighter manages the broker connection and acknowledges delivery.
+Gateway-specific callbacks keep broker libraries out of `Paramore.Brighter`. They also let a publication omit `$brighter` without adding a switch to `WireMessageMapping`.
 
 ### Implementation Approach
 
