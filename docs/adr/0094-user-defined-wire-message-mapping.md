@@ -49,7 +49,7 @@ The request mapper cannot add the producer’s trace information if it stores th
 
 - The request mapper still translates an application request into a `Message` and determines the body’s schema.
 - The outbox schema, trace propagation and [CloudEvents structured encoding](./0008-support-cloud-events.md) stay unchanged.
-- A [separate proposal](../features/outbox-invalid-message-destination/issue.md) covers where to send outbox messages that a producer cannot encode. [ADR 0047](./0047-message-rejection-routing-strategy.md) covers rejection by a consumer.
+- [Issue #4876](https://github.com/BrighterCommand/Brighter/issues/4876) proposes a separate destination for outbox messages that a producer cannot encode. [ADR 0047](./0047-message-rejection-routing-strategy.md) covers rejection by a consumer.
 
 ### Sending an order and continuing its trace
 
