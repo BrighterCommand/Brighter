@@ -257,10 +257,27 @@ public class ConcurrentSchedulerReplacementTests : IDisposable
         try
         {
             Assert.True(_timeProvider.WaitForActivation());
-            rescheduling = Task.Factory.StartNew(
-                () => scheduler.ReSchedulerAsync(FIXED_SCHEDULER_ID, TimeSpan.FromMinutes(1)),
-                CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
-            await Task.WhenAny(rescheduling, Task.Delay(TimeSpan.FromSeconds(1)));
+            var reschedulingStarted = new ManualResetEventSlim(false);
+            var reschedulingTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var reschedulingThread = new Thread(() =>
+            {
+                reschedulingStarted.Set();
+                try
+                {
+                    reschedulingTcs.SetResult(
+                        scheduler.ReSchedulerAsync(FIXED_SCHEDULER_ID, TimeSpan.FromMinutes(1)).GetAwaiter().GetResult());
+                }
+                catch (Exception ex)
+                {
+                    reschedulingTcs.SetException(ex);
+                }
+            }) { IsBackground = true };
+            rescheduling = reschedulingTcs.Task;
+            reschedulingThread.Start();
+            reschedulingStarted.Wait(TimeSpan.FromSeconds(5));
+            SpinWait.SpinUntil(
+                () => rescheduling.IsCompleted || (reschedulingThread.ThreadState & ThreadState.WaitSleepJoin) != 0,
+                TimeSpan.FromSeconds(1));
         }
         finally
         {

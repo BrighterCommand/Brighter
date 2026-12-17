@@ -37,6 +37,7 @@ namespace Paramore.Brighter.InMemory.Tests.TestDoubles
 
         public ManualResetEventSlim CompactionEntered { get; } = new(false);
         public ManualResetEventSlim ReleaseCompaction { get; } = new(false);
+        public ManualResetEventSlim ExpiryCompleted { get; } = new(false);
 
         public void ArmCompactionBlock() => _armed = true;
 
@@ -49,6 +50,12 @@ namespace Paramore.Brighter.InMemory.Tests.TestDoubles
             }
 
             base.Compact(entriesToRemove);
+        }
+
+        protected override void RemoveExpiredMessages(DateTimeOffset now)
+        {
+            base.RemoveExpiredMessages(now);
+            ExpiryCompleted.Set();
         }
     }
 }

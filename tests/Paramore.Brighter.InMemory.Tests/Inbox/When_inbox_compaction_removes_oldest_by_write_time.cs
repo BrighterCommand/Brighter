@@ -42,9 +42,9 @@ namespace Paramore.Brighter.InMemory.Tests.Inbox
 
             //Poll for compaction to complete
             int retries = 0;
-            while (inbox.EntryCount > 3 && retries < 20)
+            while (inbox.EntryCount > 3 && retries < 400)
             {
-                await Task.Delay(100);
+                await Task.Delay(5);
                 retries++;
             }
 

@@ -48,9 +48,9 @@ namespace Paramore.Brighter.InMemory.Tests.Outbox
 
             //Poll until the background expiry sweep completes
             var retries = 0;
-            while ((await outbox.GetAsync(dispatchedMessageId, context)).Header.MessageType != MessageType.MT_NONE && retries < 20)
+            while ((await outbox.GetAsync(dispatchedMessageId, context)).Header.MessageType != MessageType.MT_NONE && retries < 400)
             {
-                await Task.Delay(100);
+                await Task.Delay(5);
                 retries++;
             }
 

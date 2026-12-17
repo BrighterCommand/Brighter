@@ -72,27 +72,18 @@ namespace Paramore.Brighter.InMemory.Tests.Outbox
             {
                 Assert.True(outbox.CompactionEntered.Wait(TimeSpan.FromSeconds(5)), "Compaction should have taken the cleanup lock");
 
-                //Act - the remaining dispatched messages are now past their time to live, and a read is due an expiry scan
+                //Act
                 timeProvider.Advance(TimeSpan.FromSeconds(2));
                 outbox.Get(undispatchedId, context);
-
-                //Give the expiry scan the chance to meet the held lock
-                await Task.Delay(500);
             }
             finally
             {
                 outbox.ReleaseCompaction.Set();
             }
 
-            //Poll for compaction and expiry to complete
-            int retries = 0;
-            while (outbox.EntryCount > 1 && retries < 50)
-            {
-                await Task.Delay(100);
-                retries++;
-            }
+            Assert.True(outbox.ExpiryCompleted.Wait(TimeSpan.FromSeconds(5)));
 
-            //Assert - compaction removes 3 dispatched, expiry removes the other 2; only the undispatched message remains
+            //Assert
             Assert.Equal(1, outbox.EntryCount);
         }
     }

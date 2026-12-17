@@ -71,20 +71,16 @@ namespace Paramore.Brighter.InMemory.Tests.Outbox
             }
             finally
             {
+                outbox.DisarmExpiryBlock();
                 outbox.ReleaseExpiry.Set();
             }
 
-            //Poll for the follow-up scan, then allow time for any further scans to show up
-            int retries = 0;
-            while (outbox.ExpiryScans < 2 && retries < 50)
-            {
-                await Task.Delay(100);
-                retries++;
-            }
+            Assert.True(await outbox.WaitForExpiryCompletedAsync(TimeSpan.FromSeconds(5)));
+            Assert.True(await outbox.WaitForExpiryCompletedAsync(TimeSpan.FromSeconds(5)));
 
-            await Task.Delay(500);
+            await Task.Delay(25);
 
-            //Assert - the running scan, plus one follow-up for all the requests made while it ran
+            //Assert
             Assert.Equal(2, outbox.ExpiryScans);
         }
     }

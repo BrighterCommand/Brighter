@@ -98,7 +98,7 @@ namespace Paramore.Brighter.InMemory.Tests.Sweeper
 
             _mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
                 producerRegistry,
-                new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+                BrighterDefaultRegistry.On(new DelaySkippingTimeProvider()),
                 messageMapperRegistry,
                 new EmptyMessageTransformerFactory(),
                 new EmptyMessageTransformerFactoryAsync(),
@@ -126,7 +126,6 @@ namespace Paramore.Brighter.InMemory.Tests.Sweeper
 
             // Act (clear non tripped)
             await _sweeper.SweepAsync();
-            await Task.Delay(1000);
             Assert.True(_internalBus.Stream(_routingKeyOne).Any());
             Assert.False(_internalBus.Stream(_routingKeyTwo).Any());
             var sentMessage = _internalBus.Dequeue(_routingKeyOne);
@@ -137,7 +136,6 @@ namespace Paramore.Brighter.InMemory.Tests.Sweeper
 
             // Act (clear tripped)
             await _sweeper.SweepAsync();
-            await Task.Delay(1000); 
 
             // Assert
             var sentMessage2 = _internalBus.Dequeue(_routingKeyTwo, TimeSpan.FromSeconds(1));
@@ -164,13 +162,10 @@ namespace Paramore.Brighter.InMemory.Tests.Sweeper
 
            // first sweep trips failing topics
             await _sweeper.SweepAsync();
-            await Task.Delay(1000); //Give the sweep time to run
             Assert.False(_internalBus.Stream(_routingKeyOne).Any());
             Assert.False(_internalBus.Stream(_routingKeyTwo).Any());
 
-            // second sweep skips tripped topics
             await _sweeper.SweepAsync();
-            await Task.Delay(1000);
             Assert.True(_internalBus.Stream(_routingKeyOne).Any());
             Assert.True(_internalBus.Stream(_routingKeyTwo).Any());
 

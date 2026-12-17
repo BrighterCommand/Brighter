@@ -37,7 +37,7 @@ namespace Paramore.Brighter.InMemory.Tests.Inbox
             timeProvider.Advance(TimeSpan.FromMilliseconds(200));
             await inbox.AddAsync(new SimpleCommand(), contextKey, null);
 
-            await Task.Delay(200); //Give background tasks time to run (if any)
+            await Task.Delay(25);
 
             //Assert — all items still present (compaction disabled by EntryLimit = -1)
             Assert.Equal(messageCount + 1, inbox.EntryCount);

@@ -57,9 +57,9 @@ namespace Paramore.Brighter.InMemory.Tests.Outbox
 
             //Poll for compaction to complete
             int retries = 0;
-            while (outbox.EntryCount > 3 && retries < 20)
+            while (outbox.EntryCount > 3 && retries < 400)
             {
-                await Task.Delay(100);
+                await Task.Delay(5);
                 retries++;
             }
 

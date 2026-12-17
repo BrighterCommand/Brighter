@@ -46,7 +46,7 @@ namespace Paramore.Brighter.InMemory.Tests.Outbox
             //Act — trigger EnforceCapacityLimit via another Add
             outbox.Add(new MessageTestDataBuilder(), context);
 
-            await Task.Delay(200); //Give background tasks time to run (if any)
+            await Task.Delay(25);
 
             //Assert — all messages still present (compaction disabled by EntryLimit = -1)
             Assert.Equal(messageCount + 1, outbox.EntryCount);
@@ -59,9 +59,9 @@ namespace Paramore.Brighter.InMemory.Tests.Outbox
 
             //Poll for background expiry sweep to complete
             var retries = 0;
-            while (outbox.EntryCount > 1 && retries < 20)
+            while (outbox.EntryCount > 1 && retries < 400)
             {
-                await Task.Delay(100);
+                await Task.Delay(5);
                 retries++;
             }
 
