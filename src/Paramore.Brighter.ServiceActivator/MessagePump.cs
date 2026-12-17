@@ -25,6 +25,7 @@ THE SOFTWARE. */
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Logging;
@@ -68,6 +69,8 @@ namespace Paramore.Brighter.ServiceActivator
     /// </summary>
     public abstract partial class MessagePump : IHaveAChannelFailureCount
     {
+        private sealed record PendingRequeue(TimeSpan Delay);
+        private readonly ConditionalWeakTable<Message, PendingRequeue> _pendingRequeues = new();
         private int _consecutiveChannelFailures;
         internal static readonly ILogger s_logger = ApplicationLogging.CreateLogger<MessagePump>();
 
@@ -187,6 +190,26 @@ namespace Paramore.Brighter.ServiceActivator
         /// Clears the channel failure count after a successful receive, including an empty channel.
         /// </summary>
         protected void ResetChannelFailures() => Interlocked.Exchange(ref _consecutiveChannelFailures, 0);
+
+        // Keep the broker delivery unsettled. The local channel also carries quit messages,
+        // so shutdown can close the consumer and release its deliveries during an outage.
+        private protected void ScheduleRequeue(IAmAChannel channel, Message message, TimeSpan delay)
+        {
+            _pendingRequeues.Add(message, new PendingRequeue(delay));
+            channel.Enqueue(message);
+        }
+
+        private protected bool TryTakeRequeue(Message? message, out TimeSpan delay)
+        {
+            if (message != null && _pendingRequeues.TryGetValue(message, out var pending))
+            {
+                _pendingRequeues.Remove(message);
+                delay = pending.Delay;
+                return true;
+            }
+            delay = default;
+            return false;
+        }
 
         protected bool DiscardRequeuedMessagesEnabled()
         {

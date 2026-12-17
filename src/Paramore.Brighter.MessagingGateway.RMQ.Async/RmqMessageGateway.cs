@@ -91,14 +91,12 @@ public partial class RmqMessageGateway : IDisposable, IAsyncDisposable
         RmqTlsConfigurator.ConfigureIfEnabled(_connectionFactory, connection);
 
         if (Connection.Exchange is null) throw new InvalidOperationException("RMQMessagingGateway: No Exchange specified");
-
-        DelaySupported = Connection.Exchange.SupportDelay;
     }
 
     /// <summary>
-    ///     Gets if the current provider configuration is able to support delayed delivery of messages.
+    ///     Indicates whether ordinary publishing supports a broker-native delay. Queue-targeted retries are configured separately.
     /// </summary>
-    public bool DelaySupported { get; }
+    public bool DelaySupported => false;
 
     /// <summary>
     ///     Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.

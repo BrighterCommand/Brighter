@@ -1,9 +1,9 @@
 # Tasks: 0039 - Circuit breaker stale tripped topics (#4628)
 
 **Spec**: `specs/0039-circuit-breaker-stale-tripped-topics/requirements.md`
-**ADR**: `docs/adr/0089-distributed-outbox-circuit-breaker.md` (Accepted) for Phases 1 and 2, and `docs/adr/0093-trip-stores-for-every-outbox.md` (Accepted, amends ADR 0089) for Phase 3. Tasks implement the ADRs. They do not re-design them.
+**ADR**: `docs/adr/0089-distributed-outbox-circuit-breaker.md` (Accepted) for Phases 1 and 2, and `docs/adr/0094-trip-stores-for-every-outbox.md` (Accepted, amends ADR 0089) for Phase 3. Tasks implement the ADRs. They do not re-design them.
 
-This list follows ADR 0089's *Implementation Approach* steps 1-16 for Phases 1 and 2, and ADR 0093's *Implementation Approach* steps 1-22 (its phases A to G) for Phase 3. **Phase 1** (ADR 0089 steps 1-5) puts a time limit on `InMemoryOutboxCircuitBreaker`. It touches only core and **merges as its own PR**. **Phase 2** (ADR 0089 steps 6-16) adds the distributed breaker, the trip stores, the async roles, sweeper refresh, health signals, SQL stores with provisioning, real-database tests and the documentation. **Phase 3** (ADR 0093 steps 1-22) gives each of the six outbox backends that lack one (Sqlite, Spanner, MongoDb, DynamoDB, DynamoDB V4, Firestore) a trip store. Each store lives in its outbox's package and is provisioned by that outbox's existing route. Phase 3 also replaces hand-written store contract tests with one generated suite. Phase 3a proves that suite on MsSql, PostgreSql and MySql before any new store relies on it. Phase 3 ends with an audit that fails the build when an outbox has no store, then the ADR 0089 amendments, the release notes and the Docs list. Phases 1 and 2 are complete and do not change.
+This list follows ADR 0089's *Implementation Approach* steps 1-16 for Phases 1 and 2, and ADR 0094's *Implementation Approach* steps 1-22 (its phases A to G) for Phase 3. **Phase 1** (ADR 0089 steps 1-5) puts a time limit on `InMemoryOutboxCircuitBreaker`. It touches only core and **merges as its own PR**. **Phase 2** (ADR 0089 steps 6-16) adds the distributed breaker, the trip stores, the async roles, sweeper refresh, health signals, SQL stores with provisioning, real-database tests and the documentation. **Phase 3** (ADR 0094 steps 1-22) gives each of the six outbox backends that lack one (Sqlite, Spanner, MongoDb, DynamoDB, DynamoDB V4, Firestore) a trip store. Each store lives in its outbox's package and is provisioned by that outbox's existing route. Phase 3 also replaces hand-written store contract tests with one generated suite. Phase 3a proves that suite on MsSql, PostgreSql and MySql before any new store relies on it. Phase 3 ends with an audit that fails the build when an outbox has no store, then the ADR 0089 amendments, the release notes and the Docs list. Phases 1 and 2 are complete and do not change.
 
 Conventions:
 - **Tags** (the label `/spec:implement` and `/spec:ralph-implement` dispatch on):
@@ -19,13 +19,13 @@ Conventions:
 - Commit shape for a behavioural task: a `feat:` (or `test:`) commit for the code, then a separate `docs:` commit that ticks the box in this file.
 - Production trip stores are tested only against a real database or the backend's official emulator, never a mock.
   - **Phases 1-2**: the MsSql, PostgreSql and MySql stores were tested by hand-written per-store files, one file per case, with a setup-only base class. The in-memory store's cases are in `Core.Tests` (Phase 2b).
-  - **Phase 3**: the store contract is a **generated suite** (ADR 0035, NFR-10, ADR 0093 *How the suite is generated and enforced*). The Liquid templates in `tools/Paramore.Brighter.Test.Generator/Templates/TrippedTopics` render one case per contract property into each outbox test project. Each project's `test-configuration.json` has a `TrippedTopicStore` entry, or named `TrippedTopicStores` entries, one per trip table, not one per outbox variant. A hand-written provider class implements the generated `IAmATrippedTopicStoreProvider`.
+  - **Phase 3**: the store contract is a **generated suite** (ADR 0035, NFR-10, ADR 0094 *How the suite is generated and enforced*). The Liquid templates in `tools/Paramore.Brighter.Test.Generator/Templates/TrippedTopics` render one case per contract property into each outbox test project. Each project's `test-configuration.json` has a `TrippedTopicStore` entry, or named `TrippedTopicStores` entries, one per trip table, not one per outbox variant. A hand-written provider class implements the generated `IAmATrippedTopicStoreProvider`.
   - Generated files are never hand-edited. A failing generated case is fixed in one of three ways: in the template (only in Phase 3a, while the suite is proven on the three existing stores), in the store, or by a gap mark naming a tracked issue. A gap mark renders the case as `[Fact(Skip = "Deferred: #n ...")]`, as `OutstandingCountAgeGap` does.
   - To regenerate, build the generator and then run `./generate-test.sh`, or follow `.agent_instructions/generated_tests.md` *How to Modify Generated Tests* for one project.
   - Backend-specific cases stay hand-written, one file per case, in that backend's project under `CircuitBreaker/`: deadlock, abort or busy retry, purge, provisioning, missing table, TTL, per-row bounds and unsafe names.
   - The in-memory store's cases in `Core.Tests` stay, because no outbox project renders the in-memory store.
 - Phase 3 `CHARACTERISE` tasks whose test is a generated case (Phase 3a) commit the template, the regenerated files and the provider, and nothing in `src`. Their 🔁 RED mutation is applied to a store, never to the template.
-- Exception to the ordinal-order note above, for Phase 3: Sqlite and Spanner inherit the order from `RelationDatabaseTrippedTopicStore`. The MongoDb, DynamoDB (V3 and V4) and Firestore stores apply topics in ordinal order because ADR 0093 requires it. Each makes one atomic operation per topic, or per 500 topics on Firestore. No contract test can fail on the order, and T3.45, T3.61, T3.71 and T3.76 state it.
+- Exception to the ordinal-order note above, for Phase 3: Sqlite and Spanner inherit the order from `RelationDatabaseTrippedTopicStore`. The MongoDb, DynamoDB (V3 and V4) and Firestore stores apply topics in ordinal order because ADR 0094 requires it. Each makes one atomic operation per topic, or per 500 topics on Firestore. No contract test can fail on the order, and T3.45, T3.61, T3.71 and T3.76 state it.
 - Phase 3 test infrastructure (NFR-12; run with `/test-infra:run-tests`):
   - Sqlite runs in-process over a temporary file, never `:memory:`.
   - MsSql, PostgreSql, MySql, MongoDb and DynamoDB run in containers. DynamoDB Local serves both V3 and V4.
@@ -50,7 +50,7 @@ Phase 2 (starts only after T1.15 has merged)
   -> 2j T2.66..T2.67 (real-DB acceptance) -> 2k T2.68..T2.69 (dependency guard, verification)
   -> 2l T2.70..T2.72 (ADR notes, release notes, Docs list)
 
-Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies on the suite; 3b-3f each depend on 3a and run in ADR order)
+Phase 3 (ADR 0094; after Phase 2; 3a must complete before any new store relies on the suite; 3b-3f each depend on 3a and run in ADR order)
   3a T3.1 (test helpers) -> T3.2..T3.5 (generator: one entry, named entries, none, plan and audit)
      -> T3.6 (SQL providers and entries) -> T3.7..T3.13 (seven generated cases, CHARACTERISE on MsSql, PostgreSql, MySql)
      -> T3.14 (gap marks), T3.15 (generated_tests.md) -> T3.16 (3a verification) -> T3.17..T3.19 (retire duplicates per backend)
@@ -64,7 +64,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
      -> T3.71 (V4 store, same suite) -> T3.72, T3.73 (V4 parity) -> T3.74
   3f T3.75 (configuration) -> T3.76 (Firestore store, generated suite) -> T3.76a, T3.76b (ABORTED retry, 500-topic write batches) -> T3.77..T3.87 (validation, TTL, '/', explicit null, 501 rows, expiry, purge) -> T3.88
   3g T3.89 (remove gap marks), T3.90 (retirement check) -> T3.91, T3.92 (audit) -> T3.93..T3.95 (ADR 0089, release notes, Docs list) -> T3.96 (verification)
-  3i T3.105, T3.106 (DynamoDB V3, V4), T3.107 -> T3.108 (MongoDb), T3.109 -> T3.110 (Spanner) -> T3.111 (ADR 0093) -> T3.112 (verification)
+  3i T3.105, T3.106 (DynamoDB V3, V4), T3.107 -> T3.108 (MongoDb), T3.109 -> T3.110 (Spanner) -> T3.111 (ADR 0094) -> T3.112 (verification)
 ```
 
 ---
@@ -1902,13 +1902,13 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **USE COMMAND**: `/refactor:tidy-first add TrippedTopicStoreOperationCounter and TrippedTopicStoreCancellationSetup to Paramore.Brighter.Base.Test/CircuitBreaker beside RelationDatabaseTrippedTopicStoreTestBase, following OutstandingCountCancellationSetup, and give RecordingConnectionProvider a constructor that takes the counter`
   - Change:
     - Add `TrippedTopicStoreOperationCounter`, a thread-safe count of backend operations with `Increment()`, `Count` and `Reset()`. Each provider increments it at the boundary its backend offers: commands for SQL, command events for MongoDb, requests for DynamoDB and RPCs for Firestore.
-    - Add `TrippedTopicStoreCancellationSetup`: a store, whether the backend is held, how to release it, the `TrippedTopicStoreOperationCounter` that the store's operations increment, and `ClientCancellationException`, the `Type?` of the exception the backend's client ends a cancelled call with (null when it ends one with `OperationCanceledException`). ADR 0093's provider table names the first three parts; the last two are tasks-only additions. The counter lets T3.13's held branch assert AC-51's "starts no further operation". The client exception lets it accept a driver that reports the cancellation in its own exception, as `OutstandingCountCancellationSetup.ClientCancellationException` and `OutstandingCountCancellationOutboxBaseTests.cs:66-68` do (`SqlException`, `PostgresException`, `MySqlException`, `SqliteException`). A not-held setup's counter is unused; that branch counts through `CreateCountingStoreAsync`. Model it on `tests/Paramore.Brighter.Base.Test/Outbox/OutstandingCountCancellationSetup.cs`.
+    - Add `TrippedTopicStoreCancellationSetup`: a store, whether the backend is held, how to release it, the `TrippedTopicStoreOperationCounter` that the store's operations increment, and `ClientCancellationException`, the `Type?` of the exception the backend's client ends a cancelled call with (null when it ends one with `OperationCanceledException`). ADR 0094's provider table names the first three parts; the last two are tasks-only additions. The counter lets T3.13's held branch assert AC-51's "starts no further operation". The client exception lets it accept a driver that reports the cancellation in its own exception, as `OutstandingCountCancellationSetup.ClientCancellationException` and `OutstandingCountCancellationOutboxBaseTests.cs:66-68` do (`SqlException`, `PostgresException`, `MySqlException`, `SqliteException`). A not-held setup's counter is unused; that branch counts through `CreateCountingStoreAsync`. Model it on `tests/Paramore.Brighter.Base.Test/Outbox/OutstandingCountCancellationSetup.cs`.
     - Add a second `RecordingConnectionProvider` constructor, `(IAmARelationalDbConnectionProvider inner, TrippedTopicStoreOperationCounter counter)`. Pass the counter through `RecordingDbConnection` to `RecordingDbCommand`, whose `Record()` calls `counter.Increment()` as well as recording the command. The existing constructor records only, as now. This is the SQL providers' counting boundary in T3.6, T3.22 and T3.35.
     - Nothing uses them yet. No production code changes.
   - Green before and after: `Paramore.Brighter.Base.Test` builds, and every `CircuitBreaker` test in `Paramore.Brighter.MSSQL.Tests`, `Paramore.Brighter.PostgresSQL.Tests` and `Paramore.Brighter.MySQL.Tests` passes.
-  - Covers: NFR-10 (groundwork). ADR 0093 step 1, *`IAmATrippedTopicStoreProvider`*.
+  - Covers: NFR-10 (groundwork). ADR 0094 step 1, *`IAmATrippedTopicStoreProvider`*.
   - Depends on: T2.75
-  - References: `tests/Paramore.Brighter.Base.Test/CircuitBreaker/RelationDatabaseTrippedTopicStoreTestBase.cs`, `tests/Paramore.Brighter.Base.Test/Outbox/OutstandingCountCancellationSetup.cs`, `tests/Paramore.Brighter.Base.Test/CircuitBreaker/RecordingConnectionProvider.cs`, `RecordingDbConnection.cs`, `RecordingDbCommand.cs:91`. ADR 0093 *`IAmATrippedTopicStoreProvider`*.
+  - References: `tests/Paramore.Brighter.Base.Test/CircuitBreaker/RelationDatabaseTrippedTopicStoreTestBase.cs`, `tests/Paramore.Brighter.Base.Test/Outbox/OutstandingCountCancellationSetup.cs`, `tests/Paramore.Brighter.Base.Test/CircuitBreaker/RecordingConnectionProvider.cs`, `RecordingDbConnection.cs`, `RecordingDbCommand.cs:91`. ADR 0094 *`IAmATrippedTopicStoreProvider`*.
 
 - [x] **TEST + IMPLEMENT: T3.2 - One trip store entry renders the provider interface into the circuit breaker folder**
   - **USE COMMAND**: `/tdd:test-first when a test configuration declares one trip store should render the trip store provider interface into CircuitBreaker/Generated/TrippedTopics in the circuit breaker namespace`
@@ -1917,14 +1917,14 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Test should verify:
     - A `TestConfiguration` with `Namespace` `My.Tests` and one `TrippedTopicStore` entry (a `StoreType`, a `StoreProvider`, a `Category` and a `CollectionName`, with no `Namespace` of its own) renders `IAmATrippedTopicStoreProvider.cs` into `{DestinationFolder}/CircuitBreaker/Generated/TrippedTopics/`.
     - The rendered file's namespace is `My.Tests.CircuitBreaker.TrippedTopics`, inherited from the root because the entry sets none.
-    - The interface declares `CreateStoreAsync`, `CreateStoreOverTheSameTable`, `CreateCountingStoreAsync(TrippedTopicStoreOperationCounter)`, `CountRowsAsync`, `PrepareCancellationAsync(TimeSpan holdFor)` and `DeleteStoreAsync`, as ADR 0093's provider table gives them.
+    - The interface declares `CreateStoreAsync`, `CreateStoreOverTheSameTable`, `CreateCountingStoreAsync(TrippedTopicStoreOperationCounter)`, `CountRowsAsync`, `PrepareCancellationAsync(TimeSpan holdFor)` and `DeleteStoreAsync`, as ADR 0094's provider table gives them.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Add `TrippedTopicStoreConfiguration` in `tools/Paramore.Brighter.Test.Generator/Configuration/`. It has `StoreType`, `StoreProvider`, `Namespace`, `Category` and `CollectionName`, and a defaults-from-root step like `OutboxConfiguration.WithDefaultsFrom`. Every property is a string or a value type. The gap marks arrive in T3.14.
     - Add `TrippedTopicStore` to `TestConfiguration.cs`, after `Outboxes` at `:65`.
     - Add `TrippedTopicStoreGenerator : BaseGenerator` with `GenerateAsync` over one private `Suites` description, as `OutboxGenerator.cs:88` does.
     - Add `Templates/TrippedTopics/IAmATrippedTopicStoreProvider.cs.liquid`. The case templates arrive in T3.7-T3.13.
-  - Covers: NFR-10, AC-46 (provider interface). ADR 0093 step 2, *`TrippedTopicStoreGenerator` and its templates*, *Why a new generator rather than another `OutboxGenerator` suite*.
+  - Covers: NFR-10, AC-46 (provider interface). ADR 0094 step 2, *`TrippedTopicStoreGenerator` and its templates*, *Why a new generator rather than another `OutboxGenerator` suite*.
   - Depends on: T3.1
   - References: `tools/Paramore.Brighter.Test.Generator/Configuration/TestConfiguration.cs:60-65`, `tools/Paramore.Brighter.Test.Generator/Generators/OutboxGenerator.cs:48-124`, `tools/Paramore.Brighter.Test.Generator/Generators/GenerationSuite.cs`, `tests/Paramore.Brighter.Test.Generator.Tests/OutboxGenerator/When_generating_with_single_outbox_should_emit_sync_and_async_suites.cs`.
 
@@ -1939,7 +1939,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Implementation should:
     - Add `TrippedTopicStores` (`Dictionary<string, TrippedTopicStoreConfiguration>?`) to `TestConfiguration`, after `TrippedTopicStore`.
     - In `Suites`, describe one suite per named entry. Copy each entry with `MemberwiseClone`, as `OutboxConfiguration.WithPrefix` does.
-  - Covers: NFR-10, AC-47 (one entry per trip table). ADR 0093 step 2.
+  - Covers: NFR-10, AC-47 (one entry per trip table). ADR 0094 step 2.
   - Depends on: T3.2
   - References: `tools/Paramore.Brighter.Test.Generator/Generators/OutboxGenerator.cs:100-117`, `tools/Paramore.Brighter.Test.Generator/Configuration/OutboxConfiguration.cs` (`WithPrefix`), `tests/Paramore.Brighter.Test.Generator.Tests/GeneratorPlan/When_planning_twice_should_not_change_the_configuration.cs`.
 
@@ -1952,7 +1952,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Add the `else` branch to `Suites` that logs and returns no suites, as `OutboxGenerator.cs:118-121` does.
-  - Covers: NFR-10. ADR 0093 step 2.
+  - Covers: NFR-10. ADR 0094 step 2.
   - Depends on: T3.3
   - References: `tests/Paramore.Brighter.Test.Generator.Tests/OutboxGenerator/When_generating_without_outbox_configuration_should_log_and_complete.cs`.
 
@@ -1968,7 +1968,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - Add `Plan` over the same `Suites`, as `OutboxGenerator.Plan` (`:68`) does.
     - Call `new TrippedTopicStoreGenerator(...).GenerateAsync(configuration)` in `Program.cs:90-97`, after `OutboxGenerator`.
     - Add the plan to `ExpectedFilesUnder` in `GeneratedTreeAudit.cs:158-188`.
-  - Covers: NFR-10. ADR 0093 step 2 ("a plan that matches the generated files").
+  - Covers: NFR-10. ADR 0094 step 2 ("a plan that matches the generated files").
   - Depends on: T3.4
   - References: `tools/Paramore.Brighter.Test.Generator/Program.cs:90-97`, `tests/Paramore.Brighter.Test.Generator.Tests/GeneratedFileAudit/GeneratedTreeAudit.cs:158-188`, `tests/Paramore.Brighter.Test.Generator.Tests/GeneratorPlan/When_planning_a_gateway_should_cover_every_suite_it_generates.cs`.
 
@@ -1984,7 +1984,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - `PrepareCancellationAsync` holds a row or table lock in an open transaction, as `DeadlockRowHolder` does, and releases it on dispose. Its store is over `new RecordingConnectionProvider(inner, setup's counter)` (T3.1), as `CreateCountingStoreAsync`'s is, with a command timeout that outlasts T3.13's `holdFor` of 10 seconds (for example 30 seconds). Its `ClientCancellationException` is the driver's, as the held outstanding-count stores give it: `SqlException` (`HeldMsSqlOutstandingCountStore.cs:66`), `PostgresException` and `MySqlException`.
     - `DeleteStoreAsync` drops the table and never throws.
   - Build the generator, regenerate the three projects, and build them for every target framework. The provider interface is the only file rendered under `CircuitBreaker/Generated/TrippedTopics`. The generated namespace (`{Namespace}.CircuitBreaker.TrippedTopics`) is a child of the hand-written one, so the case files that T3.7-T3.13 render beside the hand-written ones of the same name compile until T3.17-T3.19 retire the duplicates.
-  - Covers: NFR-10, AC-47 (three of the outbox test projects). ADR 0093 step 4, the provider table in *`TrippedTopicStoreGenerator` and its templates*.
+  - Covers: NFR-10, AC-47 (three of the outbox test projects). ADR 0094 step 4, the provider table in *`TrippedTopicStoreGenerator` and its templates*.
   - Depends on: T3.5
   - References: `tests/Paramore.Brighter.MSSQL.Tests/test-configuration.json`, `tests/Paramore.Brighter.PostgresSQL.Tests/test-configuration.json`, `tests/Paramore.Brighter.MySQL.Tests/test-configuration.json`, `tests/Paramore.Brighter.Base.Test/CircuitBreaker/RecordingConnectionProvider.cs`, `tests/Paramore.Brighter.Base.Test/CircuitBreaker/DeadlockRowHolder.cs`, `generate-test.sh`.
 
@@ -1999,8 +1999,8 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - 🔁 RED mutation: in `RelationDatabaseTrippedTopicStore.ToResult` (`:336`), return `null` as the prior stamp. The test must fail on the "second write returns prior t1" assertion on all three databases. Revert.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
-    - Nothing in `src`. The three stores already meet this (T2.57-T2.59). If a rendered case fails on one database, the template is wrong: fix the template, not the store (ADR 0093 *Why the suite is proven on the existing stores first*).
-  - Covers: NFR-10, NFR-11, AC-46, AC-48 (later stamp). ADR 0093 steps 3 and 4, template row 1.
+    - Nothing in `src`. The three stores already meet this (T2.57-T2.59). If a rendered case fails on one database, the template is wrong: fix the template, not the store (ADR 0094 *Why the suite is proven on the existing stores first*).
+  - Covers: NFR-10, NFR-11, AC-46, AC-48 (later stamp). ADR 0094 steps 3 and 4, template row 1.
   - Depends on: T3.6
   - References: `tests/Paramore.Brighter.MSSQL.Tests/CircuitBreaker/When_a_trip_is_written_should_keep_the_later_stamp_and_return_the_prior.cs` (the hand-written original), `src/Paramore.Brighter/CircuitBreaker/RelationDatabaseTrippedTopicStore.cs:336`.
 
@@ -2016,7 +2016,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing in `src`. Fix template defects in the template.
-  - Covers: NFR-10, NFR-11, NFR-5, AC-46, AC-48 (revive). ADR 0093 steps 3 and 4, template row 2.
+  - Covers: NFR-10, NFR-11, NFR-5, AC-46, AC-48 (revive). ADR 0094 steps 3 and 4, template row 2.
   - Depends on: T3.7
   - References: `tests/Paramore.Brighter.MSSQL.Tests/CircuitBreaker/When_a_trip_is_written_over_an_ended_row_should_revive_only_with_a_later_stamp.cs`.
 
@@ -2027,7 +2027,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Test should verify:
     - One expired `orders` row and 8 concurrent `EndExpiredAsync` calls, started together through a barrier.
     - Exactly one call returns the row. The case fails when none or more than one does.
-    - A call that throws counts as returning nothing. The template's comment states the per-backend outcome from ADR 0093 template row 3 (rolled back on the relational stores and Firestore; on MongoDb and DynamoDB the row is left ended and unannounced).
+    - A call that throws counts as returning nothing. The template's comment states the per-backend outcome from ADR 0094 template row 3 (rolled back on the relational stores and Firestore; on MongoDb and DynamoDB the row is left ended and unannounced).
   - 🔁 RED mutation, one store at a time, so every caller marks and returns the row:
     - MsSql and PostgreSql: drop the ended-at test from the end-expired `UPDATE` predicate, `EndedAt IS NULL` in `MsSqlTrippedTopicStore.cs:140` and `ended_at IS NULL` in `PostgreSqlTrippedTopicStore.cs:138`.
     - MySql: drop `` `EndedAt` IS NULL `` from `EXPIRED_ROW_PREDICATE` (`MySqlTrippedTopicStore.cs:48`), which both the candidate `SELECT` and the `SELECT ... FOR UPDATE` use. Its `UPDATE` in `MarkEndedAsync` has no `EndedAt` predicate.
@@ -2035,7 +2035,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing in `src`. Fix template defects in the template.
-  - Covers: NFR-10, NFR-11, NFR-5, FR-4.4, AC-46, AC-48 (racing end). ADR 0093 steps 3 and 4, template row 3. Risk "the Spanner emulator runs one read-write transaction at a time" (the throw-counts-as-nothing rule).
+  - Covers: NFR-10, NFR-11, NFR-5, FR-4.4, AC-46, AC-48 (racing end). ADR 0094 steps 3 and 4, template row 3. Risk "the Spanner emulator runs one read-write transaction at a time" (the throw-counts-as-nothing rule).
   - Depends on: T3.8
   - References: `tests/Paramore.Brighter.MSSQL.Tests/CircuitBreaker/When_readers_race_over_an_expired_row_should_end_it_for_exactly_one_caller.cs`.
 
@@ -2052,7 +2052,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing in `src`. Fix template defects in the template.
-  - Covers: NFR-10, NFR-11, FR-10.6, FR-4.4 (a read never ends an entry), AC-46, AC-48 (live read, no delete). ADR 0093 steps 3 and 4, template row 4.
+  - Covers: NFR-10, NFR-11, FR-10.6, FR-4.4 (a read never ends an entry), AC-46, AC-48 (live read, no delete). ADR 0094 steps 3 and 4, template row 4.
   - Depends on: T3.9
   - References: `tests/Paramore.Brighter.MSSQL.Tests/CircuitBreaker/When_a_live_read_runs_should_change_nothing_and_not_return_an_expired_row.cs`, `When_expired_trips_are_ended_should_mark_the_row_and_never_delete_it.cs`.
 
@@ -2072,7 +2072,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing in `src`. Fix template defects in the template.
-  - Covers: NFR-10, NFR-11, FR-10.3, FR-10.10 (compile-time `StoreType` check), AC-46, AC-49. ADR 0093 steps 3 and 4, template row 5, *How the suite is generated and enforced* (the restart case's two checks).
+  - Covers: NFR-10, NFR-11, FR-10.3, FR-10.10 (compile-time `StoreType` check), AC-46, AC-49. ADR 0094 steps 3 and 4, template row 5, *How the suite is generated and enforced* (the restart case's two checks).
   - Depends on: T3.10
   - References: `src/Paramore.Brighter.Outbox.MsSql/MsSqlTrippedTopicStore.cs:158-186`.
 
@@ -2089,7 +2089,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing in `src`. Fix template defects in the template.
-  - Covers: NFR-10, NFR-11, FR-10.7, NFR-2, AC-46, AC-50. ADR 0093 steps 3 and 4, template row 6. Risk "a provider counts operations at the wrong boundary".
+  - Covers: NFR-10, NFR-11, FR-10.7, NFR-2, AC-46, AC-50. ADR 0094 steps 3 and 4, template row 6. Risk "a provider counts operations at the wrong boundary".
   - Depends on: T3.11
   - References: `tests/Paramore.Brighter.Base.Test/CircuitBreaker/RecordingConnectionProvider.cs`.
 
@@ -2108,7 +2108,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing in `src`. Fix template defects in the template.
-  - Covers: NFR-10, NFR-11, FR-10.5, NFR-3, AC-46, AC-51. ADR 0093 steps 3 and 4, template row 7.
+  - Covers: NFR-10, NFR-11, FR-10.5, NFR-3, AC-46, AC-51. ADR 0094 steps 3 and 4, template row 7.
   - Depends on: T3.12
   - References: `src/Paramore.Brighter/CircuitBreaker/RelationDatabaseTrippedTopicStore.cs:81,:300`, `tests/Paramore.Brighter.Base.Test/Outbox/OutstandingCountCancellationOutboxBaseTests.cs`.
 
@@ -2122,18 +2122,18 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Add the seven `int?` gap properties to `TrippedTopicStoreConfiguration`, and the `Skip` branch to each case template, using the wording of `OutstandingCountAgeGap`.
-  - Covers: NFR-10, AC-46, AC-47 ("a skipped case names a tracked issue"). ADR 0093 step 2 ("gap marks rendering `Skip`"), *How the suite is generated and enforced*.
+  - Covers: NFR-10, AC-46, AC-47 ("a skipped case names a tracked issue"). ADR 0094 step 2 ("gap marks rendering `Skip`"), *How the suite is generated and enforced*.
   - Depends on: T3.13
   - References: `tools/Paramore.Brighter.Test.Generator/Configuration/OutboxConfiguration.cs:104-116`, `tests/Paramore.Brighter.Test.Generator.Tests/OutboxGenerator/When_an_outstanding_count_gap_is_marked_should_render_a_deferred_skip.cs`.
 
 - [x] **DOC: T3.15 - Describe the TrippedTopics suite in generated_tests.md**
   - In `.agent_instructions/generated_tests.md`, beside the `OutstandingCount` section:
     - Add `CircuitBreaker/Generated/TrippedTopics` to the *Architecture* tree.
-    - Add a **TrippedTopics** row set to *Templates*: the provider interface and the seven cases, one line each, as ADR 0093's template table gives them.
+    - Add a **TrippedTopics** row set to *Templates*: the provider interface and the seven cases, one line each, as ADR 0094's template table gives them.
     - Add the `TrippedTopicStore` / `TrippedTopicStores` fields and the seven gap marks to *Configuration*.
     - Add a *Trip Store Provider Pattern* subsection: one entry per trip table, not per outbox variant; the six provider members; the counting boundary per backend; `PrepareCancellationAsync` and the setup's counter and `ClientCancellationException`.
     - Add the trip store projects to *Projects Using the Generator*, and `Templates/TrippedTopics/` to *Step 1* of *How to Modify Generated Tests*.
-  - Covers: AC-46 (the description). NFR-10. ADR 0093 step 3.
+  - Covers: AC-46 (the description). NFR-10. ADR 0094 step 3.
   - Depends on: T3.14
   - References: `.agent_instructions/generated_tests.md:9-48,:97-135,:347-370,:437-445`.
 
@@ -2143,7 +2143,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Run the MSSQL, PostgresSQL and MySQL test projects against their containers (`/test-infra:run-tests`) on every test target framework. All seven generated cases pass with no gap mark on all three databases, and every hand-written `CircuitBreaker` test still passes.
   - Confirm that no file under `src/` changed in Phase 3a (NFR-11: `IAmATrippedTopicStore`, `RelationDatabaseTrippedTopicStore` and the three stores keep their shape).
   - This is the risk mitigation for "a template defect is read as a store defect". No new store starts until this task is ticked.
-  - Covers: NFR-10, NFR-11, NFR-12, AC-47 (three projects). ADR 0093 step 4, *Why the suite is proven on the existing stores first*, Risk row 1.
+  - Covers: NFR-10, NFR-11, NFR-12, AC-47 (three projects). ADR 0094 step 4, *Why the suite is proven on the existing stores first*, Risk row 1.
   - Depends on: T3.15
   - References: `generate-test.sh`, `tests/Paramore.Brighter.Test.Generator.Tests/GeneratedFileAudit/`.
 
@@ -2156,7 +2156,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - Keep every backend-specific case: microsecond stamp, repeated topic, deadlock retry and non-deadlock failure, command timeout rounding and default, purge, no-`DELETE`, unsafe name, shared and closed connection, schema, overlapping batches, and both breaker acceptance tests.
     - Record each deletion and each kept candidate, with the reason, in the commit message. One commit for this backend.
   - Green before and after: the MSSQL generated `TrippedTopics` suite and every remaining test in `tests/Paramore.Brighter.MSSQL.Tests/CircuitBreaker/`, on net10.0 and net9.0.
-  - Covers: NFR-10 (the retirement decision, per backend). ADR 0093 step 5, the retirement rule in *How the suite is generated and enforced*.
+  - Covers: NFR-10 (the retirement decision, per backend). ADR 0094 step 5, the retirement rule in *How the suite is generated and enforced*.
   - Depends on: T3.16
   - References: `tests/Paramore.Brighter.MSSQL.Tests/CircuitBreaker/`.
 
@@ -2164,7 +2164,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **USE COMMAND**: `/refactor:tidy-first delete each hand-written PostgreSql trip store case whose generated TrippedTopics case is green on PostgreSQL and asserts the same thing`
   - Change: as T3.17, for `tests/Paramore.Brighter.PostgresSQL.Tests/CircuitBreaker/`, in its own commit.
   - Green before and after: the PostgresSQL generated `TrippedTopics` suite and every remaining test in `tests/Paramore.Brighter.PostgresSQL.Tests/CircuitBreaker/`.
-  - Covers: NFR-10. ADR 0093 step 5.
+  - Covers: NFR-10. ADR 0094 step 5.
   - Depends on: T3.17
   - References: `tests/Paramore.Brighter.PostgresSQL.Tests/CircuitBreaker/`.
 
@@ -2172,7 +2172,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **USE COMMAND**: `/refactor:tidy-first delete each hand-written MySql trip store case whose generated TrippedTopics case is green on MySQL and asserts the same thing`
   - Change: as T3.17, for `tests/Paramore.Brighter.MySQL.Tests/CircuitBreaker/`, in its own commit. The Core in-memory store cases stay, because no outbox project renders the in-memory store.
   - Green before and after: the MySQL generated `TrippedTopics` suite and every remaining test in `tests/Paramore.Brighter.MySQL.Tests/CircuitBreaker/`.
-  - Covers: NFR-10. ADR 0093 step 5.
+  - Covers: NFR-10. ADR 0094 step 5.
   - Depends on: T3.18
   - References: `tests/Paramore.Brighter.MySQL.Tests/CircuitBreaker/`.
 
@@ -2183,8 +2183,8 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - Run `SELECT sqlite_version()` from `tests/Paramore.Brighter.Sqlite.Tests` on each test target framework.
     - Run one `INSERT ... ON CONFLICT (Topic) DO UPDATE SET ... RETURNING ...` against a temporary file.
     - Confirm from `Directory.Packages.props:88-89` and the restore graph that `Paramore.Brighter.Outbox.Sqlite` (`netstandard2.0;net8.0;net9.0;net10.0`) gets the same native bundle on every target.
-  - Record the versions in the commit message (`chore:`, no code change). If any target is below 3.35, stop and ask: ADR 0093 rejects alternative 10 (probe then upsert in `BEGIN IMMEDIATE`), so a lower version reopens the design.
-  - Covers: FR-10.4 (precondition). ADR 0093 *Why the Sqlite upsert needs no probe*, and the requirements' last *Additional Context* bullet (Sqlite: how the upsert returns the prior stamp).
+  - Record the versions in the commit message (`chore:`, no code change). If any target is below 3.35, stop and ask: ADR 0094 rejects alternative 10 (probe then upsert in `BEGIN IMMEDIATE`), so a lower version reopens the design.
+  - Covers: FR-10.4 (precondition). ADR 0094 *Why the Sqlite upsert needs no probe*, and the requirements' last *Additional Context* bullet (Sqlite: how the upsert returns the prior stamp).
   - Depends on: T3.16
   - References: `Directory.Packages.props:88-89`, `src/Paramore.Brighter.Outbox.Sqlite/Paramore.Brighter.Outbox.Sqlite.csproj`, `src/Directory.Build.props:42`.
 
@@ -2194,7 +2194,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - Move `AbandonedReads`, `Abandon` and `EndsBeforeCancellationAsync`, and the offload-or-inline decision in `ReadFromStoreAsync` (`SqliteOutbox.cs:113-171`), into one internal type in `src/Paramore.Brighter.Outbox.Sqlite/`. Suggested name: `SqliteAbandonOnCancelGuard`. It runs a call on the thread pool, stops waiting when the token is cancelled, observes the abandoned task, and makes a later call wait for an abandoned one.
     - Keep the inline path for a token that cannot be cancelled, as `SqliteOutbox` has it today, so a `CancellationToken.None` read still runs inline. No new option or branch is added here; T3.23 adds the always-offload option with the test that needs it.
   - Green before and after: all of `tests/Paramore.Brighter.Sqlite.Tests/Outbox/`, generated and hand-written, the outstanding-count cancellation cases included, on every test target framework. Build `Paramore.Brighter.Outbox.Sqlite` for `netstandard2.0`, `net8.0`, `net9.0` and `net10.0`.
-  - Covers: FR-10.5 (groundwork). ADR 0093 step 6, *Why Sqlite work runs on the thread pool*, *Where each type is touched* (`SqliteOutbox` row).
+  - Covers: FR-10.5 (groundwork). ADR 0094 step 6, *Why Sqlite work runs on the thread pool*, *Where each type is touched* (`SqliteOutbox` row).
   - Depends on: T3.16
   - References: `src/Paramore.Brighter.Outbox.Sqlite/SqliteOutbox.cs:113-171`.
 
@@ -2217,7 +2217,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - Read live: one `SELECT`.
     - Override `AddStampParameter` (`RelationDatabaseTrippedTopicStore.cs:225`) and `ReadStamp` (`:349`) to bind and read UTC ticks as `INTEGER`.
     - Run every call through T3.21's guard. T3.23 adds always-offload.
-  - Covers: FR-10, FR-10.1, FR-10.2, FR-10.3, FR-10.4, FR-10.5, NFR-10, AC-47 (Sqlite), AC-48, AC-49, AC-50, AC-51. ADR 0093 step 7, the Sqlite rows of both store tables, *Why UTC ticks where the native time type is not exact*, *`SqliteTrippedTopicStore` and `SpannerTrippedTopicStore`*.
+  - Covers: FR-10, FR-10.1, FR-10.2, FR-10.3, FR-10.4, FR-10.5, NFR-10, AC-47 (Sqlite), AC-48, AC-49, AC-50, AC-51. ADR 0094 step 7, the Sqlite rows of both store tables, *Why UTC ticks where the native time type is not exact*, *`SqliteTrippedTopicStore` and `SpannerTrippedTopicStore`*.
   - Depends on: T3.20, T3.21, T3.16
   - References: `src/Paramore.Brighter/CircuitBreaker/RelationDatabaseTrippedTopicStore.cs:44,:127-147,:225,:349`, `src/Paramore.Brighter.Outbox.PostgreSql/PostgreSqlTrippedTopicStore.cs` (the `CASE` rules), `src/Paramore.Brighter.Outbox.Sqlite/SqliteOutboxBuilder.cs` (`GetDDL` pattern), `tests/Paramore.Brighter.Sqlite.Tests/test-configuration.json`.
 
@@ -2231,7 +2231,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Add an option to T3.21's guard (for example `offloadUncancellableCalls`) that offloads a call whose token cannot be cancelled, and makes that call wait behind an abandoned one as a cancellable call does. `SqliteOutbox` leaves it off, so its behaviour is unchanged; `SqliteTrippedTopicStore` turns it on.
-  - Covers: FR-10.5, NFR-3. ADR 0093 *Why Sqlite work runs on the thread pool* (second paragraph), the Sqlite cancellation cell of the property-5 table.
+  - Covers: FR-10.5, NFR-3. ADR 0094 *Why Sqlite work runs on the thread pool* (second paragraph), the Sqlite cancellation cell of the property-5 table.
   - Depends on: T3.22
   - References: `src/Paramore.Brighter.Outbox.Sqlite/SqliteOutbox.cs:118-122` (the inline path the store must not take), `src/Paramore.Brighter/CircuitBreaker/IAmATrippedTopicStore.cs`.
 
@@ -2248,7 +2248,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing.
-  - Covers: FR-10.5, NFR-3, AC-51 (Sqlite: a cancelled call blocked on the lock ends with the cancellation). ADR 0093 *Why Sqlite work runs on the thread pool* (the wait behind an abandoned call), the Sqlite cancellation cell of the property-5 table.
+  - Covers: FR-10.5, NFR-3, AC-51 (Sqlite: a cancelled call blocked on the lock ends with the cancellation). ADR 0094 *Why Sqlite work runs on the thread pool* (the wait behind an abandoned call), the Sqlite cancellation cell of the property-5 table.
   - Depends on: T3.23
   - References: `src/Paramore.Brighter.Outbox.Sqlite/SqliteOutbox.cs:124-127` (the wait before a call starts).
 
@@ -2263,7 +2263,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Override `IsDeadlock` (`RelationDatabaseTrippedTopicStore.cs:172`) to return true only for a `SqliteException` whose `SqliteExtendedErrorCode` is 517.
-  - Covers: FR-10.4. ADR 0093 step 7, *`SqliteTrippedTopicStore` and `SpannerTrippedTopicStore`* (`IsDeadlock` row and the plain `SQLITE_BUSY` note), Key Components "retries a stale WAL snapshot".
+  - Covers: FR-10.4. ADR 0094 step 7, *`SqliteTrippedTopicStore` and `SpannerTrippedTopicStore`* (`IsDeadlock` row and the plain `SQLITE_BUSY` note), Key Components "retries a stale WAL snapshot".
   - Depends on: T3.22
   - References: `src/Paramore.Brighter/CircuitBreaker/RelationDatabaseTrippedTopicStore.cs:151-172`, `tests/Paramore.Brighter.MSSQL.Tests/CircuitBreaker/When_the_mssql_trip_store_fails_for_a_reason_other_than_a_deadlock_should_throw_without_retrying.cs`.
 
@@ -2278,7 +2278,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing. T3.24 retries only 517, and the base applies the command timeout.
-  - Covers: FR-10.4, NFR-3. ADR 0093 step 7 ("a held write lock that ends at the command timeout without a retry"), the Sqlite cancellation cell ("A blocked step ends at the command timeout"), Consequences Negative (one writer).
+  - Covers: FR-10.4, NFR-3. ADR 0094 step 7 ("a held write lock that ends at the command timeout without a retry"), the Sqlite cancellation cell ("A blocked step ends at the command timeout"), Consequences Negative (one writer).
   - Depends on: T3.24
   - References: `src/Paramore.Brighter/CircuitBreaker/RelationDatabaseTrippedTopicStore.cs` (command timeout rounding).
 
@@ -2293,7 +2293,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Add the constructor `(IAmARelationalDatabaseConfiguration configuration, string tableName = "BrighterTrippedTopics", TimeSpan? commandTimeout = null)`, which builds a `SqliteConnectionProvider` as `SqliteOutbox`'s one-argument constructor does.
-  - Covers: FR-10.2, FR-10.3, AC-49. ADR 0093 step 7 ("two processes over one file"), *Why a store per outbox, and not per lock provider*, the constructor rows of *`SqliteTrippedTopicStore` and `SpannerTrippedTopicStore`*. Alternative 3.
+  - Covers: FR-10.2, FR-10.3, AC-49. ADR 0094 step 7 ("two processes over one file"), *Why a store per outbox, and not per lock provider*, the constructor rows of *`SqliteTrippedTopicStore` and `SpannerTrippedTopicStore`*. Alternative 3.
   - Depends on: T3.22
   - References: `src/Paramore.Brighter.Outbox.Sqlite/SqliteOutbox.cs` (one-argument constructor).
 
@@ -2307,7 +2307,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Add `public static string GetPurgeSql(string tableName)`.
-  - Covers: FR-10.6. ADR 0093 step 7, the Sqlite row of *How trip rows are removed* and rule 7.
+  - Covers: FR-10.6. ADR 0094 step 7, the Sqlite row of *How trip rows are removed* and rule 7.
   - Depends on: T3.22
   - References: `tests/Paramore.Brighter.MSSQL.Tests/CircuitBreaker/When_the_mssql_purge_runs_should_delete_only_marked_rows_older_than_the_cutoff.cs`.
 
@@ -2320,7 +2320,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Guard `GetDDL` and `GetPurgeSql` with `Identifiers.AssertSafe`. The constructors use the base's `RequireSafeNames` (`RelationDatabaseTrippedTopicStore.cs:260`).
-  - Covers: FR-10A.6. ADR 0093 Scope FR-10A.6, the error column of *`SqliteTrippedTopicStore` and `SpannerTrippedTopicStore`*.
+  - Covers: FR-10A.6. ADR 0094 Scope FR-10A.6, the error column of *`SqliteTrippedTopicStore` and `SpannerTrippedTopicStore`*.
   - Depends on: T3.27
   - References: `tests/Paramore.Brighter.MSSQL.Tests/CircuitBreaker/When_the_mssql_trip_store_is_given_an_unsafe_name_should_throw.cs`.
 
@@ -2337,7 +2337,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing. The store creates no schema, and the breaker's fallback is Phase 2's.
-  - Covers: FR-10A.5, FR-5, AC-54 (Sqlite). ADR 0093 step 7, the property-5 table's missing-table column and the paragraph after it.
+  - Covers: FR-10A.5, FR-5, AC-54 (Sqlite). ADR 0094 step 7, the property-5 table's missing-table column and the paragraph after it.
   - Depends on: T3.22
   - AC-54's "the sweep and the publish continue" and FR-10A.5's investigate check are store-independent, and the Phase 2 Core tests hold them for any failing store: `Sweeping/When_the_trip_store_cannot_be_read_during_a_sweep_should_use_the_fallback_view_and_complete.cs` (the sweep completes), `CircuitBreaker/Distributed/When_a_request_only_instance_cannot_write_a_trip_should_log_a_warning_and_keep_the_message.cs` (the publish continues) and `Sweeping/When_the_shared_breaker_is_using_its_fallback_view_should_report_store_unavailable.cs` (`tripped_topics_store_unavailable`). This task and its copies (T3.39, T3.57, T3.69, T3.72) add the real-backend part: the named error reaches the fallback.
   - References: `tests/Paramore.Brighter.Core.Tests/Sweeping/When_the_trip_store_cannot_be_read_during_a_sweep_should_use_the_fallback_view_and_complete.cs`, ADR 0089 amendment of 2026-11-16 (Warning once per failure type).
@@ -2355,7 +2355,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Implementation should:
     - Add `SqliteTrippedTopicsMigrationCatalog(string tableName)` deriving from `TrippedTopicsMigrationCatalog` with no schema. Its version 1 migration is `SqliteTrippedTopicStore.GetDDL(tableName)`.
     - Add `AddSqliteTrippedTopics(this BoxProvisioningOptions options, IAmARelationalDatabaseConfiguration configuration, string tableName = "BrighterTrippedTopics", bool enableWalMode = true)` beside `SqliteBoxProvisioningExtensions.cs:48`, modelled on `MsSqlBoxProvisioningExtensions.cs:154-171`, over a `SqliteBoxMigrationRunner`.
-  - Covers: FR-10.9, FR-10A, FR-10A.1, AC-52 (Sqlite). ADR 0093 step 8, *How each table is provisioned*, *The provisioning extensions and the Sqlite catalog*.
+  - Covers: FR-10.9, FR-10A, FR-10A.1, AC-52 (Sqlite). ADR 0094 step 8, *How each table is provisioned*, *The provisioning extensions and the Sqlite catalog*.
   - Depends on: T3.22
   - References: `src/Paramore.Brighter.BoxProvisioning.Sqlite/SqliteBoxProvisioningExtensions.cs:48`, `src/Paramore.Brighter.BoxProvisioning.MsSql/MsSqlBoxProvisioningExtensions.cs:154-171`, `src/Paramore.Brighter.BoxProvisioning.MsSql/MsSqlTrippedTopicsMigrationCatalog.cs`, `tests/Paramore.Brighter.Sqlite.Tests/BoxProvisioning/When_sqlite_outbox_provisioner_runs_on_fresh_database_it_should_create_outbox_table.cs`.
 
@@ -2369,14 +2369,14 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Add `BoxType.TrippedTopics => "TripTime"` to `SqliteBoxDetectionHelper.cs:191-196`.
-  - Covers: FR-10A.1, AC-52. ADR 0093 step 8, *How each table is provisioned* (`DiscriminatorFor` gains `TripTime`).
+  - Covers: FR-10A.1, AC-52. ADR 0094 step 8, *How each table is provisioned* (`DiscriminatorFor` gains `TripTime`).
   - Depends on: T3.30
   - References: `src/Paramore.Brighter.BoxProvisioning.Sqlite/SqliteBoxDetectionHelper.cs:191-196`, `tests/Paramore.Brighter.Sqlite.Tests/BoxProvisioning/When_sqlite_outbox_provisioner_finds_existing_table_without_history_it_should_bootstrap.cs`.
 
 - [x] **PROJECT: T3.32 - Phase 3b verification: Sqlite**
   - Regenerate. Run `tests/Paramore.Brighter.Sqlite.Tests` on every test target framework, and the generator tests including both tree audits. Build `Paramore.Brighter.Outbox.Sqlite` and `Paramore.Brighter.BoxProvisioning.Sqlite` for every target, `netstandard2.0` included.
   - Confirm that every new test has `Category` `Sqlite`, so it runs in the CI job that already runs the Sqlite tests. Confirm that no gap mark is set, or that each one names a tracked issue.
-  - Covers: NFR-12, AC-47 (Sqlite), FR-10.2 (no new package). ADR 0093 phase B.
+  - Covers: NFR-12, AC-47 (Sqlite), FR-10.2 (no new package). ADR 0094 phase B.
   - Depends on: T3.23-T3.31
   - References: `.github/workflows/ci.yml`.
 
@@ -2388,14 +2388,14 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - Run `INSERT ... THEN RETURN ...`.
     - Run an `UPDATE` whose later `SET` expressions read `TripTime` and `EndedAt` after an earlier `SET` assigns them, and confirm they read the **old** row's values.
   - Record the results in the commit message (`chore:`). If `THEN RETURN` is unsupported, or `SET` reads assigned values, stop and ask before T3.35: the ADR's write depends on both (*Why Spanner uses `UPDATE ... THEN RETURN` rather than `INSERT OR UPDATE`*; Risk "`SET` expressions on Spanner read assigned values, not the old row").
-  - Covers: FR-10.4 (precondition). ADR 0093 Risks row 9, and the requirements' last *Additional Context* bullet (Spanner: `INSERT OR UPDATE` and `THEN RETURN`).
+  - Covers: FR-10.4 (precondition). ADR 0094 Risks row 9, and the requirements' last *Additional Context* bullet (Spanner: `INSERT OR UPDATE` and `THEN RETURN`).
   - Depends on: T3.16
   - References: `setup-spanner-emulator.sh`, `tests/Paramore.Brighter.Gcp.Tests/Spanner/SpannerTestHelper.cs`.
 
 - [x] **PROJECT: T3.34 - Check that a SpannerParameter accepts the base's DbType.String topic parameter**
   - Against the emulator, create a `SpannerCommand` through `connection.CreateCommand()`, and add a parameter as `RelationDatabaseTrippedTopicStore.AddParameter` does (`:193`, `DbType.String`, `:211`). Confirm that it binds to a `STRING(255)` column in `WHERE` and in `VALUES`.
   - If it binds, record that in the commit message (`chore:`) and skip T3.34a. If it does not, T3.34a runs.
-  - Covers: NFR-11. ADR 0093 step 11, *Where each type is touched* (the `RelationDatabaseTrippedTopicStore` exception).
+  - Covers: NFR-11. ADR 0094 step 11, *Where each type is touched* (the `RelationDatabaseTrippedTopicStore` exception).
   - Depends on: T3.33
   - References: `src/Paramore.Brighter/CircuitBreaker/RelationDatabaseTrippedTopicStore.cs:193-211`.
 
@@ -2409,7 +2409,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Implementation should:
     - Add the smallest protected virtual hook to `RelationDatabaseTrippedTopicStore` (for example `AddTopicParameter`, defaulting to today's `DbType.String`). Change no public member.
     - Re-run the MSSQL, PostgresSQL and MySQL `CircuitBreaker` suites, generated and hand-written, before committing (NFR-11).
-  - Covers: NFR-11, FR-10.4. ADR 0093 step 11.
+  - Covers: NFR-11, FR-10.4. ADR 0094 step 11.
   - Depends on: T3.34 (only when it finds the quirk)
   - References: `src/Paramore.Brighter/CircuitBreaker/RelationDatabaseTrippedTopicStore.cs:207-226`.
 
@@ -2432,7 +2432,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - End expired: one `UPDATE ... WHERE EndedAt IS NULL AND TripTime <= @cutoff THEN RETURN Topic, TripTime` in a read-write transaction.
     - Read live: one single-use `SELECT`.
     - Override `AddStampParameter` and `ReadStamp` for a UTC `Timestamp`. Pass the token and the command timeout to every call. When the token is already cancelled, throw `OperationCanceledException` inside the async path before the first backend call, so the returned task ends cancelled and the call does not throw synchronously (T3.13's not-held branch).
-  - Covers: FR-10, FR-10.1, FR-10.2, FR-10.3, FR-10.4, FR-10.5 (partly: not-held branch), NFR-10, NFR-12, AC-47 (Spanner), AC-48, AC-49, AC-50, AC-51 (partly: not-held branch). ADR 0093 step 9, the Spanner rows of both store tables. Risk row 2.
+  - Covers: FR-10, FR-10.1, FR-10.2, FR-10.3, FR-10.4, FR-10.5 (partly: not-held branch), NFR-10, NFR-12, AC-47 (Spanner), AC-48, AC-49, AC-50, AC-51 (partly: not-held branch). ADR 0094 step 9, the Spanner rows of both store tables. Risk row 2.
   - Depends on: T3.34 (and T3.34a if it ran), T3.16
   - References: `src/Paramore.Brighter.Outbox.Spanner/SpannerOutboxBuilder.cs` (`GetDDL`, `GetCausationIndexDDL`), `src/Paramore.Brighter.Outbox.MsSql/MsSqlTrippedTopicStore.cs` (the `CASE` rules), `tests/Paramore.Brighter.Gcp.Tests/test-configuration.json`, `tests/Paramore.Brighter.Gcp.Tests/Spanner/SpannerTestHelper.cs`.
 
@@ -2448,7 +2448,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Override `IsDeadlock` to return true for an `RpcException` with `StatusCode.Aborted` (the test injects it) and for a `SpannerException` with `ErrorCode.Aborted`.
-  - Covers: FR-10.4. ADR 0093 step 9, *Why Spanner uses `UPDATE ... THEN RETURN`* (two first trips abort, retried once), the `IsDeadlock` row.
+  - Covers: FR-10.4. ADR 0094 step 9, *Why Spanner uses `UPDATE ... THEN RETURN`* (two first trips abort, retried once), the `IsDeadlock` row.
   - Depends on: T3.35
   - References: `src/Paramore.Brighter/CircuitBreaker/RelationDatabaseTrippedTopicStore.cs:151-172`.
 
@@ -2462,7 +2462,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Add `public static string GetPurgeSql(string tableName)`.
-  - Covers: FR-10.6. ADR 0093 step 9, the Spanner row of *How trip rows are removed*, rule 7.
+  - Covers: FR-10.6. ADR 0094 step 9, the Spanner row of *How trip rows are removed*, rule 7.
   - Depends on: T3.35
   - References: `tests/Paramore.Brighter.MSSQL.Tests/CircuitBreaker/When_the_mssql_purge_runs_should_delete_only_marked_rows_older_than_the_cutoff.cs`.
 
@@ -2475,7 +2475,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Guard the three static scripts with `Identifiers.AssertSafe`.
-  - Covers: FR-10A.6. ADR 0093 Scope FR-10A.6.
+  - Covers: FR-10A.6. ADR 0094 Scope FR-10A.6.
   - Depends on: T3.37
   - References: `tests/Paramore.Brighter.MSSQL.Tests/CircuitBreaker/When_the_mssql_trip_store_is_given_an_unsafe_name_should_throw.cs`.
 
@@ -2489,7 +2489,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing.
-  - Covers: FR-10A.5, FR-5, AC-54 (Spanner). ADR 0093 step 9, the property-5 missing-table column.
+  - Covers: FR-10A.5, FR-5, AC-54 (Spanner). ADR 0094 step 9, the property-5 missing-table column.
   - Depends on: T3.35
   - References: T3.29.
 
@@ -2505,15 +2505,15 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Implementation should:
     - Add `BoxType.TrippedTopics => 1` to `LatestVersionFor` (`SpannerBoxMigrationRunner.cs:182-187`), and `BoxType.TrippedTopics => [SpannerTrippedTopicStore.GetDDL(tableName), SpannerTrippedTopicStore.GetIndexDDL(tableName)]` to `BuildBoxDdl` (`:205-214`). There is no catalog, because the runner is fresh-only (ADR 0057).
     - Add `AddSpannerTrippedTopics(this BoxProvisioningOptions options, IAmARelationalDatabaseConfiguration configuration, string tableName = "BrighterTrippedTopics")` beside `SpannerBoxProvisioningExtensions.cs:40`.
-  - Covers: FR-10.9, FR-10A, FR-10A.1, AC-52 (Spanner). ADR 0093 step 10, *How each table is provisioned*, *The provisioning extensions and the Sqlite catalog*.
+  - Covers: FR-10.9, FR-10A, FR-10A.1, AC-52 (Spanner). ADR 0094 step 10, *How each table is provisioned*, *The provisioning extensions and the Sqlite catalog*.
   - Depends on: T3.35
   - References: `src/Paramore.Brighter.BoxProvisioning.Spanner/SpannerBoxMigrationRunner.cs:182-187,:205-214`, `src/Paramore.Brighter.BoxProvisioning.Spanner/SpannerBoxProvisioningExtensions.cs:40`, `tests/Paramore.Brighter.Gcp.Tests/Spanner/BoxProvisioning/When_spanner_fresh_install_runs_it_should_create_table_and_stamp_v_latest_and_skip_duplicate_history_insert.cs`. `docs/adr/0057-box-schema-versioning-and-migrations.md`.
 
 - [x] **PROJECT: T3.41 - Phase 3c verification: Spanner, locally against the emulator**
-  - Regenerate. Run `dotnet test tests/Paramore.Brighter.Gcp.Tests --filter "Category=Spanner"` locally against the emulator, covering the generated `Spanner` trip suite, every `Spanner/CircuitBreaker` test and `Spanner/BoxProvisioning`. No CI job runs these (`.github/workflows/ci.yml:872`), and none is added (NFR-12, ADR 0093 alternative 13).
+  - Regenerate. Run `dotnet test tests/Paramore.Brighter.Gcp.Tests --filter "Category=Spanner"` locally against the emulator, covering the generated `Spanner` trip suite, every `Spanner/CircuitBreaker` test and `Spanner/BoxProvisioning`. No CI job runs these (`.github/workflows/ci.yml:872`), and none is added (NFR-12, ADR 0094 alternative 13).
   - If T3.34a ran, also re-run the MSSQL, PostgresSQL and MySQL `CircuitBreaker` suites.
   - Build `Paramore.Brighter.Outbox.Spanner` and `Paramore.Brighter.BoxProvisioning.Spanner` for every target.
-  - Covers: NFR-12 (Spanner exception), AC-47 (Spanner), NFR-11. ADR 0093 phase C, Risk "Spanner trip tests run in no CI job".
+  - Covers: NFR-12 (Spanner exception), AC-47 (Spanner), NFR-11. ADR 0094 phase C, Risk "Spanner trip tests run in no CI job".
   - Depends on: T3.36-T3.40
   - References: `.github/workflows/ci.yml:872`, `setup-spanner-emulator.sh`.
 
@@ -2529,7 +2529,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Add `MongoDbCollectionConfiguration? TrippedTopics { get; set; }` to `IAmAMongoDbConfiguration` (after `Locking`, `:63`) and to `MongoDbConfiguration` (after `:62`), as `OutstandingCountTimeout` was added. This is source-breaking for an outside implementation (T3.94).
-  - Covers: FR-10A.2, FR-10.2. ADR 0093 step 12, *How each table is provisioned* (MongoDb), alternative 12.
+  - Covers: FR-10A.2, FR-10.2. ADR 0094 step 12, *How each table is provisioned* (MongoDb), alternative 12.
   - Depends on: T3.16
   - References: `src/Paramore.Brighter.MongoDb/IAmAMongoDbConfiguration.cs:49-73`, `src/Paramore.Brighter.MongoDb/MongoDbConfiguration.cs:56-66`.
 
@@ -2542,7 +2542,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Change the `Validate` failure in `BaseMongoDb.cs:122-125` to name `CollectionConfiguration.Name`. This is a behavioural change to the message (T3.94).
-  - Covers: FR-10A.5, AC-53 ("fails naming the collection"). ADR 0093 step 13, *Where each type is touched* (`BaseMongoDb<T>` row).
+  - Covers: FR-10A.5, AC-53 ("fails naming the collection"). ADR 0094 step 13, *Where each type is touched* (`BaseMongoDb<T>` row).
   - Depends on: T3.42
   - References: `src/Paramore.Brighter.MongoDb/BaseMongoDb.cs:79-129`.
 
@@ -2559,7 +2559,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Implementation should:
     - Add a protected async resolution beside `Collection` (`BaseMongoDb.cs:75`) that uses the driver's async calls (`ListCollectionNamesAsync`, `CreateCollectionAsync`, `Indexes.CreateOneAsync`) and caches the result.
     - The existing outbox, inbox and locking tests stay green.
-  - Covers: FR-10.5, FR-10A.2. ADR 0093 step 13, the MongoDb cancellation cell, Risk "a first resolution of a MongoDb collection blocks the sweeper".
+  - Covers: FR-10.5, FR-10A.2. ADR 0094 step 13, the MongoDb cancellation cell, Risk "a first resolution of a MongoDb collection blocks the sweeper".
   - Depends on: T3.43
   - References: `src/Paramore.Brighter.MongoDb/BaseMongoDb.cs:75-129`, `tests/Paramore.Brighter.MongoDb.Tests/When_resolving_an_existing_collection_with_ttl_should_ensure_the_index.cs`.
 
@@ -2575,13 +2575,13 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - All seven generated cases pass. RED first: the store type does not exist.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
-    - Add `TrippedTopicDocument : IMongoDbCollectionTTL`, with the fields from ADR 0093's table: `_id` topic, `TripTime` and `PriorTripTime` as int64 ticks, `EndedAt`, `ClaimToken`, `ClaimedTripTime`, `TimeStamp` as `DateTimeOffset` with `[BsonRepresentation(BsonType.DateTime)]`, and `ExpireAfterSeconds` always null.
+    - Add `TrippedTopicDocument : IMongoDbCollectionTTL`, with the fields from ADR 0094's table: `_id` topic, `TripTime` and `PriorTripTime` as int64 ticks, `EndedAt`, `ClaimToken`, `ClaimedTripTime`, `TimeStamp` as `DateTimeOffset` with `[BsonRepresentation(BsonType.DateTime)]`, and `ExpireAfterSeconds` always null.
     - Add `MongoDbTrippedTopicStore : BaseMongoDb<TrippedTopicDocument>, IAmATrippedTopicStore` over `configuration.TrippedTopics`, with both constructors, resolving the collection through T3.44.
     - Write: per topic, in ordinal order, `FindOneAndUpdateAsync` on `_id` with `IsUpsert`, an aggregation-pipeline update that sets `PriorTripTime`, `EndedAt` and `TripTime` from the old document, and `ReturnDocument.After`. `TimeStamp` arrives in T3.49.
     - End expired: `UpdateManyAsync` with a pipeline that sets `EndedAt`, a fresh `ClaimToken` and `ClaimedTripTime = TripTime` on unmarked rows at or before the cutoff, then `FindAsync` by the claim token, returning `_id` and `ClaimedTripTime`.
     - Read live: one `FindAsync` on `EndedAt` null and `TripTime` after the cutoff.
     - Pass the token to every driver call. When the token is already cancelled, throw `OperationCanceledException` inside the async path before the first driver call, collection resolution included, so the returned task ends cancelled and the call does not throw synchronously (T3.13's not-held branch).
-  - Covers: FR-10, FR-10.1, FR-10.2, FR-10.3, FR-10.5 (partly: not-held branch), NFR-5, NFR-10, AC-47 (MongoDb), AC-48, AC-49, AC-50, AC-51 (partly: not-held branch). ADR 0093 step 14, the MongoDb rows of both store tables, *`MongoDbTrippedTopicStore`*, *Why MongoDb ends rows with a claim token*, *Why UTC ticks*.
+  - Covers: FR-10, FR-10.1, FR-10.2, FR-10.3, FR-10.5 (partly: not-held branch), NFR-5, NFR-10, AC-47 (MongoDb), AC-48, AC-49, AC-50, AC-51 (partly: not-held branch). ADR 0094 step 14, the MongoDb rows of both store tables, *`MongoDbTrippedTopicStore`*, *Why MongoDb ends rows with a claim token*, *Why UTC ticks*.
   - Depends on: T3.44, T3.16
   - References: `src/Paramore.Brighter.Outbox.MongoDb/MongoDbOutbox.cs`, `src/Paramore.Brighter.Outbox.MongoDb/OutboxMessage.cs` (`IMongoDbCollectionTTL`), `tests/Paramore.Brighter.MongoDb.Tests/Outbox/MongoDbOutboxProvider.cs`, `tests/Paramore.Brighter.MongoDb.Tests/test-configuration.json`.
 
@@ -2596,7 +2596,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Guard both in the constructors, the name through `Identifiers.AssertSafe`.
-  - Covers: FR-10A.6, FR-10A.2. ADR 0093 *`MongoDbTrippedTopicStore`* constructor row.
+  - Covers: FR-10A.6, FR-10A.2. ADR 0094 *`MongoDbTrippedTopicStore`* constructor row.
   - Depends on: T3.45
   - References: `src/Paramore.Brighter.Outbox.MongoDb/MongoDbOutbox.cs` (the `Outbox` null check).
 
@@ -2609,9 +2609,9 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Check the floor in the constructors.
-  - Covers: FR-4.4 (the TTL exception's 7-day floor), FR-10.6. ADR 0093 *How trip rows are removed* rule 3, Risk "a user sets a short TTL".
+  - Covers: FR-4.4 (the TTL exception's 7-day floor), FR-10.6. ADR 0094 *How trip rows are removed* rule 3, Risk "a user sets a short TTL".
   - Depends on: T3.46
-  - References: ADR 0093 rule 3.
+  - References: ADR 0094 rule 3.
 
 - [x] **CHARACTERISE: T3.48 - Resolving the MongoDb trip collection with a TTL creates brighter_ttl_{name}, under every rule**
   - **USE COMMAND**: `/tdd:test-first when the mongodb trip collection is resolved with a time to live should create the brighter_ttl index on TimeStamp with that expiry under Assume, Validate and CreateIfNotExists, and create no index without one`
@@ -2626,7 +2626,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing. `TrippedTopicDocument.TimeStamp` is the key `BaseMongoDb.CreateTtlIndexKeys` uses.
-  - Covers: FR-10A.2, FR-10.6, FR-4.4 (TTL). ADR 0093 the MongoDb row of *How trip rows are removed* ("Brighter: resolving the collection creates the index"), *Why document stores remove trips with their outbox's TTL mechanism*.
+  - Covers: FR-10A.2, FR-10.6, FR-4.4 (TTL). ADR 0094 the MongoDb row of *How trip rows are removed* ("Brighter: resolving the collection creates the index"), *Why document stores remove trips with their outbox's TTL mechanism*.
   - Depends on: T3.47
   - References: `src/Paramore.Brighter.MongoDb/BaseMongoDb.cs:86-104`, `tests/Paramore.Brighter.MongoDb.Tests/When_resolving_an_existing_collection_with_ttl_should_ensure_the_index.cs`.
 
@@ -2639,9 +2639,9 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - In the write's pipeline, set `TimeStamp` to `{ $toDate: { $divide: [ { $subtract: [ <kept ticks>, 621355968000000000 ] }, 10000 ] } }`, where `<kept ticks>` is the `TripTime` the pipeline keeps.
-  - Covers: FR-10.6, FR-4.4 (TTL). ADR 0093 rule 2 (case 1: a first trip sets it), the `TimeStamp` field row.
+  - Covers: FR-10.6, FR-4.4 (TTL). ADR 0094 rule 2 (case 1: a first trip sets it), the `TimeStamp` field row.
   - Depends on: T3.48
-  - References: ADR 0093 *`MongoDbTrippedTopicStore`* (the `$toDate` expression).
+  - References: ADR 0094 *`MongoDbTrippedTopicStore`* (the `$toDate` expression).
 
 - [x] **CHARACTERISE: T3.50 - A later MongoDb re-trip and a revive move TimeStamp forward**
   - **USE COMMAND**: `/tdd:test-first when a mongodb trip is re-tripped with a later stamp or an ended row is revived should move TimeStamp forward to the new stamp`
@@ -2654,9 +2654,9 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing. T3.49 sets `TimeStamp` from the kept stamp on every write.
-  - Covers: FR-10.6, FR-4.4. ADR 0093 rule 2 (cases 2 and 3).
+  - Covers: FR-10.6, FR-4.4. ADR 0094 rule 2 (cases 2 and 3).
   - Depends on: T3.49
-  - References: ADR 0093 rule 2.
+  - References: ADR 0094 rule 2.
 
 - [x] **CHARACTERISE: T3.51 - A losing MongoDb write and EndExpiredAsync leave TimeStamp as it was**
   - **USE COMMAND**: `/tdd:test-first when a mongodb write loses to the stored stamp or expired trips are ended should leave TimeStamp unchanged`
@@ -2669,9 +2669,9 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing.
-  - Covers: FR-10.6, FR-4.4. ADR 0093 rule 2 (cases 4 and 5: "nothing else changes it").
+  - Covers: FR-10.6, FR-4.4. ADR 0094 rule 2 (cases 4 and 5: "nothing else changes it").
   - Depends on: T3.50
-  - References: ADR 0093 rule 2.
+  - References: ADR 0094 rule 2.
 
 - [x] **CHARACTERISE: T3.52 - A changed MongoDb TTL fails resolution, so the breaker falls back, and Brighter never drops the index**
   - **USE COMMAND**: `/tdd:test-first when the mongodb trip collection already has a brighter_ttl index with a different expiry should fail every store call, let the breaker fall back and report it, and leave the old index in place`
@@ -2685,9 +2685,9 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing. MongoDB refuses an index whose name exists with other options.
-  - Covers: FR-10.6, FR-10A.5, FR-5. ADR 0093 rule 8, the MongoDb "Changing or removing the TTL" cell.
+  - Covers: FR-10.6, FR-10A.5, FR-5. ADR 0094 rule 8, the MongoDb "Changing or removing the TTL" cell.
   - Depends on: T3.48
-  - References: ADR 0093 *How trip rows are removed* rule 8.
+  - References: ADR 0094 *How trip rows are removed* rule 8.
 
 - [x] **CHARACTERISE: T3.53 - MongoDb EndExpiredAsync returns only the rows its own claim token marked, in two commands**
   - **USE COMMAND**: `/tdd:test-first when mongodb end expired runs after an earlier call has marked other rows should return only the rows it marked with its own claim token and make two commands`
@@ -2701,9 +2701,9 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing. T3.45 implements the claim.
-  - Covers: FR-4.4, FR-10.7, NFR-5. ADR 0093 *Why MongoDb ends rows with a claim token*, the property-5 MongoDb read cost.
+  - Covers: FR-4.4, FR-10.7, NFR-5. ADR 0094 *Why MongoDb ends rows with a claim token*, the property-5 MongoDb read cost.
   - Depends on: T3.45
-  - References: ADR 0093 the MongoDb row of *How each store meets the first three properties*.
+  - References: ADR 0094 the MongoDb row of *How each store meets the first three properties*.
 
 - [x] **CHARACTERISE: T3.54 - A MongoDb revive between the claim's two commands yields exactly one Reset and one Trip**
   - **USE COMMAND**: `/tdd:test-first when a mongodb trip is revived between end expired's update and find should return the stamp the marking call marked, and announce exactly one reset from that call and one trip from the reviving write`
@@ -2718,7 +2718,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing.
-  - Covers: FR-4.4, FR-8.6, NFR-5. ADR 0093 *`MongoDbTrippedTopicStore`* (the revive-between-commands paragraph), step 14.
+  - Covers: FR-4.4, FR-8.6, NFR-5. ADR 0094 *`MongoDbTrippedTopicStore`* (the revive-between-commands paragraph), step 14.
   - Depends on: T3.53
   - References: `tests/Paramore.Brighter.MSSQL.Tests/CircuitBreaker/When_two_breakers_share_a_trip_table_should_share_end_and_survive_restart.cs` (breaker-level pattern).
 
@@ -2732,9 +2732,9 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Retry a topic's upsert once on a duplicate-key error: a `MongoCommandException` with `Code == 11000`, or a `MongoWriteException` whose `WriteError.Category` is `DuplicateKey`. Retry as the relational stores retry a deadlock. Use no multi-document transaction.
-  - Covers: NFR-5, FR-3.3 (stored once). ADR 0093 *`MongoDbTrippedTopicStore`* (the 4.2 server retry and the store's one retry), alternative 14.
+  - Covers: NFR-5, FR-3.3 (stored once). ADR 0094 *`MongoDbTrippedTopicStore`* (the 4.2 server retry and the store's one retry), alternative 14.
   - Depends on: T3.45
-  - References: ADR 0093 *`MongoDbTrippedTopicStore`*, last paragraph.
+  - References: ADR 0094 *`MongoDbTrippedTopicStore`*, last paragraph.
 
 - [x] **CHARACTERISE: T3.56 - The MongoDb purge with no TTL deletes only old ended rows and keeps a row revived before it runs**
   - **USE COMMAND**: `/tdd:test-first when the documented mongodb purge runs with no ttl and a cutoff a day old should delete only rows marked ended before it and keep a row revived before it runs`
@@ -2748,9 +2748,9 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing in `src`. The purge is an operator script.
-  - Covers: FR-10.6. ADR 0093 the MongoDb "Purge with no TTL" cell, rule 7 (the cutoff at least a day old).
+  - Covers: FR-10.6. ADR 0094 the MongoDb "Purge with no TTL" cell, rule 7 (the cutoff at least a day old).
   - Depends on: T3.45
-  - References: ADR 0093 *How trip rows are removed*.
+  - References: ADR 0094 *How trip rows are removed*.
 
 - [x] **CHARACTERISE: T3.57 - A read over a MongoDb trip collection missing under Validate falls back through the breaker naming the collection**
   - **USE COMMAND**: `/tdd:test-first when a distributed breaker reads through a mongodb trip store whose collection is missing under Validate should fall back, log one read failure warning naming the collection and report the failure in store status`
@@ -2763,7 +2763,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing.
-  - Covers: FR-10A.5, FR-5, AC-53 (`Validate`), AC-54 (MongoDb). ADR 0093 the MongoDb missing-collection cell.
+  - Covers: FR-10A.5, FR-5, AC-53 (`Validate`), AC-54 (MongoDb). ADR 0094 the MongoDb missing-collection cell.
   - Depends on: T3.45, T3.43
   - References: T3.29.
 
@@ -2779,14 +2779,14 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing.
-  - Covers: FR-10A.2, AC-53 (MongoDb `CreateIfNotExists`). ADR 0093 *How each table is provisioned* (topic is `_id`).
+  - Covers: FR-10A.2, AC-53 (MongoDb `CreateIfNotExists`). ADR 0094 *How each table is provisioned* (topic is `_id`).
   - Depends on: T3.45
-  - References: ADR 0093 the `TrippedTopicDocument` table.
+  - References: ADR 0094 the `TrippedTopicDocument` table.
 
 - [x] **PROJECT: T3.59 - Phase 3d verification: MongoDb**
   - Regenerate. Run `tests/Paramore.Brighter.MongoDb.Tests` against the MongoDB container (`/test-infra:run-tests`): the generated trip suite, every `CircuitBreaker` test, and the existing outbox, inbox and locking tests, unchanged (T3.43, T3.44). Confirm the container runs MongoDB 4.2 or later (pipeline updates).
   - Build `Paramore.Brighter.MongoDb` and `Paramore.Brighter.Outbox.MongoDb` for every target (`net472;net8.0;net9.0;net10.0`). Confirm the new tests carry `Category` `MongoDB`.
-  - Covers: NFR-12, AC-47 (MongoDb). ADR 0093 phase D.
+  - Covers: NFR-12, AC-47 (MongoDb). ADR 0094 phase D.
   - Depends on: T3.46-T3.58
   - References: `src/Directory.Build.props:45`.
 
@@ -2797,7 +2797,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Record the result in the commit message (`chore:`).
     - If DynamoDB Local supports it, T3.61 uses it.
     - If not, T3.61 uses the ADR's fallback: a consistent `GetItem` after a failed condition, which cannot move the stored stamp backwards. T3.61 states which path it took, and the store comment names the reason.
-  - Covers: FR-10.8 (precondition), FR-10.5. ADR 0093 Risk "DynamoDB Local does not support `ReturnValuesOnConditionCheckFailure`" ("Step 15 tests it first").
+  - Covers: FR-10.8 (precondition), FR-10.5. ADR 0094 Risk "DynamoDB Local does not support `ReturnValuesOnConditionCheckFailure`" ("Step 15 tests it first").
   - Depends on: T3.16
   - References: `tests/Paramore.Brighter.DynamoDB.Tests/Outbox/DynamoDbOutboxTable.cs`.
 
@@ -2820,7 +2820,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - End expired: a consistent `Scan` for unmarked rows at or before the cutoff, then per row a conditional `UpdateItem` that sets `EndedAt` while the row is still unmarked and still expired. T3.61 does not catch `ConditionalCheckFailedException`; what a failed condition means arrives in T3.61a.
     - Read live: a consistent `Scan` for unmarked rows after the cutoff.
     - Stamps are UTC ticks as `N`. Pass the token to every SDK call. When the token is already cancelled, throw `OperationCanceledException` inside the async path before the first SDK call, so the returned task ends cancelled and the call does not throw synchronously (T3.13's not-held branch). Paging arrives in T3.68.
-  - Covers: FR-10, FR-10.1, FR-10.2, FR-10.3, FR-10.5 (partly: not-held branch), FR-10A.3, FR-10.9, NFR-5, NFR-10, AC-47 (DynamoDB), AC-48, AC-49, AC-50, AC-51 (partly: not-held branch), AC-53 (DynamoDB). ADR 0093 step 15, the DynamoDB rows of both store tables, *`DynamoDbTrippedTopicStore`*, *Why DynamoDB scans rather than querying a sparse index*.
+  - Covers: FR-10, FR-10.1, FR-10.2, FR-10.3, FR-10.5 (partly: not-held branch), FR-10A.3, FR-10.9, NFR-5, NFR-10, AC-47 (DynamoDB), AC-48, AC-49, AC-50, AC-51 (partly: not-held branch), AC-53 (DynamoDB). ADR 0094 step 15, the DynamoDB rows of both store tables, *`DynamoDbTrippedTopicStore`*, *Why DynamoDB scans rather than querying a sparse index*.
   - Depends on: T3.60, T3.16
   - References: `src/Paramore.Brighter.Outbox.DynamoDB/MessageItem.cs:12-13`, `tests/Paramore.Brighter.DynamoDB.Tests/Outbox/DynamoDbOutboxTable.cs:76-99`, `tests/Paramore.Brighter.DynamoDB.Tests/Outbox/DynamoDBOutboxProvider.cs`, `src/Paramore.Brighter.DynamoDb/` (`DynamoDbTableFactory`, `DynamoDbTableBuilder`).
 
@@ -2836,7 +2836,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Catch `ConditionalCheckFailedException` from the end-expired `UpdateItem`: another caller ended that row, or a write revived it, so it is not this call's. Skip it and go on. It is not a store failure. Any other exception still reaches the caller.
-  - Covers: FR-4.4 (each ended trip is returned to exactly one caller), FR-10.5, NFR-5, AC-48 (racing end, the losing caller). ADR 0093 the DynamoDB end-expired cell ("sets `EndedAt` only while the row is still unmarked and still expired"). T3.9 counts a throwing caller as returning nothing, so only this test catches a loser that throws, which the breaker would log as a read failure and fall back on.
+  - Covers: FR-4.4 (each ended trip is returned to exactly one caller), FR-10.5, NFR-5, AC-48 (racing end, the losing caller). ADR 0094 the DynamoDB end-expired cell ("sets `EndedAt` only while the row is still unmarked and still expired"). T3.9 counts a throwing caller as returning nothing, so only this test catches a loser that throws, which the breaker would log as a read failure and fall back on.
   - Depends on: T3.61
   - References: `src/Paramore.Brighter/CircuitBreaker/DistributedOutboxCircuitBreaker.cs:150-157` (a thrown read failure logs and falls back).
 
@@ -2850,9 +2850,9 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Guard in the constructor with `Identifiers.AssertSafe` and the length rule.
-  - Covers: FR-10A.6. ADR 0093 *`DynamoDbTrippedTopicStore`* constructor row.
+  - Covers: FR-10A.6. ADR 0094 *`DynamoDbTrippedTopicStore`* constructor row.
   - Depends on: T3.61
-  - References: ADR 0093 *`DynamoDbTrippedTopicStore`*.
+  - References: ADR 0094 *`DynamoDbTrippedTopicStore`*.
 
 - [x] **TEST + IMPLEMENT: T3.63 - The DynamoDB trip store rejects a TTL under 7 days**
   - **USE COMMAND**: `/tdd:test-first when the dynamodb trip store is given a time to live under seven days should reject it at construction, and accept exactly seven days`
@@ -2863,9 +2863,9 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Check the floor in the constructor.
-  - Covers: FR-4.4 (7-day floor), FR-10.6. ADR 0093 rule 1 (constructor argument), rule 3.
+  - Covers: FR-4.4 (7-day floor), FR-10.6. ADR 0094 rule 1 (constructor argument), rule 3.
   - Depends on: T3.62
-  - References: ADR 0093 rules 1 and 3.
+  - References: ADR 0094 rules 1 and 3.
 
 - [x] **TEST + IMPLEMENT: T3.64 - A first DynamoDB trip with a TTL sets ExpiresAt to the stamp plus the TTL**
   - **USE COMMAND**: `/tdd:test-first when a topic is first tripped through a dynamodb trip store with a time to live should set ExpiresAt to the unix seconds of the stamp plus the ttl, rounded up`
@@ -2876,7 +2876,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Add `, ExpiresAt = :expires` to the write's `SET` when a TTL is set.
-  - Covers: FR-10.6, FR-4.4. ADR 0093 rule 2 (case 1), the `ExpiresAt` attribute row.
+  - Covers: FR-10.6, FR-4.4. ADR 0094 rule 2 (case 1), the `ExpiresAt` attribute row.
   - Depends on: T3.63
   - References: `src/Paramore.Brighter.Outbox.DynamoDB/DynamoDbOutbox.cs:1469-1471` (Unix seconds form).
 
@@ -2890,9 +2890,9 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing.
-  - Covers: FR-10.6, FR-4.4. ADR 0093 rule 2 (cases 2 and 3).
+  - Covers: FR-10.6, FR-4.4. ADR 0094 rule 2 (cases 2 and 3).
   - Depends on: T3.64
-  - References: ADR 0093 rule 2.
+  - References: ADR 0094 rule 2.
 
 - [x] **CHARACTERISE: T3.66 - A losing DynamoDB write and EndExpiredAsync leave ExpiresAt as it was**
   - **USE COMMAND**: `/tdd:test-first when a dynamodb write loses to the stored stamp or expired trips are ended should leave ExpiresAt unchanged`
@@ -2904,9 +2904,9 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing.
-  - Covers: FR-10.6, FR-4.4. ADR 0093 rule 2 (cases 4 and 5).
+  - Covers: FR-10.6, FR-4.4. ADR 0094 rule 2 (cases 4 and 5).
   - Depends on: T3.65
-  - References: ADR 0093 rule 2.
+  - References: ADR 0094 rule 2.
 
 - [x] **TEST + IMPLEMENT: T3.67 - A DynamoDB store with no TTL removes ExpiresAt from a row written under one**
   - **USE COMMAND**: `/tdd:test-first when a dynamodb trip store with no time to live writes a kept stamp over a row written under a ttl should remove ExpiresAt`
@@ -2918,9 +2918,9 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - With no TTL, write `REMOVE EndedAt, ExpiresAt`.
-  - Covers: FR-10.6, FR-4.4. ADR 0093 the DynamoDB "Changing or removing the TTL" cell, rule 8.
+  - Covers: FR-10.6, FR-4.4. ADR 0094 the DynamoDB "Changing or removing the TTL" cell, rule 8.
   - Depends on: T3.66
-  - References: ADR 0093 *How trip rows are removed*.
+  - References: ADR 0094 *How trip rows are removed*.
 
 - [x] **TEST + IMPLEMENT: T3.68 - A DynamoDB read over a table larger than one scan page costs P pages plus k updates and misses no row**
   - **USE COMMAND**: `/tdd:test-first when dynamodb end expired and read live run over a trip table larger than one scan page should return every matching row and cost P pages plus one update per row ended`
@@ -2934,7 +2934,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Follow `LastEvaluatedKey` through every page in both scans, passing the token.
-  - Covers: FR-10.7, NFR-2, AC-50 (DynamoDB bound), AC-55 (the bound that is recorded). ADR 0093 step 15, the property-5 DynamoDB read cost, the paragraph on P and k.
+  - Covers: FR-10.7, NFR-2, AC-50 (DynamoDB bound), AC-55 (the bound that is recorded). ADR 0094 step 15, the property-5 DynamoDB read cost, the paragraph on P and k.
   - Depends on: T3.61
   - References: `tests/Paramore.Brighter.DynamoDB.Tests/Outbox/When_a_large_topic_is_tripped_should_bound_each_sweep_and_resume.cs` (large-table seeding).
 
@@ -2947,7 +2947,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Wrap `ResourceNotFoundException` from every SDK call in `ConfigurationException` naming the table. Create no table.
-  - Covers: FR-10A.5, FR-5, AC-54 (DynamoDB). ADR 0093 step 15, the DynamoDB missing-table cell, the contract-members error row.
+  - Covers: FR-10A.5, FR-5, AC-54 (DynamoDB). ADR 0094 step 15, the DynamoDB missing-table cell, the contract-members error row.
   - Depends on: T3.61
   - References: T3.29.
 
@@ -2963,9 +2963,9 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing in `src`.
-  - Covers: FR-10.6. ADR 0093 the DynamoDB "Purge with no TTL" cell, rule 7.
+  - Covers: FR-10.6. ADR 0094 the DynamoDB "Purge with no TTL" cell, rule 7.
   - Depends on: T3.61
-  - References: ADR 0093 *How trip rows are removed*.
+  - References: ADR 0094 *How trip rows are removed*.
 
 - [x] **TEST + IMPLEMENT: T3.71 - The DynamoDB V4 trip store passes the same generated suite with the same settings**
   - **USE COMMAND**: `/tdd:test-first when the dynamodb v4 trip store runs the generated trip store suite with the same settings as v3 should pass every contract case`
@@ -2976,7 +2976,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Copy `DynamoDbTrippedTopicStore` and `TrippedTopicItem` into `src/Paramore.Brighter.Outbox.DynamoDB.V4/` with the V4 namespace, as the outbox is duplicated. Copy everything T3.61-T3.69 (with T3.61a) delivered, and change only what the V4 SDK requires.
-  - Covers: FR-10.1, FR-10.5 (partly: not-held branch), FR-10.8, FR-10A.3, NFR-10, AC-47 (DynamoDB V4), AC-51 (partly: not-held branch), AC-53 (V3 and V4 same results). ADR 0093 step 16, alternative 15, Risk "a V3 or V4 fix lands in one copy only".
+  - Covers: FR-10.1, FR-10.5 (partly: not-held branch), FR-10.8, FR-10A.3, NFR-10, AC-47 (DynamoDB V4), AC-51 (partly: not-held branch), AC-53 (V3 and V4 same results). ADR 0094 step 16, alternative 15, Risk "a V3 or V4 fix lands in one copy only".
   - Depends on: T3.70, T3.69, T3.68, T3.67, T3.61a
   - References: `src/Paramore.Brighter.Outbox.DynamoDB.V4/`, `src/Paramore.Brighter.DynamoDb.V4/`, `tests/Paramore.Brighter.DynamoDB.V4.Tests/test-configuration.json`.
 
@@ -2995,7 +2995,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing. A failure is a V4 copy defect, fixed in V4 to match V3.
-  - Covers: FR-10.8, FR-10A.5, FR-10A.6, FR-10.7, AC-48 (V4 losing caller), AC-50 (V4 P-pages bound), AC-54 (DynamoDB V4), AC-53. ADR 0093 step 16.
+  - Covers: FR-10.8, FR-10A.5, FR-10A.6, FR-10.7, AC-48 (V4 losing caller), AC-50 (V4 P-pages bound), AC-54 (DynamoDB V4), AC-53. ADR 0094 step 16.
   - Depends on: T3.71
   - References: the T3.61a, T3.62, T3.63, T3.68 and T3.69 test files.
 
@@ -3014,7 +3014,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing.
-  - Covers: FR-10.8, FR-10.6, FR-4.4. ADR 0093 step 16, rule 2.
+  - Covers: FR-10.8, FR-10.6, FR-4.4. ADR 0094 step 16, rule 2.
   - Depends on: T3.72
   - References: the T3.64-T3.67 and T3.70 test files.
 
@@ -3023,7 +3023,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - Confirm that the two `TrippedTopicStore` entries differ only in namespaces.
   - Diff the two `DynamoDbTrippedTopicStore.cs` and `TrippedTopicItem.cs` copies, and confirm that they differ only in namespaces and SDK-required types. Record the diff summary in the commit message.
   - Build `Paramore.Brighter.Outbox.DynamoDB` and `.V4` for every target. Confirm `Category` `DynamoDB` on the new tests.
-  - Covers: FR-10.8, NFR-12, AC-47 (DynamoDB, DynamoDB V4), AC-53. ADR 0093 phase E, Risk "a V3 or V4 fix lands in one copy only".
+  - Covers: FR-10.8, NFR-12, AC-47 (DynamoDB, DynamoDB V4), AC-53. ADR 0094 phase E, Risk "a V3 or V4 fix lands in one copy only".
   - Depends on: T3.73
   - References: both `test-configuration.json` files.
 
@@ -3039,7 +3039,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Add `public FirestoreCollection? TrippedTopics { get; set; }` after `Outbox` (`FirestoreConfiguration.cs:36`).
-  - Covers: FR-10A.4, FR-10.2. ADR 0093 step 17, *How each table is provisioned* (Firestore).
+  - Covers: FR-10A.4, FR-10.2. ADR 0094 step 17, *How each table is provisioned* (Firestore).
   - Depends on: T3.16
   - References: `src/Paramore.Brighter.Firestore/FirestoreConfiguration.cs:30-40`.
 
@@ -3062,7 +3062,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - End expired: `RunQuery` on `EndedAt == null`, filtering the run-out rows in the store. If any has run out, then per batch of 500, a transaction that re-reads them, marks them ended and commits. The `ABORTED` retry arrives in T3.76a.
     - Read live: one `RunQuery` on `EndedAt == null`, dropping rows at or before the cutoff.
     - Pass `CallSettings.FromCancellationToken` on every RPC. When the token is already cancelled, throw `OperationCanceledException` inside the async path before the first RPC, so the returned task ends cancelled and the call does not throw synchronously (T3.13's not-held branch). `Ttl` arrives in T3.83 and T3.86, and topic encoding in T3.80.
-  - Covers: FR-10, FR-10.1, FR-10.2, FR-10.3, FR-10.5 (partly: not-held branch), FR-10.7, NFR-5, NFR-10, AC-47 (Firestore), AC-48, AC-49, AC-50, AC-51 (partly: not-held branch). ADR 0093 step 18, the Firestore rows of both store tables, *`FirestoreTrippedTopicStore`*, *Why Firestore queries one field*, alternative 9.
+  - Covers: FR-10, FR-10.1, FR-10.2, FR-10.3, FR-10.5 (partly: not-held branch), FR-10.7, NFR-5, NFR-10, AC-47 (Firestore), AC-48, AC-49, AC-50, AC-51 (partly: not-held branch). ADR 0094 step 18, the Firestore rows of both store tables, *`FirestoreTrippedTopicStore`*, *Why Firestore queries one field*, alternative 9.
   - Depends on: T3.75
   - References: `src/Paramore.Brighter.Outbox.Firestore/FirestoreOutbox.cs`, `tests/Paramore.Brighter.Gcp.Tests/test-configuration.json`, `tests/Paramore.Brighter.Gcp.Tests/Firestore/Configuration.cs`.
 
@@ -3078,9 +3078,9 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Retry an `ABORTED` end-expired transaction once. A second `ABORTED` reaches the caller as a store failure.
-  - Covers: NFR-5. ADR 0093 the Firestore end-expired cell ("`ABORTED` is retried once"), *`FirestoreTrippedTopicStore`* error conditions ("A second `ABORTED` is a store failure"), the roles table ("retries `ABORTED`").
+  - Covers: NFR-5. ADR 0094 the Firestore end-expired cell ("`ABORTED` is retried once"), *`FirestoreTrippedTopicStore`* error conditions ("A second `ABORTED` is a store failure"), the roles table ("retries `ABORTED`").
   - Depends on: T3.76
-  - References: ADR 0093 *`FirestoreTrippedTopicStore`*.
+  - References: ADR 0094 *`FirestoreTrippedTopicStore`*.
 
 - [x] **TEST + IMPLEMENT: T3.76b - A Firestore write of 501 topics commits in two transactions and stores every topic**
   - **USE COMMAND**: `/tdd:test-first when a firestore trip write holds more than 500 topics should commit one transaction per 500 topics and store every topic with the later of each stamp`
@@ -3092,9 +3092,9 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Split a write into batches of 500 topics, in ordinal order, one transaction each, as the ADR's Firestore write cell states.
-  - Covers: FR-10.7, FR-10. ADR 0093 the Firestore write cell ("One transaction per 500 topics"), *Amends ADR 0089* (Firestore is all-or-nothing per 500 topics).
+  - Covers: FR-10.7, FR-10. ADR 0094 the Firestore write cell ("One transaction per 500 topics"), *Amends ADR 0089* (Firestore is all-or-nothing per 500 topics).
   - Depends on: T3.76
-  - References: ADR 0093 the first property table, Firestore row.
+  - References: ADR 0094 the first property table, Firestore row.
 
 - [x] **TEST + IMPLEMENT: T3.77 - The Firestore trip store rejects a missing or unnamed trip collection and an unsafe name**
   - **USE COMMAND**: `/tdd:test-first when the firestore trip store is built with no trip collection, an unnamed one or an unsafe name should reject it at construction`
@@ -3107,7 +3107,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Guard in the constructors.
-  - Covers: FR-10A.4, FR-10A.6. ADR 0093 *`FirestoreTrippedTopicStore`* constructor row.
+  - Covers: FR-10A.4, FR-10A.6. ADR 0094 *`FirestoreTrippedTopicStore`* constructor row.
   - Depends on: T3.76
   - References: `src/Paramore.Brighter.Outbox.Firestore/FirestoreOutbox.cs` (constructor checks).
 
@@ -3120,9 +3120,9 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Check the floor in the constructors, applying it to any non-null `Ttl`.
-  - Covers: FR-4.4 (7-day floor), FR-10.6. ADR 0093 rule 3.
+  - Covers: FR-4.4 (7-day floor), FR-10.6. ADR 0094 rule 3.
   - Depends on: T3.77
-  - References: ADR 0093 rule 3.
+  - References: ADR 0094 rule 3.
 
 - [x] **CHARACTERISE: T3.79 - A Firestore trip collection Ttl of TimeSpan.Zero is rejected, where the outbox reads it as no TTL**
   - **USE COMMAND**: `/tdd:test-first when the firestore trip collection's ttl is TimeSpan.Zero should reject the store at construction rather than treat it as no ttl`
@@ -3134,7 +3134,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing. T3.78's floor rejects zero.
-  - Covers: FR-10.6, FR-4.4. ADR 0093 the Firestore `Ttl` field row ("A `Ttl` of `TimeSpan.Zero` is under the floor and rejected").
+  - Covers: FR-10.6, FR-4.4. ADR 0094 the Firestore `Ttl` field row ("A `Ttl` of `TimeSpan.Zero` is under the floor and rejected").
   - Depends on: T3.78
   - References: `src/Paramore.Brighter.Outbox.Firestore/FirestoreOutbox.cs:1297-1305`.
 
@@ -3147,7 +3147,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Encode every topic as base64url for the document name, and read topics from the `Topic` field.
-  - Covers: FR-10. ADR 0093 *`FirestoreTrippedTopicStore`* (the `/` paragraph), Risk "a Firestore topic is not a legal document ID".
+  - Covers: FR-10. ADR 0094 *`FirestoreTrippedTopicStore`* (the `/` paragraph), Risk "a Firestore topic is not a legal document ID".
   - Depends on: T3.76
   - References: `src/Paramore.Brighter.Firestore/FirestoreConfiguration.cs` (`GetDocumentName`).
 
@@ -3161,9 +3161,9 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing. T3.76 writes the field.
-  - Covers: FR-10, AC-48 (revive). ADR 0093 the Firestore `EndedAt` field row.
+  - Covers: FR-10, AC-48 (revive). ADR 0094 the Firestore `EndedAt` field row.
   - Depends on: T3.76
-  - References: ADR 0093 *`FirestoreTrippedTopicStore`*.
+  - References: ADR 0094 *`FirestoreTrippedTopicStore`*.
 
 - [x] **CHARACTERISE: T3.82 - 501 expired Firestore rows are ended in two transactions**
   - **USE COMMAND**: `/tdd:test-first when firestore end expired finds 501 run-out rows should end all of them in two transactions at one query plus three rpcs per batch of 500`
@@ -3177,9 +3177,9 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing. T3.76 batches at 500, because the generated read-cost case seeds 1,000 rows.
-  - Covers: FR-10.7, NFR-2, AC-50 (Firestore bound), AC-55. ADR 0093 step 18, the property-5 Firestore read cost.
+  - Covers: FR-10.7, NFR-2, AC-50 (Firestore bound), AC-55. ADR 0094 step 18, the property-5 Firestore read cost.
   - Depends on: T3.76
-  - References: ADR 0093 *How each store meets the last two properties*.
+  - References: ADR 0094 *How each store meets the last two properties*.
 
 - [x] **TEST + IMPLEMENT: T3.83 - A first Firestore trip with a TTL sets Ttl to the stamp plus the TTL**
   - **USE COMMAND**: `/tdd:test-first when a topic is first tripped through a firestore trip store with a ttl should set the Ttl field to the stamp plus the ttl as a timestamp`
@@ -3190,7 +3190,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Write `Ttl` in the form `FirestoreOutbox.cs:1297-1311` uses, with the value of the kept stamp plus the TTL, in every write whose stamp is kept.
-  - Covers: FR-10.6, FR-4.4. ADR 0093 step 18, rule 2 (case 1), the `Ttl` field row.
+  - Covers: FR-10.6, FR-4.4. ADR 0094 step 18, rule 2 (case 1), the `Ttl` field row.
   - Depends on: T3.79
   - References: `src/Paramore.Brighter.Outbox.Firestore/FirestoreOutbox.cs:1297-1311`.
 
@@ -3204,9 +3204,9 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing.
-  - Covers: FR-10.6, FR-4.4. ADR 0093 rule 2 (cases 2 and 3).
+  - Covers: FR-10.6, FR-4.4. ADR 0094 rule 2 (cases 2 and 3).
   - Depends on: T3.83
-  - References: ADR 0093 rule 2.
+  - References: ADR 0094 rule 2.
 
 - [x] **CHARACTERISE: T3.85 - A losing Firestore write and EndExpiredAsync leave Ttl as it was**
   - **USE COMMAND**: `/tdd:test-first when a firestore write loses to the stored stamp or expired trips are ended should leave the Ttl field unchanged`
@@ -3218,9 +3218,9 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing.
-  - Covers: FR-10.6, FR-4.4. ADR 0093 rule 2 (cases 4 and 5).
+  - Covers: FR-10.6, FR-4.4. ADR 0094 rule 2 (cases 4 and 5).
   - Depends on: T3.84
-  - References: ADR 0093 rule 2.
+  - References: ADR 0094 rule 2.
 
 - [x] **TEST + IMPLEMENT: T3.86 - A Firestore store with no TTL writes Ttl as null, also over a row written under one**
   - **USE COMMAND**: `/tdd:test-first when a firestore trip store with no ttl writes a kept stamp should write the Ttl field as null, including over a row written under a ttl`
@@ -3232,7 +3232,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Write `Ttl` as `NullValue` in every kept write when no TTL is set.
-  - Covers: FR-10.6, FR-4.4. ADR 0093 the Firestore "Changing or removing the TTL" cell, rule 8.
+  - Covers: FR-10.6, FR-4.4. ADR 0094 the Firestore "Changing or removing the TTL" cell, rule 8.
   - Depends on: T3.85
   - References: `src/Paramore.Brighter.Outbox.Firestore/FirestoreOutbox.cs:1303-1305`.
 
@@ -3248,15 +3248,15 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing in `src`.
-  - Covers: FR-10.6. ADR 0093 the Firestore "Purge with no TTL" cell, rule 7.
+  - Covers: FR-10.6. ADR 0094 the Firestore "Purge with no TTL" cell, rule 7.
   - Depends on: T3.76
-  - References: ADR 0093 *How trip rows are removed*.
+  - References: ADR 0094 *How trip rows are removed*.
 
 - [x] **PROJECT: T3.88 - Phase 3f verification: Firestore, with no composite index** <!-- Local checks passed 2026-12-04 (regeneration no diff; both Firestore projects build for all four targets; Category=Firestore on the emulator 85 pass, 1 skipped (#4813), 15 known Inbox failures). Google Cloud run (AC-53) passed in gcp-ci on 2026-12-05, run 47514952360 at c525e18f2: the job creates a composite index only for outbox_outstanding_count, none for the trip store. -->
   - Regenerate. Run `tests/Paramore.Brighter.Gcp.Tests --filter "Category=Firestore"` against Google Cloud, on a project that has only Firestore's automatic single-field indexes. Every trip query succeeds (AC-53), and `gcp-ci` would fail on a missing composite index.
   - Confirm the CI GCP job's filter (`.github/workflows/ci.yml:872`) does not exclude `Category=Firestore` (it lists only `Category!=` exclusions), so the trip tests run on pushes and non-fork pull requests.
   - Build `Paramore.Brighter.Firestore` and `Paramore.Brighter.Outbox.Firestore` for every target.
-  - Covers: FR-10A.4, NFR-12, AC-47 (Firestore), AC-53 (Firestore). ADR 0093 phase F, *Why Firestore queries one field*.
+  - Covers: FR-10A.4, NFR-12, AC-47 (Firestore), AC-53 (Firestore). ADR 0094 phase F, *Why Firestore queries one field*.
   - Depends on: T3.76a, T3.76b, T3.77-T3.87
   - References: `.github/workflows/ci.yml:872`.
 
@@ -3268,19 +3268,19 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - For each gap mark set in Phases 3b-3f, remove it if its case passes, then regenerate. Leave any mark whose case still fails, with its issue number.
     - Confirm that every remaining mark names an open issue.
   - Green before and after: each affected project's generated `TrippedTopics` suite. Spanner is run locally against the emulator.
-  - Covers: NFR-10, AC-47 ("a skipped case names a tracked issue"). ADR 0093 step 19.
+  - Covers: NFR-10, AC-47 ("a skipped case names a tracked issue"). ADR 0094 step 19.
   - Depends on: T3.32, T3.41, T3.59, T3.74, T3.88
   - References: every `tests/*/test-configuration.json` with a trip store entry.
 
 - [x] **STRUCTURAL: T3.90 - Apply the retirement rule to the remaining hand-written trip store cases**
-  - **USE COMMAND**: `/refactor:tidy-first apply ADR 0093's retirement rule to the remaining hand-written trip store cases in MSSQL, PostgresSQL, MySQL and Core tests`
+  - **USE COMMAND**: `/refactor:tidy-first apply ADR 0094's retirement rule to the remaining hand-written trip store cases in MSSQL, PostgresSQL, MySQL and Core tests`
   - Change:
     - Re-check the MSSQL, PostgresSQL, MySQL and Core trip store tests that T3.17-T3.19 kept. Delete a case only if a generated case is green on that backend and asserts the same thing.
     - The Core in-memory store cases stay, because no outbox project renders the in-memory store.
     - Keep the backend-specific cases: deadlock or abort retry, command timeout rounding, statement counts, provisioning, purge and per-row bounds.
     - Record the decisions in the commit message. Delete nothing in the new backends' hand-written folders: every one is backend-specific.
   - Green before and after: the generated and hand-written `CircuitBreaker` suites of the three SQL projects, and `Core.Tests/CircuitBreaker`.
-  - Covers: NFR-10 (retirement decision). ADR 0093 step 20, the retirement rule.
+  - Covers: NFR-10 (retirement decision). ADR 0094 step 20, the retirement rule.
   - Depends on: T3.89
   - References: `tests/Paramore.Brighter.Core.Tests/CircuitBreaker/Distributed/`.
 
@@ -3296,7 +3296,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Add `TrippedTopicStoreAudit` beside `GatewayConformanceAudit.cs:69`, with the same split into a pure `Of` and a thin `OfRepository` (`:143`). The audit reads `StoreType` from each `TrippedTopicStore` and `TrippedTopicStores` entry through `TestConfigurationLoader`, takes the namespace as everything before the last `.`, and excludes `Paramore.Brighter.Outbox.Hosting` by name. It reads no `project.assets.json` and loads no assembly.
-  - Covers: FR-10.10, AC-45. ADR 0093 step 21, *How the suite is generated and enforced* (the audit), alternative 16.
+  - Covers: FR-10.10, AC-45. ADR 0094 step 21, *How the suite is generated and enforced* (the audit), alternative 16.
   - Depends on: T3.90
   - References: `tests/Paramore.Brighter.Test.Generator.Tests/GeneratedFileAudit/GatewayConformanceAudit.cs:69,:106,:143`, `When_auditing_synthetic_gateway_conformance_configuration_should_report_unconfigured_and_doubly_configured_gateways.cs`.
 
@@ -3311,16 +3311,16 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
     - Nothing. Every store exists by now.
-  - Covers: FR-10.1, FR-10.10, AC-45. ADR 0093 step 21.
+  - Covers: FR-10.1, FR-10.10, AC-45. ADR 0094 step 21.
   - Depends on: T3.91
   - References: `tests/Paramore.Brighter.Test.Generator.Tests/GeneratedFileAudit/When_auditing_gateway_conformance_configuration_should_find_every_gateway_named_exactly_once.cs`, `src/Paramore.Brighter.Outbox.*`.
 
-- [x] **DOC: T3.93 - Make the ADR 0089 amendments ADR 0093 lists, and rewrite its Status note**
-  - In `docs/adr/0089-distributed-outbox-circuit-breaker.md`, make each edit from ADR 0093 *Scope*, *Amends ADR 0089*:
-    - **Status**: rewrite the 2026-11-20 note (`:42`) to state what changed. ADR 0093 adds stores for Sqlite, Spanner, MongoDb, DynamoDB, DynamoDB V4 and Firestore, each provisioned by its outbox's route. The store contract suite is generated. A document store may let its database delete rows by TTL, with a 7-day floor and the one FR-4.4 exception. *Where this ADR sits* (`:122-127`) already lists both ADRs; confirm it.
-    - *Scope*: remove the Out of scope bullet "Trip stores for Sqlite, DynamoDB, MongoDb, Firestore and Spanner". Point the FR-7.4 In scope bullet to ADR 0093 for the six new stores.
+- [x] **DOC: T3.93 - Make the ADR 0089 amendments ADR 0094 lists, and rewrite its Status note**
+  - In `docs/adr/0089-distributed-outbox-circuit-breaker.md`, make each edit from ADR 0094 *Scope*, *Amends ADR 0089*:
+    - **Status**: rewrite the 2026-11-20 note (`:42`) to state what changed. ADR 0094 adds stores for Sqlite, Spanner, MongoDb, DynamoDB, DynamoDB V4 and Firestore, each provisioned by its outbox's route. The store contract suite is generated. A document store may let its database delete rows by TTL, with a 7-day floor and the one FR-4.4 exception. *Where this ADR sits* (`:122-127`) already lists both ADRs; confirm it.
+    - *Scope*: remove the Out of scope bullet "Trip stores for Sqlite, DynamoDB, MongoDb, Firestore and Spanner". Point the FR-7.4 In scope bullet to ADR 0094 for the six new stores.
     - *Why the outbox database*:
-      - MsSql, PostgreSql and MySql shipped first, and ADR 0093 adds the rest. Sqlite and Spanner need a store without a lock provider.
+      - MsSql, PostgreSql and MySql shipped first, and ADR 0094 adds the rest. Sqlite and Spanner need a store without a lock provider.
       - The DynamoDB sentence gives the bound of P scan pages plus k updates. P grows with rows marked ended, and ending k rows costs k updates.
       - Add the Firestore sentence: `ReadLiveAsync` costs one RPC, and `EndExpiredAsync` one RPC, or one plus three per batch of 500 (AC-55).
     - *How a read ends trips*: keep "the store never deletes rows" and the purge script. Add that on a document store with a TTL the database also deletes rows (*How trip rows are removed*).
@@ -3331,9 +3331,9 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - *Technology Choices*, the OQ-1 row, and *Testing strategy*: name the six later stores, and say the store contract suite is the generated suite.
     - *Consequences*, Negative: remove "Sqlite, DynamoDB, MongoDb, Firestore and Spanner users cannot use the distributed breaker until a backend ships".
   - Name each new store with its provisioning extension or table definition (AC-55). Update the frontmatter with `/adr:write_adr_metadata` if its summary or tags change.
-  - Covers: FR-9 (Phase 3 records), FR-9.1, AC-55 (ADR part), FR-4.4 (the recorded exception). ADR 0093 step 22, *Amends ADR 0089*.
+  - Covers: FR-9 (Phase 3 records), FR-9.1, AC-55 (ADR part), FR-4.4 (the recorded exception). ADR 0094 step 22, *Amends ADR 0089*.
   - Depends on: T3.92
-  - References: `docs/adr/0089-distributed-outbox-circuit-breaker.md:22-42,:122-127`, `docs/adr/0093-trip-stores-for-every-outbox.md:68-80`.
+  - References: `docs/adr/0089-distributed-outbox-circuit-breaker.md:22-42,:122-127`, `docs/adr/0094-trip-stores-for-every-outbox.md:68-80`.
 
 - [x] **DOC: T3.94 - Replace the 0039 release notes section with the Phase 3 content**
   - Run `/spec:write_release_notes` to replace the `<!-- spec: 0039-circuit-breaker-stale-tripped-topics -->` section (`release_notes.md:168`). Keep its Phase 1-2 content and add the following.
@@ -3353,7 +3353,7 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - a Firestore `Ttl` of `TimeSpan.Zero` is rejected, where the outbox reads it as no TTL;
     - the MongoDb index `brighter_ttl_{name}`, and dropping it before changing or removing the TTL;
     - the purge with no TTL for each document store, with its cutoff form (UTC ticks on MongoDb, at least a day old, and on DynamoDB; a `Timestamp` on Firestore), using the snippets tested in T3.56, T3.70 and T3.87. Each snippet takes its client (`IMongoCollection`, `IAmazonDynamoDB`, `FirestoreDb`) as a parameter, and the DynamoDB snippet catches `ConditionalCheckFailedException` per row and goes on, since a failed condition means the row was revived.
-  - Covers: FR-9, FR-9.2 (Phase 3), FR-4.4 (the release note of its TTL exception), AC-55. ADR 0093 step 22.
+  - Covers: FR-9, FR-9.2 (Phase 3), FR-4.4 (the release note of its TTL exception), AC-55. ADR 0094 step 22.
   - Depends on: T3.93
   - References: `release_notes.md:168`.
 
@@ -3367,9 +3367,9 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - the purge for each document store, with its cutoff;
     - the Spanner and Sqlite `GetPurgeSql` cutoffs, a timestamp and UTC ticks respectively.
   - End the PR description with the attribution line required by the session.
-  - Covers: FR-9, FR-9.3 (Phase 3). ADR 0093 step 22, Risk "a user sets a TTL on DynamoDB or Firestore and never switches it on".
+  - Covers: FR-9, FR-9.3 (Phase 3). ADR 0094 step 22, Risk "a user sets a TTL on DynamoDB or Firestore and never switches it on".
   - Depends on: T3.94
-  - References: ADR 0093 *How trip rows are removed*.
+  - References: ADR 0094 *How trip rows are removed*.
 
 - [x] **PROJECT: T3.96 - Phase 3 verification: every touched project on every target, every backend's suites, and NFR-11**
   - Build every touched `src` project for every target framework, `netstandard2.0`, `net472` and `net462` included where they apply. `Core.Tests` never builds `netstandard2.0`. The touched projects are:
@@ -3385,22 +3385,22 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - MSSQL, PostgresSQL, MySQL, Sqlite, MongoDb, DynamoDB and DynamoDB.V4 against their services (`/test-infra:run-tests`);
     - Gcp `Category=Firestore` against Google Cloud;
     - Gcp `Category=Spanner` locally against the emulator.
-  - NFR-11: confirm with `git diff` from the Phase 3 base that nothing listed in ADR 0093 *Where each type is touched*, "The following stay unchanged", has changed. That list covers `IAmATrippedTopicStore`, `TripWindow`, `TopicTrip`, `TripWriteResult`, `InMemoryTrippedTopicStore`, `RelationDatabaseTrippedTopicStore` (except T3.34a), the three SQL stores, their catalogs and extensions, `TrippedTopicsProvisioner`, `TrippedTopicsMigrationCatalog`, `BoxType`, `BoxProvisioningHostedService`, `DistributedOutboxCircuitBreaker`, every outbox class except `SqliteOutbox` (T3.21 moves its guard into an internal type, behaviour unchanged), `DynamoDbConfiguration`, `DynamoDbTableFactory`, `DynamoDbTableBuilder`, `OutboxGenerator`, `OutboxConfiguration` and every outbox template.
+  - NFR-11: confirm with `git diff` from the Phase 3 base that nothing listed in ADR 0094 *Where each type is touched*, "The following stay unchanged", has changed. That list covers `IAmATrippedTopicStore`, `TripWindow`, `TopicTrip`, `TripWriteResult`, `InMemoryTrippedTopicStore`, `RelationDatabaseTrippedTopicStore` (except T3.34a), the three SQL stores, their catalogs and extensions, `TrippedTopicsProvisioner`, `TrippedTopicsMigrationCatalog`, `BoxType`, `BoxProvisioningHostedService`, `DistributedOutboxCircuitBreaker`, every outbox class except `SqliteOutbox` (T3.21 moves its guard into an internal type, behaviour unchanged), `DynamoDbConfiguration`, `DynamoDbTableFactory`, `DynamoDbTableBuilder`, `OutboxGenerator`, `OutboxConfiguration` and every outbox template.
   - FR-10.2 / NFR-7: confirm no `PackageReference` or `ProjectReference` was added to any `src` project.
-  - Covers: NFR-11, NFR-12, NFR-7, FR-10.1, FR-10.2, AC-47. ADR 0093 *Where each type is touched*, *Where the pieces live*.
+  - Covers: NFR-11, NFR-12, NFR-7, FR-10.1, FR-10.2, AC-47. ADR 0094 *Where each type is touched*, *Where the pieces live*.
   - Depends on: T3.95
-  - References: `src/Directory.Build.props:41-47`, `docs/adr/0093-trip-stores-for-every-outbox.md:436-463`.
+  - References: `src/Directory.Build.props:41-47`, `docs/adr/0094-trip-stores-for-every-outbox.md:436-463`.
 
 ### Phase 3h - Refactoring
 
 *Scheduled by `/refactor:smells` against `e2e5c2e74..HEAD` (Phases 3f and 3g) on 2026-12-06.*
 
 - [x] **DOC: T3.97 - Decide where the document trip stores' 7-day TTL floor lives**
-  - Smell: Duplicated Code / Primitive Obsession — `src/Paramore.Brighter.Outbox.Firestore/FirestoreTrippedTopicStore.cs:57,140-145`, `src/Paramore.Brighter.Outbox.MongoDb/MongoDbTrippedTopicStore.cs:47,76-77`, `src/Paramore.Brighter.Outbox.DynamoDB/DynamoDbTrippedTopicStore.cs:56,88-90`, `src/Paramore.Brighter.Outbox.DynamoDB.V4/DynamoDbTrippedTopicStore.cs:56,88-90`. Each store holds its own `TimeSpan.FromDays(7)`, its own check and its own `ConfigurationException` message for one ADR 0093 rule.
+  - Smell: Duplicated Code / Primitive Obsession — `src/Paramore.Brighter.Outbox.Firestore/FirestoreTrippedTopicStore.cs:57,140-145`, `src/Paramore.Brighter.Outbox.MongoDb/MongoDbTrippedTopicStore.cs:47,76-77`, `src/Paramore.Brighter.Outbox.DynamoDB/DynamoDbTrippedTopicStore.cs:56,88-90`, `src/Paramore.Brighter.Outbox.DynamoDB.V4/DynamoDbTrippedTopicStore.cs:56,88-90`. Each store holds its own `TimeSpan.FromDays(7)`, its own check and its own `ConfigurationException` message for one ADR 0094 rule.
   - Refactoring: Replace Primitive with Object. A shared type, for example `TripTimeToLive` in `Paramore.Brighter.CircuitBreaker`, would hold the floor and its check. It must be public, because `InternalsVisibleTo` across packages is forbidden.
-  - Decide: whether to add the public type, or to keep four private copies so each package stays self-contained. Record the decision in ADR 0093 (*How trip rows are removed*, rule 3), through `/adr` if it needs a new record.
+  - Decide: whether to add the public type, or to keep four private copies so each package stays self-contained. Record the decision in ADR 0094 (*How trip rows are removed*, rule 3), through `/adr` if it needs a new record.
   - If the type is added, the code change is a later `TEST + IMPLEMENT` task for the new type and a `STRUCTURAL` task that moves the four stores onto it. Add both only after this decision.
-  - Decision (owner, 2026-12-06): add the public type `TripTimeToLive` in `Paramore.Brighter.CircuitBreaker`. Recorded in ADR 0093 rule 3; T3.97a and T3.97b follow.
+  - Decision (owner, 2026-12-06): add the public type `TripTimeToLive` in `Paramore.Brighter.CircuitBreaker`. Recorded in ADR 0094 rule 3; T3.97a and T3.97b follow.
   - Kind: public API change. Size: medium.
   - Depends on: T3.96
 
@@ -3415,9 +3415,9 @@ Phase 3 (ADR 0093; after Phase 2; 3a must complete before any new store relies o
     - 7 days, 30 days and null are accepted.
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
-    - Add `public static class TripTimeToLive` in `src/Paramore.Brighter/CircuitBreaker/TripTimeToLive.cs`, with `public static TimeSpan Minimum` and `public static void AssertAtLeastTheMinimum(TimeSpan? timeToLive, string storeKind)`. The message is "The trip {storeKind}'s time to live must be at least {Minimum.TotalDays} days, but is {timeToLive}". It has XML docs that cite ADR 0093 rule 3 and the MIT licence header.
+    - Add `public static class TripTimeToLive` in `src/Paramore.Brighter/CircuitBreaker/TripTimeToLive.cs`, with `public static TimeSpan Minimum` and `public static void AssertAtLeastTheMinimum(TimeSpan? timeToLive, string storeKind)`. The message is "The trip {storeKind}'s time to live must be at least {Minimum.TotalDays} days, but is {timeToLive}". It has XML docs that cite ADR 0094 rule 3 and the MIT licence header.
     - Build `Paramore.Brighter` for every target, `netstandard2.0` included.
-  - Covers: ADR 0093 *How trip rows are removed*, rule 3. Decided by T3.97.
+  - Covers: ADR 0094 *How trip rows are removed*, rule 3. Decided by T3.97.
   - Kind: public API change (new type). Size: small.
   - Depends on: T3.97
 
@@ -3495,7 +3495,7 @@ On these backends "held" means an injected delay at the client's transport bound
 3i T3.105 (DynamoDB V3) -> T3.106 (DynamoDB V4)
    T3.107 (MongoDb hold check) -> T3.108 (MongoDb held branch)
    T3.109 (Spanner hold check) -> T3.110 (Spanner held branch)
-   -> T3.111 (ADR 0093 cancellation column) -> T3.112 (verification)
+   -> T3.111 (ADR 0094 cancellation column) -> T3.112 (verification)
 ```
 
 - [x] **CHARACTERISE: T3.105 - A cancelled DynamoDB trip store call ends while the SDK's HTTP request is held**
@@ -3565,8 +3565,8 @@ On these backends "held" means an injected delay at the client's transport bound
   - Covers: FR-10.5, NFR-3, NFR-11, AC-51. Issue #4801. Spanner runs locally only (NFR-12's exception).
   - Depends on: T3.109
 
-- [x] **DOC: T3.111 - Say in ADR 0093 how cancellation is proven on each store**
-  - In ADR 0093's backend table (*Cancellation and `StoreTimeout`* column) and in the `PrepareCancellationAsync` row, say that DynamoDB, MongoDb and Spanner are held by an injected delay at the client's transport boundary, naming each mechanism. Firestore stays not held (#4812). Add an amendment line to the Status section.
+- [x] **DOC: T3.111 - Say in ADR 0094 how cancellation is proven on each store**
+  - In ADR 0094's backend table (*Cancellation and `StoreTimeout`* column) and in the `PrepareCancellationAsync` row, say that DynamoDB, MongoDb and Spanner are held by an injected delay at the client's transport boundary, naming each mechanism. Firestore stays not held (#4812). Add an amendment line to the Status section.
   - Covers: FR-9.1, AC-51.
   - Depends on: T3.106, T3.108, T3.110
 
@@ -3790,9 +3790,9 @@ Every requirement and acceptance criterion maps to at least one task. Phase 3 re
 | ADR 0088 not amended | T2.55, T2.70 (confirmation) |
 | Risks and Mitigations table | T2.26 (cancellation), T2.60, T2.60a-T2.60c (deadlock), T2.67 (double insert), T2.31 (stale refresh), T2.50 (late timer), T2.63 (DDL drift), T2.72 (singleton, NTP) |
 
-### 2a. ADR 0093 decisions to tasks
+### 2a. ADR 0094 decisions to tasks
 
-| ADR 0093 decision | Tasks |
+| ADR 0094 decision | Tasks |
 | --- | --- |
 | Decision: every outbox backend gets a trip store in its own package, provisioned by its outbox's route, tested by one generated suite; one trip table per database whatever the payload mode; the suite runs on the three existing stores first | T3.22, T3.35, T3.45, T3.61, T3.71, T3.76 (stores); T3.30, T3.40, T3.42, T3.61, T3.75 (provisioning); T3.6, T3.22, T3.35 (one entry per table); T3.7-T3.16 (proven first) |
 | Properties 1-3, Sqlite row (upsert `RETURNING` with `PriorTripTime`; `UPDATE ... RETURNING`; one `SELECT`) | T3.20, T3.22 |
@@ -3905,16 +3905,16 @@ No task lacks a trace to a requirement or an ADR decision. Several tasks trace t
 
 No speculative tasks were added.
 
-Phase 3. Several tasks trace to ADR 0093 rather than to a single FR, and are kept on purpose:
+Phase 3. Several tasks trace to ADR 0094 rather than to a single FR, and are kept on purpose:
 
-- **T3.1** (test helpers), **T3.2-T3.5** and **T3.14** (the generator, its plan and gap marks): ADR 0093 steps 1-2. They are the mechanism NFR-10 asks for, and carry no requirement of their own.
-- **T3.6** (the SQL providers and entries) and **T3.17-T3.19**, **T3.89**, **T3.90** (retiring duplicates, removing gap marks): ADR 0093 steps 4, 5, 19 and 20. NFR-10 leaves retirement as a task decision.
-- **T3.20, T3.33, T3.34, T3.34a, T3.60**: the facts ADR 0093 calls unverified and its *Risks and Mitigations* (SQLite ≥ 3.35 for `RETURNING`, the Spanner emulator's `THEN RETURN` and old-row `SET`, `SpannerParameter` with `DbType.String`, DynamoDB Local's `ReturnValuesOnConditionCheckFailure`). They are checked before the store that relies on them.
-- **T3.21** (the shared Sqlite guard) and **T3.23** (its always-offload option): ADR 0093 step 6 and *Why Sqlite work runs on the thread pool*.
+- **T3.1** (test helpers), **T3.2-T3.5** and **T3.14** (the generator, its plan and gap marks): ADR 0094 steps 1-2. They are the mechanism NFR-10 asks for, and carry no requirement of their own.
+- **T3.6** (the SQL providers and entries) and **T3.17-T3.19**, **T3.89**, **T3.90** (retiring duplicates, removing gap marks): ADR 0094 steps 4, 5, 19 and 20. NFR-10 leaves retirement as a task decision.
+- **T3.20, T3.33, T3.34, T3.34a, T3.60**: the facts ADR 0094 calls unverified and its *Risks and Mitigations* (SQLite ≥ 3.35 for `RETURNING`, the Spanner emulator's `THEN RETURN` and old-row `SET`, `SpannerParameter` with `DbType.String`, DynamoDB Local's `ReturnValuesOnConditionCheckFailure`). They are checked before the store that relies on them.
+- **T3.21** (the shared Sqlite guard) and **T3.23** (its always-offload option): ADR 0094 step 6 and *Why Sqlite work runs on the thread pool*.
 - **T3.24, T3.25, T3.36, T3.55**: the retry rules the ADR's Key Components state (`SQLITE_BUSY_SNAPSHOT`, a plain `SQLITE_BUSY` not retried, `ABORTED`, a MongoDb duplicate key). They serve FR-10.4, NFR-5 and, for T3.55, FR-3.3, but are decided by the ADR.
-- **T3.43, T3.44**: the `BaseMongoDb<T>` changes (the `Validate` message, async resolution) that ADR 0093 step 13 requires so the MongoDb store meets FR-10.5 and FR-10A.5.
-- **T3.53, T3.54, T3.80, T3.81, T3.82**: backend mechanisms ADR 0093 chose (the claim token, the revive between its two commands, base64url document IDs, an explicit null `EndedAt`, 500-row batches).
-- **T3.72-T3.74**: V3 and V4 parity copies that hold FR-10.8 together, per ADR 0093 step 16 and its V3/V4 risk.
+- **T3.43, T3.44**: the `BaseMongoDb<T>` changes (the `Validate` message, async resolution) that ADR 0094 step 13 requires so the MongoDb store meets FR-10.5 and FR-10A.5.
+- **T3.53, T3.54, T3.80, T3.81, T3.82**: backend mechanisms ADR 0094 chose (the claim token, the revive between its two commands, base64url document IDs, an explicit null `EndedAt`, 500-row batches).
+- **T3.72-T3.74**: V3 and V4 parity copies that hold FR-10.8 together, per ADR 0094 step 16 and its V3/V4 risk.
 - **T3.15, T3.32, T3.41, T3.59, T3.74, T3.88, T3.96**: documentation of the generator and per-backend and final verification (NFR-12, NFR-11).
 
-No Phase 3 task lacks a trace to a requirement or an ADR 0093 decision, and no speculative Phase 3 task was added.
+No Phase 3 task lacks a trace to a requirement or an ADR 0094 decision, and no speculative Phase 3 task was added.

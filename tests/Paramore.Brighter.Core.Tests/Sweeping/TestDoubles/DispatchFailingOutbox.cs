@@ -31,13 +31,14 @@ using System.Transactions;
 using Microsoft.Extensions.DependencyInjection;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
+using Paramore.Brighter.Core.Tests.Observability.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
 
 namespace Paramore.Brighter.Core.Tests.Sweeping.TestDoubles;
 
 /// <summary>
-/// An in-memory outbox whose orders producer refuses every message and whose registry has no producer for the unrouted topic,
+/// An in-memory outbox whose orders producer refuses every message and whose unrouted topic has only a synchronous producer,
 /// so a sweep trips orders and then throws when it reaches a message addressed to the unrouted topic.
 /// </summary>
 public sealed class DispatchFailingOutbox : IDisposable
@@ -51,7 +52,8 @@ public sealed class DispatchFailingOutbox : IDisposable
         Mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             new ProducerRegistry(new Dictionary<RoutingKey, IAmAMessageProducer>
             {
-                { Orders, new TopicFailingProducerAsync(Orders, fails: true) }
+                { Orders, new TopicFailingProducerAsync(Orders, fails: true) },
+                { Unrouted, new NonConfirmingProducerSync(Unrouted) }
             }),
             new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
@@ -70,7 +72,7 @@ public sealed class DispatchFailingOutbox : IDisposable
     /// <summary>The orders topic, whose producer refuses every message.</summary>
     public RoutingKey Orders { get; } = new("orders");
 
-    /// <summary>A topic with no producer registered, so dispatching to it throws.</summary>
+    /// <summary>A topic with only a synchronous producer registered, so an asynchronous dispatch to it throws.</summary>
     public RoutingKey Unrouted { get; } = new("unrouted");
 
     /// <summary>The outbox the sweep reads undispatched messages from.</summary>

@@ -15,7 +15,7 @@ An outbox sweeper instance that stopped obtaining the distributed lock kept its 
 
 A user can now register the distributed breaker, create a trip table or collection beside their outbox, and see deployment-wide trips on every running sweeper. A trip store is the table or collection where instances record which topics are tripped, and a trip window is the pair of "now" and "trip length" that every store call takes. The relational stores (MsSql, PostgreSql, MySql, Sqlite, Spanner) share one base class, so the retry, timeout and ordering rules are written once. The document stores (MongoDb, DynamoDB V3 and V4, Firestore) implement the contract directly and may let the database delete old rows by TTL, with a 7-day floor.
 
-The decisions that shaped the result are in [Distributed outbox circuit breaker with elapsed-time cooldown (0089-distributed-outbox-circuit-breaker)](../../docs/adr/0089-distributed-outbox-circuit-breaker.md), Status Accepted, and [A trip store for every outbox backend (0093-trip-stores-for-every-outbox)](../../docs/adr/0093-trip-stores-for-every-outbox.md), Status Accepted. The first fixes the elapsed-time cooldown and the soft-delete rule: a store marks a trip ended and never deletes it on a read. The second gives each outbox backend a store provisioned by the route its outbox already uses, and tests all of them with one generated suite. The last phase added held-backend cancellation cases on DynamoDB, MongoDb and Spanner, each holding the client at its transport boundary.
+The decisions that shaped the result are in [Distributed outbox circuit breaker with elapsed-time cooldown (0089-distributed-outbox-circuit-breaker)](../../docs/adr/0089-distributed-outbox-circuit-breaker.md), Status Accepted, and [A trip store for every outbox backend (0094-trip-stores-for-every-outbox)](../../docs/adr/0094-trip-stores-for-every-outbox.md), Status Accepted. The first fixes the elapsed-time cooldown and the soft-delete rule: a store marks a trip ended and never deletes it on a read. The second gives each outbox backend a store provisioned by the route its outbox already uses, and tests all of them with one generated suite. The last phase added held-backend cancellation cases on DynamoDB, MongoDb and Spanner, each holding the client at its transport boundary.
 
 ```mermaid
 flowchart LR
@@ -49,7 +49,7 @@ Total breaking-change items: 11
 
 Shipped as planned: 20 of 22 numbered requirements — FR-1–FR-9, NFR-1–NFR-6, NFR-8–NFR-12.
 
-- **FR-10** — every outbox backend has a trip store that meets the contract, including honouring the cancellation token. **Shipped with deviation.** Stores exist for all nine backends and held-backend cancellation is now proven on SQL, Sqlite, DynamoDB V3 and V4, MongoDb and Spanner, but Firestore's held case is not proven and its racing-end generated case is skipped. Evidence: T3.76, T3.105–T3.110, ADR 0093. Follow-up: #4812 (Firestore held cancellation, assigned elsewhere) and #4813 (racing-end gap).
+- **FR-10** — every outbox backend has a trip store that meets the contract, including honouring the cancellation token. **Shipped with deviation.** Stores exist for all nine backends and held-backend cancellation is now proven on SQL, Sqlite, DynamoDB V3 and V4, MongoDb and Spanner, but Firestore's held case is not proven and its racing-end generated case is skipped. Evidence: T3.76, T3.105–T3.110, ADR 0094. Follow-up: #4812 (Firestore held cancellation, assigned elsewhere) and #4813 (racing-end gap).
 - **NFR-7** — no forced dependency for a user who does not register the breaker. **Shipped with deviation.** The package-graph test for it (AC-38) was dropped with the owner's approval as orthogonal and fragile, so the claim is no longer checked by a test. Evidence: T2.68, `requirements.md` line 318.
 
 **Shipped beyond the requirements**
@@ -112,7 +112,7 @@ F1 and F2 set the level, each High: the change touches 63 files under `src/` acr
 | `tasks.md` | used (task titles, `[!]` marks and the ids cited above; not every window was read) |
 | `.adr-list` | used |
 | 0089-distributed-outbox-circuit-breaker | used |
-| 0093-trip-stores-for-every-outbox | used |
+| 0094-trip-stores-for-every-outbox | used |
 | `.issue-number` | used |
 | `release_notes.md` section | used |
 | `git history` | used |

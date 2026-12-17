@@ -24,6 +24,8 @@ THE SOFTWARE. */
 #endregion
 
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Security.Cryptography.X509Certificates;
 using RabbitMQ.Client;
 
@@ -47,6 +49,47 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Async
         /// </summary>
         /// <value>The exchange.</value>
         public Exchange? Exchange { get; set; }
+
+        /// <summary>Name prefix shared by applications using the same native waiting queues in this virtual host.</summary>
+        public string RequeueTopologyPrefix { get; set; } = RmqRetry.DEFAULT_PREFIX;
+
+        /// <summary>Selects the scheduler for retries to a physical queue on this connection.</summary>
+        public RequeueSchedulerMode RequeueScheduler { get; set; } = RequeueSchedulerMode.Native;
+
+        /// <summary>
+        /// Store native retries in the application's outbox before publishing. Register a producer for
+        /// <paramref name="producerTopic"/> on the same RabbitMQ virtual host for sweeper replay.
+        /// </summary>
+        /// <typeparam name="TTransaction">The transaction type used by the outbox.</typeparam>
+        /// <param name="outbox">The application's outbox. A duplicate insert must preserve the existing message.</param>
+        /// <param name="producerTopic">The registered topic of the RabbitMQ replay producer.</param>
+        /// <exception cref="ArgumentNullException">The outbox is null.</exception>
+        /// <exception cref="ArgumentException">The replay topic is empty.</exception>
+        public void UseRequeueOutbox<TTransaction>(IAmAnOutboxAsync<Message, TTransaction> outbox, RoutingKey producerTopic)
+        {
+            if (outbox == null)
+                throw new ArgumentNullException(nameof(outbox));
+            if (RoutingKey.IsNullOrEmpty(producerTopic))
+                throw new ArgumentException("A replay producer topic is required.", nameof(producerTopic));
+            PublishFromOutboxAsync = async (message, destination, delay, publish, ct) =>
+            {
+                var context = new RequestContext();
+                var retry = RmqRetry.Create(message, destination, delay, RequeueTopologyPrefix, producerTopic);
+                var stored = await outbox.GetAsync(retry.Id, context, cancellationToken: ct);
+                if (stored.IsEmpty)
+                {
+                    await outbox.AddAsync(retry, context, cancellationToken: ct);
+                    // Another consumer may have inserted a different delay for this delivery.
+                    stored = await outbox.GetAsync(retry.Id, context, cancellationToken: ct);
+                    if (stored.IsEmpty)
+                        throw new ChannelFailureException($"Could not read RabbitMQ retry {retry.Id} from the outbox after insertion.");
+                }
+                await publish(stored, ct);
+                await outbox.MarkDispatchedAsync(stored.Id, context, DateTimeOffset.UtcNow, cancellationToken: ct);
+            };
+        }
+
+        internal Func<Message, ChannelName, TimeSpan, Func<Message, CancellationToken, Task>, CancellationToken, Task>? PublishFromOutboxAsync { get; private set; }
 
         /// <summary>
         /// The exchange used for any dead letter queue
@@ -180,17 +223,8 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Async
         /// <value><c>true</c> if durable; otherwise, <c>false</c>.</value>
         public bool Durable { get; set; }
 
-        /// <summary>
-        /// Gets or sets a value indicating if the declared <see cref="Exchange"/> support delayed messages.
-        /// (requires plugin rabbitmq_delayed_message_exchange)
-        /// </summary>
-        /// <remarks>
-        /// Native delayed retries use a separate direct delayed exchange named
-        /// <c>{Name}.requeue</c>, bound to each consumer queue using its queue name.
-        /// With Validate or Assume provisioning, create this exchange and its bindings externally.
-        /// The retry exchange has the same durability as this exchange and is not auto-deleted.
-        /// </remarks>
-        /// <value><c>true</c> if supporting; otherwise, <c>false</c>.</value>
+        /// <summary>Legacy delayed-message plugin setting. Migrate ordinary delayed sends to a scheduler.</summary>
+        [Obsolete("RabbitMQ delayed exchanges have been retired. Use RequeueScheduler for retries and a scheduler for ordinary delayed publishing.")]
         public bool SupportDelay { get; set; }
 
         public Exchange(string name, string type = ExchangeType.Direct, bool durable = false, bool supportDelay = false)
@@ -198,7 +232,9 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Async
             Name = name;
             Type = type;
             Durable = durable;
+#pragma warning disable CS0618
             SupportDelay = supportDelay;
+#pragma warning restore CS0618
         }
     }
 }

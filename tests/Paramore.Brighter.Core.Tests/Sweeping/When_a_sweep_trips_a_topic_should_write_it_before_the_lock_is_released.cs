@@ -79,7 +79,7 @@ public class SweepTripWriteTests
             outbox.Mediator.ClearOutstandingFromOutboxAsync(10, TimeSpan.Zero, false, new RequestContext()));
 
         // Assert
-        Assert.IsType<ConfigurationException>(thrown);
+        Assert.IsType<InvalidOperationException>(thrown);
         Assert.True(await StoreHoldsAsync(shared, clock), "The store did not hold orders when dispatch threw");
     }
 
@@ -100,7 +100,7 @@ public class SweepTripWriteTests
 
         // Assert
         Assert.Equal(1, store.WriteCount);
-        Assert.IsType<ConfigurationException>(thrown);
+        Assert.IsType<InvalidOperationException>(thrown);
     }
 
     private static async Task<bool> StoreHoldsAsync(InMemoryTrippedTopicStore store, FakeTimeProvider clock)

@@ -1,5 +1,5 @@
 ---
-id: 0093-trip-stores-for-every-outbox
+id: 0094-trip-stores-for-every-outbox
 title: "A trip store for every outbox backend"
 status: Accepted
 author:
@@ -86,7 +86,7 @@ ADR 0089's *Terms* block defines **trip length**, **trip table**, **stamp**, **t
 | ADR | Decides |
 | --- | --- |
 | 0089-distributed-outbox-circuit-breaker | The distributed outbox circuit breaker with elapsed-time cooldown, its trip store contract, and the MsSql, PostgreSql and MySql stores |
-| **0093-trip-stores-for-every-outbox** *(this one)* | **A trip store for each of the other six outbox backends, provisioned by that outbox's route, and one generated suite for every store** |
+| **0094-trip-stores-for-every-outbox** *(this one)* | **A trip store for each of the other six outbox backends, provisioned by that outbox's route, and one generated suite for every store** |
 
 Every outbox circuit-breaker trip ends after a fixed elapsed time, on whichever outbox backend the deployment shares it through.
 

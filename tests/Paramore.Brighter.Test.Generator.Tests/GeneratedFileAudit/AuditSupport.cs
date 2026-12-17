@@ -60,7 +60,9 @@ internal static class AuditSupport
                 $"Could not determine the repository root from tests folder {testsRoot}.");
         var srcRoot = Path.Combine(repositoryRoot, "src");
 
-        return Directory.EnumerateDirectories(srcRoot, directoryPattern).Select(Path.GetFileName)!;
+        return Directory.EnumerateDirectories(srcRoot, directoryPattern)
+            .Where(directory => Directory.EnumerateFiles(directory, "*.csproj").Any())
+            .Select(Path.GetFileName)!;
     }
 
     public static IEnumerable<TestConfiguration> LoadEveryTestConfiguration(string testsRoot) =>

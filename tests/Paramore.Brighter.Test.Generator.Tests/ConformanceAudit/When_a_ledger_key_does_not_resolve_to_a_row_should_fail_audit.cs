@@ -45,7 +45,6 @@ public class LedgerResolutionAuditTests
             string.Join(" | ", Enumerable.Repeat("Pass", kept.Length)));
     }
 
-
     [Fact]
     public void When_a_ledger_key_does_not_resolve_to_a_row_should_fail_audit()
     {
@@ -138,13 +137,11 @@ public class LedgerResolutionAuditTests
         Assert.Equal(CanonicalBehaviours.TEMPLATE_FR_COLUMNS.Values.Distinct().Count(), result.CellsChecked);
     }
 
-
     [Fact]
     public void When_checking_the_real_tree_every_declared_ledger_key_should_resolve_to_a_parseable_row()
     {
         // Arrange
-        var repoRoot = FindRepoRoot(AppContext.BaseDirectory)
-            ?? throw new InvalidOperationException("Could not locate repo root from AppContext.BaseDirectory.");
+        var repoRoot = TestRepository.FindRepoRoot();
         var ledgerPath = Path.Combine(
             repoRoot, "specs", "0036-universal-transport-conformance-tests", "conformance-status.md");
 
@@ -152,7 +149,7 @@ public class LedgerResolutionAuditTests
         var result = LedgerSkipCrossCheckAudit.CheckLedgerResolution(repoRoot, ledgerPath);
 
         // Assert
-        Assert.Equal(EXPECTED_WIRED_CONFIGURATION_COUNT, result.ConfigurationsResolved);
+        Assert.Equal(TestRepository.EXPECTED_WIRED_CONFIGURATION_COUNT, result.ConfigurationsResolved);
 
         Assert.True(result.Violations.Count == 0,
             "Configuration(s) whose ledger lookup fails open — the lookup returns \"no Skip\" for " +
@@ -160,10 +157,6 @@ public class LedgerResolutionAuditTests
             "with nothing reporting it:\n" +
             string.Join("\n", result.Violations.Select(v => $"  [{v.Kind}] {v.Detail}")));
     }
-
-    // Every wired configuration the ledger is expected to carry a row for. Kept in step with
-    // When_generating_everywhere_should_emit_skipped_canonical_suite_in_all_wired_projects.
-    private const int EXPECTED_WIRED_CONFIGURATION_COUNT = 27;
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
@@ -207,17 +200,5 @@ public class LedgerResolutionAuditTests
         }
 
         public void Dispose() => Directory.Delete(RepoRoot, recursive: true);
-    }
-
-    private static string? FindRepoRoot(string startDir)
-    {
-        var dir = new DirectoryInfo(startDir);
-        while (dir != null)
-        {
-            if (Directory.Exists(Path.Combine(dir.FullName, "tests", "Paramore.Brighter.Kafka.Tests")))
-                return dir.FullName;
-            dir = dir.Parent;
-        }
-        return null;
     }
 }

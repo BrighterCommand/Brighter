@@ -30,6 +30,7 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
+using Paramore.Brighter.Core.Tests.Observability.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
 using Serilog.Events;
@@ -58,7 +59,8 @@ public class ThirdPartyTripBatchContainmentTests
             new ProducerRegistry(new Dictionary<RoutingKey, IAmAMessageProducer>
             {
                 [_orders] = new TopicFailingProducerAsync(_orders, fails: true),
-                [_invoices] = new TopicFailingProducerAsync(_invoices, fails: false)
+                [_invoices] = new TopicFailingProducerAsync(_invoices, fails: false),
+                [_unregistered] = new NonConfirmingProducerSync(_unregistered)
             }),
             new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),

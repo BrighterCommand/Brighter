@@ -32,12 +32,12 @@ using System.Threading.Tasks;
 
 namespace Paramore.Brighter.Core.Tests.MessageDispatch.TestDoubles;
 
-internal sealed class InMemoryFailingRequeueConsumer(IEnumerable<Message> messages, bool failNack)
+internal sealed class InMemoryFailingRequeueConsumer(IEnumerable<Message> messages, bool failNack, Exception? requeueFailure = null)
     : IAmAMessageConsumerSync, IAmAMessageConsumerAsync
 {
     private readonly Queue<Message> _messages = new(messages);
 
-    public Exception RequeueFailure { get; } = new InvalidOperationException("Broker unavailable during requeue");
+    public Exception RequeueFailure { get; } = requeueFailure ?? new InvalidOperationException("Broker unavailable during requeue");
     public Exception NackFailure { get; } = new InvalidOperationException("Broker unavailable during negative acknowledgment");
     public List<Id> RequeueAttempts { get; } = [];
     public List<Id> Acknowledged { get; } = [];

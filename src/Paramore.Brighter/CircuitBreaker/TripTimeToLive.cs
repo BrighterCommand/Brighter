@@ -32,7 +32,7 @@ namespace Paramore.Brighter.CircuitBreaker;
 /// <remarks>
 /// The circuit breaker accepts at most 24 hours each of cooldown and clock-skew leeway, so the longest a trip can last
 /// is 48 hours. A time to live of 7 days leaves 5 days before the database could delete a row that is still a live trip
-/// (ADR 0093, rule 3 of how trip rows are removed).
+/// (ADR 0094, rule 3 of how trip rows are removed).
 /// </remarks>
 public static class TripTimeToLive
 {
