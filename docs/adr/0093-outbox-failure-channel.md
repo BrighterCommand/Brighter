@@ -62,7 +62,7 @@ In scope:
 
 Out of scope:
 
-- Which failures notify. FR-3 and FR-4 define that. Q-6 keeps open whether three kinds are enough.
+- Which failures notify. FR-3 and FR-4 define that. Q-6, now closed, keeps them at three.
 - A reason on `PublishConfirmationResult`, a record ADR 0063-failed-delivery-context defined (OOS-11, Q-2).
 - Which failures trip the breaker of ADR 0089-distributed-outbox-circuit-breaker (OOS-10).
 - New instruments beside those of ADR 0084-outbox-metrics, ADR 0081-timed-outbox-sweeper-health-metrics and ADR 0085-outbox-stale-message-telemetry (OOS-8).
@@ -641,7 +641,7 @@ Each store computes the cutoff with the clock it already uses for the minimum ag
 
 A new private `TryExecuteWithResiliencePipeline` holds the sync helper's body unchanged and returns the caught exception, or null. The bool helper becomes a one-line wrapper. The sync outbox-write sites and the `Call` send keep it, and their logs and checks stay as they are. An `async` method cannot have an `out` parameter, so a return value serves both helpers. It also keeps the raise at the site, where the kind and the id are known.
 
-PR #4811 gave the async helper an `OutboxAttempt` result. This change adds the fault to it, so its `Error` is the caller's cancellation or the fault. The async sites raise on `Error` and trip only when the attempt `Failed`, which leaves the caller's cancellation out. The outbox writes keep the attempt's existing checks.
+PR #4811 gave the async helper an `OutboxAttempt` result. This change adds the fault to it, so its `Error` is the caller's cancellation or the fault. The async sites raise on `Error` and trip only when the attempt `Failed`, which leaves the caller's cancellation out. The outbox writes keep the attempt's existing checks. So a send the caller cancels raises `SendFailed` for now (D-8 in the requirements of spec 0041), and issue #4885 is to make it raise nothing.
 
 One case loses a notification. If the logger or `CheckOutstandingMessages` throws inside the helper's catch, the helper throws and the site never runs. That exception reaches the caller as it does today, so the failure is not silent.
 
@@ -696,9 +696,9 @@ The mediator closes the registry after its guarded `CloseAll`. A close is `TryCo
 | Q-2 | Out of scope (OOS-11). `PublishConfirmationResult` is unchanged |
 | Q-3 | Answered. The documentation covers a store TTL, and a max age shorter than the TTL gives `Expired` |
 | Q-4 | Out of scope (OOS-8). No new instrument |
-| Q-6 | Open. This ADR follows FR-4 and raises only the three failure kinds |
+| Q-6 | Closed. Three failure kinds, as FR-4 has it |
 | Q-7 | Out of scope. A notification carries no trace context, and the subscriber reads the message by id |
-| Q-8 | Open. This ADR follows D-10 and FR-3.2, so a failed `Call` confirmation notifies. On DynamoDB and Firestore a successful confirmed `Call` raises `MarkDispatchedFailed` (FR-3.3) |
+| Q-8 | Closed, accepted for now. This ADR follows D-10 and FR-3.2, so a failed `Call` confirmation notifies. On DynamoDB and Firestore a successful confirmed `Call` raises `MarkDispatchedFailed` (FR-3.3). Issue #4884 is to stop marking a `Call`'s message as dispatched |
 | D-1 to D-24 | Stand, except that Firestore applies D-22's bound in memory, as the change to P-7 records |
 | FR-18 | Stands, except on DynamoDB's scan while a topic is tripped: expired messages can take up room in its scan page, so the page can be short. The scan does this today for tripped topics |
 
