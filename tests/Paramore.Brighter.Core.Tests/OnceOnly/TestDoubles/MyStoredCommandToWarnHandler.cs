@@ -30,7 +30,7 @@ namespace Paramore.Brighter.Core.Tests.OnceOnly.TestDoubles
 {
     internal sealed class MyStoredCommandToWarnHandler : RequestHandler<MyCommand>
     {
-        public static int ReceivedCount { get; private set; }
+        public static int ReceivedCount { get; set; }
         
         [UseInbox(1, onceOnly: true, onceOnlyAction: OnceOnlyAction.Warn, contextKey: typeof(MyStoredCommandToWarnHandler))]
         public override MyCommand Handle(MyCommand myCommand)

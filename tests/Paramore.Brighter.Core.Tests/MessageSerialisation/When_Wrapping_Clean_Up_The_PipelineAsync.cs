@@ -17,6 +17,7 @@ public class AsyncMessageWrapCleanupTests
     public AsyncMessageWrapCleanupTests()
     {
         //arrange
+        s_released = string.Empty;
         TransformPipelineBuilder.ClearPipelineCache();
 
         var mapperRegistry = new MessageMapperRegistry(

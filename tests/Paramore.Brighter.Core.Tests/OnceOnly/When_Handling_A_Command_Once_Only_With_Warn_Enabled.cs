@@ -42,6 +42,7 @@ namespace Paramore.Brighter.Core.Tests.OnceOnly
 
         public OnceOnlyAttributeWithWarnExceptionTests()
         {
+            MyStoredCommandToWarnHandler.ReceivedCount = 0;
             _inbox = new InMemoryInbox(new FakeTimeProvider());
             
             var registry = new SubscriberRegistry();

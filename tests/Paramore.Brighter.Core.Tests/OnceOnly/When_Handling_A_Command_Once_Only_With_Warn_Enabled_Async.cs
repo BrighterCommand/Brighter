@@ -42,6 +42,7 @@ namespace Paramore.Brighter.Core.Tests.OnceOnly
 
         public OnceOnlyAttributeWithWarnExceptionAsyncTests()
         {
+            MyStoredCommandToWarnHandlerAsync.ReceivedCount = 0;
             IAmAnInboxAsync inbox = new InMemoryInbox(new FakeTimeProvider());
             
             var registry = new SubscriberRegistry();
