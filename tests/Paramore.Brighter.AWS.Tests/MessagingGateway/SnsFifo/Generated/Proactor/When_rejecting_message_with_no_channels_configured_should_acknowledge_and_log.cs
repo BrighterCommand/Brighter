@@ -3,7 +3,6 @@
 // </auto-generated>
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -90,23 +89,13 @@ public class WhenRejectingMessageWithNoChannelsConfiguredShouldAcknowledgeAndLog
         Assert.True(rejected, "RejectAsync should return true when no channels are configured");
 
         // Assert
-        var receivedOther = new Message();
-        var stopwatch = Stopwatch.StartNew();
-        while (stopwatch.Elapsed < TimeSpan.FromSeconds(30))
-        {
-            var next = await _channel.ReceiveAsync(TimeSpan.FromMilliseconds(500));
-            if (next.Header.MessageType == MessageType.MT_NONE)
-            {
-                continue;
-            }
-
-            Assert.NotEqual(rejectedMessage.Header.MessageId, next.Header.MessageId);
-
-            receivedOther = next;
-            break;
-        }
+        var receivedOther = await ConformancePolling.ReceiveUntilArrivedAsync(
+            () => _channel.ReceiveAsync(timeout: TimeSpan.FromMilliseconds(500)),
+            ceiling: TimeSpan.FromSeconds(30),
+            pauseAfterMiss: TimeSpan.Zero);
 
         Assert.NotEqual(MessageType.MT_NONE, receivedOther.Header.MessageType);
+        Assert.NotEqual(rejectedMessage.Header.MessageId, receivedOther.Header.MessageId);
         _messageAssertion.Assert(theOtherMessage, receivedOther);
     }
 }

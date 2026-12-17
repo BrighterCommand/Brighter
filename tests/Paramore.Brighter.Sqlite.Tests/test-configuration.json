@@ -4,12 +4,14 @@
     "Text": {
       "Transaction": "System.Data.Common.DbTransaction",
       "OutboxProvider": "SqliteTextOutboxProvider",
+      "SupportsTopicCounting": true,
       "Category": "Sqlite",
       "CollectionName": "SqliteTextOutbox"
     },
     "Binary": {
       "Transaction": "System.Data.Common.DbTransaction",
       "OutboxProvider": "SqliteBinaryOutboxProvider",
+      "SupportsTopicCounting": true,
       "Category": "Sqlite",
       "CollectionName": "SqliteBinaryOutbox"
     }
