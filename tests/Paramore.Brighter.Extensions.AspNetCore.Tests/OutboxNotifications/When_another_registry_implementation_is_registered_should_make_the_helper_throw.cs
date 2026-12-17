@@ -1,0 +1,49 @@
+﻿#region Licence
+/* The MIT License (MIT)
+Copyright © 2026 Guilherme Appel
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE. */
+
+#endregion
+
+using Microsoft.Extensions.DependencyInjection;
+using Paramore.Brighter.Extensions.AspNetCore.Tests.OutboxNotifications.TestDoubles;
+using Paramore.Brighter.Extensions.DependencyInjection;
+using Xunit;
+
+namespace Paramore.Brighter.Extensions.AspNetCore.Tests.OutboxNotifications;
+
+public class OutboxNotificationsHelperOtherImplementationTests
+{
+    [Fact]
+    public void When_another_registry_implementation_is_registered_should_make_the_helper_throw()
+    {
+        //Arrange
+        var services = new ServiceCollection();
+        services.AddSingleton<IAmAnOutboxNotificationRegistry>(new ApplicationOutboxNotificationRegistry());
+        using var provider = services.BuildServiceProvider();
+
+        //Act
+        var exception = Assert.Throws<ConfigurationException>(
+            () => ServiceCollectionExtensions.OutboxNotifications(provider));
+
+        //Assert
+        Assert.Contains(nameof(ApplicationOutboxNotificationRegistry), exception.Message);
+    }
+}

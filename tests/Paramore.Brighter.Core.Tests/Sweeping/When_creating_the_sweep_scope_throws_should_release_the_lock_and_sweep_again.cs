@@ -36,7 +36,7 @@ public class TimedOutboxSweeperScopeFailureTests
         await using var provider = services.BuildServiceProvider();
 
         var sweeper = new TimedOutboxSweeper(
-            new FailsFirstScopeFactory(provider.GetRequiredService<IServiceScopeFactory>()),
+            new FailsFirstSweepScopeFactory(provider.GetRequiredService<IServiceScopeFactory>()),
             new InMemoryLock(),
             new TimedOutboxSweeperOptions { TimerInterval = 1, MinimumMessageAge = TimeSpan.Zero });
 
