@@ -32,8 +32,8 @@ public class LargeMessagePayloadWrapTests : IDisposable
             
         _myCommand = new MyLargeCommand(6000);
 
-        _bucketName = $"brightertestbucket-{Guid.NewGuid()}";
-        _luggageStore = new FileSystemStorageProvider(new FileSystemOptions($"./{_bucketName}"));
+        _bucketName = Path.Combine(Path.GetTempPath(), $"brightertestbucket-{Guid.NewGuid()}");
+        _luggageStore = new FileSystemStorageProvider(new FileSystemOptions(_bucketName));
             
         _luggageStore.EnsureStoreExists();
 
@@ -68,6 +68,7 @@ public class LargeMessagePayloadWrapTests : IDisposable
             _luggageStore.Delete(_id);
         }
             
-        Directory.Delete($"./{_bucketName}");
+        if (Directory.Exists(_bucketName))
+            Directory.Delete(_bucketName, true);
     }
 }

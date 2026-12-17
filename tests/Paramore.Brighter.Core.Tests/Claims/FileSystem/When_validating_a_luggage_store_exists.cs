@@ -11,32 +11,32 @@ public class LuggageStoreExistsTests
     [Fact]
     public void When_checking_store_that_exists()
     {
-        var pathName = $"brightertestbucket-{Guid.NewGuid()}";
+        var pathName = Path.Combine(Path.GetTempPath(), $"brightertestbucket-{Guid.NewGuid()}");
         
         //arrange
-        var luggageStore = new FileSystemStorageProvider(new FileSystemOptions($"./{pathName}"));
+        var luggageStore = new FileSystemStorageProvider(new FileSystemOptions(pathName));
         
         luggageStore.EnsureStoreExists();
 
         //act
-        luggageStore = new FileSystemStorageProvider(new FileSystemOptions($"./{pathName}"));
+        luggageStore = new FileSystemStorageProvider(new FileSystemOptions(pathName));
 
         Assert.NotNull(luggageStore);
         
         //teardown
-        Directory.Delete($"./{pathName}");
+        Directory.Delete(pathName, true);
     }
     
     [Fact]
     public void When_checking_store_that_does_not_exist_async()
     {
         
-        var pathName = $"brightertestbucket-{Guid.NewGuid()}";
+        var pathName = Path.Combine(Path.GetTempPath(), $"brightertestbucket-{Guid.NewGuid()}");
         
         //act
          var doesNotExist = Catch.Exception(() =>
          {
-             var luggageStore = new FileSystemStorageProvider(new FileSystemOptions($"./{pathName}")
+             var luggageStore = new FileSystemStorageProvider(new FileSystemOptions(pathName)
              {
                  Strategy = StorageStrategy.Validate
              });

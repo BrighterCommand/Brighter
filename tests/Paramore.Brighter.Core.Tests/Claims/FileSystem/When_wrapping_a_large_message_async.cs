@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Claims.FileSystem;
 
-public class LargeMessagePayloadAsyncWrapTests : IAsyncDisposable
+public class LargeMessagePayloadAsyncWrapTests : IAsyncLifetime
 {
     private string? _id;
     private WrapPipelineAsync<MyLargeCommand>? _transformPipeline;
@@ -33,8 +33,8 @@ public class LargeMessagePayloadAsyncWrapTests : IAsyncDisposable
             
         _myCommand = new MyLargeCommand(6000);
 
-        _bucketName = $"brightertestbucket-{Guid.NewGuid()}";
-        _luggageStore = new FileSystemStorageProvider(new FileSystemOptions($"./{_bucketName}"));
+        _bucketName = Path.Combine(Path.GetTempPath(), $"brightertestbucket-{Guid.NewGuid()}");
+        _luggageStore = new FileSystemStorageProvider(new FileSystemOptions(_bucketName));
             
         _luggageStore.EnsureStoreExists();
 
@@ -61,14 +61,18 @@ public class LargeMessagePayloadAsyncWrapTests : IAsyncDisposable
         Assert.True(await _luggageStore.HasClaimAsync(_id));
     }
 
-    public async ValueTask DisposeAsync()
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    public async Task DisposeAsync()
     {
-       //We have to empty objects from a bucket before deleting it
         if (_id != null)
         {
             await _luggageStore.DeleteAsync(_id);
         }
-            
-        Directory.Delete($"./{_bucketName}");
+
+        if (Directory.Exists(_bucketName))
+        {
+            Directory.Delete(_bucketName, true);
+        }
     }
 }
