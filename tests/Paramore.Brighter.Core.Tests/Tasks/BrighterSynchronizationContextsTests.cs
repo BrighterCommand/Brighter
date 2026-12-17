@@ -42,7 +42,7 @@ public class BrighterSynchronizationContextsTests
         bool resumed = false;
         BrighterAsyncContext.Run((Action)(async () =>
         {
-            await Task.Delay(50);
+            await Task.Delay(1);
             resumed = true;
         }));
 
@@ -85,7 +85,7 @@ public class BrighterSynchronizationContextsTests
         bool resumed = false;
         BrighterAsyncContext.Run(() =>
         {
-            Task.Delay(50).GetAwaiter().GetResult();
+            Task.Delay(1).GetAwaiter().GetResult();
             resumed = true;
             return Task.CompletedTask;
         });
@@ -113,7 +113,7 @@ public class BrighterSynchronizationContextsTests
         bool resumed = false;
         var result = BrighterAsyncContext.Run(async () =>
         {
-            Task.Delay(50).GetAwaiter().GetResult();
+            Task.Delay(1).GetAwaiter().GetResult();
             resumed = true;
             return 17;
         });
@@ -127,7 +127,7 @@ public class BrighterSynchronizationContextsTests
         bool resumed = false;
         var result = BrighterAsyncContext.Run(async () =>
         {
-            await Task.Delay(50).ConfigureAwait(false);
+            await Task.Delay(1).ConfigureAwait(false);
             resumed = true;
             return 17;
         });
@@ -159,20 +159,23 @@ public class BrighterSynchronizationContextsTests
     public async Task Run_Delegate_Via_Run_Thread_Runs()
     {
         var runner = new EventRunner();
-        runner.OnMessagePublished += MessagePublishedHandler;
+        var published = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Handler(bool called, int value)
+        {
+            if (called) published.TrySetResult(value);
+        }
 
-        s_runnerCalled = false;
+        runner.OnMessagePublished += Handler;
+
         BrighterAsyncContext.Run(async () =>
         {
             await runner.PublishAsync(runner.Report);
         });
 
-        //let callback run on thread pool
-        await Task.Delay(1000);
+        var value = await published.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(17, value);
 
-        Assert.True(s_runnerCalled);
-
-        runner.OnMessagePublished -= MessagePublishedHandler;
+        runner.OnMessagePublished -= Handler;
     }
 
     private static bool s_runnerCalled = false;
@@ -228,14 +231,12 @@ public class BrighterSynchronizationContextsTests
         bool resumed = false;
         var newTask = Task.Factory.StartNew(() => BrighterAsyncContext.Run(async () =>
         {
-            await Task.Delay(100);
+            await Task.Delay(1);
             resumed = true;
             return 17;
         }));
-        
-        await Task.Delay(100);
 
-        var result =await Task.WhenAll(newTask);
+        var result = await Task.WhenAll(newTask);
 
         Assert.True(resumed);
         Assert.Equal(17, result[0]);

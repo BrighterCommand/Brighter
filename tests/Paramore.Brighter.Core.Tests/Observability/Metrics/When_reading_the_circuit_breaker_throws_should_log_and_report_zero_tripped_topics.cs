@@ -88,14 +88,16 @@ public class When_reading_the_circuit_breaker_throws_should_log_and_report_zero_
     {
         //Arrange
         var marker = $"breaker-sweeper-{Guid.NewGuid():N}";
+        var timeProvider = new FakeTimeProvider();
         using var outbox = new SweepableOutbox();
         using var measurements = new RecordedSweeperMeasurements();
-        var state = new OutboxSweeperState(TimeProvider.System);
+        var state = new OutboxSweeperState(timeProvider);
         var meter = new SweeperMeter(measurements.MeterFactory, state, () => new ThrowingOutboxCircuitBreaker(marker));
         var sweeper = new TimedOutboxSweeper(
             outbox.ScopeFactory,
             new InMemoryLock(),
             new TimedOutboxSweeperOptions { TimerInterval = 1, MinimumMessageAge = TimeSpan.Zero },
+            timeProvider: timeProvider,
             meter: meter,
             state: state);
 
@@ -108,6 +110,10 @@ public class When_reading_the_circuit_breaker_throws_should_log_and_report_zero_
             var firstSweep = measurements.WaitFor(m => m.Of(BrighterSemanticConventions.OutboxSweeperSweeps).Count >= 1, TimeSpan.FromSeconds(10));
             Assert.True(firstSweep, "The first sweep did not complete within 10s");
             recordException = Record.Exception(measurements.RecordObservableInstruments);
+            timeProvider.Advance(TimeSpan.FromSeconds(1));
+            var secondSweep = measurements.WaitFor(m => m.Of(BrighterSemanticConventions.OutboxSweeperSweeps).Count >= 2, TimeSpan.FromSeconds(10));
+            Assert.True(secondSweep, "The second sweep did not complete within 10s");
+            timeProvider.Advance(TimeSpan.FromSeconds(1));
             laterSweepCompleted = measurements.WaitFor(m => m.Of(BrighterSemanticConventions.OutboxSweeperSweeps).Count >= 3, TimeSpan.FromSeconds(10));
         }
         finally

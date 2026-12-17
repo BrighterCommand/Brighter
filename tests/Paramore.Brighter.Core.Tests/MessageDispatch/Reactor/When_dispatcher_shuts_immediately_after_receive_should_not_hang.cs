@@ -106,8 +106,8 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
             var subscription = new Subscription<MyEvent>(
                 new SubscriptionName(subscriptionName),
                 noOfPerformers: noOfPerformers,
-                timeOut: TimeSpan.FromMilliseconds(100),
-                emptyChannelDelay: TimeSpan.FromMilliseconds(10),
+                timeOut: TimeSpan.FromMilliseconds(10),
+                emptyChannelDelay: TimeSpan.FromMilliseconds(1),
                 channelFactory: new InMemoryChannelFactory(bus, new FakeTimeProvider()),
                 channelName: new ChannelName(ChannelName),
                 messagePumpType: MessagePumpType.Reactor,

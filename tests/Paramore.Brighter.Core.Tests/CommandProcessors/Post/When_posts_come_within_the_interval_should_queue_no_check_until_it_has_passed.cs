@@ -31,7 +31,7 @@ public class OutstandingCountIntervalTests
 
         //Act
         timeProvider.Advance(TimeSpan.FromMilliseconds(900));
-        await PostForAsync(commandProcessor, TimeSpan.FromMilliseconds(500));
+        await PostForAsync(commandProcessor, TimeSpan.FromMilliseconds(50));
         var checksWithinTheInterval = outbox.OutstandingCountCalls;
 
         timeProvider.Advance(TimeSpan.FromMilliseconds(200));
@@ -50,7 +50,7 @@ public class OutstandingCountIntervalTests
         while (stopwatch.Elapsed < duration)
         {
             commandProcessor.Post(new MyCommand { Value = "Is a check due?" });
-            await Task.Delay(TimeSpan.FromMilliseconds(20));
+            await Task.Delay(TimeSpan.FromMilliseconds(5));
         }
     }
 
@@ -60,7 +60,7 @@ public class OutstandingCountIntervalTests
         while (outbox.OutstandingCountCalls < 2 && stopwatch.Elapsed < s_deadline)
         {
             commandProcessor.Post(new MyCommand { Value = "Is a check due?" });
-            await Task.Delay(TimeSpan.FromMilliseconds(20));
+            await Task.Delay(TimeSpan.FromMilliseconds(5));
         }
 
         return outbox.OutstandingCountCalls >= 2;

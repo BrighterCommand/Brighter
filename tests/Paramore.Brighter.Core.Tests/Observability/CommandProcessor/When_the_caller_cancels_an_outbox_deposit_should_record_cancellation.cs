@@ -35,6 +35,7 @@ using OpenTelemetry;
 using OpenTelemetry.Trace;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
+using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Observability;
 using Polly;
@@ -59,7 +60,7 @@ public class OutboxCancellationTracingTests : IDisposable
     private readonly InMemoryOutboxCircuitBreaker _breaker = new();
     private readonly OutboxProducerMediator<Message, CommittableTransaction> _mediator;
     private readonly Brighter.CommandProcessor _processor;
-    private readonly ResiliencePipelineRegistry<string> _pipelines = new();
+    private readonly ResiliencePipelineRegistry<string> _pipelines = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
     private readonly MessageMapperRegistry _mappers = new(null,
         new SimpleMessageMapperFactoryAsync(_ => new MyEventMessageMapperAsync()));
 
@@ -71,7 +72,6 @@ public class OutboxCancellationTracingTests : IDisposable
         _producer = new InMemoryCancellationMessageProducer(new InternalBus(),
             new Publication { Topic = _topic, RequestType = typeof(MyEvent) });
         _mappers.RegisterAsync<MyEvent, MyEventMessageMapperAsync>();
-        _pipelines.AddBrighterDefault();
         _mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             new ProducerRegistry(new Dictionary<RoutingKey, IAmAMessageProducer> { [_topic] = _producer }),
             _pipelines, _mappers, new EmptyMessageTransformerFactory(), new EmptyMessageTransformerFactoryAsync(),

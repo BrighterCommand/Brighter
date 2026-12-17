@@ -51,7 +51,8 @@ public class MessageDispatchRejectMessageExceptionTests
         var subscription = new InMemorySubscription<MyRejectedEvent>(
             new SubscriptionName("test"),
             noOfPerformers: 1,
-            timeOut: TimeSpan.FromMilliseconds(1000),
+            timeOut: TimeSpan.FromMilliseconds(20),
+            emptyChannelDelay: TimeSpan.FromMilliseconds(10),
             channelFactory: new InMemoryChannelFactory(_bus, _timeProvider),
             channelName: new ChannelName("myChannel"),
             messagePumpType: MessagePumpType.Reactor,

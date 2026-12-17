@@ -16,6 +16,7 @@ public class MediatorWaitStepFlowTests
     private readonly Runner<WorkflowTestData> _runner;
     private readonly Job<WorkflowTestData> _job;
     private bool _stepCompleted;
+    private readonly TaskCompletionSource _stepDone = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly ITestOutputHelper _testOutputHelper;
     private readonly FakeTimeProvider _timeProvider = new();
     private readonly Waker<WorkflowTestData> _waker;
@@ -41,7 +42,7 @@ public class MediatorWaitStepFlowTests
         var secondStep = new Sequential<WorkflowTestData>(
             "Test of Job",
             new ChangeAsync<WorkflowTestData>( (_) => Task.CompletedTask),
-            () => { _stepCompleted = true; },
+            () => { _stepCompleted = true; _stepDone.TrySetResult(); },
             null
         );
         
@@ -61,7 +62,7 @@ public class MediatorWaitStepFlowTests
             );
         
         _runner = new Runner<WorkflowTestData>(channel, store, commandProcessor, _scheduler);
-        _waker = new Waker<WorkflowTestData>(TimeSpan.FromMilliseconds(100), _scheduler);
+        _waker = new Waker<WorkflowTestData>(TimeSpan.FromMilliseconds(10), _scheduler);
     }
     
     [Fact]
@@ -81,7 +82,8 @@ public class MediatorWaitStepFlowTests
             runnerTask = _runner.RunAsync(ct.Token);
             wakerTask = _waker.RunAsync(ct.Token);
 
-            await Task.Delay(TimeSpan.FromMilliseconds(500), ct.Token);
+            await _stepDone.Task.WaitAsync(ct.Token);
+            SpinWait.SpinUntil(() => _job.State == JobState.Done, TimeSpan.FromSeconds(3));
         }
         catch (OperationCanceledException e)
         {

@@ -51,7 +51,8 @@ public class MessageDispatchInvalidMessageActionTests
         var subscription = new InMemorySubscription<MyRejectedEvent>(
             new SubscriptionName("test"),
             noOfPerformers: 1,
-            timeOut: TimeSpan.FromMilliseconds(1000),
+            timeOut: TimeSpan.FromMilliseconds(20),
+            emptyChannelDelay: TimeSpan.FromMilliseconds(10),
             channelFactory: new InMemoryChannelFactory(_bus, _timeProvider),
             channelName: new ChannelName("myChannel"),
             messagePumpType: MessagePumpType.Reactor,
@@ -83,7 +84,7 @@ public class MessageDispatchInvalidMessageActionTests
         var deadline = DateTime.UtcNow.AddSeconds(5);
         while (!_bus.Stream(_invalidMessageRoutingKey).Any() && DateTime.UtcNow < deadline)
         {
-            await Task.Delay(50);
+            await Task.Delay(5);
         }
 
         await _dispatcher.End();

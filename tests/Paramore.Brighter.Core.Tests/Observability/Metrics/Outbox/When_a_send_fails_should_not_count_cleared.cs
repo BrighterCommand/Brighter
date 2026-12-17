@@ -27,6 +27,7 @@ using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
+using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 using Paramore.Brighter.Core.Tests.Observability.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Observability;
@@ -49,7 +50,7 @@ public class When_a_send_fails_should_not_count_cleared
 
         using var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             new ProducerRegistry(new Dictionary<RoutingKey, IAmAMessageProducer> { { topic, producer } }),
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            BrighterDefaultRegistry.On(new DelaySkippingTimeProvider()),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),
@@ -84,7 +85,7 @@ public class When_a_send_fails_should_not_count_cleared
 
         using var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             new ProducerRegistry(new Dictionary<RoutingKey, IAmAMessageProducer> { { topic, producer } }),
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            BrighterDefaultRegistry.On(new DelaySkippingTimeProvider()),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),

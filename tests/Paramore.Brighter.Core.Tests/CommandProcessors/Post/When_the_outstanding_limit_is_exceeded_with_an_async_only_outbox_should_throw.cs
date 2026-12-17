@@ -5,6 +5,7 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
 using Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
+using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Tasks;
 using Polly.Registry;
@@ -78,7 +79,7 @@ public class OutstandingLimitAnyOutboxTests
             new SimpleMessageMapperFactoryAsync(_ => new MyCommandMessageMapperAsync()));
         messageMapperRegistry.RegisterAsync<MyCommand, MyCommandMessageMapperAsync>();
 
-        var resiliencePipelineRegistry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
+        var resiliencePipelineRegistry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
         var producerRegistry = new ProducerRegistry(
             new Dictionary<RoutingKey, IAmAMessageProducer> { { _routingKey, producer } });
 
@@ -110,8 +111,7 @@ public class OutstandingLimitAnyOutboxTests
 
                 timeProvider.Advance(TimeSpan.FromMilliseconds(500));
 
-                // The check runs on a background thread, give it a moment to publish its count
-                await Task.Delay(50);
+                await Task.Delay(5);
             }
         }
         catch (OutboxLimitReachedException)

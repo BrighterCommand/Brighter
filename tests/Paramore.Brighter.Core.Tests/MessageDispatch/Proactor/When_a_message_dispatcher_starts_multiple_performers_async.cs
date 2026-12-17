@@ -35,7 +35,8 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
             var connection = new Subscription<MyEvent>(
                 new SubscriptionName("test"), 
                 noOfPerformers: 3, 
-                timeOut: TimeSpan.FromMilliseconds(100), 
+                timeOut: TimeSpan.FromMilliseconds(20),
+                emptyChannelDelay: TimeSpan.FromMilliseconds(10),
                 channelFactory: new InMemoryChannelFactory(_bus, TimeProvider.System), 
                 channelName: new ChannelName("fakeChannel"), 
                 messagePumpType: MessagePumpType.Proactor,

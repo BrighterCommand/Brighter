@@ -177,6 +177,8 @@ public class NoScopeProviderRegisteredRegressionTests
                         new ChannelName("consumer-pipeline-no-provider:in-memory"),
                         consumerRoutingKey,
                         typeof(ConsumerPipelineCommand),
+                        timeOut: TimeSpan.FromMilliseconds(20),
+                        emptyChannelDelay: TimeSpan.FromMilliseconds(10),
                         messagePumpType: MessagePumpType.Reactor)
                 };
                 options.DefaultChannelFactory = channelFactory;

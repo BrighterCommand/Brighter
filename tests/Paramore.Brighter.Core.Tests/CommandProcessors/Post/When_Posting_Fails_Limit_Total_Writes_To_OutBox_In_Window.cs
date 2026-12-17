@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
+using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Observability;
 using Polly.Registry;
@@ -39,7 +40,7 @@ namespace Paramore.Brighter.Core.Tests.CommandProcessors.Post
             
             var externalBus = new OutboxProducerMediator<Message, CommittableTransaction>(
                 producerRegistry: producerRegistry,
-                resiliencePipelineRegistry: new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+                resiliencePipelineRegistry: BrighterDefaultRegistry.On(new DelaySkippingTimeProvider()),
                 mapperRegistry: messageMapperRegistry,
                 messageTransformerFactory: new EmptyMessageTransformerFactory(),
                 messageTransformerFactoryAsync: new EmptyMessageTransformerFactoryAsync(),     
@@ -47,7 +48,8 @@ namespace Paramore.Brighter.Core.Tests.CommandProcessors.Post
                 outbox: _outbox,
                 maxOutStandingMessages:3,
                 maxOutStandingCheckInterval: TimeSpan.FromMilliseconds(250),
-                publicationFinder: new FindPublicationByPublicationTopicOrRequestType()
+                publicationFinder: new FindPublicationByPublicationTopicOrRequestType(),
+                timeProvider: _timeProvider
             );  
             
             _commandProcessor = CommandProcessorBuilder.StartNew()
@@ -75,8 +77,7 @@ namespace Paramore.Brighter.Core.Tests.CommandProcessors.Post
                     
                     _timeProvider.Advance(TimeSpan.FromMilliseconds(500));
 
-                    //We need to wait for the sweeper thread to check the outstanding in the outbox
-                    await Task.Delay(50);
+                    await Task.Delay(5);
 
                 } while (sentList.Count < 10);
             }

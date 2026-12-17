@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Transactions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Observability;
 using Paramore.Brighter.Outbox.Hosting;
@@ -31,21 +32,32 @@ public class TimedOutboxSweeperFailedSweepTests
             new MessageBody("awaiting a publish confirmation that never came"));
         outbox.Add(undispatched, new RequestContext());
 
+        var timeProvider = new FakeTimeProvider();
+        using var firstAttemptFailed = new ManualResetEventSlim(false);
         var sweepsAttempted = 0;
         var services = new ServiceCollection();
         services.AddTransient<IAmAnOutboxProducerMediator>(_ =>
-            Interlocked.Increment(ref sweepsAttempted) == 1
-                ? throw new InvalidOperationException("the first sweep fails")
-                : mediator);
+        {
+            if (Interlocked.Increment(ref sweepsAttempted) == 1)
+            {
+                firstAttemptFailed.Set();
+                throw new InvalidOperationException("the first sweep fails");
+            }
+
+            return mediator;
+        });
         await using var provider = services.BuildServiceProvider();
 
         var sweeper = new TimedOutboxSweeper(
             provider.GetRequiredService<IServiceScopeFactory>(),
             new InMemoryLock(),
-            new TimedOutboxSweeperOptions { TimerInterval = 1, MinimumMessageAge = TimeSpan.Zero });
+            new TimedOutboxSweeperOptions { TimerInterval = 1, MinimumMessageAge = TimeSpan.Zero },
+            timeProvider: timeProvider);
 
         //Act
         await sweeper.StartAsync(CancellationToken.None);
+        Assert.True(firstAttemptFailed.Wait(s_waitForSweep), "The first sweep attempt did not run");
+        timeProvider.Advance(TimeSpan.FromSeconds(1));
         var swept = SpinWait.SpinUntil(() => bus.Stream(routingKey).Any(), s_waitForSweep);
         await sweeper.StopAsync(CancellationToken.None);
         sweeper.Dispose();

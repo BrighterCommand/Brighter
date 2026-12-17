@@ -38,9 +38,9 @@ public class ReactorSubscriptionChannelFailureDelayTests
 {
     [Theory]
     [InlineData(null, false)]
-    [InlineData(1500, false)]
+    [InlineData(150, false)]
     [InlineData(null, true)]
-    [InlineData(1500, true)]
+    [InlineData(150, true)]
     public async Task When_a_reactor_subscription_channel_fails_should_wait_before_retrying(
         int? delayMilliseconds, bool brokenCircuit)
     {
