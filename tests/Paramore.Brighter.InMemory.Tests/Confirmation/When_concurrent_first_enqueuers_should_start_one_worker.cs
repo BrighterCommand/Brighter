@@ -65,12 +65,13 @@ public class ConcurrentStartGuardTests
         // the first's waiter slot, potentially starving it and preventing its confirmations
         // from ever firing.
         var gate = new Barrier(threadCount);
+        // A thread each, as the thread pool would only add the threads the barrier waits for a second apart
         var tasks = messages
-            .Select(msg => Task.Run(() =>
+            .Select(msg => Task.Factory.StartNew(() =>
             {
                 gate.SignalAndWait(); // all threads cross together — race on worker start
                 producer.Send(msg);
-            }))
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default))
             .ToArray();
 
         // Act — release all threads simultaneously

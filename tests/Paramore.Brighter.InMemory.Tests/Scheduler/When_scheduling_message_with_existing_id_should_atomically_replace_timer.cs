@@ -139,7 +139,9 @@ public class When_scheduling_message_with_existing_id_should_atomically_replace_
         for (int i = 0; i < concurrentScheduleCalls; i++)
         {
             var messageIndex = i;
-            tasks[i] = Task.Run(() =>
+            // A thread each: the barrier holds every caller until all 100 arrive, and the thread pool
+            // would only add those threads a second or two apart
+            tasks[i] = Task.Factory.StartNew(() =>
             {
                 try
                 {
@@ -154,7 +156,7 @@ public class When_scheduling_message_with_existing_id_should_atomically_replace_
                         exceptions.Add(ex);
                     }
                 }
-            });
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         }
 
         await Task.WhenAll(tasks);

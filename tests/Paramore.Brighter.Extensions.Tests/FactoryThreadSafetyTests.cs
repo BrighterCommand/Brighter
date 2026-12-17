@@ -162,7 +162,7 @@ public class FactoryThreadSafetyTests
         for (int i = 0; i < 100; i++)
         {
             var lifetime = new TestLifetimeScope();
-            tasks[i] = Task.Run(() =>
+            tasks[i] = DedicatedThread.Run(() =>
             {
                 barrier.SignalAndWait(); // Maximize contention
                 var handler = ((IAmAHandlerFactorySync)factory).Create(typeof(CountingHandler), lifetime);

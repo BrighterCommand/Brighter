@@ -68,7 +68,7 @@ public class DisposeRacesFirstScopedResolutionTests
             var tasks = new Task[resolversPerTrial + 1];
             for (var i = 0; i < resolversPerTrial; i++)
             {
-                tasks[i] = Task.Run(() =>
+                tasks[i] = DedicatedThread.Run(() =>
                 {
                     barrier.SignalAndWait();
                     try
@@ -81,7 +81,7 @@ public class DisposeRacesFirstScopedResolutionTests
                     }
                 });
             }
-            tasks[resolversPerTrial] = Task.Run(() =>
+            tasks[resolversPerTrial] = DedicatedThread.Run(() =>
             {
                 barrier.SignalAndWait();
                 pipelineScope!.Dispose();

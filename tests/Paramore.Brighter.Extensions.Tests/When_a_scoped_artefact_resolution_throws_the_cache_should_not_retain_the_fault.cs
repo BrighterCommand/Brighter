@@ -175,7 +175,7 @@ public class ScopedArtefactCacheFaultEvictionTests
             // fault is genuinely established and mid-flight, four retrying resolvers join, so their own
             // republish races the losers' cleanup of the stale entry.
             var losers = Enumerable.Range(0, loserCount)
-                .Select(_ => Task.Run(() =>
+                .Select(_ => DedicatedThread.Run(() =>
                 {
                     startBarrier.SignalAndWait();
                     losersReady.Signal();
