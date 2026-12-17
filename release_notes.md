@@ -2,6 +2,65 @@
 
 ## Master
 
+### Subscribe to outbox failures, and expire messages after a max age (spec 0041, #4489)
+<!-- spec: 0041-outbox-failure-channel -->
+
+Brighter only logged it when a send from the outbox failed, when the broker reported a message as not delivered, or when a sent message could not be marked as dispatched. An application found out from the log, or from the age of the message. An application can now subscribe to these failures, per publication. It can also give a publication a max age, after which sweeps stop sending its undispatched messages and the archiver moves them out of the outbox. Both are opt-in. With neither notifications nor a max age, Brighter behaves as before.
+
+#### Outbox notifications
+
+`UseOutboxNotifications` on `IBrighterBuilder` registers an `IAmAnOutboxNotificationRegistry` built over the producers that `AddProducers` registers. Its `LookupBy` returns a publication's `IAmAnOutboxNotificationChannel`, and the channel's `ReadAllAsync` yields each `OutboxNotification`, with the message id, the topic, the kind, the exception and the time. The kinds are `SendFailed`, `ConfirmationFailed`, `MarkDispatchedFailed` and `Expired`. A notification is raised whether the message was cleared by `Post`, by an explicit `ClearOutbox` or by the sweeper. `OutboxNotificationOptions` chooses the kinds, all by default, and each channel's capacity, 1024 by default. A full channel drops its oldest notification, counts it in `DroppedCount` and logs a warning, at most once a minute. A failure is not final: a sweeper may still send the message later.
+
+Without the dependency injection extensions, build an `OutboxNotificationRegistry` from the mediator's producer registry and pass it to the `OutboxProducerMediator` constructor. To raise `Expired`, pass it to the `OutboxArchiver` constructor too, with the same producer registry.
+
+#### Max age
+
+`Publication.MaxAge` sets how old an undispatched message can get and still be sent. A topic with several publications uses the smallest. This changes what Brighter sends: once a max age is set, sweeps leave out messages older than it, measured from `TimeStamp`. `OutboxArchiver`, which `UseOutboxArchiver` runs, moves them to the archive provider after the dispatched messages, up to its batch size. It marks each one with the `Message.ExpiredAtHeaderName` bag entry before the archive provider receives it, and raises `Expired` for it, at least once, when notifications are on. An archiver built without a producer registry moves no expired message. An explicit `ClearOutbox` still sends an expired message. Every outbox that ships with Brighter supports a max age.
+
+When you set a max age, run the archiver as well as the sweeper. Keep the max age above the sweeper's `MinimumMessageAge`: at or below it, a send that failed is never tried again. When it starts, `TimedOutboxSweeper` logs a warning for each topic where the max age is that low. Also keep it well above the time a sweep takes to send its page, retries included: a send that outlives the max age can reach the broker after the archiver has moved the message. Without an archiver, expired messages stay in the outbox and still count toward `MaxOutStandingMessages`, so where that limit is set a `Post` can throw `OutboxLimitReachedException`. When the mediator is built from the container and no archiver is registered in it, a warning is logged for each topic with a max age.
+
+When a topic has more expired messages than a run can move, the archiver takes the oldest first on MsSql, PostgreSql, MySql, Sqlite, Spanner, MongoDb and `InMemoryOutbox`. On `FirestoreOutbox` it takes the newest first, and on `DynamoDbOutbox` the oldest first within a shard, one shard after another.
+
+If the archive provider rejects an expired message, the archiver logs it, leaves it in the outbox and carries on with the other messages and topics, and the run then ends with the first exception. A later run tries the message again. It keeps its place in the order above, so a topic where messages that are always rejected fill a whole batch stops draining. On `FirestoreOutbox`, messages that expire later still move, and only the ones behind that batch stay.
+
+A RabbitMQ retry that `UseRequeueOutbox` keeps in the outbox has the topic and `TimeStamp` of the message it retries. The max age of that topic applies to it, counted from that `TimeStamp`, not from the retry. A max age on the replay publication, the one for the topic passed to `UseRequeueOutbox`, applies to it only when that topic is the same topic. Its notifications, `Expired` included, arrive on the replay publication's channel.
+
+With a max age set, the archiver's query on `FirestoreOutbox` needs a composite index on the application's own outbox collection, with the Collection query scope, and `IsDispatched` ascending, `Topic` ascending and `TimeStamp` descending. Without it, each archiver run fails in its expired pass, after the dispatched pass, and logs the error. The sweep is unaffected.
+
+#### Breaking changes
+
+- `OutboxProducerMediator`'s constructor gains a trailing optional `notifications` parameter. *(binary)* Code compiled against the old constructor must be recompiled; source is unchanged.
+- `OutboxArchiver`'s constructor gains three trailing optional parameters, `producerRegistry`, `notifications` and `timeProvider`. *(binary)* Code compiled against the old constructor must be recompiled; source is unchanged.
+- Once a max age is set, a third-party relational dialect without `IRelationalDatabaseOutboxExpiryQueries` makes every sweep throw `NotSupportedException`, and every archiver run fail after its dispatched pass. *(behavioural)* Implement it before setting a max age.
+- A third-party outbox that ignores `OutboxMaxAges.ExcludeExpiredArgsKey` in its outstanding-messages query keeps sending expired messages from sweeps. *(behavioural)* Leave out each message older than its topic's max age in the `OutboxMaxAges` the key holds.
+- `ReplayCausation` keeps a message's `TimeStamp`, so a replayed message older than its max age is left out of sweeps and archived as expired. *(behavioural)* Set the max age above the age of any message you may replay.
+
+### Encrypt the message body (#4649)
+
+New `[Encrypt]` and `[Decrypt]` attributes add a transform that encrypts the body of a message
+before it is sent and decrypts it when it is received. It uses envelope encryption: each message
+gets a new data key from an `IAmAKeyStore` (or `IAmAKeyStoreAsync`), and the key store wraps that
+key under a key id you name. The algorithms are A256GCM (not available on netstandard2.0) and
+A256CBC-HS512. `InMemoryKeyStore` keeps keys in process memory and is for tests and samples only.
+
+Key store calls run through the `EncryptPayloadTransformer.KeyStorePipeline` resilience pipeline,
+which `AddBrighterDefault` registers: 3 retries with an exponential, jittered delay from 500 ms,
+and a 5 second timeout on each attempt. The timeout cancels an asynchronous key store through its
+`CancellationToken`; a synchronous key store has to enforce its own timeout. Register a pipeline
+of the same name before `AddBrighterDefault` to replace it; see
+[Key store resilience for message encryption](docs/guides/encryption-key-store-resilience.md).
+
+### Outbox sweep skips messages with no matching producer (#4823)
+
+One outstanding message whose topic had no producer used to end every sweep with a
+`ConfigurationException`, blocking the messages after it. The sweeper now logs an Error naming the
+topic, trips the topic if an outbox circuit breaker is registered, and dispatches the rest. The
+message stays in the outbox until you register a producer for it or remove it.
+
+Such a sweep now counts as completed, so it no longer raises the consecutive failed sweeps health
+condition. Without a circuit breaker, the Error log and the trace are the only signals, and the
+Error repeats on each sweep that reads the message. A sweep with no producers registered at all
+still fails, and `ClearOutbox`, `ClearOutboxAsync` and `Post` still throw to their caller.
 ### Quartz scheduler jobs no longer fail after a successful send (#4828)
 
 `QuartzBrighterJob.Execute` now returns after it sends a `FireSchedulerMessage` or
@@ -20,6 +79,7 @@ of a FIFO queue. A Standard topic with a FIFO queue is still rejected, because S
 from a Standard topic to a FIFO queue. `ChannelFactory` now names the topic from the topic's type
 rather than the queue's, so a FIFO topic is found by name, convention or ARN whichever queue type
 subscribes to it.
+
 ### RabbitMQ queue-targeted retries (#4594)
 
 RMQ.Sync and RMQ.Async now default to native RabbitMQ retries with durable quorum waiting queues, fixed TTLs and dead-letter routing. The consumer acknowledges the original **after RabbitMQ confirms the retry was routed**. For delayed retries, this confirms acceptance by the first waiting queue. On a retry scheduling failure, the pump holds the original on its open delivery channel and retries the transfer after `DontAckDelay`. This preserves a quorum queue’s delivery budget during routing outages. Shutdown releases the original for redelivery. An invalid RabbitMQ requeue configuration or out-of-range delay stops the message pump for operator correction. Retries preserve AMQP priority, application ID, content encoding and fractional CloudEvents timestamps. Acknowledgement failure after a successful publish can produce duplicates.

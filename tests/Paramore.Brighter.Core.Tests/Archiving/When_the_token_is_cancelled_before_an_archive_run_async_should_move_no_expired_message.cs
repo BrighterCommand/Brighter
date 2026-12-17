@@ -1,0 +1,52 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Transactions;
+using Microsoft.Extensions.Time.Testing;
+using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
+using Xunit;
+
+namespace Paramore.Brighter.Core.Tests.Archiving;
+
+public class ArchiverExpiredCancellationTests
+{
+    [Fact]
+    public async Task When_the_token_is_cancelled_before_an_archive_run_async_should_move_no_expired_message()
+    {
+        //Arrange
+        var timeProvider = new FakeTimeProvider(At(12, 30));
+        var orders = new RoutingKey("orders");
+        var producerRegistry = new ProducerRegistry(new Dictionary<RoutingKey, IAmAMessageProducer>
+        {
+            { orders, new InMemoryMessageProducer(new InternalBus(), new Publication { Topic = orders, MaxAge = TimeSpan.FromMinutes(10) }) }
+        });
+        var outbox = new InMemoryOutbox(timeProvider);
+        var archiveProvider = new TokenObservingArchiveProvider();
+        var archiver = new OutboxArchiver<Message, CommittableTransaction>(
+            new AsyncOnlyOutboxWrapper(outbox),
+            archiveProvider,
+            producerRegistry: producerRegistry,
+            timeProvider: timeProvider);
+        var context = new RequestContext();
+        await outbox.AddAsync(NewMessage("e1", orders, At(10, 30)), context);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        //Act
+        await Assert.ThrowsAsync<OperationCanceledException>(
+            () => archiver.ArchiveAsync(TimeSpan.FromMinutes(15), context, cancellation.Token));
+
+        //Assert
+        Assert.Empty(archiveProvider.Accepted);
+        Assert.Equal(["e1"], (await outbox.OutstandingMessagesAsync(TimeSpan.Zero, context)).Select(message => message.Id.Value));
+    }
+
+    private static DateTimeOffset At(int hour, int minute) => new(2026, 12, 4, hour, minute, 0, TimeSpan.Zero);
+
+    private static Message NewMessage(string id, RoutingKey topic, DateTimeOffset stamp) =>
+        new(
+            new MessageHeader(new Id(id), topic, MessageType.MT_EVENT, timeStamp: stamp),
+            new MessageBody("{}"));
+}
