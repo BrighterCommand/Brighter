@@ -11,7 +11,11 @@ namespace Paramore.Brighter.MessageScheduler.Quartz;
 /// <param name="processor"></param>
 public class QuartzBrighterJob(IAmACommandProcessor processor) : IJob
 {
+#if NET10_0_OR_GREATER
+    public async ValueTask Execute(IJobExecutionContext context, CancellationToken cancellationToken = default)
+#else
     public async Task Execute(IJobExecutionContext context)
+#endif
     {
         if (context.JobDetail.JobDataMap.TryGetString("message", out var message))
         {
