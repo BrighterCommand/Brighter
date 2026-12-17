@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessageSerialisation;
 
-// Fallback path for OutboxProducerMediator.GetProducerLookupTopic: when a mapper does
+// Fallback path for Message.ProducerLookupTopic: when a mapper does
 // NOT override Header.Topic (the normal-publication case), no ProducerTopic bag entry
 // is written. Producer lookup then falls back to Header.Topic. Without this pin, a
 // future change that always wrote the bag entry would leave persistent outbox rows

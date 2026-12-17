@@ -81,6 +81,7 @@ public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, I
     private const string IsDispatched = "IsDispatched";
     private const string CausationId = "CausationId";
     private const string Topic = "Topic";
+    private const string DocumentName = "__name__";
     
     /// <inheritdoc />
     public IAmABrighterTracer? Tracer { get; set; }
@@ -323,6 +324,9 @@ public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, I
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentException">
+    /// The <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/> entry of <paramref name="args"/> has more than one topic.
+    /// </exception>
     public IEnumerable<Message> OutstandingMessages(TimeSpan dispatchedSince, RequestContext? requestContext, int pageSize = 100,
         int pageNumber = 1, IEnumerable<RoutingKey>? trippedTopics = null, Dictionary<string, object>? args = null)
     {
@@ -957,11 +961,19 @@ public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, I
             : null;
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentException">
+    /// The <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/> entry of <paramref name="args"/> has more than one topic.
+    /// </exception>
     public async Task<IEnumerable<Message>> OutstandingMessagesAsync(TimeSpan dispatchedSince, RequestContext requestContext, int pageSize = 100,
         int pageNumber = 1, IEnumerable<RoutingKey>? trippedTopics = null, Dictionary<string, object>? args = null, CancellationToken cancellationToken = default)
     {
+        var now = _configuration.TimeProvider.GetUtcNow();
+        var expiry = OutstandingExpiry.From(args, now);
+        if (expiry.ReadsNothing)
+            return [];
+
         var offset = (pageNumber - 1) * pageSize;
-        var timeStamp = _configuration.TimeProvider.GetUtcNow().Subtract(dispatchedSince);
+        var timeStamp = expiry.CreatedBefore(now.Subtract(dispatchedSince));
         var query = new StructuredQuery
         {
             From = { new StructuredQuery.Types.CollectionSelector { CollectionId = _outboxCollection.Name } },
@@ -999,6 +1011,11 @@ public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, I
                 {
                     Field = new StructuredQuery.Types.FieldReference { FieldPath = nameof(MessageHeader.TimeStamp) },
                     Direction = StructuredQuery.Types.Direction.Descending
+                },
+                new StructuredQuery.Types.Order
+                {
+                    Field = new StructuredQuery.Types.FieldReference { FieldPath = DocumentName },
+                    Direction = StructuredQuery.Types.Direction.Descending
                 }
             },
             Offset = offset,
@@ -1020,6 +1037,19 @@ public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, I
             });
         }
 
+        if (expiry.OnlyExpiredTopic is { } onlyExpiredTopic)
+        {
+            query.Where.CompositeFilter.Filters.Add(new StructuredQuery.Types.Filter
+            {
+                FieldFilter = new StructuredQuery.Types.FieldFilter
+                {
+                    Field = new StructuredQuery.Types.FieldReference { FieldPath = nameof(MessageHeader.Topic) },
+                    Op = StructuredQuery.Types.FieldFilter.Types.Operator.Equal,
+                    Value = new Value { StringValue = onlyExpiredTopic.Value }
+                }
+            });
+        }
+
         var request = new RunQueryRequest 
         {
             Parent = $"{_configuration.DatabasePath}/documents", 
@@ -1031,18 +1061,42 @@ public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, I
             .ConfigureAwait(ContinueOnCapturedContext);
         
         var messages = new List<Message>(pageSize);
+        while (true)
+        {
+            var documents = await ReadDocumentsAsync(client, request).ConfigureAwait(ContinueOnCapturedContext);
+            messages.AddRange(documents.Select(ToMessage).Where(message => !expiry.Excludes(message)).Take(pageSize - messages.Count));
+            if (messages.Count == pageSize || documents.Count < pageSize)
+                return messages;
 
+            query.Offset = 0;
+            query.StartAt = After(documents[documents.Count - 1]);
+        }
+    }
+
+    private static async Task<List<Document>> ReadDocumentsAsync(FirestoreClient client, RunQueryRequest request)
+    {
+        var documents = new List<Document>();
         using var response = client.RunQuery(request);
         await foreach (var doc in response.GetResponseStream())
         {
             if (doc.Document != null)
             {
-                messages.Add(ToMessage(doc.Document));
+                documents.Add(doc.Document);
             }
         }
-        
-        return messages;
+
+        return documents;
     }
+
+    private static Cursor After(Document document) => new()
+    {
+        Values =
+        {
+            document.Fields[nameof(MessageHeader.TimeStamp)],
+            new Value { ReferenceValue = document.Name }
+        },
+        Before = false
+    };
 
     /// <summary>
     /// Returns all messages in the store
