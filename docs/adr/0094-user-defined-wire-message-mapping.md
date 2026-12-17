@@ -347,16 +347,20 @@ If the receiver accepts a Kafka header instead, switching to `WireTarget.Attribu
 
 - The sweeper reads the next page only if every row on a full page failed to encode. Those rows still occupy their original positions.
 - If the page was short or any row could be encoded, the sweep stops after processing that page. A successful send can change the positions of outstanding rows.
-- The next sweep starts at the first page. The same error can recur until the operator repairs the row or the application changes its mapping.
+- Each sweep starts at the first page. When a publication sets `Publication.MaxAge`, the sweeper excludes expired messages from every page.
 
 #### How can an operator detect an encoding failure?
 
 `OutboxProducerMediator` catches `WireMappingException` and logs an error with the topic and message ID, or the IDs in a failed batch.
 Asynchronous dispatch also records the exception on the available tracing spans. Alert on the error log and group repeats by topic and message ID.
 
-[PR #4725](https://github.com/BrighterCommand/Brighter/pull/4725) proposes a notification channel per publication.
-Once that API is available, the mediator should report `OutboxNotificationKind.SendFailed` with the original `WireMappingException` for each affected message.
-The notification would leave the row outstanding. [Issue #4876](https://github.com/BrighterCommand/Brighter/issues/4876) covers forwarding the message to a separate queue after an encoding failure.
+With [outbox notifications](./0093-outbox-failure-channel.md) enabled, a send that throws `WireMappingException` raises `OutboxNotificationKind.SendFailed`.
+The publication’s channel receives the original exception for each affected message ID. The row stays outstanding.
+
+If batch creation throws `WireMappingException`, Brighter tries to build a batch for each message separately.
+It logs each message that still fails to encode. No send took place for that message, so it raises no `SendFailed` notification.
+
+[Issue #4876](https://github.com/BrighterCommand/Brighter/issues/4876) covers forwarding the message to a separate queue after an encoding failure.
 
 #### How does mapping affect retries and rejection?
 

@@ -156,8 +156,9 @@ If the callback fails, the consumer retains the original body and receipt so it 
 If a producer throws `WireMappingException`, `OutboxProducerMediator` logs the exception, topic and affected message IDs at error level.
 The affected rows stay outstanding. Other messages on the topic can still be sent.
 
-- Alert on these errors and group repeated reports by topic and message ID.
-- If the rule is wrong, deploy a corrected publication. The next sweep applies the new rules to the original `Message`.
+- With `UseOutboxNotifications`, look for `OutboxNotificationKind.SendFailed` with a `WireMappingException` on the publication’s channel.
+- Alert on the error log too. If Brighter cannot encode a message while preparing a batch, it logs that failure without raising `SendFailed`.
+- If the rule is wrong, deploy a corrected publication. The next sweep applies the new rules to the original `Message` unless it has expired.
 - If the stored body is invalid, repair the data. A later sweep can report the same error until the cause is fixed.
 
 Each sweep starts at the first page. If every row on a full page fails to encode, the sweeper checks the next page.
