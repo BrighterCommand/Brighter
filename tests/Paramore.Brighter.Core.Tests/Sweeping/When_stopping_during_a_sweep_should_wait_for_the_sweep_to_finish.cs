@@ -10,6 +10,7 @@ using Paramore.Brighter.Observability;
 using Paramore.Brighter.Outbox.Hosting;
 using Polly.Registry;
 using Xunit;
+using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.Sweeping;
 
@@ -57,7 +58,7 @@ public class TimedOutboxSweeperStopTests
 
         return new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            BrighterDefaultRegistry.On(new DelaySkippingTimeProvider()),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),

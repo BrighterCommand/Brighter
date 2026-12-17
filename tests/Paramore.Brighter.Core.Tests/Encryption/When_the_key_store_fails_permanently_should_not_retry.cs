@@ -37,7 +37,7 @@ namespace Paramore.Brighter.Core.Tests.Encryption;
 
 public class PermanentKeyStoreFailureTests
 {
-    private readonly ResiliencePipelineRegistry<string> _registry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
+    private readonly ResiliencePipelineRegistry<string> _registry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
 
     [Fact]
     public void When_the_key_store_fails_permanently_should_not_retry()

@@ -73,11 +73,11 @@ public class InMemoryTripRacesEndingCallTests
         racers.AddRange(Enumerable.Repeat<Action>(() => AssertNoTopicIsListedTwice(breaker), 2));
 
         using var barrier = new Barrier(racers.Count);
-        var tasks = racers.Select(racer => Task.Run(() =>
+        var tasks = racers.Select(racer => Task.Factory.StartNew(() =>
         {
             barrier.SignalAndWait();
             racer();
-        })).ToArray();
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
 
         try
         {

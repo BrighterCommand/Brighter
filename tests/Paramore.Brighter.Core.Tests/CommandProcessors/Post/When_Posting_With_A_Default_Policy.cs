@@ -11,6 +11,7 @@ using Paramore.Brighter.JsonConverters;
 using Paramore.Brighter.Observability;
 using Polly.Registry;
 using Xunit;
+using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.CommandProcessors.Post
 {
@@ -48,7 +49,7 @@ namespace Paramore.Brighter.Core.Tests.CommandProcessors.Post
 
             var externalBus = new OutboxProducerMediator<Message, CommittableTransaction>(
                 producerRegistry: producerRegistry,
-                resiliencePipelineRegistry: new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+                resiliencePipelineRegistry: BrighterDefaultRegistry.On(new DelaySkippingTimeProvider()),
                 mapperRegistry: messageMapperRegistry,
                 messageTransformerFactory: new EmptyMessageTransformerFactory(),
                 messageTransformerFactoryAsync: new EmptyMessageTransformerFactoryAsync(),

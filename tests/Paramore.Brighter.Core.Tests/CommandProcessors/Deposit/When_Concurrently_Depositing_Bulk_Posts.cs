@@ -10,6 +10,7 @@ using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Observability;
 using Polly.Registry;
 using Xunit;
+using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.CommandProcessors.Deposit;
 
@@ -41,7 +42,7 @@ public class ConcurrentBulkDepositPostTests
         );
         mapperRegistry.RegisterAsync<MyCommand, MyCommandMessageMapperAsync>();
 
-        var resiliencePipelineRegistry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
+        var resiliencePipelineRegistry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
         IAmAnOutboxProducerMediator mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
             resiliencePipelineRegistry,

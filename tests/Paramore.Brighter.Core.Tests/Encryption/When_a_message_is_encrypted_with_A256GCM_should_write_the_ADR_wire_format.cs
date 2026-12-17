@@ -54,7 +54,7 @@ public class A256GcmWireFormatTests
                 contentType: new ContentType("application/json")),
             new MessageBody(plaintext, new ContentType("application/json")));
 
-        using var registry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
+        using var registry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
         using var transformer = new EncryptPayloadTransformer(keyStore, keyStore, registry);
         transformer.InitializeWrapFromAttributeParams("orders");
 

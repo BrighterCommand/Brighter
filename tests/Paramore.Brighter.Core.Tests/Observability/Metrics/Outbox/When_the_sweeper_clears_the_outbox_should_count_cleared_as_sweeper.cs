@@ -31,6 +31,7 @@ using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Observability;
 using Polly.Registry;
 using Xunit;
+using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.Observability.Metrics.Outbox;
 
@@ -49,7 +50,7 @@ public class When_the_sweeper_clears_the_outbox_should_count_cleared_as_sweeper
         _mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             new ProducerRegistry(new Dictionary<RoutingKey, IAmAMessageProducer>
                 { { _topic, new NonConfirmingProducerAsync(_topic) } }),
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            BrighterDefaultRegistry.On(new DelaySkippingTimeProvider()),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),

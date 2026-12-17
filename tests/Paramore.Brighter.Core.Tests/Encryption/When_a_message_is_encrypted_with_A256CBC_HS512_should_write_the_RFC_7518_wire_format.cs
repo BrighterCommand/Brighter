@@ -53,7 +53,7 @@ public class A256CbcHs512WireFormatTests
                 contentType: new ContentType("application/json")),
             new MessageBody(plaintext, new ContentType("application/json")));
 
-        using var registry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
+        using var registry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
         using var transformer = new EncryptPayloadTransformer(keyStore, keyStore, registry);
         transformer.InitializeWrapFromAttributeParams("orders", EncryptionAlgorithm.A256CBC_HS512);
 

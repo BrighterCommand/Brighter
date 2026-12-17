@@ -30,6 +30,7 @@ using Paramore.Brighter.JsonConverters;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
 using Xunit;
+using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
 
@@ -44,7 +45,7 @@ public class SerialisedBagRoundTripTests
         //Arrange
         var plaintext = Encoding.UTF8.GetBytes("{\"name\":\"Ada\"}");
         var keyStore = new InMemoryKeyStore();
-        using var registry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
+        using var registry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
         using var transformer = new EncryptPayloadTransformer(keyStore, keyStore, registry);
         transformer.InitializeWrapFromAttributeParams(keyId);
         var encrypted = transformer.Wrap(CreateMessage(plaintext), new Publication());

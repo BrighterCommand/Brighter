@@ -41,7 +41,7 @@ public class FreshNonceTests
         var dataKey = Enumerable.Range(1, 32).Select(i => (byte)i).ToArray();
         var keyStore = new FixedDataKeyStore(dataKey, Encoding.UTF8.GetBytes("wrapped-data-key"), "1");
 
-        using var registry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
+        using var registry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
         using var transformer = new EncryptPayloadTransformer(keyStore, keyStore, registry);
         transformer.InitializeWrapFromAttributeParams("orders");
 

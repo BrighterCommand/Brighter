@@ -18,6 +18,7 @@ using Paramore.Brighter.JsonConverters;
 using Paramore.Brighter.Observability;
 using Polly.Registry;
 using Xunit;
+using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.CommandProcessors.Clear
 {
@@ -59,8 +60,7 @@ namespace Paramore.Brighter.Core.Tests.CommandProcessors.Clear
                 { _routingKey, messageProducer },
             });
             
-            var resiliencePipelineRegistry = new ResiliencePipelineRegistry<string>()
-                .AddBrighterDefault();
+            var resiliencePipelineRegistry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
 
             _outbox = new InMemoryOutbox(timeProvider);
 

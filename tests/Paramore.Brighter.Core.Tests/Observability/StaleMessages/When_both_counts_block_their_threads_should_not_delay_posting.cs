@@ -39,6 +39,7 @@ using Paramore.Brighter.Observability;
 using Paramore.Brighter.Outbox.Hosting;
 using Polly.Registry;
 using Xunit;
+using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.Observability.StaleMessages;
 
@@ -137,7 +138,7 @@ public class BlockedThreadsPostingTests : IDisposable
             new SimpleMessageMapperFactoryAsync(_ => new MyCommandMessageMapperAsync()));
         messageMapperRegistry.Register<MyCommand, MyCommandMessageMapper>();
         messageMapperRegistry.RegisterAsync<MyCommand, MyCommandMessageMapperAsync>();
-        var resiliencePipelineRegistry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
+        var resiliencePipelineRegistry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
 
         var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry: producerRegistry,

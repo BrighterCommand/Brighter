@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Observability;
 using Polly.Registry;
+using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.Sweeping.TestDoubles;
 
@@ -29,7 +30,7 @@ public sealed class SweepableOutbox : IDisposable
         var producer = new InMemoryMessageProducer(Bus, new Publication { Topic = RoutingKey });
         var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             new ProducerRegistry(new Dictionary<RoutingKey, IAmAMessageProducer> { { RoutingKey, producer } }),
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            BrighterDefaultRegistry.On(new DelaySkippingTimeProvider()),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),

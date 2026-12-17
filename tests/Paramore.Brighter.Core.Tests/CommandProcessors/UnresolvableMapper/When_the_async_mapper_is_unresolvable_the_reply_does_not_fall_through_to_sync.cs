@@ -9,6 +9,7 @@ using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Observability;
 using Polly.Registry;
 using Xunit;
+using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.CommandProcessors.UnresolvableMapper;
 
@@ -42,7 +43,7 @@ public class MediatorUnresolvableMapperReplyTests
         messageMapperRegistry.Register<MyCommand, MyCommandMessageMapper>();
         messageMapperRegistry.RegisterAsync<MyCommand, MyCommandMessageMapperAsync>();
 
-        var resiliencePipelineRegistry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
+        var resiliencePipelineRegistry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
         var producerRegistry = new ProducerRegistry(
             new Dictionary<RoutingKey, IAmAMessageProducer> { { _routingKey, messageProducer } });
         var tracer = new BrighterTracer(timeProvider);

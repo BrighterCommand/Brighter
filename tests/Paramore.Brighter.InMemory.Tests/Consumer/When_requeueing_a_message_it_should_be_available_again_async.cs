@@ -49,7 +49,7 @@ public class AsyncInMemoryConsumerRequeueTests
         subscriberRegistry.RegisterAsync<MyEvent, MyEventHandlerAsync>();
         subscriberRegistry.RegisterAsync<FireSchedulerMessage, FireSchedulerMessageHandler>();
 
-        var policyRegistry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
+        var policyRegistry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
 
         var producerRegistry = new ProducerRegistry(new Dictionary<RoutingKey, IAmAMessageProducer>
         {

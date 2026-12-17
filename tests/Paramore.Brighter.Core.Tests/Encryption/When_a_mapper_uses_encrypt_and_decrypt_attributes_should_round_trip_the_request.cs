@@ -35,7 +35,7 @@ namespace Paramore.Brighter.Core.Tests.Encryption;
 public class EncryptAttributeRoundTripTests
 {
     private readonly InMemoryKeyStore _keyStore = new();
-    private readonly ResiliencePipelineRegistry<string> _registry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
+    private readonly ResiliencePipelineRegistry<string> _registry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
     private readonly Publication _publication = new() { Topic = new RoutingKey("encryption-attributes"), RequestType = typeof(MyEncryptedCommand) };
 
     [Fact]

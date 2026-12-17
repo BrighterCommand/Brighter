@@ -9,6 +9,7 @@ using Paramore.Brighter.JsonConverters;
 using Paramore.Brighter.Observability;
 using Polly.Registry;
 using Xunit;
+using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.CommandProcessors.Deposit
 {
@@ -75,8 +76,7 @@ namespace Paramore.Brighter.Core.Tests.CommandProcessors.Deposit
                 { _eventTopic, eventMessageProducer}
             });
             
-            var resiliencePipelineRegistry = new ResiliencePipelineRegistry<string>()
-                .AddBrighterDefault();
+            var resiliencePipelineRegistry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
 
             var tracer = new BrighterTracer();
             _spyOutbox = new SpyOutbox() {Tracer = tracer};

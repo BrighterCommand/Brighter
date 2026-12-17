@@ -39,6 +39,7 @@ using Polly.Registry;
 using Serilog.Events;
 using Serilog.Sinks.TestCorrelator;
 using Xunit;
+using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.Confirmation
 {
@@ -86,7 +87,7 @@ namespace Paramore.Brighter.Core.Tests.Confirmation
             // sets the outbox tracer, so MarkDispatched emits a DB span.
             _ = new OutboxProducerMediator<Message, CommittableTransaction>(
                 producerRegistry,
-                new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+                BrighterDefaultRegistry.On(new DelaySkippingTimeProvider()),
                 new MessageMapperRegistry(
                     new SimpleMessageMapperFactory(_ => throw new NotImplementedException()),
                     new SimpleMessageMapperFactoryAsync(_ => throw new NotImplementedException())),

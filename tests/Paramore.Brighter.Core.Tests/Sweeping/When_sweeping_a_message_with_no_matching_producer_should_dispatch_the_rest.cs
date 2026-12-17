@@ -34,6 +34,7 @@ using Polly.Registry;
 using Serilog.Events;
 using Serilog.Sinks.TestCorrelator;
 using Xunit;
+using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.Sweeping;
 
@@ -146,7 +147,7 @@ public class SweepWithNoMatchingProducerTests
     private OutboxProducerMediator<Message, CommittableTransaction> CreateMediator(ProducerRegistry producerRegistry) =>
         new(
             producerRegistry,
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            BrighterDefaultRegistry.On(new DelaySkippingTimeProvider()),
             new MessageMapperRegistry(
                 new SimpleMessageMapperFactory(_ => throw new NotImplementedException()),
                 new SimpleMessageMapperFactoryAsync(_ => throw new NotImplementedException())),

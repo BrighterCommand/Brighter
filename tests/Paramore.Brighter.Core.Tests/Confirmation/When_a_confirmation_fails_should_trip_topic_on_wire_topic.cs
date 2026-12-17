@@ -31,6 +31,7 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
 using Xunit;
+using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.Confirmation
 {
@@ -62,7 +63,7 @@ namespace Paramore.Brighter.Core.Tests.Confirmation
             // hands it the breaker we assert against.
             _ = new OutboxProducerMediator<Message, CommittableTransaction>(
                 producerRegistry,
-                new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+                BrighterDefaultRegistry.On(new DelaySkippingTimeProvider()),
                 // A mapper is required by the registry but never exercised: we trigger the
                 // producer confirmation directly rather than dispatching through a mapper.
                 new MessageMapperRegistry(

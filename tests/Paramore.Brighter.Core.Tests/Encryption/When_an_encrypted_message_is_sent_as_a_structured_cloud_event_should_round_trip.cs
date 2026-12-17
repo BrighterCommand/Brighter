@@ -41,7 +41,7 @@ public class EncryptedStructuredCloudEventTests
         TransformPipelineBuilder.ClearPipelineCache();
 
         var keyStore = new InMemoryKeyStore();
-        using var registry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
+        using var registry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
         var mapperRegistry = new MessageMapperRegistry(
             new SimpleMessageMapperFactory(_ => new MyEncryptedCloudEventCommandMessageMapper()),
             null);
