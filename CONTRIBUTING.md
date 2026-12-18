@@ -53,7 +53,7 @@ Welcome! Here's how to get started:
 - ✅ Constants use `ALL_CAPS` naming convention
 - ✅ Include license header: `#region Licence` (British spelling)
 - ✅ Use Conventional Commits for commit messages
-- ✅ Use modern C# (we target .NET 8-10, compile with .NET 10 / C# 14)
+- ✅ Use modern C# (we target .NET 10, compile with .NET 10 / C# 14)
 - ✅ Core tests use in-memory implementations (no external dependencies needed)
 
 ---

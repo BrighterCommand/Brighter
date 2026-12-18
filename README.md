@@ -26,7 +26,7 @@
 
 ## Prerequisites
 
-- **.NET 8.0 or later** - Brighter targets .NET 8, 9, and 10
+- **.NET 10.0 or later** - Brighter targets .NET 10, and .NET Standard 2.0 for many packages
 - **IDE** - Visual Studio 2022+, VS Code, or JetBrains Rider
 - **Docker** (optional) - For running message brokers and databases locally during development
 
