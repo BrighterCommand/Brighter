@@ -24,8 +24,8 @@ regex over type declarations:
 - Inheritance across assemblies makes the SQL outboxes shallow. `RelationDatabaseOutbox` declares
   73 `protected virtual`/`protected abstract` members, and the SQL outboxes in other assemblies
   derive from it.
-- Tests are tied to implementation classes. 131 test files construct `OutboxProducerMediator`
-  directly and 252 construct `CommandProcessor`.
+- Tests are tied to implementation classes. 136 test files construct `OutboxProducerMediator`
+  directly and 228 construct `CommandProcessor`.
 - Some references are spurious. `Paramore.Brighter.Outbox.MsSql` (and five other outbox projects)
   references `Paramore.Brighter.Extensions.DependencyInjection` without using it, which raises the DependencyInjection
   package's Ca to 16.
@@ -437,8 +437,8 @@ on a type that is absent from the after record is stated in FR-24.
 
 *Example (current tree)*:
 
-- `Paramore.Brighter.OutboxProducerMediator`2` → 131 files
-- `Paramore.Brighter.CommandProcessor` → 252 files
+- `Paramore.Brighter.OutboxProducerMediator`2` → 136 files
+- `Paramore.Brighter.CommandProcessor` → 228 files
 - `new CommandProcessorBuilder(` does not count toward `CommandProcessor`
 - `// new CommandProcessor(` in a comment does not count
 
@@ -701,7 +701,7 @@ lists:
 A **retargeting group** is one such type that has a non-zero FR-11 count: one group per type, however
 many test projects its files span. FR-20's gate titles and FR-21's FRs are counted per group.
 
-*Example*: for a suggestion that hides `OutboxProducerMediator`2`, the section lists 131 files in one
+*Example*: for a suggestion that hides `OutboxProducerMediator`2`, the section lists 136 files in one
 retargeting group.
 
 **FR-19 — Targets are stated so that `/refactor:modules-check` can judge them mechanically.**
@@ -1364,7 +1364,7 @@ fixture, **then** `private protected virtual` members are not counted, and `abst
 `protected abstract` are both counted.
 
 **AC-17** *(FR-11, NFR-7)* **Given** the repository tree, **when** the script runs, **then** the file counts
-for `Paramore.Brighter.OutboxProducerMediator`2` and `Paramore.Brighter.CommandProcessor` are 131 and 252.
+for `Paramore.Brighter.OutboxProducerMediator`2` and `Paramore.Brighter.CommandProcessor` are 136 and 228.
 **Given** two public classes with the same simple name in different modules, **then** each receives the
 same count.  **Given**
 the `tests` fixture, **then** `new CommandProcessorBuilder(` and a commented `new CommandProcessor(`
@@ -1516,7 +1516,7 @@ not, **then** it asks `Approve as is`, `Regenerate` or `Cancel`, and rewrites `r
 the ADR statuses and the task progress.
 
 **AC-41** *(FR-18)* **Given** the suggestion "hide `OutboxProducerMediator`2` behind the command
-processor facade", **when** it is evaluated, **then** `## Tests that pin implementation` lists 131
+processor facade", **when** it is evaluated, **then** `## Tests that pin implementation` lists 136
 files in one retargeting group, grouped by test project, and names `CommandProcessorBuilder` as the facade path, or states `No
 facade path — design gap`, in which case the verdict is not `GO`.
 
@@ -1531,10 +1531,10 @@ facade path — design gap`, in which case the verdict is not `GO`.
 
 `/spec:approve design` then sets its status to `Accepted`.
 
-**AC-43** *(FR-23)* **Given** an approved design whose evaluation lists 131 pinned files for a type
+**AC-43** *(FR-23)* **Given** an approved design whose evaluation lists 136 pinned files for a type
 that becomes internal, **when** `/refactor:modules-tasks` runs, **then**:
 
-- each of the 131 paths appears in exactly one task
+- each of the 136 paths appears in exactly one task
 - every such task precedes the task that narrows the type's visibility
 - every task opens with one of the four tags
 - every `TEST + IMPLEMENT` task carries `/tdd:test-first` and the `⛔` line
@@ -1805,10 +1805,11 @@ three. This spec does not change any of them (NFR-4, Out of Scope). A follow-up 
 them. Until then a modules spec's evaluation may recommend narrowing a type that smells' calibration
 would not flag.
 
-**Measured against #4659.** Two figures differ from the issue's, and the measured figure is
+**Measured against #4659.** Four figures differ from the ones first written, and the measured figure is
 authoritative:
 
 - The module glob matches 95 project files, against the issue's 96.
+- The test-file counts for `Paramore.Brighter.OutboxProducerMediator`2` and `Paramore.Brighter.CommandProcessor` are 136 and 228, against the 131 and 252 first written. The measurement script gave them at commit `ef6d9626e` and again at `561f150f7`, and the evaluation of the hide-`OutboxProducerMediator`2` suggestion listed the same 136 files.
 - The tree has 149 edges. The issue's "CT = 298" equals Σ(Ca+Ce), which is why the Definitions fix
   CT as 2 × edges.
 
