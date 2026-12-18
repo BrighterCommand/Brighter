@@ -2,6 +2,12 @@
 
 ## Master
 
+### FirestoreOutbox counts stale messages by topic (#4689)
+
+`FirestoreOutbox` now implements `IAmATopicCountingOutbox`, so the outbox stale-message monitor reports a series per topic for it too. It counts each topic with an aggregation query on the server, so no document is returned. The query needs a composite index on the outbox collection, with `IsDispatched` ascending, `Topic` ascending and `TimeStamp` descending. Each query is bounded by `FirestoreConfiguration.OutstandingCountTimeout`, so a call with several topics can take longer than that timeout.
+
+If you run the outbox stale-message monitor on Firestore and a publication has a topic, the monitor starts counting per topic after the upgrade, so create the index before you upgrade. Without it, each count per topic fails, and the monitor logs it and records it as `StaleMeasurementOutcome.Failed`, while the overall count goes on as before.
+
 ### Quartz 4 on net10.0 (#4830)
 
 `Paramore.Brighter.MessageScheduler.Quartz` now uses Quartz 4.10.0 on net10.0. netstandard2.0, net8.0 and
