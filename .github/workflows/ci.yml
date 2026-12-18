@@ -885,6 +885,10 @@ jobs:
           create_index outbox_outstanding_count \
             --field-config=field-path=IsDispatched,order=ascending \
             --field-config=field-path=TimeStamp,order=descending
+          create_index outbox \
+            --field-config=field-path=IsDispatched,order=ascending \
+            --field-config=field-path=Topic,order=ascending \
+            --field-config=field-path=TimeStamp,order=descending
           while true; do
             building=$(gcloud firestore indexes composite list --database="$database" \
               --filter="state=CREATING" --format="value(name)")

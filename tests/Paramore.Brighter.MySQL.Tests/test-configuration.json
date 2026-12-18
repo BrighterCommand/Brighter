@@ -4,12 +4,14 @@
     "Text": {
       "Transaction": "System.Data.Common.DbTransaction",
       "OutboxProvider": "MySQLTextOutboxProvider",
+      "SupportsTopicCounting": true,
       "Category": "MySQL",
       "CollectionName": "MySQLTextOutbox"
     },
     "Binary": {
       "Transaction": "System.Data.Common.DbTransaction",
       "OutboxProvider": "MySQLBinaryOutboxProvider",
+      "SupportsTopicCounting": true,
       "Category": "MySQL",
       "CollectionName": "MySQLBinaryOutbox"
     }

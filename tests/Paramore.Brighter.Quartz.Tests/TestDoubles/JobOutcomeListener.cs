@@ -16,6 +16,20 @@ public class JobOutcomeListener : IJobListener
 
     public Task<JobExecutionException?> Outcome => _outcome.Task;
 
+#if NET10_0_OR_GREATER
+    public ValueTask JobToBeExecuted(IJobExecutionContext context, CancellationToken cancellationToken = default)
+        => ValueTask.CompletedTask;
+
+    public ValueTask JobExecutionVetoed(IJobExecutionContext context, CancellationToken cancellationToken = default)
+        => ValueTask.CompletedTask;
+
+    public ValueTask JobWasExecuted(IJobExecutionContext context, JobExecutionException? jobException,
+        CancellationToken cancellationToken = default)
+    {
+        _outcome.TrySetResult(jobException);
+        return ValueTask.CompletedTask;
+    }
+#else
     public Task JobToBeExecuted(IJobExecutionContext context, CancellationToken cancellationToken = default)
         => Task.CompletedTask;
 
@@ -28,4 +42,5 @@ public class JobOutcomeListener : IJobListener
         _outcome.TrySetResult(jobException);
         return Task.CompletedTask;
     }
+#endif
 }

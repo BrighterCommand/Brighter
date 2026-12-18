@@ -25,6 +25,7 @@ THE SOFTWARE. */
 
 
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
@@ -107,6 +108,7 @@ namespace Paramore.Brighter.Outbox.Hosting
         public Task StartAsync(CancellationToken cancellationToken)
         {
             Log.OutboxSweeperServiceIsStarting(s_logger);
+            WarnOfMaxAgesTooShortToSweep();
 
             _sweepThread = new Thread(SweepUntilStopped) { IsBackground = true, Name = "Brighter Outbox Sweeper" };
             // Start with an empty context, so sweeps do not carry the starting caller's ambient state (AsyncLocals)
@@ -164,6 +166,27 @@ namespace Paramore.Brighter.Outbox.Hosting
             var abandoned = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             using (cancellationToken.Register(() => abandoned.TrySetResult(true)))
                 await Task.WhenAny(_stopped.Task, abandoned.Task);
+        }
+
+        // A message is not swept until it is MinimumMessageAge old, so a topic whose max age is no longer than that
+        // expires its messages before the sweeper may send them.
+        private void WarnOfMaxAgesTooShortToSweep()
+        {
+            try
+            {
+                using var scope = _serviceScopeFactory.CreateScope();
+                var producerRegistry = scope.ServiceProvider.GetService<IAmAProducerRegistry>();
+                if (producerRegistry is null)
+                    return;
+
+                var maxAges = OutboxMaxAges.From(producerRegistry.Producers.Select(producer => producer.Publication));
+                foreach (var tooShort in maxAges.ByTopic.Where(age => age.Value <= _options.MinimumMessageAge))
+                    Log.MaxAgeTooShortToSweep(s_logger, tooShort.Key.Value, tooShort.Value, _options.MinimumMessageAge);
+            }
+            catch (Exception e)
+            {
+                Log.MaxAgeCheckFailed(s_logger, e);
+            }
         }
 
         private void SweepUntilStopped()
@@ -323,6 +346,12 @@ namespace Paramore.Brighter.Outbox.Hosting
 
             [LoggerMessage(LogLevel.Error, "Outbox Sweeper failed to sweep the outbox; it will try again on the next sweep")]
             public static partial void OutboxSweepFailed(ILogger logger, Exception exception);
+
+            [LoggerMessage(LogLevel.Warning, "Outbox Sweeper may never send the messages of topic {Topic}: its max age of {MaxAge} is not longer than the minimum message age of {MinimumMessageAge}")]
+            public static partial void MaxAgeTooShortToSweep(ILogger logger, string topic, TimeSpan maxAge, TimeSpan minimumMessageAge);
+
+            [LoggerMessage(LogLevel.Error, "Outbox Sweeper could not check the max age of the topics")]
+            public static partial void MaxAgeCheckFailed(ILogger logger, Exception exception);
 
             [LoggerMessage(LogLevel.Warning, "Outbox Sweeper could not record a metric")]
             public static partial void SweeperMeterFailed(ILogger logger, Exception exception);
