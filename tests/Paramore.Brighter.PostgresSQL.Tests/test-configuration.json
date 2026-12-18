@@ -4,15 +4,23 @@
     "Text": {
       "Transaction": "System.Data.Common.DbTransaction",
       "OutboxProvider": "PostgresTextOutboxProvider",
+      "SupportsTopicCounting": true,
       "Category": "PostgresSql",
       "CollectionName": "PostgresTextOutbox"
     },
     "Binary": {
       "Transaction": "System.Data.Common.DbTransaction",
       "OutboxProvider": "PostgresBinaryOutboxProvider",
+      "SupportsTopicCounting": true,
       "Category": "PostgresSql",
       "CollectionName": "PostgresBinaryOutbox"
     }
+  },
+  "TrippedTopicStore": {
+    "StoreType": "Paramore.Brighter.Outbox.PostgreSql.PostgreSqlTrippedTopicStore",
+    "StoreProvider": "Paramore.Brighter.PostgresSQL.Tests.CircuitBreaker.PostgresTrippedTopicStoreProvider",
+    "Category": "PostgresSql",
+    "CollectionName": "PostgreSqlTrippedTopicStore"
   },
   "MessagingGateway": {
     "MessageGatewayProvider": "Paramore.Brighter.PostgresSQL.Tests.MessagingGateway.PostgresMessageGatewayProvider",

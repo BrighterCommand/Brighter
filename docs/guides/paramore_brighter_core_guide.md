@@ -1069,7 +1069,7 @@ Each step of the chain offers alternatives:
     `CommandProcessor.OutboxProducer`, while `CommandProcessor.Call` resolves
     `CommandProcessor.RequestReply` from the same registry. A hand-rolled registry holding
     `OutboxProducer` alone therefore passes `Build()` and throws `KeyNotFoundException` at the
-    first `Call`. `AddBrighterDefault()` registers both, which is why building on it — rather
+    first `Call`. `AddBrighterDefault()` registers both, plus the key store pipeline used by `EncryptPayloadTransformer`, which is why building on it — rather
     than beside it — is the recipe above.
   - The optional `policyRegistry` is validated too — a registry you supply must contain both
     `CommandProcessor.RETRYPOLICY` and `CommandProcessor.CIRCUITBREAKER`, both of which are

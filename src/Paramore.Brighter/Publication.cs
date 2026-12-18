@@ -35,6 +35,10 @@ namespace Paramore.Brighter
     /// </summary>
     public class Publication
     {
+        /// <summary>Configures how the gateway maps metadata on outbound messages.</summary>
+        /// <value>The <see cref="WireMessageMapping"/> to apply, or <see langword="null"/> to skip the mapping rules.</value>
+        public virtual WireMessageMapping? WireMapping { get; set; }
+
         /// <summary>
         /// OPTIONAL
         /// From <see href="https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md#context-attributes">Cloud Events Spec</see>
@@ -111,6 +115,21 @@ namespace Paramore.Brighter
         /// change takes effect only after a restart.
         /// </remarks>
         public TimeSpan? StaleMessageAge { get; set; }
+
+        /// <summary>
+        /// The age after which a sweep leaves an undispatched message on this publication's <see cref="Topic"/> out,
+        /// measured from the message's <see cref="MessageHeader.TimeStamp"/>.
+        /// </summary>
+        /// <value>A <see cref="TimeSpan"/>. Null, zero or negative means no limit.</value>
+        /// <remarks>
+        /// When several publications share a topic, the topic uses the smallest positive age among them, and a
+        /// publication with no limit does not lift it; see <see cref="OutboxMaxAges"/>.
+        /// <para>
+        /// A sweep sends only messages at least as old as the sweeper's minimum message age, so keep this age longer
+        /// than that. When it starts, <c>TimedOutboxSweeper</c> logs a warning for each topic whose age is not longer.
+        /// </para>
+        /// </remarks>
+        public TimeSpan? MaxAge { get; set; }
 
         /// <summary>
         /// REQUIRED

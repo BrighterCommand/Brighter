@@ -1,0 +1,79 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using System.Transactions;
+using Microsoft.Extensions.Time.Testing;
+using Paramore.Brighter.Core.Tests.Observability.StaleMessages;
+using Paramore.Brighter.Core.Tests.Observability.StaleMessages.TestDoubles;
+using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
+using Paramore.Brighter.Extensions;
+using Polly.Registry;
+using Xunit;
+
+namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
+
+[Collection(StaleMessageLoggingCollection.Name)]
+public class ThrowingBatchGuardLogNotificationTests
+{
+    private static readonly string MediatorCategory = typeof(CommandProcessor).FullName!;
+    private readonly CapturingLoggerProvider _logs;
+
+    public ThrowingBatchGuardLogNotificationTests(StaleMessageLoggingFixture fixture)
+    {
+        _logs = fixture.Logs;
+    }
+
+    [Fact]
+    public async Task When_the_batch_guards_log_throws_should_return_from_the_batch_call()
+    {
+        //Arrange
+        _logs.Reset();
+        _logs.Capture(MediatorCategory);
+        _logs.ThrowOnce(
+            entry => entry.Category == MediatorCategory
+                     && entry.Message.Contains("failed to raise notifications for a batch"),
+            new InvalidOperationException("logger unavailable"));
+        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 12, 4, 12, 0, 30, TimeSpan.Zero));
+        var orders = new RoutingKey("orders");
+        var producerRegistry = new ProducerRegistry(new Dictionary<RoutingKey, IAmAMessageProducer>
+        {
+            {
+                orders,
+                new NonConfirmingBulkProducerAsync(
+                    orders,
+                    new TimeoutException("broker timed out"),
+                    messages => new ThrowingIdsBatch(messages, orders, new InvalidOperationException("batch content unreadable")))
+            }
+        });
+        using var notifications = new OutboxNotificationRegistry(producerRegistry);
+        var breaker = new CountingOutboxCircuitBreaker();
+        var outbox = new InMemoryOutbox(timeProvider);
+        using var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
+            producerRegistry,
+            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
+            new EmptyMessageTransformerFactory(),
+            new EmptyMessageTransformerFactoryAsync(),
+            tracer: null,
+            new FindPublicationByPublicationTopicOrRequestType(),
+            outbox: outbox,
+            timeProvider: timeProvider,
+            outboxCircuitBreaker: breaker,
+            notifications: notifications);
+        var context = new RequestContext();
+        await outbox.AddAsync(
+            new Message(
+                new MessageHeader(new Id("b1"), orders, MessageType.MT_COMMAND, timeStamp: timeProvider.GetUtcNow()),
+                new MessageBody("{}")),
+            context);
+        timeProvider.Advance(TimeSpan.FromSeconds(1));
+
+        //Act
+        var exception = await Record.ExceptionAsync(
+            () => mediator.ClearOutstandingFromOutboxAsync(1, TimeSpan.Zero, true, context));
+
+        //Assert
+        Assert.Null(exception);
+        Assert.Contains("TripTopic(orders)", breaker.Calls);
+    }
+}
