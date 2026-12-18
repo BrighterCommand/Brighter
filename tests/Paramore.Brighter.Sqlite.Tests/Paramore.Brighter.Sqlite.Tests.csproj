@@ -20,7 +20,6 @@
       <PackageReference Include="Microsoft.Data.Sqlite" />
       <PackageReference Include="Newtonsoft.Json"/>
       <PackageReference Include="Polly" />
-      <PackageReference Include="System.Text.Json" />
       <PackageReference Include="xunit" />
       <PackageReference Include="xunit.runner.visualstudio">
         <PrivateAssets>all</PrivateAssets>

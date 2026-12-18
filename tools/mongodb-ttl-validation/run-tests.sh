@@ -24,7 +24,7 @@ dotnet build src/Paramore.Brighter.MongoDb/Paramore.Brighter.MongoDb.csproj \
 
 status=0
 printf 'Framework\tSuite\tResult\n' > /results/summary.tsv
-for framework in net9.0 net10.0; do
+for framework in net10.0; do
     suites=(ttl)
     if [[ "$scope" == full ]]; then
         suites+=(full)

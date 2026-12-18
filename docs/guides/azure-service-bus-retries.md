@@ -168,13 +168,11 @@ not commit it or include it in logs. Alternatively, the existing
 `BrighterTestsASBNameSpace` path uses Visual Studio credentials, not Azure CLI
 credentials.
 
-Run the full gateway suite on each supported test runtime, for example:
+Run the full gateway suite:
 
 ```sh
 dotnet test tests/Paramore.Brighter.AzureServiceBus.Tests/Paramore.Brighter.AzureServiceBus.Tests.csproj \
   -c Release -f net10.0 --logger "trx;LogFileName=asb-release-net10.trx"
-dotnet test tests/Paramore.Brighter.AzureServiceBus.Tests/Paramore.Brighter.AzureServiceBus.Tests.csproj \
-  -c Release -f net9.0 --logger "trx;LogFileName=asb-release-net9.trx"
 ```
 
 The emulator used for local validation caps entity TTL at one hour. Existing tests

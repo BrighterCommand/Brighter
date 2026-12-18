@@ -47,7 +47,6 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
       - run: dotnet --info
       - uses: actions/checkout@v7
@@ -171,7 +170,6 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
       - name: Install dependencies
         run: dotnet restore
@@ -190,7 +188,6 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
       - name: Install dependencies
         run: dotnet restore
@@ -209,7 +206,6 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
       - name: Install dependencies
         run: dotnet restore
@@ -228,7 +224,6 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
       - name: Install dependencies
         run: dotnet restore
@@ -260,7 +255,6 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
       - name: Install dependencies
         run: dotnet restore
@@ -286,7 +280,6 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
       - name: Install dependencies
         run: dotnet restore
@@ -319,7 +312,6 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
       - name: RMQ Async Transport Tests
         run: dotnet test ./tests/Paramore.Brighter.RMQ.Async.Tests/Paramore.Brighter.RMQ.Async.Tests.csproj --filter "Fragile!=CI&Requires!=Docker-mTLS&Category!=RMQNativeDelay" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
@@ -350,7 +342,6 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
       - name: RMQ Sync Transport Tests
         run: dotnet test ./tests/Paramore.Brighter.RMQ.Sync.Tests/Paramore.Brighter.RMQ.Sync.Tests.csproj --filter "Fragile!=CI&Requires!=Docker-mTLS&Category!=RMQNativeDelay" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
@@ -368,7 +359,6 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
       - name: Start stock RabbitMQ for native retry tests
         run: docker compose -f docker-compose-rmq-native-delay.yaml up -d --wait --wait-timeout 120
@@ -464,7 +454,6 @@ jobs:
       uses: actions/setup-dotnet@v6
       with:
         dotnet-version: |
-          9.0.x
           10.0.x
     - name: Install dependencies
       run: dotnet restore
@@ -496,7 +485,6 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
       - name: Install dependencies
         run: dotnet restore
@@ -523,7 +511,6 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
       - name: Install dependencies
         run: dotnet restore
@@ -552,7 +539,6 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
       - name: Install dependencies
         run: dotnet restore
@@ -577,7 +563,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        framework: [net9.0, net10.0]
+        framework: [net10.0]
 
     services:
       dynamo:
@@ -591,7 +577,6 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
       - name: Install dependencies
         run: dotnet restore
@@ -630,7 +615,6 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
       - uses: actions/cache@v6
         with:
@@ -673,7 +657,6 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
       - name: Install dependencies
         run: dotnet restore
@@ -709,7 +692,6 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
       - name: Install dependencies
         run: dotnet restore
@@ -744,7 +726,6 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
       - name: Install dependencies
         run: dotnet restore
@@ -771,7 +752,6 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
       - name: Install dependencies
         run: dotnet restore
@@ -794,7 +774,6 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
       - name: Install dependencies
         run: dotnet restore
@@ -827,7 +806,6 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
       - name: Install dependencies
         run: dotnet restore
@@ -1008,17 +986,15 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
 
       - name: Install dependencies
         run: dotnet restore
 
-      # --framework net10.0: every generated test uses a fixed topic name, so running both TFMs
+      # --framework net10.0: every generated test uses a fixed topic name, so running several TFMs
       # in turn against this same live broker is a re-run without tearing the stack down, which
-      # pollutes every topic's second pass (confirmed live: cross-run message-ID mismatches on
-      # the net9.0 → net10.0 transition). Pinned to one TFM, matching gcp-emulator-ci and the GCP
-      # Pull jobs for the same reason.
+      # pollutes every topic's second pass (confirmed live: cross-run message-ID mismatches).
+      # Pinned to one TFM, matching gcp-emulator-ci and the GCP Pull jobs for the same reason.
       - name: RocketMQ Tests
         run: dotnet test ./tests/Paramore.Brighter.RocketMQ.Tests/Paramore.Brighter.RocketMQ.Tests.csproj --filter "Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n --framework net10.0
 

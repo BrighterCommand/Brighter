@@ -2,6 +2,22 @@
 
 ## Master
 
+### .NET 8 and .NET 9 are no longer targeted (#4888)
+
+Brighter no longer ships `net8.0` or `net9.0` assemblies, as both are out of support. Move your application
+to `net10.0` or later before you upgrade. There are no source changes to make for Brighter itself.
+
+If an application stays on .NET 8 or .NET 9, the effect depends on the package:
+
+- Packages that also target `netstandard2.0`, including `Paramore.Brighter` itself, still restore, but the
+  application now gets the `netstandard2.0` assembly. We no longer test on those runtimes.
+- Packages that target only `net10.0`, or `net10.0` and .NET Framework, fail to restore. These include the
+  MSSQL, MySQL, PostgreSQL, MongoDB and Spanner packages, the Entity Framework Core packages and
+  `Paramore.Brighter.BoxProvisioning.Sqlite`.
+
+`Paramore.Brighter.MySql.EntityFrameworkCore` now targets `net10.0`, and still depends on EF Core 9, because
+Pomelo.EntityFrameworkCore.MySql 9.0.0 is built against it.
+
 ### FirestoreOutbox counts stale messages by topic (#4689)
 
 `FirestoreOutbox` now implements `IAmATopicCountingOutbox`, so the outbox stale-message monitor reports a series per topic for it too. It counts each topic with an aggregation query on the server, so no document is returned. The query needs a composite index on the outbox collection, with `IsDispatched` ascending, `Topic` ascending and `TimeStamp` descending. Each query is bounded by `FirestoreConfiguration.OutstandingCountTimeout`, so a call with several topics can take longer than that timeout.
@@ -10,8 +26,8 @@ If you run the outbox stale-message monitor on Firestore and a publication has a
 
 ### Quartz 4 on net10.0 (#4830)
 
-`Paramore.Brighter.MessageScheduler.Quartz` now uses Quartz 4.10.0 on net10.0. netstandard2.0, net8.0 and
-net9.0 stay on Quartz 3.22.14, because Quartz 4 targets net10.0 and later. On net10.0, `QuartzBrighterJob`
+`Paramore.Brighter.MessageScheduler.Quartz` now uses Quartz 4.10.0 on net10.0. netstandard2.0 stays
+on Quartz 3.22.14, because Quartz 4 targets net10.0 and later. On net10.0, `QuartzBrighterJob`
 implements Quartz 4's `IJob.Execute(IJobExecutionContext, CancellationToken)`. When no `Group` is set, jobs and
 triggers now go in Quartz's default group, `DEFAULT`, on every target: Quartz 3 did that for a null group, and
 Quartz 4 rejects a null group.
