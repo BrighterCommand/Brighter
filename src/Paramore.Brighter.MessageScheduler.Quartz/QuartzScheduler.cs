@@ -21,6 +21,9 @@ public class QuartzScheduler(
     Func<IRequest, string> getOrCreateRequestSchedulerId)
     : IAmAMessageSchedulerSync, IAmAMessageSchedulerAsync, IAmARequestSchedulerSyncWithContext, IAmARequestSchedulerAsyncWithContext
 {
+    // Quartz 4 rejects a null group, so jobs and triggers without a configured group go in Quartz's default group.
+    private readonly string _group = group ?? JobKey.DefaultGroup;
+
     /// <inheritdoc />
     public string Schedule(Message message, DateTimeOffset at)
     {
@@ -36,18 +39,18 @@ public class QuartzScheduler(
     {
         var id = getOrCreateMessageSchedulerId(message);
         var job = JobBuilder.Create<QuartzBrighterJob>()
-            .WithIdentity(id, group!)
+            .WithIdentity(id, _group)
             .UsingJobData("message", JsonSerializer.Serialize(
                 new FireSchedulerMessage { Id = id, Async = false, Message = message },
                 JsonSerialisationOptions.Options))
             .Build();
 
         var trigger = TriggerBuilder.Create()
-            .WithIdentity(id + "-trigger", group!)
+            .WithIdentity(id + "-trigger", _group)
             .StartAt(at)
             .Build();
 
-        BrighterAsyncContext.Run(() => scheduler.ScheduleJob(job, trigger));
+        BrighterAsyncContext.Run(async () => await scheduler.ScheduleJob(job, trigger));
         return id;
     }
 
@@ -86,7 +89,7 @@ public class QuartzScheduler(
     {
         var id = getOrCreateRequestSchedulerId(request);
         var job = JobBuilder.Create<QuartzBrighterJob>()
-            .WithIdentity(id, group!)
+            .WithIdentity(id, _group)
             .UsingJobData("request", JsonSerializer.Serialize(
                 new FireSchedulerRequest
                 {
@@ -101,11 +104,11 @@ public class QuartzScheduler(
             .Build();
 
         var trigger = TriggerBuilder.Create()
-            .WithIdentity(id + "-trigger", group!)
+            .WithIdentity(id + "-trigger", _group)
             .StartAt(at)
             .Build();
 
-        BrighterAsyncContext.Run(() => scheduler.ScheduleJob(job, trigger));
+        BrighterAsyncContext.Run(async () => await scheduler.ScheduleJob(job, trigger));
         return id;
     }
 
@@ -164,18 +167,18 @@ public class QuartzScheduler(
     {
         var id = getOrCreateMessageSchedulerId(message);
         var job = JobBuilder.Create<QuartzBrighterJob>()
-            .WithIdentity(id, group!)
+            .WithIdentity(id, _group)
             .UsingJobData("message", JsonSerializer.Serialize(
                 new FireSchedulerMessage { Id = id, Async = true, Message = message },
                 JsonSerialisationOptions.Options))
             .Build();
 
         var trigger = TriggerBuilder.Create()
-            .WithIdentity(id + "-trigger", group!)
+            .WithIdentity(id + "-trigger", _group)
             .StartAt(at)
             .Build();
 
-        await scheduler.ScheduleJob(job, trigger, cancellationToken);
+        await scheduler.ScheduleJob(job, trigger, cancellationToken: cancellationToken);
         return id;
     }
 
@@ -215,7 +218,7 @@ public class QuartzScheduler(
     {
         var id = getOrCreateRequestSchedulerId(request);
         var job = JobBuilder.Create<QuartzBrighterJob>()
-            .WithIdentity(id, group!)
+            .WithIdentity(id, _group)
             .UsingJobData("request", JsonSerializer.Serialize(
                 new FireSchedulerRequest
                 {
@@ -230,11 +233,11 @@ public class QuartzScheduler(
             .Build();
 
         var trigger = TriggerBuilder.Create()
-            .WithIdentity(id + "-trigger", group!)
+            .WithIdentity(id + "-trigger", _group)
             .StartAt(at)
             .Build();
 
-        await scheduler.ScheduleJob(job, trigger, cancellationToken);
+        await scheduler.ScheduleJob(job, trigger, cancellationToken: cancellationToken);
         return id;
     }
 
@@ -271,9 +274,9 @@ public class QuartzScheduler(
     private async Task<bool> ReSchedulerCoreAsync(string schedulerId, DateTimeOffset at,
         CancellationToken cancellationToken)
     {
-        var date = await scheduler.RescheduleJob(new TriggerKey(schedulerId + "-trigger", group!), TriggerBuilder
+        var date = await scheduler.RescheduleJob(new TriggerKey(schedulerId + "-trigger", _group), TriggerBuilder
             .Create()
-            .WithIdentity(schedulerId + "-trigger", group!)
+            .WithIdentity(schedulerId + "-trigger", _group)
             .StartAt(at)
             .Build(), cancellationToken);
 
@@ -294,5 +297,5 @@ public class QuartzScheduler(
 
     /// <inheritdoc cref="IAmAMessageSchedulerAsync.CancelAsync"/>
     public async Task CancelAsync(string id, CancellationToken cancellationToken = default)
-        => await scheduler.DeleteJob(new JobKey(id, group!), cancellationToken);
+        => await scheduler.DeleteJob(new JobKey(id, _group), cancellationToken);
 }

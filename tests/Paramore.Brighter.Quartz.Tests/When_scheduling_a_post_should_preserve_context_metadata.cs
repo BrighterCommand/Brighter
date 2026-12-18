@@ -25,7 +25,6 @@ THE SOFTWARE. */
 
 #nullable enable
 
-using System.Collections.Specialized;
 using System.Text.Json;
 using System.Transactions;
 using Paramore.Brighter;
@@ -53,9 +52,7 @@ public class QuartzScheduledPostContextTests
     {
         //Arrange
         IAmACommandProcessor? processor = null;
-        var quartz = await SchedulerBuilder.Create(new NameValueCollection
-            { ["quartz.scheduler.instanceName"] = $"context-{Guid.NewGuid():N}" })
-            .UseJobFactory<BrighterResolver>().Build().GetScheduler();
+        var quartz = await QuartzTestScheduler.CreateAsync($"context-{Guid.NewGuid():N}");
         var factory = new QuartzSchedulerFactory(quartz);
         var bus = new InternalBus();
         var topic = new RoutingKey($"context-{Guid.NewGuid():N}");
