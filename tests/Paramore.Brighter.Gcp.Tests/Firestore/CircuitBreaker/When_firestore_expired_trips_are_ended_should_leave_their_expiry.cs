@@ -1,0 +1,66 @@
+#region Licence
+/* The MIT License (MIT)
+Copyright © 2026 Ian Cooper <ian_hammond_cooper@yahoo.co.uk>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE. */
+#endregion
+
+#nullable enable
+using System;
+using System.Threading.Tasks;
+using Google.Cloud.Firestore.V1;
+using Paramore.Brighter.CircuitBreaker;
+using Xunit;
+using Timestamp = Google.Protobuf.WellKnownTypes.Timestamp;
+
+namespace Paramore.Brighter.Gcp.Tests.Firestore.CircuitBreaker;
+
+[Trait("Category", "Firestore")]
+public class FirestoreEndExpiredExpiryTests : IAsyncLifetime
+{
+    private static readonly TimeSpan s_tripTime = TimeSpan.FromMinutes(10);
+
+    private readonly FirestoreTrippedTopicStoreProvider _provider = new();
+
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    public Task DisposeAsync() => _provider.DeleteStoreAsync();
+
+    [Fact]
+    public async Task When_firestore_expired_trips_are_ended_should_leave_their_expiry()
+    {
+        // Arrange
+        const string documentId = "b3JkZXJz";
+        var t2 = new DateTimeOffset(2026, 10, 31, 11, 59, 0, TimeSpan.Zero);
+        var now = new DateTimeOffset(2026, 11, 5, 12, 0, 0, TimeSpan.Zero);
+        var expected = new DateTimeOffset(2026, 11, 7, 11, 59, 0, TimeSpan.Zero);
+        var store = _provider.CreateStoreWithTtl(TimeSpan.FromDays(7));
+        await store.WriteAsync([new TopicTrip(new RoutingKey("orders"), t2)]);
+
+        // Act
+        var ended = await store.EndExpiredAsync(new TripWindow(now, s_tripTime));
+        Assert.Equal("orders", Assert.Single(ended).Topic.Value);
+
+        // Assert
+        var document = await _provider.ReadDocumentAsync(documentId);
+        Assert.True(document.Fields.TryGetValue("Ttl", out var ttl));
+        Assert.Equal(Value.ValueTypeOneofCase.TimestampValue, ttl!.ValueTypeCase);
+        Assert.Equal(Timestamp.FromDateTimeOffset(expected), ttl.TimestampValue);
+    }
+}

@@ -47,7 +47,7 @@ namespace Paramore.Brighter;
 /// <param name="getOrCreateRequestSchedulerId">The get or create request scheduler id</param>
 /// <param name="getOrCreateMessageSchedulerId">The get or create message scheduler id</param>
 /// <param name="onConflict">Action performance on conflict</param>
-public class InMemoryScheduler(
+public partial class InMemoryScheduler(
     IAmACommandProcessor processor,
     TimeProvider timeProvider,
     Func<IRequest, string> getOrCreateRequestSchedulerId,
@@ -315,7 +315,7 @@ public class InMemoryScheduler(
             var (processor, message) = (fireMessage.Value.Item1, fireMessage.Value.Item2);
             if (CleanupTimer(message.Id.Value, generation))
             {
-                BrighterAsyncContext.Run(() => processor.SendAsync(message));
+                FireAndLogFailure(message, () => processor.SendAsync(message));
             }
             return;
         }
@@ -326,12 +326,24 @@ public class InMemoryScheduler(
             var (processor, request) = (fireRequest.Value.Item1, fireRequest.Value.Item2);
             if (CleanupTimer(request.Id.Value, generation))
             {
-                BrighterAsyncContext.Run(() => processor.SendAsync(request));
+                FireAndLogFailure(request, () => processor.SendAsync(request));
             }
             return;
         }
 
         s_logger.LogError("Invalid input during executing scheduler {Data}", state);
+    }
+
+    private static void FireAndLogFailure(IRequest fire, Func<Task> send)
+    {
+        try
+        {
+            BrighterAsyncContext.Run(send);
+        }
+        catch (Exception exception)
+        {
+            Log.ScheduledFireFailed(s_logger, fire.GetType().Name, fire.Id.Value, exception);
+        }
     }
 
     private bool CleanupTimer(string id, long generation)
@@ -369,5 +381,11 @@ public class InMemoryScheduler(
             await kvp.Value.Timer.DisposeAsync();
         _timers.Clear();
         GC.SuppressFinalize(this);
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(LogLevel.Error, "{FireType} for scheduled job {SchedulerId} failed and was dropped")]
+        public static partial void ScheduledFireFailed(ILogger logger, string fireType, string schedulerId, Exception exception);
     }
 }

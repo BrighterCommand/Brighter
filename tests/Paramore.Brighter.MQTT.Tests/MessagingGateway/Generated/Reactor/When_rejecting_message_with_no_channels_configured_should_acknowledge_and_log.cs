@@ -3,7 +3,6 @@
 // </auto-generated>
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using System.Text;
 
@@ -84,23 +83,13 @@ public class WhenRejectingMessageWithNoChannelsConfiguredShouldAcknowledgeAndLog
         Assert.True(rejected, "Reject should return true when no channels are configured");
 
         // Assert
-        var receivedOther = new Message();
-        var stopwatch = Stopwatch.StartNew();
-        while (stopwatch.Elapsed < TimeSpan.FromSeconds(30))
-        {
-            var next = _channel.Receive(TimeSpan.FromMilliseconds(500));
-            if (next.Header.MessageType == MessageType.MT_NONE)
-            {
-                continue;
-            }
-
-            Assert.NotEqual(rejectedMessage.Header.MessageId, next.Header.MessageId);
-
-            receivedOther = next;
-            break;
-        }
+        var receivedOther = ConformancePolling.ReceiveUntilArrived(
+            () => _channel.Receive(timeout: TimeSpan.FromMilliseconds(500)),
+            ceiling: TimeSpan.FromSeconds(30),
+            pauseAfterMiss: TimeSpan.Zero);
 
         Assert.NotEqual(MessageType.MT_NONE, receivedOther.Header.MessageType);
+        Assert.NotEqual(rejectedMessage.Header.MessageId, receivedOther.Header.MessageId);
         _messageAssertion.Assert(theOtherMessage, receivedOther);
     }
 }

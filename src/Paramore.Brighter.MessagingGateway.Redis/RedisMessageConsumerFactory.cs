@@ -58,7 +58,7 @@ namespace Paramore.Brighter.MessagingGateway.Redis
         /// <returns>IAmAMessageConsumerSync</returns>
         public IAmAMessageConsumerSync Create(Subscription subscription)
         {
-            RequireQueueName(subscription);
+            ValidateSubscription(subscription);
 
             var deadLetterRoutingKey = (subscription as IUseBrighterDeadLetterSupport)?.DeadLetterRoutingKey;
             var invalidMessageRoutingKey = (subscription as IUseBrighterInvalidMessageSupport)?.InvalidMessageRoutingKey;
@@ -69,11 +69,12 @@ namespace Paramore.Brighter.MessagingGateway.Redis
                 subscription.RoutingKey,
                 _scheduler,
                 deadLetterRoutingKey,
-                invalidMessageRoutingKey);
+                invalidMessageRoutingKey) { WireSubscription = subscription };
         }
 
-        private static void RequireQueueName(Subscription subscription)
+        private static void ValidateSubscription(Subscription subscription)
         {
+            JsonWireMessage.Validate(subscription.WireMapping);
             if (subscription.ChannelName is null)
                 throw new ConfigurationException("RedisMessageConsumer: ChannelName is missing from the Subscription");
         }
@@ -85,7 +86,7 @@ namespace Paramore.Brighter.MessagingGateway.Redis
         /// <returns>IAmAMessageConsumerAsync</returns>
         public IAmAMessageConsumerAsync CreateAsync(Subscription subscription)
         {
-            RequireQueueName(subscription);
+            ValidateSubscription(subscription);
 
             var deadLetterRoutingKey = (subscription as IUseBrighterDeadLetterSupport)?.DeadLetterRoutingKey;
             var invalidMessageRoutingKey = (subscription as IUseBrighterInvalidMessageSupport)?.InvalidMessageRoutingKey;
@@ -96,7 +97,7 @@ namespace Paramore.Brighter.MessagingGateway.Redis
                 subscription.RoutingKey,
                 _scheduler,
                 deadLetterRoutingKey,
-                invalidMessageRoutingKey);
+                invalidMessageRoutingKey) { WireSubscription = subscription };
         }
     }
 }

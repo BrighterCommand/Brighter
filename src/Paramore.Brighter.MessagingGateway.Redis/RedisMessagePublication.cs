@@ -4,7 +4,18 @@ namespace Paramore.Brighter.MessagingGateway.Redis
 {
     public class RedisMessagePublication : Publication
     {
-        //placeholder
+        /// <inheritdoc />
+        public override WireMessageMapping? WireMapping
+        {
+            get => base.WireMapping;
+            set => base.WireMapping = JsonWireMessage.Validate(value);
+        }
+
+        /// <summary>
+        /// Customizes the string the producer writes to the queue after applying the publication rules.
+        /// </summary>
+        /// <value>A delegate returning the queue payload, or <see langword="null"/> to send the message the gateway built.</value>
+        public Func<Message, string, string>? MapToWire { get; set; }
     }
 
     /// <summary>

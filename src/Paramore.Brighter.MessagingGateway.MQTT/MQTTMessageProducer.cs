@@ -61,7 +61,17 @@ namespace Paramore.Brighter.MessagingGateway.MQTT
         public Dictionary<string, object> OutBoxBag { get; set; } = [];
 
         /// <inheritdoc />
-        public Publication Publication { get; set; }
+        public Publication Publication
+        {
+            get => _publication;
+            set
+            {
+                JsonWireMessage.Validate(value.WireMapping);
+                _publication = value;
+            }
+        }
+
+        private Publication _publication = null!;
 
         /// <inheritdoc />
         public Activity? Span { get; set; }
@@ -137,7 +147,7 @@ namespace Paramore.Brighter.MessagingGateway.MQTT
             ArgumentNullException.ThrowIfNull(message);
 
             BrighterTracer.WriteProducerEvent(Span, "mqtt", message, _instrumentationOptions);
-            _mqttMessagePublisher.PublishMessage(message);
+            BrighterAsyncContext.Run(() => _mqttMessagePublisher.PublishMessageAsync(message, Publication, default));
         }
 
         /// <summary>
@@ -170,7 +180,7 @@ namespace Paramore.Brighter.MessagingGateway.MQTT
             ArgumentNullException.ThrowIfNull(message);
 
             BrighterTracer.WriteProducerEvent(Span, "mqtt", message, _instrumentationOptions);
-            await _mqttMessagePublisher.PublishMessageAsync(message, cancellationToken);
+            await _mqttMessagePublisher.PublishMessageAsync(message, Publication, cancellationToken);
         }
     }
 }
