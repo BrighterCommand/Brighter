@@ -39,9 +39,9 @@
     
     <!--  The .NET Version used in all projects -->
     <BrighterNetStandardTargetFrameworks>netstandard2.0;</BrighterNetStandardTargetFrameworks>
-    <BrighterTargetFrameworks>netstandard2.0;net10.0</BrighterTargetFrameworks>
-    <BrighterFrameworkAndCoreTargetFrameworks>net462;net10.0</BrighterFrameworkAndCoreTargetFrameworks>
-    <BrighterCoreTargetFrameworks>net10.0</BrighterCoreTargetFrameworks>
+    <BrighterTargetFrameworks>netstandard2.0;net10.0;net11.0</BrighterTargetFrameworks>
+    <BrighterFrameworkAndCoreTargetFrameworks>net462;net10.0;net11.0</BrighterFrameworkAndCoreTargetFrameworks>
+    <BrighterCoreTargetFrameworks>net10.0;net11.0</BrighterCoreTargetFrameworks>
     <BrighterMongoTargetFrameworks>net472;$(BrighterCoreTargetFrameworks)</BrighterMongoTargetFrameworks>
   </PropertyGroup>
 

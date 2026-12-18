@@ -42,6 +42,7 @@ jobs:
       with:
         dotnet-version: |
             10.0.x
+            11.0.x
 
     # Initializes the CodeQL tools for scanning.
     - name: Initialize CodeQL

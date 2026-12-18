@@ -2,6 +2,8 @@
 
     <PropertyGroup>
         <TargetFrameworks>$(BrighterTestTargetFrameworks)</TargetFrameworks>
+        <!-- Both frameworks use the same database server. -->
+        <TestTfmsInParallel>false</TestTfmsInParallel>
         <IsPackable>false</IsPackable>
     </PropertyGroup>
 

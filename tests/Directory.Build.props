@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <IsPackable>false</IsPackable>
-    <BrighterTestTargetFrameworks>net10.0</BrighterTestTargetFrameworks>
+    <BrighterTestTargetFrameworks>net10.0;net11.0</BrighterTestTargetFrameworks>
     <DisableMsCoverageReferencedPathMaps Condition="'$(CollectCoverage)' != 'true'">true</DisableMsCoverageReferencedPathMaps>
     <EnableSourceLink>false</EnableSourceLink>
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>

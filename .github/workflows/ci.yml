@@ -48,6 +48,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
       - run: dotnet --info
       - uses: actions/checkout@v7
         with:
@@ -171,6 +172,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: In Memory Transport Tests
@@ -189,6 +191,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: Hangfire Tests
@@ -207,6 +210,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: Quartz Tests
@@ -225,6 +229,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: TickerQ Tests
@@ -256,6 +261,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: Redis Transport Tests
@@ -281,6 +287,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: MQTT Transport Tests
@@ -313,6 +320,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
       - name: RMQ Async Transport Tests
         run: dotnet test ./tests/Paramore.Brighter.RMQ.Async.Tests/Paramore.Brighter.RMQ.Async.Tests.csproj --filter "Fragile!=CI&Requires!=Docker-mTLS&Category!=RMQNativeDelay" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
 
@@ -343,6 +351,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
       - name: RMQ Sync Transport Tests
         run: dotnet test ./tests/Paramore.Brighter.RMQ.Sync.Tests/Paramore.Brighter.RMQ.Sync.Tests.csproj --filter "Fragile!=CI&Requires!=Docker-mTLS&Category!=RMQNativeDelay" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
 
@@ -360,6 +369,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
       - name: Start stock RabbitMQ for native retry tests
         run: docker compose -f docker-compose-rmq-native-delay.yaml up -d --wait --wait-timeout 120
       - name: Verify unprivileged broker startup
@@ -455,6 +465,7 @@ jobs:
       with:
         dotnet-version: |
           10.0.x
+          11.0.x
     - name: Install dependencies
       run: dotnet restore
     - name: Kafka Transport Tests
@@ -486,6 +497,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: Postgres Tests
@@ -512,6 +524,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: MSSQL Tests
@@ -540,6 +553,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: Verify MariaDB connection
@@ -563,7 +577,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        framework: [net10.0]
+        framework: [net10.0, net11.0]
 
     services:
       dynamo:
@@ -578,6 +592,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: DynamoDB Tests
@@ -616,6 +631,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
       - uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
@@ -658,6 +674,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: Configure AWS Credentials
@@ -693,6 +710,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: Configure AWS Credentials
@@ -727,6 +745,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: Configure AWS Credentials
@@ -753,6 +772,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: Sqlite Tests
@@ -775,6 +795,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: Azure Tests
@@ -807,6 +828,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: Start MongoDB replica set for transaction tests
@@ -886,6 +908,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
             
       - name: Install dependencies
         run: dotnet restore
@@ -912,6 +935,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
 
       - name: Start the Pub/Sub emulator
         run: |
@@ -987,6 +1011,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
 
       - name: Install dependencies
         run: dotnet restore
