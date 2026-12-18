@@ -13,13 +13,17 @@ namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class BulkSendFailureNotificationTests
 {
-    [Fact]
-    public async Task When_a_bulk_send_fails_should_notify_once_per_id_with_the_same_exception()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task When_a_bulk_send_fails_should_notify_once_per_id_with_the_same_exception(bool wireMappingFailure)
     {
         //Arrange
         var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 12, 2, 12, 0, 0, TimeSpan.Zero));
         var orders = new RoutingKey("orders");
-        var failure = new InvalidOperationException("broker unavailable");
+        Exception failure = wireMappingFailure
+            ? new WireMappingException("Cannot encode order")
+            : new InvalidOperationException("broker unavailable");
         var producerRegistry = new ProducerRegistry(new Dictionary<RoutingKey, IAmAMessageProducer>
         {
             { orders, new NonConfirmingBulkProducerAsync(orders, failure) }

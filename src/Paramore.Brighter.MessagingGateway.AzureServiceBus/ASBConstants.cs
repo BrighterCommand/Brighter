@@ -31,6 +31,29 @@ namespace Paramore.Brighter.MessagingGateway.AzureServiceBus
         public static readonly string[] ReservedHeaders = [LockTokenHeaderBagKey, SequenceNumberBagKey, MessageTypeHeaderBagKey, HandledCountHeaderBagKey, ReplyToHeaderBagKey, SessionIdKey
         ];
 
+        internal static void ValidateWireMapping(WireMessageMapping? mapping)
+        {
+            mapping?.Gateway.ValidateHeaders("Service Bus", IsDeliveryKey, RequiredField);
+        }
+
+        private static bool IsDeliveryKey(string key) =>
+            IsBagKey(key, LockTokenHeaderBagKey) || IsBagKey(key, SequenceNumberBagKey)
+            || IsBagKey(key, SessionIdKey) || IsBagKey(key, Message.OriginalMessageIdHeaderName);
+
+        private static WireField? RequiredField(string key) => key switch
+        {
+            HandledCountHeaderBagKey => throw new ConfigurationException($"The wire header '{key}' is required by the gateway."),
+            MessageTypeHeaderBagKey => WireField.MessageType,
+            CloudEventsId => WireField.MessageId,
+            CloudEventsType => WireField.Type,
+            CloudEventsSource => WireField.Source,
+            CloudEventsSpecVersion => WireField.SpecVersion,
+            CloudEventsContentType => WireField.ContentType,
+            CloudEventsTime => WireField.TimeStamp,
+            CloudEventsParitionKey => WireField.PartitionKey,
+            _ => null
+        };
+
         /// <summary>
         /// Does a header bag <paramref name="key"/> refer to the reserved key <paramref name="reservedKey"/>?
         /// Brighter's Outbox serializes the bag with <see cref="JsonSerialisationOptions.Options"/>, whose

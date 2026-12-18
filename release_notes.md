@@ -77,6 +77,22 @@ Such a sweep now counts as completed, so it no longer raises the consecutive fai
 condition. Without a circuit breaker, the Error log and the trace are the only signals, and the
 Error repeats on each sweep that reads the message. A sweep with no producers registered at all
 still fails, and `ClearOutbox`, `ClearOutboxAsync` and `Post` still throw to their caller.
+
+### User-defined wire mapping (#4170)
+
+Use `Publication.WireMapping` and `Subscription.WireMapping` to send and read Brighter header values in broker headers, bag entries or JSON properties.
+On SQL Server, PostgreSQL, Redis and MQTT, deploy consumers that understand `$brighter` before producers start writing header values into JSON bodies.
+If a producer cannot encode a message, Brighter logs its ID and topic. The outbox keeps the row outstanding and continues with other messages.
+See the [wire mapping guide](docs/guides/wire-message-mapping.md).
+
+These delivery fixes also apply without mapping rules.
+
+- Kafka waits for broker confirmation before acknowledging the original delivery on immediate retry. The synchronous producer calls `Flush` and checks the delivery report. If confirmation fails, Brighter leaves the original offset uncommitted.
+- SQS SDK v3 and v4 keep the receipt handle and available message ID when a consumer cannot read the body. The consumer can still reject the delivery.
+- MQTT retries immediately on the original broker topic, including nested prefixes, even if the body contains another topic.
+- Redis stores the retry body before adding its ID to the queue. An immediate consumer can read the updated body.
+- Both RabbitMQ gateways preserve AMQP properties, application headers and the body when retrying on the original queue.
+
 ### Quartz scheduler jobs no longer fail after a successful send (#4828)
 
 `QuartzBrighterJob.Execute` now returns after it sends a `FireSchedulerMessage` or

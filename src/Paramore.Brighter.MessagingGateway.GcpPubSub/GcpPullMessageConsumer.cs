@@ -23,6 +23,9 @@ public partial class GcpPullMessageConsumer(
     OnMissingChannel makeChannels = OnMissingChannel.Assume)
     : IAmAMessageConsumerAsync, IAmAMessageConsumerSync, IHaveAMessagingSystem
 {
+    internal WireMessageMapping? WireMapping { get; set; }
+    internal Func<PubsubMessage, PubsubMessage>? MapFromWire { get; set; }
+
     /// <inheritdoc />
     public MessagingSystem MessagingSystem => MessagingSystem.PubSub;
 
@@ -246,7 +249,7 @@ public partial class GcpPullMessageConsumer(
             throw;
         }
 
-        return response.ReceivedMessages.Select(Parser.ToBrighterMessage).ToArray();
+        return response.ReceivedMessages.Select(message => Parser.ToBrighterMessage(message, MapFromWire, WireMapping)).ToArray();
     }
 
     // A floor below ~2s risks losing a message to a real Pub/Sub race (#4321): the server can
@@ -333,7 +336,7 @@ public partial class GcpPullMessageConsumer(
             throw;
         }
 
-        return response.ReceivedMessages.Select(Parser.ToBrighterMessage).ToArray();
+        return response.ReceivedMessages.Select(message => Parser.ToBrighterMessage(message, MapFromWire, WireMapping)).ToArray();
     }
 
     /// <summary>

@@ -74,7 +74,8 @@ internal static class RmqRetry
     }
 
     internal sealed record Instructions(string Queue, string Prefix, int Seconds, int HandledCount,
-        string? BodyContentType, Dictionary<string, RmqStoredHeader>? Headers, bool Base64Body = false, RmqWireProperties? WireProperties = null)
+        string? BodyContentType, Dictionary<string, RmqStoredHeader>? Headers, bool Base64Body = false,
+        RmqWireProperties? WireProperties = null, string? SourceMessageId = null)
     {
         internal ReadOnlyMemory<byte> Payload(MessageBody body) =>
             Base64Body ? Convert.FromBase64String(body.Value) : body.Memory;
@@ -101,10 +102,8 @@ internal static class RmqRetry
             ?? throw new FormatException("Invalid RabbitMQ retry instructions.");
     }
 
-    internal static IEnumerable<KeyValuePair<string, object>> WireHeaders(Message message, Instructions? retry)
+    private static Dictionary<string, object> WireHeaders(Message message, Instructions retry)
     {
-        if (retry == null)
-            return message.Header.Bag;
         var fields = retry.Headers is { } stored
             ? stored.ToDictionary(field => field.Key, field => field.Value.Decode()!)
             : new Dictionary<string, object>(message.Header.Bag);
@@ -149,20 +148,7 @@ internal static class RmqRetry
         var header = message.Header;
         var source = RmqWireProperties.ReadEventSource(header.Bag, header.Source);
         var id = replayTopic == null ? Id.Random() : OutboxId(replayTopic, destination!, header, source);
-#pragma warning disable CS0618 // Preserve the legacy message type for transport compatibility.
-        var copy = new MessageHeader(id, header.Topic, header.MessageType,
-#pragma warning restore CS0618
-            source, header.Type, header.TimeStamp, header.CorrelationId, header.ReplyTo,
-            header.ContentType, header.PartitionKey, header.DataSchema, header.Subject, header.HandledCount,
-            header.WorkflowId, header.JobId, traceParent: header.TraceParent, traceState: header.TraceState,
-            delayed: TimeSpan.Zero)
-        {
-            DataRef = header.DataRef,
-            SpecVersion = header.SpecVersion,
-            Bag = header.BagWithoutLocalHeaders()
-        };
-        foreach (var entry in header.Baggage)
-            copy.Baggage.Add(entry.Key, entry.Value!);
+        var copy = CopyHeader(header, id, source, header.BagWithoutLocalHeaders());
 
         foreach (var key in copy.Bag.Keys.Where(IsPreviousDeliveryHeader).ToArray())
             copy.Bag.Remove(key);
@@ -184,8 +170,39 @@ internal static class RmqRetry
         header.Bag.TryGetValue(WIRE_PROPERTIES_HEADER, out var wireProperties);
         copy.Bag[RETRY_HEADER] = JsonSerializer.Serialize(new Instructions(destination!.Value, prefix,
             seconds, header.HandledCount, message.Body.ContentType?.ToString(), stored, Base64Body: replayTopic != null,
-            WireProperties: wireProperties as RmqWireProperties));
+            WireProperties: wireProperties as RmqWireProperties, SourceMessageId: message.Id.Value));
         return new Message(copy, body) { Persist = true };
+    }
+
+    internal static Message ForWire(Message message, Instructions retry)
+    {
+        var fields = WireHeaders(message, retry);
+        fields.Remove(RETRY_HEADER);
+        var sourceId = retry.SourceMessageId ?? ReadId(fields, Message.OriginalMessageIdHeaderName) ?? message.Id.Value;
+        var header = CopyHeader(message.Header, new Id(sourceId), message.Header.Source, fields);
+        var body = new MessageBody(retry.Payload(message.Body),
+            retry.BodyContentType == null ? message.Body.ContentType : new System.Net.Mime.ContentType(retry.BodyContentType),
+            message.Body.CharacterEncoding);
+        return new Message(header, body) { Persist = message.Persist };
+    }
+
+    private static MessageHeader CopyHeader(MessageHeader header, Id id, Uri source, Dictionary<string, object> fields)
+    {
+#pragma warning disable CS0618 // Preserve the legacy message type for transport compatibility.
+        var copy = new MessageHeader(id, header.Topic, header.MessageType,
+#pragma warning restore CS0618
+            source, header.Type, header.TimeStamp, header.CorrelationId, header.ReplyTo,
+            header.ContentType, header.PartitionKey, header.DataSchema, header.Subject, header.HandledCount,
+            header.WorkflowId, header.JobId, traceParent: header.TraceParent, traceState: header.TraceState,
+            delayed: TimeSpan.Zero)
+        {
+            DataRef = header.DataRef,
+            SpecVersion = header.SpecVersion,
+            Bag = fields
+        };
+        foreach (var entry in header.Baggage)
+            copy.Baggage.Add(entry.Key, entry.Value!);
+        return copy;
     }
 
     private static Id OutboxId(RoutingKey replayTopic, ChannelName queue, MessageHeader header, Uri source)

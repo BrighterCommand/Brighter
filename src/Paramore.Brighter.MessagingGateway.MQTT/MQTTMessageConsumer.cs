@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Channels;
@@ -27,6 +28,8 @@ namespace Paramore.Brighter.MessagingGateway.MQTT
         public MessagingSystem MessagingSystem => MessagingSystem.Mqtt;
 
         private readonly string _topic;
+        private readonly MqttPublication _requeuePublication;
+        private readonly ConditionalWeakTable<Message, string> _deliveryTopics = new();
         private readonly MqttMessagingGatewayConsumerConfiguration _configuration;
         private readonly InstrumentationOptions _instrumentationOptions;
         // Buffers arrivals and signals waiters from the same piece of state, so the two cannot
@@ -92,7 +95,26 @@ namespace Paramore.Brighter.MessagingGateway.MQTT
             RoutingKey? deadLetterRoutingKey = null,
             RoutingKey? invalidMessageRoutingKey = null,
             int? batchSize = null)
+            : this(configuration, scheduler, deadLetterRoutingKey, invalidMessageRoutingKey, batchSize, null)
         {
+        }
+
+        internal MqttMessageConsumer(
+            MqttMessagingGatewayConsumerConfiguration configuration,
+            IAmAMessageScheduler? scheduler,
+            RoutingKey? deadLetterRoutingKey,
+            RoutingKey? invalidMessageRoutingKey,
+            int? batchSize,
+            Subscription? settings)
+        {
+            var subscription = settings as MqttSubscription;
+            var mapping = JsonWireMessage.Validate(settings?.WireMapping);
+            _requeuePublication = new MqttPublication
+            {
+                WireMapping = mapping,
+                MapToWire = subscription?.MapToWire,
+                GetDeliveryTopic = message => _deliveryTopics.TryGetValue(message, out var topic) ? topic : null
+            };
             _configuration = configuration;
             if (batchSize is <= 0)
             {
@@ -142,11 +164,13 @@ namespace Paramore.Brighter.MessagingGateway.MQTT
             {
                 Log.MqttMessageConsumerReceivedMessage(s_logger, configuration.TopicPrefix);
 
+                var deliveryTopic = e.ApplicationMessage.Topic;
                 var message = MqttMessageCreator.CreateMessage(
-                    e.ApplicationMessage.PayloadSegment.ToArray(), configuration.TopicPrefix);
+                    e.ApplicationMessage, configuration.TopicPrefix, mapping, subscription?.MapFromWire);
 
                 if (message is not null)
                 {
+                    _deliveryTopics.AddOrUpdate(message, deliveryTopic);
                     _messages.Writer.TryWrite(message);
                 }
 
@@ -498,7 +522,7 @@ namespace Paramore.Brighter.MessagingGateway.MQTT
                         Username = _configuration.Username,
                         Password = _configuration.Password
                     });
-                    return new MqttMessageProducer(publisher, new Publication(), _instrumentationOptions)
+                    return new MqttMessageProducer(publisher, _requeuePublication, _instrumentationOptions)
                     {
                         Scheduler = _scheduler
                     };
