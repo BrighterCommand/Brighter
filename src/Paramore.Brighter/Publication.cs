@@ -35,6 +35,10 @@ namespace Paramore.Brighter
     /// </summary>
     public class Publication
     {
+        /// <summary>Configures how the gateway maps metadata on outbound messages.</summary>
+        /// <value>The <see cref="WireMessageMapping"/> to apply, or <see langword="null"/> to skip the mapping rules.</value>
+        public virtual WireMessageMapping? WireMapping { get; set; }
+
         /// <summary>
         /// OPTIONAL
         /// From <see href="https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md#context-attributes">Cloud Events Spec</see>

@@ -24,6 +24,9 @@ public partial class GcpPubSubStreamMessageConsumer(
     RoutingKey? invalidMessageRoutingKey = null,
     OnMissingChannel makeChannels = OnMissingChannel.Assume) : IAmAMessageConsumerSync, IAmAMessageConsumerAsync, IHaveAMessagingSystem
 {
+    internal WireMessageMapping? WireMapping { get; set; }
+    internal Func<PubsubMessage, PubsubMessage>? MapFromWire { get; set; }
+
     /// <inheritdoc />
     public MessagingSystem MessagingSystem => MessagingSystem.PubSub;
 
@@ -285,7 +288,15 @@ public partial class GcpPubSubStreamMessageConsumer(
 
                 if (message.CanProcess)
                 {
-                    return [Parser.ToBrighterMessage(message)];
+                    try
+                    {
+                        return [Parser.ToBrighterMessage(message, MapFromWire, WireMapping)];
+                    }
+                    catch
+                    {
+                        message.Reject();
+                        throw;
+                    }
                 }
             }
 

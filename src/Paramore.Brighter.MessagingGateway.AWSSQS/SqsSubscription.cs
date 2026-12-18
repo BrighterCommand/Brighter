@@ -25,6 +25,8 @@ THE SOFTWARE. */
 
 using System;
 
+using SqsMessage = Amazon.SQS.Model.Message;
+
 namespace Paramore.Brighter.MessagingGateway.AWSSQS;
 
 /// <summary>
@@ -36,6 +38,21 @@ namespace Paramore.Brighter.MessagingGateway.AWSSQS;
 /// </summary>
 public class SqsSubscription : Subscription, IUseBrighterDeadLetterSupport, IUseBrighterInvalidMessageSupport, IAmADeliveryCountingSubscription
 {
+    /// <summary>Converts an <see cref="Amazon.SQS.Model.Message"/> to a Brighter <see cref="Message"/> before Brighter applies the subscription rules.</summary>
+    /// <value>A delegate returning the decoded <see cref="Message"/>, or <see langword="null"/> to let the gateway read the delivery directly.</value>
+    public Func<SqsMessage, Message>? MapFromWire { get; set; }
+
+    /// <inheritdoc />
+    public override WireMessageMapping? WireMapping
+    {
+        get => base.WireMapping;
+        set
+        {
+            AwsWireAttributes.Validate(value);
+            base.WireMapping = value;
+        }
+    }
+
     /// <inheritdoc />
     public override Type ChannelFactoryType => typeof(ChannelFactory);
 

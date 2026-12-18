@@ -76,7 +76,7 @@ public class KafkaDefaultMessageHeaderBuilderTests
         Assert.Equal(bag["myguid"].ToString()!.ToByteArray(), headers.GetLastBytes("myguid"));
         Assert.Equal(bag["mystring"].ToString()!.ToByteArray(), headers.GetLastBytes("mystring"));
         Assert.Equal(bag["myint"].ToString()!.ToByteArray(), headers.GetLastBytes("myint"));
-        Assert.Equal(bag["mydouble"].ToString()!.ToByteArray(), headers.GetLastBytes("mydouble"));
+        Assert.Equal(((double)bag["mydouble"]).ToString(CultureInfo.InvariantCulture).ToByteArray(), headers.GetLastBytes("mydouble"));
         Assert.Equal(myDateTime.ToByteArray(), headers.GetLastBytes("mydatetime"));
 
     }
