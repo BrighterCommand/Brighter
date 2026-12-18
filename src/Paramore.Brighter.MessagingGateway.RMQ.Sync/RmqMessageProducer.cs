@@ -56,7 +56,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
         private readonly InstrumentationOptions _instrumentationOptions;
         private static readonly ILogger s_logger = ApplicationLogging.CreateLogger<RmqMessageProducer>();
 
-        static readonly object s_lock = new();
+        private readonly object _sendLock = new();
         private RmqPublication _publication;
         private readonly ConcurrentDictionary<ulong, PendingConfirmation> _pendingConfirmations = new ConcurrentDictionary<ulong, PendingConfirmation>();
         // The channel in confirm mode with our handlers on it; the gateway replaces a closed channel with a new instance
@@ -180,14 +180,14 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
             var publishesOnChannel = accepted != null || delay == TimeSpan.Zero;
             try
             {
-                lock (s_lock)
+                lock (_sendLock)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     EnsureBroker(makeExchange: accepted == null ? _publication.MakeChannels : OnMissingChannel.Assume);
                     //NOTE: EnsureBroker will create a channel if one does not exist
                     Log.PreparingToSend(s_logger, Connection.Exchange!.Name);
 
-                    var rmqMessagePublisher = new RmqMessagePublisher(Channel!, Connection);
+                    var rmqMessagePublisher = new RmqMessagePublisher(Channel!, Connection, _publication.MapToWire, _publication.WireMapping);
 
                     message.Persist = accepted != null || Connection.PersistMessages;
                     SelectConfirmsOnChannel();

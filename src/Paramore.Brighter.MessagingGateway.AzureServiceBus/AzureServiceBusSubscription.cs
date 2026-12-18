@@ -25,6 +25,7 @@ THE SOFTWARE. */
 
 
 using System;
+using Azure.Messaging.ServiceBus;
 
 namespace Paramore.Brighter.MessagingGateway.AzureServiceBus;
 
@@ -33,6 +34,23 @@ namespace Paramore.Brighter.MessagingGateway.AzureServiceBus;
 /// </summary>
 public class AzureServiceBusSubscription : Subscription
 {
+
+    /// <inheritdoc/>
+    public override WireMessageMapping? WireMapping
+    {
+        get => base.WireMapping;
+        set
+        {
+            ASBConstants.ValidateWireMapping(value);
+            base.WireMapping = value;
+        }
+    }
+
+    /// <summary>Edits a copy of the received body and application properties before Brighter reads them.</summary>
+    /// <remarks>Brighter uses the original lock token to complete or abandon the delivery.</remarks>
+    /// <value>A delegate returning the <see cref="ServiceBusMessage"/> to decode, or <see langword="null"/> to let the gateway read the delivery directly.</value>
+    public Func<ServiceBusMessage, ServiceBusMessage>? MapFromWire { get; set; }
+
     public AzureServiceBusSubscriptionConfiguration Configuration { get; }
 
     /// <inheritdoc />

@@ -24,6 +24,7 @@ THE SOFTWARE. */
 
 using System;
 using System.Security.Cryptography;
+using System.Threading.Tasks;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly;
 using Polly.Registry;
@@ -66,6 +67,8 @@ public static class ResiliencePipelineRegistryExtensions
             (builder, _) => builder
                 .AddRetry(new RetryStrategyOptions
                 {
+                    ShouldHandle = args => new ValueTask<bool>(
+                        args.Outcome.Exception is not (null or OperationCanceledException or WireMappingException)),
                     Delay = TimeSpan.FromMilliseconds(50),
                     MaxRetryAttempts = 3,
                     BackoffType = DelayBackoffType.Linear

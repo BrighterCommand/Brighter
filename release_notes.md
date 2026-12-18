@@ -2,6 +2,22 @@
 
 ## Master
 
+### FirestoreOutbox counts stale messages by topic (#4689)
+
+`FirestoreOutbox` now implements `IAmATopicCountingOutbox`, so the outbox stale-message monitor reports a series per topic for it too. It counts each topic with an aggregation query on the server, so no document is returned. The query needs a composite index on the outbox collection, with `IsDispatched` ascending, `Topic` ascending and `TimeStamp` descending. Each query is bounded by `FirestoreConfiguration.OutstandingCountTimeout`, so a call with several topics can take longer than that timeout.
+
+If you run the outbox stale-message monitor on Firestore and a publication has a topic, the monitor starts counting per topic after the upgrade, so create the index before you upgrade. Without it, each count per topic fails, and the monitor logs it and records it as `StaleMeasurementOutcome.Failed`, while the overall count goes on as before.
+
+### Quartz 4 on net10.0 (#4830)
+
+`Paramore.Brighter.MessageScheduler.Quartz` now uses Quartz 4.10.0 on net10.0. netstandard2.0, net8.0 and
+net9.0 stay on Quartz 3.22.14, because Quartz 4 targets net10.0 and later. On net10.0, `QuartzBrighterJob`
+implements Quartz 4's `IJob.Execute(IJobExecutionContext, CancellationToken)`. When no `Group` is set, jobs and
+triggers now go in Quartz's default group, `DEFAULT`, on every target: Quartz 3 did that for a null group, and
+Quartz 4 rejects a null group.
+
+This is a breaking change for net10.0 applications only: code that configures Quartz itself (`AddQuartz`, job
+factories, listeners, `SchedulerBuilder`) must move to the Quartz 4 API. Other targets are unaffected.
 ### Subscribe to outbox failures, and expire messages after a max age (spec 0041, #4489)
 <!-- spec: 0041-outbox-failure-channel -->
 
@@ -61,6 +77,22 @@ Such a sweep now counts as completed, so it no longer raises the consecutive fai
 condition. Without a circuit breaker, the Error log and the trace are the only signals, and the
 Error repeats on each sweep that reads the message. A sweep with no producers registered at all
 still fails, and `ClearOutbox`, `ClearOutboxAsync` and `Post` still throw to their caller.
+
+### User-defined wire mapping (#4170)
+
+Use `Publication.WireMapping` and `Subscription.WireMapping` to send and read Brighter header values in broker headers, bag entries or JSON properties.
+On SQL Server, PostgreSQL, Redis and MQTT, deploy consumers that understand `$brighter` before producers start writing header values into JSON bodies.
+If a producer cannot encode a message, Brighter logs its ID and topic. The outbox keeps the row outstanding and continues with other messages.
+See the [wire mapping guide](docs/guides/wire-message-mapping.md).
+
+These delivery fixes also apply without mapping rules.
+
+- Kafka waits for broker confirmation before acknowledging the original delivery on immediate retry. The synchronous producer calls `Flush` and checks the delivery report. If confirmation fails, Brighter leaves the original offset uncommitted.
+- SQS SDK v3 and v4 keep the receipt handle and available message ID when a consumer cannot read the body. The consumer can still reject the delivery.
+- MQTT retries immediately on the original broker topic, including nested prefixes, even if the body contains another topic.
+- Redis stores the retry body before adding its ID to the queue. An immediate consumer can read the updated body.
+- Both RabbitMQ gateways preserve AMQP properties, application headers and the body when retrying on the original queue.
+
 ### Quartz scheduler jobs no longer fail after a successful send (#4828)
 
 `QuartzBrighterJob.Execute` now returns after it sends a `FireSchedulerMessage` or
@@ -255,13 +287,157 @@ partial purge. Ambient transactions retain locks until completion.
 ### Circuit-broken topics no longer stay tripped for ever (spec 0039, #4628)
 <!-- spec: 0039-circuit-breaker-stale-tripped-topics -->
 
-An outbox sweeper instance that stopped obtaining the distributed lock kept its circuit-broken topics for ever, and held back their messages when it next swept. `InMemoryOutboxCircuitBreaker` now also ends a trip after `MaximumTripDuration` (default 5 minutes) whatever the sweeper does, so a stale trip no longer holds back messages once the sweeper obtains the lock again. The reset log names whether a trip ended by cooldown or by maximum trip duration. `InMemoryOutboxCircuitBreaker` takes an optional `TimeProvider` as its last constructor parameter. Brighter still registers no breaker by default, and `IAmAnOutboxCircuitBreaker` is unchanged.
+An outbox sweeper instance that stopped obtaining the distributed lock kept its circuit-broken topics for ever, and held back their messages when it next swept. Two changes end that. `InMemoryOutboxCircuitBreaker` now also ends a trip after `MaximumTripDuration` (default 5 minutes) whatever the sweeper does, its reset log names whether a trip ended by cooldown or by maximum trip duration, and it takes an optional `TimeProvider` as its last constructor parameter. The new opt-in `DistributedOutboxCircuitBreaker` shares trips between instances through the outbox database, so a topic is found failing once per deployment and every instance excludes it until `CooldownDuration` (default 50 seconds) plus `ClockSkewLeeway` (default zero) has passed. It implements the new `IAmAnOutboxCircuitBreakerAsync`, `IAmATripBatch` and `IAmASharedOutboxCircuitBreaker` roles beside the unchanged `IAmAnOutboxCircuitBreaker`, and bounds every store call by `StoreTimeout` (default 2 seconds). If the store fails, an instance falls back to its own trips, which still end after the cooldown, and sweeping and publishing continue. The stores are `MsSqlTrippedTopicStore`, `PostgreSqlTrippedTopicStore` and `MySqlTrippedTopicStore`, each with `GetDDL` and `GetPurgeSql`, provisioned by `AddMsSqlTrippedTopics`, `AddPostgreSqlTrippedTopics` and `AddMySqlTrippedTopics`; `InMemoryTrippedTopicStore` is for tests. `MySqlTrippedTopicStore` retries a deadlock once, and also retries MariaDB error 1020 (`ER_CHECKREAD`) once: with `innodb_snapshot_isolation` on, a `REPEATABLE READ` end of a trip hits that error when another instance has committed a change to the row since the snapshot, and MariaDB rolls the transaction back. Brighter still registers no breaker by default: register either breaker as a singleton shared with the mediator. With a shared breaker, the `tripped_topics` gauge and check report on every running sweeper through the new `OutboxSweeperSnapshot.ReadsTrippedTopicsFrom`, and a new investigate condition, `tripped_topics_store_unavailable`, reports a failing store.
+
+The same breaker now works over every outbox backend, not only the three relational ones. Each outbox has a trip store of its own kind, created over the same database as the outbox:
+
+- `SqliteTrippedTopicStore` takes an `IAmARelationalDbConnectionProvider` or an `IAmARelationalDatabaseConfiguration`, then an optional table name and command timeout. `AddSqliteTrippedTopics` provisions the table; `GetDDL(tableName)` gives its DDL and `GetPurgeSql(tableName)` the purge.
+- `SpannerTrippedTopicStore` takes the same arguments. `AddSpannerTrippedTopics` provisions the table; `GetDDL(tableName)`, `GetIndexDDL(tableName)` and `GetPurgeSql(tableName)` give the table DDL, the index DDL (a separate statement) and the purge.
+- `MongoDbTrippedTopicStore` takes an `IAmAMongoDbConfiguration`, which names its collection in the new `TrippedTopics` property, a `MongoDbCollectionConfiguration`. Its `MakeCollection` and `TimeToLive` work as they do for the outbox collection.
+- `DynamoDbTrippedTopicStore`, in both the V3 and V4 packages, takes an `IAmazonDynamoDB`, then an optional table name (default `brighter_tripped_topics`) and an optional `timeToLive`. The public `TrippedTopicItem` describes the table: pass it to `DynamoDbTableFactory.GenerateCreateTableRequest` and `DynamoDbTableBuilder.Build`, as you do for `MessageItem`.
+- `FirestoreTrippedTopicStore` takes a `FirestoreConfiguration`, which names its collection in the new `TrippedTopics` property, a `FirestoreCollection` with an optional `Ttl`. Firestore needs no composite index.
+
+A trip store costs a bounded number of calls however many messages are outstanding. On DynamoDB, a read is P scan pages and ending expired trips is P pages plus k updates, where k is the number of trips that ran out since the last read. P is the number of 1 MB pages in the trip table, about one page for ten thousand rows. A scan reads rows marked ended too, so P grows with them until DynamoDB's TTL or a purge deletes them. On Firestore, a read is one RPC, and ending expired trips is one RPC, or one plus three for each batch of 500 trips that ran out.
+
+Brighter never deletes a trip row when it reads or writes one. On a document store a row leaves the table in one of two ways. The first is a TTL, which you set on the trip store's own configuration, apart from the outbox's, because how long to keep trip rows has nothing to do with how long to keep messages:
+
+- The TTL must be at least 7 days, or the store's constructor throws a `ConfigurationException`. A 7-day floor leaves at least 5 days between a trip running out and its row expiring, so the database never deletes a live trip. A row that has run out but was never marked ended can be deleted without any instance announcing its Reset; a later trip of that topic inserts a fresh row.
+- Brighter switches TTL on only for MongoDb, where resolving the collection creates the index `brighter_ttl_{name}`. On DynamoDB you enable TTL on the table's `ExpiresAt` attribute, and on Firestore you create a TTL policy on the collection group's `Ttl` field. The store cannot do this or detect it. Until you do, the store writes the expiry field and the database removes nothing, so the rows behave as with no TTL.
+- To change or remove a MongoDb TTL, first drop the index `brighter_ttl_{name}`. Until you do, resolving the collection throws, every store call fails, and the breaker falls back to its own trips. Brighter never drops the index, so a removed TTL leaves the old index deleting rows until you drop it. On DynamoDB and Firestore, a store with no TTL clears the expiry on every write, and you switch TTL off in the database when you no longer want it.
+- A Firestore `Ttl` of `TimeSpan.Zero` is rejected as under 7 days. The Firestore outbox reads a zero `Ttl` as no TTL, so leave `Ttl` null for none.
+- Deletion lags expiry: about a minute on MongoDb, typically within a day on Firestore, and within a few days on DynamoDB.
+
+The second way is a purge you run when there is no TTL. Sqlite and Spanner publish `GetPurgeSql`, which deletes rows whose `EndedAt` is before `@EndedBefore`: bind UTC ticks on Sqlite and a timestamp on Spanner. For the document stores, each purge deletes only rows marked ended before the cutoff and checks `EndedAt` again as it deletes, so a row revived meanwhile stays. On MongoDb the cutoff must be at least a day old, so a purge cannot delete a row that an end of trips has marked but not yet read back. The cutoff is UTC ticks on MongoDb and DynamoDB, and a `Timestamp` on Firestore.
+
+MongoDb:
+
+```csharp
+static Task PurgeEndedTripsAsync(IMongoCollection<BsonDocument> collection, DateTimeOffset cutoff) =>
+    collection.DeleteManyAsync(Builders<BsonDocument>.Filter.Lt("EndedAt", cutoff.UtcTicks));
+```
+
+DynamoDB, V3 and V4. A failed condition means the row was revived since the scan, so the purge goes on to the next row:
+
+```csharp
+static async Task PurgeEndedTripsAsync(IAmazonDynamoDB client, string tableName, DateTimeOffset cutoff)
+{
+    var cutoffValue = new AttributeValue { N = cutoff.UtcTicks.ToString() };
+    Dictionary<string, AttributeValue>? startKey = null;
+    do
+    {
+        var page = await client.ScanAsync(new ScanRequest
+        {
+            TableName = tableName,
+            ConsistentRead = true,
+            FilterExpression = "attribute_exists(EndedAt) AND EndedAt < :cutoff",
+            ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":cutoff"] = cutoffValue },
+            ExclusiveStartKey = startKey
+        });
+
+        foreach (var item in page.Items)
+        {
+            try
+            {
+                await client.DeleteItemAsync(new DeleteItemRequest
+                {
+                    TableName = tableName,
+                    Key = new Dictionary<string, AttributeValue> { ["Topic"] = item["Topic"] },
+                    ConditionExpression = "EndedAt < :cutoff",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":cutoff"] = cutoffValue }
+                });
+            }
+            catch (ConditionalCheckFailedException)
+            {
+            }
+        }
+
+        startKey = page.LastEvaluatedKey is { Count: > 0 } ? page.LastEvaluatedKey : null;
+    } while (startKey is not null);
+}
+```
+
+Firestore, over the V1 `FirestoreClient`, deleting each row in a transaction that reads it again:
+
+```csharp
+static async Task PurgeEndedBeforeAsync(
+    FirestoreClient client, string databasePath, string collection, DateTimeOffset cutoff)
+{
+    var endedBefore = Timestamp.FromDateTimeOffset(cutoff);
+    var query = new RunQueryRequest
+    {
+        Parent = $"{databasePath}/documents",
+        StructuredQuery = new StructuredQuery
+        {
+            From = { new StructuredQuery.Types.CollectionSelector { CollectionId = collection } },
+            Where = new StructuredQuery.Types.Filter
+            {
+                FieldFilter = new StructuredQuery.Types.FieldFilter
+                {
+                    Field = new StructuredQuery.Types.FieldReference { FieldPath = "EndedAt" },
+                    Op = StructuredQuery.Types.FieldFilter.Types.Operator.LessThan,
+                    Value = new Value { TimestampValue = endedBefore }
+                }
+            }
+        }
+    };
+
+    var names = new List<string>();
+    using (var rows = client.RunQuery(query))
+    {
+        await foreach (var row in rows.GetResponseStream())
+            if (row.Document != null)
+                names.Add(row.Document.Name);
+    }
+
+    foreach (var name in names)
+    {
+        var transaction = (await client.BeginTransactionAsync(new BeginTransactionRequest { Database = databasePath })).Transaction;
+        var read = new BatchGetDocumentsRequest { Database = databasePath, Transaction = transaction, Documents = { name } };
+        var stillEnded = false;
+        using (var reread = client.BatchGetDocuments(read))
+        {
+            await foreach (var item in reread.GetResponseStream())
+                stillEnded |= item.Found != null
+                    && item.Found.Fields.TryGetValue("EndedAt", out var endedAt)
+                    && endedAt.ValueTypeCase == Value.ValueTypeOneofCase.TimestampValue
+                    && endedAt.TimestampValue.CompareTo(endedBefore) < 0;
+        }
+
+        if (stillEnded)
+        {
+            var commit = new CommitRequest { Database = databasePath, Transaction = transaction, Writes = { new Write { Delete = name } } };
+            await client.CommitAsync(commit);
+        }
+        else
+        {
+            await client.RollbackAsync(new RollbackRequest { Database = databasePath, Transaction = transaction });
+        }
+    }
+}
+```
+
+In the Firestore snippet, `Value` is `Google.Cloud.Firestore.V1.Value` and `Timestamp` is `Google.Protobuf.WellKnownTypes.Timestamp`.
+
+If you write your own trip store, the contract and its helpers are public in `Paramore.Brighter.CircuitBreaker`:
+
+- `IAmATrippedTopicStore` has three calls. `EndExpiredAsync` marks each trip that has run out as ended and returns it to exactly one caller, however many callers race for it. `ReadLiveAsync` returns the trips that are not ended and have not run out, and changes nothing. `WriteAsync` takes trips with distinct topics, keeps the later of the stored and the written stamp for each, and returns one `TripWriteResult` per trip. The breaker starts a sweep's read and a dispatch call's write on the caller's thread, so an implementation must not block before its first `await`.
+- `EndExpiredAsync` and `ReadLiveAsync` take a `TripWindow(Now, TripLength)`, the caller's clock and how long a trip lasts. Its `Cutoff` is `Now - TripLength`: a trip stamped at or before it has run out.
+- `TripTimeToLive` holds the 7-day floor for a store that lets the database delete old rows. `TripTimeToLive.Minimum` is the floor, and `TripTimeToLive.AssertAtLeastTheMinimum(timeToLive, storeKind)` throws a `ConfigurationException` for a shorter time to live, as the built-in stores do. A null time to live passes.
+- `RelationDatabaseTrippedTopicStore` is the base of `MsSqlTrippedTopicStore`, `PostgreSqlTrippedTopicStore`, `MySqlTrippedTopicStore`, `SqliteTrippedTopicStore` and `SpannerTrippedTopicStore`. Derive from it to add another relational database. Its constructor takes an `IAmARelationalDbConnectionProvider` that creates a new connection for each call (one that shares a connection with a transaction is rejected with a `ConfigurationException`), the quoted and qualified table name, and an optional command timeout (default 2 seconds). You supply `EndExpiredOnceAsync`, `ReadLiveOnceAsync` and `WriteOnceAsync`, and may override `IsDeadlock` to have the base retry a deadlock once. The base offers `InOrdinalTopicOrder` to apply topics in ordinal order, and `RequireSafeNames` to reject an unsafe table or schema name.
 
 #### Breaking changes
 
+- `IAmAMongoDbConfiguration` gains the property `TrippedTopics`. *(source)* An implementation outside Brighter must add it: `public MongoDbCollectionConfiguration? TrippedTopics { get; set; }`. It may stay null unless you use `MongoDbTrippedTopicStore`.
+- The `Validate` failure in `BaseMongoDb`, thrown when a collection is missing and the configuration only validates, now names the collection. *(behavioural)* Update anything that matches the old message.
 - `InMemoryOutboxCircuitBreaker` now ends a trip after `MaximumTripDuration` even if its cooldown count has not run out. *(behavioural)* The 5-minute default exceeds the default cooldown of about 50 seconds. Raise it only if `CooldownCount` times `TimerInterval` is longer.
 - The reset log message names its cause, so its text changes. *(behavioural)* Update any alert or query that matches the old message.
 - The `InMemoryOutboxCircuitBreaker` constructor gains a trailing optional `TimeProvider` parameter. *(binary)* Callers compiled against the old signature must be recompiled; source is unchanged.
+- The `TimedOutboxSweeper` constructor gains a trailing optional `IAmAnOutboxCircuitBreaker?` parameter. *(binary)* Callers compiled against the old signature must be recompiled; source is unchanged.
+- With a `DistributedOutboxCircuitBreaker`, a failed publish on `PostAsync` or `ClearOutboxAsync` waits for a trip write of up to `StoreTimeout`: one batched write per call covers every distinct topic tripped in it. *(behavioural)* Keep `StoreTimeout` at or under half of `TimerInterval`.
+- The protected constructor of `SqlBoxProvisioner` throws `ArgumentOutOfRangeException` for a `BoxType` other than `Outbox` or `Inbox`. *(behavioural)* A provisioner derived from it that passed another box type failed to provision the right table before; now it fails at construction. Trip tables use `TrippedTopicsProvisioner`.
+- A `DistributedOutboxCircuitBreaker` ignores a stored trip stamped later than its own clock plus `ClockSkewLeeway`, whether it reads the stamp or gets it back from its own write, and logs a Warning naming the topic once for each stamp, so one host with a fast clock cannot hold a topic on every instance. *(behavioural)* Set `ClockSkewLeeway` to at least the largest clock difference between your hosts, such as 1 second for hosts that run NTP, because with the default of zero a peer a few milliseconds ahead has its fresh trip ignored until your clock catches up; a trip from a host further ahead is honoured only once your clock reaches its stamp less the leeway.
+- `BoxType` gains the value `TrippedTopics`. *(behavioural)* Code outside Brighter that switches on `BoxType` without a default arm must handle it.
+- With a shared breaker, the `tripped_topics` gauge and check report on every running sweeper, not only the active one. *(behavioural)* Alert on the `max` across instances, not the `sum`.
 
 ### RMQ.Sync connection recovery and pool cleanup (#4596)
 
