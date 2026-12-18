@@ -1261,10 +1261,11 @@ namespace Paramore.Brighter
             try
             {
                 if (_asyncOutbox is null) throw new ArgumentException(NoAsyncOutboxError);
-                // Group by (wire topic, producer-lookup topic) so a batch is guaranteed to
-                // resolve to a single producer — messages with the same wire topic but
-                // different ProducerTopic bag values land in separate batches.
-                var messagesByTopic = posts.GroupBy(m => (WireTopic: m.Header.Topic, LookupTopic: m.ProducerLookupTopic(), LookupType: m.ProducerLookupType()));
+                // Group by (wire topic, producer-lookup topic, lookup type) so a batch is guaranteed
+                // to resolve to a single producer — messages with the same wire topic but
+                // different ProducerTopic bag values land in separate batches. As in LookupProducer,
+                // the lookup type falls back to Header.Type when there is no ProducerType bag entry.
+                var messagesByTopic = posts.GroupBy(m => (WireTopic: m.Header.Topic, LookupTopic: m.ProducerLookupTopic(), LookupType: m.ProducerLookupType() ?? m.Header.Type));
 
                 foreach (var topicBatch in messagesByTopic)
                 {
