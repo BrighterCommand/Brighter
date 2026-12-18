@@ -1,4 +1,3 @@
-using System.Collections.Specialized;
 using System.Text.Json;
 using System.Transactions;
 using Paramore.Brighter;
@@ -11,7 +10,6 @@ using ParamoreBrighter.Quartz.Tests.TestDoubles;
 using Polly;
 using Polly.Registry;
 using Quartz;
-using Quartz.Impl.Matchers;
 
 namespace ParamoreBrighter.Quartz.Tests;
 
@@ -71,15 +69,8 @@ public class QuartzBrighterJobCompletionTests : IAsyncLifetime
             new FindPublicationByPublicationTopicOrRequestType(),
             new InMemoryOutbox(TimeProvider.System) { Tracer = trace });
 
-        _backend = await SchedulerBuilder.Create(new NameValueCollection
-            {
-                ["quartz.scheduler.instanceName"] = $"job-completion-{Guid.NewGuid():N}"
-            })
-            .UseDefaultThreadPool(x => x.MaxConcurrency = 5)
-            .UseJobFactory<BrighterResolver>()
-            .Build()
-            .GetScheduler();
-        _backend.ListenerManager.AddJobListener(_listener, GroupMatcher<JobKey>.AnyGroup());
+        _backend = await QuartzTestScheduler.CreateAsync(
+            $"job-completion-{Guid.NewGuid():N}", maxConcurrency: 5, jobListener: _listener);
         await _backend.Start();
 
         _scheduler = new QuartzSchedulerFactory(_backend);
@@ -96,7 +87,7 @@ public class QuartzBrighterJobCompletionTests : IAsyncLifetime
         BrighterResolver.Processor = _processor;
     }
 
-    public Task DisposeAsync() => _backend.Shutdown();
+    public async Task DisposeAsync() => await _backend.Shutdown();
 
     [Fact]
     public async Task When_a_scheduled_message_is_sent_should_complete_the_job()
