@@ -12,13 +12,17 @@ namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class AsyncSendFailureNotificationTests
 {
-    [Fact]
-    public async Task When_an_async_send_fails_should_notify_once_with_the_failure()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task When_an_async_send_fails_should_notify_once_with_the_failure(bool wireMappingFailure)
     {
         //Arrange
         var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 12, 2, 12, 0, 0, TimeSpan.Zero));
         var orders = new RoutingKey("orders");
-        var failure = new InvalidOperationException("broker unavailable");
+        Exception failure = wireMappingFailure
+            ? new WireMappingException("Cannot encode order")
+            : new InvalidOperationException("broker unavailable");
         var producerRegistry = new ProducerRegistry(new Dictionary<RoutingKey, IAmAMessageProducer>
         {
             { orders, new ScriptedThrowingProducerAsync(orders, failure) }

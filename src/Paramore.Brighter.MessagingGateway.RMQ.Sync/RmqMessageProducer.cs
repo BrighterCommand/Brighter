@@ -187,7 +187,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
                     //NOTE: EnsureBroker will create a channel if one does not exist
                     Log.PreparingToSend(s_logger, Connection.Exchange!.Name);
 
-                    var rmqMessagePublisher = new RmqMessagePublisher(Channel!, Connection);
+                    var rmqMessagePublisher = new RmqMessagePublisher(Channel!, Connection, _publication.MapToWire, _publication.WireMapping);
 
                     message.Persist = accepted != null || Connection.PersistMessages;
                     SelectConfirmsOnChannel();

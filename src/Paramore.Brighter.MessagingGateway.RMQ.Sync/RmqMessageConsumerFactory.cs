@@ -85,6 +85,9 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
             {
                 QueueType = rmqSubscription.QueueType,
                 RetryMode = RetryMode,
+                WireMapping = rmqSubscription.WireMapping,
+                MapFromWire = rmqSubscription.MapFromWire,
+                MapToWire = rmqSubscription.MapToWire,
                 InvalidMessageRoutingKey = rmqSubscription.InvalidMessageRoutingKey
             };
         }

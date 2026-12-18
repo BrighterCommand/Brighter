@@ -1,6 +1,7 @@
-﻿#region Licence
+#region Licence
+
 /* The MIT License (MIT)
-Copyright © 2022 Ian Cooper <ian_hammond_cooper@yahoo.co.uk>
+Copyright © 2026 Irakli Gabisonia <irakli.gabisonia94@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the “Software”), to deal
@@ -19,24 +20,32 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE. */
+
 #endregion
 
-namespace Paramore.Brighter.MessagingGateway.AWSSQS
-{
-    internal interface ISqsMessageCreator
-    {
-        Message CreateMessage(Amazon.SQS.Model.Message sqsMessage);
-    }
+using Paramore.Brighter.MessagingGateway.AzureServiceBus;
+using Xunit;
 
-    internal class SqsMessageCreatorBase
+namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway;
+
+public partial class AzureServiceBusWireMappingTests
+{
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void When_targeting_a_required_header_should_only_allow_its_own_field(bool bag)
     {
-        protected static HeaderResult<string> ReadReceiptHandle(Amazon.SQS.Model.Message sqsMessage)
-        {
-            if (sqsMessage.ReceiptHandle != null)
-            {
-                return new HeaderResult<string>(sqsMessage.ReceiptHandle, true);
-            }
-            return new HeaderResult<string>(string.Empty, true);
-        }
+        //Arrange
+        var target = bag ? WireTarget.Bag("cloudEvents:type") : WireTarget.Attribute("cloudEvents:type");
+        var invalid = new WireMessageMapping().Map(WireField.Subject, target);
+        var valid = new WireMessageMapping().Map(WireField.Type, target);
+
+        //Act
+        var invalidError = Record.Exception(() => new AzureServiceBusPublication { WireMapping = invalid });
+        var publication = new AzureServiceBusPublication { WireMapping = valid };
+
+        //Assert
+        Assert.IsType<ConfigurationException>(invalidError);
+        Assert.Same(valid, publication.WireMapping);
     }
 }

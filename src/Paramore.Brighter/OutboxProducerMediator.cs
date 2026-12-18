@@ -777,31 +777,33 @@ namespace Paramore.Brighter
                 IAmATripBatch? trips = null;
                 try
                 {
-                    requestContext.Span = span;
-
                     if (_asyncOutbox is null) throw new ArgumentException(NoAsyncOutboxError);
-                    var trippedTopics = await ReadTrippedTopicsAsync(cancellationToken);
                     trips = BeginTripBatchOrNull();
-                    var messages =
-                        (await _asyncOutbox.OutstandingMessagesAsync(timeSinceSent, requestContext,
-                            pageSize: amountToClear, trippedTopics: trippedTopics, args: ExcludingExpired(args), cancellationToken: cancellationToken)).ToArray();
-
-                    BrighterTracer.WriteOutboxEvent(BoxDbOperation.OutStandingMessages, messages, span, false, true,
-                        _instrumentationOptions);
-
-                    requestContext.Span = parentSpan;
-
-                    Log.FoundMessagesToClear(s_logger, messages.Length, amountToClear);
-
-                    // Continue on the caller's context: the TimedOutboxSweeper runs this in a context on its own thread, so
-                    // the sweep stays off a starved thread pool. A caller without a context is unaffected.
-                    if (useBulk)
+                    var sweepArgs = ExcludingExpired(args);
+                    Id? previousFirstId = null;
+                    for (var page = 1; ; page++)
                     {
-                        await BulkDispatchAsync(messages, requestContext, OutboxClearSource.Sweeper, true, cancellationToken, new DispatchSpans(span), trips);
-                    }
-                    else
-                    {
-                        await DispatchAsync(messages, requestContext, OutboxClearSource.Sweeper, true, cancellationToken, new DispatchSpans(span), trips);
+                        cancellationToken.ThrowIfCancellationRequested();
+                        requestContext.Span = span;
+                        var messages = (await _asyncOutbox.OutstandingMessagesAsync(timeSinceSent, requestContext,
+                            pageSize: amountToClear, pageNumber: page, trippedTopics: await ReadTrippedTopicsAsync(cancellationToken),
+                            args: sweepArgs, cancellationToken: cancellationToken)).ToArray();
+                        requestContext.Span = parentSpan;
+
+                        BrighterTracer.WriteOutboxEvent(BoxDbOperation.OutStandingMessages, messages, span, false, true,
+                            _instrumentationOptions);
+                        Log.FoundMessagesToClear(s_logger, messages.Length, amountToClear);
+                        if (messages.Length == 0 || messages[0].Id == previousFirstId)
+                            break;
+
+                        var failures = useBulk
+                            ? await BulkDispatchAsync(messages, requestContext, OutboxClearSource.Sweeper, true, cancellationToken, new DispatchSpans(span), trips)
+                            : await DispatchAsync(messages, requestContext, OutboxClearSource.Sweeper, true, cancellationToken, new DispatchSpans(span), trips);
+
+                        // Only advance past a full page that remained outstanding in its entirety.
+                        if (failures != amountToClear || messages.Length != amountToClear)
+                            break;
+                        previousFirstId = messages[0].Id;
                     }
 
                     Log.MessagesHaveBeenCleared(s_logger);
@@ -1248,7 +1250,7 @@ namespace Paramore.Brighter
                             TrackPendingConfirmation(message, clearSource);
                             var confirmingFailure = TryExecuteWithResiliencePipeline(
                                 () => { producerSync.Send(message); },
-                                requestContext);
+                                requestContext, message);
                             if (confirmingFailure is not null)
                             {
                                 RaiseSendFailed(producer, message, confirmingFailure);
@@ -1259,7 +1261,7 @@ namespace Paramore.Brighter
                         {
                             var failure = TryExecuteWithResiliencePipeline(
                                 () => { producerSync.Send(message); },
-                                requestContext
+                                requestContext, message
                             );
                             if (failure is not null)
                             {
@@ -1296,7 +1298,7 @@ namespace Paramore.Brighter
             }
         }
 
-        private async Task BulkDispatchAsync(
+        private async Task<int> BulkDispatchAsync(
             IEnumerable<Message> posts,
             RequestContext requestContext,
             OutboxClearSource clearSource,
@@ -1305,6 +1307,7 @@ namespace Paramore.Brighter
             DispatchSpans dispatchSpans,
             IAmATripBatch? trips)
         {
+            var encodingFailures = 0;
             var parentSpan = requestContext.Span;
             var producerSpans = new ConcurrentDictionary<string, Activity>();
 
@@ -1353,7 +1356,9 @@ namespace Paramore.Brighter
                                 createdAtById[m.Id.Value] = m.Header.TimeStamp;
                         }
 
-                        var batches = await bulkMessageProducer.CreateBatchesAsync(messages, cancellationToken);
+                        var (batches, rejected) = await PrepareBatchesAsync(bulkMessageProducer, messages, spans, continueOnCapturedContext, cancellationToken)
+                            .ConfigureAwait(continueOnCapturedContext);
+                        encodingFailures += rejected;
                         foreach (var batch in batches)
                         {
                             // register before sending: the confirmation can arrive before SendAsync returns
@@ -1372,7 +1377,7 @@ namespace Paramore.Brighter
                                         .ConfigureAwait(continueOnCapturedContext),
                                     requestContext,
                                     continueOnCapturedContext,
-                                    cancellationToken, spans
+                                    cancellationToken, spans, batch: batch
                                 )
                                 .ConfigureAwait(continueOnCapturedContext);
 
@@ -1414,7 +1419,8 @@ namespace Paramore.Brighter
                             if (!sent.Succeeded)
                             {
                                 foreach (var id in batch.Ids()) UntrackPendingConfirmation(id);
-                                if (sent.Failed) TripTopic(batch.RoutingKey, trips);
+                                if (sent.EncodingFailed) encodingFailures += batch.Ids().Count();
+                                else if (sent.Failed) TripTopic(batch.RoutingKey, trips);
                             }
                         }
                     }
@@ -1435,9 +1441,41 @@ namespace Paramore.Brighter
                 _tracer?.EndSpans(producerSpans);
                 requestContext.Span = parentSpan;
             }
+            return encodingFailures;
         }
 
-        private async Task DispatchAsync(
+        private async Task<(IEnumerable<IAmAMessageBatch> Batches, int Rejected)> PrepareBatchesAsync(IAmABulkMessageProducerAsync producer,
+            Message[] messages, DispatchSpans spans, bool continueOnCapturedContext, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var batches = await producer.CreateBatchesAsync(messages, cancellationToken).ConfigureAwait(continueOnCapturedContext);
+                return (batches as IReadOnlyCollection<IAmAMessageBatch> ?? batches.ToArray(), 0);
+            }
+            catch (WireMappingException)
+            {
+                // Batch construction precedes publication. Isolate the invalid rows before any send.
+                var valid = new List<IAmAMessageBatch>();
+                var rejected = 0;
+                foreach (var message in messages)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    try
+                    {
+                        valid.AddRange(await producer.CreateBatchesAsync([message], cancellationToken).ConfigureAwait(continueOnCapturedContext));
+                    }
+                    catch (WireMappingException ex)
+                    {
+                        rejected++;
+                        Log.UnencodableOutboxMessage(s_logger, message.Id.Value, message.Header.Topic.Value, ex);
+                        spans.RecordError(_tracer, ex);
+                    }
+                }
+                return (valid, rejected);
+            }
+        }
+
+        private async Task<int> DispatchAsync(
             IEnumerable<Message> posts,
             RequestContext requestContext,
             OutboxClearSource clearSource,
@@ -1446,6 +1484,7 @@ namespace Paramore.Brighter
             DispatchSpans dispatchSpans,
             IAmATripBatch? trips)
         {
+            var encodingFailures = 0;
             var parentSpan = requestContext.Span;
             var producerSpans = new ConcurrentDictionary<string, Activity>();
 
@@ -1481,7 +1520,7 @@ namespace Paramore.Brighter
                                     .ConfigureAwait(continueOnCapturedContext),
                                 requestContext,
                                 continueOnCapturedContext,
-                                cancellationToken, spans
+                                cancellationToken, spans, message
                             )
                             .ConfigureAwait(continueOnCapturedContext);
 
@@ -1511,7 +1550,8 @@ namespace Paramore.Brighter
                                 RecordCleared(message.Header.Topic, clearSource, message.Header.TimeStamp, dispatchedAt.Value);
                         }
 
-                        if (sent.Failed) TripTopic(message.Header.Topic, trips);
+                        if (sent.EncodingFailed) encodingFailures++;
+                        else if (sent.Failed) TripTopic(message.Header.Topic, trips);
                     }
                     else
                         throw new InvalidOperationException("No async message producer defined.");
@@ -1522,6 +1562,7 @@ namespace Paramore.Brighter
                 _tracer?.EndSpans(producerSpans);
                 requestContext.Span = parentSpan;
             }
+            return encodingFailures;
         }
 
         private Message MapMessage<TRequest>(TRequest request, RequestContext requestContext)
@@ -1676,7 +1717,7 @@ namespace Paramore.Brighter
         private bool ExecuteWithResiliencePipeline(Action action, RequestContext? requestContext)
             => TryExecuteWithResiliencePipeline(action, requestContext) is null;
 
-        private Exception? TryExecuteWithResiliencePipeline(Action action, RequestContext? requestContext)
+        private Exception? TryExecuteWithResiliencePipeline(Action action, RequestContext? requestContext, Message? message = null)
         {
             var resiliencePipeline = _resiliencePipelineRegistry.GetPipeline(CommandProcessor.OutboxProducer);
 
@@ -1693,6 +1734,11 @@ namespace Paramore.Brighter
                 
                 return null;
             }
+            catch (WireMappingException ex) when (message != null)
+            {
+                Log.UnencodableOutboxMessage(s_logger, message.Id.Value, message.Header.Topic.Value, ex);
+                return ex;
+            }
             catch (Exception ex)
             {
                 Log.ExceptionWhilstTryingToPublishMessage(s_logger, ex);
@@ -1706,7 +1752,9 @@ namespace Paramore.Brighter
             RequestContext? requestContext,
             bool continueOnCapturedContext = true,
             CancellationToken cancellationToken = default,
-            DispatchSpans dispatchSpans = default)
+            DispatchSpans dispatchSpans = default,
+            Message? message = null,
+            IAmAMessageBatch? batch = null)
         {
             var resiliencePipeline = _resiliencePipelineRegistry.GetPipeline(CommandProcessor.OutboxProducer);
 
@@ -1739,6 +1787,15 @@ namespace Paramore.Brighter
                 
                 return new OutboxAttempt(true);
             }
+            catch (WireMappingException ex) when (message != null || batch != null)
+            {
+                if (message != null)
+                    Log.UnencodableOutboxMessage(s_logger, message.Id.Value, message.Header.Topic.Value, ex);
+                else
+                    Log.UnencodableOutboxBatch(s_logger, batch!.RoutingKey.Value, string.Join(", ", batch.Ids()), ex);
+                dispatchSpans.RecordError(_tracer, ex);
+                return new OutboxAttempt(false, Fault: ex);
+            }
             catch (OperationCanceledException ex) when (callerToken.IsCancellationRequested)
             {
                 dispatchSpans.RecordCancellation();
@@ -1758,6 +1815,8 @@ namespace Paramore.Brighter
             bool Succeeded, OperationCanceledException? Cancellation = null, Exception? Fault = null)
         {
             public bool Failed => !Succeeded && Cancellation is null;
+
+            public bool EncodingFailed => Fault is WireMappingException;
 
             public Exception? Error => (Exception?)Cancellation ?? Fault;
 
@@ -1936,6 +1995,12 @@ namespace Paramore.Brighter
             [LoggerMessage(LogLevel.Debug, "Current outstanding count is {OutstandingCount}")]
             public static partial void CurrentOutstandingCount(ILogger logger, int outstandingCount);
             
+            [LoggerMessage(LogLevel.Error, "Outbox message {MessageId} on {Topic} cannot be encoded and remains outstanding. Correct the message or its wire mapping before retrying.")]
+            public static partial void UnencodableOutboxMessage(ILogger logger, string messageId, string topic, Exception exception);
+
+            [LoggerMessage(LogLevel.Error, "Wire encoding failed during bulk publish on {Topic}. Check outstanding rows {MessageIds} and broker confirmations before retrying.")]
+            public static partial void UnencodableOutboxBatch(ILogger logger, string topic, string messageIds, Exception exception);
+
             [LoggerMessage(LogLevel.Error, "Exception whilst trying to publish message")]
             public static partial void ExceptionWhilstTryingToPublishMessage(ILogger logger, Exception exception);
             

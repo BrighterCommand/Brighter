@@ -28,6 +28,26 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
 {
     public class RmqSubscription : Subscription, IUseBrighterInvalidMessageSupport
     {
+
+        /// <inheritdoc/>
+        public override WireMessageMapping? WireMapping
+        {
+            get => base.WireMapping;
+            set
+            {
+                RmqWireMessage.ValidateWireMapping(value);
+                base.WireMapping = value;
+            }
+        }
+
+        /// <summary>Edits the AMQP properties and body in <see cref="RmqWireMessage"/> before Brighter reads them.</summary>
+        /// <value>A delegate returning the <see cref="RmqWireMessage"/> to decode, or <see langword="null"/> to let the gateway read the delivery directly.</value>
+        public Func<RmqWireMessage, RmqWireMessage>? MapFromWire { get; set; }
+
+        /// <summary>Customizes the properties and body when this consumer republishes a retry or an invalid message.</summary>
+        /// <value>A delegate returning the <see cref="RmqWireMessage"/> to send, or <see langword="null"/> to send the message the gateway built.</value>
+        public Func<Message, RmqWireMessage, RmqWireMessage>? MapToWire { get; set; }
+
         /// <summary>
         /// The name of  the queue to send rejects messages to
         /// </summary>

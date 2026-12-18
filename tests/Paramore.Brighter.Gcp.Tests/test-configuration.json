@@ -52,6 +52,7 @@
     "Firestore": {
       "Transaction": "Paramore.Brighter.Firestore.FirestoreTransaction",
       "OutboxProvider": "FirestoreOutboxProvider",
+      "SupportsTopicCounting": true,
       "Category": "Firestore",
       "CollectionName": "FirestoreOutbox"
     },
