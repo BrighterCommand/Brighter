@@ -42,7 +42,7 @@ using Xunit;
 namespace Paramore.Brighter.RMQ.Sync.Tests.MessagingGateway;
 
 [Trait("Category", "RMQ")]
-[Collection("RMQ")]
+[Collection("RMQ connection pool")]
 public class RmqPurgeBufferedMessagesTests
 {
     [Theory]
@@ -64,6 +64,13 @@ public class RmqPurgeBufferedMessagesTests
             Exchange = new Exchange("paramore.brighter.exchange")
         };
         var factory = new ConnectionFactory { Uri = connection.AmpqUri.Uri };
+        if (recoverConnection)
+        {
+            // The pool key excludes the name used to force-close this connection through the management API.
+            var pool = new RmqMessageGatewayConnectionPool(connection.Name, connection.Heartbeat);
+            pool.RemoveConnection(factory);
+        }
+
         using var adminConnection = factory.CreateConnection();
         using var adminChannel = adminConnection.CreateModel();
         string? failure = null;
