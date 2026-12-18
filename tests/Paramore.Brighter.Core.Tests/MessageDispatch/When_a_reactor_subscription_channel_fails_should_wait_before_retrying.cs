@@ -36,13 +36,12 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch;
 
 public class ReactorSubscriptionChannelFailureDelayTests
 {
+    private static readonly TimeSpan s_defaultChannelFailureDelay = TimeSpan.FromSeconds(1);
+
     [Theory]
-    [InlineData(null, false)]
-    [InlineData(150, false)]
-    [InlineData(null, true)]
-    [InlineData(150, true)]
-    public async Task When_a_reactor_subscription_channel_fails_should_wait_before_retrying(
-        int? delayMilliseconds, bool brokenCircuit)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task When_a_reactor_subscription_channel_fails_should_wait_before_retrying(bool brokenCircuit)
     {
         //Arrange
         var channelFactory = new InMemoryRetryTimingChannelFactory(brokenCircuit);
@@ -52,9 +51,7 @@ public class ReactorSubscriptionChannelFailureDelayTests
             routingKey: new RoutingKey("retry-delay-topic"),
             channelFactory: channelFactory,
             messagePumpType: MessagePumpType.Reactor,
-            channelFailureDelay: delayMilliseconds.HasValue
-                ? TimeSpan.FromMilliseconds(delayMilliseconds.Value)
-                : null);
+            channelFailureDelay: TimeSpan.FromMilliseconds(150));
         using var registry = new MessageMapperRegistry(
             new SimpleMessageMapperFactory(_ => new MyEventMessageMapper()), null);
         registry.Register<MyEvent, MyEventMessageMapper>();
@@ -71,5 +68,9 @@ public class ReactorSubscriptionChannelFailureDelayTests
             Assert.True(actualDelay >= subscription.ChannelFailureDelay - TimeSpan.FromMilliseconds(20),
                 $"Expected at least {subscription.ChannelFailureDelay.TotalMilliseconds} ms between attempts, " +
                 $"allowing 20 ms timer tolerance, but observed {actualDelay.TotalMilliseconds} ms."));
+        Assert.All(retryDelays, actualDelay =>
+            Assert.True(actualDelay < s_defaultChannelFailureDelay,
+                $"Expected the configured {subscription.ChannelFailureDelay.TotalMilliseconds} ms between attempts, " +
+                $"not the {s_defaultChannelFailureDelay.TotalMilliseconds} ms default, but observed {actualDelay.TotalMilliseconds} ms."));
     }
 }
