@@ -2002,7 +2002,7 @@ None. Two items were ruled before this list was approved:
   - Implementation should: add nothing to `modules_api_diff.cs`. Commit the row as a `test:` naming the mutation (S2).
   - Traces to: ADR 0096 `member-signature-changed` (first clause), `member-modifiers-changed`; FR-16; batch review of T19.2. Depends on: T19.17.
 
-- [!] **PROJECT: T19.15 — Hand-verify the API diff test script (ADR 0096 step 11, item 1)** <!-- RALPH-SKIPPED: unrecognised task shape (PROJECT hand verification), needs /spec:implement -->
+- [x] **PROJECT: T19.15 — Hand-verify the API diff test script (ADR 0096 step 11, item 1)**
   - Do: S1; `modules_api_diff_tests.cs` exits `0`. Change one expected candidate: it prints that row's `FAIL` and exits `1`. Revert, and confirm the file is unmodified.
   - Traces to: ADR 0096 step 11 item 1; FR-25. Depends on: T19.18.
 
