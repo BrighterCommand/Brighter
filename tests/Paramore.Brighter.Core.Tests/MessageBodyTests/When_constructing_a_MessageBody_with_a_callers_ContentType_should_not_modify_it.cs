@@ -30,7 +30,7 @@ namespace Paramore.Brighter.Core.Tests.MessageBodyTests;
 
 public class MessageBodyCallersContentTypeTests
 {
-    private const string Payload = "{\"key\":\"value\"}";
+    private const string PAYLOAD = "{\"key\":\"value\"}";
 
     [Theory]
     [InlineData("string")]
@@ -51,9 +51,9 @@ public class MessageBodyCallersContentTypeTests
 
     private static MessageBody Construct(string constructor, ContentType contentType) => constructor switch
     {
-        "string" => new MessageBody(Payload, contentType, CharacterEncoding.UTF8),
-        "bytes" => new MessageBody(Encoding.UTF8.GetBytes(Payload), contentType, CharacterEncoding.UTF8),
-        "memory" => new MessageBody(new ReadOnlyMemory<byte>(Encoding.UTF8.GetBytes(Payload)), contentType, CharacterEncoding.UTF8),
+        "string" => new MessageBody(PAYLOAD, contentType, CharacterEncoding.UTF8),
+        "bytes" => new MessageBody(Encoding.UTF8.GetBytes(PAYLOAD), contentType, CharacterEncoding.UTF8),
+        "memory" => new MessageBody(new ReadOnlyMemory<byte>(Encoding.UTF8.GetBytes(PAYLOAD)), contentType, CharacterEncoding.UTF8),
         _ => throw new ArgumentOutOfRangeException(nameof(constructor), constructor, null)
     };
 }

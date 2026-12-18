@@ -120,7 +120,7 @@ Every body built from a shared instance therefore races with every reader that f
   - A reader racing that first insert can briefly see the value without `charset`.
 
 **Scope decision (approved at the Confirm gate, 2026-12-13): "Copy + fix Unwrap"**
-1. `MessageBody` copies the caller's `ContentType` before setting `CharSet`, and never writes to or keeps the caller's object.
+1. `MessageBody` copies the caller's `ContentType` before setting `CharSet`, and never writes to or keeps the caller's object. (Superseded at Verify: the body keeps the caller's object when no charset write is needed; see Fix.)
 2. `CompressPayloadTransformer.Unwrap` / `UnwrapAsync` set `message.Header.ContentType` from the body's content type, so the header keeps `charset`. The 6 compression tests stay unchanged and green.
 3. `AWS.Tests/AwsMessageAssertion.cs:46` and `AWS.V4.Tests/AwsMessageAssertion.cs:46` change to expect `text/plain` without `charset` on SQS receive. `SqsMessageCreator` does not change.
 4. Out of scope: JustSaying, MassTransit, Kafka, RocketMQ and DynamoDB header values (they now keep the caller's original value, and no test depends on them), un-sharing the mapper statics, and the MongoDb `nameof(characterEncoding)` bug.
@@ -136,9 +136,9 @@ Every body built from a shared instance therefore races with every reader that f
 **Final design: copy only on change.** The user approved it at Verify on 2026-12-13, after two earlier designs proved insufficient (below).
 
 - `src/Paramore.Brighter/MessageBody.cs`
-  - Each of the three constructors (both `#if` branches) stores `CopyIfCharSetWouldChange(contentType, characterEncoding)` when the caller supplies a `ContentType`.
-  - `CopyIfCharSetWouldChange` returns the caller's instance unchanged when no charset write is needed: the encoding is `Raw`, or the caller's `CharSet` already equals the target. Otherwise it returns `new ContentType(contentType.ToString())`.
-  - `SetCharacterEncoding` writes `CharSet` only when it differs. So it writes only to the body's own instance, either the copy or the default, and never to the caller's.
+  - Each of the three constructors (both `#if` branches) stores `WithCharacterEncoding(contentType, defaultMediaType, characterEncoding)`, which replaces the old `SetCharacterEncoding`.
+  - `WithCharacterEncoding` returns the caller's instance unchanged when no charset write is needed: the encoding is `Raw`, or the caller's `CharSet` already equals the target, compared case-insensitively.
+  - Otherwise it builds its own instance (a copy of the caller's via `new ContentType(contentType.ToString())`, or the default media type when the caller passes null) and sets `CharSet` on that. It never writes to an instance it did not create.
   - The default `ContentType` used when the caller passes null is unchanged.
 - `src/Paramore.Brighter/Transforms/Transformers/CompressPayloadTransformer.cs`
   - `Unwrap` and `UnwrapAsync` set `message.Header.ContentType = message.Body.ContentType!`, so the decompressed header still carries `charset`.
@@ -163,3 +163,12 @@ Every body built from a shared instance therefore races with every reader that f
 - MessageSerialisation, MessageBodyTests and Compression pass 198 of 198 on net9.0 and net10.0.
 - With the `Unwrap` change reverted, exactly the 6 predicted `*UncompressLargePayloadTests` fail.
 - Core builds for every TFM, including netstandard2.0, with 0 warnings. The AWS and AWS.V4 test projects compile; their LocalStack tests were not run.
+
+## Adversarial review (PR #4854, 2026-12-18)
+Gemini 4 Neon and Gemini 4 Carbon reviewed the PR independently. The user approved these changes:
+- **Case-sensitive charset check.** `charset=UTF-8` missed the keep-instance path and was copied, so the parameter order could change. A probe with `application/json; charset=UTF-8; profile=orders` found the caller's and the body's content types unequal in 14 of 30 net10.0 processes. The check is now `OrdinalIgnoreCase`.
+- **Two reads of `CharSet`.** `CopyIfCharSetWouldChange` and `SetCharacterEncoding` each read the caller's `CharSet`. A caller changing it between the reads made the body write to the caller's object (Neon: 588 of 20,000). The single `WithCharacterEncoding` reads it once and writes only to its own instance.
+- **Test coverage of the keep-instance path.** Added `MessageBodyTests/When_constructing_a_MessageBody_with_a_callers_ContentType_that_has_the_charset_should_leave_it_unwritten.cs`: a theory over the 3 constructors × `utf-8` / `UTF-8`. It opens a `Parameters` enumerator before construction and asserts `MoveNext()` does not throw and the body's content type is unchanged. Against master all 6 fail with `Collection was modified`, a deterministic repro of the original bug. Against the previous branch commit the 3 `UTF-8` cases failed.
+- The `Payload` const became `PAYLOAD` (code_style.md), and the stale `RocketMqMessageAssertion` comment that credited `MessageBody` with adding `charset` was removed.
+
+Rejected as out of scope or pre-existing: the body keeping a reference to the caller's mutable instance (master always did); `Unwrap` sharing one instance between header and body (preserves master); equality between bodies built from different inputs (master had the same `Hashtable` ordering); removing the now-duplicate `AwsMessageAssertion`.
