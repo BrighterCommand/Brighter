@@ -472,8 +472,10 @@ namespace Paramore.Brighter
             var parentSpan = requestContext.Span;
 
             var batchSpan = parentSpan?.GetCustomProperty(BrighterTracer.ActiveClearBatchProperty) is true ? parentSpan : null;
+            IAmATripBatch? trips = null;
             try
             {
+                trips = BeginTripBatchOrNull();
                 // Get all the messages being cleared in a batch to keep db operations down
                 var postArray = posts as Id[] ?? posts.ToArray();
                 Message[] messages = (await _asyncOutbox!.GetAsync(postArray, requestContext)).ToArray();
@@ -495,7 +497,7 @@ namespace Paramore.Brighter
                     try
                     {
                         await DispatchAsync([message], requestContext, OutboxClearSource.Explicit, continueOnCapturedContext,
-                            cancellationToken, new DispatchSpans(span, batchSpan));
+                            cancellationToken, new DispatchSpans(span, batchSpan), trips);
                     }
                     finally
                     {
@@ -505,7 +507,14 @@ namespace Paramore.Brighter
             }
             finally
             {
-                requestContext.Span = parentSpan;
+                try
+                {
+                    await WriteTripsOrWarnAsync(trips);
+                }
+                finally
+                {
+                    requestContext.Span = parentSpan;
+                }
             }
 
             CheckOutstandingMessages(requestContext);
@@ -765,9 +774,11 @@ namespace Paramore.Brighter
                 var parentSpan = requestContext.Span;
                 var span = _tracer?.CreateClearSpan(CommandProcessorSpanOperation.Clear, requestContext.Span, null,
                     _instrumentationOptions);
+                IAmATripBatch? trips = null;
                 try
                 {
                     if (_asyncOutbox is null) throw new ArgumentException(NoAsyncOutboxError);
+                    trips = BeginTripBatchOrNull();
                     var sweepArgs = ExcludingExpired(args);
                     Id? previousFirstId = null;
                     for (var page = 1; ; page++)
@@ -775,7 +786,7 @@ namespace Paramore.Brighter
                         cancellationToken.ThrowIfCancellationRequested();
                         requestContext.Span = span;
                         var messages = (await _asyncOutbox.OutstandingMessagesAsync(timeSinceSent, requestContext,
-                            pageSize: amountToClear, pageNumber: page, trippedTopics: _outboxCircuitBreaker?.TrippedTopics,
+                            pageSize: amountToClear, pageNumber: page, trippedTopics: await ReadTrippedTopicsAsync(cancellationToken),
                             args: sweepArgs, cancellationToken: cancellationToken)).ToArray();
                         requestContext.Span = parentSpan;
 
@@ -786,8 +797,8 @@ namespace Paramore.Brighter
                             break;
 
                         var failures = useBulk
-                            ? await BulkDispatchAsync(messages, requestContext, OutboxClearSource.Sweeper, true, cancellationToken, new DispatchSpans(span))
-                            : await DispatchAsync(messages, requestContext, OutboxClearSource.Sweeper, true, cancellationToken, new DispatchSpans(span));
+                            ? await BulkDispatchAsync(messages, requestContext, OutboxClearSource.Sweeper, true, cancellationToken, new DispatchSpans(span), trips)
+                            : await DispatchAsync(messages, requestContext, OutboxClearSource.Sweeper, true, cancellationToken, new DispatchSpans(span), trips);
 
                         // Only advance past a full page that remained outstanding in its entirety.
                         if (failures != amountToClear || messages.Length != amountToClear)
@@ -810,8 +821,15 @@ namespace Paramore.Brighter
                 }
                 finally
                 {
-                    _tracer?.EndSpan(span);
-                    _backgroundClearSemaphore.Release();
+                    try
+                    {
+                        await WriteTripsOrWarnAsync(trips);
+                    }
+                    finally
+                    {
+                        _tracer?.EndSpan(span);
+                        _backgroundClearSemaphore.Release();
+                    }
                 }
 
                 CheckOutstandingMessages(requestContext);
@@ -821,6 +839,41 @@ namespace Paramore.Brighter
                 requestContext.Span?.SetStatus(ActivityStatusCode.Error);
                 Log.SkippingDispatchOfMessages(s_logger);
             }
+        }
+
+        private IAmATripBatch? BeginTripBatchOrNull()
+        {
+            try
+            {
+                return (_outboxCircuitBreaker as IAmAnOutboxCircuitBreakerAsync)?.BeginTripBatch();
+            }
+            catch (Exception e)
+            {
+                Log.FailedToBeginTripBatch(s_logger, e);
+                return null;
+            }
+        }
+
+        private static async Task WriteTripsOrWarnAsync(IAmATripBatch? trips)
+        {
+            if (trips is null) return;
+
+            try
+            {
+                await trips.WriteAsync();
+            }
+            catch (Exception e)
+            {
+                Log.FailedToWriteTripBatch(s_logger, e);
+            }
+        }
+
+        private async Task<IEnumerable<RoutingKey>?> ReadTrippedTopicsAsync(CancellationToken cancellationToken)
+        {
+            if (_outboxCircuitBreaker is IAmAnOutboxCircuitBreakerAsync asyncBreaker)
+                return await asyncBreaker.ReadTrippedTopicsAsync(cancellationToken);
+
+            return _outboxCircuitBreaker?.TrippedTopics;
         }
 
         private Dictionary<string, object>? ExcludingExpired(Dictionary<string, object>? args)
@@ -1251,7 +1304,8 @@ namespace Paramore.Brighter
             OutboxClearSource clearSource,
             bool continueOnCapturedContext,
             CancellationToken cancellationToken,
-            DispatchSpans dispatchSpans)
+            DispatchSpans dispatchSpans,
+            IAmATripBatch? trips)
         {
             var encodingFailures = 0;
             var parentSpan = requestContext.Span;
@@ -1366,7 +1420,7 @@ namespace Paramore.Brighter
                             {
                                 foreach (var id in batch.Ids()) UntrackPendingConfirmation(id);
                                 if (sent.EncodingFailed) encodingFailures += batch.Ids().Count();
-                                else if (sent.Failed) TripTopic(batch.RoutingKey);
+                                else if (sent.Failed) TripTopic(batch.RoutingKey, trips);
                             }
                         }
                     }
@@ -1427,7 +1481,8 @@ namespace Paramore.Brighter
             OutboxClearSource clearSource,
             bool continueOnCapturedContext,
             CancellationToken cancellationToken,
-            DispatchSpans dispatchSpans)
+            DispatchSpans dispatchSpans,
+            IAmATripBatch? trips)
         {
             var encodingFailures = 0;
             var parentSpan = requestContext.Span;
@@ -1496,7 +1551,7 @@ namespace Paramore.Brighter
                         }
 
                         if (sent.EncodingFailed) encodingFailures++;
-                        else if (sent.Failed) TripTopic(message.Header.Topic);
+                        else if (sent.Failed) TripTopic(message.Header.Topic, trips);
                     }
                     else
                         throw new InvalidOperationException("No async message producer defined.");
@@ -1841,9 +1896,13 @@ namespace Paramore.Brighter
                 messageId, topic, OutboxNotificationKind.MarkDispatchedFailed, failure, _timeProvider.GetUtcNow());
         }
 
-        private void TripTopic(RoutingKey? routingKey)
+        private void TripTopic(RoutingKey? routingKey, IAmATripBatch? trips = null)
         {
-            if(!RoutingKey.IsNullOrEmpty(routingKey))
+            if (RoutingKey.IsNullOrEmpty(routingKey)) return;
+
+            if (trips is not null)
+                trips.TripTopic(routingKey);
+            else
                 _outboxCircuitBreaker?.TripTopic(routingKey);
         }
 
@@ -1968,6 +2027,12 @@ namespace Paramore.Brighter
 
             [LoggerMessage(LogLevel.Warning, "Failed to dispose owned resource {ResourceType} while disposing the mediator; continuing with the remaining resources")]
             public static partial void FailedToDisposeOwnedResource(ILogger logger, string resourceType, Exception exception);
+
+            [LoggerMessage(LogLevel.Warning, "The outbox circuit breaker failed to begin a trip batch; tripping topics directly for this sweep")]
+            public static partial void FailedToBeginTripBatch(ILogger logger, Exception exception);
+
+            [LoggerMessage(LogLevel.Warning, "The outbox circuit breaker failed to write a trip batch; the sweep result is unaffected")]
+            public static partial void FailedToWriteTripBatch(ILogger logger, Exception exception);
 
             [LoggerMessage(LogLevel.Warning, "Outbox metric recording failed; the metric has been dropped but the Outbox operation was unaffected")]
             public static partial void OutboxMetricsFault(ILogger logger, Exception ex);
