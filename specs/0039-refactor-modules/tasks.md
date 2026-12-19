@@ -2820,7 +2820,7 @@ None. Two items were ruled before this list was approved:
   - Run with: `/refactor:tidy-first extract RunMeasured and EvidenceFailures helpers in modules_measure_tests.cs so every row gets the same exit, stdout and parse checks`
   - Note: restoring the empty-stdout check on `CandidatesUsingAndQualifiedFailures` adds an assertion; it must pass unchanged.
 
-- [ ] **STRUCTURAL: T24.12 — Extract `ProjectCatalogue.TypeGroups()` to remove Duplicated Code in `modules_measure.cs`**
+- [x] **STRUCTURAL: T24.12 — Extract `ProjectCatalogue.TypeGroups()` to remove Duplicated Code in `modules_measure.cs`**
   - Smell: Duplicated Code — `.claude/commands/refactor/modules_measure.cs:79-82, 247-250, 275-278, 407-412, 523-526` (one grouping query five times)
   - Refactoring: Extract Function, Move Function
   - Run with: `/refactor:tidy-first move the module-and-identity type grouping into ProjectCatalogue.TypeGroups and use it in TypeElements, SeamFinder, ConstructionIndex, TestPinning and PublicByNecessity`
