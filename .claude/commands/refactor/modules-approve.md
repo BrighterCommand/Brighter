@@ -171,7 +171,9 @@ Warning: the evaluation's verdict is {verdict}, not GO. Findings that ruled out 
 
 The findings are the rows of `## Verdict`'s `**Findings that rule out GO**` table. Each is rendered `{Finding}: {Subject} ({Section})`, with Section as the table gives it, the heading text without `## `. When the verdict is `GO`, there is no warning line.
 
-The gate offers no option other than `Approve` and `Cancel`, and accepts no `--force`. On `Cancel`, it prints the Gate, declined template with `{approver}` as `/refactor:modules-approve`, and stops. Nothing is written.
+For the `NO-GO` and `RESHAPE` verdicts only, the first option's label and description say what it does. The label is `Approve (proceed against {verdict})` and the description is "Does not agree with the findings. Records them as bypassed in requirements.md". The second option stays `Cancel`. On a `GO` verdict the options stay `Approve` and `Cancel`, and the registered "Gate, first question" template text does not change.
+
+The gate offers no option other than the approve option and `Cancel`, and accepts no `--force`. On `Cancel`, it prints the Gate, declined template with `{approver}` as `/refactor:modules-approve`, and stops. Nothing is written.
 
 #### Producing requirements.md
 
