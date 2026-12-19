@@ -366,8 +366,11 @@ static class UseEvidence
 
 static class DocAttribution
 {
-    public static IReadOnlyList<DeclaredType> Attribute(IReadOnlyList<DeclaredType> types, IReadOnlyList<DocBlock> blocks) =>
-        types.Select(type => type with { Docs = blocks.Where(block => OwnerOf(types, block) == type).ToList() }).ToList();
+    public static IReadOnlyList<DeclaredType> Finish(IReadOnlyList<DeclaredType> types, IReadOnlyList<int> endLines, IReadOnlyList<DocBlock> blocks)
+    {
+        var ended = types.Select((type, position) => type with { EndLine = endLines[position] }).ToList();
+        return ended.Select(type => type with { Docs = blocks.Where(block => OwnerOf(ended, block) == type).ToList() }).ToList();
+    }
 
     static DeclaredType? OwnerOf(IReadOnlyList<DeclaredType> types, DocBlock block) =>
         types.FirstOrDefault(type => type.Line <= block.Line && block.EndLine <= type.EndLine)
@@ -553,8 +556,22 @@ sealed record GraphFault(string Kind, string Project, int Line, string? Include,
     public static GraphFault Cycle(IReadOnlyList<string> modules) => new(CYCLE, modules[0], 0, null, modules);
 }
 
-sealed record DeclaredType(string Name, string Kind, int Line, string Namespace, bool IsPublic, int Arity, bool IsAbstract, bool IsSealed, bool IsStatic, IReadOnlyList<string> BaseList, bool IsMarked, int Hooks = 0, int EndLine = 0, IReadOnlyList<DocBlock>? Docs = null)
+sealed record TypeModifiers(bool IsPublic, bool IsAbstract, bool IsSealed, bool IsStatic)
 {
+    public static TypeModifiers From(IReadOnlyList<string> modifiers) =>
+        new(modifiers.Contains("public"), modifiers.Contains("abstract"), modifiers.Contains("sealed"), modifiers.Contains("static"));
+}
+
+sealed record DeclaredType(string Name, string Kind, int Line, string Namespace, TypeModifiers Modifiers, int Arity, IReadOnlyList<string> BaseList, bool IsMarked, int Hooks = 0, int EndLine = 0, IReadOnlyList<DocBlock>? Docs = null)
+{
+    public bool IsPublic => Modifiers.IsPublic;
+
+    public bool IsAbstract => Modifiers.IsAbstract;
+
+    public bool IsSealed => Modifiers.IsSealed;
+
+    public bool IsStatic => Modifiers.IsStatic;
+
     public string Identity => (Namespace.Length == 0 ? Name : $"{Namespace}.{Name}") + (Arity == 0 ? "" : $"`{Arity}");
 }
 
@@ -1406,6 +1423,7 @@ static class DeclarationScanner
         var namespaces = new Stack<string>();
         var declaredNamespaces = new HashSet<string>(StringComparer.Ordinal);
         var types = new List<DeclaredType>();
+        var endLines = new List<int>();
         var warnings = new List<Warning>(lexed.Warnings);
         var atStart = true;
         var groups = new Stack<DirectiveGroup>();
@@ -1466,7 +1484,8 @@ static class DeclarationScanner
 
                 if (scopes.Peek() != ScopeKind.Type)
                 {
-                    types.Add(new DeclaredType(header.Name, header.Kind, tokens[first].Line, string.Join(".", namespaces.Reverse()), modifiers.Contains("public"), header.Arity, modifiers.Contains("abstract"), modifiers.Contains("sealed"), modifiers.Contains("static"), header.BaseList, EditorBrowsableMarker.IsOn(tokens.Skip(index).Take(first - index)), 0, header.End < tokens.Count ? tokens[header.End].Line : tokens[^1].Line));
+                    types.Add(new DeclaredType(header.Name, header.Kind, tokens[first].Line, string.Join(".", namespaces.Reverse()), TypeModifiers.From(modifiers), header.Arity, header.BaseList, EditorBrowsableMarker.IsOn(tokens.Skip(index).Take(first - index))));
+                    endLines.Add(header.End < tokens.Count ? tokens[header.End].Line : tokens[^1].Line);
                 }
 
                 index = header.End;
@@ -1494,7 +1513,7 @@ static class DeclarationScanner
                 }
                 else
                 {
-                    CloseScope(scopes, namespaces, types, tokens[index - 1].Line);
+                    CloseScope(scopes, namespaces, endLines, tokens[index - 1].Line);
                 }
 
                 atStart = HoldsDeclarations(scopes.Peek());
@@ -1522,7 +1541,7 @@ static class DeclarationScanner
             }
         }
 
-        return new FileFacts(path, DocAttribution.Attribute(types, lexed.DocBlocks), warnings, ConstructionScanner.Scan(tokens), InternalsVisibleToScanner.Scan(tokens), NameScanner.Scan(tokens, declaredNamespaces));
+        return new FileFacts(path, DocAttribution.Finish(types, endLines, lexed.DocBlocks), warnings, ConstructionScanner.Scan(tokens), InternalsVisibleToScanner.Scan(tokens), NameScanner.Scan(tokens, declaredNamespaces));
     }
 
     static void EnterNamespace(IReadOnlyList<Token> tokens, int nameStart, int nameEnd, Stack<string> namespaces, HashSet<string> declaredNamespaces)
@@ -1531,16 +1550,16 @@ static class DeclarationScanner
         declaredNamespaces.Add(string.Join(".", namespaces.Reverse()));
     }
 
-    static void CloseScope(Stack<ScopeKind> scopes, Stack<string> namespaces, List<DeclaredType> types, int line)
+    static void CloseScope(Stack<ScopeKind> scopes, Stack<string> namespaces, List<int> endLines, int line)
     {
         var closed = scopes.Pop();
         if (closed == ScopeKind.Namespace)
         {
             namespaces.Pop();
         }
-        else if (closed == ScopeKind.Type && !scopes.Contains(ScopeKind.Type) && types.Count > 0)
+        else if (closed == ScopeKind.Type && !scopes.Contains(ScopeKind.Type) && endLines.Count > 0)
         {
-            types[^1] = types[^1] with { EndLine = line };
+            endLines[^1] = line;
         }
     }
 
