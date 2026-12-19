@@ -2797,7 +2797,7 @@ None. Two items were ruled before this list was approved:
   - Refactoring: Replace Primitive with Object (named constants); use `ProjectCatalogue.ModuleTargets` in `SpuriousReferences`
   - Run with: `/refactor:tidy-first add constants for the occurrence forms and candidate kinds in modules_measure.cs and use ModuleTargets in SpuriousReferences`
 
-- [ ] **STRUCTURAL: T24.8 — Extract `DirectoryOf` and `EnterNamespace` to remove Duplicated Code in `modules_measure.cs`**
+- [x] **STRUCTURAL: T24.8 — Extract `DirectoryOf` and `EnterNamespace` to remove Duplicated Code in `modules_measure.cs`**
   - Smell: Duplicated Code — `.claude/commands/refactor/modules_measure.cs:325` vs `722`; `1491-1501`
   - Refactoring: Extract Function
   - Run with: `/refactor:tidy-first share SourceFileFilter.DirectoryOf with DifferingLines and extract EnterNamespace in DeclarationScanner.Scan`
