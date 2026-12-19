@@ -304,7 +304,7 @@ namespace Paramore.Brighter
                 var now = _timeProvider.GetUtcNow();
                 var age = now - dispatchedSince;
                 return Requests.Values
-                    .Where(oe => (oe.TimeFlushed != DateTimeOffset.MinValue) && (oe.TimeFlushed <= age))
+                    .Where(oe => WasDispatchedBy(oe.TimeFlushed, age))
                     .OrderBy(oe => oe.Message.Header.TimeStamp)
                     .ThenBy(oe => oe.Message.Id.Value, StringComparer.Ordinal)
                     .Skip((int)Math.Min(((long)pageNumber - 1) * pageSize, int.MaxValue))
@@ -747,9 +747,7 @@ namespace Paramore.Brighter
         {
             var expiredEntries =
                 Requests
-                    .Where(entry =>
-                        entry.Value.TimeFlushed != DateTimeOffset.MinValue
-                        && (now - entry.Value.TimeFlushed) >= EntryTimeToLive)
+                    .Where(entry => HasExpired(entry.Value.TimeFlushed, now))
                     .Select(entry => entry.Key);
 
             foreach (var key in expiredEntries)
@@ -759,12 +757,19 @@ namespace Paramore.Brighter
             }
         }
 
+        private bool HasExpired(DateTimeOffset timeFlushed, DateTimeOffset now) =>
+            timeFlushed != DateTimeOffset.MinValue && (now - timeFlushed) >= EntryTimeToLive;
+
+        private static bool WasDispatchedBy(DateTimeOffset timeFlushed, DateTimeOffset cutoff) =>
+            timeFlushed != DateTimeOffset.MinValue && timeFlushed <= cutoff;
+
         protected override void Compact(int entriesToRemove)
         {
             var removalList =
                 Requests
-                    .Where(entry => entry.Value.TimeFlushed != DateTimeOffset.MinValue)
-                    .OrderBy(entry => entry.Value.TimeFlushed)
+                    .Select(entry => (entry.Key, entry.Value.TimeFlushed))
+                    .Where(entry => entry.TimeFlushed != DateTimeOffset.MinValue)
+                    .OrderBy(entry => entry.TimeFlushed)
                     .Take(entriesToRemove)
                     .Select(entry => entry.Key);
 
