@@ -23,27 +23,25 @@ THE SOFTWARE. */
 
 #endregion
 
-using System.Net.Mime;
 using Paramore.Brighter;
 
 namespace Paramore.Brighter.AWS.Tests;
 
 /// <summary>
-/// AWS-specific implementation of <see cref="IAmAMessageAssertion"/> that accounts for the
-/// SNS/SQS transport appending "; charset=utf-8" to the ContentType during round-trip.
+/// AWS-specific implementation of <see cref="IAmAMessageAssertion"/> for messages round-tripped
+/// through SNS/SQS.
 /// </summary>
 public class AwsMessageAssertion : IAmAMessageAssertion
 {
     /// <summary>
     /// Asserts that the actual message matches the expected message by comparing all header properties and body value.
-    /// For ContentType, expects "text/plain; charset=utf-8" as the transport preserves charset parameters.
     /// </summary>
     /// <param name="expected">The expected message.</param>
     /// <param name="actual">The actual message to compare.</param>
     public void Assert(Message expected, Message actual)
     {
        Xunit.Assert.Equal(expected.Header.MessageType, actual.Header.MessageType);
-       Xunit.Assert.Equal(new ContentType("text/plain; charset=utf-8"), actual.Header.ContentType);
+       Xunit.Assert.Equal(expected.Header.ContentType, actual.Header.ContentType);
        Xunit.Assert.Equal(expected.Header.CorrelationId, actual.Header.CorrelationId);
        Xunit.Assert.Equal(expected.Header.DataSchema, actual.Header.DataSchema);
        Xunit.Assert.Equal(expected.Header.MessageId, actual.Header.MessageId);
