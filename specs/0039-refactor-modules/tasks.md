@@ -1395,7 +1395,7 @@ None. Two items were ruled before this list was approved:
   - Acceptance: each item holds. Delete the branch.
   - Traces to: ADR 0095 step 6 item 9; FR-19; AC-79. Depends on: T12.9.
 
-- [ ] **DOC: T12.11 — EV1 runs after L1 to L4, not "before every other rung"**
+- [x] **DOC: T12.11 — EV1 runs after L1 to L4, not "before every other rung"**
   - Do: in `modules-evaluate.md`'s L5 (line 30), replace "It runs before every other rung of this command" with wording that says EV1 runs before EV2 to EV7, after L1 to L4, keeping the reason (a re-open is for work not yet implemented).
   - Verification: S1 stays green; the L1→L4→L5 order reads without contradiction.
   - Traces to: ADR 0094 *The resolution ladder* and the evaluate ladder (EV1 after L1–L4); batch review of T12.1, 2026-12-03. Depends on: T12.2.
