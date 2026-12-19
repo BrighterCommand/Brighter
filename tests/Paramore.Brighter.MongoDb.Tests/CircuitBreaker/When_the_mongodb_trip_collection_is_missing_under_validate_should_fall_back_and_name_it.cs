@@ -37,6 +37,7 @@ using Xunit;
 namespace Paramore.Brighter.MongoDb.Tests.CircuitBreaker;
 
 [Trait("Category", "MongoDB")]
+[Collection(LoggerCaptureCollection.NAME)]
 public class MongoDbMissingTripCollectionTests : IDisposable
 {
     private static readonly TimeSpan s_bound = TimeSpan.FromSeconds(5);

@@ -18,7 +18,7 @@ This sample demonstrates how to use `[DeferMessageOnErrorAsync]` with Brighter t
 
 ## Prerequisites
 
-- .NET 9.0 SDK
+- .NET 10.0 SDK
 - Docker and Docker Compose (for running Kafka)
 
 ## Running the Sample

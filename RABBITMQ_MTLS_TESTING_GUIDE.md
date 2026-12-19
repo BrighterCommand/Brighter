@@ -142,13 +142,6 @@ sudo usermod -aG docker $USER
 newgrp docker
 ```
 
-### .NET 9.0 Missing
-
-```bash
-# Always use net10.0 framework
-dotnet test --framework net10.0 ...
-```
-
 ### Check Docker Logs
 
 ```bash
