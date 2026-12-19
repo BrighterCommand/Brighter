@@ -39,6 +39,7 @@ using Xunit;
 namespace Paramore.Brighter.MongoDb.Tests.CircuitBreaker;
 
 [Trait("Category", "MongoDB")]
+[Collection(LoggerCaptureCollection.NAME)]
 public class When_the_mongodb_trip_ttl_is_changed_without_dropping_the_index_should_fail_resolution : IDisposable
 {
     private static readonly TimeSpan s_oldTtl = TimeSpan.FromDays(7);
