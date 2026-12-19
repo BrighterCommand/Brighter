@@ -29,6 +29,10 @@ Brighter only logged it when a send from the outbox failed, when the broker repo
 
 Without the dependency injection extensions, build an `OutboxNotificationRegistry` from the mediator's producer registry and pass it to the `OutboxProducerMediator` constructor. To raise `Expired`, pass it to the `OutboxArchiver` constructor too, with the same producer registry.
 
+For now, a send that the caller cancels raises `SendFailed`, with the `OperationCanceledException`, and a cancelled clear can raise one for each message it had not sent yet. The messages stay in the outbox, so don't compensate for a send that your own code cancelled. Issue #4885 is to make a cancelled send raise nothing.
+
+With a confirming producer, the confirmation of a `Call` is handled like any other, although its message is never in the outbox. A failed one raises `ConfirmationFailed`, for a message you can't read by id. `DynamoDbOutbox` and `FirestoreOutbox` throw when asked to mark a missing message as dispatched, so on those two a `Call` that the broker confirms raises `MarkDispatchedFailed` although nothing failed. Issue #4884 is to stop marking a `Call`'s message as dispatched.
+
 #### Max age
 
 `Publication.MaxAge` sets how old an undispatched message can get and still be sent. A topic with several publications uses the smallest. This changes what Brighter sends: once a max age is set, sweeps leave out messages older than it, measured from `TimeStamp`. `OutboxArchiver`, which `UseOutboxArchiver` runs, moves them to the archive provider after the dispatched messages, up to its batch size. It marks each one with the `Message.ExpiredAtHeaderName` bag entry before the archive provider receives it, and raises `Expired` for it, at least once, when notifications are on. An archiver built without a producer registry moves no expired message. An explicit `ClearOutbox` still sends an expired message. Every outbox that ships with Brighter supports a max age.
