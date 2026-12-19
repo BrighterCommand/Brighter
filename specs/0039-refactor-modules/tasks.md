@@ -2831,7 +2831,7 @@ None. Two items were ruled before this list was approved:
   - Run with: `/refactor:tidy-first introduce a TypeModifiers record in DeclaredType and attach EndLine and Docs in one finishing step instead of provisional values`
   - Depends on: T24.12.
 
-- [ ] **STRUCTURAL: T24.14 — Split deciding from serialising in the candidate rules to remove Divergent Change in `modules_measure.cs`**
+- [x] **STRUCTURAL: T24.14 — Split deciding from serialising in the candidate rules to remove Divergent Change in `modules_measure.cs`**
   - Smell: Divergent Change / Primitive Obsession — `.claude/commands/refactor/modules_measure.cs:191-308` (hand-built evidence JSON inside each rule; line 243; seam evidence duplicates `SeamElements`)
   - Refactoring: Split Phase, Extract Function
   - Run with: `/refactor:tidy-first make the candidate rules return typed evidence serialised only by MeasuredRecord.CandidateElements, sharing the seam fields with SeamElements`
