@@ -1,4 +1,3 @@
-#if NET9_0
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -29,4 +28,3 @@ public class MySqlEntityFrameworkTransactionProviderRollbackAsyncTests
             () => provider.RollbackAsync(CancellationToken.None));
     }
 }
-#endif

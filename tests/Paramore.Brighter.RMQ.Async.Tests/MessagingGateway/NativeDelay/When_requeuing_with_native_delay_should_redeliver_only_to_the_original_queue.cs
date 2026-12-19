@@ -91,6 +91,7 @@ public class RmqNativeDelayTests : IAsyncLifetime
         }
 
         //Assert
+        await admin.WaitForReadyMessagesAsync(_queueName.Value, expectedCount: 2);
         var retryIds = new HashSet<string>();
         foreach (var tenant in new[] { "A", "B" })
         {
@@ -163,6 +164,7 @@ public class RmqNativeDelayTests : IAsyncLifetime
         }
 
         //Assert
+        await admin.WaitForReadyMessagesAsync(_queueName.Value);
         var retry = await admin.BasicGetAsync(_queueName.Value, autoAck: true);
         Assert.NotNull(retry);
         Assert.Equal(payload, retry.Body.ToArray());
@@ -208,6 +210,7 @@ public class RmqNativeDelayTests : IAsyncLifetime
         }
 
         //Assert
+        await admin.WaitForReadyMessagesAsync(_queueName.Value);
         var original = await admin.BasicGetAsync(_queueName.Value, autoAck: true);
         Assert.NotNull(original);
         Assert.Equal(body, original.Body.ToArray());
@@ -266,6 +269,7 @@ public class RmqNativeDelayTests : IAsyncLifetime
         //Assert
         if (stopDuringOutage)
         {
+            await admin.WaitForReadyMessagesAsync(_queueName.Value);
             var retained = await admin.BasicGetAsync(_queueName.Value, autoAck: true);
             Assert.NotNull(retained);
             Assert.Equal(original.Id.Value, retained.BasicProperties.MessageId);

@@ -1,7 +1,8 @@
-FROM mcr.microsoft.com/dotnet/aspnet:9.0-noble AS runtime9
-FROM mcr.microsoft.com/dotnet/sdk:10.0-noble
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime10
+FROM mcr.microsoft.com/dotnet/sdk:11.0
 
-COPY --from=runtime9 /usr/share/dotnet/shared/ /usr/share/dotnet/shared/
+COPY --from=runtime10 /usr/share/dotnet/shared/ /usr/share/dotnet/shared/
+
 ARG BRIGHTER_TTL_UID=1000
 ARG BRIGHTER_TTL_GID=1000
 RUN if ! getent group "${BRIGHTER_TTL_GID}" > /dev/null; then \

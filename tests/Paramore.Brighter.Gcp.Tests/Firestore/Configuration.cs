@@ -34,6 +34,20 @@ public static class Configuration
         };
     }
     
+    public static FirestoreConfiguration CreateTrippedTopics(string collection, TimeSpan? timeToLive = null)
+    {
+        return new FirestoreConfiguration(GatewayFactory.GetProjectId(), DatabaseName)
+        {
+            Credential = GatewayFactory.GetCredential(),
+            Configure = ConfigureEmulator,
+            TrippedTopics = new FirestoreCollection
+            {
+                Name = collection,
+                Ttl = timeToLive
+            }
+        };
+    }
+
     public static FirestoreConfiguration CreateOutstandingCountOutbox()
     {
         return CreateOutbox(OutstandingCountCollection);
