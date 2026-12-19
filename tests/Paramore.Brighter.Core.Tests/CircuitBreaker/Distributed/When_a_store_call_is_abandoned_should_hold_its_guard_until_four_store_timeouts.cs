@@ -123,10 +123,10 @@ public class StoreCallIsAbandonedTests
         // Arrange
         using var context = TestCorrelator.CreateContext();
         var store = new AbandonedCallCountingTrippedTopicStore();
-        var clock = new FakeTimeProvider();
+        var clock = new TimerObservingTimeProvider();
         var breaker = CreateBreaker(store, clock);
         breaker.TripTopic(_orders);
-        await BecomesTrueAsync(() => store.WriteCount == 1);
+        await BecomesTrueAsync(() => clock.HasStartedTimer(s_guardTimeout));
         clock.Advance(s_storeTimeout);
 
         // Act
