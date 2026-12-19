@@ -1400,7 +1400,7 @@ None. Two items were ruled before this list was approved:
   - Verification: S1 stays green; the L1→L4→L5 order reads without contradiction.
   - Traces to: ADR 0094 *The resolution ladder* and the evaluate ladder (EV1 after L1–L4); batch review of T12.1, 2026-12-03. Depends on: T12.2.
 
-- [ ] **DOC: T12.12 — Evaluate states one order: present, then the closing instructions, then the RESHAPE question**
+- [x] **DOC: T12.12 — Evaluate states one order: present, then the closing instructions, then the RESHAPE question**
   - Do: reconcile `modules-evaluate.md:61` and `:146` so that the verdict and the rest are presented once, by EV7, followed by the closing instructions, and the end-of-run question on `RESHAPE` comes after both. `:146` refers back to EV7's presentation rather than presenting again.
   - Verification: S1 stays green; the file presents the verdict in one place.
   - Traces to: ADR 0094 evaluate ladder (present, closing instructions, then ask); FR-20; batch review of T12.2, 2026-12-03. Depends on: T12.11.
