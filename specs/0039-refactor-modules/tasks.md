@@ -2758,7 +2758,7 @@ None. Two items were ruled before this list was approved:
 
 *Scheduled by `/refactor:smells` against 9eb9c465a..HEAD on 2026-12-03. T24.21–T24.31 were added on 2026-12-09 by `/refactor:smells d304852f9..HEAD` (T25.32). Each task is one `refactor:` commit with S1 green and no change to either script's command line or output. Phase 24 runs after Phase 25, and since T25.14 deletes the API diff script's copy of `CSharpLexer`, S11 no longer applies to `modules_api_diff.cs`: a change to `CSharpLexer` is a change to `modules_measure.cs` alone. Ordered small before large.*
 
-- [ ] **STRUCTURAL: T24.1 — Extract the README and command paths into constants to remove Duplicated Code in `spec_text_tests.cs`**
+- [x] **STRUCTURAL: T24.1 — Extract the README and command paths into constants to remove Duplicated Code in `spec_text_tests.cs`**
   - Smell: Duplicated Code — `.claude/commands/spec/spec_text_tests.cs:24-119` (about 11 literal README paths beside the unused-there `SpecReadme`)
   - Refactoring: Extract Variable
   - Run with: `/refactor:tidy-first use SpecReadme and add RefactorReadme and per-command path constants in spec_text_tests.cs registrations`
