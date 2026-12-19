@@ -14,7 +14,7 @@ namespace Paramore.Brighter.Analyzer.Tests.Analyzers
         {
             testContext = new CSharpAnalyzerTest<T, DefaultVerifier>
             {
-                ReferenceAssemblies = ReferenceAssemblies.Net.Net90
+                ReferenceAssemblies = ReferenceAssemblies.Net.Net100
             };
             testContext.TestState.OutputKind = OutputKind.ConsoleApplication;
             testContext.TestState.AdditionalReferences.Add(MetadataReference.CreateFromFile(typeof(Publication).Assembly.Location));

@@ -2,6 +2,26 @@
 
 ## Master
 
+### .NET 11 support, and .NET 8 and .NET 9 are no longer targeted (#4888)
+
+Brighter now ships `net11.0` assemblies. On `net11.0` the Entity Framework Core packages for MSSQL, PostgreSQL and
+SQLite use EF Core 11. `Paramore.Brighter.MongoDb.EntityFramework` stays on EF Core 10, because
+MongoDB.EntityFrameworkCore 10 is built against it.
+
+Brighter no longer ships `net8.0` or `net9.0` assemblies, as both are out of support. Move your application
+to `net10.0` or later before you upgrade. There are no source changes to make for Brighter itself.
+
+If an application stays on .NET 8 or .NET 9, the effect depends on the package:
+
+- Packages that also target `netstandard2.0`, including `Paramore.Brighter` itself, still restore, but the
+  application now gets the `netstandard2.0` assembly. We no longer test on those runtimes.
+- Packages that target only `net10.0` and `net11.0`, or those and .NET Framework, fail to restore. These include the
+  MSSQL, MySQL, PostgreSQL, MongoDB and Spanner packages, the Entity Framework Core packages and
+  `Paramore.Brighter.BoxProvisioning.Sqlite`.
+
+`Paramore.Brighter.MySql.EntityFrameworkCore` now targets `net10.0` and `net11.0`, and still depends on EF Core 9, because
+Pomelo.EntityFrameworkCore.MySql 9.0.0 is built against it.
+
 ### FirestoreOutbox counts stale messages by topic (#4689)
 
 `FirestoreOutbox` now implements `IAmATopicCountingOutbox`, so the outbox stale-message monitor reports a series per topic for it too. It counts each topic with an aggregation query on the server, so no document is returned. The query needs a composite index on the outbox collection, with `IsDispatched` ascending, `Topic` ascending and `TimeStamp` descending. Each query is bounded by `FirestoreConfiguration.OutstandingCountTimeout`, so a call with several topics can take longer than that timeout.
@@ -10,8 +30,8 @@ If you run the outbox stale-message monitor on Firestore and a publication has a
 
 ### Quartz 4 on net10.0 (#4830)
 
-`Paramore.Brighter.MessageScheduler.Quartz` now uses Quartz 4.10.0 on net10.0. netstandard2.0, net8.0 and
-net9.0 stay on Quartz 3.22.14, because Quartz 4 targets net10.0 and later. On net10.0, `QuartzBrighterJob`
+`Paramore.Brighter.MessageScheduler.Quartz` now uses Quartz 4.10.0 on net10.0 and later. netstandard2.0 stays
+on Quartz 3.22.14, because Quartz 4 targets net10.0 and later. On net10.0, `QuartzBrighterJob`
 implements Quartz 4's `IJob.Execute(IJobExecutionContext, CancellationToken)`. When no `Group` is set, jobs and
 triggers now go in Quartz's default group, `DEFAULT`, on every target: Quartz 3 did that for a null group, and
 Quartz 4 rejects a null group.
@@ -28,6 +48,10 @@ Brighter only logged it when a send from the outbox failed, when the broker repo
 `UseOutboxNotifications` on `IBrighterBuilder` registers an `IAmAnOutboxNotificationRegistry` built over the producers that `AddProducers` registers. Its `LookupBy` returns a publication's `IAmAnOutboxNotificationChannel`, and the channel's `ReadAllAsync` yields each `OutboxNotification`, with the message id, the topic, the kind, the exception and the time. The kinds are `SendFailed`, `ConfirmationFailed`, `MarkDispatchedFailed` and `Expired`. A notification is raised whether the message was cleared by `Post`, by an explicit `ClearOutbox` or by the sweeper. `OutboxNotificationOptions` chooses the kinds, all by default, and each channel's capacity, 1024 by default. A full channel drops its oldest notification, counts it in `DroppedCount` and logs a warning, at most once a minute. A failure is not final: a sweeper may still send the message later.
 
 Without the dependency injection extensions, build an `OutboxNotificationRegistry` from the mediator's producer registry and pass it to the `OutboxProducerMediator` constructor. To raise `Expired`, pass it to the `OutboxArchiver` constructor too, with the same producer registry.
+
+For now, a send that the caller cancels raises `SendFailed`, with the `OperationCanceledException`, and a cancelled clear can raise one for each message it had not sent yet. The messages stay in the outbox, so don't compensate for a send that your own code cancelled. Issue #4885 is to make a cancelled send raise nothing.
+
+With a confirming producer, the confirmation of a `Call` is handled like any other, although its message is never in the outbox. A failed one raises `ConfirmationFailed`, for a message you can't read by id. `DynamoDbOutbox` and `FirestoreOutbox` throw when asked to mark a missing message as dispatched, so on those two a `Call` that the broker confirms raises `MarkDispatchedFailed` although nothing failed. Issue #4884 is to stop marking a `Call`'s message as dispatched.
 
 #### Max age
 

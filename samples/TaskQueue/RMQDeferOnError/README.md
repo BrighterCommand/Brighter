@@ -20,7 +20,7 @@ On RabbitMQ, deferred messages are requeued using the scheduler (by default `InM
 
 ## Prerequisites
 
-- .NET 9.0 SDK
+- .NET 10.0 SDK
 - Docker and Docker Compose (for running RabbitMQ)
 
 ## Running the Sample

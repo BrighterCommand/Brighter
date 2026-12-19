@@ -56,8 +56,7 @@ public class SingleOutboxSuiteGenerationTests : IDisposable
             DestinationFolder = _testDirectory,
             MessageBuilder = "TestMessageBuilder",
 
-            // The singular form, with no Prefix - as Paramore.Brighter.DynamoDB.Tests,
-            // Paramore.Brighter.DynamoDB.V4.Tests and Paramore.Brighter.MongoDb.Tests declare it.
+            // The singular form, with no Prefix, as the DynamoDB and MongoDb test projects declare it
             Outbox = new OutboxConfiguration
             {
                 Transaction = "SqlTransaction",
