@@ -1455,7 +1455,7 @@ None. Two items were ruled before this list was approved:
     - AC-34: on the `GO`, Approve twice. The three files exist; each marker holds one provenance line; the evaluation line names the three artefacts; `requirements.md` reads `**Evaluation verdict**: GO`; design then passes its precondition. Commit, and keep this state as `scratch/0039-gate-go` (`git branch scratch/0039-gate-go`) for T14.4 and T14.5; record it in `baselines.md`.
     - AC-35: Cancel prints the declined message and writes nothing.
     - AC-37: on its own branch, `scratch/0039-gate-nogo`, cut from the implementation branch, run suggest (declining its branch offer) and evaluate with a suggestion that makes a public type internal: first the hide-``OutboxProducerMediator`2`` suggestion (T23.9's wording), then, if that verdict is not `NO-GO` with an `unmarked-break`, the AC-33 suggestion, choosing Keep as is at evaluate's end-of-run question. With a `NO-GO` whose findings include an `unmarked-break`, run approve: the warning names it. Approve writes the verdict line ending `— approved against this verdict on {date}`, and a `Bypassed findings` list. Commit, record the branch and its suggestion in `baselines.md`, and keep the branch: it is T21.7's spec A.
-    - AC-38: test each of the four marker states.
+    - AC-38: test each of the four marker states. The shipped `mod-evaluated`, `mod-evaluation-approved`, `mod-requirements-written` and `mod-requirements-approved` fixtures are stubs with no `**Record**` line, so row 5b stops them; run the states that draft `requirements.md` on a scratch copy that carries a real GO `evaluation.md`, `baseline.json` and `suggestion.md`.
     - AC-39:
       - The headings equal the template's.
       - Every declaration is a bold lead-in.
@@ -1463,7 +1463,7 @@ None. Two items were ruled before this list was approved:
       - Every FR and NFR is cited by an AC.
       - `dotnet run .claude/commands/spec/show_me_facts.cs -- specs/{dir}` counts at least one declared id. Delete its ledger afterwards.
     - AC-56: `## Additional Context` links `evaluation.md` and `baseline.json`, and incorporates the cards.
-    - AC-72: in the `mod-leftover-marker` state, it prints the leftover message and asks nothing. After removing the marker, a re-run writes `requirements.md`.
+    - AC-72: in the `mod-leftover-marker` state, it prints the leftover message and asks nothing. After removing the marker, a re-run writes `requirements.md`; the shipped `mod-leftover-marker` is a stub with no `**Record**` line, so that re-run needs a scratch copy with real GO files, as for AC-38.
     - AC-77: re-measure `baseline.json` by hand (re-run the measurement into it) and commit. Approve prints the stale-record message, asks nothing, and leaves `git status --porcelain` unchanged. After evaluate re-runs, approve asks its first question.
     - Delete the branch, but keep `scratch/0039-gate-go` for T14.4 and T14.5, and `scratch/0039-gate-nogo` for T21.7.
   - Acceptance: each item holds.
