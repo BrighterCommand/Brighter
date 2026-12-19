@@ -81,7 +81,7 @@ These words keep the meaning that [requirements § Definitions](../../specs/0040
 - That a marker counts as approved whatever it holds (FR-5). The resolver decides that (0089). It never reads a provenance line.
 - Tampering, route change, slip creation and the starter-command checklist itself. All are 0091's.
 - Fixture directories, a fixture gate, a fixture sub-flow command and every test script. All are 0092's. *What 0092 needs from this ADR* lists the inputs.
-- Any change to what the `design` sub-flow does to a valid ADR and the index (requirements, Out of Scope). Its location moves. It differs from today's `approve.md:34-58` in these places, which narrows requirements Out of Scope, FR-29's description of the move as a structural refactoring, AC-24 and AC-77: an ADR that fails `write_adr_metadata`'s Step 3 checks, which today is repaired or asked about in the middle of the approval, now stops it before any write; an ADR selector that matches other than one ADR fails, and so does more than one selector word, where today the words after the first selector word are ignored; the supersession question comes before the first write; an ADR already `Superseded` by another selected ADR is not accepted again on a re-run; the question offers at most three ADRs; a target already `Superseded` by a different ADR is refused; and `deprecate` is reached by a free-text answer. For an ADR whose frontmatter passes the checks, and whose supersession targets are not already retired, the files that result are today's. The rule for when to ask is today's, made explicit.
+- Any change to what the `design` sub-flow does to a valid ADR and the index (requirements, Out of Scope). Its location moves. It differs from today's `approve.md:34-58` in these places, which the requirements record under *Behaves as today*, FR-29, Out of Scope, AC-24, AC-77 and AC-92: an approved ADR, or a retirement target (a supersession target the sub-flow will supersede or deprecate, chosen by the answer or applied without a question), that fails `write_adr_metadata`'s Step 3 checks, which today is repaired or asked about in the middle of the approval, now stops it before any write (a status mismatch that the sub-flow sets itself is not a fault, as the `/adr:accept` and `/adr:retire-superseded` Questions rows say); an ADR selector that matches other than one ADR fails, and so does more than one selector word, where today the words after the first selector word are ignored; the supersession question comes before the first write; an ADR already `Superseded` by another selected ADR is not accepted again, in any run; the question offers at most three ADRs, the first three named after "Supersedes" that exist, are not the ADR itself and are not already `Superseded` by a different ADR, in the order named; a target already `Superseded` by a different ADR when the questions pass runs is never applied: it is not offered, and a free-text answer naming it repeats the question with the reason, and an ADR whose only named target is such an ADR still gets the question, which offers `No` alone; and `deprecate` is reached by a free-text answer. For a plain design approval, the files that result are today's. A plain design approval has no selector word or one that matches exactly one ADR. The frontmatter of every approved ADR and of every retirement target passes the checks, apart from the status mismatch the requirements tolerate. No approved ADR is already `Superseded` by another selected ADR, and no supersession target is already `Superseded` or `Deprecated` in both frontmatter and body. The user dismisses no question it asks. A supersession target is an ADR named after "Supersedes" in the `## Status` or `## References` section of an approved ADR. The rule for when to ask is today's, made explicit, except for the already-`Superseded`-target case listed above.
 
 ### Where this ADR sits
 
@@ -199,6 +199,23 @@ The canonical text lives in `.claude/commands/spec/README.md`. Every approver ca
 Then `/spec:approve` runs 0089's closing instructions, and a gate runs them at the last step of its ladder. With an empty sub-flow, any selector words are ignored, as `approve.md` ignores words after the step name today.
 
 #### Failure and re-runs
+
+The states of one approval, from the approver's checks to its closing lines. A failure in either pass leaves no marker. Writes that earlier commands made in the actions pass stay, and a re-run skips what is already done.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Checks
+    Checks --> Refused : invalid or tampered slip, step not on the slip, other approver, no approval table entry, artefacts missing
+    Checks --> Questions : on slip and artefacts present
+    Questions --> Failed : fault, dismissed question
+    Questions --> Actions : every answer kept
+    Actions --> Failed : write_adr_metadata check fails
+    Actions --> Marker : last command done
+    Failed --> [*] : no marker, re-run starts again
+    Marker --> Closing : provenance line appended
+    Closing --> [*] : resolver rerun, next-step line, advice by kind
+    Refused --> [*]
+```
 
 | Command | Re-run with the same answers | Why it changes nothing further |
 | --- | --- | --- |
@@ -397,7 +414,7 @@ The `design` row of `.claude/flows/approvals.md` reads `/adr:accept, /adr:retire
 
 The six checks in the Questions rows are read-only. They stop an input fault before the first write, where today `write_adr_metadata` would repair it or ask in the middle of the approval. An ADR whose frontmatter passes them is approved as today, within the limits that Scope lists.
 
-`/adr:retire-superseded` asks only when needed, as `approve.md` does today. An ADR whose `## Status` and `## References` name no earlier ADR after "Supersedes" gets `none` without a question. An ADR that names exactly one existing ADR after "Supersedes", with no section mark (`§`), gets `supersede:{stem}` without a question, unless that target is already `Superseded` by a different ADR. Every other ADR gets the supersession question, which offers the first three ADRs named after "Supersedes" that exist, are not the ADR itself and are not already `Superseded` by a different ADR, in the order the text names them. Others can still be named in the free-text answer, which is validated. The free-text answer is one or more of `supersede {stem}` or `deprecate {stem}`, separated by commas, and the command stores it as the `,`-list above. An answer that names a missing file, the ADR itself, or a target already `Superseded` by a different ADR repeats the question with the reason.
+`/adr:retire-superseded` asks only when needed, as `approve.md` does today, except for the already-`Superseded`-target case below. An ADR whose `## Status` and `## References` name no existing earlier ADR (other than itself) after "Supersedes" gets `none` without a question. An ADR that names exactly one existing ADR after "Supersedes", with no section mark (`§`), gets `supersede:{stem}` without a question, unless that target is already `Superseded` by a different ADR. Every other ADR gets the supersession question, which offers the first three ADRs named after "Supersedes" that exist, are not the ADR itself and are not already `Superseded` by a different ADR, in the order the text names them. Others can still be named in the free-text answer, which is validated. The free-text answer is one or more of `supersede {stem}` or `deprecate {stem}`, separated by commas, and the command stores it as the `,`-list above. An answer that names a missing file, the ADR itself, or a target already `Superseded` by a different ADR repeats the question with the reason.
 
 #### A second sub-flow
 
