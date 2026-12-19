@@ -1590,7 +1590,7 @@ verdict `NO-GO`, **when** it runs, **then** it replaces `evaluation.md` and `bas
 states above, **when** it runs, **then** it prints the implemented-tasks stop message and changes nothing. **Given**
 `.evaluation-approved` and a `tasks.md` whose tasks are all `[ ]`, **then** it prints the re-open message. **Given**
 `.evaluation-approved` and `requirements.md` removed but `.requirements-approved` or `.adr-list`
-left behind, **when** it runs, **then** it prints `Spec {dir} still has files that depend on the evaluation: …`, names the
+left behind (while `.evaluation-approved` exists the re-open message comes first), **when** it runs, **then** it prints `Spec {dir} still has files that depend on the evaluation: …`, names the
 leftover files, and changes nothing.
 
 **AC-50** *(FR-26)* **Given** `tasks.md` and `.tasks-approved` exist, **when** `/refactor:modules-tasks` runs,
