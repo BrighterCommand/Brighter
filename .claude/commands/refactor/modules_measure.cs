@@ -329,7 +329,7 @@ static class DifferingLines
 
     static Dictionary<string, List<string>> LinesByRelativePath(string root, ProjectEntry module)
     {
-        var directory = module.Path.Contains('/') ? module.Path[..module.Path.LastIndexOf('/')] : "";
+        var directory = SourceFileFilter.DirectoryOf(module.Path);
         return module.SourceFiles.ToDictionary(
             file => file.Path[(directory.Length + 1)..],
             file => File.ReadAllText(System.IO.Path.Combine(root, file.Path)).Split('\n').Select(line => line.TrimEnd()).Where(line => line.Length > 0).ToList(),
@@ -733,7 +733,7 @@ static class SourceFileFilter
         return attributed;
     }
 
-    static string DirectoryOf(string path) => path.Contains('/') ? path[..path.LastIndexOf('/')] : "";
+    public static string DirectoryOf(string path) => path.Contains('/') ? path[..path.LastIndexOf('/')] : "";
 
     static string? OwnerOf(string file, Dictionary<string, string> owners)
     {
@@ -1519,13 +1519,11 @@ static class DeclarationScanner
                 if (index < tokens.Count && tokens[index].Text == "{")
                 {
                     scopes.Push(ScopeKind.Namespace);
-                    namespaces.Push(string.Concat(tokens.Skip(nameStart).Take(index - nameStart).Select(token => token.Text)));
-                    declaredNamespaces.Add(string.Join(".", namespaces.Reverse()));
+                    EnterNamespace(tokens, nameStart, index, namespaces, declaredNamespaces);
                 }
                 else if (index < tokens.Count && scopes.Peek() == ScopeKind.File)
                 {
-                    namespaces.Push(string.Concat(tokens.Skip(nameStart).Take(index - nameStart).Select(token => token.Text)));
-                    declaredNamespaces.Add(string.Join(".", namespaces.Reverse()));
+                    EnterNamespace(tokens, nameStart, index, namespaces, declaredNamespaces);
                 }
 
                 index++;
@@ -1534,6 +1532,12 @@ static class DeclarationScanner
         }
 
         return new FileFacts(path, DocAttribution.Attribute(types, lexed.DocBlocks), warnings, ConstructionScanner.Scan(tokens), InternalsVisibleToScanner.Scan(tokens), NameScanner.Scan(tokens, declaredNamespaces));
+    }
+
+    static void EnterNamespace(IReadOnlyList<Token> tokens, int nameStart, int nameEnd, Stack<string> namespaces, HashSet<string> declaredNamespaces)
+    {
+        namespaces.Push(string.Concat(tokens.Skip(nameStart).Take(nameEnd - nameStart).Select(token => token.Text)));
+        declaredNamespaces.Add(string.Join(".", namespaces.Reverse()));
     }
 
     static void CloseScope(Stack<ScopeKind> scopes, Stack<string> namespaces, List<DeclaredType> types, int line)
