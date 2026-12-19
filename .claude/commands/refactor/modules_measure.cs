@@ -190,6 +190,13 @@ static class TypeCatalogue
 
 sealed record Candidate(string Kind, string Subject, string Evidence)
 {
+    public const string HUB_MODULE = "hub-module";
+    public const string PUBLIC_BY_NECESSITY = "public-by-necessity";
+    public const string INHERITANCE_SEAM = "inheritance-seam";
+    public const string TEST_PINNING = "test-pinning";
+    public const string SPURIOUS_REFERENCE = "spurious-reference";
+    public const string DUPLICATED_MODULE = "duplicated-module";
+
     public string Id => $"{Kind}:{Subject}";
 }
 
@@ -223,7 +230,7 @@ static class CandidateRules
             .OrderBy(pair => pair.Original.Name, StringComparer.Ordinal)
             .ThenBy(pair => pair.Copy.Name, StringComparer.Ordinal)
             .Select(pair => new Candidate(
-                "duplicated-module",
+                Candidate.DUPLICATED_MODULE,
                 $"{pair.Original.Name}+{pair.Copy.Name}",
                 $"{{\"modules\":[{RecordWriter.Text(pair.Original.Name)},{RecordWriter.Text(pair.Copy.Name)}],\"lines\":[{pair.Original.SourceFiles.Sum(file => file.Lines)},{pair.Copy.SourceFiles.Sum(file => file.Lines)}],\"differing_lines\":{DifferingLines.Count(catalogue.Root, pair.Original, pair.Copy)}}}"))
             .ToList();
@@ -238,9 +245,9 @@ static class CandidateRules
             .Select(edge => (Edge: edge, From: catalogue.Modules.First(module => module.Name == edge.From), To: catalogue.Modules.First(module => module.Name == edge.To)))
             .Where(entry => !UseEvidence.Uses(entry.From, entry.To))
             .Select(entry => new Candidate(
-                "spurious-reference",
+                Candidate.SPURIOUS_REFERENCE,
                 $"{entry.Edge.From}->{entry.Edge.To}",
-                $"{{\"from\":{RecordWriter.Text(entry.Edge.From)},\"to\":{RecordWriter.Text(entry.Edge.To)},\"references\":[{string.Join(",", entry.From.References.Where(reference => reference.Kind == "module" && reference.Target == entry.Edge.To).Select(reference => $"{{\"path\":{RecordWriter.Text(entry.From.Path)},\"line\":{reference.Line}}}"))}]}}"))
+                $"{{\"from\":{RecordWriter.Text(entry.Edge.From)},\"to\":{RecordWriter.Text(entry.Edge.To)},\"references\":[{string.Join(",", ProjectCatalogue.ModuleReferences(entry.From).Where(reference => reference.Target == entry.Edge.To).Select(reference => $"{{\"path\":{RecordWriter.Text(entry.From.Path)},\"line\":{reference.Line}}}"))}]}}"))
             .ToList();
 
     static List<Candidate> TestPinning(ProjectCatalogue catalogue) =>
@@ -254,7 +261,7 @@ static class CandidateRules
             .OrderBy(entry => entry.Key.Identity, StringComparer.Ordinal)
             .ThenBy(entry => entry.Key.Module, StringComparer.Ordinal)
             .Select(entry => new Candidate(
-                "test-pinning",
+                Candidate.TEST_PINNING,
                 entry.Key.Identity,
                 $"{{\"module\":{RecordWriter.Text(entry.Key.Module)},\"count\":{entry.Files.Count},\"test_projects\":[{string.Join(",", entry.Files.Select(file => file.Project).Distinct(StringComparer.Ordinal).OrderBy(project => project, StringComparer.Ordinal).Select(RecordWriter.Text))}]}}"))
             .ToList();
@@ -266,7 +273,7 @@ static class CandidateRules
         SeamFinder.Find(catalogue)
             .Where(seam => seam.Hooks >= SEAM_MIN_HOOKS && seam.DerivingModules.Count > 0)
             .Select(seam => new Candidate(
-                "inheritance-seam",
+                Candidate.INHERITANCE_SEAM,
                 seam.Identity,
                 $"{{\"module\":{RecordWriter.Text(seam.Module)},\"hooks\":{seam.Hooks},\"deriving_modules\":[{string.Join(",", seam.DerivingModules.Select(RecordWriter.Text))}]}}"))
             .ToList();
@@ -282,7 +289,7 @@ static class CandidateRules
             .OrderBy(entry => entry.Key.Identity, StringComparer.Ordinal)
             .ThenBy(entry => entry.Key.Module, StringComparer.Ordinal)
             .Select(entry => new Candidate(
-                "public-by-necessity",
+                Candidate.PUBLIC_BY_NECESSITY,
                 entry.Key.Identity,
                 $"{{\"module\":{RecordWriter.Text(entry.Key.Module)},\"comments\":[{string.Join(",", entry.Comments)}]}}"))
             .ToList();
@@ -302,7 +309,7 @@ static class CandidateRules
             .Where(entry => graph.Ca(entry.Module.Name) >= HUB_MIN_CA && entry.Percent >= HUB_MIN_PERCENT_PUBLIC)
             .OrderBy(entry => entry.Module.Name, StringComparer.Ordinal)
             .Select(entry => new Candidate(
-                "hub-module",
+                Candidate.HUB_MODULE,
                 entry.Module.Name,
                 $"{{\"ca\":{graph.Ca(entry.Module.Name)},\"ce\":{graph.Ce(entry.Module.Name)},\"percent_public\":{TypeCatalogue.FormatPercent(entry.Percent)},\"lines\":{entry.Module.SourceFiles.Sum(file => file.Lines)}}}"))
             .ToList();
@@ -579,7 +586,11 @@ sealed record NameFacts(IReadOnlySet<string> DeclaredNamespaces, IReadOnlySet<st
 
 sealed record CountedFile(string Path, int Lines, FileFacts Facts);
 
-sealed record InternalsVisibleToOccurrence(string Path, int Line, string Form);
+sealed record InternalsVisibleToOccurrence(string Path, int Line, string Form)
+{
+    public const string ATTRIBUTE = "attribute";
+    public const string MSBUILD_ITEM = "msbuild-item";
+}
 
 sealed record ProjectEntry(string Name, string Path, IReadOnlyList<ResolvedReference> References, IReadOnlyList<GraphFault> Faults, IReadOnlyList<CountedFile> SourceFiles, IReadOnlyList<int> InternalsVisibleToItemLines);
 
@@ -603,8 +614,8 @@ sealed record ProjectCatalogue(string Root, IReadOnlyList<ProjectEntry> Modules,
     public IReadOnlyList<InternalsVisibleToOccurrence> InternalsVisibleTo() =>
         Modules.Concat(TestProjects)
             .SelectMany(project => project.SourceFiles
-                .SelectMany(file => file.Facts.InternalsVisibleToLines.Select(line => new InternalsVisibleToOccurrence(file.Path, line, "attribute")))
-                .Concat(project.InternalsVisibleToItemLines.Select(line => new InternalsVisibleToOccurrence(project.Path, line, "msbuild-item"))))
+                .SelectMany(file => file.Facts.InternalsVisibleToLines.Select(line => new InternalsVisibleToOccurrence(file.Path, line, InternalsVisibleToOccurrence.ATTRIBUTE)))
+                .Concat(project.InternalsVisibleToItemLines.Select(line => new InternalsVisibleToOccurrence(project.Path, line, InternalsVisibleToOccurrence.MSBUILD_ITEM))))
             .Concat(PropsInternalsVisibleTo)
             .OrderBy(occurrence => occurrence.Path, StringComparer.Ordinal)
             .ThenBy(occurrence => occurrence.Line)
@@ -632,12 +643,15 @@ sealed record ProjectCatalogue(string Root, IReadOnlyList<ProjectEntry> Modules,
             root,
             modules.Select(module => WithReferences(root, module, resolver, sourceFiles)).ToList(),
             testProjects.Select(testProject => WithReferences(root, testProject, resolver, sourceFiles)).ToList(),
-            props.SelectMany(entry => entry.file.InternalsVisibleToLines.Select(line => new InternalsVisibleToOccurrence(entry.path, line, "msbuild-item"))).ToList(),
+            props.SelectMany(entry => entry.file.InternalsVisibleToLines.Select(line => new InternalsVisibleToOccurrence(entry.path, line, InternalsVisibleToOccurrence.MSBUILD_ITEM))).ToList(),
             props.Where(entry => entry.file.UnparseableLine != null).Select(entry => new GraphFault("unparseable", entry.path, entry.file.UnparseableLine!.Value, null)).ToList());
     }
 
     public static IEnumerable<string> ModuleTargets(ProjectEntry project) =>
-        project.References.Where(reference => reference.Kind == "module").Select(reference => reference.Target).Distinct();
+        ModuleReferences(project).Select(reference => reference.Target).Distinct();
+
+    public static IEnumerable<ResolvedReference> ModuleReferences(ProjectEntry project) =>
+        project.References.Where(reference => reference.Kind == ReferenceResolver.MODULE);
 
     public int CaTests(string module) =>
         TestProjects.Count(testProject => ModuleTargets(testProject).Contains(module));
@@ -1770,7 +1784,7 @@ static class ProjectFileReader
 
 sealed class ReferenceResolver(string root, IReadOnlyList<ProjectEntry> modules)
 {
-    const string MODULE = "module";
+    public const string MODULE = "module";
     const string EXTERNAL = "external";
 
     readonly Dictionary<string, string> _moduleByPath = modules.ToDictionary(module => module.Path, module => module.Name, StringComparer.Ordinal);
@@ -1833,7 +1847,7 @@ sealed record DependencyGraph(IReadOnlyList<Edge> Edges)
     public static DependencyGraph From(IReadOnlyList<ProjectEntry> modules) => new(
         modules
             .SelectMany(module => module.References
-                .Where(reference => reference.Kind == "module" && reference.Target != module.Name)
+                .Where(reference => reference.Kind == ReferenceResolver.MODULE && reference.Target != module.Name)
                 .Select(reference => new Edge(module.Name, reference.Target)))
             .Distinct()
             .OrderBy(edge => edge.From, StringComparer.Ordinal)
