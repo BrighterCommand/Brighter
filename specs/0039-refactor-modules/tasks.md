@@ -2825,7 +2825,7 @@ None. Two items were ruled before this list was approved:
   - Refactoring: Extract Function, Move Function
   - Run with: `/refactor:tidy-first move the module-and-identity type grouping into ProjectCatalogue.TypeGroups and use it in TypeElements, SeamFinder, ConstructionIndex, TestPinning and PublicByNecessity`
 
-- [ ] **STRUCTURAL: T24.13 — Introduce a modifiers parameter object and attach `EndLine` and `Docs` in one step to remove a Long Parameter List in `DeclaredType`**
+- [x] **STRUCTURAL: T24.13 — Introduce a modifiers parameter object and attach `EndLine` and `Docs` in one step to remove a Long Parameter List in `DeclaredType`**
   - Smell: Long Parameter List / Temporary Field — `.claude/commands/refactor/modules_measure.cs:565, 1450, 1520, 371-372, 685-691`
   - Refactoring: Introduce Parameter Object, Split Phase
   - Run with: `/refactor:tidy-first introduce a TypeModifiers record in DeclaredType and attach EndLine and Docs in one finishing step instead of provisional values`
