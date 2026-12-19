@@ -76,10 +76,7 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
 
     static string TypeElements(ProjectCatalogue catalogue) =>
         Elements(
-            catalogue.Modules
-                .SelectMany(module => module.SourceFiles
-                    .SelectMany(file => file.Facts.Types.Select(declaration => (Module: module.Name, file.Path, Declaration: declaration))))
-                .GroupBy(entry => (entry.Module, entry.Declaration.Identity))
+            catalogue.TypeGroups()
                 .OrderBy(group => group.Key.Identity, StringComparer.Ordinal)
                 .ThenBy(group => group.Key.Module, StringComparer.Ordinal)
                 .ToList(),
@@ -251,10 +248,7 @@ static class CandidateRules
             .ToList();
 
     static List<Candidate> TestPinning(ProjectCatalogue catalogue) =>
-        catalogue.Modules
-            .SelectMany(module => module.SourceFiles
-                .SelectMany(file => file.Facts.Types.Select(declaration => (Module: module.Name, Declaration: declaration))))
-            .GroupBy(entry => (entry.Module, entry.Declaration.Identity))
+        catalogue.TypeGroups()
             .Where(group => group.Any(entry => entry.Declaration.IsPublic) && ConstructionIndex.IsConcrete(group.Select(entry => entry.Declaration).ToList()) && group.Any(entry => NamesPinningBase(entry.Declaration)))
             .Select(group => (group.Key, Files: ConstructionIndex.FilesConstructing(catalogue, group.First().Declaration)))
             .Where(entry => entry.Files.Count >= PINNING_MIN_FILES)
@@ -279,10 +273,7 @@ static class CandidateRules
             .ToList();
 
     static List<Candidate> PublicByNecessity(ProjectCatalogue catalogue) =>
-        catalogue.Modules
-            .SelectMany(module => module.SourceFiles
-                .SelectMany(file => file.Facts.Types.Select(declaration => (Module: module.Name, file.Path, Declaration: declaration))))
-            .GroupBy(entry => (entry.Module, entry.Declaration.Identity))
+        catalogue.TypeGroups()
             .Where(group => group.Any(entry => entry.Declaration.IsPublic))
             .Select(group => (group.Key, Comments: NecessityComments(group.OrderBy(entry => entry.Path, StringComparer.Ordinal).ThenBy(entry => entry.Declaration.Line))))
             .Where(entry => entry.Comments.Count > 0)
@@ -411,12 +402,8 @@ static class SeamFinder
 {
     public static IReadOnlyList<Seam> Find(ProjectCatalogue catalogue)
     {
-        var declarations = catalogue.Modules
-            .SelectMany(module => module.SourceFiles
-                .SelectMany(file => file.Facts.Types.Select(declaration => (Module: module.Name, Declaration: declaration))))
-            .ToList();
-        return declarations
-            .GroupBy(entry => (entry.Module, entry.Declaration.Identity))
+        var declarations = catalogue.TypeEntries().ToList();
+        return catalogue.TypeGroups()
             .Where(group => group.Any(entry => entry.Declaration.IsPublic) && group.All(entry => !entry.Declaration.IsSealed) && group.All(entry => entry.Declaration.Kind == "class"))
             .Select(group => (group.Key, Hooks: group.Sum(entry => entry.Declaration.Hooks), Sample: group.First().Declaration))
             .Where(seam => seam.Hooks >= 1)
@@ -426,7 +413,7 @@ static class SeamFinder
             .ToList();
     }
 
-    static IReadOnlyList<string> DerivingModules(IEnumerable<(string Module, DeclaredType Declaration)> declarations, string seamModule, DeclaredType seam) =>
+    static IReadOnlyList<string> DerivingModules(IEnumerable<(string Module, string Path, DeclaredType Declaration)> declarations, string seamModule, DeclaredType seam) =>
         declarations
             .Where(entry => entry.Module != seamModule && entry.Declaration.Kind == "class" && NamesFirst(entry.Declaration, seam))
             .Select(entry => entry.Module)
@@ -527,10 +514,7 @@ static class ConstructionIndex
             .SelectMany(file => file.Facts.Constructions.Select(construction => (Construction: construction, file.Path)))
             .GroupBy(entry => entry.Construction)
             .ToDictionary(group => group.Key, group => group.Select(entry => entry.Path).Distinct(StringComparer.Ordinal).OrderBy(path => path, StringComparer.Ordinal).ToList());
-        return catalogue.Modules
-            .SelectMany(module => module.SourceFiles
-                .SelectMany(file => file.Facts.Types.Select(declaration => (Module: module.Name, Declaration: declaration))))
-            .GroupBy(entry => (entry.Module, entry.Declaration.Identity))
+        return catalogue.TypeGroups()
             .Where(group => IsConcrete(group.Select(entry => entry.Declaration).ToList()))
             .GroupBy(group => group.Key.Identity)
             .OrderBy(identities => identities.Key, StringComparer.Ordinal)
@@ -599,6 +583,13 @@ sealed record ProjectCatalogue(string Root, IReadOnlyList<ProjectEntry> Modules,
     static readonly string[] PropsFiles = ["Directory.Build.props", "src/Directory.Build.props", "tests/Directory.Build.props"];
 
     static readonly string[] FaultKindOrder = ["cycle", "unresolved", "unevaluated-property", "unparseable"];
+
+    public IEnumerable<(string Module, string Path, DeclaredType Declaration)> TypeEntries() =>
+        Modules.SelectMany(module => module.SourceFiles
+            .SelectMany(file => file.Facts.Types.Select(declaration => (Module: module.Name, file.Path, Declaration: declaration))));
+
+    public IEnumerable<IGrouping<(string Module, string Identity), (string Module, string Path, DeclaredType Declaration)>> TypeGroups() =>
+        TypeEntries().GroupBy(entry => (entry.Module, entry.Declaration.Identity));
 
     public IReadOnlyList<GraphFault> Faults(DependencyGraph graph) =>
         Modules.Concat(TestProjects)
