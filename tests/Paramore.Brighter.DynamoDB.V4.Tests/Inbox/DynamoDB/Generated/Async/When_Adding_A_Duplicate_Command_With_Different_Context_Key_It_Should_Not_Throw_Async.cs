@@ -9,7 +9,6 @@ using Xunit;
 namespace Paramore.Brighter.DynamoDB.V4.Tests.Inbox.DynamoDB.Async;
 
 [Trait("Category", "DynamoDB")]
-
 [Collection("DynamoDBInbox")]
 public class WhenAddingADuplicateCommandWithDifferentContextKeyItShouldNotThrow : IAsyncLifetime
 {

@@ -10,7 +10,6 @@ using Xunit;
 namespace Paramore.Brighter.MySQL.Tests.Inbox.Text.Sync;
 
 [Trait("Category", "MySQL")]
-
 [Collection("MySqlTextInbox")]
 public class WhenGettingACommandWithWrongContextKeyItShouldThrowRequestNotFoundException : IDisposable
 {

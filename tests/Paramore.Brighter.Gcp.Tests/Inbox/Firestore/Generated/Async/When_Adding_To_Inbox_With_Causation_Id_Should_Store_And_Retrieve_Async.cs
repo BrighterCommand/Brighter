@@ -9,7 +9,6 @@ using Xunit;
 namespace Paramore.Brighter.Gcp.Tests.Inbox.Firestore.Async;
 
 [Trait("Category", "Firestore")]
-
 [Collection("FirestoreInbox")]
 public class WhenAddingToInboxWithCausationIdShouldStoreAndRetrieveAsync : IAsyncLifetime
 {

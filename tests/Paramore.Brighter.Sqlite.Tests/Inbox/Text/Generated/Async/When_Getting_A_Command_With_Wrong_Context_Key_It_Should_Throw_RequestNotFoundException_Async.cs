@@ -10,7 +10,6 @@ using Xunit;
 namespace Paramore.Brighter.Sqlite.Tests.Inbox.Text.Async;
 
 [Trait("Category", "Sqlite")]
-
 [Collection("SqliteTextInbox")]
 public class WhenGettingACommandWithWrongContextKeyItShouldThrowRequestNotFoundException : IAsyncLifetime
 {

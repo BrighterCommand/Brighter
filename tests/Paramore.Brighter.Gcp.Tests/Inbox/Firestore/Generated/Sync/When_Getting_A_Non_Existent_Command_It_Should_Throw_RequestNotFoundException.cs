@@ -10,7 +10,6 @@ using Xunit;
 namespace Paramore.Brighter.Gcp.Tests.Inbox.Firestore.Sync;
 
 [Trait("Category", "Firestore")]
-
 [Collection("FirestoreInbox")]
 public class WhenGettingANonExistentCommandItShouldThrowRequestNotFoundException : IDisposable
 {

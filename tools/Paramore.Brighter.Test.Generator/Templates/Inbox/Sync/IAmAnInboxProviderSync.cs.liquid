@@ -47,6 +47,6 @@ public interface IAmAnInboxProviderSync
     /// <summary>
     /// Creates a new inbox instance for storing and retrieving commands.
     /// </summary>
-    /// <returns>A new <see cref="IAmAnInboxSync{T}"/u003e instance.</returns>
+    /// <returns>A new <see cref="IAmAnInboxSync"/> instance.</returns>
     IAmAnInboxSync CreateInbox();
 }

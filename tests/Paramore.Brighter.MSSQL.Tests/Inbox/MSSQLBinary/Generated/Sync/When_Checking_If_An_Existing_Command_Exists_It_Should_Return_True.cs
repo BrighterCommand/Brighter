@@ -9,7 +9,6 @@ using Xunit;
 namespace Paramore.Brighter.MSSQL.Tests.Inbox.MSSQLBinary.Sync;
 
 [Trait("Category", "MSSQL")]
-
 [Collection("MSSQLBinaryInbox")]
 public class WhenCheckingIfAnExistingCommandExistsItShouldReturnTrue : IDisposable
 {

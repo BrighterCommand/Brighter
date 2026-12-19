@@ -9,7 +9,6 @@ using Xunit;
 namespace Paramore.Brighter.MSSQL.Tests.Inbox.MSSQLBinary.Async;
 
 [Trait("Category", "MSSQL")]
-
 [Collection("MSSQLBinaryInbox")]
 public class WhenAddingToInboxWithoutCausationIdShouldReturnNullAsync : IAsyncLifetime
 {

@@ -9,7 +9,6 @@ using Xunit;
 namespace Paramore.Brighter.Sqlite.Tests.Inbox.Binary.Sync;
 
 [Trait("Category", "Sqlite")]
-
 [Collection("SqliteBinaryInbox")]
 public class WhenAddingACommandToTheInboxItCanBeRetrieved : IDisposable
 {

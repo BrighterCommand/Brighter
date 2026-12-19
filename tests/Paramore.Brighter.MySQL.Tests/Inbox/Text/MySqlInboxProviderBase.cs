@@ -1,4 +1,5 @@
 using System.Threading.Tasks;
+using System;
 using MySqlConnector;
 using Paramore.Brighter.Inbox.MySql;
 
@@ -10,7 +11,13 @@ public abstract class MySqlInboxProviderBase
 
     protected MySqlInboxProviderBase(bool binaryMessagePayload, bool jsonMessagePayload)
     {
-        Configuration = new RelationalDatabaseConfiguration(Const.DefaultConnectingString,
+        var connectionString = Environment.GetEnvironmentVariable("CONNECTION_STRING");
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString = Const.DefaultConnectingString;
+        }
+
+        Configuration = new RelationalDatabaseConfiguration(connectionString,
             databaseName: "brightertests",
             inboxTableName: $"{Const.TablePrefix}{Uuid.New():N}",
             binaryMessagePayload: binaryMessagePayload,
@@ -42,18 +49,18 @@ public abstract class MySqlInboxProviderBase
 
     public async Task CreateStoreAsync()
     {
-        using var connection = new MySqlConnection(Configuration.ConnectionString);
+        await using var connection = new MySqlConnection(Configuration.ConnectionString);
         await connection.OpenAsync();
-        using var command = connection.CreateCommand();
+        await using var command = connection.CreateCommand();
         command.CommandText = MySqlInboxBuilder.GetDDL(Configuration.InBoxTableName, Configuration.BinaryMessagePayload, Configuration.JsonMessagePayload);
         await command.ExecuteNonQueryAsync();
     }
 
     public async Task DeleteStoreAsync()
     {
-        using var connection = new MySqlConnection(Configuration.ConnectionString);
+        await using var connection = new MySqlConnection(Configuration.ConnectionString);
         await connection.OpenAsync();
-        using var command = connection.CreateCommand();
+        await using var command = connection.CreateCommand();
         command.CommandText = $"DROP TABLE {Configuration.InBoxTableName}";
         await command.ExecuteNonQueryAsync();
     }

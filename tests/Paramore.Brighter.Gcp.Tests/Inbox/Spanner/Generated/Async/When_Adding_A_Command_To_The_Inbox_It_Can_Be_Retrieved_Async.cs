@@ -9,8 +9,7 @@ using Xunit;
 namespace Paramore.Brighter.Gcp.Tests.Inbox.Spanner.Async;
 
 [Trait("Category", "Spanner")]
-
-[Collection("SpannerInbox")]
+[Collection("Spanner")]
 public class WhenAddingACommandToTheInboxItCanBeRetrieved : IAsyncLifetime
 {
     private readonly IAmAnInboxProviderAsync _inboxProvider;

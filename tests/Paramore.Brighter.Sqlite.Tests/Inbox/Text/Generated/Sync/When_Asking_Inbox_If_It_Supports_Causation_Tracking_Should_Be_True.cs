@@ -8,7 +8,6 @@ using Xunit;
 namespace Paramore.Brighter.Sqlite.Tests.Inbox.Text.Sync;
 
 [Trait("Category", "Sqlite")]
-
 [Collection("SqliteTextInbox")]
 public class WhenAskingInboxIfItSupportsCausationTrackingShouldBeTrue : IDisposable
 {

@@ -49,6 +49,6 @@ public interface IAmAnInboxProviderAsync
     /// <summary>
     /// Creates a new inbox instance for storing and retrieving commands.
     /// </summary>
-    /// <returns>A new <see cref="IAmAnInboxAsync{T}"/u003e instance.</returns>
+    /// <returns>A new <see cref="IAmAnInboxAsync"/> instance.</returns>
     IAmAnInboxAsync CreateInboxAsync();
 }

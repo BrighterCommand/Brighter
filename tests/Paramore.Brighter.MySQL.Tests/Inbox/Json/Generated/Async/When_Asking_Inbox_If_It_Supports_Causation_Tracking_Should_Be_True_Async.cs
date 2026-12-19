@@ -8,7 +8,6 @@ using Xunit;
 namespace Paramore.Brighter.MySQL.Tests.Inbox.Json.Async;
 
 [Trait("Category", "MySQL")]
-
 [Collection("MySqlJsonInbox")]
 public class WhenAskingInboxIfItSupportsCausationTrackingShouldBeTrueAsync : IAsyncLifetime
 {

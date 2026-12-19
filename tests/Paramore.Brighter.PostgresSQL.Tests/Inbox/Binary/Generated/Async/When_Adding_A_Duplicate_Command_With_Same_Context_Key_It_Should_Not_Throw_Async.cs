@@ -9,7 +9,6 @@ using Xunit;
 namespace Paramore.Brighter.PostgresSQL.Tests.Inbox.Binary.Async;
 
 [Trait("Category", "PostgresSql")]
-
 [Collection("PostgresBinaryInbox")]
 public class WhenAddingADuplicateCommandWithSameContextKeyItShouldNotThrow : IAsyncLifetime
 {

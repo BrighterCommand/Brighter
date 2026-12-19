@@ -10,7 +10,6 @@ using Xunit;
 namespace Paramore.Brighter.PostgresSQL.Tests.Inbox.Text.Async;
 
 [Trait("Category", "PostgresSql")]
-
 [Collection("PostgresTextInbox")]
 public class WhenGettingANonExistentCommandItShouldThrowRequestNotFoundException : IAsyncLifetime
 {

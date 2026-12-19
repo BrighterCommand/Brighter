@@ -1,4 +1,5 @@
 using Npgsql;
+using System;
 using Paramore.Brighter.Inbox.Postgres;
 using System.Threading.Tasks;
 
@@ -10,7 +11,13 @@ public abstract class PostgresInboxProviderBase
 
     protected PostgresInboxProviderBase(bool binaryMessagePayload, bool jsonMessagePayload)
     {
-        Configuration = new RelationalDatabaseConfiguration(Const.ConnectionString,
+        var connectionString = Environment.GetEnvironmentVariable("CONNECTION_STRING");
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString = Const.ConnectionString;
+        }
+
+        Configuration = new RelationalDatabaseConfiguration(connectionString,
             databaseName: "brightertests",
             inboxTableName: $"{Const.TablePrefix}{Uuid.New():N}",
             binaryMessagePayload: binaryMessagePayload,

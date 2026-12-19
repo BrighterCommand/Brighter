@@ -10,7 +10,6 @@ using Xunit;
 namespace Paramore.Brighter.MSSQL.Tests.Inbox.MSSQLText.Sync;
 
 [Trait("Category", "MSSQL")]
-
 [Collection("MSSQLTextInbox")]
 public class WhenGettingANonExistentCommandItShouldThrowRequestNotFoundException : IDisposable
 {

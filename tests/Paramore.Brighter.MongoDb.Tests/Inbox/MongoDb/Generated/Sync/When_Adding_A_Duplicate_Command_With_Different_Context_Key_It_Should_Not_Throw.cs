@@ -9,7 +9,6 @@ using Xunit;
 namespace Paramore.Brighter.MongoDB.Tests.Inbox.MongoDb.Sync;
 
 [Trait("Category", "MongoDB")]
-
 [Collection("MongoDbInbox")]
 public class WhenAddingADuplicateCommandWithDifferentContextKeyItShouldNotThrow : IDisposable
 {

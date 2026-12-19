@@ -10,7 +10,6 @@ using Xunit;
 namespace Paramore.Brighter.MySQL.Tests.Inbox.Json.Sync;
 
 [Trait("Category", "MySQL")]
-
 [Collection("MySqlJsonInbox")]
 public class WhenGettingANonExistentCommandItShouldThrowRequestNotFoundException : IDisposable
 {

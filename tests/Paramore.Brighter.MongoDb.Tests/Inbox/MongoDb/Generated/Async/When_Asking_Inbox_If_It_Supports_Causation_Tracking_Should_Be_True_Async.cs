@@ -8,7 +8,6 @@ using Xunit;
 namespace Paramore.Brighter.MongoDB.Tests.Inbox.MongoDb.Async;
 
 [Trait("Category", "MongoDB")]
-
 [Collection("MongoDbInbox")]
 public class WhenAskingInboxIfItSupportsCausationTrackingShouldBeTrueAsync : IAsyncLifetime
 {

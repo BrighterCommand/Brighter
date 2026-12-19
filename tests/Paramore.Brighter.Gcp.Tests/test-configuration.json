@@ -59,7 +59,7 @@
       "InboxProvider": "SpannerInboxProvider",
       "InboxProviderAsync": "SpannerInboxProvider",
       "Category": "Spanner",
-      "CollectionName": "SpannerInbox"
+      "CollectionName": "Spanner"
     }
   },
   "Outboxes": {

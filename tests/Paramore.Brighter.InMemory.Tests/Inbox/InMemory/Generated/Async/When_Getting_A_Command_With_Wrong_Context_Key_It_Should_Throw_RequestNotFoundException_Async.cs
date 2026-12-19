@@ -10,7 +10,6 @@ using Xunit;
 namespace Paramore.Brighter.InMemory.Tests.Inbox.InMemory.Async;
 
 [Trait("Category", "InMemory")]
-
 [Collection("InMemoryInbox")]
 public class WhenGettingACommandWithWrongContextKeyItShouldThrowRequestNotFoundException : IAsyncLifetime
 {

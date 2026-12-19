@@ -1,4 +1,5 @@
 using System.Threading.Tasks;
+using System;
 using Microsoft.Data.SqlClient;
 using Paramore.Brighter.Inbox.MsSql;
 using Paramore.Brighter.MsSql;
@@ -11,7 +12,13 @@ public abstract class MSSQLInboxProviderBase
 
     protected MSSQLInboxProviderBase(bool binaryMessagePayload)
     {
-        _configuration = new RelationalDatabaseConfiguration(Configuration.DefaultConnectingString,
+        var connectionString = Environment.GetEnvironmentVariable("CONNECTION_STRING");
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString = Configuration.DefaultConnectingString;
+        }
+
+        _configuration = new RelationalDatabaseConfiguration(connectionString,
             databaseName: "brightertests",
             inboxTableName: $"{Configuration.TablePrefix}{Uuid.New():N}",
             binaryMessagePayload: binaryMessagePayload);

@@ -9,7 +9,6 @@ using Xunit;
 namespace Paramore.Brighter.MySQL.Tests.Inbox.Binary.Async;
 
 [Trait("Category", "MySQL")]
-
 [Collection("MySqlBinaryInbox")]
 public class WhenAddingADuplicateCommandWithDifferentContextKeyItShouldNotThrow : IAsyncLifetime
 {

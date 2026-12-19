@@ -9,7 +9,6 @@ using Xunit;
 namespace Paramore.Brighter.Sqlite.Tests.Inbox.Binary.Async;
 
 [Trait("Category", "Sqlite")]
-
 [Collection("SqliteBinaryInbox")]
 public class WhenAddingADuplicateCommandWithSameContextKeyItShouldNotThrow : IAsyncLifetime
 {

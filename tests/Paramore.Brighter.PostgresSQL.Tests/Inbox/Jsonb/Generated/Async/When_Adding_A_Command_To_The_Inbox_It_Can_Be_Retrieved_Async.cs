@@ -9,7 +9,6 @@ using Xunit;
 namespace Paramore.Brighter.PostgresSQL.Tests.Inbox.Jsonb.Async;
 
 [Trait("Category", "PostgresSql")]
-
 [Collection("PostgresJsonbInbox")]
 public class WhenAddingACommandToTheInboxItCanBeRetrieved : IAsyncLifetime
 {

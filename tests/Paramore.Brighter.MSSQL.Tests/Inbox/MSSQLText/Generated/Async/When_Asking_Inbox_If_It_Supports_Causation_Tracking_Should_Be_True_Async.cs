@@ -8,7 +8,6 @@ using Xunit;
 namespace Paramore.Brighter.MSSQL.Tests.Inbox.MSSQLText.Async;
 
 [Trait("Category", "MSSQL")]
-
 [Collection("MSSQLTextInbox")]
 public class WhenAskingInboxIfItSupportsCausationTrackingShouldBeTrueAsync : IAsyncLifetime
 {

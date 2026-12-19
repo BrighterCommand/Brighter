@@ -8,7 +8,6 @@ using Xunit;
 namespace Paramore.Brighter.DynamoDB.Tests.Inbox.DynamoDB.Async;
 
 [Trait("Category", "DynamoDB")]
-
 [Collection("DynamoDBInbox")]
 public class WhenAskingInboxIfItSupportsCausationTrackingShouldBeTrueAsync : IAsyncLifetime
 {

@@ -9,8 +9,7 @@ using Xunit;
 namespace {{ Namespace }}.Inbox{{ Prefix }}.Sync;
 {% if Category != null %}
 [Trait("Category", "{{Category}}")]{% endif %}
-{% if CollectionName != null %}
-[Collection("{{CollectionName}}")]{% endif %}
+{% if CollectionName != null %}[Collection("{{CollectionName}}")]{% endif %}
 public class WhenAddingToInboxWithoutCausationIdShouldReturnNull : IDisposable
 {
     private readonly {{ InboxProvider }} _inboxProvider;

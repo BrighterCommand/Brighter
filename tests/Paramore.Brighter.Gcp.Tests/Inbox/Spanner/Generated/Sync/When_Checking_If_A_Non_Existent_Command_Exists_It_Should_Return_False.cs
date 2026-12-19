@@ -9,8 +9,7 @@ using Xunit;
 namespace Paramore.Brighter.Gcp.Tests.Inbox.Spanner.Sync;
 
 [Trait("Category", "Spanner")]
-
-[Collection("SpannerInbox")]
+[Collection("Spanner")]
 public class WhenCheckingIfANonExistentCommandExistsItShouldReturnFalse : IDisposable
 {
     private readonly IAmAnInboxProviderSync _inboxProvider;

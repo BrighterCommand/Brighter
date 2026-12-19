@@ -10,7 +10,6 @@ using Xunit;
 namespace Paramore.Brighter.PostgresSQL.Tests.Inbox.Binary.Sync;
 
 [Trait("Category", "PostgresSql")]
-
 [Collection("PostgresBinaryInbox")]
 public class WhenGettingANonExistentCommandItShouldThrowRequestNotFoundException : IDisposable
 {

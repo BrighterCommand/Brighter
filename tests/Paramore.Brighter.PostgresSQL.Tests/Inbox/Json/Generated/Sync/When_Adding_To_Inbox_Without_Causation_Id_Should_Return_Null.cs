@@ -9,7 +9,6 @@ using Xunit;
 namespace Paramore.Brighter.PostgresSQL.Tests.Inbox.Json.Sync;
 
 [Trait("Category", "PostgresSql")]
-
 [Collection("PostgresJsonInbox")]
 public class WhenAddingToInboxWithoutCausationIdShouldReturnNull : IDisposable
 {

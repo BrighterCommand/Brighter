@@ -8,7 +8,6 @@ using Xunit;
 namespace Paramore.Brighter.PostgresSQL.Tests.Inbox.Text.Sync;
 
 [Trait("Category", "PostgresSql")]
-
 [Collection("PostgresTextInbox")]
 public class WhenAskingInboxIfItSupportsCausationTrackingShouldBeTrue : IDisposable
 {

@@ -1,4 +1,5 @@
 using System.Threading.Tasks;
+using System;
 using Microsoft.Data.Sqlite;
 using Paramore.Brighter.Inbox.Sqlite;
 
@@ -10,7 +11,13 @@ public abstract class SqliteInboxProviderBase
 
     protected SqliteInboxProviderBase(bool binaryMessagePayload)
     {
-        Configuration = new RelationalDatabaseConfiguration(Tests.Configuration.ConnectionString,
+        var connectionString = Environment.GetEnvironmentVariable("CONNECTION_STRING");
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            connectionString = Tests.Configuration.ConnectionString;
+        }
+
+        Configuration = new RelationalDatabaseConfiguration(connectionString,
             databaseName: "brightertests",
             inboxTableName: $"{Tests.Configuration.TablePrefix}{Uuid.New():N}",
             binaryMessagePayload: binaryMessagePayload);

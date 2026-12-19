@@ -10,8 +10,7 @@ using Xunit;
 namespace Paramore.Brighter.Gcp.Tests.Inbox.Spanner.Async;
 
 [Trait("Category", "Spanner")]
-
-[Collection("SpannerInbox")]
+[Collection("Spanner")]
 public class WhenGettingACommandWithWrongContextKeyItShouldThrowRequestNotFoundException : IAsyncLifetime
 {
     private readonly IAmAnInboxProviderAsync _inboxProvider;

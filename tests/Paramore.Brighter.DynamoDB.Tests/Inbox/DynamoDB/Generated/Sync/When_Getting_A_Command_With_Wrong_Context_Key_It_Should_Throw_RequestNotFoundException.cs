@@ -10,7 +10,6 @@ using Xunit;
 namespace Paramore.Brighter.DynamoDB.Tests.Inbox.DynamoDB.Sync;
 
 [Trait("Category", "DynamoDB")]
-
 [Collection("DynamoDBInbox")]
 public class WhenGettingACommandWithWrongContextKeyItShouldThrowRequestNotFoundException : IDisposable
 {

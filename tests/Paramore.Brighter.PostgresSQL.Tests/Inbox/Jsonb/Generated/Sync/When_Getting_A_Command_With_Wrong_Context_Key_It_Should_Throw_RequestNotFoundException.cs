@@ -10,7 +10,6 @@ using Xunit;
 namespace Paramore.Brighter.PostgresSQL.Tests.Inbox.Jsonb.Sync;
 
 [Trait("Category", "PostgresSql")]
-
 [Collection("PostgresJsonbInbox")]
 public class WhenGettingACommandWithWrongContextKeyItShouldThrowRequestNotFoundException : IDisposable
 {
