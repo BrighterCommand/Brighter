@@ -2814,7 +2814,7 @@ None. Two items were ruled before this list was approved:
   - Note: every row must still fail under its recorded mutation; spot-check two.
   - Depends on: T25.29, the last Phase 25 task that edits `modules_api_diff_tests.cs`, and T25.32, whose overlap check runs first. Phase 25 adds twenty-one case rows, the `warnings` block comparison in `CaseCandidatesFailures`, and four determinism rows, so the cited lines move and the helpers have new callers. Find the code by its content (S4).
 
-- [ ] **STRUCTURAL: T24.11 — Extract `RunMeasured` and `EvidenceFailures` to remove Duplicated Code in `modules_measure_tests.cs`**
+- [x] **STRUCTURAL: T24.11 — Extract `RunMeasured` and `EvidenceFailures` to remove Duplicated Code in `modules_measure_tests.cs`**
   - Smell: Duplicated Code — `.claude/commands/refactor/modules_measure_tests.cs:1269-1819` (about 25 lines of run-and-parse per row; the parse failure text 41 times; `CandidatesUsingAndQualifiedFailures` has lost its empty-stdout check)
   - Refactoring: Extract Function
   - Run with: `/refactor:tidy-first extract RunMeasured and EvidenceFailures helpers in modules_measure_tests.cs so every row gets the same exit, stdout and parse checks`
