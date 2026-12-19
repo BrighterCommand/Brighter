@@ -2802,7 +2802,7 @@ None. Two items were ruled before this list was approved:
   - Refactoring: Extract Function
   - Run with: `/refactor:tidy-first share SourceFileFilter.DirectoryOf with DifferingLines and extract EnterNamespace in DeclarationScanner.Scan`
 
-- [ ] **STRUCTURAL: T24.9 — Share the declaration generator to remove Duplicated Code in `modules_measure_tests.cs`**
+- [x] **STRUCTURAL: T24.9 — Share the declaration generator to remove Duplicated Code in `modules_measure_tests.cs`**
   - Smell: Duplicated Code — `.claude/commands/refactor/modules_measure_tests.cs:2834-2839` vs `2950-2953`; `2908-2926`
   - Refactoring: Extract Function, Move Function
   - Run with: `/refactor:tidy-first share one public/internal declaration generator between CandidatesGenerator and FixtureMaterialiser and move types generation into its own generator`
