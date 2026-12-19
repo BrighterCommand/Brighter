@@ -5,7 +5,7 @@ usage() {
     cat <<'HELP'
 Usage: ./tools/mongodb-ttl-validation/run.sh [--ttl-only] [--keep]
 
-Runs the TTL regressions and full MongoDB suite on .NET 9 and .NET 10 in Docker.
+Runs the TTL regressions and full MongoDB suite on .NET 10 and .NET 11 in Docker.
   --ttl-only  Run only MongoDbCollectionTtlIndexTests on both frameworks.
   --keep      Keep this run's databases for inspection; cleanup.sh is saved with results.
   --help      Show this help.
