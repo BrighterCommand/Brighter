@@ -26,10 +26,7 @@ public class WhenGatesRetiredShouldLeaveNoBranchKeyedOnTheThreeGates : IDisposab
         var factory = LoggerFactory.Create(builder => builder.AddConsole());
         _logger = factory.CreateLogger<Generators.MessagingGatewayGenerator>();
 
-        _repoRoot = FindRepoRoot(AppContext.BaseDirectory)
-            ?? throw new InvalidOperationException(
-                "Could not locate repo root from AppContext.BaseDirectory. " +
-                "Expected to walk up and find 'tests/Paramore.Brighter.Kafka.Tests'.");
+        _repoRoot = TestRepository.FindRepoRoot();
     }
 
     [Fact]
@@ -221,20 +218,5 @@ public class WhenGatesRetiredShouldLeaveNoBranchKeyedOnTheThreeGates : IDisposab
         {
             Directory.Delete(_testDirectory, true);
         }
-    }
-
-    // ── Helpers ──────────────────────────────────────────────────────────────
-
-    private static string? FindRepoRoot(string startDir)
-    {
-        var dir = new DirectoryInfo(startDir);
-        while (dir != null)
-        {
-            var marker = Path.Combine(dir.FullName, "tests", "Paramore.Brighter.Kafka.Tests");
-            if (Directory.Exists(marker))
-                return dir.FullName;
-            dir = dir.Parent;
-        }
-        return null;
     }
 }

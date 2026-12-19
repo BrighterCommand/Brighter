@@ -233,7 +233,7 @@ namespace Paramore.Brighter.MessageScheduler.TickerQ
                 Id = parseSchedulerId(id),
                 ExecutionTime = at.UtcDateTime,
                 Function = nameof(BrighterTickerQSchedulerJob.FireSchedulerRequestAsync),
-                Request = TickerHelper.CreateTickerRequest<string>(tickerRequest),
+                Request = TickerHelper.CreateTickerRequest(new SchedulerPayload(tickerRequest)),
             };
             return ticker;
         }
@@ -248,7 +248,7 @@ namespace Paramore.Brighter.MessageScheduler.TickerQ
                 Id = parseSchedulerId(id),
                 ExecutionTime = at.UtcDateTime,
                 Function = nameof(BrighterTickerQSchedulerJob.FireSchedulerMessageAsync),
-                Request = TickerHelper.CreateTickerRequest<string>(tickerRequest),
+                Request = TickerHelper.CreateTickerRequest(new SchedulerPayload(tickerRequest)),
             };
             return ticker;
         }

@@ -50,6 +50,32 @@ approval.
 After your last write, run `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --current` again, and apply the same test for a tooling fault as above. If it passes, print the next-step line, built from `next` in this second report. If it fails, print the tooling-fault message in place of the next-step line. Undo no write.
 <!-- routing-text:closing-instructions:end -->
 
+Then print the advice that does not depend on the route, for the step just approved. It is printed
+after the next-step line and never replaces it. Do **not** run any command named in it yourself.
+
+- **`steps[{step}].kind` is `design`**:
+  - If more ADRs are still needed, they run `{known_kinds.design.producer} [another-focus-area]` first.
+  - There is **one** task list (`tasks.md`) and **one** route to it. What used to be a fork in
+    the artifacts is now a **gear** selected at implementation time, and changeable as they go
+    ([ADR 0071](../../../docs/adr/0071-tdd-review-gear.md)), so there is nothing to choose here.
+    Mention both drivers so the user knows what is coming, but do not ask them to commit to one:
+    - `/spec:implement` — one task at a time, on **sonnet**. Red → **user approval** → Green →
+      Refactor. The approval gate is armed by default (`review-before`).
+    - `/spec:ralph-implement` — a self-driving unattended loop over the **same** `tasks.md`, on
+      **opus** with auto mode, delegating each task to a **sonnet** sub-agent. Always
+      `review-after`.
+  - Shift gear with `/spec:gear` at any point, in either direction, without regenerating or
+    abandoning anything.
+- **`steps[{step}].kind` is `tasks`**:
+  - Follow TDD: write tests first, then code.
+  - The gate is armed by default; `/spec:gear` shifts it, scoped to this spec and optionally to
+    one section of `tasks.md`.
+  - Approving `tasks.md` freezes its **content**. Checkbox state (`[ ]` → `[x]`/`[!]`) is progress
+    bookkeeping and both drivers write it; rewording, adding, removing or reordering tasks after
+    this point needs a fresh review.
+
+A step of any other kind has no route-independent advice. The report of what was approved, and the reminder to commit it, come from the `design` sub-flow, not from this command.
+
 The provenance line is appended with these commands.
 
 <!-- routing-text:provenance-commands:begin -->
@@ -81,6 +107,10 @@ The templates this command prints:
 | Step approved | every approver | ``Approved step `{step}` on flow `{flow}`: {steps[step].marker} gained a provenance line.`` |
 
 <!-- routing-text:templates:end -->
+
+## Amending an approved tasks.md
+
+`.tasks-approved` freezes the **content** of `tasks.md` against unreviewed change. Checkbox state (`[ ]` → `[x]`/`[!]`) is progress bookkeeping and both drivers write it. Rewording, adding, removing or reordering tasks after approval needs the owner's approval of that specific amendment, expected when implementation, a refactoring or a review shows the list is wrong. Draft the amendment, get approval, and say in the amending commit that the owner approved it; `.tasks-approved` stays. A large rework still warrants a fresh `/spec:review tasks`. An unattended `/spec:ralph-implement` run never amends the list: it marks a wrong task `[!]`.
 
 ## Examples
 

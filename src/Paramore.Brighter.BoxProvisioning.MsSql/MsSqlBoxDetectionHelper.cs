@@ -62,19 +62,17 @@ public class MsSqlBoxDetectionHelper :
     {
         using var command = connection.CreateCommand();
         if (transaction != null) command.Transaction = transaction;
+        // Scanning the catalog here can deadlock with concurrent DDL on unrelated box tables.
         command.CommandText = @"
-SELECT COUNT(1) FROM sys.tables t
-INNER JOIN sys.schemas s ON t.schema_id = s.schema_id
-WHERE t.name = @TableName AND s.name = @SchemaName";
+SELECT CASE WHEN OBJECT_ID(QUOTENAME(@SchemaName) + N'.' + QUOTENAME(@TableName), N'U') IS NULL THEN 0 ELSE 1 END";
         command.Parameters.AddWithValue("@TableName", tableName);
         command.Parameters.AddWithValue("@SchemaName", schemaName ?? DefaultSchemaName);
 
         var raw = await command.ExecuteScalarAsync(cancellationToken);
-        var count = raw is int i
-            ? i
+        return raw is int exists
+            ? exists == 1
             : throw new InvalidOperationException(
-                $"DoesTableExistAsync: COUNT(1) over sys.tables for '{schemaName ?? DefaultSchemaName}.{tableName}' returned null.");
-        return count > 0;
+                $"DoesTableExistAsync: Table lookup for '{schemaName ?? DefaultSchemaName}.{tableName}' returned null.");
     }
 
     /// <summary>
@@ -217,6 +215,7 @@ WHERE [BoxTableName] = @BoxTableName AND [SchemaName] = @SchemaName";
     {
         BoxType.Outbox => "HeaderBag",
         BoxType.Inbox => "CommandBody",
+        BoxType.TrippedTopics => "TripTime",
         _ => throw new ArgumentOutOfRangeException(nameof(boxType), boxType, "Unknown BoxType")
     };
 

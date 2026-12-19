@@ -20,12 +20,11 @@ public class RmqClassicMessageGatewayProvider
     private static readonly Uri s_amqpUri = new("amqp://guest:guest@localhost:5672/%2f");
     private readonly RmqMessagingGatewayConnection _connection;
 
-    // Default configurations exercise scheduler delegation. Native variants use the plugin
-    // broker and never install a scheduler.
+    // Ordinary delayed publishes use the scheduler in both broker fixtures.
     private ConformanceHarnessMessageScheduler? _scheduler;
 
     private ConformanceHarnessMessageScheduler? Scheduler =>
-        _connection.Exchange!.SupportDelay ? null : _scheduler ??= new ConformanceHarnessMessageScheduler(RepublishToRmq);
+        _scheduler ??= new ConformanceHarnessMessageScheduler(RepublishToRmq);
 
     // The only part of scheduling that is RMQ's: build a producer, send, and hand it back for the
     // scheduler to dispose.
@@ -44,7 +43,7 @@ public class RmqClassicMessageGatewayProvider
             AmpqUri = new AmqpUriSpecification(nativeDelay
                 ? new Uri(Environment.GetEnvironmentVariable("RMQ_NATIVE_DELAY_URI") ?? "amqp://guest:guest@localhost:5673/%2f")
                 : s_amqpUri),
-            Exchange = new Exchange(nativeDelay ? "paramore.brighter.gentest.exchange.native" : "paramore.brighter.gentest.exchange", durable: nativeDelay, supportDelay: nativeDelay),
+            Exchange = new Exchange(nativeDelay ? "paramore.brighter.gentest.exchange.native" : "paramore.brighter.gentest.exchange", durable: nativeDelay),
             DeadLetterExchange = new Exchange("paramore.brighter.gentest.exchange.dlq"),
         };
     }

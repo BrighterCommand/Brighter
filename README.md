@@ -26,7 +26,7 @@
 
 ## Prerequisites
 
-- **.NET 8.0 or later** - Brighter targets .NET 8, 9, and 10
+- **.NET 10.0 or later** - Brighter targets .NET 10 and 11, and .NET Standard 2.0 for many packages. Building Brighter itself needs the .NET 11 SDK
 - **IDE** - Visual Studio 2022+, VS Code, or JetBrains Rider
 - **Docker** (optional) - For running message brokers and databases locally during development
 
@@ -251,6 +251,8 @@ Brighter implements the [Outbox pattern](https://brightercommand.gitbook.io/para
 - Redis Streams
 - PostgreSQL & MSSQL (as message transports)
 - In-Memory (for testing)
+
+To customize how a gateway sends or receives a partner's headers and payload, see [User-defined wire message mapping](docs/guides/wire-message-mapping.md).
 
 ## Use Cases
 

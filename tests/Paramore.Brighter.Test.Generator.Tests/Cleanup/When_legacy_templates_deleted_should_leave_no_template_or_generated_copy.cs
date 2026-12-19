@@ -1,4 +1,3 @@
-using System;
 using System.IO;
 using System.Linq;
 using Xunit;
@@ -38,10 +37,7 @@ public class WhenLegacyTemplatesDeletedShouldLeaveNoTemplateOrGeneratedCopy
 
     public WhenLegacyTemplatesDeletedShouldLeaveNoTemplateOrGeneratedCopy()
     {
-        _repoRoot = FindRepoRoot(AppContext.BaseDirectory)
-            ?? throw new InvalidOperationException(
-                "Could not locate repo root from AppContext.BaseDirectory. " +
-                "Expected to walk up and find 'tests/Paramore.Brighter.Kafka.Tests'.");
+        _repoRoot = TestRepository.FindRepoRoot();
 
         _templateRoot = Path.Combine(
             _repoRoot, "tools", "Paramore.Brighter.Test.Generator",
@@ -129,22 +125,9 @@ public class WhenLegacyTemplatesDeletedShouldLeaveNoTemplateOrGeneratedCopy
 
     private static bool NameImpliesDelayedRequeue(string baseName) =>
         DELAYED_REQUEUE_NAME_INDICATORS
-            .Any(indicator => baseName.Contains(indicator, StringComparison.OrdinalIgnoreCase));
+            .Any(indicator => baseName.Contains(indicator, System.StringComparison.OrdinalIgnoreCase));
 
     // File-level content, not individual call sites: a file that calls Requeue and mentions TimeSpan conforms.
     private static bool CallsRequeueWithoutTimeSpan(string content) =>
         (content.Contains("Requeue(") || content.Contains("RequeueAsync(")) && !content.Contains("TimeSpan");
-
-    private static string? FindRepoRoot(string startDir)
-    {
-        var dir = new DirectoryInfo(startDir);
-        while (dir != null)
-        {
-            var marker = Path.Combine(dir.FullName, "tests", "Paramore.Brighter.Kafka.Tests");
-            if (Directory.Exists(marker))
-                return dir.FullName;
-            dir = dir.Parent;
-        }
-        return null;
-    }
 }

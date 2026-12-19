@@ -1,4 +1,3 @@
-#if NET9_0
 using System;
 using FakeItEasy;
 using Microsoft.EntityFrameworkCore;
@@ -26,4 +25,3 @@ public class MySqlEntityFrameworkTransactionProviderRollbackTests
         Assert.Throws<InvalidOperationException>(() => provider.Rollback());
     }
 }
-#endif

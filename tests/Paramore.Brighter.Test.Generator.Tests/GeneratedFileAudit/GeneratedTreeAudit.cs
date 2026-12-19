@@ -48,8 +48,9 @@ namespace Paramore.Brighter.Test.Generator.Tests.GeneratedFileAudit;
 /// <para>
 /// The expected set comes from the generators themselves, through
 /// <see cref="Generators.OutboxGenerator.Plan"/>,
-/// <see cref="Generators.MessagingGatewayGenerator.Plan"/> and
-/// <see cref="Generators.GatewayConformanceGenerator.Plan"/>, rather than from a description of them
+/// <see cref="Generators.MessagingGatewayGenerator.Plan"/>,
+/// <see cref="Generators.GatewayConformanceGenerator.Plan"/> and
+/// <see cref="Generators.TrippedTopicStoreGenerator.Plan"/>, rather than from a description of them
 /// kept here that would have to be kept in step.
 /// </para>
 /// <para>
@@ -66,7 +67,6 @@ namespace Paramore.Brighter.Test.Generator.Tests.GeneratedFileAudit;
 public sealed class GeneratedTreeAudit
 {
     private const string GENERATED_FOLDER_NAME = "Generated";
-    private const string SOLUTION_FILE_NAME = "Brighter.slnx";
 
     private static readonly string[] s_buildOutputFolderNames = ["bin", "obj"];
 
@@ -75,8 +75,8 @@ public sealed class GeneratedTreeAudit
         Expected = expected;
         OnDisk = onDisk;
 
-        Orphans = Sorted(onDisk.Except(expected, StringComparer.Ordinal));
-        Missing = Sorted(expected.Except(onDisk, StringComparer.Ordinal));
+        Orphans = AuditSupport.Sorted(onDisk.Except(expected, StringComparer.Ordinal));
+        Missing = AuditSupport.Sorted(expected.Except(onDisk, StringComparer.Ordinal));
     }
 
     /// <summary>
@@ -124,22 +124,13 @@ public sealed class GeneratedTreeAudit
     /// <exception cref="InvalidOperationException">The folder could not be found.</exception>
     public static string LocateTestsRoot()
     {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory);
-             directory != null;
-             directory = directory.Parent)
+        var testsRoot = Path.Combine(TestRepository.FindRepoRoot(), "tests");
+        if (!Directory.Exists(testsRoot))
         {
-            var testsRoot = Path.Combine(directory.FullName, "tests");
-            if (File.Exists(Path.Combine(directory.FullName, SOLUTION_FILE_NAME))
-                && Directory.Exists(testsRoot))
-            {
-                return testsRoot;
-            }
+            throw new InvalidOperationException($"Could not find the repository's tests folder at {testsRoot}.");
         }
 
-        throw new InvalidOperationException(
-            $"Could not locate the repository's tests folder by walking up from " +
-            $"{AppContext.BaseDirectory}; expected to find a directory holding both " +
-            $"{SOLUTION_FILE_NAME} and a tests folder.");
+        return testsRoot;
     }
 
     private static IReadOnlySet<string> ExpectedFilesUnder(string testsRoot)
@@ -150,6 +141,8 @@ public sealed class GeneratedTreeAudit
             NullLogger<Generators.MessagingGatewayGenerator>.Instance);
         var gatewayConformanceGenerator = new Generators.GatewayConformanceGenerator(
             NullLogger<Generators.GatewayConformanceGenerator>.Instance);
+        var trippedTopicStoreGenerator = new Generators.TrippedTopicStoreGenerator(
+            NullLogger<Generators.TrippedTopicStoreGenerator>.Instance);
 
         var expected = new HashSet<string>(StringComparer.Ordinal);
         foreach (var projectFolder in Directory.EnumerateDirectories(testsRoot))
@@ -170,6 +163,7 @@ public sealed class GeneratedTreeAudit
             expected.UnionWith(outboxGenerator.Plan(configuration)
                 .Concat(messagingGatewayGenerator.Plan(configuration))
                 .Concat(gatewayConformanceGenerator.Plan(configuration))
+                .Concat(trippedTopicStoreGenerator.Plan(configuration))
                 .Select(plannedFile => Path.GetFullPath(plannedFile.DestinationPath))
                 .Where(path => IsUnderAGeneratedFolder(path, testsRoot)));
         }
@@ -238,7 +232,4 @@ public sealed class GeneratedTreeAudit
     private static string[] Segments(string path) =>
         path.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
             StringSplitOptions.RemoveEmptyEntries);
-
-    private static IReadOnlyList<string> Sorted(IEnumerable<string> paths) =>
-        paths.OrderBy(path => path, StringComparer.Ordinal).ToList();
 }

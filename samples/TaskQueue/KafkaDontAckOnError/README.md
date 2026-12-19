@@ -24,7 +24,7 @@ On **RabbitMQ**, "don't ack" sends an explicit `BasicNack(deliveryTag, requeue: 
 
 ## Prerequisites
 
-- .NET 9.0 SDK
+- .NET 10.0 SDK
 - Docker and Docker Compose (for running Kafka)
 
 ## Running the Sample

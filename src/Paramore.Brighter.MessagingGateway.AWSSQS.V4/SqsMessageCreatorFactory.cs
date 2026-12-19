@@ -25,13 +25,13 @@ namespace Paramore.Brighter.MessagingGateway.AWSSQS.V4;
 
 internal sealed class SqsMessageCreatorFactory
 {
-    public static ISqsMessageCreator Create(bool rawMessageDelivery)
+    public static ISqsMessageCreator Create(bool rawMessageDelivery, SqsSubscription? subscription = null)
     {
         if (rawMessageDelivery)
         {
-            return new SqsMessageCreator();
+            return new SqsMessageCreator(subscription);
         }
 
-        return new SqsInlineMessageCreator();
+        return new SqsInlineMessageCreator(subscription);
     }
 }

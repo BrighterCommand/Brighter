@@ -1,0 +1,24 @@
+{
+  "run": ["--definition", "r14-r17-order"],
+  "flows": "flows-rules",
+  "exit": 0,
+  "report": {
+    "schema_version": 1,
+    "mode": "definition",
+    "flow": { "name": "r14-r17-order", "source": "definition", "definition_present": true },
+    "valid": false,
+    "violations": [
+      {
+        "rule": "R14",
+        "code": "hand-off-not-implement",
+        "message": "The hand-off is /spec:status, not /spec:implement."
+      },
+      {
+        "rule": "R17",
+        "code": "tasks-without-inputs",
+        "step": "tasks",
+        "message": "/spec:tasks produces the tasks step, tasks, but the slip has no requirements or design step for it to break down."
+      }
+    ]
+  }
+}

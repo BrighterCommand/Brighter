@@ -1,7 +1,7 @@
 # MongoDB TTL validation
 
 Run the local working tree against MongoDB 7 in Docker, including uncommitted
-changes. The runner includes the .NET 10 SDK and .NET 9 runtime; no host .NET
+changes. The runner includes the .NET 11 SDK and .NET 10 runtime; no host .NET
 installation is needed. Use Docker Desktop or Docker Engine with a recent
 Compose v2+ plugin. The first run needs internet access to download images and
 restore NuGet packages.
@@ -19,7 +19,7 @@ From the repository root:
 
 This builds the MongoDB library for all its target frameworks, then runs the TTL
 test class and the complete `Paramore.Brighter.MongoDb.Tests` project on both
-`net9.0` and `net10.0`. Failures produce a nonzero exit code. Test failures on one
+`net10.0` and `net11.0`. Failures produce a nonzero exit code. Test failures on one
 framework do not prevent the other framework from running. Image, startup,
 restore, and library-build failures stop the run.
 
@@ -45,7 +45,7 @@ artifacts/mongodb-ttl/<run-id>/
 It contains:
 
 - `summary.tsv`: test-suite results for each framework, after restore/build succeeds.
-- `net9.0/` and `net10.0/`: console output and TRX results for each suite.
+- `net10.0/` and `net11.0/`: console output and TRX results for each suite.
 - `run.log`, `restore.log`, and `library-build.log`: runner and build diagnostics.
 - `image-build.log`, `startup.log`, and `mongodb.log`: Docker and database diagnostics.
 - `dotnet-info.log`, `images.txt`, and `compose.resolved.yaml`: environment details.

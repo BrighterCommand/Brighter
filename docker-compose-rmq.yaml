@@ -1,11 +1,7 @@
 version: '3.8'
 
 services:
-  # Stock image, not brightercommand/rabbitmq:*-management-delay. The delayed-message-exchange plugin
-  # is being retired upstream and the suite never used it: the RMQ providers present a plain exchange
-  # so RmqMessageProducer reports DelaySupported == false and routes a non-zero delay to
-  # IAmAMessageProducer.Scheduler, which is the path the conformance tests exercise.
-  #
+  # Both ordinary transport and native requeue tests use stock RabbitMQ.
   # Matches the image rabbitmq-async-ci runs. Note that rabbitmq-sync-ci is on rabbitmq:3.13-management,
   # so this file does not mirror that job: a sync-only failure in CI may not reproduce against this
   # broker. The 4.2 pin is deliberate - RabbitMQ 4.3 rejects the transient non-exclusive queues the

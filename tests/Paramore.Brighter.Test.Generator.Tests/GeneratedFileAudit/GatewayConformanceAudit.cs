@@ -25,7 +25,6 @@ THE SOFTWARE. */
 
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using Paramore.Brighter.Test.Generator.Configuration;
 
@@ -107,23 +106,13 @@ public sealed class GatewayConformanceAudit
     public static GatewayConformanceAudit Of(
         IEnumerable<string> gatewayNamespaces, IEnumerable<GatewayConfigurationEntry> configuredSubjects)
     {
-        var namingCount = gatewayNamespaces
-            .Distinct(StringComparer.Ordinal)
-            .ToDictionary(gateway => gateway, _ => 0, StringComparer.Ordinal);
+        var namingCount = AuditSupport.ExactNamespaceNamingCount(
+            gatewayNamespaces, configuredSubjects.Select(entry => entry.SubscriptionType));
 
-        foreach (var entry in configuredSubjects)
-        {
-            var namedGateway = ContainingNamespace(entry.SubscriptionType);
-            if (namingCount.ContainsKey(namedGateway))
-            {
-                namingCount[namedGateway]++;
-            }
-        }
-
-        var auditedGateways = Sorted(namingCount.Keys);
-        var unconfigured = Sorted(namingCount.Where(count => count.Value == 0).Select(count => count.Key));
+        var auditedGateways = AuditSupport.Sorted(namingCount.Keys);
+        var unconfigured = AuditSupport.Sorted(namingCount.Where(count => count.Value == 0).Select(count => count.Key));
         var configuredMoreThanOnce =
-            Sorted(namingCount.Where(count => count.Value > 1).Select(count => count.Key));
+            AuditSupport.Sorted(namingCount.Where(count => count.Value > 1).Select(count => count.Key));
 
         return new GatewayConformanceAudit(auditedGateways, unconfigured, configuredMoreThanOnce);
     }
@@ -142,37 +131,14 @@ public sealed class GatewayConformanceAudit
     /// <returns>The audit of the real repository tree.</returns>
     public static GatewayConformanceAudit OfRepository(string testsRoot)
     {
-        var repositoryRoot = Path.GetDirectoryName(testsRoot)
-            ?? throw new InvalidOperationException(
-                $"Could not determine the repository root from tests folder {testsRoot}.");
-        var srcRoot = Path.Combine(repositoryRoot, "src");
+        var gatewayNamespaces = AuditSupport.SourceDirectoryNames(testsRoot, "Paramore.Brighter.MessagingGateway.*");
 
-        var gatewayNamespaces = Directory
-            .EnumerateDirectories(srcRoot, "Paramore.Brighter.MessagingGateway.*")
-            .Select(Path.GetFileName)!;
-
-        var configuredSubjects = Directory.EnumerateDirectories(testsRoot)
-            .Select(projectFolder => (
-                projectFolder,
-                configurationFile: Path.Combine(
-                    projectFolder, TestConfigurationLoader.ConfigurationFileName)))
-            .Where(project => File.Exists(project.configurationFile))
-            .Select(project => TestConfigurationLoader.Load(
-                project.configurationFile, defaultDestinationFolder: project.projectFolder))
-            .Select(configuration => configuration?.GatewayConformance)
+        var configuredSubjects = AuditSupport.LoadEveryTestConfiguration(testsRoot)
+            .Select(configuration => configuration.GatewayConformance)
             .Where(gatewayConformance => gatewayConformance != null)
             .Select(gatewayConformance => new GatewayConfigurationEntry(
                 gatewayConformance!.SubscriptionType, gatewayConformance.AdditionalExpectedSubjects));
 
-        return Of(gatewayNamespaces!, configuredSubjects);
+        return Of(gatewayNamespaces, configuredSubjects);
     }
-
-    private static string ContainingNamespace(string fullyQualifiedTypeName)
-    {
-        var lastDot = fullyQualifiedTypeName.LastIndexOf('.');
-        return lastDot < 0 ? string.Empty : fullyQualifiedTypeName[..lastDot];
-    }
-
-    private static IReadOnlyList<string> Sorted(IEnumerable<string> values) =>
-        values.OrderBy(value => value, StringComparer.Ordinal).ToList();
 }
