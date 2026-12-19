@@ -55,6 +55,7 @@ public partial class SqsMessageConsumer : IAmAMessageConsumerSync, IAmAMessageCo
     private readonly RoutingKey? _invalidMessageRoutingKey;
     private readonly OnMissingChannel _makeChannels;
     private readonly bool _rawMessageDelivery;
+    internal SqsSubscription? WireSubscription { get; set; }
     private readonly SqsAttributes _queueAttributes;
     private readonly Message _noopMessage = new Message();
     private readonly Lazy<SqsMessageProducer?>? _deadLetterProducer;
@@ -317,7 +318,7 @@ public partial class SqsMessageConsumer : IAmAMessageConsumerSync, IAmAMessageCo
         var messages = new Message[sqsMessages.Length];
         for (int i = 0; i < sqsMessages.Length; i++)
         {
-            var message = SqsMessageCreatorFactory.Create(_rawMessageDelivery).CreateMessage(sqsMessages[i]);
+            var message = SqsMessageCreatorFactory.Create(_rawMessageDelivery, WireSubscription).CreateMessage(sqsMessages[i]);
             Log.ReceivedMessageFromQueue(s_logger, _queueName, Environment.NewLine, JsonSerializer.Serialize(message, JsonSerialisationOptions.Options));
             messages[i] = message;
         }

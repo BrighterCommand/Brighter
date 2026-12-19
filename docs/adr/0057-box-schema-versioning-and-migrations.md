@@ -340,7 +340,7 @@ The advisory-lock primitive that wraps the runner's chain (§3, §5a) is exposed
 - SQLite is **exempt** from the abstraction — it has no advisory lock; serialization is provided by `BEGIN IMMEDIATE`'s writer slot (per §5 table). The runner's existing `BeginImmediateWithRetryAsync` handles `SQLITE_BUSY` retry directly; introducing an `ISqliteAdvisoryLock` would invent a primitive that does not exist in the database.
 - Spanner is **exempt** — degenerate runner per §6, no concurrency primitive of its own.
 
-**Constructor injection (additive)**: each runner ctor gains two optional parameters — `I*AdvisoryLock? advisoryLock = null` (default: `new *AdvisoryLock()`) and `ILogger? logger = null` (default: `ApplicationLogging.CreateLogger<*BoxMigrationRunner>()`). Both are non-breaking additions; existing call sites continue to compile and run with default behaviour. The DI extensions (`UseBoxProvisioning`) do not register the abstractions — operators wanting custom impls construct the runner explicitly. This matches the existing wiring approach for `IAmABoxMigrationRunner` itself.
+**Constructor injection.** Runners with an advisory lock accept an optional lock implementation and create the backend default when it is omitted. Relational provisioners, migration runners and the PostgreSQL detection helper accept an optional `ILogger`. The `UseBoxProvisioning` registrations resolve each component’s logger from the host so separate hosts in one process can capture their own diagnostics. Omitting the logger when constructing these types directly uses `NullLogger.Instance`. The relational provisioners retain their original constructor overloads for binary compatibility.
 
 **What does not absorb into the abstraction**:
 

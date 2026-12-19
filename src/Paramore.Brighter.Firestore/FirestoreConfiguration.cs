@@ -34,7 +34,12 @@ public class FirestoreConfiguration(string projectId, string database)
     /// Gets the default outbox Firestore collection.
     /// </summary>
     public FirestoreCollection? Outbox { get; set; }
-    
+
+    /// <summary>
+    /// Gets the Firestore collection that holds the circuit breaker's tripped topics, beside the outbox's.
+    /// </summary>
+    public FirestoreCollection? TrippedTopics { get; set; }
+
     /// <summary>
     /// Gets the default locking Firestore collection.
     /// </summary>

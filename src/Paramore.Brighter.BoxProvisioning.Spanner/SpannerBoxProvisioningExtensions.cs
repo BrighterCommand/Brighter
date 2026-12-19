@@ -25,6 +25,7 @@ using System;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Observability;
 
 namespace Paramore.Brighter.BoxProvisioning.Spanner;
@@ -48,7 +49,8 @@ public static class SpannerBoxProvisioningExtensions
             {
                 var detectionHelper = sp.GetRequiredService<SpannerBoxDetectionHelper>();
                 var runner = new SpannerBoxMigrationRunner(detectionHelper, configuration,
-                    tracer: sp.GetService<IAmABrighterTracer>());
+                    tracer: sp.GetService<IAmABrighterTracer>(),
+                    logger: sp.GetService<ILogger<SpannerBoxMigrationRunner>>());
                 return new SpannerOutboxProvisioner(
                     detectionHelper,
                     sp.GetRequiredService<SpannerPayloadModeValidator>(),
@@ -83,7 +85,8 @@ public static class SpannerBoxProvisioningExtensions
                     binaryMessagePayload: binaryMessagePayload);
                 var detectionHelper = sp.GetRequiredService<SpannerBoxDetectionHelper>();
                 var runner = new SpannerBoxMigrationRunner(detectionHelper, dbConfig,
-                    tracer: sp.GetService<IAmABrighterTracer>());
+                    tracer: sp.GetService<IAmABrighterTracer>(),
+                    logger: sp.GetService<ILogger<SpannerBoxMigrationRunner>>());
                 return new SpannerOutboxProvisioner(
                     detectionHelper,
                     sp.GetRequiredService<SpannerPayloadModeValidator>(),
@@ -108,7 +111,8 @@ public static class SpannerBoxProvisioningExtensions
             {
                 var detectionHelper = sp.GetRequiredService<SpannerBoxDetectionHelper>();
                 var runner = new SpannerBoxMigrationRunner(detectionHelper, configuration,
-                    tracer: sp.GetService<IAmABrighterTracer>());
+                    tracer: sp.GetService<IAmABrighterTracer>(),
+                    logger: sp.GetService<ILogger<SpannerBoxMigrationRunner>>());
                 return new SpannerInboxProvisioner(
                     detectionHelper,
                     sp.GetRequiredService<SpannerPayloadModeValidator>(),
@@ -143,13 +147,37 @@ public static class SpannerBoxProvisioningExtensions
                     binaryMessagePayload: binaryMessagePayload);
                 var detectionHelper = sp.GetRequiredService<SpannerBoxDetectionHelper>();
                 var runner = new SpannerBoxMigrationRunner(detectionHelper, dbConfig,
-                    tracer: sp.GetService<IAmABrighterTracer>());
+                    tracer: sp.GetService<IAmABrighterTracer>(),
+                    logger: sp.GetService<ILogger<SpannerBoxMigrationRunner>>());
                 return new SpannerInboxProvisioner(
                     detectionHelper,
                     sp.GetRequiredService<SpannerPayloadModeValidator>(),
                     dbConfig,
                     runner);
             });
+        });
+        return options;
+    }
+
+    /// <summary>
+    /// Register Spanner trip table provisioning with an explicit configuration.
+    /// </summary>
+    /// <param name="options">The box provisioning options.</param>
+    /// <param name="configuration">Supplies the connection string.</param>
+    /// <param name="tableName">The name of the trip table.</param>
+    public static BoxProvisioningOptions AddSpannerTrippedTopics(
+        this BoxProvisioningOptions options,
+        IAmARelationalDatabaseConfiguration configuration,
+        string tableName = "BrighterTrippedTopics")
+    {
+        options.Add(services =>
+        {
+            RegisterSharedRoleImpls(services);
+            services.AddSingleton<IAmABoxProvisioner>(sp =>
+                TrippedTopicsProvisioner.Create(tableName, null, configuration, _ =>
+                    new SpannerBoxMigrationRunner(
+                        sp.GetRequiredService<SpannerBoxDetectionHelper>(), configuration,
+                        tracer: sp.GetService<IAmABrighterTracer>())));
         });
         return options;
     }

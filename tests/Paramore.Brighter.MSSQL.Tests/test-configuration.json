@@ -4,15 +4,23 @@
     "Text": {
       "Transaction": "System.Data.Common.DbTransaction",
       "OutboxProvider": "MSSQLTextOutboxProvider",
+      "SupportsTopicCounting": true,
       "Category": "MSSQL",
       "CollectionName": "MSSQLTextOutbox"
     },
     "Binary": {
       "Transaction": "System.Data.Common.DbTransaction",
       "OutboxProvider": "MSSQLBinaryOutboxProvider",
+      "SupportsTopicCounting": true,
       "Category": "MSSQL",
       "CollectionName": "MSSQLBinaryOutbox"
     }
+  },
+  "TrippedTopicStore": {
+    "StoreType": "Paramore.Brighter.Outbox.MsSql.MsSqlTrippedTopicStore",
+    "StoreProvider": "Paramore.Brighter.MSSQL.Tests.CircuitBreaker.MsSqlTrippedTopicStoreProvider",
+    "Category": "MSSQL",
+    "CollectionName": "MSSQLTrippedTopicStore"
   },
   "MessagingGateway": {
     "MessageGatewayProvider": "Paramore.Brighter.MSSQL.Tests.MessagingGateway.MsSqlMessageGatewayProvider",

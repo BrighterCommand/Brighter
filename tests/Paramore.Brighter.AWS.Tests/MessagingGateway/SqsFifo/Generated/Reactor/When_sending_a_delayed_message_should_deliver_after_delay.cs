@@ -3,7 +3,6 @@
 // </auto-generated>
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 
 using Xunit;
 
@@ -63,16 +62,10 @@ public class WhenSendingADelayedMessageShouldDeliverAfterDelay : IDisposable
         Assert.Equal(MessageType.MT_NONE, beforeDelay.Header.MessageType);
 
         // Assert
-        var received = new Message();
-        var stopwatch = Stopwatch.StartNew();
-        while (stopwatch.Elapsed < TimeSpan.FromSeconds(30))
-        {
-            received = _channel.Receive(TimeSpan.FromMilliseconds(500));
-            if (received.Header.MessageType != MessageType.MT_NONE)
-            {
-                break;
-            }
-        }
+        var received = ConformancePolling.ReceiveUntilArrived(
+            () => _channel.Receive(timeout: TimeSpan.FromMilliseconds(500)),
+            ceiling: TimeSpan.FromSeconds(30),
+            pauseAfterMiss: TimeSpan.Zero);
 
         Assert.NotEqual(MessageType.MT_NONE, received.Header.MessageType);
         _messageAssertion.Assert(message, received);

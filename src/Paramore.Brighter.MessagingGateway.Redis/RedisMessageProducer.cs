@@ -62,7 +62,6 @@ namespace Paramore.Brighter.MessagingGateway.Redis
 
         private static readonly ILogger s_logger = ApplicationLogging.CreateLogger<RedisMessageProducer>();
         private Publication _publication = publication; 
-        private const string NEXT_ID = "nextid";
         private const string QUEUES = "queues";
 
         /// <summary>
@@ -70,8 +69,12 @@ namespace Paramore.Brighter.MessagingGateway.Redis
         /// </summary>
         public Publication Publication
         {
-            get { return _publication; }
-            set {_publication = value;}
+            get => _publication;
+            set
+            {
+                JsonWireMessage.Validate(value.WireMapping);
+                _publication = value;
+            }
         }
 
         /// <inheritdoc />
@@ -146,7 +149,7 @@ namespace Paramore.Brighter.MessagingGateway.Redis
             BrighterTracer.WriteProducerEvent(Span, "redis", message, instrumentation);
             Log.PreparingToSend(s_logger);
   
-            var redisMessage = CreateRedisMessage(message);
+            var redisMessage = CreateRedisMessage(message, _publication.WireMapping, (_publication as RedisMessagePublication)?.MapToWire);
 
             Log.PublishingMessage(s_logger, message.Header.Topic.Value, message.Id.ToString(), message.Body.Value);
             //increment a counter to get the next message id
@@ -195,7 +198,7 @@ namespace Paramore.Brighter.MessagingGateway.Redis
             BrighterTracer.WriteProducerEvent(Span, "redis", message, instrumentation);
             Log.PreparingToSend(s_logger);
 
-            var redisMessage = CreateRedisMessage(message);
+            var redisMessage = CreateRedisMessage(message, _publication.WireMapping, (_publication as RedisMessagePublication)?.MapToWire);
 
             Log.PublishingMessage(s_logger, message.Header.Topic.Value, message.Id.ToString(), message.Body.Value);
             //increment a counter to get the next message id
@@ -229,22 +232,6 @@ namespace Paramore.Brighter.MessagingGateway.Redis
                 await client.AddItemToListAsync(queue, nextMsgId.ToString(), cancellationToken);
             }
             return queues;
-        }
-
-        private long IncrementMessageCounter(IRedisClient client)
-        {
-            //This holds the next id for this topic; we use that to store message contents and signal to queue
-            //that there is a message to read.
-            var key = Topic + "." + NEXT_ID;
-            return client.IncrementValue(key);
-        }
-        
-        private async Task<long> IncrementMessageCounterAsync(IRedisClientAsync client, CancellationToken cancellationToken = default)
-        {
-            //This holds the next id for this topic; we use that to store message contents and signal to queue
-            //that there is a message to read.
-            var key = Topic + "." + NEXT_ID;
-            return await client.IncrementValueAsync(key, cancellationToken);
         }
 
         private static partial class Log

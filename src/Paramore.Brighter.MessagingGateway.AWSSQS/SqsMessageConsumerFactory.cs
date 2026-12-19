@@ -88,7 +88,7 @@ namespace Paramore.Brighter.MessagingGateway.AWSSQS
                 isQueueUrl: (sqsSubscription.FindQueueBy == QueueFindBy.Url),
                 rawMessageDelivery: sqsSubscription.QueueAttributes.RawMessageDelivery,
                 queueAttributes: sqsSubscription.QueueAttributes
-            );
+            ) { WireSubscription = sqsSubscription };
         }
     }
 }

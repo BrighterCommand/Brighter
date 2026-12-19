@@ -74,15 +74,10 @@ public class WhenRequeuingAFailedMessageWithZeroDelayShouldRedeliverImmediatelyA
         var stopwatch = Stopwatch.StartNew();
 
         // Assert
-        var redelivered = new Message();
-        while (stopwatch.Elapsed < TimeSpan.FromSeconds(30))
-        {
-            redelivered = await _channel.ReceiveAsync(TimeSpan.FromMilliseconds(500));
-            if (redelivered.Header.MessageType != MessageType.MT_NONE)
-            {
-                break;
-            }
-        }
+        var redelivered = await ConformancePolling.ReceiveUntilArrivedAsync(
+            () => _channel.ReceiveAsync(timeout: TimeSpan.FromMilliseconds(500)),
+            ceiling: TimeSpan.FromSeconds(30),
+            pauseAfterMiss: TimeSpan.Zero);
 
         Assert.NotEqual(MessageType.MT_NONE, redelivered.Header.MessageType);
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5),
