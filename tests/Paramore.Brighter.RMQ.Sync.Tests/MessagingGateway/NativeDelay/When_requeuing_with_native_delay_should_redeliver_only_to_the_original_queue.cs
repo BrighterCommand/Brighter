@@ -107,6 +107,7 @@ public class RmqNativeDelayTests : IDisposable
         }
 
         //Assert
+        admin.WaitForReadyMessages(_queueName.Value, expectedCount: 2);
         var retryIds = new HashSet<string>();
         foreach (var tenant in new[] { "A", "B" })
         {
@@ -178,6 +179,7 @@ public class RmqNativeDelayTests : IDisposable
         }
 
         //Assert
+        admin.WaitForReadyMessages(_queueName.Value);
         var retry = admin.BasicGet(_queueName.Value, autoAck: true);
         Assert.NotNull(retry);
         Assert.Equal(payload, retry.Body.ToArray());
@@ -223,6 +225,7 @@ public class RmqNativeDelayTests : IDisposable
         }
 
         //Assert
+        admin.WaitForReadyMessages(_queueName.Value);
         var original = admin.BasicGet(_queueName.Value, autoAck: true);
         Assert.NotNull(original);
         Assert.Equal(body, original.Body.ToArray());
@@ -281,6 +284,7 @@ public class RmqNativeDelayTests : IDisposable
         //Assert
         if (stopDuringOutage)
         {
+            admin.WaitForReadyMessages(_queueName.Value);
             var retained = admin.BasicGet(_queueName.Value, autoAck: true);
             Assert.NotNull(retained);
             Assert.Equal(original.Id.Value, retained.BasicProperties.MessageId);

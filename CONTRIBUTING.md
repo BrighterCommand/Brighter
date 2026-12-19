@@ -33,7 +33,7 @@ Welcome! Here's how to get started:
 
 ### Quick Setup
 1. Fork and clone the repository
-2. Ensure you have .NET 10 SDK or later installed: `dotnet --version`
+2. Ensure you have .NET 11 SDK or later installed, and the .NET 10 runtime to run the tests on both: `dotnet --version`
 3. Build the solution: `dotnet build Brighter.slnx`
 4. Run core tests (no external dependencies): `dotnet test tests/Paramore.Brighter.Core.Tests`
 
@@ -41,7 +41,7 @@ Welcome! Here's how to get started:
 1. Look for issues labeled ["good first issue"](https://github.com/BrighterCommand/Brighter/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
 2. Comment on the issue to let others know you're working on it
 3. Read the relevant sections below:
-   - [Code Style](#code-style) - Understand our conventions (C# 12-14 standards)
+   - [Code Style](#code-style) - Understand our conventions (C# 12-15 standards)
    - [Testing](#testing) - Learn our TDD approach
    - [Documentation](#documentation) - XML doc requirements
 4. Make your changes following our guidelines
@@ -53,7 +53,7 @@ Welcome! Here's how to get started:
 - ✅ Constants use `ALL_CAPS` naming convention
 - ✅ Include license header: `#region Licence` (British spelling)
 - ✅ Use Conventional Commits for commit messages
-- ✅ Use modern C# (we target .NET 8-10, compile with .NET 10 / C# 14)
+- ✅ Use modern C# (we target .NET 10-11, compile with .NET 11 / C# 15)
 - ✅ Core tests use in-memory implementations (no external dependencies needed)
 
 ---
