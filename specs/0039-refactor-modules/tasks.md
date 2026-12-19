@@ -1481,7 +1481,7 @@ None. Two items were ruled before this list was approved:
   - Verification: S1 stays green. On `refactor-modules` the C10 check passes without the reader having to reinterpret N. A slip whose gated step or approved step has another marker writer still prints the Not on the route template.
   - Traces to: ADR 0094 gate run contract (N and N+1); FR-20, FR-26; T13.4 hand run, 2026-12-09, finding F2 (AC-4 and the later runs). Depends on: T13.4.
 
-- [ ] **DOC: T13.7 — The `mod-*` routing fixtures carry a Record line, or the hand tasks say they need real GO files** *(finding F3; owner decision)*
+- [x] **DOC: T13.7 — The `mod-*` routing fixtures carry a Record line, or the hand tasks say they need real GO files** *(finding F3; owner decision)*
   - Context: `mod-evaluated`, `mod-evaluation-approved`, `mod-requirements-written`, `mod-requirements-approved` and `mod-leftover-marker` under `.claude/test-fixtures/routing/specs/` have a 3-line `evaluation.md` with no `**Record**` line and a one-line `baseline.json` (SHA-256 `ca3d163b…`). Approve's row 5b reads that line, so every one of them stops with "Record digest is none" before the gate can ask or write. AC-72's second half, and AC-38's four states, could not run on them as shipped. In T13.4 they were run by copying 0041's real GO `evaluation.md`, `baseline.json` and `suggestion.md` into a scratch copy (`baselines.md`, AC-72 and AC-38).
   - Do, one of (owner chooses):
     - (a) give each of the five fixtures an `evaluation.md` with a `## Baseline` section whose `**Record**` line holds the SHA-256 of its own `baseline.json`, so row 5b passes. Drafting still needs a real evaluation, so T13.4's AC-72 and AC-38 text says that the runs that draft `requirements.md` use real GO files; or
