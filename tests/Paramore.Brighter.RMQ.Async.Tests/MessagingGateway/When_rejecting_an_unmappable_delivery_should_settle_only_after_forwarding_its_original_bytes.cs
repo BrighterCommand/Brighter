@@ -93,6 +93,7 @@ public class UnmappableDeliveryRejectionTests
 
             //Assert
             Assert.Equal(0, writes);
+            await admin.WaitForReadyMessagesAsync(invalidRouteBound ? invalid : queue);
             var forwarded = await admin.BasicGetAsync(invalid, autoAck: true);
             var remaining = await admin.BasicGetAsync(queue, autoAck: true);
             if (invalidRouteBound)

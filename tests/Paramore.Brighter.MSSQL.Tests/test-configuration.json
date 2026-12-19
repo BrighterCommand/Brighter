@@ -1,5 +1,21 @@
 {
   "Namespace": "Paramore.Brighter.MSSQL.Tests",
+  "Inboxes": {
+    "Text": {
+      "InboxProvider": "MSSQLTextInboxProvider",
+      "InboxProviderAsync": "MSSQLTextInboxProvider",
+      "Category": "MSSQL",
+      "CollectionName": "MSSQLTextInbox",
+      "Prefix": "MSSQLText"
+    },
+    "Binary": {
+      "InboxProvider": "MSSQLBinaryInboxProvider",
+      "InboxProviderAsync": "MSSQLBinaryInboxProvider",
+      "Category": "MSSQL",
+      "CollectionName": "MSSQLBinaryInbox",
+      "Prefix": "MSSQLBinary"
+    }
+  },
   "Outboxes": {
     "Text": {
       "Transaction": "System.Data.Common.DbTransaction",
@@ -15,6 +31,12 @@
       "Category": "MSSQL",
       "CollectionName": "MSSQLBinaryOutbox"
     }
+  },
+  "TrippedTopicStore": {
+    "StoreType": "Paramore.Brighter.Outbox.MsSql.MsSqlTrippedTopicStore",
+    "StoreProvider": "Paramore.Brighter.MSSQL.Tests.CircuitBreaker.MsSqlTrippedTopicStoreProvider",
+    "Category": "MSSQL",
+    "CollectionName": "MSSQLTrippedTopicStore"
   },
   "MessagingGateway": {
     "MessageGatewayProvider": "Paramore.Brighter.MSSQL.Tests.MessagingGateway.MsSqlMessageGatewayProvider",

@@ -1,7 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFrameworks>net10.0</TargetFrameworks>
+        <TargetFrameworks>$(BrighterTestTargetFrameworks)</TargetFrameworks>
+        <!-- Both frameworks use the same database server. -->
+        <TestTfmsInParallel>false</TestTfmsInParallel>
         <IsPackable>false</IsPackable>
     </PropertyGroup>
 
