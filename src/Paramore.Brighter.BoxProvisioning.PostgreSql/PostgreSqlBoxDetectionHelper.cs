@@ -28,7 +28,6 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
-using Paramore.Brighter.Logging;
 using Paramore.Brighter.PostgreSql;
 
 namespace Paramore.Brighter.BoxProvisioning.PostgreSql;
@@ -66,11 +65,11 @@ public class PostgreSqlBoxDetectionHelper :
 
     /// <summary>
     /// Initialises the detection helper with an optional logger. When unspecified, falls back
-    /// to <see cref="ApplicationLogging.CreateLogger{T}"/>.
+    /// to <see cref="NullLogger.Instance"/>.
     /// </summary>
     public PostgreSqlBoxDetectionHelper(ILogger? logger = null)
     {
-        _logger = logger ?? ApplicationLogging.CreateLogger<PostgreSqlBoxDetectionHelper>();
+        _logger = logger ?? NullLogger.Instance;
     }
 
     /// <summary>
@@ -246,6 +245,7 @@ WHERE ""BoxTableName"" = @BoxTableName AND ""SchemaName"" = @SchemaName";
     {
         BoxType.Outbox => "headerbag",
         BoxType.Inbox => "commandbody",
+        BoxType.TrippedTopics => "trip_time",
         _ => throw new ArgumentOutOfRangeException(nameof(boxType), boxType, "Unknown BoxType")
     };
 

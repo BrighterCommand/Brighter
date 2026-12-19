@@ -30,32 +30,43 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Async;
 
 internal static class RmqDelayedRequeue
 {
-    internal static string ExchangeName(RmqMessagingGatewayConnection connection)
-        => $"{connection.Exchange!.Name}.requeue";
-
-    internal static async Task EnsureTopologyAsync(
-        IChannel channel,
-        RmqMessagingGatewayConnection connection,
-        ChannelName queueName,
-        OnMissingChannel makeChannels,
-        CancellationToken cancellationToken)
+    internal static async Task EnsureTopologyAsync(IChannel channel, string prefix, ChannelName queue,
+        OnMissingChannel mode, CancellationToken cancellationToken)
     {
-        if (makeChannels == OnMissingChannel.Assume)
+        if (mode == OnMissingChannel.Assume)
             return;
 
-        var exchangeName = ExchangeName(connection);
-        if (makeChannels == OnMissingChannel.Validate)
+        var deliveryExchange = prefix + ".delivery";
+        if (mode == OnMissingChannel.Validate)
         {
-            await channel.ExchangeDeclarePassiveAsync(exchangeName, cancellationToken);
+            await channel.ExchangeDeclarePassiveAsync(deliveryExchange, cancellationToken: cancellationToken);
+            for (var level = 0; level < RmqRetry.LEVELS; level++)
+            {
+                await channel.ExchangeDeclarePassiveAsync(RmqRetry.Stage(prefix, level), cancellationToken: cancellationToken);
+                await channel.QueueDeclarePassiveAsync(RmqRetry.Stage(prefix, level), cancellationToken: cancellationToken);
+            }
             return;
         }
 
-        await channel.ExchangeDeclareAsync(
-            exchangeName, "x-delayed-message", connection.Exchange!.Durable,
-            autoDelete: false,
-            arguments: new Dictionary<string, object?> { ["x-delayed-type"] = ExchangeType.Direct },
-            cancellationToken: cancellationToken);
-        await channel.QueueBindAsync(
-            queueName.Value, exchangeName, queueName.Value, cancellationToken: cancellationToken);
+        await channel.ExchangeDeclareAsync(deliveryExchange, ExchangeType.Topic, durable: true, cancellationToken: cancellationToken);
+        await channel.QueueBindAsync(queue.Value, deliveryExchange, "#." + RmqRetry.Destination(queue.Value), cancellationToken: cancellationToken);
+        var next = deliveryExchange;
+        for (var level = 0; level < RmqRetry.LEVELS; level++)
+        {
+            var stage = RmqRetry.Stage(prefix, level);
+            await channel.ExchangeDeclareAsync(stage, ExchangeType.Topic, durable: true, cancellationToken: cancellationToken);
+            var arguments = new Dictionary<string, object?>
+            {
+                ["x-queue-type"] = "quorum",
+                ["x-message-ttl"] = 1000 * (1 << level),
+                ["x-overflow"] = "reject-publish",
+                ["x-dead-letter-strategy"] = "at-least-once",
+                ["x-dead-letter-exchange"] = next
+            };
+            await channel.QueueDeclareAsync(stage, durable: true, exclusive: false, autoDelete: false, arguments: arguments, cancellationToken: cancellationToken);
+            await channel.QueueBindAsync(stage, stage, RmqRetry.Binding(level, "1"), cancellationToken: cancellationToken);
+            await channel.ExchangeBindAsync(next, stage, RmqRetry.Binding(level, "0"), cancellationToken: cancellationToken);
+            next = stage;
+        }
     }
 }

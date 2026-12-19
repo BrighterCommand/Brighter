@@ -107,7 +107,7 @@ namespace Paramore.Brighter
         /// </remarks>
         private static HashSet<string> s_localHeaderNames = new(StringComparer.Ordinal)
         {
-            Message.ProducerTopicHeaderName
+            Message.ProducerTopicHeaderName, Message.PRODUCER_TYPE_HEADER_NAME
         };
 
         /// <summary>
@@ -234,7 +234,7 @@ namespace Paramore.Brighter
         /// <value>The job identifier.</value>
         [JsonConverter(typeof(IdConverter))]
         [Newtonsoft.Json.JsonConverter(typeof(NIdConverter))]
-        public Id? JobId { get; }
+        public Id? JobId { get; init; }
 
         /// <summary>
         /// REQUIRED
@@ -246,7 +246,10 @@ namespace Paramore.Brighter
         /// <value>The identifier.</value>
         [JsonConverter(typeof(IdConverter))]
         [Newtonsoft.Json.JsonConverter(typeof(NIdConverter))]
-        public Id MessageId { get; init; } = new("");
+        public Id MessageId { get => _messageId; init => _messageId = value; }
+
+        private Id _messageId = new("");
+        internal void SetWireMessageId(Id value) => _messageId = value;
 
         /// <summary>
         /// Gets or sets the legacy transport classification and pump control signal.
@@ -326,7 +329,10 @@ namespace Paramore.Brighter
         /// Defaults to now in UTC
         /// </summary>
         /// <value>The time stamp.</value>
-        public DateTimeOffset TimeStamp { get; init; }
+        public DateTimeOffset TimeStamp { get => _timeStamp; init => _timeStamp = value; }
+
+        private DateTimeOffset _timeStamp;
+        internal void SetWireTimeStamp(DateTimeOffset value) => _timeStamp = value;
         
         /// <summary>
         /// REQUIRED (for OTel support, OPTIONAL in Cloud Events)
@@ -376,7 +382,7 @@ namespace Paramore.Brighter
         /// <remarks> Reserved for future use, currently not used in Brighter</remarks>
         [JsonConverter(typeof(IdConverter))]
         [Newtonsoft.Json.JsonConverter(typeof(NIdConverter))]
-        public Id? WorkflowId { get; }
+        public Id? WorkflowId { get; init; }
 
         /// <summary>
         /// Intended for serialization, prefer the parameterized constructor in application code as a better 'pit of success'

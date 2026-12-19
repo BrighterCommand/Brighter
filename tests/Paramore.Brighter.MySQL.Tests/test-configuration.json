@@ -24,14 +24,22 @@
     "Text": {
       "Transaction": "System.Data.Common.DbTransaction",
       "OutboxProvider": "MySQLTextOutboxProvider",
+      "SupportsTopicCounting": true,
       "Category": "MySQL",
       "CollectionName": "MySQLTextOutbox"
     },
     "Binary": {
       "Transaction": "System.Data.Common.DbTransaction",
       "OutboxProvider": "MySQLBinaryOutboxProvider",
+      "SupportsTopicCounting": true,
       "Category": "MySQL",
       "CollectionName": "MySQLBinaryOutbox"
     }
+  },
+  "TrippedTopicStore": {
+    "StoreType": "Paramore.Brighter.Outbox.MySql.MySqlTrippedTopicStore",
+    "StoreProvider": "Paramore.Brighter.MySQL.Tests.CircuitBreaker.MySqlTrippedTopicStoreProvider",
+    "Category": "MySQL",
+    "CollectionName": "MySqlTrippedTopicStore"
   }
 }

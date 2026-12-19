@@ -14,6 +14,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor;
 public class MessageDispatchRejectMessageExceptionTestsAsync
 {
     private readonly RoutingKey _routingKey = new("myTopic");
+    private readonly DrainSignal _drain = new();
     private readonly RoutingKey _deadLetterRoutingKey = new("myDeadLetterRoutingKey");
     private readonly InternalBus _bus = new();
     private readonly FakeTimeProvider _timeProvider = new();
@@ -49,8 +50,9 @@ public class MessageDispatchRejectMessageExceptionTestsAsync
         var subscription = new InMemorySubscription<MyRejectedEvent>(
             new SubscriptionName("test"), 
             noOfPerformers: 1, 
-            timeOut: TimeSpan.FromMilliseconds(1000), 
-            channelFactory: new InMemoryChannelFactory(_bus, _timeProvider),
+            timeOut: TimeSpan.FromMilliseconds(1000),
+            emptyChannelDelay: TimeSpan.FromMilliseconds(10),
+            channelFactory: _drain.ChannelFactory(_bus, _timeProvider),
             channelName: new ChannelName("myChannel"), 
             messagePumpType: MessagePumpType.Proactor,
             routingKey: _routingKey
@@ -79,7 +81,7 @@ public class MessageDispatchRejectMessageExceptionTestsAsync
     public async Task When_an_event_handler_throw_a_reject_message_exception()
     {
         // Allow time for async message processing to complete before stopping
-        await Task.Delay(1000); // slopwatch:suppress SW004 - message pump runs on background thread with no sync point
+        await _drain.WhenDrainedAsync(_routingKey);
 
         await _dispatcher.End();
         

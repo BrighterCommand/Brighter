@@ -31,7 +31,6 @@ using Grpc.Core;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Paramore.Brighter.Inbox.Spanner;
-using Paramore.Brighter.Logging;
 using Paramore.Brighter.Observability;
 using Paramore.Brighter.Outbox.Spanner;
 
@@ -88,7 +87,7 @@ public class SpannerBoxMigrationRunner : IAmABoxMigrationRunner
         _detectionHelper = detectionHelper;
         _configuration = configuration;
         _tracer = tracer;
-        _logger = logger ?? ApplicationLogging.CreateLogger<SpannerBoxMigrationRunner>();
+        _logger = logger ?? NullLogger.Instance;
     }
 
     /// <summary>
@@ -183,6 +182,7 @@ public class SpannerBoxMigrationRunner : IAmABoxMigrationRunner
     {
         BoxType.Outbox => VLatestOutbox,
         BoxType.Inbox => VLatestInbox,
+        BoxType.TrippedTopics => 1,
         _ => throw new ArgumentOutOfRangeException(nameof(boxType), boxType, "Unsupported box type")
     };
 
@@ -210,6 +210,7 @@ public class SpannerBoxMigrationRunner : IAmABoxMigrationRunner
             SpannerOutboxBuilder.GetCausationIndexDDL(tableName)
         ],
         BoxType.Inbox => [SpannerInboxBuilder.GetDDL(tableName)],
+        BoxType.TrippedTopics => [SpannerTrippedTopicStore.GetDDL(tableName), SpannerTrippedTopicStore.GetIndexDDL(tableName)],
         _ => throw new ArgumentOutOfRangeException(nameof(boxType), boxType, "Unsupported box type")
     };
 

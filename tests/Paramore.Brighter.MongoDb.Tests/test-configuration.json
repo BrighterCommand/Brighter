@@ -11,7 +11,14 @@
     "Transaction": "global::MongoDB.Driver.IClientSessionHandle",
     "OutboxProvider": "Paramore.Brighter.MongoDb.Tests.Outbox.MongoDbOutboxProvider",
     "SupportsTransactions": false,
+    "SupportsTopicCounting": true,
     "Category": "MongoDB",
     "CollectionName": "MongoDbOutbox"
+  },
+  "TrippedTopicStore": {
+    "StoreType": "Paramore.Brighter.Outbox.MongoDb.MongoDbTrippedTopicStore",
+    "StoreProvider": "Paramore.Brighter.MongoDb.Tests.CircuitBreaker.MongoDbTrippedTopicStoreProvider",
+    "Category": "MongoDB",
+    "CollectionName": "MongoDB"
   }
 }

@@ -25,7 +25,6 @@ THE SOFTWARE. */
 
 using System.Collections.Generic;
 using System.IO;
-using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Test.Generator.Configuration;
 
@@ -38,52 +37,12 @@ namespace Paramore.Brighter.Test.Generator.Generators;
 /// <param name="logger">The logger instance used for diagnostic output during generation.</param>
 public class InboxGenerator(ILogger<InboxGenerator> logger) : BaseGenerator(logger)
 {
-    /// <summary>
-    /// Generates inbox test files for the configured inbox(es) in the provided <paramref name="configuration"/>.
-    /// Uses <see cref="TestConfiguration.Inbox"/> for a single inbox or <see cref="TestConfiguration.Inboxes"/> for multiple.
-    /// </summary>
-    /// <param name="configuration">The root test configuration containing inbox settings and destination folder.</param>
-    public async Task GenerateAsync(TestConfiguration configuration)
-    {
-        foreach (var suite in Suites(configuration))
-        {
-            await GenerateAsync(
-                configuration,
-                suite.Prefix,
-                suite.TemplateFolderName,
-                suite.Model,
-                suite.Ignore
-            );
-        }
-    }
-
-    /// <summary>
-    /// Computes every file <see cref="GenerateAsync(TestConfiguration)"/> would write for
-    /// <paramref name="configuration"/>, without writing any of them.
-    /// </summary>
-    /// <param name="configuration">The root test configuration containing inbox settings and destination folder.</param>
-    /// <returns>The inbox test files this configuration owns.</returns>
-    public IReadOnlyList<PlannedFile> Plan(TestConfiguration configuration)
-    {
-        var planned = new List<PlannedFile>();
-        foreach (var suite in Suites(configuration))
-        {
-            planned.AddRange(Plan(configuration, suite.Prefix, suite.TemplateFolderName, suite.Ignore));
-        }
-
-        return planned;
-    }
-
-    /// <summary>
-    /// Describes every rendering this generator performs for <paramref name="configuration"/>:
-    /// the Sync and Async suites of each configured inbox.
-    /// </summary>
+    /// <inheritdoc />
     /// <remarks>
-    /// Both <see cref="GenerateAsync(TestConfiguration)"/> and <see cref="Plan(TestConfiguration)"/>
-    /// walk this list, so the files the generator writes and the files it claims to own are one
-    /// description rather than two that can drift apart.
+    /// The Sync and Async suites of each configured inbox. Generation and planning both walk this list,
+    /// so the files the generator writes and the files it claims to own are one description.
     /// </remarks>
-    private IReadOnlyList<GenerationSuite> Suites(TestConfiguration configuration)
+    protected override IReadOnlyList<GenerationSuite> Suites(TestConfiguration configuration)
     {
         var suites = new List<GenerationSuite>();
 

@@ -101,6 +101,9 @@ public class AzureServiceBusConsumerFactory : IAmAMessageConsumerFactory
         if (sub.Configuration.MaxAutoLockRenewalDuration < TimeSpan.Zero)
             throw new ConfigurationException("MaxAutoLockRenewalDuration must be zero or positive.");
 
+        if (sub.Configuration.PrefetchCount < 0)
+            throw new ConfigurationException("PrefetchCount must be zero or positive.");
+
         if (sub.Configuration.ForwardTo is { } queueName
             && (sub.Configuration.UseServiceBusQueue || !AzureServiceBusQueuePath.IsValid(queueName)))
         {
@@ -112,11 +115,16 @@ public class AzureServiceBusConsumerFactory : IAmAMessageConsumerFactory
         if (usesQueue && !AzureServiceBusQueuePath.IsValid(sub.Configuration.ForwardTo ?? sub.RoutingKey.Value))
             throw new ConfigurationException("Retries require a physical queue name, not a subscription or subqueue path.");
 
+        var retryPublication = _publication.WireMapping == null && sub.WireMapping != null
+            ? new AzureServiceBusPublication { WireMapping = sub.WireMapping, MapToWire = _publication.MapToWire }
+            : _publication;
         IAmAMessageScheduler? scheduler = _publication.RequeueScheduler switch
         {
-            RequeueSchedulerMode.Native => usesQueue ? new AzureServiceBusRequeueScheduler(_clientProvider, instrumentationOptions: _instrumentationOptions) : null,
+            RequeueSchedulerMode.Native => usesQueue ? new AzureServiceBusRequeueScheduler(_clientProvider, instrumentationOptions: _instrumentationOptions) { Publication = retryPublication } : null,
             RequeueSchedulerMode.Global when !usesQueue => throw new ConfigurationException(
                 "Global retry scheduling requires UseServiceBusQueue or ForwardTo to identify a physical queue."),
+            RequeueSchedulerMode.Global when (retryPublication.MapToWire != null || retryPublication.WireMapping != null) && Scheduler is IAmAnAzureServiceBusRequeueSchedulerFactory factory
+                => factory.CreateRequeueScheduler(retryPublication),
             RequeueSchedulerMode.Global => Scheduler ?? throw new ConfigurationException(
                 "No scheduler is configured for RequeueSchedulerMode.Global."),
             _ => throw new ConfigurationException("Unknown requeue scheduler mode.")
@@ -131,7 +139,8 @@ public class AzureServiceBusConsumerFactory : IAmAMessageConsumerFactory
         }
 
         var administration = new AdministrationClientWrapper(_clientProvider);
-        var receiverProvider = new ServiceBusReceiverProvider(_clientProvider, sub.Configuration.MaxAutoLockRenewalDuration);
+        var receiverProvider = new ServiceBusReceiverProvider(_clientProvider, sub.Configuration.MaxAutoLockRenewalDuration,
+            sub.Configuration.PrefetchCount);
         if (sub.Configuration.ForwardTo is not null)
             return new AzureServiceBusForwardingConsumer(sub, scheduler!, administration, receiverProvider);
         if (sub.Configuration.UseServiceBusQueue)

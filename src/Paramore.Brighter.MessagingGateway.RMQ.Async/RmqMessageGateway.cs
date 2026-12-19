@@ -91,14 +91,12 @@ public partial class RmqMessageGateway : IDisposable, IAsyncDisposable
         RmqTlsConfigurator.ConfigureIfEnabled(_connectionFactory, connection);
 
         if (Connection.Exchange is null) throw new InvalidOperationException("RMQMessagingGateway: No Exchange specified");
-
-        DelaySupported = Connection.Exchange.SupportDelay;
     }
 
     /// <summary>
-    ///     Gets if the current provider configuration is able to support delayed delivery of messages.
+    ///     Indicates whether ordinary publishing supports a broker-native delay. Queue-targeted retries are configured separately.
     /// </summary>
-    public bool DelaySupported { get; }
+    public bool DelaySupported => false;
 
     /// <summary>
     ///     Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.
@@ -196,7 +194,24 @@ public partial class RmqMessageGateway : IDisposable, IAsyncDisposable
 
     protected async Task ResetConnectionToBrokerAsync(CancellationToken cancellationToken = default)
     {
-        await new RmqMessageGatewayConnectionPool(Connection.Name, Connection.Heartbeat).ResetConnectionAsync(_connectionFactory, cancellationToken);
+        await _connectionLock.WaitAsync(cancellationToken);
+        try
+        {
+            try
+            {
+                if (Channel is not null)
+                    await Channel.DisposeAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                Channel = null;
+                await ReleaseConnectionAsync().ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            _connectionLock.Release();
+        }
     }
 
     ~RmqMessageGateway()

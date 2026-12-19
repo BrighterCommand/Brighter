@@ -22,7 +22,7 @@ public class TimedOutboxArchiverSyncFallbackTests
         var syncOnlyOutbox = new SyncOnlyOutboxWrapper(innerOutbox);
         var archiveProvider = new InMemoryArchiveProvider();
         var archiver = new OutboxArchiver<Message, CommittableTransaction>(syncOnlyOutbox, archiveProvider);
-        var distributedLock = new InMemoryLock();
+        var distributedLock = new SignallingLock();
         var options = new TimedOutboxArchiverOptions
         {
             TimerInterval = 5,
@@ -44,7 +44,7 @@ public class TimedOutboxArchiverSyncFallbackTests
         //Act
         using var cts = new CancellationTokenSource();
         await timedArchiver.StartAsync(cts.Token);
-        await Task.Delay(TimeSpan.FromSeconds(2));
+        await distributedLock.WhenReleasedAsync();
         await timedArchiver.StopAsync(cts.Token);
 
         //Assert

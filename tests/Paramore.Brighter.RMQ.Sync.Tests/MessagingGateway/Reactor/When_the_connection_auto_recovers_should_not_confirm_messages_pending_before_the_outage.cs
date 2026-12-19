@@ -35,9 +35,11 @@ public class RmqAutoRecoveryConfirmationTests : IDisposable
             Name = _connectionName
         };
 
-        _messageProducer = new CoalescingConfirmsRmqProducer(rmqConnection);
         _connectionFactory = new ConnectionFactory { Uri = rmqConnection.AmpqUri.Uri };
         _connectionPool = new RmqMessageGatewayConnectionPool(_connectionName, rmqConnection.Heartbeat);
+        // A pooled connection from another test would have a different name in the management API.
+        _connectionPool.RemoveConnection(_connectionFactory);
+        _messageProducer = new CoalescingConfirmsRmqProducer(rmqConnection);
 
         //we need a queue to avoid a discard
         new QueueFactory(rmqConnection, new ChannelName(Guid.NewGuid().ToString()), new RoutingKeys(_routingKey))

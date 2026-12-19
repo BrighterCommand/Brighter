@@ -146,16 +146,23 @@ Status: STOPPED | DOWNSHIFTED
 Then STOP immediately. On `DOWNSHIFTED`, also print the next unchecked task and the exact
 `/spec:implement` command to resume with.
 
-### Step 2: Gather Context
+### Step 2: Resolve the Route and Gather Context
 
-1. Read `specs/.current-spec` to determine the active specification directory
-2. Verify **all three** approval markers exist in that directory: `.requirements-approved`,
-   `.design-approved`, `.tasks-approved`. This loop runs an **approved** task list; if
-   `.tasks-approved` is missing, tell the user to run `/spec:review tasks` then
-   `/spec:approve tasks` first, and exit.
-3. Read `specs/{current-spec}/tasks.md` — the task list. There is no `ralph-tasks.md`; do not
+Resolve the route first, before reading anything else. `{command}` is `/spec:ralph-implement`.
+
+<!-- routing-text:route-instructions:begin -->
+Run `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --current`. If the exit status is not `0`, or standard output has no line beginning `route-report: `, or the JSON after that prefix on the last such line does not parse, stop. Print `{command} could not run the route resolver (.claude/commands/spec/resolve_route.cs): {state}. This is a tooling fault, not a fault in the spec — re-run after restoring the script.` Create or modify no file. Otherwise hold that JSON object as the route report. If `stop` is not `null`, print `stop.message` and stop, creating or modifying no file.
+<!-- routing-text:route-instructions:end -->
+
+The active specification directory is the report's `spec`. Never read the approval marker files
+yourself: the route report is the only source of whether the loop may start.
+
+1. If `hand_off.precondition.holds` is false, print `hand_off.precondition.message` and exit,
+   creating or modifying no file.
+2. Read `specs/{current-spec}/tasks.md` — the task list. There is no `ralph-tasks.md`; do not
    create one.
-4. Read `specs/{current-spec}/.adr-list` — the ADR paths to hand to each sub-agent.
+3. If `known_kinds.design` is not `null`, read `specs/{current-spec}/.adr-list` — the ADR paths to
+   hand to each sub-agent. With no `design` step on the slip, there are no ADR paths to hand over.
 
 The main agent does **not** read the ADR bodies here — that is deliberate. Its role in this
 command is bookkeeping (task selection, commits, marking, count); the per-task TDD context
@@ -189,6 +196,7 @@ project's `/refactor:tidy-first` vocabulary and the `STRUCTURAL` label mean the 
 | **Documentation** | `DOC`, `DOCS`, `DOCUMENT` | No test. Delegate the edit; commit as `docs:`. That is the change commit for the task — the checkbox tick still gets its own second commit. |
 | **Scaffolding** | `SETUP` | Project/config/package scaffolding. No test, but `dotnet build` of the affected project(s) MUST succeed. Commit as `chore:`. |
 | **Checkpoint** | `VERIFY`, `VALIDATION` | Run the checks the task names and report. A checkpoint asserts the state is already correct, so it should need **no** source change: if it passes, tick it with the `docs:` bookkeeping commit alone. If it fails, or would require a change to pass, mark `- [!]` with the failure — do not "fix" it here, because whatever it caught belongs to some other task. |
+| **Project** | `PROJECT` | The tag `/spec:tasks` requires for work that is not a feature test: phase verification, environment checks, project setup. Handle it by what the task asks for. **Verification or check** ("verification", "Check that ...", "Confirm ..."): run the checks the task names, with no source change; if they pass, tick it with the `docs:` bookkeeping commit alone, and put what was observed (versions, counts, outcomes) in that commit's body when the task asks to record it. **Setup** (the task asks for project, config or package changes): as Scaffolding, `dotnet build` of the affected project(s) MUST succeed, commit as `chore:`. If a check fails, would need a source change to pass, or the task is a mix you cannot classify, mark `- [!]` with the failure or `RALPH-SKIPPED: PROJECT task needs a decision` — never "fix" it here, because whatever it caught belongs to some other task. A verification that finds a fixable gap (a missing test category, say) is `- [!]` too: the fix is for a person to approve. |
 | **Anything else** | free prose, unlabelled | Do **not** guess: mark `- [!]` with `RALPH-SKIPPED: unrecognised task shape, needs /spec:implement`, commit the marker, and continue. An unattended loop should skip what it does not understand, not improvise. |
 
 These labels were taken from the ~750 tasks currently in `specs/`. If you meet a label that is not
@@ -219,8 +227,8 @@ prompt MUST include:
    section it sits under.
 2. The context the task does not carry itself — because `tasks.md` tasks were written for an
    interactive session, they assume conversation context a fresh sub-agent does not have. Pass:
-   - `specs/{current-spec}/requirements.md`
-   - every ADR path from `.adr-list`
+   - `specs/{current-spec}/requirements.md`, only if `known_kinds.requirements` is not `null`
+   - every ADR path from `.adr-list`, only if `known_kinds.design` is not `null`
    - `.agent_instructions/testing.md` and `.agent_instructions/code_style.md`
    with an instruction to **read them before writing code**.
 3. The **verify command(s)** to use. If the task text states its own commands (a `GENERATE` task
@@ -238,7 +246,7 @@ push, or touch the task list.
 
 #### TDD Cycle for the sub-agent (include in the prompt)
 
-**Before starting**: Read the requirements, the ADRs, `.agent_instructions/testing.md` and
+**Before starting**: Read the requirements and the ADRs (those passed to you), `.agent_instructions/testing.md` and
 `.agent_instructions/code_style.md`. This provides the context a fresh session would otherwise get
 from conversation.
 
@@ -444,8 +452,10 @@ there, rely on `RED_EVIDENCE`'s "reverted; re-run green" and the full-suite run,
 
 > **On editing an approved `tasks.md`.** `.tasks-approved` freezes the *content* of the task list —
 > what the tasks are. Checkbox state (`[ ]` → `[x]` / `[!]`) is progress bookkeeping, not content,
-> and both `/spec:implement` and this loop write it. Never reword, add, remove or reorder a task
-> here; if a task is wrong, mark it `- [!]` and let the user decide.
+> and both `/spec:implement` and this loop write it. This loop never rewords, adds, removes or
+> reorders a task, because nobody is present to approve the change; if a task is wrong, mark it
+> `- [!]` and let the user decide. (The owner may amend the list in an interactive session, for
+> example after a refactoring or smells review, and the loop then runs the amended list.)
 >
 > **Never stage `.current-gear`** — it is gitignored working state, not part of the change.
 

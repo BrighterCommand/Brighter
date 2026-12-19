@@ -91,10 +91,10 @@ public class DynamoDbTableBuilder(IAmazonDynamoDB client)
             
         var tableCheck = tableNames.ToDictionary(tableName => tableName, tableName => false);
             
-        string? lastEvaluatedTableName;
+        string? lastEvaluatedTableName = null;
         do
         {
-            var tablesResponse = await client.ListTablesAsync(ct);
+            var tablesResponse = await client.ListTablesAsync(new ListTablesRequest { ExclusiveStartTableName = lastEvaluatedTableName }, ct);
 
             foreach (var tableName in tablesResponse.TableNames)
             {

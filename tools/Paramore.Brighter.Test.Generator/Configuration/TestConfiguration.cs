@@ -65,6 +65,17 @@ public class TestConfiguration
     public Dictionary<string, OutboxConfiguration>? Outboxes { get; set; }
 
     /// <summary>
+    /// Gets or sets the trip store configuration for generating trip store tests.
+    /// </summary>
+    public TrippedTopicStoreConfiguration? TrippedTopicStore { get; set; }
+
+    /// <summary>
+    /// Gets or sets a dictionary of named trip store configurations, one per trip table.
+    /// The key names the folder and the namespace segment each store's tests render into.
+    /// </summary>
+    public Dictionary<string, TrippedTopicStoreConfiguration>? TrippedTopicStores { get; set; }
+
+    /// <summary>
     /// Gets or sets the messaging gateway configuration for generating messaging gateway tests.
     /// Use this for a single gateway implementation, or use <see cref="MessagingGateways"/> for multiple implementations.
     /// </summary>
@@ -106,17 +117,7 @@ public class TestConfiguration
     /// </summary>
     public const string DEFAULT_MESSAGE_ASSERTION = "DefaultMessageAssertion";
 
-    /// <summary>
-    /// Fills in <see cref="MessageBuilder"/> and <see cref="MessageAssertion"/> where the
-    /// configuration does not name them.
-    /// </summary>
-    /// <remarks>
-    /// Applied by <see cref="TestConfigurationLoader"/>, so that every reader of a configuration
-    /// file sees the same root - the generator, which renders from it, and the generated-tree
-    /// audit, which plans from it. It used to be applied by <see cref="Generators.SharedGenerator"/>
-    /// writing back onto the caller's object, which meant it reached the other generators only on
-    /// the path that happened to run that one first, and never reached the audit at all.
-    /// </remarks>
+    // Applied by TestConfigurationLoader, so the generator and the generated-tree audit see the same root.
     internal void ApplySharedDefaults()
     {
         if (string.IsNullOrEmpty(MessageBuilder))

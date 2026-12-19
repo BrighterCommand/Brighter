@@ -66,20 +66,38 @@
     "Firestore": {
       "Transaction": "Paramore.Brighter.Firestore.FirestoreTransaction",
       "OutboxProvider": "FirestoreOutboxProvider",
+      "SupportsTopicCounting": true,
       "Category": "Firestore",
       "CollectionName": "FirestoreOutbox"
     },
     "SpannerBinary": {
       "Transaction": "System.Data.Common.DbTransaction",
       "OutboxProvider": "SpannerBinaryOutboxProvider",
+      "SupportsTopicCounting": true,
       "Category": "Spanner",
       "CollectionName": "Spanner"
     },
     "SpannerText": {
       "Transaction": "System.Data.Common.DbTransaction",
       "OutboxProvider": "SpannerTextOutboxProvider",
+      "SupportsTopicCounting": true,
       "Category": "Spanner",
       "CollectionName": "Spanner"
+    }
+  },
+  "TrippedTopicStores": {
+    "Spanner": {
+      "StoreType": "Paramore.Brighter.Outbox.Spanner.SpannerTrippedTopicStore",
+      "StoreProvider": "Paramore.Brighter.Gcp.Tests.Spanner.CircuitBreaker.SpannerTrippedTopicStoreProvider",
+      "Category": "Spanner",
+      "CollectionName": "Spanner"
+    },
+    "Firestore": {
+      "StoreType": "Paramore.Brighter.Outbox.Firestore.FirestoreTrippedTopicStore",
+      "StoreProvider": "Paramore.Brighter.Gcp.Tests.Firestore.CircuitBreaker.FirestoreTrippedTopicStoreProvider",
+      "Category": "Firestore",
+      "CollectionName": "Firestore",
+      "RacingEndGap": 4813
     }
   },
   "GatewayConformance": {

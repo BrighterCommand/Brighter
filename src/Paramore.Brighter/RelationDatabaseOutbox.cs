@@ -33,6 +33,8 @@ namespace Paramore.Brighter
         private readonly int _outstandingCountTimeoutSeconds = RelationalDatabaseConfiguration.ToOutstandingCountTimeoutSeconds(
             configuration.OutstandingCountTimeout, nameof(configuration));
 
+        private const int MAX_TOPIC_AGE_DAYS = 365;
+
         protected IAmARelationalDbConnectionProvider ConnectionProvider { get; } = connectionProvider;
 
         protected IRelationDatabaseOutboxQueries Queries => queries;
@@ -216,6 +218,11 @@ namespace Paramore.Brighter
                     },
                     cancellationToken).ConfigureAwait(ContinueOnCapturedContext);
             }
+            catch (Exception ex)
+            {
+                Tracer?.RecordException(span, ex, cancellationToken);
+                throw;
+            }
             finally
             {
                 Tracer?.EndSpan(span);
@@ -262,6 +269,11 @@ namespace Paramore.Brighter
                     connection => InitBulkAddDbCommand(messages.ToList(), connection, includeDataRef, includeCausation, causationId),
                     () => logger.LogWarning("MsSqlOutbox: At least one message already exists in the outbox"),
                     cancellationToken).ConfigureAwait(ContinueOnCapturedContext);
+            }
+            catch (Exception ex)
+            {
+                Tracer?.RecordException(span, ex, cancellationToken);
+                throw;
             }
             finally
             {
@@ -925,6 +937,14 @@ namespace Paramore.Brighter
         /// <param name="trippedTopics">Collection of tripped topics</param>
         /// <param name="args">Additional parameters required for search, if any</param>
         /// <returns>Outstanding Messages</returns>
+        /// <exception cref="NotSupportedException">
+        /// <paramref name="args"/> carries <see cref="OutboxMaxAges.ExcludeExpiredArgsKey"/> or
+        /// <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/>, and the outbox queries do not implement
+        /// <see cref="IRelationalDatabaseOutboxExpiryQueries"/>.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// The <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/> entry of <paramref name="args"/> has more than one topic.
+        /// </exception>
         public IEnumerable<Message> OutstandingMessages(
             TimeSpan dispatchedSince,
             RequestContext? requestContext,
@@ -933,15 +953,20 @@ namespace Paramore.Brighter
             IEnumerable<RoutingKey>? trippedTopics = null,
             Dictionary<string, object>? args = null)
         {
-            return ReadOutstandingMessages(dispatchedSince, requestContext, pageSize, pageNumber, trippedTopics, -1);
+            var expiryBounds = ReadExpiryBounds(args);
+            if (expiryBounds.GiveAnEmptyPage)
+                return [];
+
+            return ReadOutstandingMessages(dispatchedSince, requestContext, pageSize, pageNumber, trippedTopics, -1, expiryBounds);
         }
 
-        private IEnumerable<Message> ReadOutstandingMessages(TimeSpan dispatchedSince, RequestContext? requestContext, int pageSize, int pageNumber, IEnumerable<RoutingKey>? trippedTopics, int commandTimeout)
+        private IEnumerable<Message> ReadOutstandingMessages(TimeSpan dispatchedSince, RequestContext? requestContext, int pageSize, int pageNumber, IEnumerable<RoutingKey>? trippedTopics, int commandTimeout, ExpiryBounds expiryBounds)
         {
+            var pagedCommand = PagedCommandFor(expiryBounds);
             var dbAttributes = new Dictionary<string, string>()
             {
-                { "db.operation.name", ExtractSqlOperationName(queries.PagedOutstandingCommand) },
-                { "db.query.text", queries.PagedOutstandingCommand }
+                { "db.operation.name", ExtractSqlOperationName(pagedCommand) },
+                { "db.query.text", pagedCommand }
             };
             var span = Tracer?.CreateDbSpan(
                 new BoxSpanInfo(dbSystem, DatabaseConfiguration.DatabaseName, BoxDbOperation.OutStandingMessages, DatabaseConfiguration.OutBoxTableName,
@@ -952,7 +977,7 @@ namespace Paramore.Brighter
             try
             {
                 var result = ReadFromStore(
-                    connection => CreatePagedOutstandingCommand(connection, dispatchedSince, pageSize, pageNumber, trippedTopics ?? [], commandTimeout),
+                    connection => CreatePagedOutstandingCommand(connection, dispatchedSince, pageSize, pageNumber, trippedTopics ?? [], commandTimeout, expiryBounds),
                     MapListFunction);
 
                 span?.AddTag("db.response.returned_rows", result.Count());
@@ -975,6 +1000,14 @@ namespace Paramore.Brighter
         /// <param name="args">Additional parameters required for search, if any</param>
         /// <param name="cancellationToken">Async Cancellation Token</param>
         /// <returns>Outstanding Messages</returns>
+        /// <exception cref="NotSupportedException">
+        /// <paramref name="args"/> carries <see cref="OutboxMaxAges.ExcludeExpiredArgsKey"/> or
+        /// <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/>, and the outbox queries do not implement
+        /// <see cref="IRelationalDatabaseOutboxExpiryQueries"/>.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// The <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/> entry of <paramref name="args"/> has more than one topic.
+        /// </exception>
         public async Task<IEnumerable<Message>> OutstandingMessagesAsync(
             TimeSpan dispatchedSince,
             RequestContext? requestContext,
@@ -984,15 +1017,20 @@ namespace Paramore.Brighter
             Dictionary<string, object>? args = null,
             CancellationToken cancellationToken = default)
         {
-            return await ReadOutstandingMessagesAsync(dispatchedSince, requestContext, pageSize, pageNumber, trippedTopics, -1, cancellationToken);
+            var expiryBounds = ReadExpiryBounds(args);
+            if (expiryBounds.GiveAnEmptyPage)
+                return [];
+
+            return await ReadOutstandingMessagesAsync(dispatchedSince, requestContext, pageSize, pageNumber, trippedTopics, -1, expiryBounds, cancellationToken);
         }
 
-        private async Task<IEnumerable<Message>> ReadOutstandingMessagesAsync(TimeSpan dispatchedSince, RequestContext? requestContext, int pageSize, int pageNumber, IEnumerable<RoutingKey>? trippedTopics, int commandTimeout, CancellationToken cancellationToken)
+        private async Task<IEnumerable<Message>> ReadOutstandingMessagesAsync(TimeSpan dispatchedSince, RequestContext? requestContext, int pageSize, int pageNumber, IEnumerable<RoutingKey>? trippedTopics, int commandTimeout, ExpiryBounds expiryBounds, CancellationToken cancellationToken)
         {
+            var pagedCommand = PagedCommandFor(expiryBounds);
             var dbAttributes = new Dictionary<string, string>()
             {
-                { "db.operation.name", ExtractSqlOperationName(queries.PagedOutstandingCommand) },
-                { "db.query.text", queries.PagedOutstandingCommand }
+                { "db.operation.name", ExtractSqlOperationName(pagedCommand) },
+                { "db.query.text", pagedCommand }
             };
             var span = Tracer?.CreateDbSpan(
                 new BoxSpanInfo(dbSystem, DatabaseConfiguration.DatabaseName, BoxDbOperation.OutStandingMessages, DatabaseConfiguration.OutBoxTableName,
@@ -1003,7 +1041,7 @@ namespace Paramore.Brighter
             try
             {
                 var result = await ReadFromStoreAsync(
-                    connection => CreatePagedOutstandingCommand(connection, dispatchedSince, pageSize, pageNumber, trippedTopics ?? [], commandTimeout),
+                    connection => CreatePagedOutstandingCommand(connection, dispatchedSince, pageSize, pageNumber, trippedTopics ?? [], commandTimeout, expiryBounds),
                     dr => MapListFunctionAsync(dr, cancellationToken), cancellationToken);
 
                 span?.AddTag("db.response.returned_rows", result.Count());
@@ -1018,14 +1056,118 @@ namespace Paramore.Brighter
         /// <inheritdoc/>
         public int GetOutstandingMessageCount(TimeSpan dispatchedSince, RequestContext? requestContext, int maxCount = 100, Dictionary<string, object>? args = null)
         {
-            return ReadOutstandingMessages(dispatchedSince, requestContext, maxCount, 1, null, _outstandingCountTimeoutSeconds).Count();
+            if (queries is not IRelationalDatabaseOutboxCountQueries countQueries)
+                return ReadOutstandingMessages(dispatchedSince, requestContext, maxCount, 1, null, _outstandingCountTimeoutSeconds, ExpiryBounds.None).Count();
+
+            var dbAttributes = new Dictionary<string, string>()
+            {
+                { "db.operation.name", ExtractSqlOperationName(countQueries.GetOutstandingMessageCountCommand) },
+                { "db.query.text", countQueries.GetOutstandingMessageCountCommand }
+            };
+            var span = Tracer?.CreateDbSpan(
+                new BoxSpanInfo(dbSystem, DatabaseConfiguration.DatabaseName, BoxDbOperation.OutStandingMessages, DatabaseConfiguration.OutBoxTableName,
+                    dbAttributes: dbAttributes),
+                requestContext?.Span,
+                options: instrumentationOptions);
+
+            try
+            {
+                var count = ReadFromStore(
+                    connection => CreateOutstandingCountCommand(connection, countQueries, dispatchedSince, maxCount),
+                    MapOutstandingCount);
+                span?.AddTag("db.response.returned_rows", 1);
+                return count;
+            }
+            finally
+            {
+                Tracer?.EndSpan(span);
+            }
         }
 
         /// <inheritdoc/>
         public async Task<int> GetOutstandingMessageCountAsync(TimeSpan dispatchedSince, RequestContext? requestContext, int maxCount = 100, Dictionary<string, object>? args = null, CancellationToken cancellationToken = default)
         {
-            return (await ReadOutstandingMessagesAsync(dispatchedSince, requestContext, maxCount, 1, null, _outstandingCountTimeoutSeconds, cancellationToken))
-                .Count();
+            if (queries is not IRelationalDatabaseOutboxCountQueries countQueries)
+                return (await ReadOutstandingMessagesAsync(dispatchedSince, requestContext, maxCount, 1, null, _outstandingCountTimeoutSeconds, ExpiryBounds.None, cancellationToken)).Count();
+
+            var dbAttributes = new Dictionary<string, string>()
+            {
+                { "db.operation.name", ExtractSqlOperationName(countQueries.GetOutstandingMessageCountCommand) },
+                { "db.query.text", countQueries.GetOutstandingMessageCountCommand }
+            };
+            var span = Tracer?.CreateDbSpan(
+                new BoxSpanInfo(dbSystem, DatabaseConfiguration.DatabaseName, BoxDbOperation.OutStandingMessages, DatabaseConfiguration.OutBoxTableName,
+                    dbAttributes: dbAttributes),
+                requestContext?.Span,
+                options: instrumentationOptions);
+
+            try
+            {
+                var count = await ReadFromStoreAsync(
+                    connection => CreateOutstandingCountCommand(connection, countQueries, dispatchedSince, maxCount),
+                    dr => MapOutstandingCountAsync(dr, cancellationToken), cancellationToken)
+                    .ConfigureAwait(ContinueOnCapturedContext);
+                span?.AddTag("db.response.returned_rows", 1);
+                return count;
+            }
+            finally
+            {
+                Tracer?.EndSpan(span);
+            }
+        }
+
+        /// <inheritdoc cref="IAmATopicCountingOutbox.GetOutstandingMessageCountsByTopicAsync"/>
+        /// <exception cref="NotSupportedException">
+        /// The outbox queries do not implement <see cref="IRelationalDatabaseOutboxTopicCountQueries"/>.
+        /// </exception>
+        public async Task<IReadOnlyDictionary<RoutingKey, int>> GetOutstandingMessageCountsByTopicAsync(
+            IReadOnlyDictionary<RoutingKey, TimeSpan> dispatchedSinceByTopic,
+            RequestContext? requestContext,
+            int maxCountPerTopic,
+            Dictionary<string, object>? args = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (dispatchedSinceByTopic is null)
+                throw new ArgumentNullException(nameof(dispatchedSinceByTopic));
+            if (maxCountPerTopic < 1)
+                throw new ArgumentOutOfRangeException(nameof(maxCountPerTopic), maxCountPerTopic, "The ceiling per topic must be at least 1.");
+            CheckRequestedTopics(dispatchedSinceByTopic);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (queries is not IRelationalDatabaseOutboxTopicCountQueries topicCountQueries)
+                throw new NotSupportedException(
+                    $"The outbox queries do not implement {nameof(IRelationalDatabaseOutboxTopicCountQueries)}.");
+
+            var dbAttributes = new Dictionary<string, string>()
+            {
+                { "db.operation.name", ExtractSqlOperationName(topicCountQueries.GetOutstandingMessageCountByTopicCommand) },
+                { "db.query.text", topicCountQueries.GetOutstandingMessageCountByTopicCommand }
+            };
+            var span = Tracer?.CreateDbSpan(
+                new BoxSpanInfo(dbSystem, DatabaseConfiguration.DatabaseName, BoxDbOperation.OutStandingMessageCount, DatabaseConfiguration.OutBoxTableName,
+                    dbAttributes: dbAttributes),
+                requestContext?.Span,
+                options: instrumentationOptions);
+
+            try
+            {
+                var counts = new Dictionary<RoutingKey, int>();
+                foreach (var request in dispatchedSinceByTopic)
+                {
+                    var count = await ReadFromStoreAsync(
+                        connection => CreateOutstandingCountByTopicCommand(connection, topicCountQueries, request.Key, request.Value, maxCountPerTopic),
+                        dr => MapOutstandingCountAsync(dr, cancellationToken), cancellationToken)
+                        .ConfigureAwait(ContinueOnCapturedContext);
+                    counts.Add(request.Key, count);
+                }
+
+                span?.AddTag("db.response.returned_rows", counts.Count);
+                return counts;
+            }
+            finally
+            {
+                Tracer?.EndSpan(span);
+            }
         }
 
         /// <inheritdoc />
@@ -1366,13 +1508,18 @@ namespace Paramore.Brighter
             int pageSize,
             int pageNumber,
             IEnumerable<RoutingKey> trippedTopics,
-            int outboxTimeout)
+            int outboxTimeout,
+            ExpiryBounds expiryBounds)
         {
             var inClause = GeneratePagedOutstandingCommandInStatementAndAddParameters(trippedTopics.ToList());
+            var expiryClause = GenerateExpiryClauseAndAddParameters(expiryBounds);
 
-            return CreateCommand(connection, GenerateSqlText(queries.PagedOutstandingCommand, inClause.inClause), outboxTimeout,
-                CreatePagedOutstandingParameters(timeSinceAdded, pageSize, pageNumber, inClause.parameters));
+            return CreateCommand(connection, GenerateSqlText(PagedCommandFor(expiryBounds), inClause.inClause + expiryClause.clause), outboxTimeout,
+                CreatePagedOutstandingParameters(timeSinceAdded, pageSize, pageNumber, inClause.parameters.Concat(expiryClause.parameters).ToArray()));
         }
+
+        private string PagedCommandFor(ExpiryBounds expiryBounds) =>
+            expiryBounds.OnlyExpired is null ? queries.PagedOutstandingCommand : expiryBounds.Queries!.PagedExpiredCommand;
 
         private (string inClause, IDbDataParameter[] parameters) GeneratePagedOutstandingCommandInStatementAndAddParameters(
             IEnumerable<RoutingKey> topics)
@@ -1385,6 +1532,97 @@ namespace Paramore.Brighter
                 : string.Empty;
 
             return (inClauseSql, inClause.parameters);
+        }
+
+        private ExpiryBounds ReadExpiryBounds(Dictionary<string, object>? args)
+        {
+            if (args is null || !CarriesAnExpiryKey(args))
+                return ExpiryBounds.None;
+
+            if (queries is not IRelationalDatabaseOutboxExpiryQueries expiryQueries)
+                throw new NotSupportedException(
+                    $"The outbox queries do not implement {nameof(IRelationalDatabaseOutboxExpiryQueries)}.");
+
+            var onlyExpired = MaxAgesUnder(OutboxMaxAges.OnlyExpiredArgsKey, args);
+            if (onlyExpired?.ByTopic.Count > 1)
+                throw new ArgumentException($"The {OutboxMaxAges.OnlyExpiredArgsKey} entry accepts only one topic.", nameof(args));
+
+            return new ExpiryBounds(expiryQueries, MaxAgesUnder(OutboxMaxAges.ExcludeExpiredArgsKey, args), onlyExpired, DateTimeOffset.UtcNow);
+        }
+
+        private static bool CarriesAnExpiryKey(Dictionary<string, object> args) =>
+            args.ContainsKey(OutboxMaxAges.ExcludeExpiredArgsKey) || args.ContainsKey(OutboxMaxAges.OnlyExpiredArgsKey);
+
+        private static OutboxMaxAges? MaxAgesUnder(string argsKey, Dictionary<string, object> args) =>
+            args.TryGetValue(argsKey, out var maxAges) ? maxAges as OutboxMaxAges : null;
+
+        private (string clause, IDbDataParameter[] parameters) GenerateExpiryClauseAndAddParameters(ExpiryBounds expiryBounds)
+        {
+            var parameters = new List<IDbDataParameter>();
+            var excluded = GenerateExpiredMessagePredicate(expiryBounds, expiryBounds.Excluded, "Excluded", parameters);
+            var onlyExpired = GenerateExpiredMessagePredicate(expiryBounds, expiryBounds.OnlyExpired, "OnlyExpired", parameters);
+
+            var clause = (excluded.Length > 0 ? $" AND NOT ({excluded})" : string.Empty)
+                + (onlyExpired.Length > 0 ? $" AND ({onlyExpired})" : string.Empty);
+            return (clause, parameters.ToArray());
+        }
+
+        private string GenerateExpiredMessagePredicate(ExpiryBounds expiryBounds, OutboxMaxAges? maxAges, string parameterPrefix,
+            List<IDbDataParameter> parameters)
+        {
+            if (maxAges is null)
+                return string.Empty;
+
+            var fragments = new List<string>();
+            foreach (var maxAge in maxAges.ByTopic.Where(maxAge => !expiryBounds.PutsCutoffBeforeTheEarliestTimestamp(maxAge.Value)))
+            {
+                var topicParameter = $"@{parameterPrefix}Topic{fragments.Count}";
+                var cutoffParameter = $"@{parameterPrefix}Cutoff{fragments.Count}";
+                parameters.Add(CreateSqlParameter(topicParameter, DbType.String, maxAge.Key.Value));
+                parameters.Add(CreateSqlParameter(cutoffParameter, DbType.DateTimeOffset, expiryBounds.Now - maxAge.Value));
+                fragments.Add(string.Format(expiryBounds.Queries!.ExpiredMessageFragment, topicParameter, cutoffParameter));
+            }
+
+            return string.Join(" OR ", fragments);
+        }
+
+        private readonly record struct ExpiryBounds(
+            IRelationalDatabaseOutboxExpiryQueries? Queries,
+            OutboxMaxAges? Excluded,
+            OutboxMaxAges? OnlyExpired,
+            DateTimeOffset Now)
+        {
+            public static ExpiryBounds None => default;
+
+            public bool GiveAnEmptyPage =>
+                OnlyExpired is not null
+                && (OnlyExpired.ByTopic.Count == 0 || OnlyExpired.ByTopic.Values.Any(PutsCutoffBeforeTheEarliestTimestamp));
+
+            public bool PutsCutoffBeforeTheEarliestTimestamp(TimeSpan maxAge) => maxAge > Now - Queries!.EarliestTimestamp;
+        }
+
+        private DbCommand CreateOutstandingCountCommand(DbConnection connection,
+            IRelationalDatabaseOutboxCountQueries countQueries, TimeSpan dispatchedSince, int maxCount)
+            => CreateCommand(connection, GenerateSqlText(countQueries.GetOutstandingMessageCountCommand),
+                _outstandingCountTimeoutSeconds, CreatePagedOutstandingParameters(dispatchedSince, maxCount, 1, []));
+
+        private DbCommand CreateOutstandingCountByTopicCommand(DbConnection connection,
+            IRelationalDatabaseOutboxTopicCountQueries topicCountQueries, RoutingKey topic, TimeSpan dispatchedSince, int maxCount)
+            => CreateCommand(connection, GenerateSqlText(topicCountQueries.GetOutstandingMessageCountByTopicCommand),
+                _outstandingCountTimeoutSeconds,
+                CreatePagedOutstandingParameters(dispatchedSince, maxCount, 1, [CreateSqlParameter("@Topic", DbType.String, topic.Value)]));
+
+        private static void CheckRequestedTopics(IReadOnlyDictionary<RoutingKey, TimeSpan> dispatchedSinceByTopic)
+        {
+            foreach (var request in dispatchedSinceByTopic)
+            {
+                if (RoutingKey.IsNullOrEmpty(request.Key))
+                    throw new ArgumentException("A requested topic is null or empty.", nameof(dispatchedSinceByTopic));
+                if (request.Value <= TimeSpan.Zero || request.Value > TimeSpan.FromDays(MAX_TOPIC_AGE_DAYS))
+                    throw new ArgumentException(
+                        $"The age requested for topic {request.Key} must be greater than zero and no greater than {MAX_TOPIC_AGE_DAYS} days.",
+                        nameof(dispatchedSinceByTopic));
+            }
         }
 
         private DbCommand CreateRemainingOutstandingCommand(DbConnection connection)

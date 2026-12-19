@@ -35,15 +35,19 @@ public class AzureServiceBusMessageBatch : IAmAMessageBatch<ServiceBusMessageBat
 
     public bool IsEmpty => Content.Count == 0;
 
-    public bool TryAddMessage(Message message) => TryAddMessage(message, null);
+    /// <summary>Encodes a message and adds it to this Service Bus batch if space is available.</summary>
+    /// <param name="message">The message to add with the batch's routing key.</param>
+    /// <returns><see langword="true"/> when the batch accepts the encoded message.</returns>
+    /// <exception cref="InvalidOperationException">The message uses a different routing key.</exception>
+    public bool TryAddMessage(Message message) => TryAddMessage(message, AzureServiceBusMessagePublisher.ConvertToServiceBusMessage(message));
 
-    internal bool TryAddMessage(Message message, TimeSpan? timeToLive)
+    internal bool TryAddMessage(Message message, ServiceBusMessage wire)
     {
         if (!RoutingKey.Equals(message.Header.Topic))
             throw new InvalidOperationException(
                 $"AzureServiceBusMessageBatch can only contain messages for the same routing key {RoutingKey}, {message.Header.Topic}");
 
-        if (!Content.TryAddMessage(AzureServiceBusMessagePublisher.ConvertToServiceBusMessage(message, timeToLive)))
+        if (!Content.TryAddMessage(wire))
             return false;
 
         _ids.Add(message.Id);

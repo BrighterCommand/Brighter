@@ -33,7 +33,7 @@ Welcome! Here's how to get started:
 
 ### Quick Setup
 1. Fork and clone the repository
-2. Ensure you have .NET 10 SDK or later installed: `dotnet --version`
+2. Ensure you have .NET 11 SDK or later installed, and the .NET 10 runtime to run the tests on both: `dotnet --version`
 3. Build the solution: `dotnet build Brighter.slnx`
 4. Run core tests (no external dependencies): `dotnet test tests/Paramore.Brighter.Core.Tests`
 
@@ -41,7 +41,7 @@ Welcome! Here's how to get started:
 1. Look for issues labeled ["good first issue"](https://github.com/BrighterCommand/Brighter/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
 2. Comment on the issue to let others know you're working on it
 3. Read the relevant sections below:
-   - [Code Style](#code-style) - Understand our conventions (C# 12-14 standards)
+   - [Code Style](#code-style) - Understand our conventions (C# 12-15 standards)
    - [Testing](#testing) - Learn our TDD approach
    - [Documentation](#documentation) - XML doc requirements
 4. Make your changes following our guidelines
@@ -53,7 +53,7 @@ Welcome! Here's how to get started:
 - ✅ Constants use `ALL_CAPS` naming convention
 - ✅ Include license header: `#region Licence` (British spelling)
 - ✅ Use Conventional Commits for commit messages
-- ✅ Use modern C# (we target .NET 8-10, compile with .NET 10 / C# 14)
+- ✅ Use modern C# (we target .NET 10-11, compile with .NET 11 / C# 15)
 - ✅ Core tests use in-memory implementations (no external dependencies needed)
 
 ---
@@ -444,6 +444,14 @@ with a comment explaining the exclusion. Remove the exclusion if the project is 
 Run `bash test_check_solution_projects.sh` to exercise the check in temporary Git repositories.
 The check uses Bash, Git, Python 3 (standard library only), and standard command-line tools.
 
+On a pull request, CI runs only the integration test jobs whose test projects your changes can affect.
+`affected_test_projects.sh` uses [dotnet-affected](https://dotnet-affected.com) to follow your changes
+through project references, imported `.props`/`.targets` files and package versions in
+`Directory.Packages.props`. A change to anything else outside `src/`, `tests/`, `tools/`, `samples/` and
+`benchmarks/` (the workflow, a docker-compose file, `global.json`) runs every job, and documentation-only
+changes run none. Pushes to `master` and release tags always run every job.
+Run `bash affected_test_projects.sh origin/master` locally to see what CI will select for your branch.
+
 ```bash
 # Build entire solution
 dotnet build Brighter.slnx
@@ -553,7 +561,7 @@ To safeguard the project we ask you to sign a Contributor License Agreement. The
 
 The process of signing works through GitHub.
 
-To get started, <a href="https://www.clahub.com/agreements/iancooper/Paramore">sign the Contributor License Agreement</a>.
+To get started, <a href="https://cla-assistant.io/BrighterCommand/Brighter">sign the Contributor License Agreement</a>.
 
 ## Support for Agentic Coding
 

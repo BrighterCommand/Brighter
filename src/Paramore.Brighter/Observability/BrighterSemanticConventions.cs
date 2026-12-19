@@ -47,6 +47,8 @@ public static class BrighterSemanticConventions
     // Operators querying a trace store can filter / aggregate by this value to size the flip impact.
     public const string BoxMigrationSeedRowCount = "brighter.box.migration.seed.rows";
     public const string BoxType = "paramore.brighter.box.type";
+    /// <summary>The span event emitted when the caller cancels an operation.</summary>
+    public const string CancelledEvent = "paramore.brighter.cancelled";
     public const string CausationId = "paramore.brighter.causation_id";
     public const string CeSource = "cloudevents.event_source";
     public const string CeMessageId = "cloudevents.event_id";
@@ -54,6 +56,7 @@ public static class BrighterSemanticConventions
     public const string CircuitBreakerInstrumentationDomain = "circuit_breaker";
     public const string CircuitBreakerTopic = "circuit_breaker.topic";
     public const string CircuitBreakerCooldownCount = "circuit_breaker.cooldown_count";
+    public const string CircuitBreakerCooldownDuration = "circuit_breaker.cooldown_duration";
     public const string ClearMessages = "paramore.brighter.clear_messages";
     public const string ConsumerGroupName = "messaging.consumer.group.name";
     public const string ConversationId = "messaging.message.conversation_id";

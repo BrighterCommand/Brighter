@@ -16,5 +16,5 @@
 ## Package Management
 
 - Uses Central Package Management via `Directory.Packages.props`
-- Multi-targeting: .NET 8.0 and .NET 9.0
+- Multi-targeting: .NET 10.0 and .NET 11.0, with .NET Standard 2.0 or .NET Framework where a package supports it
 - Global tools: MinVer for versioning, SourceLink for debugging

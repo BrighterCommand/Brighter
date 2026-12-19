@@ -36,19 +36,10 @@ namespace Paramore.Brighter.Test.Generator.Tests.GeneratorPlan;
 /// generated-tree audit trusts <c>Plan</c> to name the files of all three.
 /// </summary>
 /// <remarks>
-/// <para>
-/// A suite dropped from <c>Plan</c> does not fail loudly. The plan simply owns less, and the audit
-/// goes green on a smaller claim - or, where the files are already on disk, reports them as orphans
-/// and sends the reader looking for output to delete rather than for a suite to restore. Either way
-/// the failure describes a symptom a long way from its cause.
-/// </para>
-/// <para>
-/// The Shared suite is the one at risk, because it is the odd one out: it lands directly in the
-/// gateway's <c>Generated</c> folder instead of a variant folder beneath it, and it takes neither
-/// the capability-flag ignore nor the ledger's prepareModel. Anything that rewrites how suites are
-/// described - the merge that introduced this test among them - is liable to carry the two regular
-/// suites across and leave the irregular one behind, so this asks for it by name.
-/// </para>
+/// A suite dropped from <c>Plan</c> fails far from its cause: the audit goes green on a smaller claim,
+/// or reports the suite's files as orphans. The Shared suite is the one at risk, since it lands
+/// directly in the gateway's <c>Generated</c> folder; that folder is a prefix of the other two, so
+/// only a template the Shared suite alone renders proves the suite was planned.
 /// </remarks>
 public class GenerationPlanCoverageTests
 {
@@ -77,7 +68,7 @@ public class GenerationPlanCoverageTests
         // Act
         var folders = PlannedFolders(configuration);
 
-        // Assert — all three, named individually, so a missing one says which
+        // Assert
         Assert.Contains(Path.Combine(gatewayRoot, "Reactor"), folders);
         Assert.Contains(Path.Combine(gatewayRoot, "Proactor"), folders);
         Assert.Contains(gatewayRoot, folders);
@@ -86,9 +77,7 @@ public class GenerationPlanCoverageTests
     [Fact]
     public void When_planning_a_gateway_should_plan_the_shared_suites_own_templates()
     {
-        // Arrange — the Shared suite's destination folder is a prefix of the other two, so a plan
-        // holding only Reactor and Proactor would still put files "under" it. Naming a template
-        // only the Shared suite renders is what makes the previous assertion mean the suite ran.
+        // Arrange
         var configuration = OneGateway();
         var sharedFolder = Path.Combine("/sample", "MessagingGateway", "Sample", "Generated");
 
@@ -100,7 +89,7 @@ public class GenerationPlanCoverageTests
             .Select(file => Path.GetFileName(file.DestinationPath))
             .ToArray();
 
-        // Assert — non-vacuously: an empty plan would satisfy a subset check trivially
+        // Assert
         Assert.NotEmpty(planned);
         Assert.Contains("RejectionMetadataKeys.cs", planned);
     }

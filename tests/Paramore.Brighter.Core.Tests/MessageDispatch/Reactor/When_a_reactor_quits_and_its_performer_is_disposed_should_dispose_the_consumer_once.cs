@@ -28,7 +28,7 @@ public class ReactorQuitConsumerDisposalTests
             messageMapperRegistry, new EmptyMessageTransformerFactory(), new InMemoryRequestContextFactory(), channel)
         {
             Channel = channel,
-            TimeOut = TimeSpan.FromMilliseconds(5000)
+            TimeOut = TimeSpan.FromMilliseconds(5000), EmptyChannelDelay = TimeSpan.FromMilliseconds(10)
         };
 
         var performer = new Performer(channel, messagePump);

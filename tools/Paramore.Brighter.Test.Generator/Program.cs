@@ -90,6 +90,7 @@ try
     await new SharedGenerator(factory.CreateLogger<SharedGenerator>()).GenerateAsync(configuration);
     await new InboxGenerator(factory.CreateLogger<InboxGenerator>()).GenerateAsync(configuration);
     await new OutboxGenerator(factory.CreateLogger<OutboxGenerator>()).GenerateAsync(configuration);
+    await new TrippedTopicStoreGenerator(factory.CreateLogger<TrippedTopicStoreGenerator>()).GenerateAsync(configuration);
     await new MessagingGatewayGenerator(
         factory.CreateLogger<MessagingGatewayGenerator>()
     ).GenerateAsync(configuration);
