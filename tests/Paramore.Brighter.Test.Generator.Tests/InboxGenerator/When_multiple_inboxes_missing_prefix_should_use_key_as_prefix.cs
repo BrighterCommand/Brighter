@@ -73,7 +73,7 @@ public class WhenMultipleInboxesMissingPrefixShouldUseKeyAsPrefix : IDisposable
 
         // Assert - the key became both the destination folder and, dot-qualified, the namespace
         // suffix. Asserted through the generated file rather than through the configuration object,
-        // because the generator no longer writes its per-render values back onto the caller's
+        // because the generator leaves its per-render values off the caller's
         // configuration. The file is named rather than picked out of an enumeration, whose order
         // the filesystem chooses.
         var syncFolder = Path.Combine(_testDirectory, "Inbox", "SqlServer", "Generated", "Sync");

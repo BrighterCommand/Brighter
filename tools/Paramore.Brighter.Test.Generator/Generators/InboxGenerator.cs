@@ -70,13 +70,12 @@ public class InboxGenerator(ILogger<InboxGenerator> logger) : BaseGenerator(logg
                     ? key
                     : inboxConfiguration.Prefix;
 
-                // Templates build a namespace suffix from the model's prefix, which is dot-qualified
-                // where the destination folder name is not.
+                var namespaceSuffix = $".{folderName}";
                 suites.AddRange(SuitesFor(
                     configuration,
                     inboxConfiguration,
                     folderName: folderName,
-                    modelPrefix: $".{folderName}"));
+                    modelPrefix: namespaceSuffix));
             }
         }
         else

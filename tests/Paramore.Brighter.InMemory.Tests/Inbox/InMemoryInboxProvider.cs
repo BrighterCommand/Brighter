@@ -1,3 +1,5 @@
+#nullable enable
+
 using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.InMemory.Tests.Inbox.InMemory.Async;

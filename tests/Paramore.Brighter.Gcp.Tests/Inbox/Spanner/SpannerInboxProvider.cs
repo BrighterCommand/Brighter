@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 using Google.Cloud.Spanner.Data;
 using Paramore.Brighter.Gcp.Tests.Inbox.Spanner.Async;
@@ -11,11 +12,17 @@ namespace Paramore.Brighter.Gcp.Tests.Inbox.Spanner;
 public class SpannerInboxProvider : IAmAnInboxProviderSync, IAmAnInboxProviderAsync
 {
     private readonly RelationalDatabaseConfiguration _configuration = new(
-        Const.ConnectionString,
+        ConnectionString(),
         databaseName: "brightertests",
         inboxTableName: $"{Const.TablePrefix}{Uuid.New():N}",
         binaryMessagePayload: false
     );
+
+    private static string ConnectionString()
+    {
+        var connectionString = Environment.GetEnvironmentVariable("CONNECTION_STRING");
+        return string.IsNullOrWhiteSpace(connectionString) ? Const.ConnectionString : connectionString;
+    }
 
     public IAmAnInboxSync CreateInbox()
     {

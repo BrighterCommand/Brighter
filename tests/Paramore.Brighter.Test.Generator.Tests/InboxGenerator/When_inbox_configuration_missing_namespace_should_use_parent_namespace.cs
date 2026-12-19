@@ -67,7 +67,7 @@ public class WhenInboxConfigurationMissingNamespaceShouldUseParentNamespace : ID
         await generator.GenerateAsync(configuration);
 
         // Assert - asserted through the generated file rather than through the configuration
-        // object, because the generator no longer writes its per-render values back onto the
+        // object, because the generator leaves its per-render values off the
         // caller's configuration
         var generated = File.ReadAllText(Path.Combine(
             _testDirectory, "Inbox", "DynamoDB", "Generated", "Sync",
