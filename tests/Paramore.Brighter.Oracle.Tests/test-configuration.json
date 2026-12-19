@@ -1,5 +1,25 @@
 {
   "Namespace": "Paramore.Brighter.Oracle.Tests",
+  "Inboxes": {
+    "Text": {
+      "InboxProvider": "OracleTextInboxProvider",
+      "InboxProviderAsync": "OracleTextInboxProvider",
+      "Category": "Oracle",
+      "CollectionName": "OracleTextInbox"
+    },
+    "Binary": {
+      "InboxProvider": "OracleBinaryInboxProvider",
+      "InboxProviderAsync": "OracleBinaryInboxProvider",
+      "Category": "Oracle",
+      "CollectionName": "OracleBinaryInbox"
+    },
+    "Json": {
+      "InboxProvider": "OracleJsonInboxProvider",
+      "InboxProviderAsync": "OracleJsonInboxProvider",
+      "Category": "Oracle",
+      "CollectionName": "OracleJsonInbox"
+    }
+  },
   "Outboxes": {
     "Text": {
       "Transaction": "System.Data.Common.DbTransaction",
