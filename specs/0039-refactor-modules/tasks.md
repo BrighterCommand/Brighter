@@ -1678,7 +1678,7 @@ None. Two items were ruled before this list was approved:
   - Traces to: ADR 0096 step 2, *The candidate file*; outcome table ("empty scope is a success"). Depends on: T16.8.
   - **Note**: T25.15 changes this row's expected `schema_version` to `2` (ADR 0097 *Why the candidate file moves to schema version 2*). This task stays ticked.
 
-- [ ] **TEST + IMPLEMENT: T16.10 — Characterise the guard row `usage-options-repeated-path-accepted`**
+- [x] **TEST + IMPLEMENT: T16.10 — Characterise the guard row `usage-options-repeated-path-accepted`**
   - **USE COMMAND**: `/tdd:test-first when --path is repeated alongside the required options and one --head the API diff script should not report a usage error`
   - Test location: ".claude/commands/refactor/"
   - Test file: `modules_api_diff_tests.cs` (row `usage-options-repeated-path-accepted`, already present)
