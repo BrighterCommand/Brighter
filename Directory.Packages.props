@@ -225,9 +225,9 @@
     <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
     <PackageVersion Include="MongoDB.EntityFrameworkCore" Version="10.0.6" />
     <PackageVersion Include="Npgsql" Version="10.0.4" />
-    <PackageVersion Include="Quartz" Version="3.22.14" />
-    <PackageVersion Include="Quartz.Extensions.DependencyInjection" Version="3.22.14"/>
-    <PackageVersion Include="Quartz.Extensions.Hosting" Version="3.22.14" />
+    <PackageVersion Include="Quartz" Version="4.10.0" />
+    <PackageVersion Include="Quartz.Extensions.DependencyInjection" Version="4.10.0"/>
+    <PackageVersion Include="Quartz.Extensions.Hosting" Version="4.10.0" />
     <PackageVersion Include="TickerQ" Version="10.4.0" />
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
   </ItemGroup>

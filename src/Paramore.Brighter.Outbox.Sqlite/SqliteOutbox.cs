@@ -43,8 +43,7 @@ public class SqliteOutbox : RelationDatabaseOutbox, IAmATopicCountingOutbox
 {
     private const int SQLITE_DUPLICATE_KEY_ERROR = 1555;
     private const int SQLITE_UNIQUE_KEY_ERROR = 2067;
-    private readonly object _abandonedReadsLock = new();
-    private Task _abandonedReads = Task.CompletedTask;
+    private readonly SqliteAbandonOnCancelGuard _abandonOnCancelGuard = new();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SqliteOutbox" /> class.
@@ -110,63 +109,12 @@ public class SqliteOutbox : RelationDatabaseOutbox, IAmATopicCountingOutbox
     /// waits for it before it starts, and ends with <see cref="OperationCanceledException"/> without reading if its
     /// own token is cancelled first.
     /// </remarks>
-    protected override async Task<T> ReadFromStoreAsync<T>(
+    protected override Task<T> ReadFromStoreAsync<T>(
         Func<DbConnection, DbCommand> commandFunc,
         Func<DbDataReader, Task<T>> resultFunc,
-        CancellationToken cancellationToken)
-    {
-        if (!cancellationToken.CanBeCanceled)
-        {
-            return await base.ReadFromStoreAsync(commandFunc, resultFunc, cancellationToken)
-                .ConfigureAwait(ContinueOnCapturedContext);
-        }
-
-        if (!await EndsBeforeCancellationAsync(AbandonedReads, cancellationToken).ConfigureAwait(ContinueOnCapturedContext))
-        {
-            throw new OperationCanceledException(cancellationToken);
-        }
-
-        var read = Task.Run(() => base.ReadFromStoreAsync(commandFunc, resultFunc, cancellationToken), CancellationToken.None);
-        if (await EndsBeforeCancellationAsync(read, cancellationToken).ConfigureAwait(ContinueOnCapturedContext))
-        {
-            return await read.ConfigureAwait(ContinueOnCapturedContext);
-        }
-
-        Abandon(read);
-        throw new OperationCanceledException(cancellationToken);
-    }
-
-    private Task AbandonedReads
-    {
-        get
-        {
-            lock (_abandonedReadsLock)
-            {
-                return _abandonedReads;
-            }
-        }
-    }
-
-    private void Abandon(Task read)
-    {
-        var observed = read.ContinueWith(abandoned => abandoned.Exception, TaskScheduler.Default);
-        lock (_abandonedReadsLock)
-        {
-            _abandonedReads = _abandonedReads.IsCompleted ? observed : Task.WhenAll(_abandonedReads, observed);
-        }
-    }
-
-    private async Task<bool> EndsBeforeCancellationAsync(Task task, CancellationToken cancellationToken)
-    {
-        if (task.IsCompleted)
-        {
-            return true;
-        }
-
-        var cancelled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using (cancellationToken.Register(() => cancelled.TrySetResult(true)))
-        {
-            return await Task.WhenAny(task, cancelled.Task).ConfigureAwait(ContinueOnCapturedContext) == task;
-        }
-    }
+        CancellationToken cancellationToken) =>
+        _abandonOnCancelGuard.RunAsync(
+            () => base.ReadFromStoreAsync(commandFunc, resultFunc, cancellationToken),
+            ContinueOnCapturedContext,
+            cancellationToken);
 }

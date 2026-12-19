@@ -54,9 +54,11 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
             var invalidMessageRoutingKey = (subscription as IUseBrighterInvalidMessageSupport)?.InvalidMessageRoutingKey;
 
             Log.MsSqlMessageConsumerFactoryCreate(s_logger, subscription.ChannelName);
-            return new MsSqlMessageConsumer(_msSqlConfiguration, subscription.ChannelName!,
+            var consumer = new MsSqlMessageConsumer(_msSqlConfiguration, subscription.ChannelName!,
                 (subscription as MsSqlSubscription)?.IsIndependentSubscriber ?? false,
                 scheduler: _scheduler, deadLetterRoutingKey: deadLetterRoutingKey, invalidMessageRoutingKey: invalidMessageRoutingKey);
+            consumer.ConfigureWireMapping(subscription);
+            return consumer;
         }
 
         public IAmAMessageConsumerAsync CreateAsync(Subscription subscription)
@@ -67,9 +69,11 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
             var invalidMessageRoutingKey = (subscription as IUseBrighterInvalidMessageSupport)?.InvalidMessageRoutingKey;
 
             Log.MsSqlMessageConsumerFactoryCreateAsync(s_logger, subscription.ChannelName);
-            return new MsSqlMessageConsumer(_msSqlConfiguration, subscription.ChannelName!,
+            var consumer = new MsSqlMessageConsumer(_msSqlConfiguration, subscription.ChannelName!,
                 (subscription as MsSqlSubscription)?.IsIndependentSubscriber ?? false,
                 scheduler: _scheduler, deadLetterRoutingKey: deadLetterRoutingKey, invalidMessageRoutingKey: invalidMessageRoutingKey);
+            consumer.ConfigureWireMapping(subscription);
+            return consumer;
         }
 
         internal void ValidateSubscription(Subscription subscription, bool async)

@@ -1,5 +1,4 @@
-﻿using System.Collections.Specialized;
-using System.Transactions;
+﻿using System.Transactions;
 using Paramore.Brighter;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.MessageScheduler.Quartz;
@@ -80,12 +79,7 @@ public class QuartzSchedulerRequestAsyncTests
             _outbox
         );
 
-        var schedulerFactory = SchedulerBuilder.Create(new NameValueCollection())
-            .UseDefaultThreadPool(x => x.MaxConcurrency = 5)
-            .UseJobFactory<BrighterResolver>()
-            .Build();
-
-        var scheduler = schedulerFactory.GetScheduler().GetAwaiter().GetResult();
+        var scheduler = QuartzTestScheduler.CreateAsync(maxConcurrency: 5).GetAwaiter().GetResult();
         scheduler.Start().GetAwaiter().GetResult();
 
         _scheduler = new QuartzSchedulerFactory(scheduler);

@@ -23,6 +23,7 @@ THE SOFTWARE. */
 #endregion
 
 using System;
+using MQTTnet;
 
 namespace Paramore.Brighter.MessagingGateway.MQTT
 {
@@ -31,6 +32,21 @@ namespace Paramore.Brighter.MessagingGateway.MQTT
     /// </summary>
     public class MqttSubscription : Subscription, IUseBrighterDeadLetterSupport, IUseBrighterInvalidMessageSupport
     {
+        /// <inheritdoc />
+        public override WireMessageMapping? WireMapping
+        {
+            get => base.WireMapping;
+            set => base.WireMapping = JsonWireMessage.Validate(value);
+        }
+
+        /// <summary>Converts the received <see cref="MqttApplicationMessage"/> to a Brighter <see cref="Message"/>.</summary>
+        /// <value>A delegate returning the decoded <see cref="Message"/>, or <see langword="null"/> to let the gateway read the delivery directly.</value>
+        public Func<MqttApplicationMessage, Message>? MapFromWire { get; set; }
+
+        /// <summary>Customizes the <see cref="MqttApplicationMessage"/> when the consumer retries on the original topic.</summary>
+        /// <value>A delegate returning the <see cref="MqttApplicationMessage"/> to send, or <see langword="null"/> to send the message the gateway built.</value>
+        public Func<Message, MqttApplicationMessage, MqttApplicationMessage>? MapToWire { get; set; }
+
         /// <inheritdoc />
         public override Type ChannelFactoryType => typeof(ChannelFactory);
 

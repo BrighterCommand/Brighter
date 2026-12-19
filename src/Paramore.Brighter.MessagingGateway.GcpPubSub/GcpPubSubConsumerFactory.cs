@@ -88,7 +88,11 @@ public class GcpPubSubConsumerFactory(GcpMessagingGatewayConnection connection)
                 pubSubSubscription.TimeProvider,
                 deadLetterRoutingKey: pubSubSubscription.DeadLetterRoutingKey,
                 invalidMessageRoutingKey: pubSubSubscription.InvalidMessageRoutingKey,
-                makeChannels: pubSubSubscription.MakeChannels);
+                makeChannels: pubSubSubscription.MakeChannels)
+            {
+                WireMapping = pubSubSubscription.WireMapping,
+                MapFromWire = pubSubSubscription.MapFromWire
+            };
         }
 
         // If not Pull, use Stream mode. Stream mode consumers are shared per subscription to manage
@@ -113,7 +117,11 @@ public class GcpPubSubConsumerFactory(GcpMessagingGatewayConnection connection)
             pubSubSubscription.TimeProvider,
             deadLetterRoutingKey: pubSubSubscription.DeadLetterRoutingKey,
             invalidMessageRoutingKey: pubSubSubscription.InvalidMessageRoutingKey,
-            makeChannels: pubSubSubscription.MakeChannels);
+            makeChannels: pubSubSubscription.MakeChannels)
+        {
+            WireMapping = pubSubSubscription.WireMapping,
+            MapFromWire = pubSubSubscription.MapFromWire
+        };
     }
 
     private GcpStreamConsumer CreateStreamConsumer(GcpPubSubSubscription subscription,

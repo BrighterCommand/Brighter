@@ -33,10 +33,14 @@ internal sealed class MsSqlPublicationSnapshot
     internal Publication Publication { get; }
     internal ChannelName[]? SubscriberChannels { get; }
     internal int SendTimeoutSeconds { get; }
+    internal WireMessageMapping? WireMapping { get; }
+    internal Func<Message, string, string>? MapToWire { get; }
 
     internal MsSqlPublicationSnapshot(Publication publication)
     {
         Publication = publication ?? throw new ArgumentNullException(nameof(publication));
+        WireMapping = JsonWireMessage.Validate(publication.WireMapping);
+        MapToWire = (publication as MsSqlQueuePublication)?.MapToWire;
         if (publication is not MsSqlPublication fanOut)
             return;
 
