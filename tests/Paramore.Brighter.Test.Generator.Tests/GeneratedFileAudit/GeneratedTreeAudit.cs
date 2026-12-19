@@ -48,8 +48,9 @@ namespace Paramore.Brighter.Test.Generator.Tests.GeneratedFileAudit;
 /// <para>
 /// The expected set comes from the generators themselves, through
 /// <see cref="Generators.OutboxGenerator.Plan"/>,
-/// <see cref="Generators.MessagingGatewayGenerator.Plan"/> and
-/// <see cref="Generators.GatewayConformanceGenerator.Plan"/>, rather than from a description of them
+/// <see cref="Generators.MessagingGatewayGenerator.Plan"/>,
+/// <see cref="Generators.GatewayConformanceGenerator.Plan"/> and
+/// <see cref="Generators.TrippedTopicStoreGenerator.Plan"/>, rather than from a description of them
 /// kept here that would have to be kept in step.
 /// </para>
 /// <para>
@@ -74,8 +75,8 @@ public sealed class GeneratedTreeAudit
         Expected = expected;
         OnDisk = onDisk;
 
-        Orphans = Sorted(onDisk.Except(expected, StringComparer.Ordinal));
-        Missing = Sorted(expected.Except(onDisk, StringComparer.Ordinal));
+        Orphans = AuditSupport.Sorted(onDisk.Except(expected, StringComparer.Ordinal));
+        Missing = AuditSupport.Sorted(expected.Except(onDisk, StringComparer.Ordinal));
     }
 
     /// <summary>
@@ -140,6 +141,8 @@ public sealed class GeneratedTreeAudit
             NullLogger<Generators.MessagingGatewayGenerator>.Instance);
         var gatewayConformanceGenerator = new Generators.GatewayConformanceGenerator(
             NullLogger<Generators.GatewayConformanceGenerator>.Instance);
+        var trippedTopicStoreGenerator = new Generators.TrippedTopicStoreGenerator(
+            NullLogger<Generators.TrippedTopicStoreGenerator>.Instance);
 
         var expected = new HashSet<string>(StringComparer.Ordinal);
         foreach (var projectFolder in Directory.EnumerateDirectories(testsRoot))
@@ -160,6 +163,7 @@ public sealed class GeneratedTreeAudit
             expected.UnionWith(outboxGenerator.Plan(configuration)
                 .Concat(messagingGatewayGenerator.Plan(configuration))
                 .Concat(gatewayConformanceGenerator.Plan(configuration))
+                .Concat(trippedTopicStoreGenerator.Plan(configuration))
                 .Select(plannedFile => Path.GetFullPath(plannedFile.DestinationPath))
                 .Where(path => IsUnderAGeneratedFolder(path, testsRoot)));
         }
@@ -228,7 +232,4 @@ public sealed class GeneratedTreeAudit
     private static string[] Segments(string path) =>
         path.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
             StringSplitOptions.RemoveEmptyEntries);
-
-    private static IReadOnlyList<string> Sorted(IEnumerable<string> paths) =>
-        paths.OrderBy(path => path, StringComparer.Ordinal).ToList();
 }
