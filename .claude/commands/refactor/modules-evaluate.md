@@ -27,7 +27,7 @@ The resolution ladder. Apply these rungs in order. The first rung that fails pri
 2. **L2.** The route instructions' last sentence applies: when `stop` is not `null`, print `stop.message` and stop. An invalid or tampered slip is reported here, before its flow name is trusted.
 3. **L3.** Apply the flow check above. When `flow.name` is not `refactor-modules`, print the flow-mismatch message and stop. A spec on another flow never reaches L4.
 4. **L4.** Find the step by kind: `known_kinds.evaluation`. When it is `null`, the step is not on the slip: print the Not on the route template, with `{command}` as `/refactor:modules-evaluate` and `{flow}` as `flow.name`, and stop. When `known_kinds.evaluation.producer` is not `/refactor:modules-evaluate`, print the Another producer template, with `{step}` as `known_kinds.evaluation.step`, `{producer}` as `known_kinds.evaluation.producer`, `{command}` and `{flow}` as above, and stop.
-5. **L5.** The implemented-tasks stop, EV1. It runs before every other rung of this command, because a re-open is for work not yet implemented.
+5. **L5.** The implemented-tasks stop, EV1. It runs after L1 to L4 and before EV2 to EV7, because a re-open is for work not yet implemented.
    - **EV1.** When `steps[tasks].artefacts_present` is true and `grep -E '^- \[[xX]\]' specs/{dir}/tasks.md` matches a line, print the following and stop, creating or modifying no file. `{dir}` is the last path segment of `spec`. A `tasks.md` whose tasks are all `[ ]` does not match, and neither does an absent one.
 
 `Spec {dir} has implemented tasks, so its baseline cannot be re-measured. Start a new modules spec with /refactor:modules-suggest.`
@@ -58,7 +58,7 @@ The resolution ladder. Apply these rungs in order. The first rung that fails pri
      1. Take `git rev-parse HEAD` with the measurement, and hold the sha. Measure once, by the measurement run below, with `{command}` as `/refactor:modules-evaluate` and `{out}` as `specs/{dir}/baseline.json`. The record is written there, replacing any earlier one, and the script runs this once in the run.
      2. Run the analysis sub-agent. Run it as the analysis step below states.
      3. Write `evaluation.md` only when the draft passes the agent checklist, E1 to E13. Run the validation below on the draft. Otherwise print that checklist's stop, write no `evaluation.md`, and keep the `baseline.json` that this run measured.
-     4. Present the result, then the closing instructions above. Then ask the end-of-run question below, with its Accept reshape and Keep as is paths.
+     4. Present the verdict, the moves, the public API impact, the targets and the next step, once, then the closing instructions above. Then ask the end-of-run question below, with its Accept reshape and Keep as is paths.
 
 **The analysis step.** Run it for EV7's step 2 and for each Accept reshape. Its result is a draft `evaluation.md`, as text. The main agent judges nothing that the sub-agent judges. It checks the draft, and the checks are written after this step.
 
@@ -143,7 +143,7 @@ The checklist stop writes no `evaluation.md`. On Accept reshape it writes no `su
 | E12 | Citations | a claim in sections 4 to 8 has no citation; a cited path does not exist or has fewer lines than the cited line; a cited record field does not resolve to an entry in `baseline.json` | not repaired |
 | E13 | Verdict | the block breaks its form; the findings table lacks a finding that the detection table derives, or lists a finding of a mechanical kind that no row holds; `GO` with findings; `RESHAPE` with no reshaped suggestion, with a Source different from `suggestion.md`'s, or with no clearing line for a finding; `NO-GO` with a reshaped suggestion | not repaired |
 
-**The end-of-run question.** After the closing instructions, present the verdict, the moves, the public API impact, the targets and the next step. On `RESHAPE`, ask with `AskUserQuestion` whether to **Accept reshape** or **Keep as is**. On `NO-GO`, offer no option. A `GO` verdict also offers none.
+**The end-of-run question.** EV7 item 4 has presented the verdict, the moves, the public API impact, the targets and the next step, and then the closing instructions; this question comes after both and presents nothing again. On `RESHAPE`, ask with `AskUserQuestion` whether to **Accept reshape** or **Keep as is**. On `NO-GO`, offer no option. A `GO` verdict also offers none.
 
 **Accept reshape.** Run these steps in order:
 
