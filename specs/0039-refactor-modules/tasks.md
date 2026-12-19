@@ -1475,7 +1475,7 @@ None. Two items were ruled before this list was approved:
   - Verification: S1 stays green. On a spec on flow `refactor-modules`, `/refactor:modules-evaluate` passes L4 and reaches L5. On a spec whose route lacks an `evaluation` step it prints the Not on the route template.
   - Traces to: ADR 0094 *The resolution ladder* (the step is "found by kind `evaluation`", that is in `steps[]`); FR-26; T13.4 hand run, 2026-12-09, finding F1 (`baselines.md`, "T13.4"). Depends on: T13.4.
 
-- [ ] **DOC: T13.6 — Approve's L4 says which step is N and which is N+1, in the route report's terms** *(finding F2)*
+- [x] **DOC: T13.6 — Approve's L4 says which step is N and which is N+1, in the route report's terms** *(finding F2)*
   - Do: in `modules-approve.md`'s L4 (line 29), the sentence "`steps[N].marker_writer` and `steps[N+1].marker_writer` must both be `/refactor:modules-approve`, with N the gated step and N+1 the step that follows it" reads against the route report as `requirements` (the gated step, whose `gate.approves` is `evaluation`) and `design`, whose marker writer is `/spec:approve design`, so the check fails on the correct slip. Reword it so that N is the step the gate approves (`gate.approves`, here `evaluation`) and N+1 is the gated step itself (`requirements`), as *The gate's work* already uses them.
   - Before editing: check whether `spec_text_tests.cs` pins the L4 text. The edit needs a session restart (S5).
   - Verification: S1 stays green. On `refactor-modules` the C10 check passes without the reader having to reinterpret N. A slip whose gated step or approved step has another marker writer still prints the Not on the route template.
