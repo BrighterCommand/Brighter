@@ -28,8 +28,11 @@ var host = new HostBuilder()
                 .AddSingleton<QuartzBrighterJob>()
                 .AddQuartz(opt =>
                 {
-                    opt.SchedulerId = "QuartzBrighter";
-                    opt.SchedulerName = "QuartzBrighter";
+                    opt.ConfigureScheduler(scheduler =>
+                    {
+                        scheduler.InstanceId = "QuartzBrighter";
+                        scheduler.InstanceName = "QuartzBrighter";
+                    });
                     opt.UseSimpleTypeLoader();
                     opt.UseInMemoryStore();
                 })

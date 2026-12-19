@@ -126,10 +126,10 @@ public class EveryRefreshFailsTests
         // Arrange
         using var context = TestCorrelator.CreateContext();
         var store = new AbandonedCallCountingTrippedTopicStore();
-        var clock = new FakeTimeProvider();
+        var clock = new TimerObservingTimeProvider();
         var breaker = new DistributedOutboxCircuitBreaker(store, new OutboxCircuitBreakerOptions { StoreTimeout = s_storeTimeout }, timeProvider: clock);
         breaker.StartRefresh();
-        await BecomesTrueAsync(() => store.ReadCount == 1);
+        await BecomesTrueAsync(() => clock.HasStartedTimer(s_guardTimeout));
         clock.Advance(s_storeTimeout);
 
         // Act
