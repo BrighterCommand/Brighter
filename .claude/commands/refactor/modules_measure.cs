@@ -94,7 +94,10 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
     static string SeamElements(ProjectCatalogue catalogue) =>
         Elements(
             SeamFinder.Find(catalogue),
-            seam => $"{{\"identity\":{RecordWriter.Text(seam.Identity)},\"module\":{RecordWriter.Text(seam.Module)},\"hooks\":{seam.Hooks},\"deriving_modules\":[{string.Join(",", seam.DerivingModules.Select(RecordWriter.Text))}]}}");
+            seam => $"{{\"identity\":{RecordWriter.Text(seam.Identity)},{SeamFields(seam)}}}");
+
+    static string SeamFields(Seam seam) =>
+        $"\"module\":{RecordWriter.Text(seam.Module)},\"hooks\":{seam.Hooks},\"deriving_modules\":[{string.Join(",", seam.DerivingModules.Select(RecordWriter.Text))}]";
 
     static string ConstructionElements(ProjectCatalogue catalogue) =>
         Elements(
@@ -109,7 +112,18 @@ sealed record MeasuredRecord(IReadOnlyList<(string Key, string RawJson)> Entries
     static string CandidateElements(IReadOnlyList<Candidate> candidates) =>
         Elements(
             candidates,
-            candidate => $"{{\"id\":{RecordWriter.Text(candidate.Id)},\"kind\":{RecordWriter.Text(candidate.Kind)},\"subject\":{RecordWriter.Text(candidate.Subject)},\"evidence\":{candidate.Evidence}}}");
+            candidate => $"{{\"id\":{RecordWriter.Text(candidate.Id)},\"kind\":{RecordWriter.Text(candidate.Kind)},\"subject\":{RecordWriter.Text(candidate.Subject)},\"evidence\":{EvidenceJson(candidate.Evidence)}}}");
+
+    static string EvidenceJson(ICandidateEvidence evidence) => evidence switch
+    {
+        HubEvidence hub => $"{{\"ca\":{hub.Ca},\"ce\":{hub.Ce},\"percent_public\":{TypeCatalogue.FormatPercent(hub.PercentPublic)},\"lines\":{hub.Lines}}}",
+        NecessityEvidence necessity => $"{{\"module\":{RecordWriter.Text(necessity.Module)},\"comments\":[{string.Join(",", necessity.Comments.Select(comment => $"{{\"path\":{RecordWriter.Text(comment.Path)},\"line\":{comment.Line},\"phrase\":{RecordWriter.Text(comment.Phrase)}}}"))}]}}",
+        Seam seam => $"{{{SeamFields(seam)}}}",
+        PinningEvidence pinning => $"{{\"module\":{RecordWriter.Text(pinning.Module)},\"count\":{pinning.Count},\"test_projects\":[{string.Join(",", pinning.TestProjects.Select(RecordWriter.Text))}]}}",
+        SpuriousEvidence spurious => $"{{\"from\":{RecordWriter.Text(spurious.From)},\"to\":{RecordWriter.Text(spurious.To)},\"references\":[{string.Join(",", spurious.References.Select(site => $"{{\"path\":{RecordWriter.Text(site.Path)},\"line\":{site.Line}}}"))}]}}",
+        DuplicationEvidence duplication => $"{{\"modules\":[{RecordWriter.Text(duplication.Original)},{RecordWriter.Text(duplication.Copy)}],\"lines\":[{duplication.OriginalLines},{duplication.CopyLines}],\"differing_lines\":{duplication.DifferingLines}}}",
+        _ => throw new ArgumentOutOfRangeException(nameof(evidence)),
+    };
 
     static string Flag(IEnumerable<(string Module, string Path, DeclaredType Declaration)> entries, Func<DeclaredType, bool> flag) =>
         entries.Any(entry => flag(entry.Declaration)) ? "true" : "false";
@@ -185,7 +199,23 @@ static class TypeCatalogue
         percent?.ToString("0.0", CultureInfo.InvariantCulture) ?? "null";
 }
 
-sealed record Candidate(string Kind, string Subject, string Evidence)
+interface ICandidateEvidence;
+
+sealed record HubEvidence(int Ca, int Ce, decimal? PercentPublic, int Lines) : ICandidateEvidence;
+
+sealed record NecessityComment(string Path, int Line, string Phrase);
+
+sealed record NecessityEvidence(string Module, IReadOnlyList<NecessityComment> Comments) : ICandidateEvidence;
+
+sealed record PinningEvidence(string Module, int Count, IReadOnlyList<string> TestProjects) : ICandidateEvidence;
+
+sealed record ReferenceSite(string Path, int Line);
+
+sealed record SpuriousEvidence(string From, string To, IReadOnlyList<ReferenceSite> References) : ICandidateEvidence;
+
+sealed record DuplicationEvidence(string Original, string Copy, int OriginalLines, int CopyLines, int DifferingLines) : ICandidateEvidence;
+
+sealed record Candidate(string Kind, string Subject, ICandidateEvidence Evidence)
 {
     public const string HUB_MODULE = "hub-module";
     public const string PUBLIC_BY_NECESSITY = "public-by-necessity";
@@ -229,7 +259,7 @@ static class CandidateRules
             .Select(pair => new Candidate(
                 Candidate.DUPLICATED_MODULE,
                 $"{pair.Original.Name}+{pair.Copy.Name}",
-                $"{{\"modules\":[{RecordWriter.Text(pair.Original.Name)},{RecordWriter.Text(pair.Copy.Name)}],\"lines\":[{pair.Original.SourceFiles.Sum(file => file.Lines)},{pair.Copy.SourceFiles.Sum(file => file.Lines)}],\"differing_lines\":{DifferingLines.Count(catalogue.Root, pair.Original, pair.Copy)}}}"))
+                new DuplicationEvidence(pair.Original.Name, pair.Copy.Name, pair.Original.SourceFiles.Sum(file => file.Lines), pair.Copy.SourceFiles.Sum(file => file.Lines), DifferingLines.Count(catalogue.Root, pair.Original, pair.Copy))))
             .ToList();
 
     static bool IsVersionedCopy(string original, string candidate) =>
@@ -244,7 +274,7 @@ static class CandidateRules
             .Select(entry => new Candidate(
                 Candidate.SPURIOUS_REFERENCE,
                 $"{entry.Edge.From}->{entry.Edge.To}",
-                $"{{\"from\":{RecordWriter.Text(entry.Edge.From)},\"to\":{RecordWriter.Text(entry.Edge.To)},\"references\":[{string.Join(",", ProjectCatalogue.ModuleReferences(entry.From).Where(reference => reference.Target == entry.Edge.To).Select(reference => $"{{\"path\":{RecordWriter.Text(entry.From.Path)},\"line\":{reference.Line}}}"))}]}}"))
+                new SpuriousEvidence(entry.Edge.From, entry.Edge.To, [.. ProjectCatalogue.ModuleReferences(entry.From).Where(reference => reference.Target == entry.Edge.To).Select(reference => new ReferenceSite(entry.From.Path, reference.Line))])))
             .ToList();
 
     static List<Candidate> TestPinning(ProjectCatalogue catalogue) =>
@@ -257,7 +287,7 @@ static class CandidateRules
             .Select(entry => new Candidate(
                 Candidate.TEST_PINNING,
                 entry.Key.Identity,
-                $"{{\"module\":{RecordWriter.Text(entry.Key.Module)},\"count\":{entry.Files.Count},\"test_projects\":[{string.Join(",", entry.Files.Select(file => file.Project).Distinct(StringComparer.Ordinal).OrderBy(project => project, StringComparer.Ordinal).Select(RecordWriter.Text))}]}}"))
+                new PinningEvidence(entry.Key.Module, entry.Files.Count, [.. entry.Files.Select(file => file.Project).Distinct(StringComparer.Ordinal).OrderBy(project => project, StringComparer.Ordinal)])))
             .ToList();
 
     static bool NamesPinningBase(DeclaredType declaration) =>
@@ -269,7 +299,7 @@ static class CandidateRules
             .Select(seam => new Candidate(
                 Candidate.INHERITANCE_SEAM,
                 seam.Identity,
-                $"{{\"module\":{RecordWriter.Text(seam.Module)},\"hooks\":{seam.Hooks},\"deriving_modules\":[{string.Join(",", seam.DerivingModules.Select(RecordWriter.Text))}]}}"))
+                seam))
             .ToList();
 
     static List<Candidate> PublicByNecessity(ProjectCatalogue catalogue) =>
@@ -282,16 +312,16 @@ static class CandidateRules
             .Select(entry => new Candidate(
                 Candidate.PUBLIC_BY_NECESSITY,
                 entry.Key.Identity,
-                $"{{\"module\":{RecordWriter.Text(entry.Key.Module)},\"comments\":[{string.Join(",", entry.Comments)}]}}"))
+                new NecessityEvidence(entry.Key.Module, entry.Comments)))
             .ToList();
 
-    static List<string> NecessityComments(IEnumerable<(string Module, string Path, DeclaredType Declaration)> declarations) =>
+    static List<NecessityComment> NecessityComments(IEnumerable<(string Module, string Path, DeclaredType Declaration)> declarations) =>
         declarations
             .SelectMany(entry => (entry.Declaration.Docs ?? [])
                 .OrderBy(block => block.Line)
                 .SelectMany(block => NecessityPhrases
                     .Where(phrase => DocText.Normalise(block.Text).Contains(phrase, StringComparison.Ordinal))
-                    .Select(phrase => $"{{\"path\":{RecordWriter.Text(entry.Path)},\"line\":{block.Line},\"phrase\":{RecordWriter.Text(phrase)}}}")))
+                    .Select(phrase => new NecessityComment(entry.Path, block.Line, phrase))))
             .ToList();
 
     static List<Candidate> HubModules(ProjectCatalogue catalogue, DependencyGraph graph) =>
@@ -302,7 +332,7 @@ static class CandidateRules
             .Select(entry => new Candidate(
                 Candidate.HUB_MODULE,
                 entry.Module.Name,
-                $"{{\"ca\":{graph.Ca(entry.Module.Name)},\"ce\":{graph.Ce(entry.Module.Name)},\"percent_public\":{TypeCatalogue.FormatPercent(entry.Percent)},\"lines\":{entry.Module.SourceFiles.Sum(file => file.Lines)}}}"))
+                new HubEvidence(graph.Ca(entry.Module.Name), graph.Ce(entry.Module.Name), entry.Percent, entry.Module.SourceFiles.Sum(file => file.Lines))))
             .ToList();
 }
 
@@ -399,7 +429,7 @@ static class DocText
     }
 }
 
-sealed record Seam(string Identity, string Module, int Hooks, IReadOnlyList<string> DerivingModules);
+sealed record Seam(string Identity, string Module, int Hooks, IReadOnlyList<string> DerivingModules) : ICandidateEvidence;
 
 static class SeamFinder
 {
