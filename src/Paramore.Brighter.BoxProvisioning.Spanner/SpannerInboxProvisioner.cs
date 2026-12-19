@@ -42,7 +42,7 @@ public class SpannerInboxProvisioner : IAmABoxProvisioner
 {
     private static readonly HashSet<string> V1Columns = new(StringComparer.Ordinal)
     {
-        "CommandId", "CommandType", "CommandBody", "Timestamp", "ContextKey"
+        "CommandId", "CommandType", "CommandBody", "Timestamp", "ContextKey", "CausationId"
     };
 
     private readonly IAmABoxMigrationDetectionHelper<SpannerConnection, SpannerTransaction> _detectionHelper;
@@ -80,12 +80,9 @@ public class SpannerInboxProvisioner : IAmABoxProvisioner
             await ValidatePayloadModeAsync(cancellationToken);
         }
 
-        // Spec 0027 R1 part 2: IAmABoxMigrationRunner.MigrateAsync no longer takes a migrations
-        // list — relational runners source the chain from their injected catalog and Spanner is
-        // degenerate (fresh-only, no V_k chain — ADR 0057 §6).
         await _migrationRunner.MigrateAsync(
             _configuration.InBoxTableName,
-            _configuration.SchemaName != null ? (SchemaName)_configuration.SchemaName : null,
+            _configuration.SchemaName,
             BoxType.Inbox,
             tableState,
             cancellationToken);

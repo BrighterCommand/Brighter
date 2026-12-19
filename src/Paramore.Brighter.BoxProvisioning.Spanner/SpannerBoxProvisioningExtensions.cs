@@ -25,6 +25,7 @@ using System;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Observability;
 
 namespace Paramore.Brighter.BoxProvisioning.Spanner;
@@ -48,7 +49,8 @@ public static class SpannerBoxProvisioningExtensions
             {
                 var detectionHelper = sp.GetRequiredService<SpannerBoxDetectionHelper>();
                 var runner = new SpannerBoxMigrationRunner(detectionHelper, configuration,
-                    tracer: sp.GetService<IAmABrighterTracer>());
+                    tracer: sp.GetService<IAmABrighterTracer>(),
+                    logger: sp.GetService<ILogger<SpannerBoxMigrationRunner>>());
                 return new SpannerOutboxProvisioner(
                     detectionHelper,
                     sp.GetRequiredService<SpannerPayloadModeValidator>(),
@@ -83,7 +85,8 @@ public static class SpannerBoxProvisioningExtensions
                     binaryMessagePayload: binaryMessagePayload);
                 var detectionHelper = sp.GetRequiredService<SpannerBoxDetectionHelper>();
                 var runner = new SpannerBoxMigrationRunner(detectionHelper, dbConfig,
-                    tracer: sp.GetService<IAmABrighterTracer>());
+                    tracer: sp.GetService<IAmABrighterTracer>(),
+                    logger: sp.GetService<ILogger<SpannerBoxMigrationRunner>>());
                 return new SpannerOutboxProvisioner(
                     detectionHelper,
                     sp.GetRequiredService<SpannerPayloadModeValidator>(),
@@ -108,7 +111,8 @@ public static class SpannerBoxProvisioningExtensions
             {
                 var detectionHelper = sp.GetRequiredService<SpannerBoxDetectionHelper>();
                 var runner = new SpannerBoxMigrationRunner(detectionHelper, configuration,
-                    tracer: sp.GetService<IAmABrighterTracer>());
+                    tracer: sp.GetService<IAmABrighterTracer>(),
+                    logger: sp.GetService<ILogger<SpannerBoxMigrationRunner>>());
                 return new SpannerInboxProvisioner(
                     detectionHelper,
                     sp.GetRequiredService<SpannerPayloadModeValidator>(),
@@ -143,7 +147,8 @@ public static class SpannerBoxProvisioningExtensions
                     binaryMessagePayload: binaryMessagePayload);
                 var detectionHelper = sp.GetRequiredService<SpannerBoxDetectionHelper>();
                 var runner = new SpannerBoxMigrationRunner(detectionHelper, dbConfig,
-                    tracer: sp.GetService<IAmABrighterTracer>());
+                    tracer: sp.GetService<IAmABrighterTracer>(),
+                    logger: sp.GetService<ILogger<SpannerBoxMigrationRunner>>());
                 return new SpannerInboxProvisioner(
                     detectionHelper,
                     sp.GetRequiredService<SpannerPayloadModeValidator>(),
@@ -154,13 +159,31 @@ public static class SpannerBoxProvisioningExtensions
         return options;
     }
 
-    // Detection helper + payload validator are shared across Outbox and Inbox extensions;
-    // TryAddSingleton makes the registration idempotent so calling both AddSpannerOutbox and
-    // AddSpannerInbox does not produce duplicate singletons. The detection helper is ALSO
-    // consumed by SpannerBoxMigrationRunner (Phase 7.5) — the runner is constructed inside
-    // the factory using the same singleton so both the runner and provisioner see one
-    // shared instance per service-provider scope. NO catalogue registration per ADR 0057 §6
-    // (Spanner is degenerate fresh-only).
+    /// <summary>
+    /// Register Spanner trip table provisioning with an explicit configuration.
+    /// </summary>
+    /// <param name="options">The box provisioning options.</param>
+    /// <param name="configuration">Supplies the connection string.</param>
+    /// <param name="tableName">The name of the trip table.</param>
+    public static BoxProvisioningOptions AddSpannerTrippedTopics(
+        this BoxProvisioningOptions options,
+        IAmARelationalDatabaseConfiguration configuration,
+        string tableName = "BrighterTrippedTopics")
+    {
+        options.Add(services =>
+        {
+            RegisterSharedRoleImpls(services);
+            services.AddSingleton<IAmABoxProvisioner>(sp =>
+                TrippedTopicsProvisioner.Create(tableName, null, configuration, _ =>
+                    new SpannerBoxMigrationRunner(
+                        sp.GetRequiredService<SpannerBoxDetectionHelper>(), configuration,
+                        tracer: sp.GetService<IAmABrighterTracer>())));
+        });
+        return options;
+    }
+
+    // TryAddSingleton lets both AddSpannerOutbox and AddSpannerInbox be called; the runner and
+    // the provisioner share the one detection helper.
     private static void RegisterSharedRoleImpls(IServiceCollection services)
     {
         services.TryAddSingleton<SpannerBoxDetectionHelper>();

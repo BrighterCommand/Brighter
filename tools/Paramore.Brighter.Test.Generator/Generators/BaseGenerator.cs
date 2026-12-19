@@ -24,6 +24,7 @@ THE SOFTWARE. */
 #endregion
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -40,16 +41,110 @@ public abstract class BaseGenerator(ILogger logger)
     private readonly Parser _parser = new();
 
     /// <summary>
+    /// Generates the test files for each suite described by the configuration.
+    /// </summary>
+    /// <param name="configuration">The suite settings and destination folder.</param>
+    /// <returns>A task that completes when all suites have been rendered.</returns>
+    public async Task GenerateAsync(TestConfiguration configuration)
+    {
+        PrepareGeneration();
+        foreach (var suite in Suites(configuration))
+        {
+            await GenerateAsync(configuration, suite.Prefix, suite.TemplateFolderName,
+                suite.Model, suite.Ignore, suite.PrepareModel);
+        }
+    }
+
+    /// <summary>
+    /// Lists the files that <see cref="GenerateAsync(TestConfiguration)"/> would write.
+    /// </summary>
+    /// <param name="configuration">The suite settings and destination folder.</param>
+    /// <returns>The template and destination paths in generation order.</returns>
+    public IReadOnlyList<PlannedFile> Plan(TestConfiguration configuration)
+    {
+        var planned = new List<PlannedFile>();
+        foreach (var suite in Suites(configuration))
+        {
+            planned.AddRange(Plan(configuration, suite.Prefix, suite.TemplateFolderName, suite.Ignore));
+        }
+
+        return planned;
+    }
+
+    /// <summary>
+    /// Describes the suites used for both generation and planning.
+    /// </summary>
+    /// <param name="configuration">The configuration from which to select suites.</param>
+    /// <returns>The suites in generation order.</returns>
+    protected abstract IReadOnlyList<GenerationSuite> Suites(TestConfiguration configuration);
+
+    /// <summary>
+    /// Prepares resources needed for rendering before generation begins.
+    /// </summary>
+    protected virtual void PrepareGeneration() { }
+
+    /// <summary>
     /// Generates test files by rendering all Liquid templates in the specified template folder into the destination directory.
     /// </summary>
     /// <param name="configuration">The root test configuration containing the destination folder and shared settings.</param>
     /// <param name="prefix">A relative path prefix appended to <see cref="TestConfiguration.DestinationFolder"/> for the output directory.</param>
     /// <param name="templateFolderName">The name of the subfolder within the Templates directory that contains the Liquid templates.</param>
     /// <param name="model">The model object whose properties are available to the templates during rendering.</param>
-    /// <param name="ignore">An optional predicate that, when returning <c>true</c> for a template file name, causes that template to be skipped.</param>
-    protected virtual async Task GenerateAsync(TestConfiguration configuration, 
+    /// <param name="ignore">An optional predicate that, when returning <c>true</c> for a template's file name, causes that template to be skipped. The predicate receives the file name only, never the path.</param>
+    /// <param name="prepareModel">
+    /// An optional action invoked with the template's path and the model immediately before that
+    /// template is rendered. Callers use it to set per-template state on the model - for example
+    /// the ledger-driven <c>Skip</c> value on a canonical template. It runs after the
+    /// <paramref name="ignore"/> check and so can only change what a rendered file contains,
+    /// never which files are rendered.
+    /// </param>
+    protected async Task GenerateAsync(TestConfiguration configuration,
         string prefix, string templateFolderName,
-        object model, Func<string, bool>? ignore = null)
+        object model, Func<string, bool>? ignore = null,
+        Action<string, object>? prepareModel = null)
+    {
+        var destinationFolder = Path.Combine(configuration.DestinationFolder, prefix);
+        logger.LogInformation("Base destination folder {DestinationFolder}", destinationFolder);
+
+        foreach (var plannedFile in Plan(configuration, prefix, templateFolderName, ignore))
+        {
+            prepareModel?.Invoke(plannedFile.TemplatePath, model);
+
+            var destinationTemplateFile = new FileInfo(plannedFile.DestinationPath);
+            if (destinationTemplateFile.Directory == null)
+            {
+                logger.LogError("Destination folder {DestinationFolder} does not exist", destinationFolder);
+                continue;
+            }
+
+            destinationTemplateFile.Directory.Create();
+
+            logger.LogInformation("Generating file from {TemplatePath} to {DestinationPath}", plannedFile.TemplatePath, plannedFile.DestinationPath);
+
+            await _parser.ParseAsync(new ParseContext(plannedFile.TemplatePath,
+                plannedFile.DestinationPath,
+                model));
+        }
+    }
+
+    /// <summary>
+    /// Computes the files that rendering <paramref name="templateFolderName"/> into
+    /// <paramref name="prefix"/> would write, without writing any of them.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="GenerateAsync(TestConfiguration,string,string,object,Func{string,bool},Action{string,object})"/>
+    /// renders exactly this list, so an audit can ask what the generator owns without running it.
+    /// The <paramref name="ignore"/> predicate is handed the file name, not the path: predicates
+    /// match substrings, so a checkout under a folder named for one would silently drop templates.
+    /// </remarks>
+    /// <param name="configuration">The root test configuration containing the destination folder and shared settings.</param>
+    /// <param name="prefix">A relative path prefix appended to <see cref="TestConfiguration.DestinationFolder"/> for the output directory.</param>
+    /// <param name="templateFolderName">The name of the subfolder within the Templates directory that contains the Liquid templates.</param>
+    /// <param name="ignore">An optional predicate that, when returning <c>true</c> for a template's file name, causes that template to be skipped. The predicate receives the file name only, never the path.</param>
+    /// <returns>The files the rendering would write, in template enumeration order.</returns>
+    protected IReadOnlyList<PlannedFile> Plan(TestConfiguration configuration,
+        string prefix, string templateFolderName,
+        Func<string, bool>? ignore = null)
     {
         var templatePath = Path.Combine(AppContext.BaseDirectory, "Templates", templateFolderName);
         var fileNames = Directory.GetFiles(templatePath , "*.liquid", SearchOption.TopDirectoryOnly);
@@ -57,33 +152,25 @@ public abstract class BaseGenerator(ILogger logger)
         logger.LogInformation("Found {FileCount} liquid files", fileNames.Length);
         
         var destinationFolder = Path.Combine(configuration.DestinationFolder, prefix);
-        logger.LogInformation("Base destination folder {FileCount}", destinationFolder);
         
         ignore  ??= _ => false;
 
+        var planned = new List<PlannedFile>();
         foreach (var fileName in fileNames)
         {
-            if (ignore(fileName))
-            {
-                logger.LogInformation("Skipping {FileName}", fileName);
-                continue;
-            }
-            
             var file = new FileInfo(fileName);
-            var destinationTemplateFile = new FileInfo(Path.Combine(destinationFolder, file.Name.Replace(".liquid", string.Empty)));
-            if (destinationTemplateFile.Directory == null)
+
+            if (ignore(file.Name))
             {
-                logger.LogError("Destination folder {DestinationFolder} does not exist", destinationFolder);
+                logger.LogInformation("Skipping {FileName}", file.Name);
                 continue;
             }
-            
-            destinationTemplateFile.Directory.Create();
-            
-            logger.LogInformation("Generating file from {TemplatePath} to {DestinationPath}", file.FullName, destinationTemplateFile.FullName);
-            
-            await _parser.ParseAsync(new ParseContext(file.FullName,
-                destinationTemplateFile.FullName,
-                model));
+
+            planned.Add(new PlannedFile(
+                file.FullName,
+                Path.Combine(destinationFolder, file.Name.Replace(".liquid", string.Empty))));
         }
+
+        return planned;
     }
 }

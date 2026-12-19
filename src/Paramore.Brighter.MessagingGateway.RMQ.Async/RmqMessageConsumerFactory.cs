@@ -29,6 +29,11 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Async
         private readonly RmqMessagingGatewayConnection _rmqConnection;
         private IAmAMessageScheduler? _scheduler;
 
+        /// <summary>Optional publication whose retry scheduler mode overrides the connection default for this factory.</summary>
+        public RmqPublication? Publication { get; init; }
+
+        private RequeueSchedulerMode RetryMode => Publication?.RequeueScheduler ?? _rmqConnection.RequeueScheduler;
+
         /// <summary>
         /// Gets or sets the message scheduler for delayed requeue support.
         /// Can be set after construction to allow channel factories to forward the scheduler from DI.
@@ -65,7 +70,10 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Async
         {
             RmqSubscription? rmqSubscription = subscription as RmqSubscription;
             if (rmqSubscription == null)
-                throw new ConfigurationException("We expect an SQSConnection or SQSConnection<T> as a parameter");
+                throw new ConfigurationException("RabbitMQ consumers require an RmqSubscription.");
+
+            if (RetryMode == RequeueSchedulerMode.Global && _scheduler is not IAmAMessageRequeueSchedulerSync)
+                throw new ConfigurationException("Global RabbitMQ retries require an IAmAMessageRequeueSchedulerSync.");
 
             return new RmqMessageConsumer(
                 _rmqConnection,
@@ -80,14 +88,24 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Async
                 rmqSubscription.MaxQueueLength,
                 subscription.MakeChannels,
                 rmqSubscription.QueueType,
-                scheduler: _scheduler);
+                scheduler: _scheduler)
+            {
+                RetryMode = RetryMode,
+                WireMapping = rmqSubscription.WireMapping,
+                MapFromWire = rmqSubscription.MapFromWire,
+                MapToWire = rmqSubscription.MapToWire,
+                InvalidMessageRoutingKey = rmqSubscription.InvalidMessageRoutingKey
+            };
         }
 
         public IAmAMessageConsumerAsync CreateAsync(Subscription subscription)
         {
             RmqSubscription? rmqSubscription = subscription as RmqSubscription;
             if (rmqSubscription == null)
-                throw new ConfigurationException("We expect an SQSConnection or SQSConnection<T> as a parameter");
+                throw new ConfigurationException("RabbitMQ consumers require an RmqSubscription.");
+
+            if (RetryMode == RequeueSchedulerMode.Global && _scheduler is not IAmAMessageRequeueSchedulerAsync)
+                throw new ConfigurationException("Global RabbitMQ retries require an IAmAMessageRequeueSchedulerAsync.");
 
             return new RmqMessageConsumer(
                 _rmqConnection,
@@ -102,7 +120,14 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Async
                 rmqSubscription.MaxQueueLength,
                 subscription.MakeChannels,
                 rmqSubscription.QueueType,
-                scheduler: _scheduler);
+                scheduler: _scheduler)
+            {
+                RetryMode = RetryMode,
+                WireMapping = rmqSubscription.WireMapping,
+                MapFromWire = rmqSubscription.MapFromWire,
+                MapToWire = rmqSubscription.MapToWire,
+                InvalidMessageRoutingKey = rmqSubscription.InvalidMessageRoutingKey
+            };
         }
     }
 }

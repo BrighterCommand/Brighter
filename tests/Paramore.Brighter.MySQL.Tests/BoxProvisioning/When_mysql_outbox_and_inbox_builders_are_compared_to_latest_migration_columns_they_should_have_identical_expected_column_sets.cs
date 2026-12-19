@@ -33,20 +33,25 @@ using Xunit;
 
 namespace Paramore.Brighter.MySQL.Tests.BoxProvisioning;
 
+/// <summary>
+/// <c>MySqlOutboxBuilder</c> stays in step with the migration chain: its columns are V_latest's logical
+/// columns plus housekeeping, it emits the CausationId replay index, and it is the catalog's fresh-install
+/// DDL; V1's UpScript stays the historical, pre-Dispatched DDL (ADR 0057 §1, §3).
+/// </summary>
 public class MySqlOutboxBuilderDriftTests
 {
+    private const string IgnoredConnectionString = "Server=ignored;Database=ignored;Uid=ignored;Pwd=ignored;";
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void When_mysql_outbox_builder_is_compared_to_v_latest_migration_columns_it_should_have_identical_expected_column_set(
         bool hasBinaryMessagePayload)
     {
-        //Arrange — drive the builder DDL and the V_latest LogicalColumns from the same config so
-        //any developer change to one without the other surfaces here. MySQL identifiers are
-        //quoted with `backticks`; QuoteStyle.MySql is case-insensitive.
+        //Arrange
         const string tableName = "outbox_test";
         var config = new RelationalDatabaseConfiguration(
-            "Server=ignored;Database=ignored;Uid=ignored;Pwd=ignored;",
+            IgnoredConnectionString,
             outBoxTableName: tableName,
             binaryMessagePayload: hasBinaryMessagePayload);
 
@@ -74,15 +79,9 @@ public class MySqlOutboxBuilderDriftTests
     public void When_mysql_outbox_v1_upscript_is_inspected_it_should_carry_pre_dispatched_historical_baseline(
         bool hasBinaryMessagePayload)
     {
-        //V1.UpScript is the literal historical first-shipped DDL (Spec 0027 R1, commit
-        //695522367, March 2019 — pre-Dispatched). The Dispatched column was introduced in V2
-        //(3c30343fa, July 2019). This tripwire prevents a future "helpful" refactor from
-        //quietly rewriting V1.UpScript back to live-builder shape: chain replay against a
-        //legacy installation that bootstrapped at V1 must see the same starting DDL it always
-        //saw. See spec 0027 README archaeology and ADR 0057 §3.
         const string tableName = "outbox_test";
         var config = new RelationalDatabaseConfiguration(
-            "Server=ignored;Database=ignored;Uid=ignored;Pwd=ignored;",
+            IgnoredConnectionString,
             outBoxTableName: tableName,
             binaryMessagePayload: hasBinaryMessagePayload);
 
@@ -100,13 +99,9 @@ public class MySqlOutboxBuilderDriftTests
     public void When_mysql_outbox_fresh_install_ddl_is_inspected_it_should_match_live_builder(
         bool hasBinaryMessagePayload)
     {
-        //Spec 0027 R1 Part 1 contract: FreshInstallDdl on the catalog is the canonical source
-        //for the fresh-install fast path (ADR 0057 §3), distinct from V1.UpScript which now
-        //carries the historical baseline (Part 4). This tripwire holds the fast-path DDL
-        //identical to the live builder so the two cannot diverge silently.
         const string tableName = "outbox_test";
         var config = new RelationalDatabaseConfiguration(
-            "Server=ignored;Database=ignored;Uid=ignored;Pwd=ignored;",
+            IgnoredConnectionString,
             outBoxTableName: tableName,
             binaryMessagePayload: hasBinaryMessagePayload);
 
@@ -115,18 +110,37 @@ public class MySqlOutboxBuilderDriftTests
 
         Assert.Equal(expected, actual);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void When_mysql_outbox_builder_is_inspected_it_should_emit_the_causation_replay_index(
+        bool hasBinaryMessagePayload)
+    {
+        const string tableName = "outbox_test";
+        var ddl = MySqlOutboxBuilder.GetDDL(tableName, hasBinaryMessagePayload);
+
+        Assert.Contains("KEY `idx_CausationId`", ddl, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("`CausationId`", ddl, StringComparison.OrdinalIgnoreCase);
+    }
 }
 
+/// <summary>
+/// The MySQL inbox catalog stays in step with <c>MySqlInboxBuilder</c>: V_latest's columns plus the
+/// housekeeping columns equal the builder's, <c>FreshInstallDdl</c> is the builder's DDL, and V1 is
+/// the pre-<c>ContextKey</c> historical baseline (ADR 0057 §3).
+/// </summary>
 public class MySqlInboxBuilderDriftTests
 {
+    private const string IgnoredConnectionString = "Server=ignored;Database=ignored;Uid=ignored;Pwd=ignored;";
+
     [Fact]
     public void When_mysql_inbox_builder_is_compared_to_v_latest_migration_columns_it_should_have_identical_expected_column_set()
     {
-        //Arrange — MySQL inbox has V1 + V2 (V2 added ContextKey). After Task 3.3 the migration
-        //list should reach V_latest=2 and the live builder column set should match V2.
+        //Arrange
         const string tableName = "inbox_test";
         var config = new RelationalDatabaseConfiguration(
-            "Server=ignored;Database=ignored;Uid=ignored;Pwd=ignored;",
+            IgnoredConnectionString,
             inboxTableName: tableName);
 
         var builderColumns = DdlColumnExtractor.GetExpectedColumns(
@@ -148,37 +162,30 @@ public class MySqlInboxBuilderDriftTests
     }
 
     [Fact]
-    public void When_mysql_inbox_v1_upscript_is_inspected_it_should_carry_born_past_v1_historical_baseline_with_contextkey()
+    public void When_mysql_inbox_v1_upscript_is_inspected_it_should_carry_the_pre_contextkey_historical_baseline()
     {
-        //V1.UpScript is the literal historical first-shipped DDL (Spec 0027 R1, commit
-        //b7f96957b, March 2019). The MySQL inbox is one of the five "born past V1" backends:
-        //it shipped with ContextKey from the first commit, so V1.UpScript already contains it
-        //and V2's information_schema-prepared-statement guard skips the ALTER on chain replay.
-        //This tripwire prevents a future "helpful" rewrite from dropping ContextKey out of V1.
-        //See spec 0027 README archaeology and ADR 0057 §3.
+        //Arrange
         const string tableName = "inbox_test";
         var config = new RelationalDatabaseConfiguration(
-            "Server=ignored;Database=ignored;Uid=ignored;Pwd=ignored;",
+            IgnoredConnectionString,
             inboxTableName: tableName);
 
+        //Act
         var migrations = new MySqlInboxMigrationCatalog().All(config);
         var v1 = migrations[0];
 
+        //Assert
         Assert.Equal(1, v1.Version.Value);
-        Assert.Contains("ContextKey", v1.UpScript, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("ContextKey", v1.UpScript, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("CommandBody", v1.UpScript, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
     public void When_mysql_inbox_fresh_install_ddl_is_inspected_it_should_match_live_builder()
     {
-        //Spec 0027 R1 Part 1 contract: FreshInstallDdl on the catalog is the canonical source
-        //for the fresh-install fast path (ADR 0057 §3), distinct from V1.UpScript which now
-        //carries the historical baseline (Part 4). This tripwire holds the fast-path DDL
-        //identical to the live builder so the two cannot diverge silently.
         const string tableName = "inbox_test";
         var config = new RelationalDatabaseConfiguration(
-            "Server=ignored;Database=ignored;Uid=ignored;Pwd=ignored;",
+            IgnoredConnectionString,
             inboxTableName: tableName);
 
         var expected = MySqlInboxBuilder.GetDDL(tableName, config.BinaryMessagePayload);

@@ -30,6 +30,10 @@ using System.Threading;
 using System.Threading.Tasks;
 using Confluent.Kafka;
 using Microsoft.Extensions.Logging;
+using Paramore.Brighter.Observability;
+
+using Paramore.Brighter.Tasks;
+using KafkaRecord = Confluent.Kafka.Message<string, byte[]>;
 
 namespace Paramore.Brighter.MessagingGateway.Kafka
 {
@@ -44,10 +48,16 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
     /// This dual strategy prevents low traffic topics having batches that are 'pending' for long periods, causing a risk that the consumer
     /// will end before committing its offsets.
     /// </summary>
-    public partial class KafkaMessageConsumer : KafkaMessagingGateway, IAmAMessageConsumerSync, IAmAMessageConsumerAsync
+    public partial class KafkaMessageConsumer : KafkaMessagingGateway, IAmAMessageConsumerSync, IAmAMessageConsumerAsync, IHaveAMessagingSystem
     {
+        /// <inheritdoc />
+        public MessagingSystem MessagingSystem => MessagingSystem.Kafka;
+
         private readonly KafkaMessagingGatewayConfiguration _configuration;
         private readonly IConsumer<string, byte[]> _consumer;
+        internal Func<Message, KafkaRecord, KafkaRecord>? MapToWire { get; set; }
+        internal WireMessageMapping? WireMapping { get; set; }
+        internal Func<KafkaRecord, KafkaRecord>? MapFromWire { get; set; }
         private readonly KafkaMessageCreator _creator;
         private readonly ConsumerConfig _consumerConfig;
         private List<TopicPartition> _partitions = [];
@@ -62,7 +72,9 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
         private static readonly TimeSpan s_commitSyncTimeout = TimeSpan.FromSeconds(5);
         private readonly ITimer _sweeperTimer;
         private bool _hasFatalError;
+        private readonly Func<Error, LogLevel>? _errorLogLevel;
         private bool _isClosed;
+        private int _disposed;
         private readonly RoutingKey? _deadLetterRoutingKey;
         private readonly RoutingKey? _invalidMessageRoutingKey;
         private readonly Lazy<KafkaMessageProducer?>? _deadLetterProducer;
@@ -104,10 +116,13 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
         /// <param name="makeChannels">Should we create infrastructure (topics) where it does not exist or check. Defaults to Create</param>
         /// <param name="configHook">Allows you to modify the Kafka client configuration before a consumer is created.</param>
         /// <param name="timeProvider">The <see cref="TimeProvider"/> used to create the timer for sweeping uncommitted offsets. Defaults to <see cref="TimeProvider.System"/> if not specified. Can be overridden for testing purposes.</param>
+        /// <param name="errorLogLevel">Allows you to classify or suppress the log level of non-fatal errors raised by the underlying Kafka consumer. Returning <see cref="LogLevel.None"/> suppresses the log entirely. Does not affect fatal handling, which is driven solely by <see cref="Error.IsFatal"/>. Defaults to <see langword="null"/>, logging fatal errors at <see cref="LogLevel.Error"/> and non-fatal at <see cref="LogLevel.Warning"/>.</param>
         /// <param name="deadLetterRoutingKey">If we support a dead letter topic what is the <see cref="RoutingKey"/></param>
         /// <param name="invalidMessageRoutingKey">If we support an invalid message topic what is the <see cref="RoutingKey"/></param>
         /// <param name="scheduler">Optional scheduler for delayed requeue operations. When provided, the lazily-created
         /// requeue producer will use this scheduler for delayed sends.</param>
+        /// <param name="groupProtocol">The <see cref="IGroupProtocol"/> used to apply Kafka group coordination settings. Defaults to <see cref="ClassicGroupProtocol"/> with <paramref name="sessionTimeout"/> when <see langword="null"/>.
+        /// The consumer back-fills any <see langword="null"/> properties of a <see cref="ClassicGroupProtocol"/> in place, so do not share an instance across subscriptions.</param>
         /// <exception cref="ConfigurationException">Throws an exception if required parameters missing</exception>
         public KafkaMessageConsumer(
             KafkaMessagingGatewayConfiguration configuration,
@@ -129,8 +144,9 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
             RoutingKey? deadLetterRoutingKey = null,
             RoutingKey? invalidMessageRoutingKey = null,
             TimeProvider? timeProvider = null,
-            IAmAMessageScheduler? scheduler = null
-            )
+            IAmAMessageScheduler? scheduler = null,
+            IGroupProtocol? groupProtocol = null,
+            Func<Error, LogLevel>? errorLogLevel = null)
         {
             if (groupId is null)
                 throw new ConfigurationException("You must set a GroupId for the consumer");
@@ -139,6 +155,7 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
             
             _configuration = configuration ?? throw new ConfigurationException("You must set a KafkaMessagingGatewayConfiguration to connect to a broker");
             _scheduler = scheduler;
+            _errorLogLevel = errorLogLevel;
 
             _deadLetterRoutingKey = deadLetterRoutingKey;
             _invalidMessageRoutingKey = invalidMessageRoutingKey;
@@ -177,7 +194,7 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
             };
             
             // We repeat properties because copying them from the ClientConfig modifies the ClientConfig in place 
-            _consumerConfig = new ConsumerConfig()
+            _consumerConfig = new ConsumerConfig
             {
                 BootstrapServers = string.Join(",", configuration.BootStrapServers), 
                 ClientId = configuration.Name,
@@ -190,7 +207,6 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
                 SslCaLocation = configuration.SslCaLocation,
                 GroupId = groupId,
                 AutoOffsetReset = offsetDefault,
-                SessionTimeoutMs = Convert.ToInt32(sessionTimeout.Value.TotalMilliseconds),
                 MaxPollIntervalMs = Convert.ToInt32(maxPollInterval.Value.TotalMilliseconds),
                 EnablePartitionEof = true,
                 AllowAutoCreateTopics = false, //We will do this explicit always so as to allow us to set parameters for the topic
@@ -198,9 +214,16 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
                 //We commit the last offset for acknowledged requests when a batch of records has been processed. 
                 EnableAutoOffsetStore = false,
                 EnableAutoCommit = false,
-                // https://www.confluent.io/blog/cooperative-rebalancing-in-kafka-streams-consumer-ksqldb/
-                PartitionAssignmentStrategy = partitionAssignmentStrategy,
             };
+
+            groupProtocol ??= new ClassicGroupProtocol();
+            if (groupProtocol is ClassicGroupProtocol classicGroupProtocol)
+            {
+                classicGroupProtocol.SessionTimeout ??= sessionTimeout;
+                classicGroupProtocol.PartitionAssignmentStrategy ??= partitionAssignmentStrategy;
+            }
+
+            groupProtocol.Apply(_consumerConfig);
             
             if (configHook != null)
                 configHook(_consumerConfig);
@@ -222,57 +245,52 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
                 SweepOffsets();
             }, null, _sweepUncommittedInterval, _sweepUncommittedInterval);
 
+            // Configure and ensure the topic before subscribing: EnsureTopic (for Create) waits for
+            // the topic to become visible in broker metadata, and that wait only protects this
+            // consumer if it runs before Subscribe, not after.
+            MakeChannels = makeChannels;
+            Topic = routingKey;
+            NumPartitions = numPartitions;
+            ReplicationFactor = replicationFactor;
+            TopicFindTimeout = topicFindTimeout.Value;
+
+            EnsureTopic();
+
             _consumer = new ConsumerBuilder<string, byte[]>(_consumerConfig)
                 .SetPartitionsAssignedHandler((_, list) =>
                 {
                     var partitions = list.Select(p => $"{p.Topic} : {p.Partition.Value}");
-                    
+
                     Log.PartitionAdded(s_logger, String.Join(",", partitions));
-                    
+
                     _partitions.AddRange(list);
                 })
                 .SetPartitionsRevokedHandler((_, list) =>
                 {
                     //We should commit any offsets we have stored for these partitions
                     CommitOffsetsFor(list);
-                    
+
                     var revokedPartitionInfo = list.Select(tpo => $"{tpo.Topic} : {tpo.Partition}").ToList();
-                    
+
                     Log.PartitionsRevoked(s_logger, string.Join(",", revokedPartitionInfo));
-                    
+
                     _partitions = _partitions.Where(tp => list.All(tpo => tpo.TopicPartition != tp)).ToList();
                 })
                 .SetPartitionsLostHandler((_, list) =>
                 {
                     var lostPartitions = list.Select(tpo => $"{tpo.Topic} : {tpo.Partition}").ToList();
-                    
+
                     Log.PartitionsLost(s_logger, string.Join(",", lostPartitions));
-                    
+
                     _partitions = _partitions.Where(tp => list.All(tpo => tpo.TopicPartition != tp)).ToList();
                 })
-                .SetErrorHandler((_, error) =>
-                {
-                    _hasFatalError = error.IsFatal;
-                    
-                    if (_hasFatalError ) 
-                        Log.FatalError(s_logger, error.Code, error.Reason, true);
-                    else
-                        Log.NonFatalError(s_logger, error.Code, error.Reason, false);
-                })
+                .SetErrorHandler((_, error) => HandleError(error))
                 .Build();
 
             Log.SubscribingToTopic(s_logger, Topic);
             _consumer.Subscribe([Topic.Value]);
 
             _creator = new KafkaMessageCreator();
-            
-            MakeChannels = makeChannels;
-            Topic = routingKey;
-            NumPartitions = numPartitions;
-            ReplicationFactor = replicationFactor;
-            TopicFindTimeout = topicFindTimeout.Value;
-            
-            EnsureTopic();
         }
 
         /// <summary>
@@ -432,10 +450,10 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
        /// <summary>
        /// Purges the specified queue name.
        /// </summary>
-       /// <remarks>
-       /// There is no 'queue' to purge in Kafka, so we treat this as moving past to the offset to tne end of any assigned partitions,
-       /// thus skipping over anything that exists at that point.
-       /// </remarks>
+        /// <remarks>
+        /// There is no 'queue' to purge in Kafka, so we treat this as moving the offset to the end of any assigned partitions,
+        /// thus skipping over anything that exists at that point.
+        /// </remarks>
         public void Purge()
         {
             if (!_consumer.Assignment.Any())
@@ -451,7 +469,7 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
         /// Purges the specified queue name.
         /// </summary>
         /// <remarks>
-        /// There is no 'queue' to purge in Kafka, so we treat this as moving past to the offset to tne end of any assigned partitions,
+        /// There is no 'queue' to purge in Kafka, so we treat this as moving the offset to the end of any assigned partitions,
         /// thus skipping over anything that exists at that point.
         /// As the Confluent library does not support async, this is sync over async and would block the main performer thread
         /// so we use a new thread pool thread to run this and await that. This could lead to thread pool exhaustion but Purge is rarely used
@@ -484,7 +502,9 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
         /// </summary>
         /// <remarks>
         /// We consume the next offset from the stream, and turn it into a Brighter message; we store the offset in the partition into the Brighter message
-        /// headers for use in storing and committing offsets. If the stream is EOF or we are not allocated partitions, returns an empty message. 
+        /// headers for use in storing and committing offsets. If the stream is EOF or we are not allocated partitions, returns an empty message.
+        /// With the consumer protocol and <see cref="OnMissingChannel.Assume"/>, a missing topic may return
+        /// an empty message without a subscription error. No infrastructure check is performed.
         /// </remarks>
         /// <param name="timeOut">The timeout for receiving a message. Defaults to 300ms</param>
         /// <returns>A Brighter message wrapping the payload from the Kafka stream</returns>
@@ -498,7 +518,6 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
             
             try
             {
-                
                 LogOffSets();
 
                 Log.ConsumingMessages(s_logger, timeOut.Value.TotalMilliseconds);
@@ -521,7 +540,7 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
                 Log.UsableMessageRetrieved(s_logger, consumeResult.Message.Value);
                 Log.PartitionOffsetValue(s_logger, consumeResult.Partition, consumeResult.Offset, consumeResult.Message.Value);
 
-                return [_creator.CreateMessage(consumeResult)];
+                return [_creator.CreateMessage(consumeResult, MapFromWire, WireMapping)];
             }
             catch (ConsumeException consumeException)
             {
@@ -551,9 +570,9 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
         /// We consume the next offset from the stream, and turn it into a Brighter message; we store the offset in the partition into the Brighter message
         /// headers for use in storing and committing offsets. If the stream is EOF or we are not allocated partitions, returns an empty message.
         /// Kafka does not support an async consumer, and probably never will. See <a href="https://github.com/confluentinc/confluent-kafka-dotnet/issues/487">Confluent Kafka</a>
-        /// As a result we use TimeSpan.Zero to run the recieve loop, which will stop it blocking
+        /// The poll timeout defaults to zero. Missing-topic behavior follows <see cref="Receive"/>.
         /// </remarks>
-        /// <param name="timeOut">The timeout for receiving a message. For async always treated as zero</param>
+        /// <param name="timeOut">The poll timeout for receiving a message. Defaults to zero.</param>
         /// <param name="cancellationToken">The cancellation token - not used as this is async over sync</param>
         /// <returns>A Brighter message wrapping the payload from the Kafka stream</returns>
         /// <exception cref="ChannelFailureException">We catch Kafka consumer errors and rethrow as a ChannelFailureException </exception>
@@ -582,10 +601,12 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
         }
 
         /// <summary>
-        /// Rejects the specified message. 
+        /// Rejects the specified message.
         /// </summary>
         /// <remarks>
-        /// This is just a commit of the offset to move past the record without processing it
+        /// Routes rejected messages to the invalid message channel or dead letter channel, based on
+        /// <paramref name="reason"/> and channel availability, then acknowledges the consumed offset.
+        /// If no rejection channel is configured, this falls back to acknowledging the message.
         /// </remarks>
         /// <param name="message">The message.</param>
         /// <param name="reason">The <see cref="MessageRejectionReason"/> that explains why we rejected the message</param>
@@ -652,6 +673,7 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
         /// <remarks>
         /// Routes rejected messages to dead letter queue or invalid message channel based on rejection reason.
         /// Enriches message with metadata and acknowledges after sending to error channel (or on failure).
+        /// If no rejection channel is configured, this falls back to acknowledging the message.
         /// </remarks>
         /// <param name="message">The message.</param>
         /// <param name="reason">The <see cref="MessageRejectionReason"/> that explains why we rejected the message</param>
@@ -716,7 +738,7 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
         /// Requeues the specified message. Kafka streams are immutable, so requeue publishes a new
         /// message to the same topic via a lazily-created producer. When a delay is specified and a
         /// scheduler is configured, the producer delegates to the scheduler for delayed redelivery.
-        /// For immediate requeue (zero or null delay) the message is produced directly and flushed.
+        /// For immediate requeue (zero or null delay) the broker must confirm the replacement before the original offset is acknowledged.
         /// </summary>
         /// <param name="message">The message to requeue.</param>
         /// <param name="delay">Delay before the message should be redelivered.</param>
@@ -725,19 +747,24 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
         {
             delay ??= TimeSpan.Zero;
             var partitionOffset = ExtractPartitionOffset(message);
+            EnsureRequeueProducer();
             CleanBagForResend(message);
-
-            if (delay > TimeSpan.Zero)
+            try
             {
-                EnsureRequeueProducer();
-                _requeueProducer!.SendWithDelay(message, delay);
+                if (delay > TimeSpan.Zero)
+                {
+                    _requeueProducer!.SendWithDelay(message, delay);
+                }
+                else
+                {
+                    _requeueProducer!.Publish(message, RetryDestination(message, partitionOffset), requirePersistence: true);
+                }
             }
-            else
+            catch
             {
-                // Kafka streams are immutable — immediate requeue must produce a new message
-                EnsureRequeueProducer();
-                _requeueProducer!.Send(message);
-                _requeueProducer.Flush();
+                if (partitionOffset != null)
+                    message.Header.Bag[HeaderNames.PARTITION_OFFSET] = partitionOffset;
+                throw;
             }
 
             AcknowledgeOffset(partitionOffset);
@@ -748,7 +775,7 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
         /// Requeues the specified message. Kafka streams are immutable, so requeue publishes a new
         /// message to the same topic via a lazily-created producer. When a delay is specified and a
         /// scheduler is configured, the producer delegates to the scheduler for delayed redelivery.
-        /// For immediate requeue (zero or null delay) the message is produced directly and flushed.
+        /// For immediate requeue (zero or null delay) the broker must confirm the replacement before the original offset is acknowledged.
         /// </summary>
         /// <param name="message">The message to requeue.</param>
         /// <param name="delay">Delay before the message should be redelivered.</param>
@@ -758,25 +785,55 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
         {
             delay ??= TimeSpan.Zero;
             var partitionOffset = ExtractPartitionOffset(message);
+            EnsureRequeueProducer();
             CleanBagForResend(message);
-
-            if (delay > TimeSpan.Zero)
+            try
             {
-                EnsureRequeueProducer();
-                await _requeueProducer!.SendWithDelayAsync(message, delay, cancellationToken);
+                if (delay > TimeSpan.Zero)
+                {
+                    await _requeueProducer!.SendWithDelayAsync(message, delay, cancellationToken);
+                }
+                else
+                {
+                    await _requeueProducer!.PublishAsync(message, RetryDestination(message, partitionOffset),
+                        cancellationToken, requirePersistence: true);
+                }
             }
-            else
+            catch
             {
-                // Kafka streams are immutable — immediate requeue must produce a new message
-                EnsureRequeueProducer();
-                await _requeueProducer!.SendAsync(message, cancellationToken);
-                _requeueProducer.Flush(cancellationToken);
+                if (partitionOffset != null)
+                    message.Header.Bag[HeaderNames.PARTITION_OFFSET] = partitionOffset;
+                throw;
             }
 
             AcknowledgeOffset(partitionOffset);
             return true;
         }
         
+        /// <summary>
+        /// Handles an error raised by the underlying Kafka consumer. Extracted from the
+        /// <c>SetErrorHandler</c> callback so the behaviour is reachable from tests. Not intended to be
+        /// called directly outside of the error-callback wiring.
+        /// </summary>
+        public void HandleError(Error error)
+        {
+            // Latch: once librdkafka reports a fatal error the consumer is unrecoverable. Errors arrive
+            // in bursts, so we must never clear the latch when a later non-fatal error follows a fatal one.
+            // This is authoritative and is never influenced by the ErrorLogLevel hook.
+            if (error.IsFatal)
+                _hasFatalError = true;
+
+            // The hook only classifies/suppresses logging; when absent we preserve the default behaviour
+            // of logging fatal errors at Error and non-fatal at Warning. LogLevel.None suppresses the log.
+            var logLevel = _errorLogLevel?.Invoke(error) ?? (error.IsFatal ? LogLevel.Error : LogLevel.Warning);
+            if (logLevel == LogLevel.None)
+                return;
+
+            // Log against the error we actually received, independent of the latch, so a non-fatal error
+            // that arrives after a fatal one is still logged as non-fatal.
+            Log.KafkaError(s_logger, logLevel, error.Code, error.Reason, error.IsFatal);
+        }
+
         private void CheckHasPartitions()
         {
             if (_partitions.Count <= 0)
@@ -818,12 +875,26 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
         /// <summary>
         /// Mainly used diagnostically in tests - how many offsets do we have now?
         /// </summary>
-        /// <returns></returns>
+        /// <returns>The number of uncommitted offsets currently stored in memory as an <see cref="int"/>.</returns>
         public int StoredOffsets()
         {
             return _offsetStorage.Count;
         }
-        
+
+        /// <summary>
+        /// Reduces a set of stored offsets to at most one entry per <see cref="TopicPartition"/>, keeping the
+        /// highest offset. We may store several offsets for the same partition between commits (one per
+        /// acknowledged message); committing more than one for the same partition in a single request is
+        /// undefined, so we always commit the highest.
+        /// </summary>
+        private static List<TopicPartitionOffset> ReduceToHighestOffsetPerPartition(IEnumerable<TopicPartitionOffset> offsets)
+        {
+            return offsets
+                .GroupBy(tpo => tpo.TopicPartition)
+                .Select(group => group.OrderByDescending(tpo => tpo.Offset.Value).First())
+                .ToList();
+        }
+
         /// <summary>
         /// We commit a batch size worth at a time; this may be called from the sweeper thread, and we don't want it to
         /// loop endlessly over the offset list as new items are added, which will trigger a commit anyway. So we limit
@@ -844,15 +915,19 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
 
                 }
 
+                //a partition may have been acked more than once since the last flush; only the
+                //highest offset per partition is meaningful to commit
+                var reducedOffsets = ReduceToHighestOffsetPerPartition(listOffsets);
+
                 if (s_logger.IsEnabled(LogLevel.Information))
                 {
-                    var offsets = listOffsets.Select(tpo =>
+                    var offsets = reducedOffsets.Select(tpo =>
                         $"Topic: {tpo.Topic} Partition: {tpo.Partition.Value} Offset: {tpo.Offset.Value}");
                     var offsetAsString = string.Join(Environment.NewLine, offsets);
                     Log.CommittingOffsets(s_logger, Environment.NewLine, offsetAsString);
                 }
 
-                _consumer.Commit(listOffsets);
+                _consumer.Commit(reducedOffsets);
             }
             catch(Exception ex)
             {
@@ -882,19 +957,27 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
 
                 try
                 {
-                    //find the provided set of partitions amongst our stored offsets
-                    var partitionOffsets = _offsetStorage.ToArray();
-                    var revokedOffsetsToCommit =
-                        partitionOffsets.Where(tpo =>
-                                revokedPartitions.Any(ptc =>
-                                    ptc.TopicPartition == tpo.TopicPartition
-                                    && ptc.Offset.Value != Offset.Unset.Value
-                                    && tpo.Offset.Value > ptc.Offset.Value
-                                )
-                            )
-                            .ToList();
+                    //find any of our stored offsets for the partitions being revoked, taking them
+                    //out of storage so they are not committed again for a partition we may no
+                    //longer own; anything for a partition we keep is put straight back
+                    var revokedTopicPartitions = new HashSet<TopicPartition>(revokedPartitions.Select(tpo => tpo.TopicPartition));
+                    var toCommit = new List<TopicPartitionOffset>();
+                    var currentOffsetsInBag = _offsetStorage.Count;
+                    for (int i = 0; i < currentOffsetsInBag; i++)
+                    {
+                        if (!_offsetStorage.TryTake(out var offset))
+                            break;
+
+                        if (revokedTopicPartitions.Contains(offset.TopicPartition))
+                            toCommit.Add(offset);
+                        else
+                            _offsetStorage.Add(offset);
+                    }
+
+                    var revokedOffsetsToCommit = ReduceToHighestOffsetPerPartition(toCommit);
+
                     //determine if we have offsets still to commit
-                    if (revokedOffsetsToCommit.Any())
+                    if (revokedOffsetsToCommit.Count != 0)
                     {
                         //commit them
                         LogOffSetCommitRevokedPartitions(revokedOffsetsToCommit);
@@ -940,15 +1023,19 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
 
                 }
 
-                if (s_logger.IsEnabled(LogLevel.Information) && listOffsets.Count != 0)
+                //a partition may have been acked more than once since the last flush; only the
+                //highest offset per partition is meaningful to commit
+                var reducedOffsets = ReduceToHighestOffsetPerPartition(listOffsets);
+
+                if (s_logger.IsEnabled(LogLevel.Information) && reducedOffsets.Count != 0)
                 {
-                    var offsets = listOffsets.Select(tpo =>
+                    var offsets = reducedOffsets.Select(tpo =>
                         $"Topic: {tpo.Topic} Partition: {tpo.Partition.Value} Offset: {tpo.Offset.Value}");
                     var offsetAsString = string.Join(Environment.NewLine, offsets);
                     Log.SweepingOffsets(s_logger, Environment.NewLine, offsetAsString);
                 }
 
-                _consumer.Commit(listOffsets);
+                _consumer.Commit(reducedOffsets);
                 _lastFlushAt = flushTime;
             }
             finally
@@ -957,6 +1044,11 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
             }
         }
         
+        private RoutingKey RetryDestination(Message message, TopicPartitionOffset? partitionOffset)
+            => WireMapping?.Gateway.IsMapped(WireField.Topic) == true && partitionOffset != null
+                ? new RoutingKey(partitionOffset.Topic)
+                : message.Header.Topic;
+
         private void EnsureRequeueProducer()
         {
             LazyInitializer.EnsureInitialized(ref _requeueProducer, ref _requeueProducerInitialized,
@@ -965,7 +1057,7 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
                     if (Topic is null)
                         throw new ConfigurationException("Cannot create requeue producer: Topic is not configured.");
 
-                    var producer = CreateProducer(Topic)
+                    var producer = CreateProducer(Topic, mapToWire: MapToWire, wireMapping: WireMapping)
                         ?? throw new ConfigurationException(
                             $"Failed to create requeue producer for topic {Topic}. Check broker connectivity and configuration.");
                     producer.Scheduler = _scheduler;
@@ -973,11 +1065,14 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
                 });
         }
 
-        private KafkaMessageProducer? CreateProducer(RoutingKey topic, Action<ILogger, Exception>? logError = null)
+        private KafkaMessageProducer? CreateProducer(RoutingKey topic, Action<ILogger, Exception>? logError = null,
+            Func<Message, KafkaRecord, KafkaRecord>? mapToWire = null, WireMessageMapping? wireMapping = null)
         {
             var publication = new KafkaPublication
             {
                 Topic = topic,
+                MapToWire = mapToWire,
+                WireMapping = wireMapping,
                 NumPartitions = NumPartitions,
                 ReplicationFactor = ReplicationFactor,
                 MessageTimeoutMs = 2000,
@@ -1056,7 +1151,9 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
             // Add rejection metadata
             message.Header.Bag[HeaderNames.ORIGINAL_TOPIC] = message.Header.Topic.Value;
             message.Header.Bag[HeaderNames.REJECTION_TIMESTAMP] = _timeProvider.GetUtcNow().ToString("o");
+#pragma warning disable CS0618 // Preserve the legacy message type for transport compatibility.
             message.Header.Bag[HeaderNames.ORIGINAL_TYPE] = message.Header.MessageType.ToString();
+#pragma warning restore CS0618
 
             CleanBagForResend(message);
 
@@ -1156,54 +1253,83 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
 
         private void Dispose(bool disposing)
         {
-            if (!disposing) return;
-            _sweeperTimer.Dispose();
+            if (!disposing)
+                return;
 
-            Close();
-            _consumer?.Dispose();
-            _flushToken?.Dispose();
+            DisposeAsyncCore(useAsyncDispose: false).GetAwaiter().GetResult();
+        }
 
-            // Dispose all producers independently - each may be created without the others
-            if (_deadLetterProducer?.IsValueCreated == true)
-                _deadLetterProducer.Value?.Dispose();
+        private async ValueTask DisposeAsyncCore(bool useAsyncDispose)
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+                return;
 
-            if (_invalidMessageProducer?.IsValueCreated == true)
-                _invalidMessageProducer.Value?.Dispose();
+            var cleanup = new KafkaResourceCleanup();
+            if (useAsyncDispose)
+                await cleanup.TryAsync(_sweeperTimer.DisposeAsync).ConfigureAwait(false);
+            else
+                cleanup.Try(_sweeperTimer.Dispose);
 
-            _requeueProducer?.Dispose();
+            cleanup.Try(Close);
+            cleanup.Try(_consumer.Dispose);
+            cleanup.Try(_flushToken.Dispose);
+
+            foreach (var producer in CreatedProducers())
+            {
+                if (useAsyncDispose)
+                    await cleanup.TryAsync(producer.DisposeAsync).ConfigureAwait(false);
+                else
+                    cleanup.Try(producer.Dispose);
+            }
+
+            cleanup.ThrowIfFailed();
+        }
+
+        private IEnumerable<KafkaMessageProducer> CreatedProducers()
+        {
+            if (_deadLetterProducer?.IsValueCreated == true && _deadLetterProducer.Value is { } deadLetterProducer)
+                yield return deadLetterProducer;
+
+            if (_invalidMessageProducer?.IsValueCreated == true && _invalidMessageProducer.Value is { } invalidMessageProducer)
+                yield return invalidMessageProducer;
+
+            if (_requeueProducer is { } requeueProducer)
+                yield return requeueProducer;
         }
 
         /// <summary>
-        /// Disposes of the consumer
+        /// Disposes of the consumer and its created producers. Repeated calls are no-ops.
         /// </summary>
+        /// <remarks>All cleanup steps are attempted before any errors are rethrown.</remarks>
+        /// <exception cref="AggregateException">More than one cleanup step failed.</exception>
         public void Dispose()
         {
-            Dispose(true);
-            GC.SuppressFinalize(this);
+            try
+            {
+                Dispose(true);
+            }
+            finally
+            {
+                GC.SuppressFinalize(this);
+            }
         }
 
         /// <summary>
-        /// Disposes of the consumer, async
+        /// Disposes of the consumer and its created producers asynchronously. Repeated calls are no-ops.
         /// </summary>
+        /// <remarks>Shares disposal state with <see cref="Dispose()"/>. All cleanup steps are attempted before any errors are rethrown.</remarks>
         /// <returns>A value task that manages the disposal</returns>
+        /// <exception cref="AggregateException">More than one cleanup step failed.</exception>
         public async ValueTask DisposeAsync()
         {
-            await _sweeperTimer.DisposeAsync();
-
-            Close();
-            _consumer?.Dispose();
-            _flushToken?.Dispose();
-
-            if (_deadLetterProducer?.IsValueCreated == true && _deadLetterProducer.Value != null)
-                await _deadLetterProducer.Value.DisposeAsync();
-
-            if (_invalidMessageProducer?.IsValueCreated == true && _invalidMessageProducer.Value != null)
-                await _invalidMessageProducer.Value.DisposeAsync();
-
-            if (_requeueProducer != null)
-                await _requeueProducer.DisposeAsync();
-
-            GC.SuppressFinalize(this);
+            try
+            {
+                await DisposeAsyncCore(useAsyncDispose: true).ConfigureAwait(false);
+            }
+            finally
+            {
+                GC.SuppressFinalize(this);
+            }
         }
         
         private static partial class Log
@@ -1217,11 +1343,12 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
             [LoggerMessage(LogLevel.Information, "Partitions for consumer lost {Channels}")]
             public static partial void PartitionsLost(ILogger logger, string channels);
             
-            [LoggerMessage(LogLevel.Error, "Code: {ErrorCode}, Reason: {ErrorMessage}, Fatal: {FatalError}")]
-            public static partial void FatalError(ILogger logger, ErrorCode errorCode, string errorMessage, bool fatalError);
-            
-            [LoggerMessage(LogLevel.Warning, "Code: {ErrorCode}, Reason: {ErrorMessage}, Fatal: {FatalError}")]
-            public static partial void NonFatalError(ILogger logger, ErrorCode errorCode, string errorMessage, bool fatalError);
+            // A dynamic-level logger cannot use the [LoggerMessage] attribute with a fixed Level, so we log
+            // through the ILogger directly. Named placeholders are preserved for structured logging providers.
+            public static void KafkaError(ILogger logger, LogLevel logLevel, ErrorCode errorCode, string errorMessage, bool fatalError)
+            {
+                logger.Log(logLevel, "Code: {ErrorCode}, Reason: {ErrorMessage}, Fatal: {FatalError}", errorCode, errorMessage, fatalError);
+            }
             
             [LoggerMessage(LogLevel.Information, "Kafka consumer subscribing to {Topic}")]
             public static partial void SubscribingToTopic(ILogger logger, RoutingKey topic);

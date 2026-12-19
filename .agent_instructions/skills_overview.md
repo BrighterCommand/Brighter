@@ -12,8 +12,10 @@ Skills are slash commands that automate multi-step workflows and enforce Brighte
 
 | Skill | Purpose | Usage |
 |-------|---------|-------|
-| `/test-first` | TDD with mandatory approval | `/test-first <behavior description>` |
-| `/tidy-first` | Separate refactoring from features | `/tidy-first <change description>` |
+| `/tdd:test-first` | TDD with an approval gate, armed by default | `/tdd:test-first <behavior description>` |
+| `/refactor:tidy-first` | Separate refactoring from features | `/refactor:tidy-first <change description>` |
+| `/refactor:smells` | Find code smells in completed work, schedule refactorings | `/refactor:smells [base-ref \| base..head \| path...]` |
+| `/refactor:tidy-comments` | Bring comments into line with the comment rules; surface refactorings a comment side-stepped | `/refactor:tidy-comments [base-ref \| base..head \| path...]` |
 | `/adr` | Create Architecture Decision Record | `/adr <title>` |
 | `/bugfix:*` | Diagnosis-first bug workflow (Confirm gate) | `/bugfix:triage [issue \| description]` |
 
@@ -23,7 +25,7 @@ Skills are slash commands that automate multi-step workflows and enforce Brighte
 |-------|---------|-------|
 | `/bugfix:triage` | Restate symptom, locate code, form hypothesis | `/bugfix:triage [issue-number \| description]` |
 | `/bugfix:confirm` | ✋ Prove the root cause before any fix | `/bugfix:confirm` |
-| `/bugfix:test` | Failing regression test (via `/test-first`) | `/bugfix:test` |
+| `/bugfix:test` | Failing regression test (via `/tdd:test-first`) | `/bugfix:test` |
 | `/bugfix:fix` | Minimal fix scoped to the confirmed cause | `/bugfix:fix` |
 | `/bugfix:verify` | Run suite; capture root cause + `Fixes #N` | `/bugfix:verify` |
 | `/bugfix:status` | Show all bugs and their phase | `/bugfix:status` |
@@ -41,8 +43,9 @@ Skills are slash commands that automate multi-step workflows and enforce Brighte
 | `/spec:approve` | Approve phases | `/spec:approve <phase> [adr-number]` |
 | `/spec:review` | Review phases | `/spec:review [phase] [adr-number]` |
 | `/spec:switch` | Switch to different spec | `/spec:switch <spec-name>` |
-| `/spec:ralph-tasks` | Generate unattended TDD tasks | `/spec:ralph-tasks` |
-| `/spec:ralph-implement` | Unattended TDD implementation | `/spec:ralph-implement [count]` |
+| `/spec:gear` | Report or shift the TDD review gear | `/spec:gear [review-before\|review-after] ["phase"]` |
+| `/spec:route` | Change or repair the current spec's route | `/spec:route {flow} [reason]` |
+| `/spec:ralph-implement` | Unattended TDD loop over the same `tasks.md` | `/spec:ralph-implement [count]` |
 
 ## Quick Reference Card
 
@@ -59,16 +62,25 @@ Skills are slash commands that automate multi-step workflows and enforce Brighte
    • Example: /bugfix:triage 4054
 
 🧪 TEST-DRIVEN DEVELOPMENT
-   /test-first <behavior>
+   /tdd:test-first <behavior>
    • Write test → Approve → Implement → Refactor
-   • Enforces mandatory approval before implementation
-   • Example: /test-first when message fails it should retry
+   • Approval gate armed by default; shift it with /spec:gear
+   • Example: /tdd:test-first when message fails it should retry
 
 🏗️  REFACTORING
-   /tidy-first <change>
+   /refactor:tidy-first <change>
    • Separate structural changes from behavioral changes
    • Creates two commits: refactor + feat/fix/perf
-   • Example: /tidy-first optimize message processing
+   • Example: /refactor:tidy-first optimize message processing
+
+   /refactor:smells [base-ref | base..head | path...]
+   • Opt-in, after a unit of work is green: find Fowler's code smells
+   • Reports and schedules refactorings; does not change code
+
+   /refactor:tidy-comments [base-ref | base..head | path...]
+   • Delete, trim or move comments that break documentation.md § Comments in Code
+   • Replaces explanatory comments with Extract Method / Variable / Rename
+   • Reports comments that side-stepped a real refactoring, and schedules it
 
 📋 ARCHITECTURE DECISIONS
    /adr <title>
@@ -84,9 +96,14 @@ Skills are slash commands that automate multi-step workflows and enforce Brighte
    /spec:status                  → Show all specs
    /spec:approve <phase>         → Approve phase
 
+⚙️  REVIEW GEAR
+   /spec:gear                     → Which gear am I in, and why?
+   /spec:gear review-after "P5"   → Upshift, scoped to a section (reason required)
+   /spec:gear review-before       → Downshift; takes effect at the next task
+
 🔄 RALPH LOOP (UNATTENDED)
-   /spec:ralph-tasks              → Generate ralph tasks (standalone, from approved design)
-   /spec:ralph-implement [count]  → Unattended self-driving loop (opus + auto mode)
+   /spec:ralph-implement [count]  → Self-driving loop over the SAME tasks.md,
+                                    always review-after (opus + auto mode)
 ```
 
 ## Decision Tree: Which Skill Should I Use?
@@ -107,30 +124,34 @@ Skills are slash commands that automate multi-step workflows and enforce Brighte
                 ┌─────────┴─────────┐              ┌─────────┴─────────┐
                NO                  YES            YES                  NO
                 │                   │              │                    │
-         /bugfix:triage       /test-first    Code needs           Just refactoring
-         (Confirm gate)                       cleanup?            → /tidy-first
+         /bugfix:triage       /tdd:test-first    Code needs           Just refactoring
+         (Confirm gate)                       cleanup?            → /refactor:tidy-first
                                                   │
                                         ┌─────────┴─────────┐
                                       YES                  NO
                                         │                   │
-                                  /tidy-first         /test-first
+                                  /refactor:tidy-first         /tdd:test-first
 ```
 
 ## Enforcement of Brighter Practices
 
 Each skill enforces specific practices from `.agent_instructions/`:
 
-### `/test-first` → testing.md
+### `/tdd:test-first` → testing.md
 
 **Enforces**:
 - Red-Green-Refactor TDD cycle
-- **MANDATORY approval before implementation** (lines 21-25)
+- **Approval before implementation, armed by default** — disarmed only by a deliberate, scoped,
+  recorded `/spec:gear review-after` shift, and even then only for `/spec:implement` and
+  `/spec:ralph-implement` (a standalone `/tdd:test-first` and `/bugfix:test` are always gated)
+- **RED first in both gears** — the test is observed failing for the right reason before any
+  production code
 - BDD-style test naming (`When_X_should_Y`)
 - One test per file
 - Developer tests (not unit tests)
 - InMemory* implementations instead of mocks
 
-**Reference**: [testing.md](testing.md) lines 11-26
+**Reference**: [testing.md](testing.md) → "TDD Style" and "The review gear"
 
 ### `/adr` → documentation.md
 
@@ -143,7 +164,7 @@ Each skill enforces specific practices from `.agent_instructions/`:
 
 **Reference**: [documentation.md](documentation.md) lines 49-62
 
-### `/tidy-first` → code_style.md
+### `/refactor:tidy-first` → code_style.md
 
 **Enforces**:
 - Separation of structural from behavioral changes
@@ -165,7 +186,7 @@ Each skill enforces specific practices from `.agent_instructions/`:
 # 2. ✋ Confirm — prove the root cause BEFORE any fix (may widen the scope)
 /bugfix:confirm
 
-# 3. ✋ Test-first — failing regression test (delegates to /test-first)
+# 3. ✋ Test-first — failing regression test (delegates to /tdd:test-first)
 /bugfix:test
 
 # 4. Fix — minimal change to green, scoped to the confirmed cause
@@ -179,10 +200,10 @@ Each skill enforces specific practices from `.agent_instructions/`:
 
 ```bash
 # 1. Write test first
-/test-first when message timeout occurs it should retry with backoff
+/tdd:test-first when message timeout occurs it should retry with backoff
 
 # 2. Repeat for each behavior
-/test-first when max retries reached it should send to dead letter queue
+/tdd:test-first when max retries reached it should send to dead letter queue
 
 # 3. Document decision if significant
 /adr retry strategy for message processing
@@ -192,7 +213,7 @@ Each skill enforces specific practices from `.agent_instructions/`:
 
 ```bash
 # 1. Clean up and add feature in one workflow
-/tidy-first add retry logic with exponential backoff
+/refactor:tidy-first add retry logic with exponential backoff
 
 # Output: Two commits
 #   - refactor: simplify error handling structure
@@ -217,7 +238,7 @@ Each skill enforces specific practices from `.agent_instructions/`:
 /spec:tasks
 /spec:approve tasks
 
-# 5. Implement (uses /test-first approach)
+# 5. Implement (uses /tdd:test-first approach)
 /spec:implement
 
 # 6. Check progress
@@ -228,31 +249,37 @@ Each skill enforces specific practices from `.agent_instructions/`:
 
 ```bash
 # Refactor without adding features
-/tidy-first simplify nested conditionals in KafkaConsumer
+/refactor:tidy-first simplify nested conditionals in KafkaConsumer
 
 # Output: Single commit
 #   - refactor: simplify nested conditionals in KafkaConsumer
 ```
 
-### Workflow 5: Ralph Loop (Unattended)
+### Workflow 5: Shift Gear Mid-Spec (Attended → Unattended → Attended)
 
 ```bash
-# 1. Complete spec workflow up to an APPROVED DESIGN (no tasks step needed for this path)
+# 1. Complete the spec workflow through /spec:approve tasks, then start attended.
+#    The approval gate is armed by default — every test reviewed in the IDE.
+/spec:implement
 
-# 2. Generate ralph-tasks directly from the approved design
-/spec:ralph-tasks
+# 2. After a few phases the task shape is settled. Upshift, scoped to one phase.
+/spec:gear review-after "Phase 5 — Provider rejection tests" \
+    --because "Phase 4's six tests were all approved unchanged"
 
-# 3. Review ralph-tasks.md in your IDE
-
-# 4. Switch to opus + enable auto mode, then run the self-driving loop
+# 3. Hand the phase to the unattended loop — SAME tasks.md, no regeneration
 /model opus
-/spec:ralph-implement          # choose the bound: tasks / turns / budget
+/spec:ralph-implement 8        # bound: tasks / turns / budget
 
-# 5. Stop if needed
+# 4. The tests stop looking right. Downshift from another terminal — mid-phase, no unwinding.
+/spec:gear review-before --because "the last two tests asserted the wrong thing"
+/spec:implement                # resumes at the next unchecked task, gated
+
+# 5. Or stop the loop outright
 touch RALPH_STOP               # unattended kill-switch (or press Esc for a pending wake-up)
 
 # 6. Review results
 git log --oneline
+/spec:status                   # shows the current gear too
 ```
 
 ## Benefits Summary
@@ -287,7 +314,7 @@ git log --oneline
 
 ## Comparison: Manual vs Skill-Guided
 
-### TDD Without `/test-first`
+### TDD Without `/tdd:test-first`
 
 ```
 ❌ Manual Process:
@@ -302,18 +329,19 @@ git log --oneline
 Risk: Easy to skip approval or go straight to implementation
 ```
 
-### TDD With `/test-first`
+### TDD With `/tdd:test-first`
 
 ```
 ✅ Skill-Guided:
-1. Type: /test-first <behavior>
+1. Type: /tdd:test-first <behavior>
 2. Claude writes test following all conventions
-3. Mandatory approval gate (can't proceed without it)
+3. Approval gate, armed by default (can't proceed without it)
 4. Claude implements minimum code
 5. Claude suggests refactoring
 6. All steps enforced
 
-Benefit: Impossible to skip approval, all conventions followed
+Benefit: The approval can't be skipped by accident — only by your own deliberate,
+         scoped, recorded /spec:gear shift — and all conventions are followed either way
 ```
 
 ### Creating ADR Without `/adr`
@@ -345,7 +373,7 @@ Risk: Numbering conflicts, inconsistent format, missing sections
 Benefit: Consistent ADRs, no numbering errors, proper tracking
 ```
 
-### Refactoring Without `/tidy-first`
+### Refactoring Without `/refactor:tidy-first`
 
 ```
 ❌ Manual Process:
@@ -358,11 +386,11 @@ Benefit: Consistent ADRs, no numbering errors, proper tracking
 Risk: Mixed commits hard to review, unclear git history
 ```
 
-### Refactoring With `/tidy-first`
+### Refactoring With `/refactor:tidy-first`
 
 ```
 ✅ Skill-Guided:
-1. Type: /tidy-first <change>
+1. Type: /refactor:tidy-first <change>
 2. Claude categorizes: structural vs behavioral
 3. Get your approval of categorization
 4. Structural commit (tests validate no behavior change)
@@ -376,10 +404,10 @@ Benefit: Easy review, clear history, safer refactoring
 
 ### Getting Started
 
-1. **Start simple**: Try `/test-first` for your next small feature
+1. **Start simple**: Try `/tdd:test-first` for your next small feature
 2. **Read the output**: Skills explain what they're doing and why
 3. **Trust the process**: The approval gates are there for good reasons
-4. **Combine skills**: Use `/adr` then `/test-first` for feature development
+4. **Combine skills**: Use `/adr` then `/tdd:test-first` for feature development
 
 ### Best Practices
 
@@ -397,10 +425,14 @@ A: Yes! Skills generate starting point, you can edit before committing.
 A: Skills ask for approval - tell Claude to adjust categorization.
 
 **Q: Can I skip the approval steps?**
-A: No, and that's the point - approvals prevent mistakes.
+A: Not on the agent's initiative — but you can shift gear. `/spec:gear review-after` disarms the
+TDD approval pause for one spec (optionally one section of its task list), with a recorded reason, and
+`/spec:gear review-before` arms it again mid-phase without unwinding anything. It removes the pause
+and nothing else: RED-first, the full suite, the two-commit shape and every convention still hold.
+The other gates (`/bugfix:confirm`, `/spec:approve`) are not shiftable.
 
 **Q: Do skills work with existing code?**
-A: Yes! `/tidy-first` is specifically for working with existing code.
+A: Yes! `/refactor:tidy-first` is specifically for working with existing code.
 
 ## Next Steps
 
@@ -411,11 +443,11 @@ A: Yes! `/tidy-first` is specifically for working with existing code.
 
 ## Detailed Documentation
 
-- **Skills Overview**: [.claude/commands/README.md](../../.claude/commands/README.md)
-- **Test-First**: [.claude/commands/tdd/README.md](../../.claude/commands/tdd/README.md)
-- **ADR**: [.claude/commands/adr/README.md](../../.claude/commands/adr/README.md)
-- **Tidy First**: [.claude/commands/refactor/README.md](../../.claude/commands/refactor/README.md)
-- **Spec Workflow**: [.claude/commands/spec/README.md](../../.claude/commands/spec/README.md)
+- **Skills Overview**: [.claude/commands/README.md](../.claude/commands/README.md)
+- **Test-First**: [.claude/commands/tdd/README.md](../.claude/commands/tdd/README.md)
+- **ADR**: [.claude/commands/adr/README.md](../.claude/commands/adr/README.md)
+- **Tidy First**: [.claude/commands/refactor/README.md](../.claude/commands/refactor/README.md)
+- **Spec Workflow**: [.claude/commands/spec/README.md](../.claude/commands/spec/README.md)
 
 ---
 

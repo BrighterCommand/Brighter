@@ -14,8 +14,16 @@ public class FakeServiceBusSenderWrapper : IServiceBusSenderWrapper
     public Dictionary<ServiceBusMessageBatch, List<ServiceBusMessage>> Batches { get; } = new();
 
     public List<ServiceBusMessage> SentMessages { get; } = new();
+
+    public List<ServiceBusMessage> ScheduledMessages { get; } = new();
     
     public int ClosedCount { get; private set; } = 0;
+
+    public int CloseAttempts { get; private set; } = 0;
+
+    public bool IsClosed { get; set; } = false;
+
+    public Exception CloseException { get; set; } = null;
 
     public Exception SendException { get; set; } = null;
 
@@ -26,7 +34,10 @@ public class FakeServiceBusSenderWrapper : IServiceBusSenderWrapper
 
     public Task ScheduleMessageAsync(ServiceBusMessage message, DateTimeOffset scheduleEnqueueTime,
         CancellationToken cancellationToken = default)
-        => Send(message);
+    {
+        ScheduledMessages.Add(message);
+        return Send(message);
+    }
 
     public Task SendAsync(ServiceBusMessageBatch batch, CancellationToken cancellationToken = default)
     {
@@ -67,6 +78,11 @@ public class FakeServiceBusSenderWrapper : IServiceBusSenderWrapper
 
     public Task CloseAsync()
     {
+        CloseAttempts++;
+        if (CloseException != null)
+            throw CloseException;
+
+        IsClosed = true;
         ClosedCount++;
         return Task.CompletedTask;
     }

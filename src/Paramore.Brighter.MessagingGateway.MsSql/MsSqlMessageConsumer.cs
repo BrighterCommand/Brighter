@@ -5,11 +5,15 @@ using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Logging;
 using Paramore.Brighter.MessagingGateway.MsSql.SqlQueues;
 using Paramore.Brighter.MsSql;
+using Paramore.Brighter.Observability;
 
 namespace Paramore.Brighter.MessagingGateway.MsSql
 {
-    public partial class MsSqlMessageConsumer : IAmAMessageConsumerSync, IAmAMessageConsumerAsync
+    public partial class MsSqlMessageConsumer : IAmAMessageConsumerSync, IAmAMessageConsumerAsync, IHaveAMessagingSystem
     {
+        /// <inheritdoc />
+        public MessagingSystem MessagingSystem => MessagingSystem.MsSql;
+
         private readonly string _topic;
         private static readonly ILogger s_logger = ApplicationLogging.CreateLogger<MsSqlMessageConsumer>();
         private readonly MsSqlMessageQueue<Message> _sqlMessageQueue;
@@ -22,6 +26,34 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
         private MsSqlMessageProducer? _requeueProducer;
         private bool _requeueProducerInitialized;
         private object? _requeueProducerLock;
+        private readonly bool _isIndependentSubscriber;
+        private Func<Message, string, string>? _mapToWire;
+        private WireMessageMapping? _wireMapping;
+
+        internal void ConfigureWireMapping(Subscription subscription)
+        {
+            var native = subscription as MsSqlSubscription;
+            _mapToWire = native?.MapToWire;
+            _wireMapping = JsonWireMessage.Validate(subscription.WireMapping);
+            if (_wireMapping != null || native?.MapFromWire != null)
+                _sqlMessageQueue.Decode = (wire, id) => Decode(wire, id, subscription.RoutingKey, native?.MapFromWire);
+        }
+
+        private Message Decode(string wire, long id, RoutingKey topic, Func<string, string>? normalize)
+        {
+            var deliveryId = new Id($"{_topic}/{id.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+            try
+            {
+                var envelope = normalize == null ? wire : normalize(wire)
+                    ?? throw new InvalidOperationException("MapFromWire must return a SQL Server message envelope.");
+                return JsonWireMessage.Read(envelope, topic, _wireMapping, null, deliveryId);
+            }
+            catch (Exception exception)
+            {
+                Log.CouldNotMapWireMessage(s_logger, exception, _topic);
+                return JsonWireMessage.Failure(topic, new MessageBody(wire), deliveryId);
+            }
+        }
 
         public MsSqlMessageConsumer(
             RelationalDatabaseConfiguration msSqlConfiguration,
@@ -57,6 +89,30 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
         {}
 
         /// <summary>
+        /// Initializes a consumer with an explicit choice of topic or independent subscriber routing.
+        /// </summary>
+        /// <param name="msSqlConfiguration">The SQL queue configuration.</param>
+        /// <param name="topic">The physical queue name.</param>
+        /// <param name="isIndependentSubscriber">True to target this queue when scheduling retries of fan-out copies.</param>
+        /// <param name="connectionProvider">An optional connection provider; defaults to the MS SQL provider.</param>
+        /// <param name="scheduler">The optional message scheduler.</param>
+        /// <param name="deadLetterRoutingKey">The optional dead-letter destination.</param>
+        /// <param name="invalidMessageRoutingKey">The optional invalid-message destination.</param>
+        public MsSqlMessageConsumer(
+            RelationalDatabaseConfiguration msSqlConfiguration,
+            string topic,
+            bool isIndependentSubscriber,
+            RelationalDbConnectionProvider? connectionProvider = null,
+            IAmAMessageScheduler? scheduler = null,
+            RoutingKey? deadLetterRoutingKey = null,
+            RoutingKey? invalidMessageRoutingKey = null)
+            : this(msSqlConfiguration, topic, connectionProvider ?? new MsSqlConnectionProvider(msSqlConfiguration),
+                scheduler, deadLetterRoutingKey, invalidMessageRoutingKey)
+        {
+            _isIndependentSubscriber = isIndependentSubscriber;
+        }
+
+        /// <summary>
         /// Acknowledges the specified message.
         /// </summary>
         /// <remarks>
@@ -85,18 +141,33 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
         }
 
         /// <summary>
-        /// Purges the specified queue name.
+        /// Purges this consumer's physical queue in bounded batches.
         /// </summary>
+        /// <remarks>
+        /// Rows above the queue's highest identity observed at the start are preserved.
+        /// Outside an ambient transaction each batch commits independently, so failure can leave a partial purge.
+        /// An ambient transaction retains locks across batches until it completes.
+        /// </remarks>
         public void Purge()
         {
             Log.PurgingQueue(s_logger);
-            _sqlMessageQueue.Purge();
+            _sqlMessageQueue.PurgeTopic(_topic);
         }
 
+        /// <summary>
+        /// Purges this consumer's physical queue asynchronously in bounded batches.
+        /// </summary>
+        /// <param name="cancellationToken">Cancellation for the purge command.</param>
+        /// <returns>A task that completes when all rows up to the initial identity cutoff have been purged.</returns>
+        /// <remarks>
+        /// Rows above the initial identity cutoff remain queued. Outside an ambient transaction,
+        /// cancellation or failure can leave committed batches deleted and later batches still queued.
+        /// An ambient transaction retains locks across batches until it completes.
+        /// </remarks>
         public async Task PurgeAsync(CancellationToken cancellationToken = default(CancellationToken))
         {
             Log.PurgingQueue(s_logger);
-            await Task.Run( () => _sqlMessageQueue.Purge(), cancellationToken);
+            await _sqlMessageQueue.PurgeTopicAsync(_topic, cancellationToken);
         }
 
         /// <summary>
@@ -265,8 +336,13 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
         /// <summary>
         /// Requeues the specified message.
         /// </summary>
+        /// <remarks>
+        /// Retries return to this consumer's physical queue and preserve the logical topic.
+        /// A subscriber retry uses an <see cref="IAmAMessageRequeueSchedulerSync"/> to honor a delay.
+        /// Without one, the copy is requeued immediately to the receiving queue and a warning is logged.
+        /// </remarks>
         /// <param name="message"></param>
-        /// <param name="delay">When greater than zero, uses a producer with scheduler for delayed requeue</param>
+        /// <param name="delay">The requested retry delay. Subscriber retries fall back to immediate delivery without a queue-targeted scheduler.</param>
         /// <returns>True when message is requeued</returns>
         public bool Requeue(Message message, TimeSpan? delay = null)
         {
@@ -282,24 +358,40 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
 
             if (delay > TimeSpan.Zero)
             {
-                EnsureRequeueProducer();
-                _requeueProducer!.SendWithDelay(message, delay);
-                return true;
+                if (!_isIndependentSubscriber)
+                {
+                    EnsureRequeueProducer();
+                    _requeueProducer!.SendWithDelay(message, delay);
+                    return true;
+                }
+                if (_scheduler is IAmAMessageRequeueSchedulerSync scheduler)
+                {
+                    scheduler.Requeue(message, new ChannelName(_topic), delay.Value);
+                    return true;
+                }
+                Log.SubscriberRetryDelayIgnored(s_logger, message.Id.Value, _topic, delay.Value);
             }
 
-            _sqlMessageQueue.Send(message, topic);
+            _sqlMessageQueue.SendPayload(MsSqlQueuePublication.Encode(message, _wireMapping, _mapToWire, isRequeue: true), new RoutingKey(_topic));
             return true;
         }
 
         /// <summary>
         /// Requeues the specified message.
         /// </summary>
+        /// <remarks>
+        /// Retries return to this consumer's physical queue and preserve the logical topic.
+        /// A subscriber retry uses an <see cref="IAmAMessageRequeueSchedulerAsync"/> to honor a delay.
+        /// Without one, the copy is requeued immediately to the receiving queue and a warning is logged.
+        /// Cancellation requested before the call prevents scheduling and message metadata changes.
+        /// </remarks>
         /// <param name="message"></param>
-        /// <param name="delay">When greater than zero, uses a producer with scheduler for delayed requeue</param>
+        /// <param name="delay">The requested retry delay. Subscriber retries fall back to immediate delivery without a queue-targeted scheduler.</param>
         /// <param name="cancellationToken">The <see cref="CancellationToken"/> for the operation</param>
         /// <returns>True when message is requeued</returns>
         public async Task<bool> RequeueAsync(Message message, TimeSpan? delay = null, CancellationToken cancellationToken = default(CancellationToken))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             delay ??= TimeSpan.Zero;
 
             var topic = message.Header.Topic;
@@ -312,12 +404,21 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
 
             if (delay > TimeSpan.Zero)
             {
-                EnsureRequeueProducer();
-                await _requeueProducer!.SendWithDelayAsync(message, delay, cancellationToken);
-                return true;
+                if (!_isIndependentSubscriber)
+                {
+                    EnsureRequeueProducer();
+                    await _requeueProducer!.SendWithDelayAsync(message, delay, cancellationToken);
+                    return true;
+                }
+                if (_scheduler is IAmAMessageRequeueSchedulerAsync scheduler)
+                {
+                    await scheduler.RequeueAsync(message, new ChannelName(_topic), delay.Value, cancellationToken);
+                    return true;
+                }
+                Log.SubscriberRetryDelayIgnored(s_logger, message.Id.Value, _topic, delay.Value);
             }
 
-            await _sqlMessageQueue.SendAsync(message, topic.Value, null, cancellationToken: cancellationToken);
+            await _sqlMessageQueue.SendPayloadAsync(MsSqlQueuePublication.Encode(message, _wireMapping, _mapToWire, isRequeue: true), _topic, null, cancellationToken: cancellationToken);
             return true;
         }
 
@@ -339,7 +440,7 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
         private void EnsureRequeueProducer()
         {
             LazyInitializer.EnsureInitialized(ref _requeueProducer, ref _requeueProducerInitialized,
-                ref _requeueProducerLock, () => new MsSqlMessageProducer(_msSqlConfiguration)
+                ref _requeueProducerLock, () => new MsSqlMessageProducer(_msSqlConfiguration, new MsSqlQueuePublication { WireMapping = _wireMapping, MapToWire = _mapToWire })
                 {
                     Scheduler = _scheduler
                 });
@@ -381,7 +482,9 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
         {
             message.Header.Bag["originalTopic"] = message.Header.Topic.Value;
             message.Header.Bag["rejectionTimestamp"] = DateTimeOffset.UtcNow.ToString("o");
+#pragma warning disable CS0618 // Preserve the legacy message type for transport compatibility.
             message.Header.Bag["originalMessageType"] = message.Header.MessageType.ToString();
+#pragma warning restore CS0618
 
             if (reason == null) return;
 
@@ -415,11 +518,17 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
 
         private static partial class Log
         {
+            [LoggerMessage(LogLevel.Warning, "Could not map the incoming SQL Server payload from queue {Queue}")]
+            public static partial void CouldNotMapWireMessage(ILogger logger, Exception exception, string queue);
+
             [LoggerMessage(LogLevel.Debug, "MsSqlMessagingConsumer: purging queue")]
             public static partial void PurgingQueue(ILogger logger);
 
             [LoggerMessage(LogLevel.Debug, "MsSqlMessagingConsumer: re-queuing message with topic {Topic} and id {Id}")]
             public static partial void RequeuingMessage(ILogger logger, string topic, string id);
+
+            [LoggerMessage(LogLevel.Warning, "MsSqlMessagingConsumer: Requeuing message {MessageId} immediately to subscriber queue {ChannelName}; requested delay {Delay} requires a queue-targeted scheduler for this message pump")]
+            public static partial void SubscriberRetryDelayIgnored(ILogger logger, string messageId, string channelName, TimeSpan delay);
 
             [LoggerMessage(LogLevel.Warning, "MsSqlMessagingConsumer: No DLQ or invalid message channels configured for message {MessageId}, rejection reason: {RejectionReason}")]
             public static partial void NoChannelsConfiguredForRejection(ILogger logger, string messageId, string rejectionReason);

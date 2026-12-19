@@ -1,9 +1,4 @@
-﻿using System.Linq;
-using System.Net.Mime;
-using Azure.Messaging.ServiceBus;
-using Paramore.Brighter.Extensions;
-
-#region Licence
+﻿#region Licence
 /* The MIT License (MIT)
 Copyright © 2022 Ian Cooper <ian_hammond_cooper@yahoo.co.uk>
 
@@ -27,6 +22,13 @@ THE SOFTWARE. */
 
 #endregion
 
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net.Mime;
+using Azure.Messaging.ServiceBus;
+using Paramore.Brighter.Extensions;
+
 namespace Paramore.Brighter.MessagingGateway.AzureServiceBus;
 
 /// <summary>
@@ -34,20 +36,52 @@ namespace Paramore.Brighter.MessagingGateway.AzureServiceBus;
 /// </summary>
 public class AzureServiceBusMessagePublisher
 {
+    private static readonly (WireField Field, string Header)[] s_optionalHeaders =
+    [
+        (WireField.TraceParent, ASBConstants.TraceParent),
+        (WireField.TraceState, ASBConstants.TraceState),
+        (WireField.Baggage, ASBConstants.Baggage),
+        (WireField.Subject, ASBConstants.CloudEventsSubject),
+        (WireField.DataSchema, ASBConstants.CloudEventsSchema),
+        (WireField.DataRef, ASBConstants.CloudEventDataRef),
+        (WireField.ReplyTo, ASBConstants.ReplyToHeaderBagKey),
+    ];
+
     /// <summary>
     /// Map a Brighter <see cref="Message"/> to an Azure Service Bus <see cref="ServiceBusMessage"/>.
     /// </summary>
+    /// <remarks>
+    /// Non-empty subjects and partition keys are written to the native fields and CloudEvents application properties.
+    /// SessionId takes precedence over the native partition key; the CloudEvents partition key is preserved.
+    /// </remarks>
     /// <param name="message">The Azure Service Bus <see cref="ServiceBusMessage"/> to map to a  Brighter <see cref="Message"/></param>
     /// <returns></returns>
     public static ServiceBusMessage ConvertToServiceBusMessage(Message message)
-    {
-        var azureServiceBusMessage = new ServiceBusMessage(message.Body.Value);
-        
-        AddBrighterHeaders(message, azureServiceBusMessage);
-        AddCloudEventHeaders(message, azureServiceBusMessage);
-        AddOtelHeaders(message, azureServiceBusMessage);
+        => ConvertToServiceBusMessage(message, null);
 
-        return azureServiceBusMessage;
+    internal static ServiceBusMessage ConvertToServiceBusMessage(Message source, AzureServiceBusPublication? publication,
+        bool requeue = false)
+    {
+        Dictionary<string, string>? attributes = null;
+        var mapping = publication?.WireMapping;
+        var message = mapping?.Write(source, out attributes) ?? source;
+        var wire = requeue
+            ? new ServiceBusMessage(new BinaryData(message.Body.Memory))
+            : new ServiceBusMessage(message.Body.Value);
+        if (!requeue && publication?.TimeToLive is { } timeToLive)
+            wire.TimeToLive = timeToLive;
+
+        AddBrighterHeaders(message, wire);
+        AddCloudEventHeaders(message, wire);
+        AddOtelHeaders(message, wire);
+        if (mapping != null)
+        {
+            mapping.Gateway.ApplyHeaders(wire.ApplicationProperties, message.Header.Bag, attributes!, s_optionalHeaders);
+        }
+
+        return publication?.MapToWire is { } map
+            ? map(source, wire) ?? throw new WireMappingException("MapToWire returned a null Service Bus message.")
+            : wire;
     }
 
     private static void AddBrighterHeaders(Message message, ServiceBusMessage azureServiceBusMessage)
@@ -59,6 +93,11 @@ public class AzureServiceBusMessagePublisher
             azureServiceBusMessage.CorrelationId = message.Header.CorrelationId;
         if (!string.IsNullOrEmpty(message.Header.ReplyTo!))
             azureServiceBusMessage.ReplyTo = message.Header.ReplyTo?.Value;
+        if (!string.IsNullOrEmpty(message.Header.Subject))
+            azureServiceBusMessage.Subject = message.Header.Subject;
+        // Set PartitionKey before SessionId so the SDK can apply session precedence.
+        if (!PartitionKey.IsNullOrEmpty(message.Header.PartitionKey))
+            azureServiceBusMessage.PartitionKey = message.Header.PartitionKey.Value;
         //Brighter's Outbox serializes bag keys with the configured JsonNamingPolicy, so a key written as
         //"SessionId" returns transformed (e.g. "sessionId" or "session_id") after a round-trip. Resolve the
         //SessionId using the same policy so we stay correct whatever policy is configured (see ASBConstants.IsBagKey).
@@ -75,7 +114,9 @@ public class AzureServiceBusMessagePublisher
             azureServiceBusMessage.ApplicationProperties[header.Key] = header.Value;
         }
             
+#pragma warning disable CS0618 // Preserve the legacy message type for transport compatibility.
         azureServiceBusMessage.ApplicationProperties[ASBConstants.MessageTypeHeaderBagKey] = message.Header.MessageType.ToString();
+#pragma warning restore CS0618
         azureServiceBusMessage.ApplicationProperties[ASBConstants.HandledCountHeaderBagKey] = message.Header.HandledCount;
         azureServiceBusMessage.ApplicationProperties[ASBConstants.ReplyToHeaderBagKey] = message.Header.ReplyTo?.Value;
         
@@ -94,8 +135,10 @@ public class AzureServiceBusMessagePublisher
         if (message.Header.ContentType is not null)
             azureServiceBusMessage.ApplicationProperties[ASBConstants.CloudEventsContentType] = message.Header.ContentType.ToString();
        
+        // The Service Bus SDK serialises a Uri application property via Uri.AbsoluteUri, which throws
+        // for a relative URI, so write the dataschema as a string exactly as the source is written above
         if(message.Header.DataSchema is not null)
-            azureServiceBusMessage.ApplicationProperties[ASBConstants.CloudEventsSchema] = message.Header.DataSchema;
+            azureServiceBusMessage.ApplicationProperties[ASBConstants.CloudEventsSchema] = message.Header.DataSchema.ToString();
         
         if (!string.IsNullOrEmpty(message.Header.Subject))
             azureServiceBusMessage.ApplicationProperties[ASBConstants.CloudEventsSubject] = message.Header.Subject;

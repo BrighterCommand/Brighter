@@ -34,8 +34,10 @@ namespace Paramore.Brighter.Outbox.Firestore;
 /// transaction, preventing data loss in case of application failures before
 /// message dispatch.
 /// </remarks>
-public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, IAmAnOutboxAsync<Message, FirestoreTransaction>
+public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, IAmAnOutboxAsync<Message, FirestoreTransaction>, IAmACausationTrackingOutbox, IAmATopicCountingOutbox
 {
+    private static readonly TimeSpan s_defaultOutstandingCountTimeout = TimeSpan.FromSeconds(15);
+
     private readonly IAmAFirestoreConnectionProvider _connectionProvider;
     private readonly FirestoreConfiguration _configuration;
     private readonly FirestoreCollection _outboxCollection;
@@ -77,7 +79,10 @@ public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, I
 
     private const string Dispatched = "Dispatched";
     private const string IsDispatched = "IsDispatched";
+    private const int MAX_TOPIC_AGE_DAYS = 365;
+    private const string CausationId = "CausationId";
     private const string Topic = "Topic";
+    private const string DocumentName = "__name__";
     
     /// <inheritdoc />
     public IAmABrighterTracer? Tracer { get; set; }
@@ -104,7 +109,7 @@ public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, I
         {
             var write = new Write
             {
-                Update = ToDocument(message), CurrentDocument = new Precondition { Exists = false }
+                Update = ToDocument(message, ReadCausationId(requestContext)), CurrentDocument = new Precondition { Exists = false }
             };
 
             if (transactionProvider != null)
@@ -153,9 +158,10 @@ public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, I
 
         try
         {
+            var causationId = ReadCausationId(requestContext);
             var writes = messages.Select(message => new Write
             {
-                Update = ToDocument(message), 
+                Update = ToDocument(message, causationId),
                 CurrentDocument = new Precondition { Exists = false }
             });
 
@@ -319,6 +325,9 @@ public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, I
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentException">
+    /// The <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/> entry of <paramref name="args"/> has more than one topic.
+    /// </exception>
     public IEnumerable<Message> OutstandingMessages(TimeSpan dispatchedSince, RequestContext? requestContext, int pageSize = 100,
         int pageNumber = 1, IEnumerable<RoutingKey>? trippedTopics = null, Dictionary<string, object>? args = null)
     {
@@ -446,7 +455,7 @@ public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, I
            };
         
            var client = _connectionProvider.GetFirestoreClient();
-           var response = client.RunAggregationQuery(request);
+           var response = client.RunAggregationQuery(request, CallSettings.FromExpiration(OutstandingCountExpiration()));
            return BrighterAsyncContext.Run(async () =>
            {
                await foreach (var resp in response.GetResponseStream())
@@ -488,7 +497,7 @@ public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, I
         {
             var write = new Write
             {
-                Update = ToDocument(message), CurrentDocument = new Precondition { Exists = false }
+                Update = ToDocument(message, ReadCausationId(requestContext)), CurrentDocument = new Precondition { Exists = false }
             };
 
             if (transactionProvider != null)
@@ -546,9 +555,10 @@ public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, I
         
         try
         {
+            var causationId = ReadCausationId(requestContext);
             var writes = messages.Select(message => new Write
             {
-                Update = ToDocument(message),
+                Update = ToDocument(message, causationId),
                 CurrentDocument = new Precondition { Exists = false }
             });
 
@@ -850,11 +860,121 @@ public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, I
     }
 
     /// <inheritdoc />
+    public bool SupportsCausationTracking() => true;
+
+    /// <inheritdoc />
+    public Task<bool> SupportsCausationTrackingAsync(CancellationToken cancellationToken = default)
+        => Task.FromResult(true);
+
+    /// <inheritdoc />
+    public bool ReplayCausation(string causationId, RequestContext? requestContext, Dictionary<string, object>? args = null)
+    {
+        // Sync-over-async: the Firestore SDK is async-only, so the sync IAmACausationTrackingOutbox entry
+        // point (used by the sync UseInboxHandler) must run the async path on a pumped context. This matches
+        // the sync-over-async convention already used throughout this class. BrighterAsyncContext.Run pumps
+        // a single-threaded context to avoid the classic sync-over-async deadlock.
+        return BrighterAsyncContext.Run(() => ReplayCausationAsync(causationId, requestContext, args));
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> ReplayCausationAsync(string causationId, RequestContext? requestContext,
+        Dictionary<string, object>? args = null, CancellationToken cancellationToken = default)
+    {
+        var span = Tracer?.CreateDbSpan(
+            new BoxSpanInfo(DbSystem.Firestore, _configuration.Database, BoxDbOperation.Replay, _outboxCollection.Name),
+            requestContext?.Span,
+            options: _configuration.Instrumentation);
+
+        try
+        {
+            var query = new StructuredQuery
+            {
+                From = { new StructuredQuery.Types.CollectionSelector { CollectionId = _outboxCollection.Name } },
+                Where = new StructuredQuery.Types.Filter
+                {
+                    FieldFilter = new StructuredQuery.Types.FieldFilter
+                    {
+                        Field = new StructuredQuery.Types.FieldReference { FieldPath = CausationId },
+                        Op = StructuredQuery.Types.FieldFilter.Types.Operator.Equal,
+                        Value = new Value { StringValue = causationId }
+                    }
+                }
+            };
+
+            var request = new RunQueryRequest
+            {
+                Parent = $"{_configuration.DatabasePath}/documents",
+                StructuredQuery = query
+            };
+
+            var client = await _connectionProvider
+                .GetFirestoreClientAsync(cancellationToken)
+                .ConfigureAwait(ContinueOnCapturedContext);
+
+            var writes = new List<Write>();
+            using (var response = client.RunQuery(request))
+            {
+                await foreach (var doc in response.GetResponseStream().WithCancellation(cancellationToken))
+                {
+                    if (doc.Document == null)
+                        continue;
+
+                    writes.Add(new Write
+                    {
+                        Update = new Document
+                        {
+                            Name = doc.Document.Name,
+                            Fields =
+                            {
+                                [Dispatched] = new Value { NullValue = NullValue.NullValue },
+                                [IsDispatched] = new Value { BooleanValue = false }
+                            }
+                        },
+                        UpdateMask = new DocumentMask { FieldPaths = { Dispatched, IsDispatched } },
+                        CurrentDocument = new Precondition { Exists = true }
+                    });
+                }
+            }
+
+            // The Firestore store always supports causation tracking, so the replay is always "performed"
+            // even when no messages matched the causation.
+            if (writes.Count == 0)
+                return true;
+
+            var commit = new CommitRequest { Database = _configuration.DatabasePath };
+            commit.Writes.AddRange(writes);
+
+            await client
+                .CommitAsync(commit, CallSettings.FromCancellationToken(cancellationToken))
+                .ConfigureAwait(ContinueOnCapturedContext);
+
+            return true;
+        }
+        finally
+        {
+            Tracer?.EndSpan(span);
+        }
+    }
+
+    private static string? ReadCausationId(RequestContext? requestContext)
+        => requestContext?.Bag.TryGetValue(RequestContextBagNames.CausationId, out var value) == true
+            ? value as string
+            : null;
+
+    /// <inheritdoc />
+    /// <exception cref="ArgumentException">
+    /// The <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/> entry of <paramref name="args"/> has more than one topic.
+    /// </exception>
     public async Task<IEnumerable<Message>> OutstandingMessagesAsync(TimeSpan dispatchedSince, RequestContext requestContext, int pageSize = 100,
         int pageNumber = 1, IEnumerable<RoutingKey>? trippedTopics = null, Dictionary<string, object>? args = null, CancellationToken cancellationToken = default)
-    { 
+    {
+        var now = _configuration.TimeProvider.GetUtcNow();
+        var expiry = OutstandingExpiry.From(args, now);
+        if (expiry.ReadsNothing)
+            return [];
+
         var offset = (pageNumber - 1) * pageSize;
-        var timeStamp = _configuration.TimeProvider.GetUtcNow().Subtract(dispatchedSince);
+        var timeStamp = expiry.CreatedBefore(now.Subtract(dispatchedSince));
         var query = new StructuredQuery
         {
             From = { new StructuredQuery.Types.CollectionSelector { CollectionId = _outboxCollection.Name } },
@@ -892,6 +1012,11 @@ public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, I
                 {
                     Field = new StructuredQuery.Types.FieldReference { FieldPath = nameof(MessageHeader.TimeStamp) },
                     Direction = StructuredQuery.Types.Direction.Descending
+                },
+                new StructuredQuery.Types.Order
+                {
+                    Field = new StructuredQuery.Types.FieldReference { FieldPath = DocumentName },
+                    Direction = StructuredQuery.Types.Direction.Descending
                 }
             },
             Offset = offset,
@@ -913,6 +1038,19 @@ public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, I
             });
         }
 
+        if (expiry.OnlyExpiredTopic is { } onlyExpiredTopic)
+        {
+            query.Where.CompositeFilter.Filters.Add(new StructuredQuery.Types.Filter
+            {
+                FieldFilter = new StructuredQuery.Types.FieldFilter
+                {
+                    Field = new StructuredQuery.Types.FieldReference { FieldPath = nameof(MessageHeader.Topic) },
+                    Op = StructuredQuery.Types.FieldFilter.Types.Operator.Equal,
+                    Value = new Value { StringValue = onlyExpiredTopic.Value }
+                }
+            });
+        }
+
         var request = new RunQueryRequest 
         {
             Parent = $"{_configuration.DatabasePath}/documents", 
@@ -924,18 +1062,42 @@ public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, I
             .ConfigureAwait(ContinueOnCapturedContext);
         
         var messages = new List<Message>(pageSize);
+        while (true)
+        {
+            var documents = await ReadDocumentsAsync(client, request).ConfigureAwait(ContinueOnCapturedContext);
+            messages.AddRange(documents.Select(ToMessage).Where(message => !expiry.Excludes(message)).Take(pageSize - messages.Count));
+            if (messages.Count == pageSize || documents.Count < pageSize)
+                return messages;
 
+            query.Offset = 0;
+            query.StartAt = After(documents[documents.Count - 1]);
+        }
+    }
+
+    private static async Task<List<Document>> ReadDocumentsAsync(FirestoreClient client, RunQueryRequest request)
+    {
+        var documents = new List<Document>();
         using var response = client.RunQuery(request);
         await foreach (var doc in response.GetResponseStream())
         {
             if (doc.Document != null)
             {
-                messages.Add(ToMessage(doc.Document));
+                documents.Add(doc.Document);
             }
         }
-        
-        return messages;
+
+        return documents;
     }
+
+    private static Cursor After(Document document) => new()
+    {
+        Values =
+        {
+            document.Fields[nameof(MessageHeader.TimeStamp)],
+            new Value { ReferenceValue = document.Name }
+        },
+        Before = false
+    };
 
     /// <summary>
     /// Returns all messages in the store
@@ -1095,52 +1257,9 @@ public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, I
 
        try
        {
-           var structuredAggregationQuery = new StructuredAggregationQuery
-           {
-               StructuredQuery = new StructuredQuery
-               {
-                   From =
-                   {
-                       new StructuredQuery.Types.CollectionSelector { CollectionId = _outboxCollection.Name }
-                   },
-                   Where = new StructuredQuery.Types.Filter
-                   {
-                       FieldFilter = new StructuredQuery.Types.FieldFilter
-                       {
-                           Field = new StructuredQuery.Types.FieldReference { FieldPath = IsDispatched },
-                           Op = StructuredQuery.Types.FieldFilter.Types.Operator.Equal,
-                           Value = new Value { BooleanValue = false }
-                       }
-                   }
-               },
-               Aggregations =
-               {
-                   new StructuredAggregationQuery.Types.Aggregation
-                   {
-                       Count = new StructuredAggregationQuery.Types.Aggregation.Types.Count(),
-                       Alias = "total_count" // Alias for the result in the response
-                   }
-               }
-           };
-           
-           var request = new RunAggregationQueryRequest
-           {
-               Parent = $"{_configuration.DatabasePath}/documents", // Path to all documents in the database
-               StructuredAggregationQuery = structuredAggregationQuery
-           };
-        
-           var client = await _connectionProvider.GetFirestoreClientAsync(cancellationToken).ConfigureAwait(ContinueOnCapturedContext);
-           var response = client.RunAggregationQuery(request);
-           await foreach (var resp in response.GetResponseStream())
-           {
-               if (resp.Result.AggregateFields.TryGetValue("total_count", out var value))
-               {
-                   // The aggregated count is typically returned as an Int64Value in the Value proto
-                   return value.IntegerValue > int.MaxValue ? int.MaxValue : (int)value.IntegerValue;
-               }
-           }
-
-           return 0;
+           var timeStamp = _configuration.TimeProvider.GetUtcNow().Subtract(dispatchedSince);
+           return await CountOutstandingAsync(timeStamp, null, maxCount, cancellationToken)
+               .ConfigureAwait(ContinueOnCapturedContext);
        }
        finally
        {
@@ -1148,10 +1267,177 @@ public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, I
        }
     }
 
+    /// <inheritdoc />
+    /// <remarks>
+    /// Each requested topic is counted by its own aggregation query on the server, so no document is returned.
+    /// The query filters on <c>IsDispatched</c>, <c>Topic</c> and <c>TimeStamp</c>, which needs a composite index on
+    /// the outbox collection: <c>IsDispatched</c> ascending, <c>Topic</c> ascending and <c>TimeStamp</c> descending.
+    /// Each query is bounded by <see cref="FirestoreConfiguration.OutstandingCountTimeout"/>.
+    /// </remarks>
+    public async Task<IReadOnlyDictionary<RoutingKey, int>> GetOutstandingMessageCountsByTopicAsync(
+        IReadOnlyDictionary<RoutingKey, TimeSpan> dispatchedSinceByTopic,
+        RequestContext? requestContext,
+        int maxCountPerTopic,
+        Dictionary<string, object>? args = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (dispatchedSinceByTopic is null)
+            throw new ArgumentNullException(nameof(dispatchedSinceByTopic));
+        if (maxCountPerTopic < 1)
+            throw new ArgumentOutOfRangeException(nameof(maxCountPerTopic), maxCountPerTopic, "The ceiling per topic must be at least 1.");
+        CheckRequestedTopics(dispatchedSinceByTopic);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var counts = new Dictionary<RoutingKey, int>();
+        if (dispatchedSinceByTopic.Count == 0)
+            return counts;
+
+        var span = Tracer?.CreateDbSpan(
+            new BoxSpanInfo(DbSystem.Firestore,
+                _configuration.Database,
+                BoxDbOperation.OutStandingMessageCount,
+                _outboxCollection.Name),
+            requestContext?.Span,
+            options: _configuration.Instrumentation);
+        try
+        {
+            var now = _configuration.TimeProvider.GetUtcNow();
+            foreach (var request in dispatchedSinceByTopic)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var count = await CountOutstandingAsync(now.Subtract(request.Value), request.Key, maxCountPerTopic, cancellationToken)
+                    .ConfigureAwait(ContinueOnCapturedContext);
+                counts.Add(request.Key, count);
+            }
+
+            span?.AddTag("db.response.returned_rows", counts.Count);
+            return counts;
+        }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
+        }
+        finally
+        {
+            Tracer?.EndSpan(span);
+        }
+    }
+
+    private static void CheckRequestedTopics(IReadOnlyDictionary<RoutingKey, TimeSpan> dispatchedSinceByTopic)
+    {
+        foreach (var request in dispatchedSinceByTopic)
+        {
+            if (RoutingKey.IsNullOrEmpty(request.Key))
+                throw new ArgumentException("A requested topic is null or empty.", nameof(dispatchedSinceByTopic));
+            if (request.Value <= TimeSpan.Zero || request.Value > TimeSpan.FromDays(MAX_TOPIC_AGE_DAYS))
+                throw new ArgumentException(
+                    $"The age requested for topic {request.Key} must be greater than zero and no greater than {MAX_TOPIC_AGE_DAYS} days.",
+                    nameof(dispatchedSinceByTopic));
+        }
+    }
+
+    private async Task<int> CountOutstandingAsync(DateTimeOffset olderThan, RoutingKey? topic, int maxCount, CancellationToken cancellationToken)
+    {
+        var filters = new List<StructuredQuery.Types.Filter>
+        {
+            new()
+            {
+                FieldFilter = new StructuredQuery.Types.FieldFilter
+                {
+                    Field = new StructuredQuery.Types.FieldReference { FieldPath = IsDispatched },
+                    Op = StructuredQuery.Types.FieldFilter.Types.Operator.Equal,
+                    Value = new Value { BooleanValue = false }
+                }
+            },
+            new()
+            {
+                FieldFilter = new StructuredQuery.Types.FieldFilter
+                {
+                    Field = new StructuredQuery.Types.FieldReference { FieldPath = nameof(MessageHeader.TimeStamp) },
+                    Op = StructuredQuery.Types.FieldFilter.Types.Operator.LessThan,
+                    Value = new Value { TimestampValue = Timestamp.FromDateTimeOffset(olderThan) }
+                }
+            }
+        };
+
+        if (topic is not null)
+        {
+            filters.Add(new StructuredQuery.Types.Filter
+            {
+                FieldFilter = new StructuredQuery.Types.FieldFilter
+                {
+                    Field = new StructuredQuery.Types.FieldReference { FieldPath = nameof(MessageHeader.Topic) },
+                    Op = StructuredQuery.Types.FieldFilter.Types.Operator.Equal,
+                    Value = new Value { StringValue = topic.Value }
+                }
+            });
+        }
+
+        var structuredAggregationQuery = new StructuredAggregationQuery
+        {
+            StructuredQuery = new StructuredQuery
+            {
+                From =
+                {
+                    new StructuredQuery.Types.CollectionSelector { CollectionId = _outboxCollection.Name }
+                },
+                Where = new StructuredQuery.Types.Filter
+                {
+                    CompositeFilter = new StructuredQuery.Types.CompositeFilter
+                    {
+                        Op = StructuredQuery.Types.CompositeFilter.Types.Operator.And,
+                        Filters = { filters }
+                    }
+                },
+                OrderBy =
+                {
+                    new StructuredQuery.Types.Order
+                    {
+                        Field = new StructuredQuery.Types.FieldReference { FieldPath = nameof(MessageHeader.TimeStamp) },
+                        Direction = StructuredQuery.Types.Direction.Descending
+                    }
+                },
+                Limit = maxCount
+            },
+            Aggregations =
+            {
+                new StructuredAggregationQuery.Types.Aggregation
+                {
+                    Count = new StructuredAggregationQuery.Types.Aggregation.Types.Count(),
+                    Alias = "total_count" // Alias for the result in the response
+                }
+            }
+        };
+
+        var request = new RunAggregationQueryRequest
+        {
+            Parent = $"{_configuration.DatabasePath}/documents", // Path to all documents in the database
+            StructuredAggregationQuery = structuredAggregationQuery
+        };
+
+        var client = await _connectionProvider.GetFirestoreClientAsync(cancellationToken).ConfigureAwait(ContinueOnCapturedContext);
+        var response = client.RunAggregationQuery(request,
+            CallSettings.FromCancellationToken(cancellationToken).WithExpiration(OutstandingCountExpiration()));
+        await foreach (var resp in response.GetResponseStream().WithCancellation(cancellationToken))
+        {
+            if (resp.Result.AggregateFields.TryGetValue("total_count", out var value))
+            {
+                // The aggregated count is typically returned as an Int64Value in the Value proto
+                return value.IntegerValue > int.MaxValue ? int.MaxValue : (int)value.IntegerValue;
+            }
+        }
+
+        return 0;
+    }
+
+    private Expiration OutstandingCountExpiration()
+        => Expiration.FromTimeout(_configuration.OutstandingCountTimeout ?? s_defaultOutstandingCountTimeout);
+
     private static Expiration? ToExpiration(int outboxTimeout)
         => outboxTimeout == -1 ? null : Expiration.FromTimeout(TimeSpan.FromMilliseconds(outboxTimeout));
 
-    private Document ToDocument(Message message)
+    private Document ToDocument(Message message, string? causationId = null)
     {
         Value ttl;
         if (_outboxCollection.Ttl.HasValue && _outboxCollection.Ttl != TimeSpan.Zero)
@@ -1173,7 +1459,9 @@ public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, I
                 [IsDispatched] = new Value { BooleanValue = false },
                 [nameof(MessageHeader.HandledCount)] = new Value { IntegerValue = message.Header.HandledCount }, 
                 [nameof(MessageHeader.MessageId)] = new Value { StringValue = message.Header.MessageId.ToString() },
+#pragma warning disable CS0618 // Preserve the legacy message type for transport compatibility.
                 [nameof(MessageHeader.MessageType)] = new Value { StringValue = message.Header.MessageType.ToString() },
+#pragma warning restore CS0618
                 [nameof(MessageHeader.SpecVersion)] = new Value { StringValue = message.Header.SpecVersion },
                 [nameof(MessageHeader.Source)] = new Value { StringValue = message.Header.Source.ToString() },
                 [nameof(MessageHeader.Topic)] = new Value { StringValue = message.Header.Topic.Value },
@@ -1249,7 +1537,12 @@ public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, I
         {
             doc.Fields[nameof(MessageHeader.JobId)] = new Value { StringValue = message.Header.JobId.Value };
         }
-        
+
+        if (!string.IsNullOrEmpty(causationId))
+        {
+            doc.Fields[CausationId] = new Value { StringValue = causationId };
+        }
+
         return doc;
     }
 
@@ -1257,9 +1550,13 @@ public class FirestoreOutbox : IAmAnOutboxSync<Message, FirestoreTransaction>, I
     {
         var messageId = Id.Create(document.Fields[nameof(MessageHeader.MessageId)].StringValue);
 #if NETSTANDARD
+#pragma warning disable CS0618 // Preserve the legacy message type for transport compatibility.
         var messageType = (MessageType)Enum.Parse(typeof(MessageType), document.Fields[nameof(MessageHeader.MessageType)].StringValue);
+#pragma warning restore CS0618
 #else
+#pragma warning disable CS0618 // Preserve the legacy message type for transport compatibility.
         var messageType = Enum.Parse<MessageType>(document.Fields[nameof(MessageHeader.MessageType)].StringValue);
+#pragma warning restore CS0618
 #endif 
         var specVersion = document.Fields[nameof(MessageHeader.SpecVersion)].StringValue;
         var topic = new RoutingKey(document.Fields[nameof(MessageHeader.Topic)].StringValue);

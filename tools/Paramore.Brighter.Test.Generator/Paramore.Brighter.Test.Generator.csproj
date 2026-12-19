@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -14,29 +14,28 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Update="Templates\*">
+    <!-- Every template folder, so that adding a suite does not also mean remembering to list it
+         here. The generator's own tests audit the tree against what these templates plan, and a
+         folder missing from the output directory fails that audit rather than the build. -->
+    <None Update="Templates\**\*.liquid">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
 
-    <None Update="Templates\Outbox\*">
+    <None Update="Templates\MessagingGateway\Shared\*">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
-    
-    <None Update="Templates\Outbox\Sync\*">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </None>
-
-    <None Update="Templates\Outbox\Async\*">
+    <None Update="Templates\Inbox\*">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
 
-    <None Update="Templates\MessagingGateway\Proactor\*">
+    <None Update="Templates\Inbox\Sync\*">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
 
-    <None Update="Templates\MessagingGateway\Reactor\*">
+    <None Update="Templates\Inbox\Async\*">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
+
   </ItemGroup>
 
 </Project>

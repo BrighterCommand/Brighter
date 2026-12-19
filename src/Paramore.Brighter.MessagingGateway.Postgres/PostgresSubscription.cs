@@ -9,6 +9,29 @@ namespace Paramore.Brighter.MessagingGateway.Postgres;
 /// </summary>
 public class PostgresSubscription : Subscription, IUseBrighterDeadLetterSupport, IUseBrighterInvalidMessageSupport
 {
+    /// <inheritdoc />
+    public override WireMessageMapping? WireMapping
+    {
+        get => base.WireMapping;
+        set => base.WireMapping = JsonWireMessage.Validate(value);
+    }
+
+    /// <summary>
+    /// Converts the received string to the format the gateway reads before applying the subscription rules.
+    /// </summary>
+    /// <value>A delegate returning the string to read, or <see langword="null"/> to let the gateway read the delivery directly.</value>
+    public Func<string, string>? MapFromWire { get; set; }
+
+    /// <summary>
+    /// Customizes the string the consumer writes to the queue on retry.
+    /// Use the same <c>MapToWire</c> function as the publication to preserve the format on retry.
+    /// </summary>
+    /// <value>A delegate returning the queue payload, or <see langword="null"/> to send the message the gateway built.</value>
+    public Func<Message, string, string>? MapToWire { get; set; }
+
+    /// <inheritdoc />
+    public override Type ChannelFactoryType => typeof(PostgresChannelFactory);
+
     /// <summary>
     /// Initializes a new instance of the <see cref="PostgresSubscription"/> class.
     /// </summary>

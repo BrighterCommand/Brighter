@@ -7,11 +7,9 @@
       "MessageGatewayProvider": "Paramore.Brighter.Gcp.Tests.MessagingGateway.GcpPullMessageGatewayProvider",
       "Category": "GcpPubSubPull",
       "CollectionName": "Pull",
+      "LedgerKey": "GCP / Pull",
       "HasSupportToPublishConfirmation": false,
-      "HasSupportToDeadLetterQueue": true,
-      "HasSupportToDelayedMessages": false,
       "HasSupportToValidateBrokerExistence": true,
-      "HasSupportToRequeue": true,
       "ReceiveMessageTimeoutInMilliseconds": 5000
     },
     "PullOrdering": {
@@ -21,12 +19,10 @@
       "MessageBuilder": "FifoMessageBuilder",
       "Category": "GcpPubSubPullOrdering",
       "CollectionName": "PullOrdering",
+      "LedgerKey": "GCP / PullOrdering",
       "HasSupportToPublishConfirmation": false,
-      "HasSupportToDeadLetterQueue": true,
-      "HasSupportToDelayedMessages": false,
       "HasSupportToValidateBrokerExistence": true,
-      "HasSupportToRequeue": true,
-      "ReceiveMessageTimeoutInMilliseconds": 5000
+      "ReceiveMessageTimeoutInMilliseconds": 15000
     },
     "Stream": {
       "Publication": "Paramore.Brighter.MessagingGateway.GcpPubSub.GcpPublication",
@@ -34,11 +30,9 @@
       "MessageGatewayProvider": "Paramore.Brighter.Gcp.Tests.MessagingGateway.GcpStreamMessageGatewayProvider",
       "Category": "GcpPubSubStream",
       "CollectionName": "Stream",
+      "LedgerKey": "GCP / Stream",
       "HasSupportToPublishConfirmation": false,
-      "HasSupportToDeadLetterQueue": true,
-      "HasSupportToDelayedMessages": false,
       "HasSupportToValidateBrokerExistence": true,
-      "HasSupportToRequeue": true,
       "ReceiveMessageTimeoutInMilliseconds": 5000
     },
     "StreamOrdering": {
@@ -48,32 +42,65 @@
       "MessageBuilder": "FifoMessageBuilder",
       "Category": "GcpPubSubStreamOrdering",
       "CollectionName": "StreamOrdering",
+      "LedgerKey": "GCP / StreamOrdering",
       "HasSupportToPublishConfirmation": false,
-      "HasSupportToDeadLetterQueue": true,
-      "HasSupportToDelayedMessages": false,
       "HasSupportToValidateBrokerExistence": true,
-      "HasSupportToRequeue": true,
-      "ReceiveMessageTimeoutInMilliseconds": 5000
+      "ReceiveMessageTimeoutInMilliseconds": 15000
+    }
+  },
+  "Inboxes": {
+    "Firestore": {
+      "InboxProvider": "FirestoreInboxProvider",
+      "InboxProviderAsync": "FirestoreInboxProvider",
+      "Category": "Firestore",
+      "CollectionName": "FirestoreInbox"
+    },
+    "Spanner": {
+      "InboxProvider": "SpannerInboxProvider",
+      "InboxProviderAsync": "SpannerInboxProvider",
+      "Category": "Spanner",
+      "CollectionName": "Spanner"
     }
   },
   "Outboxes": {
     "Firestore": {
       "Transaction": "Paramore.Brighter.Firestore.FirestoreTransaction",
       "OutboxProvider": "FirestoreOutboxProvider",
+      "SupportsTopicCounting": true,
       "Category": "Firestore",
       "CollectionName": "FirestoreOutbox"
     },
     "SpannerBinary": {
       "Transaction": "System.Data.Common.DbTransaction",
       "OutboxProvider": "SpannerBinaryOutboxProvider",
+      "SupportsTopicCounting": true,
       "Category": "Spanner",
-      "CollectionName": "SpannerBinaryOutbox"
+      "CollectionName": "Spanner"
     },
     "SpannerText": {
       "Transaction": "System.Data.Common.DbTransaction",
       "OutboxProvider": "SpannerTextOutboxProvider",
+      "SupportsTopicCounting": true,
       "Category": "Spanner",
-      "CollectionName": "SpannerTextOutbox"
+      "CollectionName": "Spanner"
     }
+  },
+  "TrippedTopicStores": {
+    "Spanner": {
+      "StoreType": "Paramore.Brighter.Outbox.Spanner.SpannerTrippedTopicStore",
+      "StoreProvider": "Paramore.Brighter.Gcp.Tests.Spanner.CircuitBreaker.SpannerTrippedTopicStoreProvider",
+      "Category": "Spanner",
+      "CollectionName": "Spanner"
+    },
+    "Firestore": {
+      "StoreType": "Paramore.Brighter.Outbox.Firestore.FirestoreTrippedTopicStore",
+      "StoreProvider": "Paramore.Brighter.Gcp.Tests.Firestore.CircuitBreaker.FirestoreTrippedTopicStoreProvider",
+      "Category": "Firestore",
+      "CollectionName": "Firestore",
+      "RacingEndGap": 4813
+    }
+  },
+  "GatewayConformance": {
+    "SubscriptionType": "Paramore.Brighter.MessagingGateway.GcpPubSub.GcpPubSubSubscription"
   }
 }

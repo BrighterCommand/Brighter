@@ -57,19 +57,11 @@ public static class ExchangeConfigurationHelper
     {
         if (connection.Exchange is null) throw new ConfigurationException("RabbitMQ Exchange is not set");
         
-        var arguments = new Dictionary<string, object?>();
-        if (connection.Exchange.SupportDelay)
-        {
-            arguments.Add("x-delayed-type", connection.Exchange.Type);
-            connection.Exchange.Type = "x-delayed-message";
-        }
-
         await channel.ExchangeDeclareAsync(
-            connection.Exchange.Name,
-            connection.Exchange.Type,
+            connection.Exchange!.Name,
+            connection.Exchange!.Type,
             connection.Exchange.Durable,
             autoDelete: false,
-            arguments: arguments,
             cancellationToken: cancellationToken);
 
 
@@ -90,7 +82,7 @@ public static class ExchangeConfigurationHelper
         
         try
         {
-            await channel.ExchangeDeclarePassiveAsync(connection.Exchange.Name, cancellationToken);
+            await channel.ExchangeDeclarePassiveAsync(connection.Exchange!.Name, cancellationToken);
 
             if (connection.DeadLetterExchange != null)
             {

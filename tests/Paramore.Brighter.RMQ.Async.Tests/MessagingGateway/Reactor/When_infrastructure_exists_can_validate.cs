@@ -31,15 +31,13 @@ public class RmqValidateExistingInfrastructureTests : IDisposable
             connection: rmqConnection, 
             queueName: queueName, 
             routingKey: routingKey, 
-            isDurable: false, 
+            isDurable: true, 
             highAvailability: false, 
             makeChannels: OnMissingChannel.Validate);
 
-        //This creates the infrastructure we want
-        new QueueFactory(rmqConnection, queueName, new RoutingKeys(routingKey))
-            .CreateAsync()
-            .GetAwaiter()
-            .GetResult();
+        using var setup = new RmqMessageConsumer(rmqConnection, queueName, routingKey,
+            isDurable: true, makeChannels: OnMissingChannel.Create);
+        setup.Purge();
     }
         
     [Fact]

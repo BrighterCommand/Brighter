@@ -27,6 +27,8 @@ using System;
 using System.Data;
 using System.Data.Common;
 using System.Globalization;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Paramore.Brighter.Logging;
 using Paramore.Brighter.Observability;
@@ -37,10 +39,11 @@ namespace Paramore.Brighter.Outbox.Sqlite;
 /// <summary>
 /// Implements an outbox using Sqlite as a backing store
 /// </summary>
-public class SqliteOutbox : RelationDatabaseOutbox
+public class SqliteOutbox : RelationDatabaseOutbox, IAmATopicCountingOutbox
 {
-    private const int SqliteDuplicateKeyError = 1555;
-    private const int SqliteUniqueKeyError = 19;
+    private const int SQLITE_DUPLICATE_KEY_ERROR = 1555;
+    private const int SQLITE_UNIQUE_KEY_ERROR = 2067;
+    private readonly SqliteAbandonOnCancelGuard _abandonOnCancelGuard = new();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SqliteOutbox" /> class.
@@ -68,7 +71,7 @@ public class SqliteOutbox : RelationDatabaseOutbox
     /// <inheritdoc />
     protected override bool IsExceptionUniqueOrDuplicateIssue(Exception ex)
     {
-        return ex is SqliteException { SqliteErrorCode: SqliteDuplicateKeyError or SqliteUniqueKeyError };
+        return ex is SqliteException { SqliteExtendedErrorCode: SQLITE_DUPLICATE_KEY_ERROR or SQLITE_UNIQUE_KEY_ERROR };
     }
 
     /// <inheritdoc />
@@ -95,4 +98,23 @@ public class SqliteOutbox : RelationDatabaseOutbox
         var dataTime = reader.GetDateTimeOffset(ordinal);
         return dataTime; 
     }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Microsoft.Data.Sqlite runs a step that is blocked on a lock synchronously, so the token cannot interrupt it.
+    /// The read runs on its own thread and the caller stops waiting for it once the token is cancelled. That
+    /// thread stays busy until the read ends. A read blocked on a lock with no command timeout ends only when
+    /// the lock is released.
+    /// While a read whose caller stopped waiting has not ended, a later read with a token that can be cancelled
+    /// waits for it before it starts, and ends with <see cref="OperationCanceledException"/> without reading if its
+    /// own token is cancelled first.
+    /// </remarks>
+    protected override Task<T> ReadFromStoreAsync<T>(
+        Func<DbConnection, DbCommand> commandFunc,
+        Func<DbDataReader, Task<T>> resultFunc,
+        CancellationToken cancellationToken) =>
+        _abandonOnCancelGuard.RunAsync(
+            () => base.ReadFromStoreAsync(commandFunc, resultFunc, cancellationToken),
+            ContinueOnCapturedContext,
+            cancellationToken);
 }

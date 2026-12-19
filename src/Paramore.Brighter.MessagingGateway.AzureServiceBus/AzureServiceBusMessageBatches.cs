@@ -1,7 +1,9 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Azure.Messaging.ServiceBus;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus.AzureServiceBusWrappers;
 
 namespace Paramore.Brighter.MessagingGateway.AzureServiceBus
@@ -22,19 +24,22 @@ namespace Paramore.Brighter.MessagingGateway.AzureServiceBus
         /// <param name="message">message to add to the batch</param>
         /// <param name="cancellationToken">cancellation token</param>
         /// <returns></returns>
-        public async Task AddMessageToBatch(Message message, CancellationToken cancellationToken)
+        public Task AddMessageToBatch(Message message, CancellationToken cancellationToken)
+            => AddMessageToBatchAsync(message, AzureServiceBusMessagePublisher.ConvertToServiceBusMessage(message), cancellationToken);
+
+        internal async Task AddMessageToBatchAsync(Message message, ServiceBusMessage wire, CancellationToken cancellationToken)
         {
-            if (!await TryAddToAzureServiceBusMessageBatch(message, cancellationToken))
+            if (!await TryAddToAzureServiceBusMessageBatch(message, wire, cancellationToken))
             {
-                Add(AzureServiceBusSingleMessageBatch.CreateBatch(message));
+                Add(AzureServiceBusSingleMessageBatch.CreateBatch(message, wire));
             }
         }
 
-        private async Task<bool> TryAddToAzureServiceBusMessageBatch(Message message, CancellationToken cancellationToken)
+        private async Task<bool> TryAddToAzureServiceBusMessageBatch(Message message, ServiceBusMessage wire, CancellationToken cancellationToken)
         {
             _currentBatch ??= await CreateAzureServiceBusMessageBatch(cancellationToken);
             
-            if (_currentBatch.TryAddMessage(message))
+            if (_currentBatch.TryAddMessage(message, wire))
             {
                 return true;
             }
@@ -46,7 +51,7 @@ namespace Paramore.Brighter.MessagingGateway.AzureServiceBus
 
             _currentBatch = await CreateAzureServiceBusMessageBatch(cancellationToken);
 
-            return _currentBatch.TryAddMessage(message);
+            return _currentBatch.TryAddMessage(message, wire);
         }
 
         private async Task<AzureServiceBusMessageBatch> CreateAzureServiceBusMessageBatch(CancellationToken cancellationToken)

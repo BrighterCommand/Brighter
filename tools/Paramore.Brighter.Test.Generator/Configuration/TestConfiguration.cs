@@ -1,4 +1,4 @@
-﻿#region Licence
+#region Licence
 
 /* The MIT License (MIT)
 Copyright © 2014 Ian Cooper <ian_hammond_cooper@yahoo.co.uk>
@@ -65,6 +65,17 @@ public class TestConfiguration
     public Dictionary<string, OutboxConfiguration>? Outboxes { get; set; }
 
     /// <summary>
+    /// Gets or sets the trip store configuration for generating trip store tests.
+    /// </summary>
+    public TrippedTopicStoreConfiguration? TrippedTopicStore { get; set; }
+
+    /// <summary>
+    /// Gets or sets a dictionary of named trip store configurations, one per trip table.
+    /// The key names the folder and the namespace segment each store's tests render into.
+    /// </summary>
+    public Dictionary<string, TrippedTopicStoreConfiguration>? TrippedTopicStores { get; set; }
+
+    /// <summary>
     /// Gets or sets the messaging gateway configuration for generating messaging gateway tests.
     /// Use this for a single gateway implementation, or use <see cref="MessagingGateways"/> for multiple implementations.
     /// </summary>
@@ -76,4 +87,47 @@ public class TestConfiguration
     /// Use this when testing multiple gateway implementations (e.g., RabbitMQ, AWS SNS/SQS, Azure Service Bus).
     /// </summary>
     public Dictionary<string, MessagingGatewayConfiguration>? MessagingGateways { get; set; }
+
+    /// <summary>
+    /// Gets or sets the inbox configuration for generating inbox tests.
+    /// Use this for a single inbox implementation, or use <see cref="Inboxes"/> for multiple implementations.
+    /// </summary>
+    public InboxConfiguration? Inbox { get; set; }
+
+    /// <summary>
+    /// Gets or sets a dictionary of named inbox configurations for generating multiple inbox tests.
+    /// The key is used as the prefix for generated test class names if the configuration doesn't specify one.
+    /// Use this when testing multiple inbox implementations (e.g., Text, Binary).
+    /// </summary>
+    public Dictionary<string, InboxConfiguration>? Inboxes { get; set; }
+
+    /// <summary>
+    /// Gets or sets the gateway conformance configuration for generating the channel factory
+    /// declaration sweep test.
+    /// </summary>
+    public GatewayConformanceConfiguration? GatewayConformance { get; set; }
+
+    /// <summary>
+    /// The name of the message builder rendered when a configuration does not name one.
+    /// </summary>
+    public const string DEFAULT_MESSAGE_BUILDER = "DefaultMessageBuilder";
+
+    /// <summary>
+    /// The name of the message assertion rendered when a configuration does not name one.
+    /// </summary>
+    public const string DEFAULT_MESSAGE_ASSERTION = "DefaultMessageAssertion";
+
+    // Applied by TestConfigurationLoader, so the generator and the generated-tree audit see the same root.
+    internal void ApplySharedDefaults()
+    {
+        if (string.IsNullOrEmpty(MessageBuilder))
+        {
+            MessageBuilder = DEFAULT_MESSAGE_BUILDER;
+        }
+
+        if (string.IsNullOrEmpty(MessageAssertion))
+        {
+            MessageAssertion = DEFAULT_MESSAGE_ASSERTION;
+        }
+    }
 }

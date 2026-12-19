@@ -23,8 +23,12 @@ THE SOFTWARE. */
 
 #endregion
 
+using System;
+using System.Diagnostics.Metrics;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using OpenTelemetry.Metrics;
+using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Observability;
 
 namespace Paramore.Brighter.Extensions.Diagnostics;
@@ -37,10 +41,27 @@ public static class BrighterMetricsBuilderExtensions
         {
             services.TryAddSingleton<IAmABrighterMessagingMeter, MessagingMeter>();
             services.TryAddSingleton<IAmABrighterDbMeter, DbMeter>();
+            services.TryAddSingleton<IAmABrighterSweeperMeter>(serviceProvider => new SweeperMeter(
+                serviceProvider.GetRequiredService<IMeterFactory>(),
+                serviceProvider.GetService<OutboxSweeperState>(),
+                () => serviceProvider.GetService<IAmAnOutboxCircuitBreaker>()));
+            services.TryAddSingleton<PublishConfirmationMeter>();
+            services.TryAddSingleton<IAmABrighterOutboxMeter, OutboxMeter>();
+            services.TryAddSingleton<OutboxStaleMessageMeter>();
             
             builder.AddMeter(BrighterSemanticConventions.MeterName);
         });
+
+        if (builder is IDeferredMeterProviderBuilder deferred)
+            deferred.Configure((serviceProvider, _) => CreateMetersNothingDependsOn(serviceProvider));
         
         return builder;
+    }
+
+    private static void CreateMetersNothingDependsOn(IServiceProvider serviceProvider)
+    {
+        serviceProvider.GetRequiredService<PublishConfirmationMeter>();
+        serviceProvider.GetRequiredService<IAmABrighterSweeperMeter>();
+        serviceProvider.GetRequiredService<OutboxStaleMessageMeter>();
     }
 }

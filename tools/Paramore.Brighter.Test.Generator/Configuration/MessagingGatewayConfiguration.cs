@@ -23,6 +23,8 @@ THE SOFTWARE. */
 
 #endregion
 
+using System.Text.Json.Serialization;
+
 namespace Paramore.Brighter.Test.Generator.Configuration;
 
 /// <summary>
@@ -86,29 +88,25 @@ public class MessagingGatewayConfiguration
     public bool HasSupportToPublishConfirmation { get; set; }
 
     /// <summary>
-    /// Gets or sets a value indicating whether the messaging gateway supports delayed message delivery.
-    /// </summary>
-    public bool HasSupportToDelayedMessages { get; set; }
-
-    /// <summary>
-    /// Gets or sets a value indicating whether the messaging gateway supports dead letter queues.
-    /// </summary>
-    public bool HasSupportToDeadLetterQueue { get; set; }
-
-    /// <summary>
     /// Gets or sets a value indicating whether the messaging gateway supports validating broker existence.
     /// </summary>
     public bool HasSupportToValidateBrokerExistence { get; set; }
 
     /// <summary>
-    /// Gets or sets a value indicating whether the messaging gateway supports requeuing messages.
-    /// </summary>
-    public bool HasSupportToRequeue { get; set; }
-
-    /// <summary>
     /// Gets or sets a value indicating whether the messaging gateway supports validating infrastructure existence.
     /// </summary>
     public bool HasSupportToValidateInfrastructure { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the messaging gateway surfaces an error when
+    /// infrastructure is absent and <c>OnMissingChannel.Assume</c> told it not to look.
+    /// </summary>
+    /// <remarks>
+    /// Narrower than <see cref="HasSupportToValidateInfrastructure"/>: false skips only the
+    /// <c>assume_channel</c> template, leaving <c>validate_channel</c> generated. Kafka's KIP-848
+    /// consumer opts out because Assume performs no broker lookup.
+    /// </remarks>
+    public bool HasSupportToDetectMissingInfrastructureOnAssume { get; set; } = true;
 
     /// <summary>
     /// Gets or sets the maximum time to wait when receiving a message in milliseconds.
@@ -119,4 +117,55 @@ public class MessagingGatewayConfiguration
     /// Gets or sets the maximum time to wait for a message publish confirmation in milliseconds.
     /// </summary>
     public int MessageConfirmationTimeoutInMilliseconds { get; set; } = 1000;
+
+    /// <summary>
+    /// Gets or sets the conformance-ledger row key for this configuration,
+    /// e.g. "Kafka / Classic" or "RMQ.Async / Classic" (ADR 0067).
+    /// When null the ledger-driven Skip mechanism is skipped for this configuration.
+    /// </summary>
+    public string? LedgerKey { get; set; }
+
+    /// <summary>
+    /// Gets or sets the per-template Deferred Skip value computed from the conformance ledger.
+    /// Set by <see cref="Generators.MessagingGatewayGenerator"/> before each canonical template
+    /// render; empty when the ledger cell is Pass/Fixed (test runs without a Skip).
+    /// </summary>
+    /// <remarks>
+    /// Render state, not configuration: it is never read from the JSON files, so it is not bound
+    /// from them either. Defaults to empty rather than null because Liquid treats
+    /// <c>nil != empty</c> as TRUE, so a null would render <c>[Fact(Skip = "")]</c> and silently
+    /// skip the test.
+    /// </remarks>
+    [JsonIgnore]
+    public string Skip { get; set; } = string.Empty;
+
+    // MemberwiseClone is a shallow copy: safe only while every property is a string or a value type.
+    internal MessagingGatewayConfiguration WithPrefix(string prefix)
+    {
+        var copy = (MessagingGatewayConfiguration)MemberwiseClone();
+        copy.Prefix = prefix;
+        return copy;
+    }
+
+    internal MessagingGatewayConfiguration WithDefaultsFrom(TestConfiguration configuration)
+    {
+        var copy = (MessagingGatewayConfiguration)MemberwiseClone();
+
+        if (string.IsNullOrEmpty(copy.MessageBuilder))
+        {
+            copy.MessageBuilder = configuration.MessageBuilder;
+        }
+
+        if (string.IsNullOrEmpty(copy.Namespace))
+        {
+            copy.Namespace = configuration.Namespace;
+        }
+
+        if (string.IsNullOrEmpty(copy.MessageAssertion))
+        {
+            copy.MessageAssertion = configuration.MessageAssertion;
+        }
+
+        return copy;
+    }
 }

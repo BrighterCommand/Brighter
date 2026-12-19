@@ -18,6 +18,7 @@ namespace Paramore.Brighter.MessagingGateway.MsSql.SqlQueues
     public partial class MsSqlMessageQueue<T>
     {
         private const int RetryDelay = 100;
+        internal Func<string, long, T?>? Decode { get; set; }
         private static readonly ILogger s_logger = ApplicationLogging.CreateLogger<MsSqlMessageQueue<T>>();
         private readonly RelationalDatabaseConfiguration _configuration;
         private readonly IAmARelationalDbConnectionProvider _connectionProvider;
@@ -31,7 +32,11 @@ namespace Paramore.Brighter.MessagingGateway.MsSql.SqlQueues
         {
             _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
             _connectionProvider = connectionProvider;
-            Log.MsSqlMessageQueueCtor(s_logger, _configuration.ConnectionString, _configuration.QueueStoreTable);
+            if (s_logger.IsEnabled(LogLevel.Debug))
+            {
+                var builder = new SqlConnectionStringBuilder(_configuration.ConnectionString);
+                Log.MsSqlMessageQueueCtor(s_logger, builder.DataSource, builder.InitialCatalog, _configuration.QueueStoreTable);
+            }
             ContinueOnCapturedContext = false;
         }
 
@@ -52,12 +57,15 @@ namespace Paramore.Brighter.MessagingGateway.MsSql.SqlQueues
         /// <param name="topic">The topic name</param>
         /// <param name="timeOut">Timeout for the send operation; MsSQL commands use seconds for timeout; -1 or null for default MSSQL timeout</param>
         public void Send(T message, RoutingKey topic, TimeSpan? timeOut = null)
+            => SendPayload(JsonSerializer.Serialize(message, JsonSerialisationOptions.Options), topic, timeOut);
+
+        internal void SendPayload(string payload, RoutingKey topic, TimeSpan? timeOut = null)
         {
             timeOut ??= TimeSpan.FromMilliseconds(-1);
-            
+
             Log.Send(s_logger, typeof(T).FullName, topic);
 
-            var parameters = InitAddDbParameters(topic.Value, message);
+            var parameters = InitAddDbParameters(topic.Value, payload);
 
             using var connection = _connectionProvider.GetConnection();
             var sqlCmd = InitAddDbCommand(timeOut.Value, connection, parameters);
@@ -73,12 +81,16 @@ namespace Paramore.Brighter.MessagingGateway.MsSql.SqlQueues
         /// /// <param name="cancellationToken">The active CancellationToken</param>
         /// <returns></returns>
         public async Task SendAsync(T message, string topic, TimeSpan? timeOut, CancellationToken cancellationToken = default)
+            => await SendPayloadAsync(JsonSerializer.Serialize(message, JsonSerialisationOptions.Options), topic, timeOut, cancellationToken)
+                .ConfigureAwait(ContinueOnCapturedContext);
+
+        internal async Task SendPayloadAsync(string payload, string topic, TimeSpan? timeOut, CancellationToken cancellationToken)
         {
             Log.SendAsync(s_logger, typeof(T).FullName, topic);
 
             timeOut ??= TimeSpan.FromMilliseconds(-1);
             
-            var parameters = InitAddDbParameters(topic, message);
+            var parameters = InitAddDbParameters(topic, payload);
 
             using var connection = await _connectionProvider.GetConnectionAsync(cancellationToken);
             var sqlCmd = InitAddDbCommand(timeOut.Value, connection, parameters);
@@ -90,7 +102,7 @@ namespace Paramore.Brighter.MessagingGateway.MsSql.SqlQueues
         ///    Sync over Async
         /// </summary>
         /// <param name="topic">The topic name</param>
-        /// <param name="timeOut">Timeout for reading a message of the queue; -1 or null for default timeout</param>
+        /// <param name="timeout">Timeout for reading a message of the queue; -1 or null for default timeout</param>
         /// <returns>The message received -or- ReceivedResult&lt;T&gt;.Empty when no message arrives within the timeout period</returns>
         public ReceivedResult<T> TryReceive(string topic, TimeSpan? timeout = null)
         {
@@ -129,7 +141,7 @@ namespace Paramore.Brighter.MessagingGateway.MsSql.SqlQueues
             var json = (string) reader[0];
             var messageType = (string) reader[1];
             var id = (long) reader[3];
-            var message = JsonSerializer.Deserialize<T>(json, JsonSerialisationOptions.Options);
+            var message = Decode is { } decode ? decode(json, id) : JsonSerializer.Deserialize<T>(json, JsonSerialisationOptions.Options);
             return new ReceivedResult<T>(true, json, topic, messageType, id, message);
         }
 
@@ -155,7 +167,7 @@ namespace Paramore.Brighter.MessagingGateway.MsSql.SqlQueues
             var json = (string) reader[0];
             var messageType = (string) reader[1];
             var id = (long) reader[3];
-            var message = JsonSerializer.Deserialize<T>(json, JsonSerialisationOptions.Options);
+            var message = Decode is { } decode ? decode(json, id) : JsonSerializer.Deserialize<T>(json, JsonSerialisationOptions.Options);
             return new ReceivedResult<T>(true, json, topic, messageType, id, message);
         }
 
@@ -166,10 +178,11 @@ namespace Paramore.Brighter.MessagingGateway.MsSql.SqlQueues
 
         public int NumberOfMessageReady(string topic)
         {
-            var sql = $"select COUNT(*) from [{_configuration.QueueStoreTable}] where Topic='{topic}'";
+            var sql = $"select COUNT(*) from [{_configuration.QueueStoreTable}] where Topic=@topic";
             using var connection = _connectionProvider.GetConnection();
             var sqlCmd = connection.CreateCommand();
             sqlCmd.CommandText = sql;
+            sqlCmd.Parameters.Add(CreateDbDataParameter("topic", topic));
             object? count = sqlCmd.ExecuteScalar();
             
             if (count is null) return 0;
@@ -194,7 +207,7 @@ namespace Paramore.Brighter.MessagingGateway.MsSql.SqlQueues
             return new SqlParameter(parameterName, value);
         }
 
-        private static IDbDataParameter[] InitAddDbParameters(string topic, T message)
+        private static IDbDataParameter[] InitAddDbParameters(string topic, string payload)
         {
             string? fullName = typeof(T).FullName;
             //not sure how we would ever get here.
@@ -204,7 +217,7 @@ namespace Paramore.Brighter.MessagingGateway.MsSql.SqlQueues
             {
                 CreateDbDataParameter("topic", topic),
                 CreateDbDataParameter("messageType", fullName),
-                CreateDbDataParameter("payload", JsonSerializer.Serialize(message, JsonSerialisationOptions.Options))
+                CreateDbDataParameter("payload", payload)
             };
             return parameters;
         }
@@ -251,8 +264,8 @@ namespace Paramore.Brighter.MessagingGateway.MsSql.SqlQueues
 
         private static partial class Log
         {
-            [LoggerMessage(LogLevel.Debug, "MsSqlMessageQueue({ConnectionString}, {QueueStoreTable})")]
-            public static partial void MsSqlMessageQueueCtor(ILogger logger, string connectionString, string queueStoreTable);
+            [LoggerMessage(LogLevel.Debug, "MsSqlMessageQueue({DataSource}, {InitialCatalog}, {QueueStoreTable})")]
+            public static partial void MsSqlMessageQueueCtor(ILogger logger, string dataSource, string initialCatalog, string queueStoreTable);
 
             [LoggerMessage(LogLevel.Debug, "Send<{CommandType}>(..., {Topic})")]
             public static partial void Send(ILogger logger, string? commandType, RoutingKey topic);

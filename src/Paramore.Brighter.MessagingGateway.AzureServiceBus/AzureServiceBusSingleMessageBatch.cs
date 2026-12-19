@@ -32,5 +32,8 @@ public class AzureServiceBusSingleMessageBatch : IAmAMessageBatch<ServiceBusMess
     public RoutingKey RoutingKey { get; }
 
     public static AzureServiceBusSingleMessageBatch CreateBatch(Message message)
-        => new(AzureServiceBusMessagePublisher.ConvertToServiceBusMessage(message), message.Header.Topic, message.Id);
+        => CreateBatch(message, AzureServiceBusMessagePublisher.ConvertToServiceBusMessage(message));
+
+    internal static AzureServiceBusSingleMessageBatch CreateBatch(Message message, ServiceBusMessage wire)
+        => new(wire, message.Header.Topic, message.Id);
 }

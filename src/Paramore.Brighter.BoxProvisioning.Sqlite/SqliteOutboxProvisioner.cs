@@ -22,6 +22,8 @@ THE SOFTWARE. */
 #endregion
 
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Paramore.Brighter.BoxProvisioning.Sqlite;
 
@@ -30,17 +32,31 @@ namespace Paramore.Brighter.BoxProvisioning.Sqlite;
 /// by the <see cref="SqlBoxProvisioner{TConnection,TTransaction}"/> base; this class supplies
 /// only the abstract hooks for the SQLite connection factory and the outbox payload column name,
 /// plus a permanent override of <c>EffectiveSchemaName</c> returning <c>null</c> (SQLite has no
-/// schema concept per ADR 0057 §6).
+/// schema concept).
 /// </summary>
 public class SqliteOutboxProvisioner : SqlBoxProvisioner<SqliteConnection, SqliteTransaction>
 {
+    /// <summary>Initialises the outbox provisioner with logging disabled.</summary>
     public SqliteOutboxProvisioner(
         IAmAVersionDetectingMigrationHelper<SqliteConnection, SqliteTransaction> detectionHelper,
         IAmABoxMigrationCatalog catalog,
         IAmABoxPayloadModeValidator<SqliteConnection> payloadValidator,
         IAmARelationalDatabaseConfiguration configuration,
         IAmABoxMigrationRunner migrationRunner)
-        : base(detectionHelper, catalog, payloadValidator, configuration, migrationRunner, BoxType.Outbox)
+        : this(detectionHelper, catalog, payloadValidator, configuration, migrationRunner, logger: null)
+    {
+    }
+
+    /// <summary>Initialises the outbox provisioner with an optional logger for pre-lock detection failures.</summary>
+    [ActivatorUtilitiesConstructor]
+    public SqliteOutboxProvisioner(
+        IAmAVersionDetectingMigrationHelper<SqliteConnection, SqliteTransaction> detectionHelper,
+        IAmABoxMigrationCatalog catalog,
+        IAmABoxPayloadModeValidator<SqliteConnection> payloadValidator,
+        IAmARelationalDatabaseConfiguration configuration,
+        IAmABoxMigrationRunner migrationRunner,
+        ILogger? logger = null)
+        : base(detectionHelper, catalog, payloadValidator, configuration, migrationRunner, BoxType.Outbox, logger)
     {
     }
 
@@ -52,10 +68,8 @@ public class SqliteOutboxProvisioner : SqlBoxProvisioner<SqliteConnection, Sqlit
     protected override string PayloadColumnName => "Body";
 
     /// <summary>
-    /// SQLite has no schema concept (per ADR 0057 §6); the detection helper and payload
-    /// validator receive <c>null</c> at every call site. The runner call inside
-    /// <c>ProvisionAsync</c> still propagates <c>_configuration.SchemaName</c> directly, which
-    /// the SQLite migration runner accepts and ignores.
+    /// SQLite has no schema concept, so the detection helper and payload
+    /// validator receive <c>null</c>.
     /// </summary>
     protected override string? EffectiveSchemaName => null;
 }

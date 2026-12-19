@@ -32,6 +32,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.JsonConverters;
 using Paramore.Brighter.Logging;
+using Paramore.Brighter.Scheduler;
 using Paramore.Brighter.Scheduler.Events;
 using Paramore.Brighter.Tasks;
 using InvalidOperationException = System.InvalidOperationException;
@@ -46,13 +47,13 @@ namespace Paramore.Brighter;
 /// <param name="getOrCreateRequestSchedulerId">The get or create request scheduler id</param>
 /// <param name="getOrCreateMessageSchedulerId">The get or create message scheduler id</param>
 /// <param name="onConflict">Action performance on conflict</param>
-public class InMemoryScheduler(
+public partial class InMemoryScheduler(
     IAmACommandProcessor processor,
     TimeProvider timeProvider,
     Func<IRequest, string> getOrCreateRequestSchedulerId,
     Func<Message, string> getOrCreateMessageSchedulerId,
     OnSchedulerConflict onConflict)
-    : IAmAMessageSchedulerSync, IAmAMessageSchedulerAsync, IAmARequestSchedulerSync, IAmARequestSchedulerAsync, IDisposable, IAsyncDisposable
+    : IAmAMessageSchedulerSync, IAmAMessageSchedulerAsync, IAmARequestSchedulerSyncWithContext, IAmARequestSchedulerAsyncWithContext, IDisposable, IAsyncDisposable
 {
     private readonly ConcurrentDictionary<string, (ITimer Timer, long Generation)> _timers = new();
     private long _generation;
@@ -85,17 +86,29 @@ public class InMemoryScheduler(
     /// <inheritdoc />
     public string Schedule<TRequest>(TRequest request, RequestSchedulerType type, DateTimeOffset at)
         where TRequest : class, IRequest
+        => Schedule(request, type, at, null);
+
+    /// <inheritdoc />
+    public string Schedule<TRequest>(TRequest request, RequestSchedulerType type, DateTimeOffset at,
+        IRequestContext? requestContext)
+        where TRequest : class, IRequest
     {
         if (at < timeProvider.GetUtcNow())
         {
             throw new ArgumentOutOfRangeException(nameof(at), at, "invalid datetime, it should be in the future");
         }
 
-        return Schedule(request, type, at - timeProvider.GetUtcNow());
+        return Schedule(request, type, at - timeProvider.GetUtcNow(), requestContext);
     }
 
     /// <inheritdoc />
     public string Schedule<TRequest>(TRequest request, RequestSchedulerType type, TimeSpan delay)
+        where TRequest : class, IRequest
+        => Schedule(request, type, delay, null);
+
+    /// <inheritdoc />
+    public string Schedule<TRequest>(TRequest request, RequestSchedulerType type, TimeSpan delay,
+        IRequestContext? requestContext)
         where TRequest : class, IRequest
     {
         if (delay < TimeSpan.Zero)
@@ -111,7 +124,8 @@ public class InMemoryScheduler(
                 Async = false,
                 SchedulerType = type,
                 RequestType = typeof(TRequest).FullName!,
-                RequestData = JsonSerializer.Serialize(request, JsonSerialisationOptions.Options)
+                RequestData = JsonSerializer.Serialize(request, JsonSerialisationOptions.Options),
+                RequestContextData = ScheduledRequestContext.Serialize(requestContext)
             });
         return ScheduleTimer(id, state, delay);
     }
@@ -137,8 +151,7 @@ public class InMemoryScheduler(
 
         if (_timers.TryGetValue(schedulerId, out var entry))
         {
-            entry.Timer.Change(delay, TimeSpan.Zero);
-            return true;
+            return entry.Timer.Change(delay, Timeout.InfiniteTimeSpan);
         }
 
         return false;
@@ -183,18 +196,30 @@ public class InMemoryScheduler(
     public Task<string> ScheduleAsync<TRequest>(TRequest request, RequestSchedulerType type, DateTimeOffset at,
         CancellationToken cancellationToken = default)
         where TRequest : class, IRequest
+        => ScheduleAsync(request, type, at, null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<string> ScheduleAsync<TRequest>(TRequest request, RequestSchedulerType type, DateTimeOffset at,
+        IRequestContext? requestContext, CancellationToken cancellationToken)
+        where TRequest : class, IRequest
     {
         if (at < timeProvider.GetUtcNow())
         {
             throw new ArgumentOutOfRangeException(nameof(at), at, "Invalid at, it should be in the future");
         }
 
-        return ScheduleAsync(request, type, at - timeProvider.GetUtcNow(), cancellationToken);
+        return ScheduleAsync(request, type, at - timeProvider.GetUtcNow(), requestContext, cancellationToken);
     }
 
     /// <inheritdoc />
     public Task<string> ScheduleAsync<TRequest>(TRequest request, RequestSchedulerType type, TimeSpan delay,
         CancellationToken cancellationToken = default) where TRequest : class, IRequest
+        => ScheduleAsync(request, type, delay, null, cancellationToken);
+
+    /// <inheritdoc />
+    public Task<string> ScheduleAsync<TRequest>(TRequest request, RequestSchedulerType type, TimeSpan delay,
+        IRequestContext? requestContext, CancellationToken cancellationToken)
+        where TRequest : class, IRequest
     {
         if (delay < TimeSpan.Zero)
         {
@@ -209,7 +234,8 @@ public class InMemoryScheduler(
                 Async = true,
                 SchedulerType = type,
                 RequestType = typeof(TRequest).FullName!,
-                RequestData = JsonSerializer.Serialize(request, JsonSerialisationOptions.Options)
+                RequestData = JsonSerializer.Serialize(request, JsonSerialisationOptions.Options),
+                RequestContextData = ScheduledRequestContext.Serialize(requestContext)
             });
         return Task.FromResult(ScheduleTimer(id, state, delay));
     }
@@ -235,55 +261,62 @@ public class InMemoryScheduler(
 
     private string ScheduleTimer(string id, object state, TimeSpan delay)
     {
-        if (onConflict == OnSchedulerConflict.Throw)
+        var generation = Interlocked.Increment(ref _generation);
+        var timer = new InMemoryScheduledTimer(timeProvider, Execute, (state, generation));
+        var replacement = (Timer: timer, Generation: generation);
+
+        try
         {
-            // We create the timer before TryAdd to avoid a TOCTOU race between ContainsKey and AddOrUpdate.
-            // If TryAdd fails (key already exists), we pay the cost of disposing the unused timer — an
-            // acceptable trade-off to guarantee that a concurrent duplicate is never silently overwritten.
-            var gen = Interlocked.Increment(ref _generation);
-            var timer = timeProvider.CreateTimer(Execute, (state, gen), delay, TimeSpan.Zero);
-            if (!_timers.TryAdd(id, (timer, gen)))
-            {
-                timer.Dispose();
-                throw new InvalidOperationException($"scheduler with '{id}' id already exists");
-            }
+            timer.Start(() => InstallTimer(id, replacement), delay);
         }
-        else
+        catch
         {
-            // Each timer gets a unique generation so that Execute's cleanup can distinguish
-            // "our" timer from a replacement that was scheduled concurrently via AddOrUpdate.
-            _timers.AddOrUpdate(
-                id,
-                _ =>
-                {
-                    var gen = Interlocked.Increment(ref _generation);
-                    return (timeProvider.CreateTimer(Execute, (state, gen), delay, TimeSpan.Zero), gen);
-                },
-                (_, existing) =>
-                {
-                    existing.Timer.Dispose();
-                    var gen = Interlocked.Increment(ref _generation);
-                    return (timeProvider.CreateTimer(Execute, (state, gen), delay, TimeSpan.Zero), gen);
-                });
+            CleanupTimer(id, generation);
+            timer.Dispose();
+            throw;
         }
 
         return id;
     }
 
+    private void InstallTimer(string id, (ITimer Timer, long Generation) replacement)
+    {
+        while (true)
+        {
+            if (_timers.TryGetValue(id, out var existing))
+            {
+                if (onConflict == OnSchedulerConflict.Throw)
+                {
+                    throw new InvalidOperationException($"scheduler with '{id}' id already exists");
+                }
+
+                if (_timers.TryUpdate(id, replacement, existing))
+                {
+                    existing.Timer.Dispose();
+                    return;
+                }
+            }
+            else if (_timers.TryAdd(id, replacement))
+            {
+                return;
+            }
+        }
+    }
+
     private void Execute(object? state)
     {
-        // Unwrap the (innerState, generation) envelope added by ScheduleTimer.
         var envelope = ((object, long))state!;
         var innerState = envelope.Item1;
         var generation = envelope.Item2;
 
-        // .NET Standard doesn't support if(state is (IAmACommandProcessor, FireSchedulerMessage))
         var fireMessage = innerState as (IAmACommandProcessor, FireSchedulerMessage)?;
         if (fireMessage != null)
         {
             var (processor, message) = (fireMessage.Value.Item1, fireMessage.Value.Item2);
-            BrighterAsyncContext.Run(() => processor.SendAsync(message));
-            CleanupTimer(message.Id.Value, generation);
+            if (CleanupTimer(message.Id.Value, generation))
+            {
+                FireAndLogFailure(message, () => processor.SendAsync(message));
+            }
             return;
         }
 
@@ -291,22 +324,29 @@ public class InMemoryScheduler(
         if (fireRequest != null)
         {
             var (processor, request) = (fireRequest.Value.Item1, fireRequest.Value.Item2);
-            BrighterAsyncContext.Run(() => processor.SendAsync(request));
-            CleanupTimer(request.Id.Value, generation);
+            if (CleanupTimer(request.Id.Value, generation))
+            {
+                FireAndLogFailure(request, () => processor.SendAsync(request));
+            }
             return;
         }
 
         s_logger.LogError("Invalid input during executing scheduler {Data}", state);
     }
 
-    /// <summary>
-    /// Removes a fired timer from the dictionary only if the entry still belongs to this
-    /// generation.  Uses <see cref="ICollection{T}.Remove(T)"/> on the
-    /// <see cref="ConcurrentDictionary{TKey,TValue}"/> which is an atomic
-    /// compare-and-remove (key + value must both match).  This prevents the race where
-    /// a concurrently-scheduled replacement timer is accidentally removed and disposed.
-    /// </summary>
-    private void CleanupTimer(string id, long generation)
+    private static void FireAndLogFailure(IRequest fire, Func<Task> send)
+    {
+        try
+        {
+            BrighterAsyncContext.Run(send);
+        }
+        catch (Exception exception)
+        {
+            Log.ScheduledFireFailed(s_logger, fire.GetType().Name, fire.Id.Value, exception);
+        }
+    }
+
+    private bool CleanupTimer(string id, long generation)
     {
         if (_timers.TryGetValue(id, out var entry) && entry.Generation == generation)
         {
@@ -314,8 +354,11 @@ public class InMemoryScheduler(
             if (((ICollection<KeyValuePair<string, (ITimer Timer, long Generation)>>)_timers).Remove(kvp))
             {
                 entry.Timer.Dispose();
+                return true;
             }
         }
+
+        return false;
     }
 
     /// <summary>
@@ -338,5 +381,11 @@ public class InMemoryScheduler(
             await kvp.Value.Timer.DisposeAsync();
         _timers.Clear();
         GC.SuppressFinalize(this);
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(LogLevel.Error, "{FireType} for scheduled job {SchedulerId} failed and was dropped")]
+        public static partial void ScheduledFireFailed(ILogger logger, string fireType, string schedulerId, Exception exception);
     }
 }

@@ -58,6 +58,12 @@ namespace Paramore.Brighter
         /// The message to be dispatched
         /// </summary>
         public Message Message { get; } = message;
+
+        /// <summary>
+        /// The causation id linking this outbox entry to the inbox entry whose handling produced it. Null when
+        /// no causation id was supplied. Used to replay the messages of a causation on inbox duplicate detection.
+        /// </summary>
+        public string? CausationId { get; set; }
     }
 
 
@@ -74,9 +80,11 @@ namespace Paramore.Brighter
     /// </para>
     /// </summary>
 #pragma warning disable CS0618
-    public class InMemoryOutbox : InMemoryBox<OutboxEntry>, IAmAnOutboxSync<Message, CommittableTransaction>, IAmAnOutboxAsync<Message, CommittableTransaction>
+    public class InMemoryOutbox : InMemoryBox<OutboxEntry>, IAmAnOutboxSync<Message, CommittableTransaction>, IAmAnOutboxAsync<Message, CommittableTransaction>, IAmACausationTrackingOutbox, IAmATopicCountingOutbox
 #pragma warning restore CS0618
     {
+        private const int MAX_TOPIC_AGE_DAYS = 365;
+
         private readonly TimeProvider _timeProvider;
         private readonly InstrumentationOptions _instrumentationOptions;
 
@@ -136,14 +144,11 @@ namespace Paramore.Brighter
                 ClearExpiredMessages();
                 EnforceCapacityLimit();
 
-                if (!Requests.ContainsKey(message.Id.Value))
+                Requests.TryAdd(message.Id.Value, new OutboxEntry(message)
                 {
-                    if (!Requests.TryAdd(message.Id.Value,
-                            new OutboxEntry(message) { WriteTime = _timeProvider.GetUtcNow() }))
-                    {
-                        throw new Exception($"Could not add message with Id: {message.Id} to outbox");
-                    }
-                }
+                    WriteTime = _timeProvider.GetUtcNow(),
+                    CausationId = ReadCausationId(requestContext)
+                });
             }
             finally
             {
@@ -300,6 +305,9 @@ namespace Paramore.Brighter
                 var age = now - dispatchedSince;
                 return Requests.Values
                     .Where(oe => (oe.TimeFlushed != DateTimeOffset.MinValue) && (oe.TimeFlushed <= age))
+                    .OrderBy(oe => oe.Message.Header.TimeStamp)
+                    .ThenBy(oe => oe.Message.Id.Value, StringComparer.Ordinal)
+                    .Skip((int)Math.Min(((long)pageNumber - 1) * pageSize, int.MaxValue))
                     .Take(pageSize)
                     .Select(oe => oe.Message).ToArray();
             }
@@ -535,6 +543,7 @@ namespace Paramore.Brighter
         /// <param name="trippedTopics">Collection of tripped topics to filter out</param>
         /// <param name="args">Additional parameters required for search, if any</param>
         /// <returns>Outstanding Messages</returns>
+        /// <exception cref="ArgumentException">The <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/> entry of <paramref name="args"/> has more than one topic.</exception>
         public IEnumerable<Message> OutstandingMessages(
             TimeSpan dispatchedSince,
             RequestContext? requestContext,
@@ -545,6 +554,8 @@ namespace Paramore.Brighter
         )
         {
             trippedTopics ??= [];
+            var onlyExpiredMaxAges = MaxAgesUnder(OutboxMaxAges.OnlyExpiredArgsKey, args);
+            CheckOnlyExpiredHasOneTopic(onlyExpiredMaxAges, nameof(args));
 
             ClearExpiredMessages();
 
@@ -557,13 +568,21 @@ namespace Paramore.Brighter
             try
             {
                 var now = _timeProvider.GetUtcNow();
+                if (HasCutoffBeforeTheEarliestTime(onlyExpiredMaxAges, now))
+                    return [];
+
                 var sentBefore = now - dispatchedSince;
+                var maxAgesToExclude = MaxAgesUnder(OutboxMaxAges.ExcludeExpiredArgsKey, args);
                 var outstandingMessages = Requests.Values
-                    .OrderBy(oe=>oe.Message.Header.TimeStamp)
+                    .OrderBy(oe => oe.Message.Header.TimeStamp)
+                    .ThenBy(oe => oe.Message.Id.Value, StringComparer.Ordinal)
                     .Where(oe => 
                         oe.TimeFlushed == DateTimeOffset.MinValue 
                         && oe.WriteTime <= sentBefore
-                        && !trippedTopics.Contains(oe.Message.Header.Topic))
+                        && !trippedTopics.Contains(oe.Message.Header.Topic)
+                        && !IsPastMaxAge(oe.Message, maxAgesToExclude, now)
+                        && (onlyExpiredMaxAges is null || IsPastMaxAge(oe.Message, onlyExpiredMaxAges, now)))
+                    .Skip((int)Math.Min(((long)pageNumber - 1) * pageSize, int.MaxValue))
                     .Take(pageSize)
                     .Select(oe => oe.Message).ToArray();
                 return outstandingMessages;
@@ -585,6 +604,7 @@ namespace Paramore.Brighter
         /// <param name="args">Additional arguments needed to find a message, if any</param>
         /// <param name="cancellationToken">A cancellation token for the ongoing asynchronous operation</param>
         /// <returns></returns>
+        /// <exception cref="ArgumentException">The <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/> entry of <paramref name="args"/> has more than one topic.</exception>
         public Task<IEnumerable<Message>> OutstandingMessagesAsync(
             TimeSpan dispatchedSince,
             RequestContext requestContext,
@@ -618,11 +638,10 @@ namespace Paramore.Brighter
             {
                 var now = _timeProvider.GetUtcNow();
                 var sentBefore = now - dispatchedSince;
-                var outstandingMessageCount = Requests.Values
-                    .OrderBy(oe => oe.Message.Header.TimeStamp)
-                    .Where(oe =>
-                        oe.TimeFlushed == DateTimeOffset.MinValue
-                        && oe.WriteTime <= sentBefore)
+                var outstandingMessageCount = Requests
+                    .Where(entry =>
+                        entry.Value.TimeFlushed == DateTimeOffset.MinValue
+                        && entry.Value.WriteTime <= sentBefore)
                     .Take(maxCount)
                     .Count();
                 return outstandingMessageCount;
@@ -643,6 +662,85 @@ namespace Paramore.Brighter
             tcs.SetResult(GetOutstandingMessageCount(dispatchedSince, requestContext, maxCount, args));
 
             return tcs.Task;
+        }
+
+        /// <inheritdoc/>
+        public Task<IReadOnlyDictionary<RoutingKey, int>> GetOutstandingMessageCountsByTopicAsync(
+            IReadOnlyDictionary<RoutingKey, TimeSpan> dispatchedSinceByTopic,
+            RequestContext? requestContext,
+            int maxCountPerTopic,
+            Dictionary<string, object>? args = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (dispatchedSinceByTopic is null) throw new ArgumentNullException(nameof(dispatchedSinceByTopic));
+            if (maxCountPerTopic < 1)
+                throw new ArgumentOutOfRangeException(nameof(maxCountPerTopic), maxCountPerTopic, "The ceiling per topic must be at least 1.");
+            CheckRequestedTopics(dispatchedSinceByTopic);
+
+            var tcs = new TaskCompletionSource<IReadOnlyDictionary<RoutingKey, int>>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            tcs.SetResult(GetOutstandingMessageCountsByTopic(dispatchedSinceByTopic, requestContext, maxCountPerTopic));
+
+            return tcs.Task;
+        }
+
+        private static void CheckOnlyExpiredHasOneTopic(OutboxMaxAges? onlyExpiredMaxAges, string argsName)
+        {
+            if (onlyExpiredMaxAges?.ByTopic.Count > 1)
+                throw new ArgumentException($"The {OutboxMaxAges.OnlyExpiredArgsKey} entry accepts only one topic.", argsName);
+        }
+
+        private static void CheckRequestedTopics(IReadOnlyDictionary<RoutingKey, TimeSpan> dispatchedSinceByTopic)
+        {
+            foreach (var request in dispatchedSinceByTopic)
+            {
+                if (RoutingKey.IsNullOrEmpty(request.Key))
+                    throw new ArgumentException("A requested topic is null or empty.", nameof(dispatchedSinceByTopic));
+                if (request.Value <= TimeSpan.Zero || request.Value > TimeSpan.FromDays(MAX_TOPIC_AGE_DAYS))
+                    throw new ArgumentException(
+                        $"The age requested for topic {request.Key} must be greater than zero and no greater than {MAX_TOPIC_AGE_DAYS} days.",
+                        nameof(dispatchedSinceByTopic));
+            }
+        }
+
+        private Dictionary<RoutingKey, int> GetOutstandingMessageCountsByTopic(
+            IReadOnlyDictionary<RoutingKey, TimeSpan> dispatchedSinceByTopic,
+            RequestContext? requestContext,
+            int maxCountPerTopic)
+        {
+            ClearExpiredMessages();
+
+            var span = Tracer?.CreateDbSpan(
+                new BoxSpanInfo(DbSystem.Brighter, InMemoryAttributes.OutboxDbName, BoxDbOperation.OutStandingMessageCount,
+                    InMemoryAttributes.DbTable),
+                requestContext?.Span,
+                options: _instrumentationOptions);
+
+            try
+            {
+                var counts = dispatchedSinceByTopic.Keys.ToDictionary(topic => topic, _ => 0);
+                foreach (var topic in StaleMessageTopics(dispatchedSinceByTopic, _timeProvider.GetUtcNow()))
+                {
+                    if (counts[topic] < maxCountPerTopic)
+                        counts[topic]++;
+                }
+
+                return counts;
+            }
+            finally
+            {
+                Tracer?.EndSpan(span);
+            }
+        }
+
+        private IEnumerable<RoutingKey> StaleMessageTopics(IReadOnlyDictionary<RoutingKey, TimeSpan> dispatchedSinceByTopic, DateTimeOffset now)
+        {
+            return Requests
+                .Where(entry =>
+                    entry.Value.TimeFlushed == DateTimeOffset.MinValue
+                    && dispatchedSinceByTopic.TryGetValue(entry.Value.Message.Header.Topic, out var dispatchedSince)
+                    && entry.Value.WriteTime <= now - dispatchedSince)
+                .Select(entry => entry.Value.Message.Header.Topic);
         }
 
         protected override void RemoveExpiredMessages(DateTimeOffset now)
@@ -691,8 +789,83 @@ namespace Paramore.Brighter
             }
             finally
             {
-                Tracer?.EndSpan(span);    
+                Tracer?.EndSpan(span);
             }
         }
+
+        /// <inheritdoc />
+        public bool SupportsCausationTracking() => true;
+
+        /// <inheritdoc />
+        public Task<bool> SupportsCausationTrackingAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(true);
+
+        /// <inheritdoc />
+        public bool ReplayCausation(string causationId, RequestContext? requestContext,
+            Dictionary<string, object>? args = null)
+        {
+            var span = Tracer?.CreateDbSpan(
+                new BoxSpanInfo(DbSystem.Brighter, InMemoryAttributes.OutboxDbName, BoxDbOperation.Replay, InMemoryAttributes.DbTable),
+                requestContext?.Span,
+                options: _instrumentationOptions
+            );
+
+            try
+            {
+                foreach (var entry in Requests.Values.Where(entry => entry.CausationId == causationId))
+                {
+                    entry.TimeFlushed = DateTimeOffset.MinValue;
+                }
+
+                // The in-memory store always supports causation tracking, so the replay is always performed.
+                return true;
+            }
+            finally
+            {
+                Tracer?.EndSpan(span);
+            }
+        }
+
+        /// <inheritdoc />
+        public Task<bool> ReplayCausationAsync(string causationId, RequestContext? requestContext,
+            Dictionary<string, object>? args = null, CancellationToken cancellationToken = default)
+        {
+            // Note: Don't create a span here - we call the sync method behind the scenes
+            var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                tcs.SetCanceled();
+                return tcs.Task;
+            }
+
+            var replayed = ReplayCausation(causationId, requestContext, args);
+
+            tcs.SetResult(replayed);
+            return tcs.Task;
+        }
+
+        // Reads the causation id from the request context bag, if present
+        private static string? ReadCausationId(RequestContext? requestContext)
+            => requestContext?.Bag.TryGetValue(RequestContextBagNames.CausationId, out var value) == true
+                ? value as string
+                : null;
+
+        private static OutboxMaxAges? MaxAgesUnder(string argsKey, Dictionary<string, object>? args) =>
+            args is not null && args.TryGetValue(argsKey, out var maxAges)
+                ? maxAges as OutboxMaxAges
+                : null;
+
+        private static bool HasCutoffBeforeTheEarliestTime(OutboxMaxAges? maxAges, DateTimeOffset now) =>
+            maxAges is not null && maxAges.ByTopic.Values.Any(maxAge => PutsCutoffBeforeTheEarliestTime(maxAge, now));
+
+        private static bool IsPastMaxAge(Message message, OutboxMaxAges? maxAges, DateTimeOffset now) =>
+            maxAges is not null
+            && maxAges.ByTopic.TryGetValue(message.Header.Topic, out var maxAge)
+            && !PutsCutoffBeforeTheEarliestTime(maxAge, now)
+            && message.Header.TimeStamp < now - maxAge;
+
+        private static bool PutsCutoffBeforeTheEarliestTime(TimeSpan maxAge, DateTimeOffset now) =>
+            maxAge > now - DateTimeOffset.MinValue;
     }
 }

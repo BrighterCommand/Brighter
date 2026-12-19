@@ -25,6 +25,8 @@ THE SOFTWARE. */
 
 using System;
 
+using SqsMessage = Amazon.SQS.Model.Message;
+
 namespace Paramore.Brighter.MessagingGateway.AWSSQS.V4;
 
 /// <summary>
@@ -34,12 +36,45 @@ namespace Paramore.Brighter.MessagingGateway.AWSSQS.V4;
 /// Validate = look for topic using routing key name, queue using channel name
 /// Assume = Assume Routing Key is Topic ARN, queue exists via channel name
 /// </summary>
-public class SqsSubscription : Subscription, IUseBrighterDeadLetterSupport, IUseBrighterInvalidMessageSupport
+public class SqsSubscription : Subscription, IUseBrighterDeadLetterSupport, IUseBrighterInvalidMessageSupport, IAmADeliveryCountingSubscription
 {
+    /// <summary>Converts an <see cref="Amazon.SQS.Model.Message"/> to a Brighter <see cref="Message"/> before Brighter applies the subscription rules.</summary>
+    /// <value>A delegate returning the decoded <see cref="Message"/>, or <see langword="null"/> to let the gateway read the delivery directly.</value>
+    public Func<SqsMessage, Message>? MapFromWire { get; set; }
+
+    /// <inheritdoc />
+    public override WireMessageMapping? WireMapping
+    {
+        get => base.WireMapping;
+        set
+        {
+            AwsWireAttributes.Validate(value);
+            base.WireMapping = value;
+        }
+    }
+
+    /// <inheritdoc />
+    public override Type ChannelFactoryType => typeof(ChannelFactory);
+
     /// <summary>
     /// The routing key type.
     /// </summary>
     public ChannelType ChannelType { get; }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Returns <see cref="SqsAttributes.RedrivePolicy"/>.<see cref="RedrivePolicy.MaxReceiveCount"/> when a redrive
+    /// policy is configured; <c>null</c> when no policy is set or when the policy was provisioned outside Brighter
+    /// and is therefore not visible here (ADR 0077 budget-rules table).
+    /// </remarks>
+    public int? NativeRedriveLimit => QueueAttributes.RedrivePolicy?.MaxReceiveCount;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Always <c>null</c> for SQS: <c>ApproximateReceiveCount</c> is populated on every delivery, so the
+    /// budget can always run down when a redrive policy is not in force ahead of it (ADR 0077).
+    /// </remarks>
+    public string? DeliveryBudgetUnenforceableReason => null;
 
     /// <summary>
     /// The routing key used for the Dead Letter Channel
@@ -140,8 +175,10 @@ public class SqsSubscription : Subscription, IUseBrighterDeadLetterSupport, IUse
         QueueAttributes = queueAttributes ?? SqsAttributes.Empty;
         TopicAttributes = topicAttributes ?? SnsAttributes.Empty;
 
-        if (channelType == ChannelType.PubSub && QueueAttributes.Type != TopicAttributes.Type)
-            throw new InvalidOperationException(" For PubSub channels, you must set both queue and topic attribute to the same Type (default Standard)");
+        // SNS can deliver from a FIFO topic to a Standard queue (the queue then gives best-effort ordering and
+        // at-least-once delivery), but it cannot deliver from a Standard topic to a FIFO queue.
+        if (channelType == ChannelType.PubSub && TopicAttributes.Type == SqsType.Standard && QueueAttributes.Type == SqsType.Fifo)
+            throw new InvalidOperationException("For PubSub channels, a FIFO queue must subscribe to a FIFO topic; set the topic attribute Type to Fifo");
 
         ChannelType = channelType;
         FindTopicBy = findTopicBy;

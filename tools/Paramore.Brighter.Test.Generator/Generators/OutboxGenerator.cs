@@ -24,8 +24,8 @@ THE SOFTWARE. */
 #endregion
 
 using System;
+using System.Collections.Generic;
 using System.IO;
-using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Test.Generator.Configuration;
 
@@ -39,67 +39,78 @@ namespace Paramore.Brighter.Test.Generator.Generators;
 /// <param name="logger">The logger instance used for diagnostic output during generation.</param>
 public class OutboxGenerator(ILogger<OutboxGenerator> logger) : BaseGenerator(logger)
 {
-    /// <summary>
-    /// Generates outbox test files for the configured outbox(es) in the provided <paramref name="configuration"/>.
-    /// Uses <see cref="TestConfiguration.Outbox"/> for a single outbox or <see cref="TestConfiguration.Outboxes"/> for multiple.
-    /// </summary>
-    /// <param name="configuration">The root test configuration containing outbox settings and destination folder.</param>
-    public async Task GenerateAsync(TestConfiguration configuration)
+    /// <inheritdoc />
+    protected override IReadOnlyList<GenerationSuite> Suites(TestConfiguration configuration)
     {
+        var suites = new List<GenerationSuite>();
+
         if (configuration.Outbox != null)
         {
-            await GenerateAsync(configuration, "Outbox", "Outbox", configuration.Outbox);
-
-            var prefix = configuration.Outbox.Prefix;
-            await GenerateAsync(
+            suites.AddRange(SuitesFor(
                 configuration,
-                Path.Combine("Outbox", prefix, "Generated", "Async"),
-                Path.Combine("Outbox", "Async"),
                 configuration.Outbox,
-                filename => SkipTest(configuration.Outbox, filename)
-            );
+                folderName: configuration.Outbox.Prefix,
+                modelPrefix: configuration.Outbox.Prefix));
         }
         else if (configuration.Outboxes != null)
         {
             foreach (var (key, outboxConfiguration) in configuration.Outboxes)
             {
-                logger.LogInformation("Generating outbox test for {OutboxName}", key);
-                var prefix = outboxConfiguration.Prefix;
-                if (string.IsNullOrEmpty(prefix))
-                {
-                    prefix = key;
-                }
+                logger.LogInformation("Describing outbox test suites for {OutboxName}", key);
+                var folderName = string.IsNullOrEmpty(outboxConfiguration.Prefix)
+                    ? key
+                    : outboxConfiguration.Prefix;
 
-                outboxConfiguration.Prefix = $".{prefix}";
-                await GenerateAsync(
+                var namespaceSuffix = $".{folderName}";
+                suites.AddRange(SuitesFor(
                     configuration,
-                    Path.Combine("Outbox", prefix, "Generated", "Sync"),
-                    Path.Combine("Outbox", "Sync"),
                     outboxConfiguration,
-                    filename => SkipTest(outboxConfiguration, filename)
-                );
-
-                await GenerateAsync(
-                    configuration,
-                    Path.Combine("Outbox", prefix, "Generated", "Async"),
-                    Path.Combine("Outbox", "Async"),
-                    outboxConfiguration,
-                    filename => SkipTest(outboxConfiguration, filename)
-                );
+                    folderName: folderName,
+                    modelPrefix: namespaceSuffix));
             }
         }
         else
         {
             logger.LogInformation("No outbox configured");
         }
+
+        return suites;
     }
 
-    /// <summary>
-    /// Determines whether a test template should be skipped based on the outbox's feature support.
-    /// </summary>
-    /// <param name="outboxConfiguration">The outbox configuration describing supported features.</param>
-    /// <param name="fileName">The template file name to evaluate.</param>
-    /// <returns><c>true</c> if the template should be skipped; otherwise, <c>false</c>.</returns>
+    private static IEnumerable<GenerationSuite> SuitesFor(
+        TestConfiguration configuration,
+        OutboxConfiguration outboxConfiguration, string folderName, string modelPrefix)
+    {
+        var model = outboxConfiguration.WithPrefix(modelPrefix).WithDefaultsFrom(configuration);
+
+        foreach (var variant in new[] { "Sync", "Async", "Causation" })
+        {
+            yield return new GenerationSuite(
+                Path.Combine("Outbox", folderName, "Generated", variant),
+                Path.Combine("Outbox", variant),
+                model,
+                filename => SkipTest(model, filename)
+            );
+        }
+
+        yield return new GenerationSuite(
+            Path.Combine("Outbox", folderName, "Generated", "OutstandingCount"),
+            Path.Combine("Outbox", "OutstandingCount"),
+            model,
+            _ => false
+        );
+
+        if (model.SupportsTopicCounting)
+        {
+            yield return new GenerationSuite(
+                Path.Combine("Outbox", folderName, "Generated", "TopicCounting"),
+                Path.Combine("Outbox", "TopicCounting"),
+                model,
+                _ => false
+            );
+        }
+    }
+
     private static bool SkipTest(OutboxConfiguration outboxConfiguration, string fileName)
     {
         if (
@@ -113,33 +124,4 @@ public class OutboxGenerator(ILogger<OutboxGenerator> logger) : BaseGenerator(lo
         return false;
     }
 
-    /// <inheritdoc />
-    /// <remarks>
-    /// Applies default values from the root <paramref name="configuration"/> to the
-    /// <see cref="OutboxConfiguration"/> model when its own values are not set,
-    /// including <see cref="OutboxConfiguration.MessageBuilder"/> and <see cref="OutboxConfiguration.Namespace"/>.
-    /// </remarks>
-    protected override Task GenerateAsync(
-        TestConfiguration configuration,
-        string prefix,
-        string templateFolderName,
-        object model,
-        Func<string, bool>? ignore = null
-    )
-    {
-        if (model is OutboxConfiguration outboxConfiguration)
-        {
-            if (string.IsNullOrEmpty(outboxConfiguration.MessageBuilder))
-            {
-                outboxConfiguration.MessageBuilder = configuration.MessageBuilder;
-            }
-
-            if (string.IsNullOrEmpty(outboxConfiguration.Namespace))
-            {
-                outboxConfiguration.Namespace = configuration.Namespace;
-            }
-        }
-
-        return base.GenerateAsync(configuration, prefix, templateFolderName, model, ignore);
-    }
 }

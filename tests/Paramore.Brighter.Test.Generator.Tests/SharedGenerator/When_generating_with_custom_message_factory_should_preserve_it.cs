@@ -25,12 +25,15 @@ public class WhenGeneratingWithCustomMessageFactoryShouldPreserveIt : IDisposabl
     public async Task When_generating_with_custom_message_factory_should_preserve_it()
     {
         // Arrange
-        var configuration = new TestConfiguration
-        {
-            Namespace = "MyApp.Tests",
-            DestinationFolder = _testDirectory,
-            MessageBuilder = "TestMessageBuilder",
-        };
+        var configurationFile = Path.Combine(_testDirectory, TestConfigurationLoader.ConfigurationFileName);
+        File.WriteAllText(configurationFile, """
+            {
+              "Namespace": "MyApp.Tests",
+              "MessageBuilder": "TestMessageBuilder"
+            }
+            """);
+        var configuration = TestConfigurationLoader.Load(
+            configurationFile, defaultDestinationFolder: _testDirectory)!;
         var generator = new Generators.SharedGenerator(_logger);
 
         // Act
@@ -38,6 +41,7 @@ public class WhenGeneratingWithCustomMessageFactoryShouldPreserveIt : IDisposabl
 
         // Assert
         Assert.Equal("TestMessageBuilder", configuration.MessageBuilder);
+        Assert.Equal("DefaultMessageAssertion", configuration.MessageAssertion);
     }
 
     public void Dispose()

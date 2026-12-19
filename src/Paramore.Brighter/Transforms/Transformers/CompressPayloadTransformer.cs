@@ -123,13 +123,14 @@ public class CompressPayloadTransformer : IAmAMessageTransform, IAmAMessageTrans
         var originalContentType = message.Header.ContentType ?? new ContentType(MediaTypeNames.Text.Plain){CharSet = CharacterEncoding.UTF8.FromCharacterEncoding()};
         var contentType = new ContentType(mimeType);
         contentType.CharSet = message.Header.ContentType?.CharSet ?? CharacterEncoding.UTF8.FromCharacterEncoding();
-        message.Header.ContentType = contentType;
-        message.Header.Bag.Add(ORIGINAL_CONTENTTYPE_HEADER, originalContentType.ToString());
 
-        if (output.TryGetBuffer(out var buffer))
-            message.Body = new MessageBody(buffer.AsMemory(), contentType, CharacterEncoding.Raw);
-        else
-            message.Body = new MessageBody(output.ToArray(), contentType, CharacterEncoding.Raw);
+        var body = output.TryGetBuffer(out var buffer)
+            ? new MessageBody(buffer.AsMemory(), contentType, CharacterEncoding.Raw)
+            : new MessageBody(output.ToArray(), contentType, CharacterEncoding.Raw);
+
+        message.Header.Bag.Add(ORIGINAL_CONTENTTYPE_HEADER, originalContentType.ToString());
+        message.Header.ContentType = contentType;
+        message.Body = body;
 
         return message;
     }
@@ -166,7 +167,8 @@ public class CompressPayloadTransformer : IAmAMessageTransform, IAmAMessageTrans
         else
             message.Body = new MessageBody(output.ToArray(), contentType);
 
-        message.Header.ContentType = contentType;
+        message.Header.ContentType = message.Body.ContentType!;
+        message.Header.Bag.Remove(ORIGINAL_CONTENTTYPE_HEADER);
 
         return message;
     }
@@ -198,13 +200,14 @@ public class CompressPayloadTransformer : IAmAMessageTransform, IAmAMessageTrans
 
         var originalContentType = message.Header.ContentType ?? new ContentType(MediaTypeNames.Text.Plain);
         var contentType = new ContentType(mimeType);
-        message.Header.ContentType = contentType;
-        message.Header.Bag.Add(ORIGINAL_CONTENTTYPE_HEADER, originalContentType.ToString());
 
-        if (output.TryGetBuffer(out var buffer))
-            message.Body = new MessageBody(buffer.AsMemory(), contentType, CharacterEncoding.Raw);
-        else
-            message.Body = new MessageBody(output.ToArray(), contentType, CharacterEncoding.Raw);
+        var body = output.TryGetBuffer(out var buffer)
+            ? new MessageBody(buffer.AsMemory(), contentType, CharacterEncoding.Raw)
+            : new MessageBody(output.ToArray(), contentType, CharacterEncoding.Raw);
+
+        message.Header.Bag.Add(ORIGINAL_CONTENTTYPE_HEADER, originalContentType.ToString());
+        message.Header.ContentType = contentType;
+        message.Body = body;
 
         return message;
     }
@@ -237,7 +240,8 @@ public class CompressPayloadTransformer : IAmAMessageTransform, IAmAMessageTrans
         else
             message.Body = new MessageBody(output.ToArray(), contentType);
 
-        message.Header.ContentType = contentType;
+        message.Header.ContentType = message.Body.ContentType!;
+        message.Header.Bag.Remove(ORIGINAL_CONTENTTYPE_HEADER);
 
         return message;
     }
@@ -298,18 +302,18 @@ public class CompressPayloadTransformer : IAmAMessageTransform, IAmAMessageTrans
         return _compressionMethod switch
         {
 #if NETSTANDARD2_0
-            CompressionMethod.GZip => message.Header.ContentType.ToString() == "application/gzip" &&
+            CompressionMethod.GZip => message.Header.ContentType.MediaType == "application/gzip" &&
                                       span.Length >= 2 &&
                                       (span[0] | (span[1] << 8)) == GZIP_LEAD_BYTES,
 #else
-            CompressionMethod.GZip => message.Header.ContentType.ToString() == "application/gzip" &&
+            CompressionMethod.GZip => message.Header.ContentType.MediaType == "application/gzip" &&
                                       span.Length >= 2 &&
                                       BitConverter.ToUInt16(span) == GZIP_LEAD_BYTES,
 #endif
-            CompressionMethod.Zlib => message.Header.ContentType.ToString() == "application/deflate" &&
+            CompressionMethod.Zlib => message.Header.ContentType.MediaType == "application/deflate" &&
                                       span.Length >= 1 &&
                                       span[0] == ZLIB_LEAD_BYTE,
-            CompressionMethod.Brotli => message.Header.ContentType.ToString() == "application/br",
+            CompressionMethod.Brotli => message.Header.ContentType.MediaType == "application/br",
             _ => false
         };
     }

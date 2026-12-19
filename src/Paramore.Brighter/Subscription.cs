@@ -34,6 +34,10 @@ namespace Paramore.Brighter
     /// </summary>
     public class Subscription
     {
+        /// <summary>Configures how the gateway maps metadata on incoming messages.</summary>
+        /// <value>The <see cref="WireMessageMapping"/> to apply, or <see langword="null"/> to skip the mapping rules.</value>
+        public virtual WireMessageMapping? WireMapping { get; set; }
+
         /// <summary>
         /// How many messages do we store in the channel at any one time. When we read from a broker we need to balance
         /// supporting fairness amongst multiple consuming threads (if any) and latency from reading from the broker
@@ -81,7 +85,11 @@ namespace Paramore.Brighter
         /// A typical strategy is to use the <see cref="MessageHeader"/> to read the Cloud Event Type and use that to look up the <see cref="Type"/>.
         /// We default to a Datatype Channel, where the <see cref="RequestType"/> is the type of the <see cref="IRequest"/> that the channel will read.
         /// </summary>
-        /// <remarks>We recommend using a RequestType channel, as it is operationally easier to reason about, but we support other strategies if needed</remarks>
+        /// <remarks>
+        /// The mapped request must implement <see cref="ICommand"/> or <see cref="IEvent"/>. Its runtime type
+        /// determines whether the message pump sends to one handler or publishes to subscribers.
+        /// We recommend using a RequestType channel, as it is operationally easier to reason about, but we support other strategies if needed.
+        /// </remarks>
         public Func<Message, Type> MapRequestType { get; set; } 
 
         /// <summary>

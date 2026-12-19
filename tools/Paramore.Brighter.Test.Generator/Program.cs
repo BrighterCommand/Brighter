@@ -1,4 +1,4 @@
-﻿#region Licence
+#region Licence
 
 /* The MIT License (MIT)
 Copyright © 2014 Ian Cooper <ian_hammond_cooper@yahoo.co.uk>
@@ -27,7 +27,6 @@ using System;
 using System.CommandLine;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Test.Generator.Configuration;
 using Paramore.Brighter.Test.Generator.Generators;
@@ -38,12 +37,12 @@ var logger = factory.CreateLogger<Program>();
 var configurationFileOptions = new Option<string>("--file")
 {
     Description = "Path to the test configuration JSON file",
-    DefaultValueFactory = _ => "test-configuration.json",
+    DefaultValueFactory = _ => TestConfigurationLoader.ConfigurationFileName,
     Required = false,
 };
 
 var command = new RootCommand(
-    "Generates test code for Brighter shared and outbox components from a configuration file"
+    "Generates test code for Brighter shared, inbox, outbox, and messaging gateway components from a configuration file"
 );
 command.Options.Add(configurationFileOptions);
 
@@ -70,8 +69,10 @@ if (!File.Exists(configurationFile))
 
 try
 {
-    await using var fs = File.OpenRead(configurationFile);
-    var configuration = JsonSerializer.Deserialize<TestConfiguration>(fs);
+    var configuration = TestConfigurationLoader.Load(
+        configurationFile,
+        defaultDestinationFolder: Directory.GetCurrentDirectory()
+    );
     if (configuration == null)
     {
         logger.LogCritical(
@@ -81,19 +82,20 @@ try
         return -1;
     }
 
-    if (string.IsNullOrEmpty(configuration.DestinationFolder))
-    {
-        configuration.DestinationFolder = Directory.GetCurrentDirectory();
-        logger.LogInformation(
-            "No destination folder specified, going to use {Folder}",
-            configuration.DestinationFolder
-        );
-    }
+    logger.LogInformation(
+        "Generating into {Folder}",
+        configuration.DestinationFolder
+    );
 
     await new SharedGenerator(factory.CreateLogger<SharedGenerator>()).GenerateAsync(configuration);
+    await new InboxGenerator(factory.CreateLogger<InboxGenerator>()).GenerateAsync(configuration);
     await new OutboxGenerator(factory.CreateLogger<OutboxGenerator>()).GenerateAsync(configuration);
+    await new TrippedTopicStoreGenerator(factory.CreateLogger<TrippedTopicStoreGenerator>()).GenerateAsync(configuration);
     await new MessagingGatewayGenerator(
         factory.CreateLogger<MessagingGatewayGenerator>()
+    ).GenerateAsync(configuration);
+    await new GatewayConformanceGenerator(
+        factory.CreateLogger<GatewayConformanceGenerator>()
     ).GenerateAsync(configuration);
 
     return 0;

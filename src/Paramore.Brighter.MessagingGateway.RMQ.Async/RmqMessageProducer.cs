@@ -46,7 +46,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Async;
 /// The <see cref="RmqMessageProducer"/> is used by a client to talk to a server and abstracts the infrastructure for inter-process communication away from clients.
 /// It handles subscription establishment, request sending and error handling
 /// </summary>
-public partial class RmqMessageProducer : RmqMessageGateway, IAmAMessageProducerSync, IAmAMessageProducerAsync, ISupportPublishConfirmation
+public partial class RmqMessageProducer : RmqMessageGateway, IAmAMessageProducerSync, IAmAMessageProducerAsync, ISupportPublishConfirmation, ISupportPublishConfirmationAsync, IAmAMessageRequeueSchedulerSync, IAmAMessageRequeueSchedulerAsync
 {
     private readonly InstrumentationOptions _instrumentationOptions;
     private static readonly ILogger s_logger = ApplicationLogging.CreateLogger<RmqMessageProducer>();
@@ -57,8 +57,12 @@ public partial class RmqMessageProducer : RmqMessageGateway, IAmAMessageProducer
     private const int DefaultActiveSendsShutdownTimeoutMs = 5000;
 
     private RmqPublication _publication;
+    private readonly Lazy<RetryPublisher> _retryPublisher;
     private readonly Dictionary<ulong, PendingConfirmation> _pendingConfirmations = new();
     private readonly object _stateLock = new();
+    // The channel our confirm handlers are attached to. The gateway replaces a closed channel in place,
+    // so compare by reference, not null, to notice a new channel and move the handlers to it.
+    private IChannel? _confirmChannel;
     private readonly int _waitForConfirmsTimeOutInMilliseconds;
     private TaskCompletionSource<bool> _activeSendsCompleted = NewCompletedTaskCompletionSource();
     private TaskCompletionSource<bool> _publisherConfirmationsCompleted = NewCompletedTaskCompletionSource();
@@ -66,12 +70,26 @@ public partial class RmqMessageProducer : RmqMessageGateway, IAmAMessageProducer
     // The base guard separately protects channel and pool cleanup after producer shutdown.
     private int _activeSends;
     private int _disposed;
+    // Confirmations whose broker ack has arrived but whose awaited callbacks are still running.
+    // Guarded by _stateLock; _publisherConfirmationsCompleted only completes when both the pending
+    // dictionary and this counter are drained, so disposal waits for the full confirmation pipeline.
+    private int _inFlightConfirmationCallbacks;
+    private event Func<PublishConfirmationResult, Task>? _onMessagePublishedAsync;
 
     /// <summary>
     /// Action taken when a message is published, following receipt of a confirmation from the broker
     /// see https://www.rabbitmq.com/blog/2011/02/10/introducing-publisher-confirms#how-confirms-work for more
     /// </summary>
     public event Action<PublishConfirmationResult>? OnMessagePublished;
+
+    /// <inheritdoc cref="ISupportPublishConfirmationAsync.UseAsyncPublishConfirmation"/>
+    bool ISupportPublishConfirmationAsync.UseAsyncPublishConfirmation => true;
+
+    event Func<PublishConfirmationResult, Task> ISupportPublishConfirmationAsync.OnMessagePublishedAsync
+    {
+        add => _onMessagePublishedAsync += value;
+        remove => _onMessagePublishedAsync -= value;
+    }
 
     /// <summary>
     /// The publication configuration for this producer
@@ -114,8 +132,23 @@ public partial class RmqMessageProducer : RmqMessageGateway, IAmAMessageProducer
     public RmqMessageProducer(RmqMessagingGatewayConnection connection, RmqPublication? publication)
         : base(connection)
     {
+        _retryPublisher = new Lazy<RetryPublisher>(() => new RetryPublisher(connection));
         _publication = publication ?? new RmqPublication { MakeChannels = OnMissingChannel.Create };
         _waitForConfirmsTimeOutInMilliseconds = _publication.WaitForConfirmsTimeOutInMilliseconds;
+    }
+
+    /// <inheritdoc />
+    public void Requeue(Message message, ChannelName destination, TimeSpan delay)
+        => BrighterAsyncContext.Run(() => RequeueAsync(message, destination, delay));
+
+    /// <inheritdoc />
+    public Task RequeueAsync(Message message, ChannelName destination, TimeSpan delay, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var store = Connection.PublishFromOutboxAsync;
+        return store != null
+            ? store(message, destination, delay, SendAsync, cancellationToken)
+            : SendAsync(RmqRetry.Create(message, destination, delay, Connection.RequeueTopologyPrefix), cancellationToken);
     }
 
     /// <summary>
@@ -132,18 +165,12 @@ public partial class RmqMessageProducer : RmqMessageGateway, IAmAMessageProducer
     /// <returns>Task.</returns>
     public void SendWithDelay(Message message, TimeSpan? delay = null) => BrighterAsyncContext.Run(() => SendWithDelayAsync(message, delay, false));
 
-    /// <summary>
-    /// Sends the specified message
-    /// NOTE: RMQ's client has no async support, so this is not actually async and will block whilst it sends 
-    /// </summary>
-    /// <param name="message"></param>
-    /// <param name="cancellationToken">Pass a cancellation token to kill the send operation</param>
-    /// <returns></returns>
-    public async Task SendAsync(Message message, CancellationToken cancellationToken = default) => await SendWithDelayAsync(message, null, cancellationToken);
+    /// <inheritdoc />
+    public Task SendAsync(Message message, CancellationToken cancellationToken = default) => SendWithDelayAsync(message, null, cancellationToken);
 
     /// <inheritdoc />
-    public async Task SendWithDelayAsync(Message message, TimeSpan? delay, CancellationToken cancellationToken = default)
-        => await SendWithDelayAsync(message, delay, true, cancellationToken);
+    public Task SendWithDelayAsync(Message message, TimeSpan? delay, CancellationToken cancellationToken = default)
+        => SendWithDelayAsync(message, delay, true, cancellationToken);
     
     private async Task SendWithDelayAsync(Message message, TimeSpan? delay, bool useSchedulerAsync, CancellationToken cancellationToken = default)
     {
@@ -158,25 +185,31 @@ public partial class RmqMessageProducer : RmqMessageGateway, IAmAMessageProducer
         // Tracks the publish sequence we have registered for confirmation. Cleared once the publish succeeds
         // (broker takes ownership of the ack) or once we have explicitly removed the orphan in the catch path.
         ulong? pendingDeliveryTag = null;
+        PendingConfirmation? pendingConfirmation = null;
 
         try
         {
             if (Connection.Exchange is null) throw new ConfigurationException("RmqMessageProducer: Exchange is not set");
             if (Connection.AmpqUri is null) throw new ConfigurationException("RmqMessageProducer: Broker URL is not set");
 
+            if (RmqRetry.IsRetry(message))
+            {
+                message.Persist = true;
+                BrighterTracer.WriteProducerEvent(Span, MessagingSystem.RabbitMQ, message, _instrumentationOptions);
+                await _retryPublisher.Value.PublishAsync(message, _publication, cancellationToken);
+                await NotifyConfirmationAsync(new PublishConfirmationResult(true, message.Id, message.Header.Topic, publishContext));
+                return;
+            }
+
             delay ??= TimeSpan.Zero;
 
             Log.PreparingToSendAsync(s_logger, Connection.Exchange.Name);
 
-            var channelInitialized = Channel is not null;
             await EnsureBrokerAsync(makeExchange: _publication.MakeChannels, cancellationToken: cancellationToken);
 
-            if (Channel is null) throw new ChannelFailureException($"RmqMessageProducer: Channel is not set for {_publication.Topic}");
-            if (!channelInitialized)
-            {
-                Channel.BasicAcksAsync += OnPublishSucceeded;
-                Channel.BasicNacksAsync += OnPublishFailed;
-            }
+            var channel = Channel;
+            if (channel is null) throw new ChannelFailureException($"RmqMessageProducer: Channel is not set for {_publication.Topic}");
+            ListenForConfirmsOnChannel(channel);
 
             message.Persist = Connection.PersistMessages;
 
@@ -185,46 +218,40 @@ public partial class RmqMessageProducer : RmqMessageGateway, IAmAMessageProducer
             Log.PublishingMessageAsync(s_logger, Connection.Exchange.Name, Connection.AmpqUri.GetSanitizedUri(), delay.Value.TotalMilliseconds,
                 message.Header.Topic.Value, message.Persist, message.Id.Value, message.Body.Value);
 
-            if (PublishesOnChannel(delay.Value))
+            if (delay == TimeSpan.Zero)
             {
-                var rmqMessagePublisher = new RmqMessagePublisher(Channel, Connection);
-                var deliveryTag = await Channel.GetNextPublishSequenceNumberAsync(cancellationToken);
-                AddPendingConfirmation(deliveryTag, new PendingConfirmation(message.Id, message.Header.Topic, publishContext));
+                var rmqMessagePublisher = new RmqMessagePublisher(channel, Connection, _publication.MapToWire, _publication.WireMapping);
+                var deliveryTag = await channel.GetNextPublishSequenceNumberAsync(cancellationToken);
+                pendingConfirmation = new PendingConfirmation(message.Id, message.Header.Topic, publishContext);
+                RecordPendingConfirmation(deliveryTag, pendingConfirmation);
                 pendingDeliveryTag = deliveryTag;
-                await rmqMessagePublisher.PublishMessageAsync(message, delay.Value, cancellationToken);
+                await rmqMessagePublisher.PublishMessageAsync(message, cancellationToken);
                 // Publish succeeded; the broker now owns the confirmation and will ack/nack via the handler.
                 pendingDeliveryTag = null;
             }
-            else if (useSchedulerAsync)
+            else if (useSchedulerAsync && Scheduler is IAmAMessageSchedulerAsync schedulerAsync)
             {
-                var schedulerAsync = (IAmAMessageSchedulerAsync)Scheduler!;
                 await schedulerAsync.ScheduleAsync(message, delay.Value, cancellationToken);
             }
-            else
+            else if (!useSchedulerAsync && Scheduler is IAmAMessageSchedulerSync schedulerSync)
             {
-                var schedulerSync = (IAmAMessageSchedulerSync)Scheduler!;
                 schedulerSync.Schedule(message, delay.Value);
             }
+            else
+                throw new ConfigurationException("Delayed RabbitMQ publishing requires a compatible message scheduler.");
 
             Log.PublishedMessageAsync(s_logger, Connection.Exchange.Name, Connection.AmpqUri.GetSanitizedUri(), delay,
                 message.Header.Topic.Value, message.Persist, message.Id.Value,
                 JsonSerializer.Serialize(message, JsonSerialisationOptions.Options), DateTime.UtcNow);
         }
-        catch (IOException io)
+        catch (IOException io) when (!RmqRetry.IsRetry(message))
         {
             Log.ErrorTalkingToSocketAsync(s_logger, io, Connection.AmpqUri!.GetSanitizedUri());
             ClearPendingConfirmations();
             // ClearPendingConfirmations removed the orphan; suppress the per-tag cleanup in finally.
             pendingDeliveryTag = null;
-            // Capture the failed channel before reset; otherwise the detach fires on the recovered channel
-            // and the next send loses confirm tracking.
-            var failedChannel = Channel;
             await ResetConnectionToBrokerAsync(cancellationToken);
-            if (failedChannel is not null)
-            {
-                failedChannel.BasicAcksAsync -= OnPublishSucceeded;
-                failedChannel.BasicNacksAsync -= OnPublishFailed;
-            }
+            DetachPublisherConfirmHandlers();
             throw new ChannelFailureException("Error talking to the broker, see inner exception for details", io);
         }
         finally
@@ -233,7 +260,7 @@ public partial class RmqMessageProducer : RmqMessageGateway, IAmAMessageProducer
             // the registered tag in flight without a corresponding broker ack — remove it so disposal does
             // not block waiting on a confirmation that will never arrive.
             if (pendingDeliveryTag.HasValue)
-                RemovePendingConfirmations(pendingDeliveryTag.Value, multiple: false);
+                RemoveOwnPendingConfirmation(pendingDeliveryTag.Value, pendingConfirmation!);
 
             CompleteSend();
         }
@@ -243,46 +270,67 @@ public partial class RmqMessageProducer : RmqMessageGateway, IAmAMessageProducer
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
 
-        WaitForActiveSends();
-        WaitForPendingPublisherConfirmations();
-        DetachPublisherConfirmHandlers();
-
-        var channel = Channel;
-        if (channel is not null)
+        try
         {
-            BrighterAsyncContext.Run(async () =>
-            {
-                await channel.AbortAsync();
-                await channel.DisposeAsync();
-            });
-            // The base dispose still removes the pooled connection; the producer has already disposed the channel.
-            Channel = null;
+            WaitForActiveSends();
+            WaitForPendingPublisherConfirmations();
+            DetachPublisherConfirmHandlers();
+            BrighterAsyncContext.Run(DisposeChannelAsync);
         }
-
-        base.Dispose();
-        // Explicit for symmetry with DisposeAsync; base.Dispose() also suppresses, so this is defensive.
-        GC.SuppressFinalize(this);
+        finally
+        {
+            try
+            {
+                if (_retryPublisher.IsValueCreated)
+                    _retryPublisher.Value.Dispose();
+            }
+            finally
+            {
+                base.Dispose();
+            }
+        }
     }
 
     public sealed override async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
 
-        await WaitForActiveSendsAsync();
-        await WaitForPendingPublisherConfirmationsAsync();
-        DetachPublisherConfirmHandlers();
+        try
+        {
+            await WaitForActiveSendsAsync();
+            await WaitForPendingPublisherConfirmationsAsync();
+            DetachPublisherConfirmHandlers();
+            await DisposeChannelAsync();
+        }
+        finally
+        {
+            try
+            {
+                if (_retryPublisher.IsValueCreated)
+                    await _retryPublisher.Value.DisposeAsync();
+            }
+            finally
+            {
+                await base.DisposeAsync();
+            }
+        }
+    }
 
+    private async Task DisposeChannelAsync()
+    {
         var channel = Channel;
-        if (channel is not null)
+        // The base class must release the connection even if this channel's cleanup fails.
+        Channel = null;
+        if (channel is null) return;
+
+        try
         {
             await channel.AbortAsync();
-            await channel.DisposeAsync();
-            // The base async dispose still removes the pooled connection; the producer has already disposed the channel.
-            Channel = null;
         }
-
-        await base.DisposeAsync();
-        GC.SuppressFinalize(this);
+        finally
+        {
+            await channel.DisposeAsync();
+        }
     }
 
     private void BeginSend()
@@ -368,7 +416,11 @@ public partial class RmqMessageProducer : RmqMessageGateway, IAmAMessageProducer
         // and drained active sends, so the producer send path cannot replace Channel while this snapshot is taken.
         lock (_stateLock)
         {
-            if (Channel is not { IsOpen: true } || _pendingConfirmations.Count == 0)
+            // Broker acks need an open channel to arrive; in-flight callbacks (ack received, awaited
+            // handler still running) complete regardless of channel state, so wait for those even
+            // when the channel has closed.
+            var brokerAcksOutstanding = Channel is { IsOpen: true } && _pendingConfirmations.Count > 0;
+            if (!brokerAcksOutstanding && _inFlightConfirmationCallbacks == 0)
                 return;
 
             if (waitMilliseconds == 0)
@@ -388,25 +440,45 @@ public partial class RmqMessageProducer : RmqMessageGateway, IAmAMessageProducer
         }
 
         int pendingConfirmations;
+        int inFlightCallbacks;
         lock (_stateLock)
         {
             pendingConfirmations = _pendingConfirmations.Count;
+            inFlightCallbacks = _inFlightConfirmationCallbacks;
         }
 
-        if (pendingConfirmations == 0)
-            return;
+        if (pendingConfirmations > 0)
+            Log.FailedToAwaitPublisherConfirms(s_logger, pendingConfirmations, waitMilliseconds);
 
-        Log.FailedToAwaitPublisherConfirms(s_logger, pendingConfirmations, waitMilliseconds);
+        if (inFlightCallbacks > 0)
+            Log.FailedToAwaitConfirmationCallbacks(s_logger, inFlightCallbacks, waitMilliseconds);
     }
 
-    private void AddPendingConfirmation(ulong deliveryTag, PendingConfirmation confirmation)
+    // A tag already pending cannot be attributed to either message, so neither is recorded; the Outbox resends both.
+    private void RecordPendingConfirmation(ulong deliveryTag, PendingConfirmation confirmation)
     {
         lock (_stateLock)
         {
-            if (_pendingConfirmations.Count == 0)
+            // Reset only when the previous drain fully completed; replacing a still-pending source
+            // would orphan a waiter that captured the old Task (its completion would never fire).
+            if (_publisherConfirmationsCompleted.Task.IsCompleted)
                 _publisherConfirmationsCompleted = NewPendingTaskCompletionSource();
 
-            _pendingConfirmations[deliveryTag] = confirmation;
+            if (_pendingConfirmations.Remove(deliveryTag))
+                CompleteConfirmationsIfDrainedLocked();
+            else
+                _pendingConfirmations.Add(deliveryTag, confirmation);
+        }
+    }
+
+    private void RemoveOwnPendingConfirmation(ulong deliveryTag, PendingConfirmation confirmation)
+    {
+        lock (_stateLock)
+        {
+            if (_pendingConfirmations.TryGetValue(deliveryTag, out var pending) && ReferenceEquals(pending, confirmation))
+                _pendingConfirmations.Remove(deliveryTag);
+
+            CompleteConfirmationsIfDrainedLocked();
         }
     }
 
@@ -415,13 +487,32 @@ public partial class RmqMessageProducer : RmqMessageGateway, IAmAMessageProducer
         lock (_stateLock)
         {
             _pendingConfirmations.Clear();
-            _publisherConfirmationsCompleted.TrySetResult(true);
+            CompleteConfirmationsIfDrainedLocked();
         }
     }
 
-    private bool PublishesOnChannel(TimeSpan delay) => delay == TimeSpan.Zero || DelaySupported || Scheduler == null;
+    // Callers must hold _stateLock.
+    private void CompleteConfirmationsIfDrainedLocked()
+    {
+        if (_pendingConfirmations.Count == 0 && _inFlightConfirmationCallbacks == 0)
+            _publisherConfirmationsCompleted.TrySetResult(true);
+    }
 
-    private IReadOnlyCollection<PendingConfirmation> RemovePendingConfirmations(ulong deliveryTag, bool multiple)
+    private void EndConfirmationCallback()
+    {
+        lock (_stateLock)
+        {
+            // An unbalanced decrement would drive the count negative and the drain TCS would never
+            // complete; assert loudly in debug builds and refuse to go below zero in release.
+            Debug.Assert(_inFlightConfirmationCallbacks > 0, "EndConfirmationCallback called without a matching beginCallbacks removal");
+            if (_inFlightConfirmationCallbacks > 0)
+                _inFlightConfirmationCallbacks--;
+
+            CompleteConfirmationsIfDrainedLocked();
+        }
+    }
+
+    private IReadOnlyCollection<PendingConfirmation> RemovePendingConfirmations(ulong deliveryTag, bool multiple, bool beginCallbacks)
     {
         lock (_stateLock)
         {
@@ -435,8 +526,13 @@ public partial class RmqMessageProducer : RmqMessageGateway, IAmAMessageProducer
 
             var confirmations = RemoveConfirmationsLocked(deliveryTagsToRemove);
 
-            if (_pendingConfirmations.Count == 0)
-                _publisherConfirmationsCompleted.TrySetResult(true);
+            // The ack/nack handlers raise a callback per removed confirmation; keep the drain TCS
+            // pending until each one calls EndConfirmationCallback. The orphan-cleanup path in
+            // SendWithDelayAsync raises no callbacks, so it leaves beginCallbacks false.
+            if (beginCallbacks)
+                _inFlightConfirmationCallbacks += confirmations.Count;
+
+            CompleteConfirmationsIfDrainedLocked();
 
             return confirmations;
         }
@@ -472,32 +568,109 @@ public partial class RmqMessageProducer : RmqMessageGateway, IAmAMessageProducer
     private static TaskCompletionSource<bool> NewPendingTaskCompletionSource()
         => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    private void ListenForConfirmsOnChannel(IChannel channel)
+    {
+        lock (_stateLock)
+        {
+            if (ReferenceEquals(channel, _confirmChannel)) return;
+
+            DetachPublisherConfirmHandlers();
+            ClearPendingConfirmations();
+            channel.BasicAcksAsync += OnPublishSucceeded;
+            channel.BasicNacksAsync += OnPublishFailed;
+            _confirmChannel = channel;
+        }
+    }
+
     private void DetachPublisherConfirmHandlers()
     {
-        Channel?.BasicAcksAsync -= OnPublishSucceeded;
-        Channel?.BasicNacksAsync -= OnPublishFailed;
+        lock (_stateLock)
+        {
+            if (_confirmChannel is null) return;
+
+            _confirmChannel.BasicAcksAsync -= OnPublishSucceeded;
+            _confirmChannel.BasicNacksAsync -= OnPublishFailed;
+            _confirmChannel = null;
+        }
     }
 
-    private Task OnPublishFailed(object sender, BasicNackEventArgs e)
+    private Task OnPublishFailed(object sender, BasicNackEventArgs e) => SettleConfirmationsAsync(e.DeliveryTag, e.Multiple, success: false);
+
+    private Task OnPublishSucceeded(object sender, BasicAckEventArgs e) => SettleConfirmationsAsync(e.DeliveryTag, e.Multiple, success: true);
+
+    private async Task SettleConfirmationsAsync(ulong deliveryTag, bool multiple, bool success)
     {
-        foreach (var confirmation in RemovePendingConfirmations(e.DeliveryTag, e.Multiple))
+        // Raise the whole batch concurrently, then await it: a multiple-ack's callbacks (each an
+        // Outbox mark-dispatched) overlap rather than serializing on the channel's ack-dispatch
+        // loop, while awaiting the batch preserves backpressure on that loop.
+        var raiseTasks = new List<Task>();
+        foreach (var confirmation in RemovePendingConfirmations(deliveryTag, multiple, beginCallbacks: true))
         {
-            OnMessagePublished?.Invoke(new PublishConfirmationResult(false, confirmation.MessageId, confirmation.Topic, confirmation.Context));
-            Log.FailedToPublishMessageAsync(s_logger, confirmation.MessageId.Value);
+            if (success)
+                Log.PublishedMessage(s_logger, confirmation.MessageId.Value);
+            else
+                Log.FailedToPublishMessageAsync(s_logger, confirmation.MessageId.Value);
+
+            raiseTasks.Add(RaiseConfirmationCallbacksAsync(new PublishConfirmationResult(success, confirmation.MessageId, confirmation.Topic, confirmation.Context)));
         }
 
-        return Task.CompletedTask;
+        await Task.WhenAll(raiseTasks);
     }
 
-    private Task OnPublishSucceeded(object sender, BasicAckEventArgs e)
+    private async Task RaiseConfirmationCallbacksAsync(PublishConfirmationResult result)
     {
-        foreach (var confirmation in RemovePendingConfirmations(e.DeliveryTag, e.Multiple))
+        try
         {
-            OnMessagePublished?.Invoke(new PublishConfirmationResult(true, confirmation.MessageId, confirmation.Topic, confirmation.Context));
-            Log.PublishedMessage(s_logger, confirmation.MessageId.Value);
+            await NotifyConfirmationAsync(result);
         }
+        finally
+        {
+            EndConfirmationCallback();
+        }
+    }
 
-        return Task.CompletedTask;
+    private async Task NotifyConfirmationAsync(PublishConfirmationResult result)
+    {
+        // A subscriber fault must not abort the other confirmations in the batch or fault the
+        // ack-dispatch loop, and the in-flight counter must be released on every path or disposal
+        // would hang.
+        try
+        {
+            OnMessagePublished?.Invoke(result);
+            await _onMessagePublishedAsync.InvokeAllAsync(result);
+        }
+        catch (Exception ex)
+        {
+            Log.ConfirmationCallbackFault(s_logger, result.MessageId.Value, ex);
+        }
+    }
+
+    // The v7 client correlates mandatory returns, nacks and acks for BasicPublishAsync. Keep its
+    // sequence space separate from the event-based confirmations of concurrent ordinary sends.
+    private sealed class RetryPublisher(RmqMessagingGatewayConnection connection) : RmqMessageGateway(connection)
+    {
+        private readonly SemaphoreSlim _publishLock = new(1, 1);
+
+        internal async Task PublishAsync(Message retry, RmqPublication publication, CancellationToken cancellationToken)
+        {
+            await _publishLock.WaitAsync(cancellationToken);
+            try
+            {
+                await EnsureBrokerAsync(makeExchange: OnMissingChannel.Assume, cancellationToken: cancellationToken);
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                deadline.CancelAfter(TimeSpan.FromSeconds(Connection.ContinuationTimeout));
+                var publisher = new RmqMessagePublisher(Channel!, Connection, publication.MapToWire, publication.WireMapping);
+                await publisher.PublishMessageAsync(retry, cancellationToken: deadline.Token, mandatory: true);
+            }
+            catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new ChannelFailureException("RabbitMQ did not confirm routing the retry before the timeout.", ex);
+            }
+            finally
+            {
+                _publishLock.Release();
+            }
+        }
     }
 
     private static partial class Log
@@ -525,6 +698,12 @@ public partial class RmqMessageProducer : RmqMessageGateway, IAmAMessageProducer
 
         [LoggerMessage(LogLevel.Information, "Published message: {MessageId}")]
         public static partial void PublishedMessage(ILogger logger, string messageId);
+
+        [LoggerMessage(LogLevel.Warning, "Failed to await {CallbackCount} confirmation callbacks after {TimeoutMs}ms when shutting down")]
+        public static partial void FailedToAwaitConfirmationCallbacks(ILogger logger, int callbackCount, int timeoutMs);
+
+        [LoggerMessage(LogLevel.Warning, "Confirmation callback for message {MessageId} faulted; remaining confirmations continue")]
+        public static partial void ConfirmationCallbackFault(ILogger logger, string messageId, Exception exception);
     }
 }
 
@@ -537,5 +716,5 @@ public partial class RmqMessageProducer : RmqMessageGateway, IAmAMessageProducer
 /// <param name="MessageId">The id of the published message.</param>
 /// <param name="Topic">The wire topic the message was published to (<c>message.Header.Topic</c>).</param>
 /// <param name="Context">The publish span context captured at send time, used to link the settle span; null when no <see cref="Activity"/> was active.</param>
-internal readonly record struct PendingConfirmation(Id MessageId, RoutingKey Topic, ActivityContext? Context);
+internal sealed record PendingConfirmation(Id MessageId, RoutingKey Topic, ActivityContext? Context);
 

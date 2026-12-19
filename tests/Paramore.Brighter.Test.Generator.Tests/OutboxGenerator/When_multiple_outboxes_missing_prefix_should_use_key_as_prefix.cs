@@ -48,8 +48,15 @@ public class WhenMultipleOutboxesMissingPrefixShouldUseKeyAsPrefix : IDisposable
         // Act
         await generator.GenerateAsync(configuration);
 
-        // Assert - prefix should be derived from key
-        Assert.Equal(".SqlServer", configuration.Outboxes["SqlServer"].Prefix);
+        // Assert
+        // The generator does not write per-render values back onto the configuration, so assert on a
+        // named generated file; an enumeration's order is the filesystem's choice.
+        var syncFolder = Path.Combine(_testDirectory, "Outbox", "SqlServer", "Generated", "Sync");
+        Assert.True(Directory.Exists(syncFolder), $"Expected the key to name the folder: {syncFolder}");
+
+        var generated = File.ReadAllText(Path.Combine(syncFolder,
+            "When_Adding_A_Message_It_Should_Be_Stored_With_All_Properties.cs"));
+        Assert.Contains(".SqlServer.Sync;", generated);
     }
 
     public void Dispose()

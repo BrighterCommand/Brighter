@@ -10,7 +10,7 @@ using Xunit;
 namespace Paramore.Brighter.Gcp.Tests.Spanner.BoxProvisioning;
 
 [Trait("Category", "Spanner")]
-[Collection("SpannerBoxProvisioning")]
+[Collection("Spanner")]
 [Trait("Category", "Spanner")]
 public class When_spanner_outbox_provisioner_finds_existing_table_without_history_it_should_bootstrap : IAsyncLifetime
 {
@@ -37,7 +37,7 @@ public class When_spanner_outbox_provisioner_finds_existing_table_without_histor
     [Fact]
     public async Task Should_bootstrap_with_synthetic_history()
     {
-        // Arrange — create outbox table directly (simulating pre-migration install)
+        // Arrange
         using (var setupConn = CreateConnection())
         {
             await setupConn.OpenAsync();

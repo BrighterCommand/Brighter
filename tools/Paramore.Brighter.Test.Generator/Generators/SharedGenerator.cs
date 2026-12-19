@@ -23,7 +23,7 @@ THE SOFTWARE. */
 
 #endregion
 
-using System.Threading.Tasks;
+using System.Collections.Generic;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Test.Generator.Configuration;
 
@@ -36,24 +36,10 @@ namespace Paramore.Brighter.Test.Generator.Generators;
 /// <param name="logger">The logger instance used for diagnostic output during generation.</param>
 public class SharedGenerator(ILogger<SharedGenerator> logger) : BaseGenerator(logger)
 {
-    /// <summary>
-    /// Generates shared test infrastructure files, applying default values for
-    /// <see cref="TestConfiguration.MessageBuilder"/> and <see cref="TestConfiguration.MessageAssertion"/> when not specified.
-    /// </summary>
-    /// <param name="configuration">The root test configuration containing shared settings and destination folder.</param>
-    public async Task GenerateAsync(TestConfiguration configuration)
+    /// <inheritdoc />
+    protected override IReadOnlyList<GenerationSuite> Suites(TestConfiguration configuration)
     {
-        if (string.IsNullOrEmpty(configuration.MessageBuilder))
-        {
-            configuration.MessageBuilder = "DefaultMessageBuilder";
-        }
-
-        if (string.IsNullOrEmpty(configuration.MessageAssertion))
-        {
-            configuration.MessageAssertion = "DefaultMessageAssertion";
-        }
-
-        logger.LogInformation("Generating shared class for testing");
-        await GenerateAsync(configuration, "", "", configuration);
+        logger.LogInformation("Describing shared test infrastructure");
+        return [new GenerationSuite("", "", configuration)];
     }
 }

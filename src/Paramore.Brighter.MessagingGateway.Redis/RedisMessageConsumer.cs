@@ -32,12 +32,16 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.JsonConverters;
 using Paramore.Brighter.Logging;
+using Paramore.Brighter.Observability;
 using ServiceStack.Redis;
 
 namespace Paramore.Brighter.MessagingGateway.Redis
 {
-    public partial class RedisMessageConsumer : RedisMessageGateway, IAmAMessageConsumerSync, IAmAMessageConsumerAsync
+    public partial class RedisMessageConsumer : RedisMessageGateway, IAmAMessageConsumerSync, IAmAMessageConsumerAsync, IHaveAMessagingSystem
     {
+        /// <inheritdoc />
+        public MessagingSystem MessagingSystem => MessagingSystem.Redis;
+
         
         /* see RedisMessageProducer to understand how we are using a dynamic recipient list model with Redis */
 
@@ -54,6 +58,11 @@ namespace Paramore.Brighter.MessagingGateway.Redis
         private object? _requeueProducerLock;
 
         private readonly Dictionary<string, string> _inflight = new();
+        internal Subscription? WireSubscription { get; set; }
+        private RedisSubscription? Subscription => WireSubscription as RedisSubscription;
+
+        private bool HasWireMapping => WireSubscription?.WireMapping != null || Subscription?.MapFromWire != null || Subscription?.MapToWire != null;
+
         private Lazy<RedisMessageProducer?>? _deadLetterProducer;
         private Lazy<RedisMessageProducer?>? _invalidMessageProducer;
 
@@ -246,11 +255,13 @@ namespace Paramore.Brighter.MessagingGateway.Redis
                 
                 EnsureConnection(client);
                 (string? msgId, string rawMsg) redisMessage = ReadMessage(client, timeOut.Value);
-                if (redisMessage.msgId == null || string.IsNullOrEmpty(redisMessage.rawMsg))
+                if (redisMessage.msgId == null || redisMessage.rawMsg == null || (redisMessage.rawMsg.Length == 0 && !HasWireMapping))
                     return [];
                 
-                var message = RedisMessageCreator.CreateMessage(redisMessage.rawMsg);
+                var message = Decode(redisMessage.rawMsg, redisMessage.msgId);
+#pragma warning disable CS0618 // Preserve the legacy message type for transport compatibility.
                 if (message.Header.MessageType != MessageType.MT_NONE && message.Header.MessageType != MessageType.MT_UNACCEPTABLE)
+#pragma warning restore CS0618
                 {
                     _inflight.Add(message.Id.Value, redisMessage.msgId);
                 }
@@ -294,12 +305,14 @@ namespace Paramore.Brighter.MessagingGateway.Redis
                 
                 await EnsureConnectionAsync(client);
                 (string? msgId, string rawMsg) redisMessage = await ReadMessageAsync(client, timeOut.Value);
-                if (redisMessage.msgId == null || string.IsNullOrEmpty(redisMessage.rawMsg))
+                if (redisMessage.msgId == null || redisMessage.rawMsg == null || (redisMessage.rawMsg.Length == 0 && !HasWireMapping))
                     return [];
                 
-                var message = RedisMessageCreator.CreateMessage(redisMessage.rawMsg);
+                var message = Decode(redisMessage.rawMsg, redisMessage.msgId);
 
+#pragma warning disable CS0618 // Preserve the legacy message type for transport compatibility.
                 if (message.Header.MessageType != MessageType.MT_NONE && message.Header.MessageType != MessageType.MT_UNACCEPTABLE)
+#pragma warning restore CS0618
                 {
                     _inflight.Add(message.Id.Value, redisMessage.msgId);
                 }
@@ -481,9 +494,10 @@ namespace Paramore.Brighter.MessagingGateway.Redis
 
             if (_inflight.TryGetValue(message.Id.Value, out string? msgId))
             {
-                client.AddItemToList(_queueName, msgId);
-                var redisMsg = CreateRedisMessage(message);
-                StoreMessage(client, redisMsg, long.Parse(msgId));
+                var redisMsg = CreateRedisMessage(message, WireSubscription?.WireMapping, Subscription?.MapToWire, isRequeue: true);
+                var retryId = HasWireMapping ? IncrementMessageCounter(client) : long.Parse(msgId);
+                StoreMessage(client, redisMsg, retryId);
+                client.AddItemToList(_queueName, retryId.ToString(CultureInfo.InvariantCulture));
                 _inflight.Remove(message.Id.Value);
                 return true;
             }
@@ -535,9 +549,10 @@ namespace Paramore.Brighter.MessagingGateway.Redis
 
             if (_inflight.TryGetValue(message.Id.Value, out string? msgId))
             {
-                await client.AddItemToListAsync(_queueName, msgId, cancellationToken);
-                var redisMsg = CreateRedisMessage(message);
-                await StoreMessageAsync(client, redisMsg, long.Parse(msgId));
+                var redisMsg = CreateRedisMessage(message, WireSubscription?.WireMapping, Subscription?.MapToWire, isRequeue: true);
+                var retryId = HasWireMapping ? await IncrementMessageCounterAsync(client, cancellationToken) : long.Parse(msgId);
+                await StoreMessageAsync(client, redisMsg, retryId);
+                await client.AddItemToListAsync(_queueName, retryId.ToString(CultureInfo.InvariantCulture), cancellationToken);
                 _inflight.Remove(message.Id.Value);
                 return true;
             }
@@ -548,12 +563,39 @@ namespace Paramore.Brighter.MessagingGateway.Redis
             }
         }
         
+        private Message Decode(string wire, string? messageId)
+        {
+            var normalize = Subscription?.MapFromWire;
+            var plan = WireSubscription?.WireMapping;
+            if (normalize is null && plan == null)
+                return RedisMessageCreator.CreateMessage(wire);
+
+            var deliveryId = string.IsNullOrEmpty(messageId) ? null : new Id($"{Topic.Value}/{messageId}");
+
+            try
+            {
+                var envelope = normalize == null ? wire : normalize(wire)
+                    ?? throw new InvalidOperationException("MapFromWire must return a Redis message envelope.");
+                var message = JsonWireMessage.Read(envelope, Topic, plan, raw => RedisMessageCreator.CreateMessage(raw, plan), deliveryId);
+#pragma warning disable CS0618 // The Redis decoder signals a malformed envelope with a no-op message.
+                if (message.Header.MessageType == MessageType.MT_NONE)
+#pragma warning restore CS0618
+                    throw new FormatException("The Redis wire mapping returned an invalid envelope.");
+                return message;
+            }
+            catch (Exception exception)
+            {
+                Log.CouldNotMapWireMessage(s_logger, exception, _queueName.Value);
+                return JsonWireMessage.Failure(Topic, new MessageBody(wire), deliveryId);
+            }
+        }
+
         private void EnsureRequeueProducer()
         {
             LazyInitializer.EnsureInitialized(ref _requeueProducer, ref _requeueProducerInitialized,
                 ref _requeueProducerLock, () => new RedisMessageProducer(
                     _redisConfiguration,
-                    new RedisMessagePublication { Topic = Topic })
+                    new RedisMessagePublication { Topic = Topic, WireMapping = WireSubscription?.WireMapping, MapToWire = Subscription?.MapToWire })
                 {
                     Scheduler = _scheduler
                 });
@@ -595,7 +637,9 @@ namespace Paramore.Brighter.MessagingGateway.Redis
         {
             message.Header.Bag["originalTopic"] = message.Header.Topic.Value;
             message.Header.Bag["rejectionTimestamp"] = DateTimeOffset.UtcNow.ToString("o");
+#pragma warning disable CS0618 // Preserve the legacy message type for transport compatibility.
             message.Header.Bag["originalMessageType"] = message.Header.MessageType.ToString();
+#pragma warning restore CS0618
 
             if (reason == null) return;
 
@@ -735,6 +779,9 @@ namespace Paramore.Brighter.MessagingGateway.Redis
 
         private static partial class Log
         {
+            [LoggerMessage(LogLevel.Warning, "Could not map the incoming Redis payload from queue {Queue}")]
+            public static partial void CouldNotMapWireMessage(ILogger logger, Exception exception, string queue);
+
             [LoggerMessage(LogLevel.Information, "RedisMessageConsumer: Acknowledging message {Id}")]
             public static partial void AcknowledgingMessage(ILogger logger, string id);
 

@@ -100,10 +100,11 @@ public partial class ChannelFactory : AwsMessagingGateway, IAmAChannelFactory
                             throw new ConfigurationException(
                                 "We expect an SqsSubscription or SqsSubscription<T> as a parameter");
 
+            DeliveryBudgetDiagnostics.WarnIfUnenforceable(subscription);
 
             var isFifo = _subscription.QueueAttributes.Type == SqsType.Fifo;
             var queueName = _subscription.ChannelName.Value.ToValidSQSQueueName(isFifo);
-            
+
             //on assume, don't try to create the queue or topic, just return a channel
             if (_subscription.MakeChannels == OnMissingChannel.Assume)
                 return new ChannelAsync(
@@ -128,7 +129,8 @@ public partial class ChannelFactory : AwsMessagingGateway, IAmAChannelFactory
             var routingKey = RoutingKey.Empty;
             if (_subscription.ChannelType == ChannelType.PubSub)
                 routingKey = await EnsureSubscriptionAsync(
-                    isFifo, 
+                    //name the topic by its own type: a FIFO topic can feed a Standard queue
+                    _subscription.TopicAttributes?.Type == SqsType.Fifo,
                     queueUrl, 
                     _subscription.RoutingKey,
                     _subscription.FindTopicBy,
@@ -210,6 +212,8 @@ public partial class ChannelFactory : AwsMessagingGateway, IAmAChannelFactory
                             throw new ConfigurationException(
                                 "We expect an SqsSubscription or SqsSubscription<T> as a parameter");
 
+            DeliveryBudgetDiagnostics.WarnIfUnenforceable(subscription);
+
             var isFifo = _subscription.QueueAttributes.Type == SqsType.Fifo;
             var queueName = _subscription.ChannelName.Value.ToValidSQSQueueName(isFifo);
             
@@ -236,7 +240,8 @@ public partial class ChannelFactory : AwsMessagingGateway, IAmAChannelFactory
             var routingKey = RoutingKey.Empty;
             if (_subscription.ChannelType == ChannelType.PubSub)
                 routingKey = await EnsureSubscriptionAsync(
-                    isFifo, 
+                    //name the topic by its own type: a FIFO topic can feed a Standard queue
+                    _subscription.TopicAttributes?.Type == SqsType.Fifo,
                     queueUrl, 
                     _subscription.RoutingKey,
                     _subscription.FindTopicBy,

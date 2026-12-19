@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(cat:*), Bash(test:*), Bash(touch:*), Bash(ls:*), Bash(echo:*), Bash(grep:*), Bash(git diff:*), Bash(git log:*), Bash(git status:*), Bash(git rev-parse:*), Bash(git merge-base:*), Bash(git show:*), Read, Write, Glob, Grep, Agent, AskUserQuestion
+allowed-tools: Bash(dotnet run .claude/commands/spec/resolve_route.cs -- specs/:*), Bash(cat:*), Bash(test:*), Bash(touch:*), Bash(ls:*), Bash(echo:*), Bash(grep:*), Bash(mkdir:*), Bash(npx:*), Bash(python3:*), Bash(git diff:*), Bash(git log:*), Bash(git status:*), Bash(git rev-parse:*), Bash(git merge-base:*), Bash(git show:*), Read, Write, Glob, Grep, Agent, AskUserQuestion
 description: Review current specification phase (requirements, design, tasks, or code)
 argument-hint: [requirements|design [adr-number]|tasks|code [base-ref]] [threshold]
 ---
@@ -18,21 +18,32 @@ Current spec directory: specs/
 
 ### Step 1: Parse Arguments and Determine What to Review
 
-Read `specs/.current-spec` to determine the active specification directory.
+Resolve the route first. `{command}` is `/spec:review`.
 
-**Error handling**: If `.current-spec` does not exist, tell the user to run `/spec:new` first and stop. If the spec directory doesn't exist, tell the user and stop. If the document for the requested phase doesn't exist (e.g., no `requirements.md`), tell the user to run the appropriate creation command first (e.g., `/spec:requirements`) and stop. Do NOT launch the sub-agent with missing documents.
+<!-- routing-text:route-instructions:begin -->
+Run `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --current`. If the exit status is not `0`, or standard output has no line beginning `route-report: `, or the JSON after that prefix on the last such line does not parse, stop. Print `{command} could not run the route resolver (.claude/commands/spec/resolve_route.cs): {state}. This is a tooling fault, not a fault in the spec — re-run after restoring the script.` Create or modify no file. Otherwise hold that JSON object as the route report. If `stop` is not `null`, print `stop.message` and stop, creating or modifying no file.
+<!-- routing-text:route-instructions:end -->
+
+The active specification directory is the report's `spec`. Never read the approval marker files yourself, and never fall back to them: the route report is the only source of the spec's flow, steps and next step.
+
+**Error handling**: If the document for the requested phase doesn't exist (e.g., no `requirements.md`), tell the user to run the appropriate creation command first (e.g., `/spec:requirements`) and stop. Do NOT launch the sub-agent with missing documents.
 
 Parse $ARGUMENTS:
 - Extract **phase**: first word — `requirements`, `design`, `tasks`, or `code`
 - Extract **adr-number**: for `design` phase, a zero-padded 4-digit number (e.g., `0053`). **Precedence rule**: a 4-digit zero-padded number is ALWAYS an ADR number, never a threshold.
 - Extract **base-ref**: for `code` phase, a token starting with `--base=` (e.g., `--base=origin/master`). Default base is `master`.
 - Extract **threshold**: any other numeric value (default: **60**)
-- If phase is empty: auto-detect. Check approval markers in order: `.requirements-approved`, `.design-approved`, `.tasks-approved`. The first missing marker is the phase to review. If all three are approved, default to `code` (review the implementation against the approved specs). If no branch is checked out or there is no diff vs. base, tell the user there is nothing to review and suggest `/spec:status`.
+- If phase is empty: take it from the route report's `next`.
+  - If `next.step` is `null`, every step is approved: the phase is `code` (review the implementation against the approved specs). If no branch is checked out or there is no diff vs. base, tell the user there is nothing to review and suggest `/spec:status`.
+  - Otherwise, if `known_kinds` has an entry for `next.kind`, the phase is `next.kind`.
+  - Otherwise stop and create or modify no file. Print the Step with no review criteria template, with `{marker_writer}` as the `marker_writer` of the `steps` entry named `next.step`.
+- If phase is given: `code` is always accepted. Any other phase is accepted only when `known_kinds` has a non-`null` entry for it. Otherwise stop and create or modify no file. Print the Phase not on the route template, then the next-step line.
+- When `known_kinds.requirements` is `null`, print the No requirements step template as a note before the review, and apply no FR criteria: do not read `requirements.md`, and leave out every criterion in Step 4 that grades against FRs or `requirements.md`.
 
 **Approved phase warning**: If the user explicitly requests review of an already-approved phase, note this in the sub-agent prompt and include a note in the output: "This phase is already approved. Findings are informational — consider whether any warrant re-opening the phase." (Not applicable to `code` — code is never "approved" by the spec system.)
 
 Examples:
-- `/spec:review` → auto-detect phase, threshold 60
+- `/spec:review` → phase from `next.kind`, threshold 60
 - `/spec:review requirements` → review requirements, threshold 60
 - `/spec:review requirements 70` → review requirements, threshold 70
 - `/spec:review design 0053` → review ADR 0053, threshold 60
@@ -54,11 +65,18 @@ Read ALL documents the sub-agent will need. The sub-agent gets a clean context �
 **For design review:**
 - Read `specs/{current-spec}/.adr-list` to find ADRs
 - Read each ADR from `docs/adr/{filename}` (or just the specified one)
-- Read `specs/{current-spec}/requirements.md` (for cross-referencing)
+- Read `specs/{current-spec}/requirements.md` (for cross-referencing), only when `known_kinds.requirements` is not `null`
+- Pass the path to `.agent_instructions/documentation.md` — § *Architecture Decision Records* is
+  the canonical skeleton, readability rules, diagram rules and pre-commit checks that the
+  *Structure and Readability* criteria in Step 4 grade against, and § *Writing tone for design
+  documents* is the tone contract. The sub-agent reads it itself.
+- **Even when reviewing a single ADR, read the whole `.adr-list` set.** Two of the design criteria
+  — the sibling map and the unifying sentence — are properties of the set, not of one file, and
+  cannot be judged from one ADR alone.
 
 **For tasks review:**
 - Read `specs/{current-spec}/tasks.md`
-- Read `specs/{current-spec}/requirements.md` (for cross-referencing)
+- Read `specs/{current-spec}/requirements.md` (for cross-referencing), only when `known_kinds.requirements` is not `null`
 - Read `specs/{current-spec}/.adr-list` and each ADR (for cross-referencing)
 
 **For code review:**
@@ -68,7 +86,7 @@ Read ALL documents the sub-agent will need. The sub-agent gets a clean context �
 - Run `git log --oneline {base-ref}..HEAD` to get the commit list.
 - Run `git status --porcelain` to check for uncommitted changes (flag in findings if present).
 - If the diff is empty, tell the user there is nothing to review vs. `{base-ref}` and stop.
-- Read `specs/{current-spec}/requirements.md`, all ADRs from `.adr-list`, and `specs/{current-spec}/tasks.md`. These are the contracts the code must satisfy.
+- Read `specs/{current-spec}/requirements.md` (only when `known_kinds.requirements` is not `null`), all ADRs from `.adr-list`, and `specs/{current-spec}/tasks.md`. These are the contracts the code must satisfy.
 - Read `.agent_instructions/code_style.md`, `.agent_instructions/testing.md`, and `.agent_instructions/design_principles.md` if they exist — these encode project conventions the sub-agent must check against.
 - The sub-agent itself will use `Bash(git diff:* / git show:*)`, `Read`, `Glob`, and `Grep` to pull specific file-level diffs and surrounding context. Do NOT attempt to inline the full diff in the sub-agent prompt — pass the file list, commit list, stats, and base ref, and let the sub-agent drill in where it needs to.
 
@@ -87,9 +105,9 @@ Review is reasoning-heavy work, so it uses opus per the model policy (see
 
 **For requirements reviews**: Include the full text of the document in the sub-agent prompt. If the document is very large (you couldn't read it in one Read call), pass the file path instead and instruct the sub-agent to read it.
 
-**For design and tasks reviews**: Tell the sub-agent the file paths to read — it should read the files itself. This handles large documents (ADRs can be very long) and allows the sub-agent to verify codebase references. Include the requirements.md text in the prompt for cross-referencing (or the file path if it's also large).
+**For design and tasks reviews**: Tell the sub-agent the file paths to read — it should read the files itself. This handles large documents (ADRs can be very long) and allows the sub-agent to verify codebase references. When `known_kinds.requirements` is not `null`, include the requirements.md text in the prompt for cross-referencing (or the file path if it's also large).
 
-**Sub-agent tool access**: The sub-agent (general-purpose) inherits tool access. For design and tasks reviews it SHOULD use Read, Glob, and Grep to read documents and verify codebase references. For **code** reviews it SHOULD additionally use `Bash(git diff:* / git show:* / git log:*)` to pull file-level diffs on demand. The sub-agent should NOT write the findings file — it should return the findings as text. The main agent writes the file after validating the output (see Step 6).
+**Sub-agent tool access**: The sub-agent (general-purpose) inherits tool access. For design and tasks reviews it SHOULD use Read, Glob, and Grep to read documents and verify codebase references. For **design** reviews it SHOULD additionally use `Bash` to run the diagram render check and the escaped-markdown grep in the *Diagrams* criteria — those are verifications, not judgements, and a review that skips them has not checked the one class of defect that is invisible to a careful read. For **code** reviews it SHOULD additionally use `Bash(git diff:* / git show:* / git log:*)` to pull file-level diffs on demand. The sub-agent should NOT write the findings file — it should return the findings as text. The main agent writes the file after validating the output (see Step 6).
 
 **Code review sub-agent prompt must additionally include:**
 - The resolved base ref, the commit list, and the `git diff --stat` output
@@ -148,6 +166,12 @@ You are a skeptical reviewer. Assume the requirements have problems — your job
 - Are ACs written in Given/When/Then or equivalent testable format?
 - Are there FRs without corresponding ACs? (List them specifically.)
 
+**Declaration Form:**
+- Is every numbered requirement declared with the bold lead-in form (`**FR-3 — …**`,
+  `- **NFR-1 — …**`), never as a heading (`#### FR-3: …`) or a numbered-list item
+  (`1. **FR-3** — …`)? `/spec:show-me` does not recognise either of those two forms — flag
+  any requirement declared that way.
+
 ---
 
 #### Design (ADR) Review Criteria
@@ -166,7 +190,7 @@ You are a skeptical reviewer. Assume the design has problems — your job is to 
 - Are consequences (both positive AND negative) documented honestly? Designs with only positive consequences are suspicious.
 - Are alternatives listed with genuine rationale for rejection? (Not strawman alternatives.)
 
-**Connection to Requirements:**
+**Connection to Requirements** (leave this group out when `known_kinds.requirements` is `null`):
 - Does the ADR reference specific requirements (FR-N) it addresses?
 - Are there requirements that this ADR should address but doesn't mention?
 - Does the design introduce scope beyond what the requirements ask for?
@@ -177,10 +201,77 @@ You are a skeptical reviewer. Assume the design has problems — your job is to 
 - Are there "the system will handle this" hand-waves?
 - Is the ADR focused on ONE architectural decision, or does it try to cover too much?
 
+**Structure and Readability:**
+
+An ADR that is correct and unreadable has failed. Its primary audience is a human reviewer six
+months from now reading for the *why* of a behaviour — behaviour endures, structure changes under
+refactoring. Grade against `.agent_instructions/documentation.md` § *ADR structure* and
+§ *ADR readability*:
+
+- **Headings.** Do they match the canonical skeleton — same wording, same order, same nesting
+  level as the sibling ADRs? Heading drift is what makes a corpus unnavigable, and an ADR that
+  invents its own section names or nests them one level off its siblings is a finding even when
+  every word of its content is right.
+- **Behaviour before structure.** Does the Decision open with `### The mechanism, end to end`
+  (what happens, in what order) before `### Where the pieces live` (which assemblies) before the
+  signatures? An ADR whose Decision opens with an interface declaration has it backwards.
+- **The opening.** Does Context open in plain language a user would recognise, or does it name
+  four interfaces before the reader knows what the problem is?
+- **Orientation first.** Does each section lead with the artefact that orients — a table, a
+  diagram, a contract — and then read the consequences off it? Or does it make the reader assemble
+  the picture from paragraphs and only then show them the diagram?
+- **The roles table.** Is there a `#### The roles, and what each is responsible for` table with
+  **knowing** / **doing** / **deciding** stereotypes? If it is absent, or its rows are types rather
+  than roles, Responsibility-Driven Design was applied to the review and not to the design.
+- **Citation density.** Are `file:line` references concentrated in `Implementation Approach` and
+  the `Where each type is touched` table? Citations are load-bearing for an implementor and pure
+  noise inside an argument — a forces bullet carrying three of them is a finding.
+- **What is unchanged.** Does `Where each type is touched` close by naming the types deliberately
+  *not* touched, so a reviewer does not read an omission as an oversight?
+- **One decision.** Can the ADR state its unifying rule in one sentence? If that takes a paragraph,
+  suspect it is more than one decision and say so.
+
+**Diagrams — verify these actively, do not eyeball them:**
+
+- **Render every mermaid block.** Extract each to its own `.mmd` file under the scratchpad and run
+  `npx -y -p @mermaid-js/mermaid-cli@11 mmdc -i diagram.mmd -o diagram.svg`. A non-zero exit or a
+  missing `.svg` is a **defect in the ADR** — report it at High or above. Roughly one diagram in
+  six fails on first draft, and a broken diagram looks perfectly fine in a read-through. If the
+  render cannot run at all (no network for `npx`), say so in the findings rather than reporting the
+  diagrams as verified.
+- The three traps that produce a clean-looking, non-rendering diagram: **`;` is a statement
+  separator in `sequenceDiagram`**; **`<` or `>` in a label** is eaten as HTML, so `Lease<T>` loses
+  its type parameter; **HTML entities** (`&lt;`, `&gt;`, `&amp;`) break the escaped-markdown check.
+- **Escaped markdown**: `grep -c '&lt;\|&gt;\|&amp;' docs/adr/{file}.md` must be `0`.
+- **Is any flowchart carrying more than about four decision points?** That renders as an unreadable
+  column with edges spanning its whole height. It should be a decision-ladder table — one row per
+  situation, in evaluation order. A diagram can parse cleanly and still be unreadable, so render
+  the most complex one to PNG (`-o diagram.png -w 1600 -b white`) and look at it.
+
+**Writing tone** (§ *Writing tone for design documents*):
+
+- Does the ADR reference **participants in the authoring conversation** — "at the user's
+  direction", "the user explicitly chose", "per the user's feedback" — rather than durable
+  artefacts like requirement ids, other ADRs or code locations? This is a real defect that has
+  survived into an Accepted ADR in this repo, so check for it rather than assuming it away.
+- Does it reference **ephemeral state** — `PROMPT.md`, the current spec phase, unresolved review
+  back-and-forth? Either the substance is folded in or the sentence goes.
+
 **Cross-Reference (when reviewing all ADRs):**
 - Do the ADRs collectively cover all the requirements?
 - Are there gaps — requirements that no ADR addresses?
 - Are there contradictions between ADRs?
+- **Does every ADR in the set carry `### Where this ADR sits`, and is every table complete?** ADRs
+  are written one at a time, so an earlier ADR's map goes stale the moment the next one lands —
+  check each table lists *every* ADR in the set, with that file's own row bolded and marked
+  *(this one)*. A map that is right for the newest ADR and stale for the rest is worse than no map.
+- **Is the unifying sentence stated identically across the siblings that apply it**, or has it been
+  paraphrased into three not-quite-equivalent versions?
+- **Release Notes Coverage.** Does the ADR set (or any ADR in it) record, in its `## Consequences`,
+  a change that breaks an existing behaviour or interface? If so, does `release_notes.md` carry a
+  section marked for this spec (a `### … (spec {NNNN})` heading immediately followed by
+  `<!-- spec: {this spec's directory name} -->`)? A breaking change with no such marked section is
+  a finding — recommend running `/spec:write_release_notes`.
 
 ---
 
@@ -195,7 +286,7 @@ You are a skeptical reviewer. Assume the task list has problems — your job is 
 
 **Test-First Framing:**
 - Does every behavioral task (not tidy/structural) follow the pattern: write test → get approval → implement → refactor?
-- Does each TEST task specify a `/test-first` command?
+- Does each TEST task specify a `/tdd:test-first` command?
 - Are there implementation tasks without corresponding test tasks?
 - Does each test target a single behavior? (Not "test the whole feature".)
 
@@ -211,9 +302,14 @@ You are a skeptical reviewer. Assume the task list has problems — your job is 
 - Could any task be broken into smaller, independently verifiable pieces?
 
 **Coverage Cross-Reference:**
-- Map each FR from requirements.md to tasks. Are there FRs with no corresponding task? LIST THEM.
+- Map each FR from requirements.md to tasks (leave this out when `known_kinds.requirements` is `null`). Are there FRs with no corresponding task? LIST THEM.
 - Map each ADR decision to tasks. Are there design decisions with no implementation task? LIST THEM.
 - Are there tasks that don't trace back to any requirement or design decision? (Scope creep.)
+
+**Task-Type Tag Form:**
+- Does every task checkbox open its bold lead-in with the tag first (`**STRUCTURAL: T1.2 —
+  …**`), never the task id first (`**T1.2 — STRUCTURAL: …**`)? `/spec:show-me` counts a
+  tag-second lead-in as `untagged` — flag any checkbox that drifts, outside a *DO NOT* block.
 
 ---
 
@@ -228,8 +324,8 @@ You are a skeptical, **adversarial** reviewer. Your job is to find problems, not
 Every finding MUST cite concrete evidence: a file path, a line range, a diff hunk, or a spec section. No vibes.
 
 **Requirement & ADR Fidelity (highest priority):**
-- For each FR-N in requirements.md, locate where it is implemented in the diff. If you cannot find it, that is a finding (High or Critical depending on FR importance).
-- For each AC, locate a test that asserts it. If the AC is satisfied by a unit test where the spec implies integration, downgrade trust and flag it.
+- When `known_kinds.requirements` is not `null`: for each FR-N in requirements.md, locate where it is implemented in the diff. If you cannot find it, that is a finding (High or Critical depending on FR importance).
+- When `known_kinds.requirements` is not `null`: for each AC, locate a test that asserts it. If the AC is satisfied by a unit test where the spec implies integration, downgrade trust and flag it.
 - For each ADR decision, locate the corresponding code. Flag any deviation where the code does something different from the ADR without a documented reason.
 - Flag scope creep: changed files or new abstractions that don't trace back to any FR, AC, or ADR decision.
 - Flag scope holes: tasks in `tasks.md` marked done but with no visible code.
@@ -257,7 +353,8 @@ Every finding MUST cite concrete evidence: a file path, a line range, a diff hun
 - Primary constructors for new classes (project default)
 - `Async` suffix on async methods; `ValueTask` vs `Task` consistency with surrounding code
 - Nullability annotations consistent with the file's existing style
-- XML doc comments on public APIs (project requires them)
+- XML doc comments on public APIs (project requires them), and not on internal/private members
+- Comments follow `.agent_instructions/documentation.md` § *Comments in Code*: no comments inside method bodies (beyond `//Arrange` `//Act` `//Assert` and suppression reasons), no issue/PR/spec references, no change history or reviewer notes. A violation is a finding; suggest `/refactor:tidy-comments`
 - No dead code, speculative abstractions, or commented-out blocks
 - No mixing of structural and behavioral changes in the same commit (tidy-first rule)
 
@@ -336,6 +433,14 @@ Upward calibration (don't under-score):
 - A requirement that two developers would implement differently IS High (70+), even if each interpretation seems reasonable.
 - A task list that omits a design decision from the ADR IS High (70+) — that's a coverage gap that could cause the feature to ship incomplete.
 - A file path reference in an ADR that doesn't exist in the codebase IS at least Medium-High (65-75) — it misleads anyone reading the ADR.
+- **A mermaid diagram that does not render IS High (70-85)** — it is a broken artefact that reads as perfectly fine, so nothing else will catch it before it ships.
+- **An ADR that references a participant in the authoring conversation** ("at the user's direction", "the user explicitly chose") **IS Medium-High (65-75)** — it fails the document's only audience, and once the ADR is Accepted the sentence tends to stay.
+- **A stale `### Where this ADR sits` map** — one that omits a sibling added after it was written — **IS Medium-High (60-75)**. A reader who finds a map stale once stops trusting every other map in the corpus.
+
+Calibrating the structure criteria specifically — they are about navigability, not conformity:
+- Heading **order or nesting level** drifting from the siblings is Medium-High (60-75): it breaks the reader's ability to navigate the next ADR using what they learned on this one.
+- Heading **wording** differing slightly while order and nesting are right is Low-Medium (35-55).
+- **Do not demand an artefact where there is nothing to put in it.** An ADR that genuinely introduces no new roles — a pure ordering, timing or naming decision — needs no roles table, and a missing one there is Low or no finding at all. The same goes for a diagram on an ADR whose decision has no sequence and no layering. Report the *absence of orientation*, not the absence of a specific heading.
 
 General:
 - Reserve Critical (90+) for contradictions, factually broken references, or requirements/designs that are impossible to implement as written.
@@ -358,20 +463,76 @@ After the sub-agent returns:
    - If counts are wrong, fix them before writing
 
 2. **Write the findings file** to `specs/{current-spec}/review-{phase}.md` using the validated output. For the `code` phase the file is `specs/{current-spec}/review-code.md`.
+   The file is **untracked working state** (gitignored by `specs/**/review-*.md`): it records one review pass, not a decision, so do not stage or commit it. Stage a spec's files by name, never `git add specs/{current-spec}/`.
 
 3. **Present a summary to the user** in the conversation:
    - Verdict (PASS / NEEDS WORK)
    - Count of findings by severity
    - List just the title and score of each finding at or above threshold
    - Path to the findings file for full details
-   - For `requirements`/`design`/`tasks`: remind the user to use `/spec:approve {phase}` when ready, or iterate and re-run `/spec:review {phase}`.
+   - For `requirements`/`design`/`tasks`: print the next-step line, built from `next` in the route report, and remind the user they can work the findings (Step 8) and re-run `/spec:review {phase}`.
    - For `code`: remind the user that `code` has no approval marker — fix findings, commit, and re-run `/spec:review code` until clean. When clean, the next step is commit/push/PR.
 
 ### Step 7: Spec Status
 
 Display overall spec status:
 - Spec directory: `specs/{current-spec}`
-- Requirements: Approved / In Progress
-- Design: {X} ADRs ({Y} approved, {Z} proposed)
-- Tasks: Approved / In Progress / Not Started
+- One line per entry of the route report's `steps`: the step's `name`, its `kind`, and `approved` or `not approved`. For a step of kind `design`, add the ADR count ({X} ADRs, {Y} approved, {Z} proposed)
 - Code: Reviewed at {commit sha} / Not reviewed (code is "reviewed" if `review-code.md` exists; include its verdict and the commit sha at the top of HEAD when the review was run)
+
+### Step 8: Working the Findings — Fix Issues, Not Lines
+
+This step is not part of the review. It applies whenever the findings of a `requirements`, `design`
+or `tasks` review are worked, in this session or a later one, and it runs only when the user asks
+for them to be addressed.
+
+**Why it exists.** A finding quotes one sentence, but the concept that sentence states is usually
+stated in several places: a definition, an FR, an NFR, a constraint, Out of Scope, one or more ACs,
+a worked example, and, for a design, sibling ADRs. Editing only the quoted sentence leaves the other
+places saying the old thing, so the fix becomes a new contradiction. The next pass then finds it,
+often scored *higher* than the original finding, because a contradiction outranks a vagueness.
+Fixing lines instead of issues is how a review loop stops converging.
+
+1. **Name the issue, not the sentence.** For each finding being worked, write down in a few words
+   the concept it is about: "who may add a release-notes marker", not "line 121". Findings that
+   turn out to be about the same concept are worked together.
+2. **Find every statement of the concept.** Grep the whole document with several search terms, not
+   only the words the finding quoted. For a design, grep every ADR in `.adr-list` and
+   `requirements.md` too. Check Definitions, FRs, NFRs, Constraints, Out of Scope, the ACs and any
+   worked examples. List the sites before editing any of them.
+3. **Edit every site together**, so the concept is stated one way everywhere. When a fix needs a
+   choice, prefer the option that does not contradict a rule stated elsewhere. If every option
+   does, or the choice is the owner's, ask the user before editing.
+4. **Re-sweep the old phrasings.** Grep for the wording you replaced and read every hit. Fix any
+   survivor that is now false.
+5. **Run a quick contradiction check before committing.** Launch a sub-agent
+   (`general-purpose`, `model: "opus"`, forbidden to ask the user anything or to write files). Give
+   it the diff of the edit, the findings file and the list of concepts touched. Its job is narrow
+   and is not a re-review of the document. For each concept it:
+   - greps every statement of the concept;
+   - reports any sentence, edited or untouched, that now disagrees with another;
+   - confirms which findings are resolved;
+   - flags new wording that two implementers would read differently.
+
+   Fix anything it scores **≥ 50** before committing, repeating steps 2–4 for that concept. You may
+   fix lower items in the same edit when they sit in a concept already touched.
+6. **Commit, then re-run `/spec:review {phase}`** as the next pass. The commit message names the
+   issues worked, not only the finding numbers.
+
+The templates this command prints:
+
+<!-- routing-text:templates:begin -->
+| Template | Printed by | Text |
+| --- | --- | --- |
+| Next-step line | the closing instructions, `/spec:status`, `/spec:switch`, `/spec:review`'s closing reminder, the route-changed template (0091), `/spec:new`'s post-check (0091), and the three templates below that end in it | ``Next: {next.commands joined with " then "}.``, or ``No next step: the slip is invalid (see violations).`` when `next.commands` is empty. Then ``Unattended: {next.unattended_driver}.`` when it is not `null`, and one ``Optional: {detour.command}, then return to {detour.return_to}.`` for each entry of `next.detours`, in order, all on the same line. With empty `next.commands` there is no driver and no detour |
+| Phase not on the route | `/spec:review` | ``Phase `{phase}` has no step on flow `{flow}`'s route.`` followed by the next-step line |
+| Step with no review criteria | `/spec:review`, with no phase | ``Next step `{next.step}` on flow `{flow}` has no review criteria. Run its marker-writer, `{marker_writer}`.`` |
+| No requirements step | `/spec:review`, as a note before the review | ``Flow `{flow}` has no requirements step, so no FR criteria apply.`` |
+| Template | Printed by | Text |
+| --- | --- | --- |
+| Template | Printed by | Text |
+| --- | --- | --- |
+| Template | Printed by | Text |
+| --- | --- | --- |
+
+<!-- routing-text:templates:end -->

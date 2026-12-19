@@ -5,6 +5,36 @@
 /// </summary>
 public static class HeaderNames
 {
+    internal static readonly (WireField Field, string Name)[] OptionalWireHeaders =
+    [
+        (WireField.CorrelationId, CorrelationId),
+        (WireField.ReplyTo, ReplyTo),
+        (WireField.Subject, Subject),
+        (WireField.DataSchema, DataSchema),
+        (WireField.TraceParent, TraceParent),
+        (WireField.TraceState, TraceState),
+        (WireField.Baggage, Baggage),
+    ];
+
+    internal static void ValidateWireMapping(WireMessageMapping? mapping)
+    {
+        mapping?.Gateway.ValidateHeaders("GcpPubSub", key => key is "ReceiptHandle" or "googclient_deliveryattempt" or HandledCount, RequiredField);
+    }
+
+    private static WireField? RequiredField(string key) => key switch
+    {
+        MessageType => WireField.MessageType,
+        Topic => WireField.Topic,
+        ContentType => WireField.ContentType,
+        PartitionKey => WireField.PartitionKey,
+        Source => WireField.Source,
+        Type => WireField.Type,
+        SpecVersion => WireField.SpecVersion,
+        Id => WireField.MessageId,
+        Timestamp => WireField.TimeStamp,
+        _ => null
+    };
+
     /// <summary>
     /// The message type
     /// </summary>
@@ -81,7 +111,12 @@ public static class HeaderNames
     public const string TraceState = "ce-tracestate";
     
     /// <summary>
-    /// The Baggage 
+    /// The Baggage
     /// </summary>
     public const string Baggage = "ce-baggage";
+
+    /// <summary>
+    /// The partition key
+    /// </summary>
+    public const string PartitionKey = "ce-partitionkey";
 }

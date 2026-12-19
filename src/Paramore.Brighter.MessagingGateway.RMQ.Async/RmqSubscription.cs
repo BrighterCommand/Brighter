@@ -26,8 +26,27 @@ using System;
 
 namespace Paramore.Brighter.MessagingGateway.RMQ.Async
 {
-    public class RmqSubscription : Subscription
+    public class RmqSubscription : Subscription, IUseBrighterInvalidMessageSupport
     {
+
+        /// <inheritdoc/>
+        public override WireMessageMapping? WireMapping
+        {
+            get => base.WireMapping;
+            set
+            {
+                RmqWireMessage.ValidateWireMapping(value);
+                base.WireMapping = value;
+            }
+        }
+
+        /// <summary>Edits the AMQP properties and body in <see cref="RmqWireMessage"/> before Brighter reads them.</summary>
+        /// <value>A delegate returning the <see cref="RmqWireMessage"/> to decode, or <see langword="null"/> to let the gateway read the delivery directly.</value>
+        public Func<RmqWireMessage, RmqWireMessage>? MapFromWire { get; set; }
+
+        /// <summary>Customizes the properties and body when this consumer republishes a retry or an invalid message.</summary>
+        /// <value>A delegate returning the <see cref="RmqWireMessage"/> to send, or <see langword="null"/> to send the message the gateway built.</value>
+        public Func<Message, RmqWireMessage, RmqWireMessage>? MapToWire { get; set; }
 
         /// <summary>
         /// The name of  the queue to send rejects messages to
@@ -38,7 +57,16 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Async
         /// The routing key for dead letter messages
         /// </summary>
         public RoutingKey? DeadLetterRoutingKey { get; }
-        
+
+        /// <summary>
+        /// The routing key for unacceptable messages. When null or empty, rejections use the native dead-letter route.
+        /// </summary>
+        /// <remarks>
+        /// With <see cref="OnMissingChannel.Create"/>, a queue named after this routing key is created and bound
+        /// to the subscription's exchange. Forwarding is confirmed before the original message is acknowledged.
+        /// </remarks>
+        public RoutingKey? InvalidMessageRoutingKey { get; set; }
+
         /// <summary>
         /// Is the channel mirrored across node in the cluster
         /// Required when the API for queue creation in the Message Oriented Middleware needs us to set the value
@@ -86,7 +114,9 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Async
         /// <param name="requeueCount">The number of times you want to requeue a message before dropping it.</param>
         /// <param name="requeueDelay">The delay to the delivery of a requeue message; defaults to 0</param>
         /// <param name="unacceptableMessageLimit">The number of unacceptable messages to handle, before stopping reading from the channel.</param>
-        /// <param name="isDurable">The durability of the queue definition in the broker.</param>
+        /// <param name="isDurable">The durability of the queue definition in the broker; defaults to true.
+        /// RabbitMQ 4.3 deprecates transient non-exclusive queues and refuses to declare them by default, so a
+        /// non-durable queue cannot be created there unless the broker is configured to permit the feature.</param>
         /// <param name="messagePumpType">Is this channel read asynchronously</param>
         /// <param name="channelFactory">The channel factory to create channels for Consumer.</param>
         /// <param name="highAvailability">Should we mirror the queue over multiple nodes</param>
@@ -110,7 +140,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Async
             TimeSpan? requeueDelay = null,
             int unacceptableMessageLimit = 0,
             TimeSpan? unacceptableMessageLimitWindow = null,
-            bool isDurable = false,
+            bool isDurable = true,
             MessagePumpType messagePumpType = MessagePumpType.Unknown,
             IAmAChannelFactory? channelFactory = null,
             bool highAvailability = false,
@@ -149,7 +179,9 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Async
         /// <param name="requeueCount">The number of times you want to requeue a message before dropping it.</param>
         /// <param name="requeueDelay">The number of milliseconds to delay the delivery of a requeue message for.</param>
         /// <param name="unacceptableMessageLimit">The number of unacceptable messages to handle, before stopping reading from the channel.</param>
-        /// <param name="isDurable">The durability of the queue definition in the broker.</param>
+        /// <param name="isDurable">The durability of the queue definition in the broker; defaults to true.
+        /// RabbitMQ 4.3 deprecates transient non-exclusive queues and refuses to declare them by default, so a
+        /// non-durable queue cannot be created there unless the broker is configured to permit the feature.</param>
         /// <param name="messagePumpType">Is this channel read asynchronously</param>
         /// <param name="channelFactory">The channel factory to create channels for Consumer.</param>
         /// <param name="highAvailability">Should we mirror the queue over multiple nodes</param>
@@ -173,7 +205,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Async
             TimeSpan? requeueDelay = null,
             int unacceptableMessageLimit = 0,
             TimeSpan? unacceptableMessageLimitWindow = null,
-            bool isDurable = false,
+            bool isDurable = true,
             MessagePumpType messagePumpType = MessagePumpType.Proactor,
             IAmAChannelFactory? channelFactory = null,
             bool highAvailability = false,

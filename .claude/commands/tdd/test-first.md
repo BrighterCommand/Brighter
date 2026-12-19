@@ -1,16 +1,55 @@
 ---
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash, AskUserQuestion
-description: TDD workflow with mandatory approval before implementation
+description: TDD workflow with an approval gate before implementation (armed by default)
 argument-hint: <behavior description>
 ---
 
 # Test-First Development (TDD with Approval Gate)
 
-You are guiding the user through a Test-Driven Development workflow with a **mandatory approval gate** before implementation.
+You are guiding the user through a Test-Driven Development workflow with an **approval gate** before
+implementation. The gate is **armed by default** — assume it is armed unless a spec command has
+explicitly told you otherwise (see *Review gear*, below).
 
 ## The Behavior to Test
 
 $ARGUMENTS
+
+## Review gear
+
+Which review mode applies is called the **gear** (see
+[ADR 0071](../../../docs/adr/0071-tdd-review-gear.md)):
+
+| Gear | Gate | Meaning |
+|------|------|---------|
+| `review-before` | ✅ armed | Stop after the test and get explicit approval before implementing. **The default.** |
+| `review-after` | ➖ not armed | Write the test, prove RED, then implement without pausing. The user reviews the batch afterwards. |
+
+**This command runs `review-before` unless the invoking command states otherwise in its prompt.**
+
+- Invoked directly by the user (`/tdd:test-first <behavior>`) → **`review-before`**, always. Do **not**
+  read `specs/*/.current-gear` yourself. A standalone run must never inherit a mode it did not ask
+  for from whichever spec happens to be current.
+- Invoked by `/bugfix:test` → **`review-before`**, always. Bugfixes are outside this mechanism.
+- Invoked by `/spec:implement` or `/spec:ralph-implement` → those commands resolve the gear for the
+  spec and the specific task, and pass the result in explicitly. Honour what they pass.
+
+If you are ever unsure which gear applies, it is `review-before`. Fail safe, never fail open.
+The user can shift the gear for a spec with `/spec:gear`.
+
+## What the gear does NOT change
+
+`review-after` removes the **human approval pause** and nothing else. Every one of these holds in
+both gears:
+
+- **RED first.** Write the test and observe it fail *for the right reason* before any production
+  code exists — or, for a characterisation test, under its named mutation (see the RED phase). Ungated is not test-after.
+- **The full regression suite**, not just the new test's own `--filter`.
+- **The two-commit shape**: a `feat:`/`test:` commit for the behaviour, then a separate `docs:`
+  commit for any task-list checkbox.
+- **Every test-authoring convention below**, plus the standing ones in
+  [.agent_instructions/testing.md](../../../.agent_instructions/testing.md): TestDoubles one class
+  per file; a distinct request type per new test double so assembly scans do not collide; new closed
+  generics registered with each test project's logging `Initializer.cs`.
 
 ## Workflow Phases
 
@@ -32,7 +71,14 @@ $ARGUMENTS
 2. Determine which public class/method will provide this behavior
 3. Write the test following the xUnit BDD-style naming
 4. Run the test to verify it fails for the right reason
-5. Show the test code and failure message to the user
+   - **If it passes on first run**, the behaviour already exists. Do not weaken or rewrite the test
+     to force a failure. If the caller (a spec task labelled `CHARACTERISE`) names a **RED
+     mutation**, apply that temporary change to *production* code, confirm the test fails on the
+     assertion it is about, **revert the mutation**, and confirm green — that is RED observed
+     ([ADR 0071](../../../docs/adr/0071-tdd-review-gear.md), *Characterisation amendment*). With no
+     named mutation, stop and report the green test to the user.
+5. Show the test code and failure message to the user (for a characterisation test, the mutation
+   and the failure it produced)
 
 **After writing the test, proceed to the Approval Gate.**
 
@@ -40,12 +86,18 @@ $ARGUMENTS
 
 ### ✅ APPROVAL GATE - User Must Approve Test
 
+**This phase runs when the gear is `review-before` — which is the default, and which you should
+assume unless the invoking command explicitly said `review-after`.**
+
 **CRITICAL: You MUST get explicit user approval before proceeding to implementation.**
 
 Use the AskUserQuestion tool to ask:
 
 ```
 Question: "Should I proceed to implement the code to make this test pass?"
+For a characterisation test (green on arrival, RED observed under a named mutation, mutation
+reverted) there is nothing to implement. Ask instead: "Should I commit this characterisation test?"
+On approval, run the full suite for the affected project(s) and commit the test alone as `test:`.
 Options:
 1. "Yes, implement the code" - Proceed to GREEN phase
 2. "Modify the test first" - User will explain changes needed
@@ -59,11 +111,26 @@ Options:
 
 **Do NOT proceed to implementation without explicit approval.**
 
+#### When the gear is `review-after`
+
+Skip the pause — and **only** the pause. Instead:
+
+1. Confirm you have already proved RED (the test ran and failed for the right reason). If you have
+   not, go back and do it; `review-after` never licenses writing implementation first.
+2. Print one line naming the gear and where it came from, so the run is self-documenting, e.g.
+   `➖ review-after (specs/0027-…/.current-gear, Phase 5) — proceeding to GREEN without pausing`.
+3. Proceed to GREEN.
+
+If anything about the test looks wrong to you — it asserts something the task did not ask for, it
+needs a design decision you cannot make, it duplicates an existing test — **stop and ask anyway**.
+`review-after` is a default for the routine case, not a gag order.
+
 ---
 
 ### 🟢 GREEN Phase - Make Test Pass
 
-**Only execute this phase after receiving approval.**
+**Under `review-before`, only execute this phase after receiving approval.** Under `review-after`,
+proceed once RED is proved.
 
 **Your task:** Write the **minimum code** necessary to make the test pass.
 
@@ -79,7 +146,8 @@ Options:
 **Documentation Requirements** (from [.agent_instructions/documentation.md](../../../.agent_instructions/documentation.md)):
 1. Add XML documentation comments (`///`) for all public members
 2. Use `<summary>`, `<param>`, `<returns>`, `<exception>` tags
-3. Add `<remarks>` for complex implementation details
+3. Add `<remarks>` for notes to the user of a public API — caveats, side effects, implementation details that affect use
+4. No comments inside method bodies (tests may use `//Arrange` `//Act` `//Assert`) — extract a method to express intent instead. No XML docs on non-public members; at most a `//` above the signature when the method is complex or guards against a trap. No issue/spec references, change history or notes to a reviewer. See [documentation.md § Comments in Code](../../../.agent_instructions/documentation.md#comments-in-code)
 
 **Steps:**
 1. Write ONLY the code needed to make this specific test pass
@@ -133,7 +201,9 @@ After completing all phases:
 ## Key Principles
 
 **From testing.md:**
-- The approval step is **MANDATORY** when working with an AI coding assistant
+- The approval step is **armed by default** and is only disarmed by a deliberate, scoped, recorded
+  gear shift (`/spec:gear`) — never by assumption, convenience, or a prose instruction in a scratch
+  file
 - Tests should specify behavior, not implementation details
 - Only write code required by tests - no speculative code
 - Tests should use the Arrange/Act/Assert structure
@@ -156,7 +226,7 @@ After completing all phases:
 ## Example Session
 
 ```
-User: /test-first when an invalid message is received it should be sent to the dead letter queue
+User: /tdd:test-first when an invalid message is received it should be sent to the dead letter queue
 
 🔴 RED: Writing test When_message_is_invalid_should_send_to_dead_letter_queue
 
@@ -198,5 +268,7 @@ Should I commit these changes?
 
 - This workflow enforces the TDD approval requirement from .agent_instructions/testing.md
 - The approval gate ensures the test correctly specifies desired behavior before implementation
+- The gate is armed by default; `/spec:gear` is the only supported way to disarm it, and it does so
+  for one spec (optionally one section of its task list) at a time — see ADR 0071
 - Following this workflow provides scope control and better design
-- You may run `/test-first` multiple times to build up functionality incrementally
+- You may run `/tdd:test-first` multiple times to build up functionality incrementally

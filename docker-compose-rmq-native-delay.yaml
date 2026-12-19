@@ -1,0 +1,16 @@
+services:
+  rabbitmq-native-delay:
+    image: rabbitmq:4.2-management
+    user: rabbitmq
+    ports:
+      - "127.0.0.1:5673:5672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+      # Keep the broken-route recovery test within a few seconds after the binding is restored.
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "-rabbit dead_letter_worker_publisher_confirm_timeout 1000"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 5s
+      timeout: 5s
+      retries: 12

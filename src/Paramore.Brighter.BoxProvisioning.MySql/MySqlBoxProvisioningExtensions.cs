@@ -25,6 +25,7 @@ using System;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Observability;
 
 namespace Paramore.Brighter.BoxProvisioning.MySql;
@@ -41,10 +42,6 @@ public static class MySqlBoxProvisioningExtensions
         this BoxProvisioningOptions options,
         IAmARelationalDatabaseConfiguration configuration)
     {
-        // MigrationLockTimeout is read inside the registration lambda so it stays late-bound:
-        // the configure delegate may set the timeout AFTER calling Add*Outbox/Add*Inbox and
-        // the change still takes effect (registrations only run once the configure delegate
-        // has fully completed inside UseBoxProvisioning).
         options.Add(services =>
         {
             RegisterSharedRoleImpls(services);
@@ -53,13 +50,15 @@ public static class MySqlBoxProvisioningExtensions
             {
                 var catalog = sp.GetRequiredService<MySqlOutboxMigrationCatalog>();
                 var runner = new MySqlBoxMigrationRunner(catalog, configuration, options.MigrationLockTimeout,
+                    logger: sp.GetService<ILogger<MySqlBoxMigrationRunner>>(),
                     tracer: sp.GetService<IAmABrighterTracer>(), scope: options.MigrationHistoryScope);
                 return new MySqlOutboxProvisioner(
                     sp.GetRequiredService<MySqlBoxDetectionHelper>(),
                     catalog,
                     sp.GetRequiredService<MySqlPayloadModeValidator>(),
                     configuration,
-                    runner);
+                    runner,
+                    sp.GetService<ILogger<MySqlOutboxProvisioner>>());
             });
         });
         return options;
@@ -92,13 +91,15 @@ public static class MySqlBoxProvisioningExtensions
                     binaryMessagePayload: binaryMessagePayload);
                 var catalog = sp.GetRequiredService<MySqlOutboxMigrationCatalog>();
                 var runner = new MySqlBoxMigrationRunner(catalog, dbConfig, options.MigrationLockTimeout,
+                    logger: sp.GetService<ILogger<MySqlBoxMigrationRunner>>(),
                     tracer: sp.GetService<IAmABrighterTracer>(), scope: options.MigrationHistoryScope);
                 return new MySqlOutboxProvisioner(
                     sp.GetRequiredService<MySqlBoxDetectionHelper>(),
                     catalog,
                     sp.GetRequiredService<MySqlPayloadModeValidator>(),
                     dbConfig,
-                    runner);
+                    runner,
+                    sp.GetService<ILogger<MySqlOutboxProvisioner>>());
             });
         });
         return options;
@@ -119,13 +120,15 @@ public static class MySqlBoxProvisioningExtensions
             {
                 var catalog = sp.GetRequiredService<MySqlInboxMigrationCatalog>();
                 var runner = new MySqlBoxMigrationRunner(catalog, configuration, options.MigrationLockTimeout,
+                    logger: sp.GetService<ILogger<MySqlBoxMigrationRunner>>(),
                     tracer: sp.GetService<IAmABrighterTracer>(), scope: options.MigrationHistoryScope);
                 return new MySqlInboxProvisioner(
                     sp.GetRequiredService<MySqlBoxDetectionHelper>(),
                     catalog,
                     sp.GetRequiredService<MySqlPayloadModeValidator>(),
                     configuration,
-                    runner);
+                    runner,
+                    sp.GetService<ILogger<MySqlInboxProvisioner>>());
             });
         });
         return options;
@@ -158,23 +161,48 @@ public static class MySqlBoxProvisioningExtensions
                     binaryMessagePayload: binaryMessagePayload);
                 var catalog = sp.GetRequiredService<MySqlInboxMigrationCatalog>();
                 var runner = new MySqlBoxMigrationRunner(catalog, dbConfig, options.MigrationLockTimeout,
+                    logger: sp.GetService<ILogger<MySqlBoxMigrationRunner>>(),
                     tracer: sp.GetService<IAmABrighterTracer>(), scope: options.MigrationHistoryScope);
                 return new MySqlInboxProvisioner(
                     sp.GetRequiredService<MySqlBoxDetectionHelper>(),
                     catalog,
                     sp.GetRequiredService<MySqlPayloadModeValidator>(),
                     dbConfig,
-                    runner);
+                    runner,
+                    sp.GetService<ILogger<MySqlInboxProvisioner>>());
             });
         });
         return options;
     }
 
-    // Detection helper + payload validator are shared across Outbox and Inbox extensions;
-    // TryAddSingleton makes the registration idempotent so calling both Add*Outbox and
-    // Add*Inbox does not produce duplicate singletons. Catalogue registration is per
-    // box-type and lives in the call-site (Outbox catalogue from Add*Outbox; Inbox
-    // catalogue from Add*Inbox) per ADR 0058 §A.4 Alternatives.
+    /// <summary>
+    /// Register provisioning of the MySQL tripped topics table that distributed circuit-breaker
+    /// instances share. Pass the same table name to <c>MySqlTrippedTopicStore</c>.
+    /// </summary>
+    /// <param name="options">The box provisioning options.</param>
+    /// <param name="configuration">Supplies the connection string, and the schema when <paramref name="schemaName"/> is null.</param>
+    /// <param name="tableName">The name of the trip table, at most 43 characters so that the index name <c>idx_{tableName}_EndedAt_TripTime</c> fits MySQL's 64-character limit.</param>
+    /// <param name="schemaName">The schema (database) holding the trip table, or null to use the configuration's schema.</param>
+    public static BoxProvisioningOptions AddMySqlTrippedTopics(
+        this BoxProvisioningOptions options,
+        IAmARelationalDatabaseConfiguration configuration,
+        string tableName = "BrighterTrippedTopics",
+        string? schemaName = null)
+    {
+        options.Add(services =>
+        {
+            RegisterSharedRoleImpls(services);
+            services.AddSingleton<IAmABoxProvisioner>(sp =>
+                TrippedTopicsProvisioner.Create(tableName, schemaName, configuration, effectiveSchema =>
+                    new MySqlBoxMigrationRunner(
+                        new MySqlTrippedTopicsMigrationCatalog(tableName, effectiveSchema),
+                        configuration, options.MigrationLockTimeout,
+                        tracer: sp.GetService<IAmABrighterTracer>(), scope: options.MigrationHistoryScope)));
+        });
+        return options;
+    }
+
+    // Shared by the outbox and inbox registrations; TryAdd makes calling both safe.
     private static void RegisterSharedRoleImpls(IServiceCollection services)
     {
         services.TryAddSingleton<MySqlBoxDetectionHelper>();

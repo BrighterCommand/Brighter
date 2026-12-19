@@ -57,6 +57,7 @@ namespace Paramore.Brighter.Outbox.MsSql
                 [TraceState] NVARCHAR(255) NULL,
                 [Baggage] NVARCHAR(MAX) NULL,
                 [DataRef] NVARCHAR(255) NULL,
+                [CausationId] NVARCHAR(255) NULL,
                 [SpecVersion] NVARCHAR(255) NULL
                 PRIMARY KEY ( [Id] )
             );
@@ -88,6 +89,7 @@ namespace Paramore.Brighter.Outbox.MsSql
                 [TraceState] NVARCHAR(255) NULL,
                 [Baggage] NVARCHAR(MAX) NULL,
                 [DataRef] NVARCHAR(255) NULL,
+                [CausationId] NVARCHAR(255) NULL,
                 [SpecVersion] NVARCHAR(255) NULL
                 PRIMARY KEY ( [Id] )
             );
@@ -112,12 +114,16 @@ namespace Paramore.Brighter.Outbox.MsSql
         /// <param name="schemaName">
         /// Optional MSSQL schema name. When non-null, the emitted DDL schema-qualifies the
         /// table as <c>[schemaName].[outboxTableName]</c>; otherwise the table is emitted
-        /// unqualified and lands in the connection's default schema. Per PR #4039 reviewer
-        /// item M4-1 (F1a): callers configuring <see cref="IAmARelationalDatabaseConfiguration.SchemaName"/>
+        /// unqualified and lands in the connection's default schema. Callers configuring
+        /// <see cref="IAmARelationalDatabaseConfiguration.SchemaName"/>
         /// rely on the table actually landing in that schema, which the unqualified form
         /// cannot guarantee.
         /// </param>
         /// <returns>The required DDL</returns>
+        /// <remarks>
+        /// MessageId is unique. Duplicate IDs are ignored on insert, including within a bulk insert,
+        /// while distinct messages in the same batch are stored. Existing messages are not overwritten.
+        /// </remarks>
         public static string GetDDL(string outboxTableName, bool hasBinaryMessagePayload = false, string? schemaName = null)
         {
             if (string.IsNullOrEmpty(outboxTableName))
@@ -126,7 +132,16 @@ namespace Paramore.Brighter.Outbox.MsSql
             var qualifiedTable = schemaName is null
                 ? outboxTableName
                 : $"[{schemaName}].[{outboxTableName}]";
-            return string.Format(hasBinaryMessagePayload ? BinaryOutboxDdl : TextOutboxDdl, qualifiedTable);
+            var ddl = string.Format(hasBinaryMessagePayload ? BinaryOutboxDdl : TextOutboxDdl, qualifiedTable);
+            var indexObjectId = schemaName is null
+                ? $"OBJECT_ID(N'[{outboxTableName}]')"
+                : $"OBJECT_ID(N'[{schemaName}].[{outboxTableName}]')";
+            return ddl + Environment.NewLine +
+                $"CREATE UNIQUE INDEX [UX_BrighterOutbox_MessageId] ON {qualifiedTable} ([MessageId]) " +
+                $"WITH (IGNORE_DUP_KEY = ON);{Environment.NewLine}" +
+                $"IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE [name] = N'idx_{outboxTableName}_CausationId' " +
+                $"AND [object_id] = {indexObjectId}){Environment.NewLine}" +
+                $"    EXEC('CREATE INDEX [idx_{outboxTableName}_CausationId] ON {qualifiedTable} ([CausationId]);');";
         }
 
         /// <summary>

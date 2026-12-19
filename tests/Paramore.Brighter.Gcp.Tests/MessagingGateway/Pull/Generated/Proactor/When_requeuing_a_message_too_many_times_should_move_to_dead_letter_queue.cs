@@ -15,21 +15,20 @@ public class WhenRequeuingAMessageTooManyTimesShouldMoveToDeadLetterQueueAsync :
 {
     private readonly IAmAMessageGatewayProactorProvider _messageGatewayProvider;
     private readonly IAmAMessageBuilder _messageBuilder;
-    private readonly IAmAMessageAssertion _messageAssertion;
 
     private List<Message> _sentMessages = [];
 
     private Paramore.Brighter.MessagingGateway.GcpPubSub.GcpPubSubSubscription? _subscription;
     private Paramore.Brighter.MessagingGateway.GcpPubSub.GcpPublication? _publication;
 
-    private IAmAMessageProducerAsync? _producer = null;
-    private IAmAChannelAsync? _channel = null;
+    private IAmAMessageProducerAsync? _producer;
+    private IAmAChannelAsync? _channel;
 
     public WhenRequeuingAMessageTooManyTimesShouldMoveToDeadLetterQueueAsync()
     {
+        ConformanceDeferredPump.ResetDispatchCount();
         _messageGatewayProvider = new Paramore.Brighter.Gcp.Tests.MessagingGateway.GcpPullMessageGatewayProvider();
         _messageBuilder = new DefaultMessageBuilder();
-        _messageAssertion = new DefaultMessageAssertion();
     }
 
     public Task InitializeAsync()
@@ -42,38 +41,88 @@ public class WhenRequeuingAMessageTooManyTimesShouldMoveToDeadLetterQueueAsync :
         await _messageGatewayProvider.CleanUpAsync(_producer, _channel, _sentMessages);
     }
 
+    /// <summary>
+    /// A message whose handler keeps deferring is requeued until its delivery budget is
+    /// exhausted, and then lands on the dead-letter queue.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Distinct from the rejection behaviours, which reject explicitly. Nothing here ever rejects
+    /// the message: the budget runs out on its own, which is the behaviour ADR 0040 and ADR 0046
+    /// specify.
+    /// </para>
+    /// <para>
+    /// Drives a real Brighter pump, which enforces the budget and nothing else does (ADR 0066). The
+    /// subscription needs a positive <c>RequeueCount</c>: <c>-1</c> requeues for ever, so the pump
+    /// would never reject. The dispatch count is read once the pump has quit, where the observation
+    /// window closes, and the dead-lettered copy reports at least <c>RequeueCount - 1</c> deliveries
+    /// (ADR 0077, What the FR-23 harness can assert).
+    /// </para>
+    /// </remarks>
     [Fact]
     public async Task When_requeuing_a_message_too_many_times_should_move_to_dead_letter_queue_async()
     {
         // Arrange
         _publication = _messageGatewayProvider.CreatePublication(_messageGatewayProvider.GetOrCreateRoutingKey());
-        _subscription = _messageGatewayProvider.CreateSubscription(_publication.Topic!, 
+        _subscription = _messageGatewayProvider.CreateSubscription(_publication.Topic!,
             _messageGatewayProvider.GetOrCreateChannelName(),
             OnMissingChannel.Create,
-            true);
+            deadLetterRoutingKey: new RoutingKey($"{_publication.Topic!}.DLQ"));
 
         _producer = await _messageGatewayProvider.CreateProducerAsync(_publication);
         _channel = await _messageGatewayProvider.CreateChannelAsync(_subscription);
 
-        var message = _messageBuilder.SetTopic(_publication.Topic!).Build();
+        Assert.True(_subscription.RequeueCount > 0,
+            "FR-23 needs a positive RequeueCount on the subscription; the provider declares none.");
+
+        var message = _messageBuilder
+            .SetTopic(_publication.Topic!)
+            .SetMessageType(MessageType.MT_COMMAND)
+            .SetBody(ConformanceDeferredPump.CommandBody())
+            .Build();
         _sentMessages.Add(message);
 
         await _producer.SendAsync(message);
 
-        Message? received;
-        for (var i = 0; i < _subscription.RequeueCount; i++)
-        {
-            received = await _channel.ReceiveAsync(TimeSpan.FromMilliseconds(5000));
-            await _channel.RequeueAsync(received);
-        }
-
-        received = await _channel.ReceiveAsync(TimeSpan.FromMilliseconds(5000));
-        Assert.Equal(MessageType.MT_NONE, received.Header.MessageType);
-
         // Act
-        received = await _messageGatewayProvider.GetMessageFromDeadLetterQueueAsync(_subscription);
+        var pump = ConformanceDeferredPump.CreateProactor(_channel, _subscription.RequeueCount,
+            TimeSpan.FromMilliseconds(5000));
+
+        var pumping = Task.Factory.StartNew(() => pump.Run(), TaskCreationOptions.LongRunning);
 
         // Assert
-        _messageAssertion.Assert(message, received);
+        var dlqMessage = await ConformancePolling.ReceiveUntilArrivedAsync(
+            () => _messageGatewayProvider.GetMessageFromDeadLetterQueueAsync(_subscription),
+            ceiling: TimeSpan.FromSeconds(60),
+            pauseAfterMiss: TimeSpan.FromMilliseconds(500));
+
+        _channel.Enqueue(MessageFactory.CreateQuitMessage(_subscription.RoutingKey));
+        await pumping;
+
+        var dispatchCount = ConformanceDeferredPump.GetDispatchCount(ConformanceDeferredPump.KeyOf(message));
+        Assert.True(dispatchCount <= _subscription.RequeueCount,
+            $"expected at most {_subscription.RequeueCount} dispatches (RequeueCount), "
+            + $"but got {dispatchCount} — the budget was not enforced");
+
+        Assert.NotEqual(MessageType.MT_NONE, dlqMessage.Header.MessageType);
+
+        ConformanceDeferredPump.AssertIsTheMessageSent(message, dlqMessage);
+
+        var deliveriesExpected = MinimumRecordedDeliveries(_subscription.RequeueCount);
+        Assert.True(dlqMessage.Header.HandledCount >= deliveriesExpected,
+            $"expected at least {deliveriesExpected} deliveries before dead-lettering, "
+            + $"but the dead-lettered message reports {dlqMessage.Header.HandledCount}");
+
+        var keys = _messageGatewayProvider.RejectionMetadataKeys;
+        if (keys.StampsRejectionMetadata)
+        {
+            Assert.True(dlqMessage.Header.Bag.ContainsKey(keys.RejectionReason),
+                $"dead-letter message must carry rejection reason key '{keys.RejectionReason}'");
+            Assert.Equal("DeliveryError", dlqMessage.Header.Bag[keys.RejectionReason].ToString());
+        }
     }
+
+    // One less than the budget: a broker that dead-letters natively keeps the last republished copy,
+    // not the final in-memory header (ADR 0077, What the FR-23 harness can assert).
+    private static int MinimumRecordedDeliveries(int requeueCount) => requeueCount - 1;
 }

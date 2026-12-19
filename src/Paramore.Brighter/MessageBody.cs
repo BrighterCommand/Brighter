@@ -29,6 +29,7 @@ using System.Text;
 using System.Text.Json.Serialization;
 using System.Threading;
 using Paramore.Brighter.Extensions;
+using Paramore.Brighter.NJsonConverters;
 
 namespace Paramore.Brighter
 {
@@ -77,6 +78,7 @@ namespace Paramore.Brighter
         /// The type of message encoded into Bytes.  A hint for deserialization that 
         /// will be sent with the byte[] to allow
         /// </summary>
+        [Newtonsoft.Json.JsonConverter(typeof(NContentTypePropertyConverter))]
         public ContentType? ContentType { get; set; }
 
         /// <summary>
@@ -124,11 +126,9 @@ namespace Paramore.Brighter
         public MessageBody(string? body, ContentType? contentType = null, CharacterEncoding characterEncoding = CharacterEncoding.UTF8)
         {
 #if NETSTANDARD2_0
-            ContentType = contentType ?? new ContentType("application/json");
-            SetCharacterEncoding(ContentType, characterEncoding);
+            ContentType = WithCharacterEncoding(contentType, "application/json", characterEncoding);
 #else            
-            ContentType = contentType ?? new ContentType(MediaTypeNames.Application.Json);
-            SetCharacterEncoding(ContentType, characterEncoding);
+            ContentType = WithCharacterEncoding(contentType, MediaTypeNames.Application.Json, characterEncoding);
 #endif
             CharacterEncoding = characterEncoding;
             
@@ -158,14 +158,13 @@ namespace Paramore.Brighter
         /// <param name="contentType">The <see cref="ContentType"/> of message encoded in body.</param>
         /// <param name="characterEncoding">The <see cref="CharacterEncoding"/> used for any text content in the body.</param>
         [JsonConstructor]
+        [Newtonsoft.Json.JsonConstructor]
         public MessageBody(byte[]? bytes, ContentType? contentType = null,  CharacterEncoding characterEncoding = CharacterEncoding.UTF8)
         {
 #if NETSTANDARD2_0
-            ContentType = contentType ?? new ContentType("application/json");
-            SetCharacterEncoding(ContentType, characterEncoding);
+            ContentType = WithCharacterEncoding(contentType, "application/json", characterEncoding);
 #else            
-            ContentType = contentType ?? new ContentType(MediaTypeNames.Application.Json);
-            SetCharacterEncoding(ContentType, characterEncoding);
+            ContentType = WithCharacterEncoding(contentType, MediaTypeNames.Application.Json, characterEncoding);
 #endif
             CharacterEncoding = characterEncoding;
             
@@ -188,11 +187,9 @@ namespace Paramore.Brighter
         public MessageBody(in ReadOnlyMemory<byte> body, ContentType? contentType = null, CharacterEncoding characterEncoding = CharacterEncoding.UTF8)
         {
 #if NETSTANDARD2_0
-            ContentType = contentType ?? new ContentType("application/json");
-            SetCharacterEncoding(ContentType, characterEncoding);
+            ContentType = WithCharacterEncoding(contentType, "application/json", characterEncoding);
 #else            
-            ContentType = contentType ?? new ContentType(MediaTypeNames.Application.Json);
-            SetCharacterEncoding(ContentType, characterEncoding);
+            ContentType = WithCharacterEncoding(contentType, MediaTypeNames.Application.Json, characterEncoding);
 #endif
             _memory = body;
             CharacterEncoding = characterEncoding;
@@ -286,11 +283,17 @@ namespace Paramore.Brighter
             return !Equals(left, right);
         }
         
-        private void SetCharacterEncoding(ContentType? contentType, CharacterEncoding characterEncoding)
+        private static ContentType WithCharacterEncoding(ContentType? contentType, string defaultMediaType, CharacterEncoding characterEncoding)
         {
-            var characterEncodingString = characterEncoding.FromCharacterEncoding();
-            if (contentType is not null && characterEncodingString is not null)
-                contentType.CharSet = characterEncodingString;
+            var charSet = characterEncoding.FromCharacterEncoding();
+            if (contentType is not null && (charSet is null || string.Equals(contentType.CharSet, charSet, StringComparison.OrdinalIgnoreCase)))
+                return contentType;
+
+            var ownContentType = new ContentType(contentType?.ToString() ?? defaultMediaType);
+            if (charSet is not null)
+                ownContentType.CharSet = charSet;
+
+            return ownContentType;
         }
 
 #if NETSTANDARD2_0

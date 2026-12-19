@@ -30,7 +30,7 @@ namespace Paramore.Brighter.Outbox.Spanner;
 /// </para>
 /// </remarks>
 public class SpannerOutbox(IAmARelationalDatabaseConfiguration configuration, IAmARelationalDbConnectionProvider connectionProvider) 
-    : RelationDatabaseOutbox(DbSystem.Spanner, configuration, connectionProvider, new SpannerQueries(), s_logger)
+    : RelationDatabaseOutbox(DbSystem.Spanner, configuration, connectionProvider, new SpannerQueries(), s_logger), IAmATopicCountingOutbox
 {
     private static readonly ILogger s_logger = ApplicationLogging.CreateLogger<SpannerOutbox>();
     
@@ -94,8 +94,10 @@ public class SpannerOutbox(IAmARelationalDatabaseConfiguration configuration, IA
         => ex is SpannerException se && se.RpcException.StatusCode == StatusCode.AlreadyExists;
 
     /// <inheritdoc />
-    protected override IDbDataParameter CreateSqlParameter(string parameterName, object? value) 
-        => new SpannerParameter { ParameterName = parameterName, Value = value ?? DBNull.Value };
+    protected override IDbDataParameter CreateSqlParameter(string parameterName, object? value)
+    {
+        return new SpannerParameter { ParameterName = parameterName, Value = value ?? DBNull.Value };
+    }
 
     /// <inheritdoc />
     protected override IDbDataParameter CreateSqlParameter(string parameterName, DbType dbType, object? value)

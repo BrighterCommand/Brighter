@@ -53,17 +53,24 @@ internal enum ARNAmazonSNS
     SubscriptionId = 6
 }
 
-internal sealed partial class SqsMessageCreator : SqsMessageCreatorBase, ISqsMessageCreator
+internal sealed partial class SqsMessageCreator(SqsSubscription? subscription = null) : SqsMessageCreatorBase, ISqsMessageCreator
 {
     private static readonly ILogger s_logger = ApplicationLogging.CreateLogger<SqsMessageCreator>();
 
-    public Message CreateMessage(Amazon.SQS.Model.Message sqsMessage)
+    public Message CreateMessage(Amazon.SQS.Model.Message received)
     {
         var topic = HeaderResult<RoutingKey>.Empty();
         var messageId = HeaderResult<Id?>.Empty();
 
         try
         {
+            var sqsMessage = received;
+            if (subscription?.MapFromWire != null)
+                return DecodeCustom(received, subscription, ReadAttribute);
+
+            string? ReadAttribute(string name) =>
+                sqsMessage.MessageAttributes?.TryGetValue(name, out var attribute) == true ? attribute.StringValue : null;
+
             topic = ReadTopic(sqsMessage);
             messageId = ReadMessageId(sqsMessage);
             var cloudEventHeaders = ReadCloudEventHeaders(sqsMessage);
@@ -73,11 +80,11 @@ internal sealed partial class SqsMessageCreator : SqsMessageCreatorBase, ISqsMes
             var messageType = ReadMessageType(sqsMessage);
             var timeStamp = ReadTimestamp(sqsMessage, cloudEventHeaders);
             var replyTo = ReadReplyTo(sqsMessage);
-            var receiptHandle = ReadReceiptHandle(sqsMessage);
-            var partitionKey = ReadPartitionKey(sqsMessage);
-            var deduplicationId = ReadDeduplicationId(sqsMessage);
+            var receiptHandle = ReadReceiptHandle(received);
+            var partitionKey = ReadPartitionKey(received);
+            var deduplicationId = ReadDeduplicationId(received);
             var subject = ReadSubject(sqsMessage, cloudEventHeaders);
-            var handledCount = ReadHandledCount(bag);
+            var handledCount = ReadHandledCount(received, bag);
             var source = ReadCloudEventSource(cloudEventHeaders);
             var type = ReadCloudEventType(cloudEventHeaders);
             var dataSchema = ReadCloudEventsDataSchema(cloudEventHeaders);
@@ -113,12 +120,13 @@ internal sealed partial class SqsMessageCreator : SqsMessageCreatorBase, ISqsMes
             };
 
             PopulateBag(bag, deduplicationId, receiptHandle);
-            return new Message(messageHeader, ReadMessageBody(sqsMessage, bodyType!));
+            var decoded = new Message(messageHeader, ReadMessageBody(sqsMessage, bodyType!));
+            return subscription?.WireMapping?.Read(decoded, ReadAttribute) ?? decoded;
         }
         catch (Exception e)
         {
             Log.FailedToCreateMessageFromAmqpMessage(s_logger, e);
-            return Message.FailureMessage(topic.Result, messageId.Success ? messageId.Result : Id.Empty);
+            return FailureMessage(received, topic.Result, messageId.Result, subscription);
         }
     }
 
@@ -169,12 +177,16 @@ internal sealed partial class SqsMessageCreator : SqsMessageCreatorBase, ISqsMes
     
     private static HeaderResult<Uri?> ReadCloudEventSource(Dictionary<string, string> cloudEventHeaders)
     {
-        if (cloudEventHeaders.TryGetValue(HeaderNames.Source, out var value))
+        if (cloudEventHeaders.TryGetValue(HeaderNames.Source, out var value)
+            && Uri.TryCreate(value, UriKind.RelativeOrAbsolute, out var uri))
         {
-            if (Uri.TryCreate(value, UriKind.RelativeOrAbsolute, out var uri))
-            {
-                return new HeaderResult<Uri?>(uri, true);
-            }
+            return new HeaderResult<Uri?>(uri, true);
+        }
+
+        if (cloudEventHeaders.TryGetValue(HeaderNames.LEGACY_SOURCE, out value)
+            && Uri.TryCreate(value, UriKind.RelativeOrAbsolute, out uri))
+        {
+            return new HeaderResult<Uri?>(uri, true);
         }
 
         return new HeaderResult<Uri?>(null, false);
@@ -240,7 +252,7 @@ internal sealed partial class SqsMessageCreator : SqsMessageCreatorBase, ISqsMes
         return new MessageBody(sqsMessage.Body, contentType);
     }
 
-    private static Dictionary<string, object> ReadMessageBag(Amazon.SQS.Model.Message sqsMessage)
+    private Dictionary<string, object> ReadMessageBag(Amazon.SQS.Model.Message sqsMessage)
     {
         var bag = new Dictionary<string, object>();
 
@@ -248,10 +260,7 @@ internal sealed partial class SqsMessageCreator : SqsMessageCreatorBase, ISqsMes
         {
             try
             {
-                var parsed = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object>>(value.StringValue,
-                    JsonSerialisationOptions.Options);
-                if (parsed != null)
-                    bag = parsed;
+                bag = AwsWireAttributes.ReadBag(value.StringValue, subscription?.WireMapping);
             }
             catch (Exception)
             {
@@ -264,7 +273,7 @@ internal sealed partial class SqsMessageCreator : SqsMessageCreatorBase, ISqsMes
         // own JSON bag attribute take precedence.
         foreach (var attribute in sqsMessage.MessageAttributes)
         {
-            if (HeaderNames.IsKnown(attribute.Key) || bag.ContainsKey(attribute.Key))
+            if (HeaderNames.IsKnown(attribute.Key) || subscription?.WireMapping?.Gateway.MapsAttribute(attribute.Key) == true || bag.ContainsKey(attribute.Key))
                 continue;
             var raw = attribute.Value.StringValue;
             if (raw != null)
@@ -320,15 +329,20 @@ internal sealed partial class SqsMessageCreator : SqsMessageCreatorBase, ISqsMes
         return new HeaderResult<MessageType>(MessageType.MT_EVENT, true);
     }
 
-    private static HeaderResult<int> ReadHandledCount(Dictionary<string, object> bag)
+    private static HeaderResult<int> ReadHandledCount(Amazon.SQS.Model.Message sqsMessage, Dictionary<string, object> bag)
     {
+        int headerCount = 0;
         if (bag.TryGetValue(HeaderNames.HandledCount, out var value))
+            headerCount = Convert.ToInt32(value);
+
+        int? brokerCount = null;
+        if (sqsMessage.Attributes.TryGetValue("ApproximateReceiveCount", out var raw)
+            && int.TryParse(raw, out var parsed))
         {
-            int handledCount = Convert.ToInt32(value);
-            return new HeaderResult<int>(handledCount, true);
+            brokerCount = parsed;
         }
 
-        return new HeaderResult<int>(0, true);
+        return new HeaderResult<int>(DeliveryCount.Resolve(headerCount, brokerCount, bag), true);
     }
 
     private static HeaderResult<Id> ReadCorrelationId(Amazon.SQS.Model.Message sqsMessage)

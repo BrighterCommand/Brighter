@@ -26,7 +26,7 @@ using System.Text.Json;
 using Greetings.Ports.Commands;
 using Paramore.Brighter;
 using Paramore.Brighter.JsonConverters;
-using Paramore.Brighter.MessagingGateway.AWSSQS;
+using Paramore.Brighter.MessagingGateway.AWSSQS.V4;
 using Paramore.Brighter.Transforms.Attributes;
 
 namespace Greetings.Ports.Mappers
@@ -35,6 +35,8 @@ namespace Greetings.Ports.Mappers
     {
         public IRequestContext Context { get; set; }
 
+        //256 KB matches the SNS default topic limit. If you raise the topic's SnsAttributes.MaximumMessageSize (up to 1 MiB)
+        //you can raise this threshold too, but leave headroom: message attributes (headers) count against the topic limit.
         [ClaimCheck(step:0, thresholdInKb: 256)]
         public Message MapToMessage(GreetingEvent request, Publication publication)
         {

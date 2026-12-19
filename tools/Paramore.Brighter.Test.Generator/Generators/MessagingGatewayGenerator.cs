@@ -1,4 +1,4 @@
-﻿#region Licence
+#region Licence
 
 /* The MIT License (MIT)
 Copyright © 2014 Ian Cooper <ian_hammond_cooper@yahoo.co.uk>
@@ -25,8 +25,8 @@ THE SOFTWARE. */
 
 
 using System;
+using System.Collections.Generic;
 using System.IO;
-using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Test.Generator.Configuration;
 
@@ -38,98 +38,106 @@ namespace Paramore.Brighter.Test.Generator.Generators;
 /// and conditionally skipping tests for unsupported gateway features.
 /// </summary>
 /// <param name="logger">The logger instance used for diagnostic output during generation.</param>
-public class MessagingGatewayGenerator(ILogger<MessagingGatewayGenerator> logger)
+/// <param name="ledger">
+/// Optional conformance ledger override. When null the generator loads the ledger from the
+/// checked-in file by walking up from <see cref="AppContext.BaseDirectory"/>. Pass an
+/// <see cref="InMemoryConformanceLedger"/> in tests to control per-cell values.
+/// </param>
+public class MessagingGatewayGenerator(
+    ILogger<MessagingGatewayGenerator> logger,
+    IAmAConformanceLedger? ledger = null)
     : BaseGenerator(logger)
 {
-    /// <summary>
-    /// Generates messaging gateway test files for the configured gateway(s) in the provided <paramref name="configuration"/>.
-    /// Uses <see cref="TestConfiguration.MessagingGateway"/> for a single gateway or <see cref="TestConfiguration.MessagingGateways"/> for multiple.
-    /// </summary>
-    /// <param name="configuration">The root test configuration containing messaging gateway settings and destination folder.</param>
-    public async Task GenerateAsync(TestConfiguration configuration)
+    // Assigned at the start of GenerateAsync, before any template renders; LoadFrom throws rather
+    // than return null.
+    private IAmAConformanceLedger _ledger = null!;
+
+    /// <summary>Resolves the folder name for a gateway's generated suites.</summary>
+    /// <param name="gateway">The gateway whose prefix names the folder.</param>
+    /// <param name="key">The dictionary key used when a keyed gateway has no prefix.</param>
+    /// <returns>The gateway prefix, the fallback key, or an empty string for an unprefixed single gateway.</returns>
+    public static string GetFolderName(MessagingGatewayConfiguration gateway, string key = "") =>
+        string.IsNullOrEmpty(gateway.Prefix) ? key : gateway.Prefix;
+
+    /// <summary>Gets the project-relative directory containing a gateway's generated suites.</summary>
+    /// <param name="folderName">The folder name returned by <see cref="GetFolderName"/>.</param>
+    /// <returns>The path to the gateway's generated directory.</returns>
+    public static string GetGeneratedDirectory(string folderName) =>
+        Path.Combine("MessagingGateway", folderName, "Generated");
+
+    /// <inheritdoc />
+    protected override void PrepareGeneration() => _ledger = ledger ?? LoadLedgerFromFileSystem();
+
+    /// <inheritdoc />
+    protected override IReadOnlyList<GenerationSuite> Suites(TestConfiguration configuration)
     {
+        var suites = new List<GenerationSuite>();
+
         if (configuration.MessagingGateway != null)
         {
-            var prefix = configuration.MessagingGateway.Prefix;
-            await GenerateAsync(
+            suites.AddRange(SuitesFor(
                 configuration,
-                Path.Combine("MessagingGateway", prefix, "Generated", "Reactor"),
-                Path.Combine("MessagingGateway", "Reactor"),
                 configuration.MessagingGateway,
-                filename => SkipTest(configuration.MessagingGateway, filename)
-            );
-
-            await GenerateAsync(
-                configuration,
-                Path.Combine("MessagingGateway", prefix, "Generated", "Proactor"),
-                Path.Combine("MessagingGateway", "Proactor"),
-                configuration.MessagingGateway,
-                filename => SkipTest(configuration.MessagingGateway, filename)
-            );
+                folderName: GetFolderName(configuration.MessagingGateway),
+                modelPrefix: configuration.MessagingGateway.Prefix));
         }
         else if (configuration.MessagingGateways != null)
         {
             foreach (var (key, messagingGatewayConfiguration) in configuration.MessagingGateways)
             {
-                logger.LogInformation("Generating messaging gateway test for {GatewayName}", key);
-                var prefix = messagingGatewayConfiguration.Prefix;
-                if (string.IsNullOrEmpty(prefix))
-                {
-                    prefix = key;
-                }
+                logger.LogInformation("Describing messaging gateway test suites for {GatewayName}", key);
+                var folderName = GetFolderName(messagingGatewayConfiguration, key);
 
-                messagingGatewayConfiguration.Prefix = $".{prefix}";
-
-                await GenerateAsync(
+                var namespaceSuffix = $".{folderName}";
+                suites.AddRange(SuitesFor(
                     configuration,
-                    Path.Combine("MessagingGateway", prefix, "Generated", "Reactor"),
-                    Path.Combine("MessagingGateway", "Reactor"),
                     messagingGatewayConfiguration,
-                    filename => SkipTest(messagingGatewayConfiguration, filename)
-                );
-
-                await GenerateAsync(
-                    configuration,
-                    Path.Combine("MessagingGateway", prefix, "Generated", "Proactor"),
-                    Path.Combine("MessagingGateway", "Proactor"),
-                    messagingGatewayConfiguration,
-                    filename => SkipTest(messagingGatewayConfiguration, filename)
-                );
+                    folderName: folderName,
+                    modelPrefix: namespaceSuffix));
             }
         }
         else
         {
             logger.LogInformation("No messaging gateway configured");
         }
+
+        return suites;
     }
 
-    /// <summary>
-    /// Determines whether a test template should be skipped based on the gateway's feature support flags.
-    /// </summary>
-    /// <param name="configuration">The messaging gateway configuration describing supported features.</param>
-    /// <param name="fileName">The template file name to evaluate.</param>
-    /// <returns><c>true</c> if the template should be skipped; otherwise, <c>false</c>.</returns>
+    // The Shared suite holds support types both variants reference, so it lands in the gateway's
+    // Generated folder and takes no ignore or prepareModel: none of its templates is a conformance behaviour.
+    private IEnumerable<GenerationSuite> SuitesFor(
+        TestConfiguration configuration,
+        MessagingGatewayConfiguration messagingGatewayConfiguration, string folderName, string modelPrefix)
+    {
+        var model = messagingGatewayConfiguration.WithPrefix(modelPrefix).WithDefaultsFrom(configuration);
+
+        var generatedDirectory = GetGeneratedDirectory(folderName);
+
+        foreach (var variant in new[] { "Reactor", "Proactor" })
+        {
+            yield return new GenerationSuite(
+                Path.Combine(generatedDirectory, variant),
+                Path.Combine("MessagingGateway", variant),
+                model,
+                filename => SkipTest(model, filename),
+                SetCanonicalSkip
+            );
+        }
+
+        yield return new GenerationSuite(
+            generatedDirectory,
+            Path.Combine("MessagingGateway", "Shared"),
+            model
+        );
+    }
+
     private static bool SkipTest(MessagingGatewayConfiguration configuration, string fileName)
     {
         if (
             !configuration.HasSupportToPublishConfirmation
             && fileName.Contains("confirming_posting")
         )
-        {
-            return true;
-        }
-
-        if (!configuration.HasSupportToDelayedMessages && fileName.Contains("delayed_message"))
-        {
-            return true;
-        }
-
-        if (!configuration.HasSupportToDelayedMessages && fileName.Contains("with_delay"))
-        {
-            return true;
-        }
-
-        if (!configuration.HasSupportToDeadLetterQueue && fileName.Contains("dead_letter_queue"))
         {
             return true;
         }
@@ -142,11 +150,6 @@ public class MessagingGatewayGenerator(ILogger<MessagingGatewayGenerator> logger
             return true;
         }
 
-        if (!configuration.HasSupportToRequeue && fileName.Contains("requeuing"))
-        {
-            return true;
-        }
-
         if (
             !configuration.HasSupportToValidateInfrastructure
             && (fileName.Contains("assume_channel") || fileName.Contains("validate_channel"))
@@ -155,42 +158,37 @@ public class MessagingGatewayGenerator(ILogger<MessagingGatewayGenerator> logger
             return true;
         }
 
+        if (
+            !configuration.HasSupportToDetectMissingInfrastructureOnAssume
+            && fileName.Contains("assume_channel")
+        )
+        {
+            return true;
+        }
+
         return false;
     }
 
-    /// <inheritdoc />
-    /// <remarks>
-    /// Applies default values from the root <paramref name="configuration"/> to the
-    /// <see cref="MessagingGatewayConfiguration"/> model when its own values are not set,
-    /// including <see cref="MessagingGatewayConfiguration.MessageBuilder"/>,
-    /// <see cref="MessagingGatewayConfiguration.Namespace"/>, and <see cref="MessagingGatewayConfiguration.MessageAssertion"/>.
-    /// </remarks>
-    protected override Task GenerateAsync(
-        TestConfiguration configuration,
-        string prefix,
-        string templateFolderName,
-        object model,
-        Func<string, bool>? ignore = null
-    )
+    private static IAmAConformanceLedger LoadLedgerFromFileSystem()
+        => ConformanceLedger.LoadFrom(AppContext.BaseDirectory);
+
+    // Skip is the ledger's value for a canonical template on a configuration with a LedgerKey;
+    // otherwise empty, never null, since Liquid treats nil != empty as true.
+    private void SetCanonicalSkip(string templatePath, object model)
     {
-        if (model is MessagingGatewayConfiguration messagingGatewayConfiguration)
+        if (model is not MessagingGatewayConfiguration config) return;
+
+        var baseName = Path.GetFileName(templatePath).Replace(".cs.liquid", "");
+
+        var frColumn = CanonicalBehaviours.FrColumnFor(baseName);
+
+        if (frColumn != null && !string.IsNullOrEmpty(config.LedgerKey))
         {
-            if (string.IsNullOrEmpty(messagingGatewayConfiguration.MessageBuilder))
-            {
-                messagingGatewayConfiguration.MessageBuilder = configuration.MessageBuilder;
-            }
-
-            if (string.IsNullOrEmpty(messagingGatewayConfiguration.Namespace))
-            {
-                messagingGatewayConfiguration.Namespace = configuration.Namespace;
-            }
-
-            if (string.IsNullOrEmpty(messagingGatewayConfiguration.MessageAssertion))
-            {
-                messagingGatewayConfiguration.MessageAssertion = configuration.MessageAssertion;
-            }
+            config.Skip = _ledger.GetSkip(config.LedgerKey, frColumn, CanonicalBehaviours.BehaviourFor(frColumn));
         }
-
-        return base.GenerateAsync(configuration, prefix, templateFolderName, model, ignore);
+        else
+        {
+            config.Skip = string.Empty;
+        }
     }
 }

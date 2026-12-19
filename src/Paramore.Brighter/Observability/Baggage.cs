@@ -42,7 +42,7 @@ public class Baggage : IEnumerable<KeyValuePair<string, string?>>
 {
     private readonly Dictionary<string, string> _entries = new();
     private const int MaxKeyValuePairs = 32;
-    private static readonly Regex KeyRegex = new("^[a-zA-Z0-9][a-zA-Z0-9_\\-*/]{0,255}$", RegexOptions.Compiled);
+    private static readonly Regex KeyRegex = new("^[a-zA-Z0-9][a-zA-Z0-9_.\\-*/]{0,255}$", RegexOptions.Compiled);
     private static readonly Regex ValueRegex = new("^[\\x20-\\x2b\\x2d-\\x3c\\x3e-\\x7e]{0,255}[\\x21-\\x2b\\x2d-\\x3c\\x3e-\\x7e]$", RegexOptions.Compiled);
     public static Baggage Empty { get; } = new Baggage();
 
@@ -54,7 +54,7 @@ public class Baggage : IEnumerable<KeyValuePair<string, string?>>
     /// <exception cref="ArgumentException">Thrown when key or value is null, empty, or doesn't match the required format.</exception>
     /// <exception cref="InvalidOperationException">Thrown when attempting to add more than the maximum allowed entries.</exception>
     /// <remarks>
-    /// Keys must be lowercase alphanumeric strings and may contain '_', '-', '*', '/' characters.
+    /// Keys must be alphanumeric strings and may contain '_', '-', '.', '*', '/' characters.
     /// Values must contain only ASCII characters specified in the W3C trace-context specification.
     /// </remarks>
     public void Add(string key, string value)
@@ -71,7 +71,7 @@ public class Baggage : IEnumerable<KeyValuePair<string, string?>>
         if (!ValueRegex.IsMatch(value))
             throw new ArgumentException("Invalid value format", nameof(value));
             
-        if (_entries.Count >= MaxKeyValuePairs)
+        if (_entries.Count >= MaxKeyValuePairs && !_entries.ContainsKey(key))
             throw new InvalidOperationException($"TraceState cannot contain more than {MaxKeyValuePairs} entries");
 
         _entries[key] = value;

@@ -16,6 +16,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
     public class MessageDispatcherMultipleConnectionTestsAsync : IDisposable
     {
         private readonly Dispatcher _dispatcher;
+        private readonly DrainSignal _drain = new();
         private int _numberOfConsumers;
         private readonly InternalBus _bus = new();
         private readonly FakeTimeProvider _timeProvider = new();
@@ -40,8 +41,9 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
             var myEventConnection = new Subscription<MyEvent>(
                 new SubscriptionName("test"), 
                 noOfPerformers: 1, 
-                timeOut: TimeSpan.FromMilliseconds(1000), 
-                channelFactory: new InMemoryChannelFactory(_bus, _timeProvider), 
+                timeOut: TimeSpan.FromMilliseconds(1000),
+                emptyChannelDelay: TimeSpan.FromMilliseconds(10),
+                channelFactory: _drain.ChannelFactory(_bus, _timeProvider), 
                 messagePumpType: MessagePumpType.Proactor,
                 channelName: new ChannelName("fakeEventChannel"), 
                 routingKey: _eventRoutingKey
@@ -49,8 +51,9 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
             var myCommandConnection = new Subscription<MyCommand>(
                 new SubscriptionName("anothertest"), 
                 noOfPerformers: 1, 
-                timeOut: TimeSpan.FromMilliseconds(1000), 
-                channelFactory: new InMemoryChannelFactory(_bus, _timeProvider), 
+                timeOut: TimeSpan.FromMilliseconds(1000),
+                emptyChannelDelay: TimeSpan.FromMilliseconds(10),
+                channelFactory: _drain.ChannelFactory(_bus, _timeProvider), 
                 channelName: new ChannelName("fakeCommandChannel"), 
                 messagePumpType: MessagePumpType.Proactor, 
                 routingKey: _commandRoutingKey
@@ -79,7 +82,8 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
         [Fact]
         public async Task When_A_Message_Dispatcher_Starts_Different_Types_Of_Performers()
         {
-            await Task.Delay(1000);
+            await _drain.WhenDrainedAsync(_commandRoutingKey);
+            await _drain.WhenDrainedAsync(_eventRoutingKey);
             
             _numberOfConsumers = _dispatcher.Consumers.Count();
             

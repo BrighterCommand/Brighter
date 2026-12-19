@@ -33,7 +33,7 @@ This project demonstrates the use of [Brighter](https://www.goparamore.io/) with
 ## How to Run
 
 1.  **Prerequisites**:
-    - .NET 8.0 or later SDK.
+    - .NET 10.0 or later SDK.
     - Docker Desktop or Podman (for RabbitMQ and SQLite storage).
 2.  **Run the Project**:
     - Open a terminal in the root directory (`TickerQ`).

@@ -34,7 +34,7 @@ namespace Paramore.Brighter.Outbox.Sqlite
             """
             CREATE TABLE IF NOT EXISTS {0}
             (
-                [MessageId] TEXT NOT NULL COLLATE NOCASE,
+                [MessageId] TEXT NOT NULL COLLATE NOCASE PRIMARY KEY,
                 [MessageType] TEXT NULL,
                 [Topic] TEXT NULL,
                 [Timestamp] TEXT NULL,
@@ -55,6 +55,7 @@ namespace Paramore.Brighter.Outbox.Sqlite
                 [TraceState] TEXT NULL,
                 [Baggage] TEXT NULL,
                 [DataRef] TEXT NULL,
+                [CausationId] TEXT NULL,
                 [SpecVersion] TEXT NULL
             );
             """;
@@ -63,7 +64,7 @@ namespace Paramore.Brighter.Outbox.Sqlite
             """
             CREATE TABLE IF NOT EXISTS {0}
             (
-                [MessageId] TEXT NOT NULL COLLATE NOCASE,
+                [MessageId] TEXT NOT NULL COLLATE NOCASE PRIMARY KEY,
                 [MessageType] TEXT NULL,
                 [Topic] TEXT NULL,
                 [Timestamp] TEXT NULL,
@@ -84,6 +85,7 @@ namespace Paramore.Brighter.Outbox.Sqlite
                 [TraceState] TEXT NULL,
                 [Baggage] TEXT NULL,
                 [DataRef] TEXT NULL,
+                [CausationId] TEXT NULL,
                 [SpecVersion] TEXT NULL
             );
             """;
@@ -97,9 +99,18 @@ namespace Paramore.Brighter.Outbox.Sqlite
         /// <param name="outboxTableName"></param>
         /// <param name="hasBinaryMessagePayload">Is the payload for the message binary or UTF-8. Defaults to false, or UTF-8</param>
         /// <returns>The required DDL</returns>
+        /// <remarks>
+        /// New tables enforce case-insensitive MessageId uniqueness. Existing tables are not
+        /// altered by this script; use the SQLite outbox provisioner to apply schema migrations.
+        /// </remarks>
         public static string GetDDL(string outboxTableName, bool hasBinaryMessagePayload = false)
         {
-            return hasBinaryMessagePayload ? string.Format(BinaryOutboxDdl, outboxTableName) : string.Format(TextOutboxDDL, outboxTableName);
+            var ddl = hasBinaryMessagePayload ? string.Format(BinaryOutboxDdl, outboxTableName) : string.Format(TextOutboxDDL, outboxTableName);
+            // Replay index (Spec 0027, #2541) on CausationId — emitted as a separate idempotent
+            // statement after the CREATE TABLE IF NOT EXISTS. None of the outbox builders
+            // indexed any column before this.
+            return ddl + "\n" +
+                $"CREATE INDEX IF NOT EXISTS [idx_{outboxTableName}_CausationId] ON [{outboxTableName}] ([CausationId]);";
         }
 
         /// <summary>

@@ -25,11 +25,14 @@ public class WhenGeneratingWithNoMessageFactoryShouldUseDefault : IDisposable
     public async Task When_generating_with_no_message_factory_should_use_default()
     {
         // Arrange
-        var configuration = new TestConfiguration
-        {
-            Namespace = "MyApp.Tests",
-            DestinationFolder = _testDirectory,
-        };
+        var configurationFile = Path.Combine(_testDirectory, TestConfigurationLoader.ConfigurationFileName);
+        File.WriteAllText(configurationFile, """
+            {
+              "Namespace": "MyApp.Tests"
+            }
+            """);
+        var configuration = TestConfigurationLoader.Load(
+            configurationFile, defaultDestinationFolder: _testDirectory)!;
         var generator = new Generators.SharedGenerator(_logger);
 
         // Act
@@ -37,6 +40,12 @@ public class WhenGeneratingWithNoMessageFactoryShouldUseDefault : IDisposable
 
         // Assert
         Assert.Equal("DefaultMessageBuilder", configuration.MessageBuilder);
+        Assert.Equal("DefaultMessageAssertion", configuration.MessageAssertion);
+
+        Assert.True(File.Exists(Path.Combine(_testDirectory, "DefaultMessageBuilder.cs")));
+        Assert.True(File.Exists(Path.Combine(_testDirectory, "DefaultMessageAssertion.cs")));
+        Assert.True(File.Exists(Path.Combine(_testDirectory, "IAmAMessageBuilder.cs")));
+        Assert.True(File.Exists(Path.Combine(_testDirectory, "IAmAMessageAssertion.cs")));
     }
 
     public void Dispose()

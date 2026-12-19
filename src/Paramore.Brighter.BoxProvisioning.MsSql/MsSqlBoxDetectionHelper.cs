@@ -42,10 +42,19 @@ public class MsSqlBoxDetectionHelper :
 {
     private const string DefaultSchemaName = "dbo";
 
+    // Null means the Global default, "dbo". Validated because a schema cannot be a bind parameter,
+    // so it is inlined into the SQL.
+    private static string ValidatedHistorySchema(string? historySchema)
+    {
+        var historyTableSchema = historySchema ?? DefaultSchemaName;
+        Identifiers.AssertSafe(historyTableSchema, nameof(historySchema));
+        return historyTableSchema;
+    }
+
     /// <summary>
     /// Returns true if a table with the given name exists in the given schema.
     /// </summary>
-    /// <param name="schemaName">Optional. Null is substituted with <c>"dbo"</c> per ADR 0057 §A.1.</param>
+    /// <param name="schemaName">Optional. Null is substituted with <c>"dbo"</c>.</param>
     public async Task<bool> DoesTableExistAsync(
         SqlConnection connection, string tableName, string? schemaName,
         CancellationToken cancellationToken = default,
@@ -53,23 +62,17 @@ public class MsSqlBoxDetectionHelper :
     {
         using var command = connection.CreateCommand();
         if (transaction != null) command.Transaction = transaction;
+        // Scanning the catalog here can deadlock with concurrent DDL on unrelated box tables.
         command.CommandText = @"
-SELECT COUNT(1) FROM sys.tables t
-INNER JOIN sys.schemas s ON t.schema_id = s.schema_id
-WHERE t.name = @TableName AND s.name = @SchemaName";
+SELECT CASE WHEN OBJECT_ID(QUOTENAME(@SchemaName) + N'.' + QUOTENAME(@TableName), N'U') IS NULL THEN 0 ELSE 1 END";
         command.Parameters.AddWithValue("@TableName", tableName);
         command.Parameters.AddWithValue("@SchemaName", schemaName ?? DefaultSchemaName);
 
-        // Pattern-match rather than (int)raw! so a driver returning null surfaces as a named
-        // InvalidOperationException instead of a bare NullReferenceException — Npgsql and
-        // MS.Data.SqlClient have both returned null from ExecuteScalarAsync under server-side
-        // errors in the wild, and the cast would otherwise paper over that.
         var raw = await command.ExecuteScalarAsync(cancellationToken);
-        var count = raw is int i
-            ? i
+        return raw is int exists
+            ? exists == 1
             : throw new InvalidOperationException(
-                $"DoesTableExistAsync: COUNT(1) over sys.tables for '{schemaName ?? DefaultSchemaName}.{tableName}' returned null.");
-        return count > 0;
+                $"DoesTableExistAsync: Table lookup for '{schemaName ?? DefaultSchemaName}.{tableName}' returned null.");
     }
 
     /// <summary>
@@ -77,9 +80,9 @@ WHERE t.name = @TableName AND s.name = @SchemaName";
     /// given box table.
     /// </summary>
     /// <param name="schemaName">Optional. The box-table schema used to filter history rows. Null
-    /// is substituted with <c>"dbo"</c> per ADR 0057 §A.1.</param>
+    /// is substituted with <c>"dbo"</c>.</param>
     /// <param name="historySchema">Optional. The physical schema holding the history table; null
-    /// resolves to <c>"dbo"</c> (today's behaviour). Drives the history-table existence probe.</param>
+    /// resolves to <c>"dbo"</c>, the Global default. Drives the history-table existence probe.</param>
     public async Task<bool> DoesHistoryExistAsync(
         SqlConnection connection, string tableName, string? schemaName, string? historySchema,
         CancellationToken cancellationToken = default,
@@ -90,12 +93,7 @@ WHERE t.name = @TableName AND s.name = @SchemaName";
         if (!historyTableExists)
             return false;
 
-        // historySchema is the physical location of the history table: the configured schema under
-        // PerSchema, else dbo (null). AssertSafe + bracket-quote because the schema cannot be a bind
-        // parameter for the table qualifier; the runner folds the same ResolveHistorySchema() value
-        // on the write side, so read and write target the same table.
-        var historyTableSchema = historySchema ?? DefaultSchemaName;
-        Identifiers.AssertSafe(historyTableSchema, nameof(historySchema));
+        var historyTableSchema = ValidatedHistorySchema(historySchema);
         using var command = connection.CreateCommand();
         if (transaction != null) command.Transaction = transaction;
         command.CommandText = $@"
@@ -117,18 +115,15 @@ WHERE [BoxTableName] = @BoxTableName AND [SchemaName] = @SchemaName";
     /// or 0 if no rows exist.
     /// </summary>
     /// <param name="schemaName">Optional. The box-table schema used to filter history rows. Null
-    /// is substituted with <c>"dbo"</c> per ADR 0057 §A.1.</param>
+    /// is substituted with <c>"dbo"</c>.</param>
     /// <param name="historySchema">Optional. The physical schema holding the history table; null
-    /// resolves to <c>"dbo"</c> (today's behaviour).</param>
+    /// resolves to <c>"dbo"</c>, the Global default.</param>
     public async Task<int> GetMaxVersionAsync(
         SqlConnection connection, string tableName, string? schemaName, string? historySchema,
         CancellationToken cancellationToken = default,
         SqlTransaction? transaction = null)
     {
-        // historySchema is the physical location of the history table (configured schema under
-        // PerSchema, else dbo). AssertSafe + bracket-quote — folded identically to the write side.
-        var historyTableSchema = historySchema ?? DefaultSchemaName;
-        Identifiers.AssertSafe(historyTableSchema, nameof(historySchema));
+        var historyTableSchema = ValidatedHistorySchema(historySchema);
         using var command = connection.CreateCommand();
         if (transaction != null) command.Transaction = transaction;
         command.CommandText = $@"
@@ -148,7 +143,7 @@ WHERE [BoxTableName] = @BoxTableName AND [SchemaName] = @SchemaName";
     /// Reads the column name set for the given table from <c>INFORMATION_SCHEMA.COLUMNS</c>,
     /// case-insensitively.
     /// </summary>
-    /// <param name="schemaName">Optional. Null is substituted with <c>"dbo"</c> per ADR 0057 §A.1.</param>
+    /// <param name="schemaName">Optional. Null is substituted with <c>"dbo"</c>.</param>
     public async Task<IReadOnlyCollection<string>> GetTableColumnsAsync(
         SqlConnection connection, string tableName, string? schemaName,
         CancellationToken cancellationToken = default,
@@ -159,16 +154,16 @@ WHERE [BoxTableName] = @BoxTableName AND [SchemaName] = @SchemaName";
     }
 
     /// <summary>
-    /// Detects the current logical schema version of a box table by inspecting its column set.
+    /// Detects the current logical schema version of a box table by inspecting its columns and MessageId uniqueness.
     /// Returns one of three values per ADR 0057 §3:
     /// <list type="bullet">
     ///   <item><description><c>-1</c> when the discriminator column is absent (the table is not a Brighter box).</description></item>
     ///   <item><description><c>0</c> when the discriminator is present but the V1 column set is incomplete (unknown schema).</description></item>
-    ///   <item><description><c>V &gt;= 1</c> for the highest version whose cumulative <c>LogicalColumns</c> is a subset of the actual columns.</description></item>
+    ///   <item><description><c>V &gt;= 1</c> for the highest version whose cumulative columns are present, with MessageId uniqueness required for outbox V9.</description></item>
     /// </list>
     /// </summary>
     /// <param name="boxType">Selects the discriminator: <c>HeaderBag</c> for outbox, <c>CommandBody</c> for inbox.</param>
-    /// <param name="schemaName">Optional. Null is substituted with <c>"dbo"</c> per ADR 0057 §A.1.</param>
+    /// <param name="schemaName">Optional. Null is substituted with <c>"dbo"</c>.</param>
     public async Task<int> DetectCurrentVersionAsync(
         SqlConnection connection, string tableName, string? schemaName,
         BoxType boxType, IReadOnlyList<IAmABoxMigration> migrations,
@@ -190,9 +185,26 @@ WHERE [BoxTableName] = @BoxTableName AND [SchemaName] = @SchemaName";
         {
             if (!actualColumns.IsSupersetOf(migrations[i].LogicalColumns))
                 break;
+            if (boxType == BoxType.Outbox && migrations[i].Version == MsSqlOutboxMigrationCatalog.MESSAGE_ID_UNIQUENESS_VERSION
+                && !await HasMessageIdIndexAsync(connection, tableName, schemaName, cancellationToken, transaction))
+                break;
             matched = migrations[i].Version;
         }
         return matched;
+    }
+
+    private static async Task<bool> HasMessageIdIndexAsync(
+        SqlConnection connection, string tableName, string? schemaName,
+        CancellationToken cancellationToken, SqlTransaction? transaction)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        var query = MsSqlOutboxMigrationCatalog.MessageIdIndexQuery(
+            "OBJECT_ID(QUOTENAME(@SchemaName) + '.' + QUOTENAME(@TableName))");
+        command.CommandText = $"SELECT CASE WHEN EXISTS ({query}) THEN 1 ELSE 0 END";
+        command.Parameters.AddWithValue("@SchemaName", schemaName ?? DefaultSchemaName);
+        command.Parameters.AddWithValue("@TableName", tableName);
+        return (int)(await command.ExecuteScalarAsync(cancellationToken))! == 1;
     }
 
     /// <summary>
@@ -203,6 +215,7 @@ WHERE [BoxTableName] = @BoxTableName AND [SchemaName] = @SchemaName";
     {
         BoxType.Outbox => "HeaderBag",
         BoxType.Inbox => "CommandBody",
+        BoxType.TrippedTopics => "TripTime",
         _ => throw new ArgumentOutOfRangeException(nameof(boxType), boxType, "Unknown BoxType")
     };
 

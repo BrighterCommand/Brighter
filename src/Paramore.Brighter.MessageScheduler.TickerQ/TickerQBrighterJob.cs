@@ -36,17 +36,41 @@ namespace Paramore.Brighter.MessageScheduler.TickerQ
     public class BrighterTickerQSchedulerJob(IAmACommandProcessor processor)
     {
         [TickerFunction(nameof(FireSchedulerMessageAsync))]
-        public async Task FireSchedulerMessageAsync(TickerFunctionContext<string> tickerContext, CancellationToken cancellationToken)
+        public async Task FireSchedulerMessageAsync(TickerFunctionContext<SchedulerPayload> tickerContext, CancellationToken cancellationToken)
         {
-            var schedulerRequest = JsonSerializer.Deserialize<FireSchedulerMessage>(tickerContext.Request, JsonSerialisationOptions.Options)!;
+            await WaitUntilScheduledTimeAsync(tickerContext.ScheduledFor, cancellationToken);
+            var schedulerRequest = JsonSerializer.Deserialize<FireSchedulerMessage>(RequirePayload(tickerContext), JsonSerialisationOptions.Options)!;
             await processor.SendAsync(schedulerRequest);
         }
 
         [TickerFunction(nameof(FireSchedulerRequestAsync))]
-        public async Task FireSchedulerRequestAsync(TickerFunctionContext<string> tickerContext, CancellationToken cancellationToken)
+        public async Task FireSchedulerRequestAsync(TickerFunctionContext<SchedulerPayload> tickerContext, CancellationToken cancellationToken)
         {
-            var schedulerRequest = JsonSerializer.Deserialize<FireSchedulerRequest>(tickerContext.Request, JsonSerialisationOptions.Options)!;
+            await WaitUntilScheduledTimeAsync(tickerContext.ScheduledFor, cancellationToken);
+            var schedulerRequest = JsonSerializer.Deserialize<FireSchedulerRequest>(RequirePayload(tickerContext), JsonSerialisationOptions.Options)!;
             await processor.SendAsync(schedulerRequest);
+        }
+
+        private static string RequirePayload(TickerFunctionContext<SchedulerPayload> tickerContext)
+        {
+            // TickerQ passes a null request when the stored payload cannot be bound to the declared
+            // request type. Tickers persisted before the object-rooted SchedulerPayload envelope carry
+            // a bare JSON string as their request and cannot be bound; the descriptive failure lets
+            // TickerQ apply its retry policy instead of a null-reference deep in the handler.
+            return tickerContext.Request?.Payload
+                ?? throw new InvalidOperationException(
+                    $"No request payload could be bound for TickerQ function '{tickerContext.FunctionName}'. " +
+                    "Tickers persisted by releases before the object-rooted request envelope carry a bare JSON string payload that cannot be bound; cancel or let them expire.");
+        }
+
+        private static async Task WaitUntilScheduledTimeAsync(DateTime scheduledFor, CancellationToken cancellationToken)
+        {
+            var delay = scheduledFor - DateTime.UtcNow;
+            while (delay > TimeSpan.Zero)
+            {
+                await Task.Delay(delay, cancellationToken);
+                delay = scheduledFor - DateTime.UtcNow;
+            }
         }
     }
 }

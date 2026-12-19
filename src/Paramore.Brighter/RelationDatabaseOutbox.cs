@@ -21,14 +21,42 @@ namespace Paramore.Brighter
         IRelationDatabaseOutboxQueries queries,
         ILogger logger,
         InstrumentationOptions instrumentationOptions = InstrumentationOptions.All)
-        : IAmAnOutboxSync<Message, DbTransaction>, IAmAnOutboxAsync<Message, DbTransaction>
+        : IAmAnOutboxSync<Message, DbTransaction>, IAmAnOutboxAsync<Message, DbTransaction>, IAmACausationTrackingOutbox
     {
 
-        protected IAmARelationalDatabaseConfiguration DatabaseConfiguration { get; } = configuration;
+        /// <summary>
+        /// Gets the database configuration used by this outbox.
+        /// </summary>
+        /// <value>The configuration instance supplied when the outbox was constructed.</value>
+        public IAmARelationalDatabaseConfiguration DatabaseConfiguration { get; } = configuration;
+
+        private readonly int _outstandingCountTimeoutSeconds = RelationalDatabaseConfiguration.ToOutstandingCountTimeoutSeconds(
+            configuration.OutstandingCountTimeout, nameof(configuration));
+
+        private const int MAX_TOPIC_AGE_DAYS = 365;
 
         protected IAmARelationalDbConnectionProvider ConnectionProvider { get; } = connectionProvider;
 
         protected IRelationDatabaseOutboxQueries Queries => queries;
+
+        // Non-null only when the backend's query set supports causation tracking; gates the IAmACausationTrackingOutbox behaviour.
+        private IRelationalDatabaseOutboxCausationQueries? CausationQueries => queries as IRelationalDatabaseOutboxCausationQueries;
+
+        // Lazily-probed, memoized result of whether the live table actually has the CausationId column.
+        // The driver capability (CausationQueries) is static and always present once a backend implements
+        // the interface, so it must NOT gate the write — an un-migrated table lacks the column and a
+        // causation-aware INSERT would fail (AC10). Populated by the first probe on either the sync or
+        // async path and read by both; concurrent first probes are harmless (idempotent, same result).
+        // Access is deliberately not synchronised: a stale-null read on a weak memory model just triggers
+        // one extra idempotent probe, and both probes resolve to the same value, so the cached answer never
+        // changes once written. (`volatile` is not applicable to a nullable value type, hence this note.)
+        // Never invalidated: a store constructed before provisioning caches "absent", so a mid-process
+        // migration requires a restart.
+        private bool? _causationColumnExists;
+
+        private IRelationalDatabaseOutboxDataRefQueries? DataRefQueries => queries as IRelationalDatabaseOutboxDataRefQueries;
+        private bool? _dataRefColumnExists;
+        private bool IncludeDataRef => _dataRefColumnExists == true;
 
         /// <summary>
         ///     If false we the default thread synchronization context to run any continuation, if true we re-use the original
@@ -75,8 +103,15 @@ namespace Paramore.Brighter
 
             try
             {
+                var includeDataRef = DataRefColumnExists();
                 var parameters = InitAddDbParameters(message);
-                WriteToStore(transactionProvider, connection => InitAddDbCommand(connection, parameters), () =>
+                var includeCausation = CausationColumnExists();
+                if (includeCausation)
+                {
+                    parameters = [.. parameters, CreateSqlParameter("@CausationId", DbType.String, ReadCausationId(requestContext))];
+                }
+
+                WriteToStore(transactionProvider, connection => InitAddDbCommand(connection, parameters, includeDataRef, includeCausation), () =>
                 {
                     logger.LogWarning(
                         "MsSqlOutbox: A duplicate Message with the MessageId {Id} was inserted into the Outbox, ignoring and continuing",
@@ -119,8 +154,12 @@ namespace Paramore.Brighter
 
             try
             {
+                var includeDataRef = DataRefColumnExists();
+                var includeCausation = CausationColumnExists();
+                var causationId = includeCausation ? ReadCausationId(requestContext) : null;
+
                 WriteToStore(transactionProvider,
-                    connection => InitBulkAddDbCommand(messages.ToList(), connection),
+                    connection => InitBulkAddDbCommand(messages.ToList(), connection, includeDataRef, includeCausation, causationId),
                     () => logger.LogWarning("Outbox: At least one message already exists in the outbox"));
             }
             finally
@@ -138,7 +177,7 @@ namespace Paramore.Brighter
         /// <param name="transactionProvider">Connection Provider to use for this call</param>
         /// <param name="cancellationToken">Cancellation Token</param>
         /// <returns>Task&lt;Message&gt;.</returns>
-        public Task AddAsync(
+        public async Task AddAsync(
             Message message,
             RequestContext requestContext,
             int outBoxTimeout = -1,
@@ -151,7 +190,7 @@ namespace Paramore.Brighter
                 { "db.operation.name", ExtractSqlOperationName(queries.AddCommand) },
                 { "db.query.text", queries.AddCommand }
             };
-            
+
             var span = Tracer?.CreateDbSpan(
                 new BoxSpanInfo(dbSystem, DatabaseConfiguration.DatabaseName, BoxDbOperation.Add, DatabaseConfiguration.OutBoxTableName,
                     dbAttributes: dbAttributes),
@@ -160,15 +199,29 @@ namespace Paramore.Brighter
 
             try
             {
+                var includeDataRef = await DataRefColumnExistsAsync(cancellationToken)
+                    .ConfigureAwait(ContinueOnCapturedContext);
                 var parameters = InitAddDbParameters(message);
-                return WriteToStoreAsync(transactionProvider,
-                    connection => InitAddDbCommand(connection, parameters), () =>
+                var includeCausation = await CausationColumnExistsAsync(cancellationToken)
+                    .ConfigureAwait(ContinueOnCapturedContext);
+                if (includeCausation)
+                {
+                    parameters = [.. parameters, CreateSqlParameter("@CausationId", DbType.String, ReadCausationId(requestContext))];
+                }
+
+                await WriteToStoreAsync(transactionProvider,
+                    connection => InitAddDbCommand(connection, parameters, includeDataRef, includeCausation), () =>
                     {
                         logger.LogWarning(
                             "A duplicate Message with the MessageId {Id} was inserted into the Outbox, ignoring and continuing",
                             message.Id);
                     },
-                    cancellationToken);
+                    cancellationToken).ConfigureAwait(ContinueOnCapturedContext);
+            }
+            catch (Exception ex)
+            {
+                Tracer?.RecordException(span, ex, cancellationToken);
+                throw;
             }
             finally
             {
@@ -185,7 +238,7 @@ namespace Paramore.Brighter
         /// <param name="transactionProvider">The Connection Provider to use for this call</param>
         /// <param name="cancellationToken">Allows the sender to cancel the request pipeline. Optional</param>
         /// <returns><see cref="Task"/>.</returns>
-        public Task AddAsync(
+        public async Task AddAsync(
             IEnumerable<Message> messages,
             RequestContext? requestContext,
             int outBoxTimeout = -1,
@@ -206,10 +259,21 @@ namespace Paramore.Brighter
 
             try
             {
-                return WriteToStoreAsync(transactionProvider,
-                    connection => InitBulkAddDbCommand(messages.ToList(), connection),
+                var includeDataRef = await DataRefColumnExistsAsync(cancellationToken)
+                    .ConfigureAwait(ContinueOnCapturedContext);
+                var includeCausation = await CausationColumnExistsAsync(cancellationToken)
+                    .ConfigureAwait(ContinueOnCapturedContext);
+                var causationId = includeCausation ? ReadCausationId(requestContext) : null;
+
+                await WriteToStoreAsync(transactionProvider,
+                    connection => InitBulkAddDbCommand(messages.ToList(), connection, includeDataRef, includeCausation, causationId),
                     () => logger.LogWarning("MsSqlOutbox: At least one message already exists in the outbox"),
-                    cancellationToken);
+                    cancellationToken).ConfigureAwait(ContinueOnCapturedContext);
+            }
+            catch (Exception ex)
+            {
+                Tracer?.RecordException(span, ex, cancellationToken);
+                throw;
             }
             finally
             {
@@ -873,6 +937,14 @@ namespace Paramore.Brighter
         /// <param name="trippedTopics">Collection of tripped topics</param>
         /// <param name="args">Additional parameters required for search, if any</param>
         /// <returns>Outstanding Messages</returns>
+        /// <exception cref="NotSupportedException">
+        /// <paramref name="args"/> carries <see cref="OutboxMaxAges.ExcludeExpiredArgsKey"/> or
+        /// <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/>, and the outbox queries do not implement
+        /// <see cref="IRelationalDatabaseOutboxExpiryQueries"/>.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// The <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/> entry of <paramref name="args"/> has more than one topic.
+        /// </exception>
         public IEnumerable<Message> OutstandingMessages(
             TimeSpan dispatchedSince,
             RequestContext? requestContext,
@@ -881,10 +953,20 @@ namespace Paramore.Brighter
             IEnumerable<RoutingKey>? trippedTopics = null,
             Dictionary<string, object>? args = null)
         {
+            var expiryBounds = ReadExpiryBounds(args);
+            if (expiryBounds.GiveAnEmptyPage)
+                return [];
+
+            return ReadOutstandingMessages(dispatchedSince, requestContext, pageSize, pageNumber, trippedTopics, -1, expiryBounds);
+        }
+
+        private IEnumerable<Message> ReadOutstandingMessages(TimeSpan dispatchedSince, RequestContext? requestContext, int pageSize, int pageNumber, IEnumerable<RoutingKey>? trippedTopics, int commandTimeout, ExpiryBounds expiryBounds)
+        {
+            var pagedCommand = PagedCommandFor(expiryBounds);
             var dbAttributes = new Dictionary<string, string>()
             {
-                { "db.operation.name", ExtractSqlOperationName(queries.PagedOutstandingCommand) },
-                { "db.query.text", queries.PagedOutstandingCommand }
+                { "db.operation.name", ExtractSqlOperationName(pagedCommand) },
+                { "db.query.text", pagedCommand }
             };
             var span = Tracer?.CreateDbSpan(
                 new BoxSpanInfo(dbSystem, DatabaseConfiguration.DatabaseName, BoxDbOperation.OutStandingMessages, DatabaseConfiguration.OutBoxTableName,
@@ -895,7 +977,7 @@ namespace Paramore.Brighter
             try
             {
                 var result = ReadFromStore(
-                    connection => CreatePagedOutstandingCommand(connection, dispatchedSince, pageSize, pageNumber, trippedTopics ?? [], - 1),
+                    connection => CreatePagedOutstandingCommand(connection, dispatchedSince, pageSize, pageNumber, trippedTopics ?? [], commandTimeout, expiryBounds),
                     MapListFunction);
 
                 span?.AddTag("db.response.returned_rows", result.Count());
@@ -918,6 +1000,14 @@ namespace Paramore.Brighter
         /// <param name="args">Additional parameters required for search, if any</param>
         /// <param name="cancellationToken">Async Cancellation Token</param>
         /// <returns>Outstanding Messages</returns>
+        /// <exception cref="NotSupportedException">
+        /// <paramref name="args"/> carries <see cref="OutboxMaxAges.ExcludeExpiredArgsKey"/> or
+        /// <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/>, and the outbox queries do not implement
+        /// <see cref="IRelationalDatabaseOutboxExpiryQueries"/>.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// The <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/> entry of <paramref name="args"/> has more than one topic.
+        /// </exception>
         public async Task<IEnumerable<Message>> OutstandingMessagesAsync(
             TimeSpan dispatchedSince,
             RequestContext? requestContext,
@@ -927,10 +1017,20 @@ namespace Paramore.Brighter
             Dictionary<string, object>? args = null,
             CancellationToken cancellationToken = default)
         {
+            var expiryBounds = ReadExpiryBounds(args);
+            if (expiryBounds.GiveAnEmptyPage)
+                return [];
+
+            return await ReadOutstandingMessagesAsync(dispatchedSince, requestContext, pageSize, pageNumber, trippedTopics, -1, expiryBounds, cancellationToken);
+        }
+
+        private async Task<IEnumerable<Message>> ReadOutstandingMessagesAsync(TimeSpan dispatchedSince, RequestContext? requestContext, int pageSize, int pageNumber, IEnumerable<RoutingKey>? trippedTopics, int commandTimeout, ExpiryBounds expiryBounds, CancellationToken cancellationToken)
+        {
+            var pagedCommand = PagedCommandFor(expiryBounds);
             var dbAttributes = new Dictionary<string, string>()
             {
-                { "db.operation.name", ExtractSqlOperationName(queries.PagedOutstandingCommand) },
-                { "db.query.text", queries.PagedOutstandingCommand }
+                { "db.operation.name", ExtractSqlOperationName(pagedCommand) },
+                { "db.query.text", pagedCommand }
             };
             var span = Tracer?.CreateDbSpan(
                 new BoxSpanInfo(dbSystem, DatabaseConfiguration.DatabaseName, BoxDbOperation.OutStandingMessages, DatabaseConfiguration.OutBoxTableName,
@@ -941,7 +1041,7 @@ namespace Paramore.Brighter
             try
             {
                 var result = await ReadFromStoreAsync(
-                    connection => CreatePagedOutstandingCommand(connection, dispatchedSince, pageSize, pageNumber, trippedTopics ?? [],  -1),
+                    connection => CreatePagedOutstandingCommand(connection, dispatchedSince, pageSize, pageNumber, trippedTopics ?? [], commandTimeout, expiryBounds),
                     dr => MapListFunctionAsync(dr, cancellationToken), cancellationToken);
 
                 span?.AddTag("db.response.returned_rows", result.Count());
@@ -956,14 +1056,263 @@ namespace Paramore.Brighter
         /// <inheritdoc/>
         public int GetOutstandingMessageCount(TimeSpan dispatchedSince, RequestContext? requestContext, int maxCount = 100, Dictionary<string, object>? args = null)
         {
-            return OutstandingMessages(dispatchedSince, requestContext, maxCount, 1, null, args).Count();
+            if (queries is not IRelationalDatabaseOutboxCountQueries countQueries)
+                return ReadOutstandingMessages(dispatchedSince, requestContext, maxCount, 1, null, _outstandingCountTimeoutSeconds, ExpiryBounds.None).Count();
+
+            var dbAttributes = new Dictionary<string, string>()
+            {
+                { "db.operation.name", ExtractSqlOperationName(countQueries.GetOutstandingMessageCountCommand) },
+                { "db.query.text", countQueries.GetOutstandingMessageCountCommand }
+            };
+            var span = Tracer?.CreateDbSpan(
+                new BoxSpanInfo(dbSystem, DatabaseConfiguration.DatabaseName, BoxDbOperation.OutStandingMessages, DatabaseConfiguration.OutBoxTableName,
+                    dbAttributes: dbAttributes),
+                requestContext?.Span,
+                options: instrumentationOptions);
+
+            try
+            {
+                var count = ReadFromStore(
+                    connection => CreateOutstandingCountCommand(connection, countQueries, dispatchedSince, maxCount),
+                    MapOutstandingCount);
+                span?.AddTag("db.response.returned_rows", 1);
+                return count;
+            }
+            finally
+            {
+                Tracer?.EndSpan(span);
+            }
         }
 
         /// <inheritdoc/>
         public async Task<int> GetOutstandingMessageCountAsync(TimeSpan dispatchedSince, RequestContext? requestContext, int maxCount = 100, Dictionary<string, object>? args = null, CancellationToken cancellationToken = default)
         {
-            return (await OutstandingMessagesAsync(dispatchedSince, requestContext, maxCount, 1, null, args, cancellationToken))
-                .Count();
+            if (queries is not IRelationalDatabaseOutboxCountQueries countQueries)
+                return (await ReadOutstandingMessagesAsync(dispatchedSince, requestContext, maxCount, 1, null, _outstandingCountTimeoutSeconds, ExpiryBounds.None, cancellationToken)).Count();
+
+            var dbAttributes = new Dictionary<string, string>()
+            {
+                { "db.operation.name", ExtractSqlOperationName(countQueries.GetOutstandingMessageCountCommand) },
+                { "db.query.text", countQueries.GetOutstandingMessageCountCommand }
+            };
+            var span = Tracer?.CreateDbSpan(
+                new BoxSpanInfo(dbSystem, DatabaseConfiguration.DatabaseName, BoxDbOperation.OutStandingMessages, DatabaseConfiguration.OutBoxTableName,
+                    dbAttributes: dbAttributes),
+                requestContext?.Span,
+                options: instrumentationOptions);
+
+            try
+            {
+                var count = await ReadFromStoreAsync(
+                    connection => CreateOutstandingCountCommand(connection, countQueries, dispatchedSince, maxCount),
+                    dr => MapOutstandingCountAsync(dr, cancellationToken), cancellationToken)
+                    .ConfigureAwait(ContinueOnCapturedContext);
+                span?.AddTag("db.response.returned_rows", 1);
+                return count;
+            }
+            finally
+            {
+                Tracer?.EndSpan(span);
+            }
+        }
+
+        /// <inheritdoc cref="IAmATopicCountingOutbox.GetOutstandingMessageCountsByTopicAsync"/>
+        /// <exception cref="NotSupportedException">
+        /// The outbox queries do not implement <see cref="IRelationalDatabaseOutboxTopicCountQueries"/>.
+        /// </exception>
+        public async Task<IReadOnlyDictionary<RoutingKey, int>> GetOutstandingMessageCountsByTopicAsync(
+            IReadOnlyDictionary<RoutingKey, TimeSpan> dispatchedSinceByTopic,
+            RequestContext? requestContext,
+            int maxCountPerTopic,
+            Dictionary<string, object>? args = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (dispatchedSinceByTopic is null)
+                throw new ArgumentNullException(nameof(dispatchedSinceByTopic));
+            if (maxCountPerTopic < 1)
+                throw new ArgumentOutOfRangeException(nameof(maxCountPerTopic), maxCountPerTopic, "The ceiling per topic must be at least 1.");
+            CheckRequestedTopics(dispatchedSinceByTopic);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (queries is not IRelationalDatabaseOutboxTopicCountQueries topicCountQueries)
+                throw new NotSupportedException(
+                    $"The outbox queries do not implement {nameof(IRelationalDatabaseOutboxTopicCountQueries)}.");
+
+            var dbAttributes = new Dictionary<string, string>()
+            {
+                { "db.operation.name", ExtractSqlOperationName(topicCountQueries.GetOutstandingMessageCountByTopicCommand) },
+                { "db.query.text", topicCountQueries.GetOutstandingMessageCountByTopicCommand }
+            };
+            var span = Tracer?.CreateDbSpan(
+                new BoxSpanInfo(dbSystem, DatabaseConfiguration.DatabaseName, BoxDbOperation.OutStandingMessageCount, DatabaseConfiguration.OutBoxTableName,
+                    dbAttributes: dbAttributes),
+                requestContext?.Span,
+                options: instrumentationOptions);
+
+            try
+            {
+                var counts = new Dictionary<RoutingKey, int>();
+                foreach (var request in dispatchedSinceByTopic)
+                {
+                    var count = await ReadFromStoreAsync(
+                        connection => CreateOutstandingCountByTopicCommand(connection, topicCountQueries, request.Key, request.Value, maxCountPerTopic),
+                        dr => MapOutstandingCountAsync(dr, cancellationToken), cancellationToken)
+                        .ConfigureAwait(ContinueOnCapturedContext);
+                    counts.Add(request.Key, count);
+                }
+
+                span?.AddTag("db.response.returned_rows", counts.Count);
+                return counts;
+            }
+            finally
+            {
+                Tracer?.EndSpan(span);
+            }
+        }
+
+        /// <inheritdoc />
+        public bool SupportsCausationTracking() => CausationColumnExists();
+
+        /// <inheritdoc />
+        public Task<bool> SupportsCausationTrackingAsync(CancellationToken cancellationToken = default)
+            => CausationColumnExistsAsync(cancellationToken);
+
+        // Schema support is cached for this outbox instance; recreate it after migrating the table.
+        private bool DataRefColumnExists()
+        {
+            if (DataRefQueries is null)
+                return false;
+
+            return _dataRefColumnExists ??= ReadFromStore(
+                connection => CreateCommand(connection, GenerateSqlText(DataRefQueries.DataRefColumnExistsCommand), -1),
+                MapBoolFunction);
+        }
+
+        private async Task<bool> DataRefColumnExistsAsync(CancellationToken cancellationToken)
+        {
+            if (DataRefQueries is null)
+                return false;
+
+            if (_dataRefColumnExists is { } cached)
+                return cached;
+
+            var exists = await ReadFromStoreAsync(
+                connection => CreateCommand(connection, GenerateSqlText(DataRefQueries.DataRefColumnExistsCommand), -1),
+                dr => MapBoolFunctionAsync(dr, cancellationToken),
+                cancellationToken).ConfigureAwait(ContinueOnCapturedContext);
+            _dataRefColumnExists = exists;
+            return exists;
+        }
+
+        private string AddCommand(bool includeDataRef, bool includeCausation)
+        {
+            if (includeDataRef)
+                return includeCausation ? DataRefQueries!.AddDataRefCausationCommand : DataRefQueries!.AddDataRefCommand;
+
+            return includeCausation ? CausationQueries!.AddCausationCommand : queries.AddCommand;
+        }
+
+        private string BulkAddCommand(bool includeDataRef, bool includeCausation)
+        {
+            if (includeDataRef)
+                return includeCausation ? DataRefQueries!.BulkAddDataRefCausationCommand : DataRefQueries!.BulkAddDataRefCommand;
+
+            return includeCausation ? CausationQueries!.BulkAddCausationCommand : queries.BulkAddCommand;
+        }
+
+        // Memoized live-schema probe shared by SupportsCausationTracking[Async] and the Add gate.
+        private bool CausationColumnExists()
+        {
+            if (CausationQueries is null)
+            {
+                return false;
+            }
+
+            return _causationColumnExists ??= ReadFromStore(
+                connection => CreateCommand(connection, GenerateSqlText(CausationQueries.CausationColumnExistsCommand), -1),
+                MapBoolFunction);
+        }
+
+        private async Task<bool> CausationColumnExistsAsync(CancellationToken cancellationToken)
+        {
+            if (CausationQueries is null)
+            {
+                return false;
+            }
+
+            if (_causationColumnExists is { } cached)
+            {
+                return cached;
+            }
+
+            var exists = await ReadFromStoreAsync(
+                connection => CreateCommand(connection, GenerateSqlText(CausationQueries.CausationColumnExistsCommand), -1),
+                dr => MapBoolFunctionAsync(dr, cancellationToken),
+                cancellationToken).ConfigureAwait(ContinueOnCapturedContext);
+            _causationColumnExists = exists;
+            return exists;
+        }
+
+        /// <inheritdoc />
+        public bool ReplayCausation(string causationId, RequestContext? requestContext,
+            Dictionary<string, object>? args = null)
+        {
+            // Gate on the live schema probe, not just the static query interface: every backend implements
+            // IRelationalDatabaseOutboxCausationQueries even when its table is un-migrated. In the mixed
+            // state (inbox migrated, outbox not) the handler still hands us a real causation id, so we must
+            // no-op here rather than UPDATE ... WHERE CausationId = @id against the absent column (AC10).
+            // Return false so the caller does not report a successful replay for this no-op.
+            if (CausationQueries is null || !CausationColumnExists())
+            {
+                return false;
+            }
+
+            var span = Tracer?.CreateDbSpan(
+                new BoxSpanInfo(dbSystem, DatabaseConfiguration.DatabaseName, BoxDbOperation.Replay, DatabaseConfiguration.OutBoxTableName),
+                requestContext?.Span,
+                options: instrumentationOptions);
+
+            try
+            {
+                WriteToStore(null, connection => InitReplayCausationCommand(connection, causationId), null);
+                return true;
+            }
+            finally
+            {
+                Tracer?.EndSpan(span);
+            }
+        }
+
+        /// <inheritdoc />
+        public async Task<bool> ReplayCausationAsync(string causationId, RequestContext? requestContext,
+            Dictionary<string, object>? args = null, CancellationToken cancellationToken = default)
+        {
+            // Gate on the live schema probe, not just the static query interface: every backend implements
+            // IRelationalDatabaseOutboxCausationQueries even when its table is un-migrated. In the mixed
+            // state (inbox migrated, outbox not) the handler still hands us a real causation id, so we must
+            // no-op here rather than UPDATE ... WHERE CausationId = @id against the absent column (AC10).
+            // Return false so the caller does not report a successful replay for this no-op.
+            if (CausationQueries is null
+                || !await CausationColumnExistsAsync(cancellationToken).ConfigureAwait(ContinueOnCapturedContext))
+            {
+                return false;
+            }
+
+            var span = Tracer?.CreateDbSpan(
+                new BoxSpanInfo(dbSystem, DatabaseConfiguration.DatabaseName, BoxDbOperation.Replay, DatabaseConfiguration.OutBoxTableName),
+                requestContext?.Span,
+                options: instrumentationOptions);
+
+            try
+            {
+                await WriteToStoreAsync(null, connection => InitReplayCausationCommand(connection, causationId), null,
+                    cancellationToken).ConfigureAwait(ContinueOnCapturedContext);
+                return true;
+            }
+            finally
+            {
+                Tracer?.EndSpan(span);
+            }
         }
 
         protected virtual void WriteToStore(
@@ -1159,13 +1508,18 @@ namespace Paramore.Brighter
             int pageSize,
             int pageNumber,
             IEnumerable<RoutingKey> trippedTopics,
-            int outboxTimeout)
+            int outboxTimeout,
+            ExpiryBounds expiryBounds)
         {
             var inClause = GeneratePagedOutstandingCommandInStatementAndAddParameters(trippedTopics.ToList());
+            var expiryClause = GenerateExpiryClauseAndAddParameters(expiryBounds);
 
-            return CreateCommand(connection, GenerateSqlText(queries.PagedOutstandingCommand, inClause.inClause), outboxTimeout,
-                CreatePagedOutstandingParameters(timeSinceAdded, pageSize, pageNumber, inClause.parameters));
+            return CreateCommand(connection, GenerateSqlText(PagedCommandFor(expiryBounds), inClause.inClause + expiryClause.clause), outboxTimeout,
+                CreatePagedOutstandingParameters(timeSinceAdded, pageSize, pageNumber, inClause.parameters.Concat(expiryClause.parameters).ToArray()));
         }
+
+        private string PagedCommandFor(ExpiryBounds expiryBounds) =>
+            expiryBounds.OnlyExpired is null ? queries.PagedOutstandingCommand : expiryBounds.Queries!.PagedExpiredCommand;
 
         private (string inClause, IDbDataParameter[] parameters) GeneratePagedOutstandingCommandInStatementAndAddParameters(
             IEnumerable<RoutingKey> topics)
@@ -1180,19 +1534,120 @@ namespace Paramore.Brighter
             return (inClauseSql, inClause.parameters);
         }
 
+        private ExpiryBounds ReadExpiryBounds(Dictionary<string, object>? args)
+        {
+            if (args is null || !CarriesAnExpiryKey(args))
+                return ExpiryBounds.None;
+
+            if (queries is not IRelationalDatabaseOutboxExpiryQueries expiryQueries)
+                throw new NotSupportedException(
+                    $"The outbox queries do not implement {nameof(IRelationalDatabaseOutboxExpiryQueries)}.");
+
+            var onlyExpired = MaxAgesUnder(OutboxMaxAges.OnlyExpiredArgsKey, args);
+            if (onlyExpired?.ByTopic.Count > 1)
+                throw new ArgumentException($"The {OutboxMaxAges.OnlyExpiredArgsKey} entry accepts only one topic.", nameof(args));
+
+            return new ExpiryBounds(expiryQueries, MaxAgesUnder(OutboxMaxAges.ExcludeExpiredArgsKey, args), onlyExpired, DateTimeOffset.UtcNow);
+        }
+
+        private static bool CarriesAnExpiryKey(Dictionary<string, object> args) =>
+            args.ContainsKey(OutboxMaxAges.ExcludeExpiredArgsKey) || args.ContainsKey(OutboxMaxAges.OnlyExpiredArgsKey);
+
+        private static OutboxMaxAges? MaxAgesUnder(string argsKey, Dictionary<string, object> args) =>
+            args.TryGetValue(argsKey, out var maxAges) ? maxAges as OutboxMaxAges : null;
+
+        private (string clause, IDbDataParameter[] parameters) GenerateExpiryClauseAndAddParameters(ExpiryBounds expiryBounds)
+        {
+            var parameters = new List<IDbDataParameter>();
+            var excluded = GenerateExpiredMessagePredicate(expiryBounds, expiryBounds.Excluded, "Excluded", parameters);
+            var onlyExpired = GenerateExpiredMessagePredicate(expiryBounds, expiryBounds.OnlyExpired, "OnlyExpired", parameters);
+
+            var clause = (excluded.Length > 0 ? $" AND NOT ({excluded})" : string.Empty)
+                + (onlyExpired.Length > 0 ? $" AND ({onlyExpired})" : string.Empty);
+            return (clause, parameters.ToArray());
+        }
+
+        private string GenerateExpiredMessagePredicate(ExpiryBounds expiryBounds, OutboxMaxAges? maxAges, string parameterPrefix,
+            List<IDbDataParameter> parameters)
+        {
+            if (maxAges is null)
+                return string.Empty;
+
+            var fragments = new List<string>();
+            foreach (var maxAge in maxAges.ByTopic.Where(maxAge => !expiryBounds.PutsCutoffBeforeTheEarliestTimestamp(maxAge.Value)))
+            {
+                var topicParameter = $"@{parameterPrefix}Topic{fragments.Count}";
+                var cutoffParameter = $"@{parameterPrefix}Cutoff{fragments.Count}";
+                parameters.Add(CreateSqlParameter(topicParameter, DbType.String, maxAge.Key.Value));
+                parameters.Add(CreateSqlParameter(cutoffParameter, DbType.DateTimeOffset, expiryBounds.Now - maxAge.Value));
+                fragments.Add(string.Format(expiryBounds.Queries!.ExpiredMessageFragment, topicParameter, cutoffParameter));
+            }
+
+            return string.Join(" OR ", fragments);
+        }
+
+        private readonly record struct ExpiryBounds(
+            IRelationalDatabaseOutboxExpiryQueries? Queries,
+            OutboxMaxAges? Excluded,
+            OutboxMaxAges? OnlyExpired,
+            DateTimeOffset Now)
+        {
+            public static ExpiryBounds None => default;
+
+            public bool GiveAnEmptyPage =>
+                OnlyExpired is not null
+                && (OnlyExpired.ByTopic.Count == 0 || OnlyExpired.ByTopic.Values.Any(PutsCutoffBeforeTheEarliestTimestamp));
+
+            public bool PutsCutoffBeforeTheEarliestTimestamp(TimeSpan maxAge) => maxAge > Now - Queries!.EarliestTimestamp;
+        }
+
+        private DbCommand CreateOutstandingCountCommand(DbConnection connection,
+            IRelationalDatabaseOutboxCountQueries countQueries, TimeSpan dispatchedSince, int maxCount)
+            => CreateCommand(connection, GenerateSqlText(countQueries.GetOutstandingMessageCountCommand),
+                _outstandingCountTimeoutSeconds, CreatePagedOutstandingParameters(dispatchedSince, maxCount, 1, []));
+
+        private DbCommand CreateOutstandingCountByTopicCommand(DbConnection connection,
+            IRelationalDatabaseOutboxTopicCountQueries topicCountQueries, RoutingKey topic, TimeSpan dispatchedSince, int maxCount)
+            => CreateCommand(connection, GenerateSqlText(topicCountQueries.GetOutstandingMessageCountByTopicCommand),
+                _outstandingCountTimeoutSeconds,
+                CreatePagedOutstandingParameters(dispatchedSince, maxCount, 1, [CreateSqlParameter("@Topic", DbType.String, topic.Value)]));
+
+        private static void CheckRequestedTopics(IReadOnlyDictionary<RoutingKey, TimeSpan> dispatchedSinceByTopic)
+        {
+            foreach (var request in dispatchedSinceByTopic)
+            {
+                if (RoutingKey.IsNullOrEmpty(request.Key))
+                    throw new ArgumentException("A requested topic is null or empty.", nameof(dispatchedSinceByTopic));
+                if (request.Value <= TimeSpan.Zero || request.Value > TimeSpan.FromDays(MAX_TOPIC_AGE_DAYS))
+                    throw new ArgumentException(
+                        $"The age requested for topic {request.Key} must be greater than zero and no greater than {MAX_TOPIC_AGE_DAYS} days.",
+                        nameof(dispatchedSinceByTopic));
+            }
+        }
+
         private DbCommand CreateRemainingOutstandingCommand(DbConnection connection)
             => CreateCommand(connection, GenerateSqlText(queries.GetNumberOfOutstandingMessagesCommand), 0);
 
         private DbCommand InitAddDbCommand(
             DbConnection connection,
-            IDbDataParameter[] parameters
+            IDbDataParameter[] parameters,
+            bool includeDataRef,
+            bool includeCausation
         )
-            => CreateCommand(connection, GenerateSqlText(queries.AddCommand), 0, parameters);
+            => CreateCommand(connection,
+                GenerateSqlText(AddCommand(includeDataRef, includeCausation)),
+                0, parameters);
 
-        private DbCommand InitBulkAddDbCommand(List<Message> messages, DbConnection connection)
+        private DbCommand InitReplayCausationCommand(DbConnection connection, string causationId)
+            => CreateCommand(connection, GenerateSqlText(CausationQueries!.ReplayCausationCommand), 0,
+                CreateSqlParameter("@CausationId", DbType.String, causationId));
+
+        private DbCommand InitBulkAddDbCommand(List<Message> messages, DbConnection connection, bool includeDataRef,
+            bool includeCausation, string? causationId)
         {
-            var insertClause = GenerateBulkInsert(messages);
-            return CreateCommand(connection, GenerateSqlText(queries.BulkAddCommand, insertClause.insertClause), 0,
+            var insertClause = GenerateBulkInsert(messages, includeCausation, causationId);
+            var addCommand = BulkAddCommand(includeDataRef, includeCausation);
+            return CreateCommand(connection, GenerateSqlText(addCommand, insertClause.insertClause), 0,
                 insertClause.parameters);
         }
 
@@ -1289,11 +1744,13 @@ namespace Paramore.Brighter
                 CreateSqlParameter($"@{prefix}Body", DbType.Binary, message.Body.ToByteArray())
                 : CreateSqlParameter($"@{prefix}Body", DbType.String, message.Body.Value);
 
-            return
+            IDbDataParameter[] parameters =
             [
                 body,
                 CreateSqlParameter($"@{prefix}MessageId", DbType.String, message.Id.Value),
+#pragma warning disable CS0618 // Preserve the legacy message type for transport compatibility.
                 CreateSqlParameter($"@{prefix}MessageType", DbType.String, message.Header.MessageType.ToString()),
+#pragma warning restore CS0618
                 CreateSqlParameter($"@{prefix}Topic", DbType.String, message.Header.Topic.Value),
                 CreateSqlParameter($"@{prefix}Timestamp", DbType.DateTimeOffset, message.Header.TimeStamp.ToUniversalTime()),
                 CreateSqlParameter($"@{prefix}CorrelationId", DbType.String, message.Header.CorrelationId.Value),
@@ -1311,6 +1768,10 @@ namespace Paramore.Brighter
                 CreateSqlParameter($"@{prefix}WorkflowId", DbType.String, message.Header.WorkflowId?.Value),
                 CreateSqlParameter($"@{prefix}JobId", DbType.String, message.Header.JobId?.Value),
             ];
+
+            return IncludeDataRef
+                ? [.. parameters, CreateSqlParameter($"@{prefix}DataRef", DbType.String, message.Header.DataRef)]
+                : parameters;
         }
 
         protected virtual Message MapFunction(DbDataReader dr)
@@ -1389,6 +1850,53 @@ namespace Paramore.Brighter
             return outstandingMessages;
         }
 
+        // Returns true when the probe query returns at least one row (the CausationId column exists).
+        protected virtual bool MapBoolFunction(DbDataReader dr)
+        {
+            try
+            {
+                return dr.HasRows;
+            }
+            finally
+            {
+                dr.Close();
+            }
+        }
+
+#if NETSTANDARD
+        // Async counterpart of MapBoolFunction.
+        protected virtual Task<bool> MapBoolFunctionAsync(DbDataReader dr, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return Task.FromResult(dr.HasRows);
+            }
+            finally
+            {
+                dr.Close();
+            }
+        }
+#else
+        // Async counterpart of MapBoolFunction.
+        protected virtual async Task<bool> MapBoolFunctionAsync(DbDataReader dr, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return dr.HasRows;
+            }
+            finally
+            {
+                await dr.CloseAsync().ConfigureAwait(ContinueOnCapturedContext);
+            }
+        }
+#endif
+
+        // Reads the causation id from the request context bag, if present.
+        private static string? ReadCausationId(RequestContext? requestContext)
+            => requestContext?.Bag.TryGetValue(RequestContextBagNames.CausationId, out var value) == true
+                ? value as string
+                : null;
+
         protected virtual (string inClause, IDbDataParameter[] parameters) GenerateInClauseAndAddParameters(
             List<string> messageIds)
         {
@@ -1403,7 +1911,8 @@ namespace Paramore.Brighter
             return (string.Join(",", paramNames), parameters);
         }
 
-        protected virtual (string insertClause, IDbDataParameter[] parameters) GenerateBulkInsert(List<Message> messages)
+        protected virtual (string insertClause, IDbDataParameter[] parameters) GenerateBulkInsert(
+            List<Message> messages, bool includeCausation = false, string? causationId = null)
         {
             var messageParams = new List<string>();
             var parameters = new List<IDbDataParameter>();
@@ -1411,13 +1920,25 @@ namespace Paramore.Brighter
             for (int i = 0; i < messages.Count; i++)
             {
                 // include all columns in the same order as the CREATE TABLE DDL:
-                messageParams.Add(
+                var rowColumns =
                     $"(@p{i}_MessageId, @p{i}_MessageType, @p{i}_Topic, @p{i}_Timestamp, @p{i}_CorrelationId, " +
                     $"@p{i}_ReplyTo, @p{i}_ContentType, @p{i}_PartitionKey, @p{i}_HeaderBag, @p{i}_Body, " +
-                    $"@p{i}_Source, @p{i}_Type, @p{i}_DataSchema, @p{i}_Subject, @p{i}_TraceParent, @p{i}_TraceState, " +  
-                    $"@p{i}_Baggage, @p{i}_WorkflowId, @p{i}_JobId)");
+                    $"@p{i}_Source, @p{i}_Type, @p{i}_DataSchema, @p{i}_Subject, @p{i}_TraceParent, @p{i}_TraceState, " +
+                    $"@p{i}_Baggage, @p{i}_WorkflowId, @p{i}_JobId";
+
+                if (IncludeDataRef)
+                    rowColumns += $", @p{i}_DataRef";
+
+                // The bulk causation insert appends a trailing CausationId column; bind one per-row parameter so each
+                // batched message carries the same causation id as the single Add path would.
+                rowColumns += includeCausation ? $", @p{i}_CausationId)" : ")";
+                messageParams.Add(rowColumns);
 
                 parameters.AddRange(InitAddDbParameters(messages[i], i));
+                if (includeCausation)
+                {
+                    parameters.Add(CreateSqlParameter($"@p{i}_CausationId", DbType.String, causationId));
+                }
             }
 
             return (string.Join(",", messageParams), parameters.ToArray());
@@ -1602,7 +2123,8 @@ namespace Paramore.Brighter
                 return null;
             }
 
-            return Uri.TryCreate(dr.GetString(ordinal), UriKind.Absolute, out var uri) ? uri : null;
+            // CloudEvents defines dataschema as a URI-reference, which may be relative
+            return Uri.TryCreate(dr.GetString(ordinal), UriKind.RelativeOrAbsolute, out var uri) ? uri : null;
         }
         
         protected virtual string TypeColumnName => "Type";

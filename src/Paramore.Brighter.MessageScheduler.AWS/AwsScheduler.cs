@@ -1,10 +1,12 @@
-﻿using System.Collections.Concurrent;
+﻿using System.Globalization;
 using System.Text.Json;
 using Amazon;
 using Amazon.Scheduler;
 using Amazon.Scheduler.Model;
+using Paramore.Brighter.Extensions;
 using Paramore.Brighter.JsonConverters;
 using Paramore.Brighter.MessagingGateway.AWSSQS;
+using Paramore.Brighter.Scheduler;
 using Paramore.Brighter.Tasks;
 using ResourceNotFoundException = Amazon.Scheduler.Model.ResourceNotFoundException;
 
@@ -25,12 +27,23 @@ public class AwsScheduler(
     Func<Message, string> getOrCreateMessageSchedulerId,
     Func<IRequest, string> getOrCreateRequestSchedulerId,
     Scheduler scheduler,
-    SchedulerGroup schedulerGroup) : IAmAMessageSchedulerAsync, IAmAMessageSchedulerSync, IAmARequestSchedulerAsync,
-    IAmARequestSchedulerSync
+    SchedulerGroup schedulerGroup) : IAmAMessageSchedulerAsync, IAmAMessageSchedulerSync, IAmARequestSchedulerAsyncWithContext,
+    IAmARequestSchedulerSyncWithContext
 {
-    private static readonly ConcurrentDictionary<string, bool> s_checkedGroup = new();
-    private static readonly ConcurrentDictionary<string, string?> s_queueUrl = new();
-    private static readonly ConcurrentDictionary<string, string?> s_topic = new();
+    private readonly AwsSchedulerLookups _lookups = new();
+
+    internal AwsScheduler(
+        AWSClientFactory factory,
+        TimeProvider timeProvider,
+        Func<Message, string> getOrCreateMessageSchedulerId,
+        Func<IRequest, string> getOrCreateRequestSchedulerId,
+        Scheduler scheduler,
+        SchedulerGroup schedulerGroup,
+        AwsSchedulerLookups lookups)
+        : this(factory, timeProvider, getOrCreateMessageSchedulerId, getOrCreateRequestSchedulerId, scheduler, schedulerGroup)
+    {
+        _lookups = lookups;
+    }
 
     /// <inheritdoc />
     public async Task<string> ScheduleAsync(Message message, DateTimeOffset at,
@@ -53,18 +66,32 @@ public class AwsScheduler(
             throw new ArgumentOutOfRangeException(nameof(delay), delay, "Invalid delay, it can't be negative");
         }
 
-        return await ScheduleAsync(message, timeProvider.GetUtcNow().Add(delay), cancellationToken);
+        var at = timeProvider.GetUtcNow().Add(delay);
+        return await ScheduleAsync(message, getOrCreateMessageSchedulerId(message), at, true, cancellationToken);
     }
 
     /// <inheritdoc />
-    public async Task<string> ScheduleAsync<TRequest>(TRequest request, RequestSchedulerType type, DateTimeOffset at,
+    public Task<string> ScheduleAsync<TRequest>(TRequest request, RequestSchedulerType type, DateTimeOffset at,
         CancellationToken cancellationToken = default) where TRequest : class, IRequest
+        => ScheduleAsync(request, type, at, null, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<string> ScheduleAsync<TRequest>(TRequest request, RequestSchedulerType type, DateTimeOffset at,
+        IRequestContext? requestContext, CancellationToken cancellationToken)
+        where TRequest : class, IRequest
     {
         if (at < timeProvider.GetUtcNow())
         {
             throw new ArgumentOutOfRangeException(nameof(at), at, "Invalid at, it should be in the future");
         }
 
+        return await ScheduleCoreAsync(request, type, at, requestContext, true, cancellationToken);
+    }
+
+    private async Task<string> ScheduleCoreAsync<TRequest>(TRequest request, RequestSchedulerType type, DateTimeOffset at,
+        IRequestContext? requestContext, bool async, CancellationToken cancellationToken)
+        where TRequest : class, IRequest
+    {
         var id = getOrCreateRequestSchedulerId(request);
         var message = new Message
         {
@@ -74,25 +101,32 @@ public class AwsScheduler(
             Body = new MessageBody(JsonSerializer.Serialize(new FireAwsScheduler
             {
                 SchedulerType = type,
-                Async = true,
+                Async = async,
                 RequestType = typeof(TRequest).FullName!,
-                RequestData = JsonSerializer.Serialize(request, JsonSerialisationOptions.Options)
+                RequestData = JsonSerializer.Serialize(request, JsonSerialisationOptions.Options),
+                RequestContextData = ScheduledRequestContext.Serialize(requestContext)
             }))
         };
 
-        return await ScheduleAsync(message, id, at, true, cancellationToken);
+        return await ScheduleAsync(message, id, at, async, cancellationToken);
     }
 
     /// <inheritdoc />
-    public async Task<string> ScheduleAsync<TRequest>(TRequest request, RequestSchedulerType type, TimeSpan delay,
+    public Task<string> ScheduleAsync<TRequest>(TRequest request, RequestSchedulerType type, TimeSpan delay,
         CancellationToken cancellationToken = default) where TRequest : class, IRequest
+        => ScheduleAsync(request, type, delay, null, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<string> ScheduleAsync<TRequest>(TRequest request, RequestSchedulerType type, TimeSpan delay,
+        IRequestContext? requestContext, CancellationToken cancellationToken)
+        where TRequest : class, IRequest
     {
         if (delay < TimeSpan.Zero)
         {
             throw new ArgumentOutOfRangeException(nameof(delay), delay, "Invalid delay, it can't be negative");
         }
 
-        return await ScheduleAsync(request, type, timeProvider.GetUtcNow().Add(delay), cancellationToken);
+        return await ScheduleCoreAsync(request, type, timeProvider.GetUtcNow().Add(delay), requestContext, true, cancellationToken);
     }
 
     /// <inheritdoc cref="IAmAMessageSchedulerAsync.ReSchedulerAsync(string,System.DateTimeOffset,System.Threading.CancellationToken)" />
@@ -104,6 +138,12 @@ public class AwsScheduler(
             throw new ArgumentOutOfRangeException(nameof(at), at, "Invalid at, it should be in the future");
         }
 
+        return await ReSchedulerCoreAsync(schedulerId, at, cancellationToken);
+    }
+
+    private async Task<bool> ReSchedulerCoreAsync(string schedulerId, DateTimeOffset at,
+        CancellationToken cancellationToken)
+    {
         try
         {
             using var client = factory.CreateSchedulerClient();
@@ -141,7 +181,7 @@ public class AwsScheduler(
             throw new ArgumentOutOfRangeException(nameof(delay), delay, "Invalid delay, it can't be negative");
         }
 
-        return await ReSchedulerAsync(schedulerId, timeProvider.GetUtcNow().Add(delay), cancellationToken);
+        return await ReSchedulerCoreAsync(schedulerId, timeProvider.GetUtcNow().Add(delay), cancellationToken);
     }
 
     /// <inheritdoc cref="IAmAMessageSchedulerAsync.CancelAsync"/>
@@ -162,7 +202,7 @@ public class AwsScheduler(
     private ValueTask EnsureGroupExistsAsync(CancellationToken cancellationToken)
     {
         if (schedulerGroup.MakeSchedulerGroup == OnMissingSchedulerGroup.Assume ||
-            s_checkedGroup.ContainsKey(schedulerGroup.Name))
+            _lookups.HasCheckedGroup(schedulerGroup.Name))
         {
             return new ValueTask();
         }
@@ -192,13 +232,13 @@ public class AwsScheduler(
             }
         }
 
-        s_checkedGroup.TryAdd(schedulerGroup.Name, true);
+        _lookups.CheckedGroup(schedulerGroup.Name);
     }
 
     private async Task<Target> CreateTargetAsync(string id, Message message, bool async)
     {
         var roleArn = scheduler.RoleArn;
-        if (scheduler.UseMessageTopicAsTarget)
+        if (scheduler.UseMessageTopicAsTarget && !RoutingKey.IsNullOrEmpty(message.Header.Topic))
         {
             var topicArn = await GetTopicAsync(message);
             if (!string.IsNullOrEmpty(topicArn))
@@ -237,7 +277,13 @@ public class AwsScheduler(
             };
         }
 
-        var messageSchedulerTopicArn = await GetTopicAsync(message);
+        if (RoutingKey.IsNullOrEmpty(schedulerMessage.Header.Topic))
+        {
+            throw new ConfigurationException(
+                "The message has to be sent through FireAwsScheduler, but no SchedulerTopicOrQueue is set on the AwsSchedulerFactory");
+        }
+
+        var messageSchedulerTopicArn = await GetTopicAsync(schedulerMessage);
         if (!string.IsNullOrEmpty(messageSchedulerTopicArn))
         {
             return new Target
@@ -249,7 +295,7 @@ public class AwsScheduler(
             };
         }
 
-        var messageSchedulerQueueUrl = await GetQueueAsync(message);
+        var messageSchedulerQueueUrl = await GetQueueAsync(schedulerMessage);
         if (!string.IsNullOrWhiteSpace(messageSchedulerQueueUrl))
         {
             return new Target
@@ -265,7 +311,7 @@ public class AwsScheduler(
 
     private ValueTask<string?> GetTopicAsync(Message message)
     {
-        if (s_topic.TryGetValue(message.Header.Topic.Value, out var topicArn))
+        if (_lookups.TryGetTopicArn(message.Header.Topic.Value, timeProvider.GetUtcNow(), out var topicArn))
         {
             return new ValueTask<string?>(topicArn);
         }
@@ -277,20 +323,32 @@ public class AwsScheduler(
         {
             if (Arn.IsArn(topicName))
             {
-                s_topic.TryAdd(topicName, topicName);
+                _lookups.FoundTopic(topicName, topicName);
                 return topicName;
             }
 
             using var client = factory.CreateSnsClient();
             var topic = await client.FindTopicAsync(topicName);
-            s_topic.TryAdd(topicName, topic?.TopicArn);
+            RememberTopicLookup(topicName, topic?.TopicArn);
             return topic?.TopicArn;
+        }
+    }
+
+    private void RememberTopicLookup(string topicName, string? topicArn)
+    {
+        if (topicArn is null)
+        {
+            _lookups.FoundNoTopic(topicName, timeProvider.GetUtcNow());
+        }
+        else
+        {
+            _lookups.FoundTopic(topicName, topicArn);
         }
     }
 
     private ValueTask<string?> GetQueueAsync(Message message)
     {
-        if (s_queueUrl.TryGetValue(message.Header.Topic.Value, out var queueUrl))
+        if (_lookups.TryGetQueueUrl(message.Header.Topic.Value, out var queueUrl))
         {
             return new ValueTask<string?>(queueUrl);
         }
@@ -301,7 +359,7 @@ public class AwsScheduler(
         {
             if (Uri.TryCreate(queueName, UriKind.Absolute, out _))
             {
-                s_queueUrl.TryAdd(queueName, queueName);
+                _lookups.FoundQueue(queueName, queueName);
                 return queueName;
             }
 
@@ -309,12 +367,11 @@ public class AwsScheduler(
             try
             {
                 var queue = await client.GetQueueUrlAsync(queueName);
-                s_queueUrl.TryAdd(queueName, queue.QueueUrl);
+                _lookups.FoundQueue(queueName, queue.QueueUrl);
                 return queue.QueueUrl;
             }
-            catch
+            catch (Amazon.SQS.Model.QueueDoesNotExistException)
             {
-                s_queueUrl.TryAdd(queueName, null);
                 return null;
             }
         }
@@ -332,8 +389,10 @@ public class AwsScheduler(
             [HeaderNames.Id] = new { StringValue = message.Header.MessageId.Value, DataType = "String" },
             [HeaderNames.Topic] = new { StringValue = topicArn, DataType = "String" },
             [HeaderNames.ContentType] = new { StringValue = message.Header.ContentType.ToString(), DataType = "String" },
-            [HeaderNames.HandledCount] = new { StringValue = Convert.ToString(message.Header.HandledCount), DataType = "String" },
+            [HeaderNames.CloudEventHeaders] = new { StringValue = ToCloudEventHeadersJson(message), DataType = "String" },
+#pragma warning disable CS0618 // Preserve the legacy message type for transport compatibility.
             [HeaderNames.MessageType] = new { StringValue = message.Header.MessageType.ToString(), DataType = "String" },
+#pragma warning restore CS0618
             [HeaderNames.Timestamp] = new { StringValue = Convert.ToString(message.Header.TimeStamp), DataType = "String" },
             [HeaderNames.CorrelationId] = new { StringValue = Convert.ToString(message.Header.CorrelationId), DataType = "String" }
         };
@@ -343,8 +402,7 @@ public class AwsScheduler(
             messageAttributes.Add(HeaderNames.ReplyTo, new { StringValue = message.Header.ReplyTo.Value, DataType = "String" });
         }
 
-        var bagJson = JsonSerializer.Serialize(message.Header.Bag, JsonSerialisationOptions.Options);
-        messageAttributes[HeaderNames.Bag] = new { StringValue = Convert.ToString(bagJson), DataType = "String" };
+        messageAttributes[HeaderNames.Bag] = new { StringValue = ToBagJson(message), DataType = "String" };
 
         var request = new Dictionary<string, object?>
         {
@@ -367,6 +425,41 @@ public class AwsScheduler(
         return request;
     }
 
+    private static string ToBagJson(Message message)
+    {
+        var bag = message.Header.BagWithoutLocalHeaders();
+        bag[HeaderNames.HandledCount] = message.Header.HandledCount.ToString(CultureInfo.InvariantCulture);
+        return JsonSerializer.Serialize(bag, JsonSerialisationOptions.Options);
+    }
+
+    private static string ToCloudEventHeadersJson(Message message)
+    {
+        var cloudEventHeaders = new Dictionary<string, string>
+        {
+            [HeaderNames.DataContentType] = message.Header.ContentType.ToString(),
+            [HeaderNames.SpecVersion] = message.Header.SpecVersion,
+            [HeaderNames.Type] = message.Header.Type.Value,
+            [HeaderNames.Source] = message.Header.Source.OriginalString,
+            [HeaderNames.Time] = message.Header.TimeStamp.ToRfc3339(),
+            [HeaderNames.Baggage] = message.Header.Baggage.ToString()
+        };
+
+        AddWhenPresent(cloudEventHeaders, HeaderNames.Subject, message.Header.Subject);
+        AddWhenPresent(cloudEventHeaders, HeaderNames.DataSchema, message.Header.DataSchema?.OriginalString);
+        AddWhenPresent(cloudEventHeaders, HeaderNames.DataRef, message.Header.DataRef);
+        AddWhenPresent(cloudEventHeaders, HeaderNames.TraceParent, message.Header.TraceParent?.Value);
+        AddWhenPresent(cloudEventHeaders, HeaderNames.TraceState, message.Header.TraceState?.Value);
+        return JsonSerializer.Serialize(cloudEventHeaders, JsonSerialisationOptions.Options);
+    }
+
+    private static void AddWhenPresent(Dictionary<string, string> headers, string name, string? value)
+    {
+        if (!string.IsNullOrEmpty(value))
+        {
+            headers[name] = value!;
+        }
+    }
+
     private static Dictionary<string, object?> ToSendMessageRequest(string queueUrl, Message message)
     {
         var messageAttributes = new Dictionary<string, object>
@@ -374,8 +467,10 @@ public class AwsScheduler(
             [HeaderNames.Id] = new { StringValue = message.Header.MessageId.Value, DataType = "String" },
             [HeaderNames.Topic] = new { StringValue = queueUrl, DataType = "String" },
             [HeaderNames.ContentType] = new { StringValue = message.Header.ContentType.ToString(), DataType = "String" },
-            [HeaderNames.HandledCount] = new { StringValue = Convert.ToString(message.Header.HandledCount), DataType = "String" },
+            [HeaderNames.CloudEventHeaders] = new { StringValue = ToCloudEventHeadersJson(message), DataType = "String" },
+#pragma warning disable CS0618 // Preserve the legacy message type for transport compatibility.
             [HeaderNames.MessageType] = new { StringValue = message.Header.MessageType.ToString(), DataType = "String" },
+#pragma warning restore CS0618
             [HeaderNames.Timestamp] = new { StringValue = Convert.ToString(message.Header.TimeStamp), DataType = "String" }
         };
 
@@ -394,9 +489,7 @@ public class AwsScheduler(
             messageAttributes.Add(HeaderNames.CorrelationId, new { StringValue = message.Header.CorrelationId.Value, DataType = "String" });
         }
 
-        // we can set up to 10 attributes; we have set 6 above, so use a single JSON object as the bag
-        var bagJson = JsonSerializer.Serialize(message.Header.Bag, JsonSerialisationOptions.Options);
-        messageAttributes[HeaderNames.Bag] = new { StringValue = bagJson, DataType = "String" };
+        messageAttributes[HeaderNames.Bag] = new { StringValue = ToBagJson(message), DataType = "String" };
         
         var request = new Dictionary<string, object?>
         {
@@ -473,40 +566,65 @@ public class AwsScheduler(
 
     /// <inheritdoc />
     public string Schedule(Message message, DateTimeOffset at)
-        => BrighterAsyncContext.Run(async () =>
+    {
+        if (at < timeProvider.GetUtcNow())
+        {
+            throw new ArgumentOutOfRangeException(nameof(at), at, "Invalid at, it should be in the future");
+        }
+
+        return BrighterAsyncContext.Run(async () =>
             await ScheduleAsync(message, getOrCreateMessageSchedulerId(message), at, false));
+    }
 
     /// <inheritdoc />
     public string Schedule(Message message, TimeSpan delay)
-        => Schedule(message, timeProvider.GetUtcNow().Add(delay));
+    {
+        if (delay < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(delay), delay, "Invalid delay, it can't be negative");
+        }
+
+        var at = timeProvider.GetUtcNow().Add(delay);
+        return BrighterAsyncContext.Run(() =>
+            ScheduleAsync(message, getOrCreateMessageSchedulerId(message), at, false));
+    }
 
     /// <inheritdoc />
     public string Schedule<TRequest>(TRequest request, RequestSchedulerType type, DateTimeOffset at)
         where TRequest : class, IRequest
+        => Schedule(request, type, at, null);
+
+    /// <inheritdoc />
+    public string Schedule<TRequest>(TRequest request, RequestSchedulerType type, DateTimeOffset at,
+        IRequestContext? requestContext)
+        where TRequest : class, IRequest
     {
-        var id = getOrCreateRequestSchedulerId(request);
-
-        var message = new Message
+        if (at < timeProvider.GetUtcNow())
         {
-            Header =
-                new MessageHeader(id, scheduler.SchedulerTopic, MessageType.MT_COMMAND,
-                    subject: nameof(FireAwsScheduler)),
-            Body = new MessageBody(JsonSerializer.Serialize(new FireAwsScheduler
-            {
-                SchedulerType = type,
-                Async = false,
-                RequestType = typeof(TRequest).FullName!,
-                RequestData = JsonSerializer.Serialize(request, JsonSerialisationOptions.Options)
-            }))
-        };
+            throw new ArgumentOutOfRangeException(nameof(at), at, "Invalid at, it should be in the future");
+        }
 
-        return BrighterAsyncContext.Run(() => ScheduleAsync(message, id, at, false));
+        return BrighterAsyncContext.Run(() => ScheduleCoreAsync(request, type, at, requestContext, false, CancellationToken.None));
     }
 
     /// <inheritdoc />
     public string Schedule<TRequest>(TRequest request, RequestSchedulerType type, TimeSpan delay)
         where TRequest : class, IRequest
-        => Schedule(request, type, timeProvider.GetUtcNow().Add(delay));
+        => Schedule(request, type, delay, null);
+
+    /// <inheritdoc />
+    public string Schedule<TRequest>(TRequest request, RequestSchedulerType type, TimeSpan delay,
+        IRequestContext? requestContext)
+        where TRequest : class, IRequest
+    {
+        if (delay < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(delay), delay, "Invalid delay, it can't be negative");
+        }
+
+        var at = timeProvider.GetUtcNow().Add(delay);
+        return BrighterAsyncContext.Run(() => ScheduleCoreAsync(request, type, at, requestContext, false, CancellationToken.None));
+    }
 
     /// <inheritdoc cref="IAmAMessageSchedulerSync.ReScheduler(string,System.DateTimeOffset)"/>
     public bool ReScheduler(string schedulerId, DateTimeOffset at)
@@ -514,7 +632,15 @@ public class AwsScheduler(
 
     /// <inheritdoc cref="IAmAMessageSchedulerSync.ReScheduler(string,System.TimeSpan)"/>
     public bool ReScheduler(string schedulerId, TimeSpan delay)
-        => ReScheduler(schedulerId, timeProvider.GetUtcNow().Add(delay));
+    {
+        if (delay < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(delay), delay, "Invalid delay, it can't be negative");
+        }
+
+        var at = timeProvider.GetUtcNow().Add(delay);
+        return BrighterAsyncContext.Run(() => ReSchedulerCoreAsync(schedulerId, at, CancellationToken.None));
+    }
 
     /// <inheritdoc cref="IAmAMessageSchedulerSync.Cancel" />
     public void Cancel(string id)

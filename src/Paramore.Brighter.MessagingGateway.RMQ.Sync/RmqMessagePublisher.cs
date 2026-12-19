@@ -23,13 +23,10 @@ THE SOFTWARE. */
 #endregion
 
 using System;
-using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Net.Mime;
-using Microsoft.Extensions.Logging;
-using Paramore.Brighter.Extensions;
-using Paramore.Brighter.Logging;
 using RabbitMQ.Client;
 
 namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
@@ -39,7 +36,15 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
     /// </summary>
     internal sealed partial class RmqMessagePublisher
     {
-        private static readonly ILogger s_logger = ApplicationLogging.CreateLogger<RmqMessagePublisher>();
+        private static readonly (WireField Field, string Header)[] s_optionalHeaders =
+        [
+            (WireField.TraceParent, HeaderNames.CLOUD_EVENTS_TRACE_PARENT),
+            (WireField.TraceState, HeaderNames.CLOUD_EVENTS_TRACE_STATE),
+            (WireField.Baggage, HeaderNames.W3C_BAGGAGE),
+            (WireField.Subject, HeaderNames.CLOUD_EVENTS_SUBJECT),
+            (WireField.DataSchema, HeaderNames.CLOUD_EVENTS_DATA_SCHEMA),
+            (WireField.CorrelationId, HeaderNames.CORRELATION_ID),
+        ];
         private static readonly HashSet<string> _headersToReset =
         [
             HeaderNames.DELAY_MILLISECONDS,
@@ -52,19 +57,14 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
 
         private readonly IModel _channel;
         private readonly RmqMessagingGatewayConnection _connection;
+        private readonly Func<Message, RmqWireMessage, RmqWireMessage>? _mapToWire;
+        private readonly WireMessageMapping? _wireMapping;
 
-        /// <summary>
-        /// Initializes a new instance of the <see cref="RmqMessagePublisher"/> class.
-        /// </summary>
-        /// <param name="channel">The channel.</param>
-        /// <param name="connection">The exchange we want to talk to.</param>
-        /// <exception cref="System.ArgumentNullException">
-        /// channel
-        /// or
-        /// exchangeName
-        /// </exception>
-        public RmqMessagePublisher(IModel channel, RmqMessagingGatewayConnection connection)
+        public RmqMessagePublisher(IModel channel, RmqMessagingGatewayConnection connection,
+            Func<Message, RmqWireMessage, RmqWireMessage>? mapToWire = null, WireMessageMapping? wireMapping = null)
         {
+            _mapToWire = mapToWire;
+            _wireMapping = wireMapping;
             _connection = connection ?? throw new ArgumentNullException(nameof(connection));
             _channel = channel ?? throw new ArgumentNullException(nameof(channel));
         }
@@ -73,79 +73,25 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
         /// Publishes the message.
         /// </summary>
         /// <param name="message">The message.</param>
-        /// <param name="delay">The delay in ms. 0 is no delay. Defaults to 0</param>
-        public void PublishMessage(Message message, TimeSpan? delay = null)
+        /// <param name="mandatory">Return the message if no queue matches its routing key.</param>
+        /// <param name="publishSequence">The channel sequence used to correlate a mandatory return.</param>
+        public void PublishMessage(Message message, bool mandatory = false, ulong? publishSequence = null)
         {
             if (_connection.Exchange is null)
                 throw new InvalidOperationException("RmqMessagePublisher.PublishMessage: Connections Exchange is null");
 
-            var deliveryTag = message.Header.Bag.ContainsKey(HeaderNames.DELIVERY_TAG) ? message.DeliveryTag.ToString() : null;
-
-            Dictionary<string, object> headers = AddCloudEventHeaders(message);
-
-            AddUserDefinedHeaders(message, headers);
-
-            AddDeliveryHeaders(delay, headers, deliveryTag);
-
-            var contentType = message.Header.ContentType ?? new ContentType(MediaTypeNames.Text.Plain);
-            var bodyContentType = message.Body.ContentType ?? contentType;
-
-            _channel.BasicPublish(
-                _connection.Exchange.Name,
-                message.Header.Topic,
-                false,
-                CreateBasicProperties(
-                    message.Id.Value,
-                    message.Header.TimeStamp,
-                    bodyContentType.ToString(),
-                    contentType.ToString(),
-                    message.Header.ReplyTo?.Value ?? string.Empty,
-                    message.Persist,
-                    headers),
-                message.Body.Memory);
+            var retry = RmqRetry.Read(message);
+            var (exchange, routingKey) = retry?.Route() ?? (_connection.Exchange.Name, message.Header.Topic.Value);
+            var wire = PreparePacket(message, retry);
+            if (publishSequence.HasValue)
+            {
+                wire.Properties.Headers ??= new Dictionary<string, object>();
+                wire.Properties.Headers[RmqRetry.SEQUENCE_HEADER] = (long)publishSequence.Value;
+            }
+            _channel.BasicPublish(exchange, routingKey, mandatory, wire.Properties, wire.Body);
         }
 
-        /// <summary>
-        /// Requeues the message.
-        /// </summary>
-        /// <param name="message">The message.</param>
-        /// <param name="queueName">The queue name.</param>
-        /// <param name="timeOut">Delay. Set to TimeSpan.Zero for not delay</param>
-        public void RequeueMessage(Message message, ChannelName queueName, TimeSpan timeOut)
-        {
-            var messageId = Uuid.NewAsString();
-            const string deliveryTag = "1";
-
-            Log.RequeueMessageInformation(s_logger, message.Id.Value, deliveryTag, messageId, 1);
-
-            Dictionary<string, object> headers = AddCloudEventHeaders(message);
-
-            AddUserDefinedHeaders(message, headers);
-
-            AddDeliveryHeaders(TimeSpan.Zero, headers, deliveryTag);
-
-            AddOriginalMessageIdOnRepublish(message, headers);
-
-            var contentType = message.Header.ContentType ?? new ContentType(MediaTypeNames.Text.Plain);
-            var bodyContentType = message.Body.ContentType ?? contentType;
-
-            // To send it to the right queue use the default (empty) exchange
-            _channel.BasicPublish(
-                string.Empty,
-                queueName.Value,
-                false,
-                CreateBasicProperties(
-                    messageId,
-                    message.Header.TimeStamp,
-                    bodyContentType.ToString(),
-                    contentType.ToString(),
-                    message.Header.ReplyTo?.Value ?? string.Empty,
-                    message.Persist,
-                    headers),
-                message.Body.Memory);
-        }
-
-        private static Dictionary<string, object> AddCloudEventHeaders(Message message)
+        private static Dictionary<string, object> AddCloudEventsHeaders(Message message)
         {
             var headers = new Dictionary<string, object>
             {
@@ -154,10 +100,12 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
                 [HeaderNames.CLOUD_EVENTS_SPEC_VERSION] = message.Header.SpecVersion,
                 [HeaderNames.CLOUD_EVENTS_TYPE] = message.Header.Type.Value,
                 [HeaderNames.CLOUD_EVENTS_SOURCE] = message.Header.Source.ToString(),
-                [HeaderNames.CLOUD_EVENTS_TIME] = message.Header.TimeStamp.ToRfc3339(),
+                [HeaderNames.CLOUD_EVENTS_TIME] = message.Header.TimeStamp.UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
 
                 // Brighter custom headers
+#pragma warning disable CS0618 // Preserve the legacy message type for transport compatibility.
                 [HeaderNames.MESSAGE_TYPE] = message.Header.MessageType.ToString(),
+#pragma warning restore CS0618
                 [HeaderNames.TOPIC] = message.Header.Topic.Value,
                 [HeaderNames.HANDLED_COUNT] = message.Header.HandledCount,
             };
@@ -182,48 +130,35 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
             return headers;
         }
 
-        private static void AddOriginalMessageIdOnRepublish(Message message, Dictionary<string, object> headers)
+        private void AddUserDefinedHeaders(IEnumerable<KeyValuePair<string, object>> fields, Dictionary<string, object> headers)
         {
-            if (!message.Header.Bag.Any(h => h.Key.Equals(HeaderNames.ORIGINAL_MESSAGE_ID, StringComparison.CurrentCultureIgnoreCase)))
+            foreach (var header in fields)
             {
-                headers[HeaderNames.ORIGINAL_MESSAGE_ID] = message.Id.Value;
-            }
-        }
-
-        private static void AddUserDefinedHeaders(Message message, Dictionary<string, object> headers)
-        {
-            message.Header.Bag.Each(header =>
-            {
-                if (!_headersToReset.Contains(header.Key) && !MessageHeader.IsLocalHeader(header.Key))
+                if (!_headersToReset.Contains(header.Key) && !MessageHeader.IsLocalHeader(header.Key) && !RmqRetry.IsTransportHeader(header.Key)
+                    && !(_wireMapping != null && RmqWireMessage.RequiredField(header.Key) is { } required && _wireMapping.Gateway.IsMapped(required)))
                 {
                     headers[header.Key] = header.Value;
                 }
-            });
-        }
-
-        private static void AddDeliveryHeaders(TimeSpan? delay, Dictionary<string, object> headers, string? deliveryTag)
-        {
-            if (!string.IsNullOrEmpty(deliveryTag))
-            {
-                headers[HeaderNames.DELIVERY_TAG] = deliveryTag!;
-            }
-
-            if (delay > TimeSpan.Zero)
-            {
-                headers[HeaderNames.DELAY_MILLISECONDS] = delay.Value.TotalMilliseconds;
             }
         }
 
-        private IBasicProperties CreateBasicProperties(string id, DateTimeOffset timeStamp, string type, string contentType,
+
+        private IBasicProperties CreateBasicProperties(string id, DateTimeOffset timeStamp, string type, string contentType, RmqWireProperties? wire,
             string replyTo, bool persistMessage, IDictionary<string, object>? headers = null)
         {
             var basicProperties = _channel.CreateBasicProperties();
 
             basicProperties.DeliveryMode = (byte)(persistMessage ? 2 : 1); // delivery mode set to 2 if message is persistent or 1 if non-persistent
-            basicProperties.ContentType = contentType;
-            basicProperties.Type = type;
+            basicProperties.ContentType = wire == null ? contentType : wire.ContentType;
+            basicProperties.ContentEncoding = wire?.ContentEncoding;
+            basicProperties.AppId = wire?.AppId;
+            if (wire?.Priority is byte priority)
+                basicProperties.Priority = priority;
+            basicProperties.Type = wire == null ? type : wire.Type;
+            if (wire?.CorrelationId != null)
+                basicProperties.CorrelationId = wire.CorrelationId;
             basicProperties.MessageId = id;
-            basicProperties.Timestamp = new AmqpTimestamp(UnixTimestamp.GetUnixTimestampSeconds(timeStamp.DateTime));
+            basicProperties.Timestamp = new AmqpTimestamp(timeStamp.ToUnixTimeSeconds());
             if (!string.IsNullOrEmpty(replyTo))
                 basicProperties.ReplyTo = replyTo;
 
@@ -231,7 +166,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
             {
                 foreach (var header in headers)
                 {
-                    if (!IsAnAmqpType(header.Value))
+                    if (!RmqStoredHeader.IsSupported(header.Value))
                         throw new ConfigurationException($"The value {header.Value} is type {header.Value.GetType()} for header {header.Key} value only supports the AMQP 0-8/0-9 standard entry types S, I, D, T and F, as well as the QPid-0-8 specific b, d, f, l, s, t, x and V types and the AMQP 0-9-1 A type.");
                 }
 
@@ -239,29 +174,6 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
             }
 
             return basicProperties;
-        }
-
-        /// <summary>
-        /// Supports the AMQP 0-8/0-9 standard entry types S, I, D, T
-        /// and F, as well as the QPid-0-8 specific b, d, f, l, s, t
-        /// x and V types and the AMQP 0-9-1 A type.
-        /// </summary>
-        /// <param name="value"></param>
-        /// <returns></returns>
-        private static bool IsAnAmqpType(object value)
-        {
-            return value switch
-            {
-                null or string _ or byte[] _ or int _ or uint _ or decimal _ or AmqpTimestamp _ or IDictionary _
-                    or IList _ or byte _ or sbyte _ or double _ or float _ or long _ or short _ or bool _ => true,
-                _ => false
-            };
-        }
-
-        private static partial class Log
-        {
-            [LoggerMessage(LogLevel.Information, "RmqMessagePublisher: Regenerating message {OldMessageId} with DeliveryTag of {OldDeliveryTag} to {MessageId} with DeliveryTag of {DeliveryTag}")]
-            public static partial void RequeueMessageInformation(ILogger logger, string oldMessageId, string oldDeliveryTag, string messageId, int deliveryTag);
         }
     }
 }

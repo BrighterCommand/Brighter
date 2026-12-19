@@ -40,9 +40,24 @@ using Paramore.Brighter.Observability;
 
 namespace Paramore.Brighter.Outbox.DynamoDB
 {
+    /// <summary>
+    /// Stores outgoing messages in DynamoDB.
+    /// </summary>
+    /// <remarks>
+    /// Operations use <see cref="DynamoDbConfiguration.Timeout"/> unless a per-call timeout is supplied.
+    /// A per-call value of -1 uses the configured timeout; zero disables the outbox deadline.
+    /// Timeouts cancel the operation through the AWS SDK cancellation token and surface as
+    /// <see cref="OperationCanceledException"/>. Caller cancellation and AWS client timeouts still apply.
+    /// The deadline covers the whole operation, including batch items and query pages, but cancellation
+    /// is cooperative: synchronous SDK table-metadata discovery uses the AWS client's own timeout.
+    /// Adding to a transaction queues a write; the later transaction commit has its own lifetime
+    /// and must be cancelled through the transaction provider.
+    /// </remarks>
     public class DynamoDbOutbox :
         IAmAnOutboxSync<Message, TransactWriteItemsRequest>,
-        IAmAnOutboxAsync<Message, TransactWriteItemsRequest>
+        IAmAnOutboxAsync<Message, TransactWriteItemsRequest>,
+        IAmACausationTrackingOutbox,
+        IAmATopicCountingOutbox
     {
         private readonly DynamoDbConfiguration _configuration;
         private readonly IAmazonDynamoDB _client;
@@ -59,6 +74,7 @@ namespace Paramore.Brighter.Outbox.DynamoDB
 
         private readonly InstrumentationOptions _instrumentationOptions;
         private const string DYNAMO_DB_NAME = "outbox";
+        private const int MAX_TOPIC_AGE_DAYS = 365;
 
         public bool ContinueOnCapturedContext { get; set; }
         
@@ -113,7 +129,7 @@ namespace Paramore.Brighter.Outbox.DynamoDB
         /// </summary>       
         /// <param name="message">The message to be stored</param>
         /// <param name="requestContext">What is the context of this request; used to provide Span information to the call</param>
-        /// <param name="outBoxTimeout">Timeout in milliseconds; -1 for default timeout</param>
+        /// <param name="outBoxTimeout">Timeout in milliseconds; -1 uses the configured timeout and zero disables the outbox deadline</param>
         /// <param name="transactionProvider">Should we participate in a transaction</param>
         public void Add(
             Message message, 
@@ -130,7 +146,7 @@ namespace Paramore.Brighter.Outbox.DynamoDB
         /// </summary>       
         /// <param name="messages">The messages to be stored</param>
         /// <param name="requestContext">What is the context for this request; used to access the Span</param>
-        /// <param name="outBoxTimeout">Timeout in milliseconds; -1 for default timeout</param>
+        /// <param name="outBoxTimeout">Timeout in milliseconds; -1 uses the configured timeout and zero disables the outbox deadline</param>
         /// <param name="transactionProvider">Should we participate in a transaction</param>
         public void Add(
             IEnumerable<Message> messages, 
@@ -139,10 +155,8 @@ namespace Paramore.Brighter.Outbox.DynamoDB
             IAmABoxTransactionProvider<TransactWriteItemsRequest>? transactionProvider = null
             )
         {
-            foreach (var message in messages)
-            {
-                Add(message, requestContext, outBoxTimeout, transactionProvider);
-            }
+            AddAsync(messages, requestContext, outBoxTimeout, transactionProvider)
+                .ConfigureAwait(ContinueOnCapturedContext).GetAwaiter().GetResult();
         }
 
         /// <summary>
@@ -150,7 +164,7 @@ namespace Paramore.Brighter.Outbox.DynamoDB
         /// </summary>
         /// <param name="message">The message to be stored</param>
         /// <param name="requestContext">What is the context for this request; used to access the Span</param>
-        /// <param name="outBoxTimeout">Timeout in milliseconds; -1 for default timeout</param>
+        /// <param name="outBoxTimeout">Timeout in milliseconds; -1 uses the configured timeout and zero disables the outbox deadline</param>
         /// <param name="transactionProvider">Should we participate in a transaction</param>
         /// <param name="cancellationToken">Allows the sender to cancel the request pipeline. Optional</param>
         public async Task AddAsync(
@@ -160,6 +174,11 @@ namespace Paramore.Brighter.Outbox.DynamoDB
             IAmABoxTransactionProvider<TransactWriteItemsRequest>? transactionProvider = null,
             CancellationToken cancellationToken = default)
         {
+            using var timeout = CreateTimeoutSource(outBoxTimeout);
+            using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+            cancellationToken = linkedCancellation.Token;
+            cancellationToken.ThrowIfCancellationRequested();
+
             var dbAttributes = new Dictionary<string, string>()
             {
                 {"db.operation.parameter.message.id", message.Id.Value}
@@ -173,11 +192,14 @@ namespace Paramore.Brighter.Outbox.DynamoDB
             {
                 var shard = GetShardNumber(message.Header.PartitionKey);
                 var expiresAt = GetExpirationTime();
-                var messageToStore = new MessageItem(message, shard, expiresAt);
+                var messageToStore = new MessageItem(message, shard, expiresAt)
+                {
+                    CausationId = ReadCausationId(requestContext)
+                };
 
                 if (transactionProvider != null)
                 {
-                    await AddToTransactionWrite(messageToStore, (DynamoDbUnitOfWork)transactionProvider);
+                    await AddToTransactionWrite(messageToStore, (DynamoDbUnitOfWork)transactionProvider, cancellationToken);
                 }
                 else
                 {
@@ -195,7 +217,7 @@ namespace Paramore.Brighter.Outbox.DynamoDB
         /// </summary>
         /// <param name="messages">The messages to be stored</param>
         /// <param name="requestContext">What is the context for this request; used to access the Span</param>
-        /// <param name="outBoxTimeout">Timeout in milliseconds; -1 for default timeout</param>
+        /// <param name="outBoxTimeout">Timeout in milliseconds; -1 uses the configured timeout and zero disables the outbox deadline</param>
         /// <param name="transactionProvider"></param>
         /// <param name="cancellationToken">Allows the sender to cancel the request pipeline. Optional</param>
         public async Task AddAsync(
@@ -205,9 +227,14 @@ namespace Paramore.Brighter.Outbox.DynamoDB
             IAmABoxTransactionProvider<TransactWriteItemsRequest>? transactionProvider = null,
             CancellationToken cancellationToken = default)
         {
+            using var timeout = CreateTimeoutSource(outBoxTimeout);
+            using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+            cancellationToken = linkedCancellation.Token;
+            cancellationToken.ThrowIfCancellationRequested();
+
             foreach (var message in messages)
             {
-                await AddAsync(message, requestContext, outBoxTimeout, transactionProvider, cancellationToken);
+                await AddAsync(message, requestContext, 0, transactionProvider, cancellationToken);
             }
         }
 
@@ -236,6 +263,11 @@ namespace Paramore.Brighter.Outbox.DynamoDB
             Dictionary<string, object>? args = null,
             CancellationToken cancellationToken = default)
         {
+            using var timeout = CreateTimeoutSource();
+            using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+            cancellationToken = linkedCancellation.Token;
+            cancellationToken.ThrowIfCancellationRequested();
+
             var dbAttributes = new Dictionary<string, string>()
             {
                 { "db.operation.parameter.message.ids", string.Join(",", messageIds.Select(id => id.ToString())) }
@@ -296,7 +328,7 @@ namespace Paramore.Brighter.Outbox.DynamoDB
         /// <param name="requestContext">What is the context for this request; used to access the Span</param>
         /// <param name="pageSize">How many messages returned at once?</param>
         /// <param name="pageNumber">Which page of the dispatched messages to return?</param>
-        /// <param name="outboxTimeout"></param>
+        /// <param name="outboxTimeout">Timeout in milliseconds; -1 uses the configured timeout and zero disables the outbox deadline</param>
         /// <param name="args">Used to pass through the topic we are searching for messages in. Use Key: "Topic"</param>
         /// <returns>A list of dispatched messages</returns>
         public IEnumerable<Message> DispatchedMessages(
@@ -318,7 +350,7 @@ namespace Paramore.Brighter.Outbox.DynamoDB
         /// <param name="requestContext">What is the context for this request; used to access the Span</param>
         /// <param name="pageSize">How many messages returned at once?</param>
         /// <param name="pageNumber">Which page of the dispatched messages to return?</param>
-        /// <param name="outboxTimeout"></param>
+        /// <param name="outboxTimeout">Timeout in milliseconds; -1 uses the configured timeout and zero disables the outbox deadline</param>
         /// <param name="args">Used to pass through the topic we are searching for messages in. Use Key: "Topic"</param>
         /// <param name="cancellationToken">Cancel the running operation</param>
         /// <returns>A list of dispatched messages</returns>
@@ -332,6 +364,11 @@ namespace Paramore.Brighter.Outbox.DynamoDB
             Dictionary<string, object>? args = null,
             CancellationToken cancellationToken = default)
         {
+            using var timeout = CreateTimeoutSource(outboxTimeout);
+            using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+            cancellationToken = linkedCancellation.Token;
+            cancellationToken.ThrowIfCancellationRequested();
+
             var span = Tracer?.CreateDbSpan(
                 new BoxSpanInfo(DbSystem.Dynamodb, DYNAMO_DB_NAME, BoxDbOperation.DispatchedMessages, _configuration.TableName),
                 requestContext?.Span,
@@ -390,6 +427,11 @@ namespace Paramore.Brighter.Outbox.DynamoDB
             Dictionary<string, object>? args = null,
             CancellationToken cancellationToken = default)
         {
+            using var timeout = CreateTimeoutSource(outBoxTimeout);
+            using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+            cancellationToken = linkedCancellation.Token;
+            cancellationToken.ThrowIfCancellationRequested();
+
             var dbAttributes = new Dictionary<string, string>()
             {
                 {"db.operation.parameter.message.id", messageId.Value}
@@ -425,6 +467,11 @@ namespace Paramore.Brighter.Outbox.DynamoDB
             Dictionary<string, object>? args = null,
             CancellationToken cancellationToken = default)
         {
+            using var timeout = CreateTimeoutSource(outBoxTimeout);
+            using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+            cancellationToken = linkedCancellation.Token;
+            cancellationToken.ThrowIfCancellationRequested();
+
             var dbAttributes = new Dictionary<string, string>()
             {
                 {"db.operation.parameter.message.ids", string.Join(",", messageIds.Select(x => x.ToString()))}
@@ -466,6 +513,11 @@ namespace Paramore.Brighter.Outbox.DynamoDB
             Dictionary<string, object>? args = null,
             CancellationToken cancellationToken = default)
         {
+            using var timeout = CreateTimeoutSource();
+            using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+            cancellationToken = linkedCancellation.Token;
+            cancellationToken.ThrowIfCancellationRequested();
+
             var dbAttributes = new Dictionary<string, string>()
             {
                 {"db.operation.parameter.message.id", id.Value}
@@ -522,6 +574,11 @@ namespace Paramore.Brighter.Outbox.DynamoDB
             Dictionary<string, object>? args = null,
             CancellationToken cancellationToken = default)
         {
+            using var timeout = CreateTimeoutSource();
+            using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+            cancellationToken = linkedCancellation.Token;
+            cancellationToken.ThrowIfCancellationRequested();
+
             foreach(var messageId in ids)
             {
                 await MarkDispatchedAsync(messageId, requestContext, dispatchedAt, args, cancellationToken);
@@ -544,6 +601,156 @@ namespace Paramore.Brighter.Outbox.DynamoDB
         }
 
         /// <summary>
+        /// Memoized result of the live probe for the <c>Causation</c> Global Secondary Index. Null until
+        /// the first probe; a concurrent race is harmless (both observers see the same table state).
+        /// Access is deliberately not synchronised: a stale-null read on a weak memory model just triggers
+        /// one extra idempotent probe that resolves to the same value, so the cached answer never changes
+        /// once written. (<c>volatile</c> is not applicable to a nullable value type, hence this note.)
+        /// </summary>
+        private bool? _causationIndexExists;
+
+        /// <inheritdoc />
+        public bool SupportsCausationTracking()
+            => SupportsCausationTrackingAsync()
+                .ConfigureAwait(ContinueOnCapturedContext)
+                .GetAwaiter()
+                .GetResult();
+
+        /// <inheritdoc />
+        public async Task<bool> SupportsCausationTrackingAsync(CancellationToken cancellationToken = default)
+        {
+            using var timeout = CreateTimeoutSource();
+            using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+            cancellationToken = linkedCancellation.Token;
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (_causationIndexExists is { } cached)
+                return cached;
+
+            // ReplayCausationAsync queries the Causation GSI; a table provisioned before the Replay
+            // feature does not have it. Probe the live table so the capability is reported honestly
+            // (AC11) rather than statically claiming support and failing at replay time.
+            var describeResponse = await _client
+                .DescribeTableAsync(new DescribeTableRequest { TableName = _configuration.TableName }, cancellationToken)
+                .ConfigureAwait(ContinueOnCapturedContext);
+
+            // Null-guard GlobalSecondaryIndexes: it is an empty list under the SDK default
+            // (AWSConfigs.InitializeCollections = true), but an app that disables that default gets
+            // null for a table with no GSIs — treat that as "index absent" rather than NRE.
+            var exists = describeResponse.Table.GlobalSecondaryIndexes?
+                .Any(gsi => gsi.IndexName == _configuration.CausationIndexName) ?? false;
+
+            _causationIndexExists = exists;
+            return exists;
+        }
+
+        /// <inheritdoc />
+        public bool ReplayCausation(string causationId, RequestContext? requestContext, Dictionary<string, object>? args = null)
+        {
+            // Sync-over-async: the DynamoDB SDK is async-only, so the sync IAmACausationTrackingOutbox
+            // entry point (used by the sync UseInboxHandler) must block on the async path. This matches
+            // the sync-over-async convention already used throughout this class (e.g. OutstandingMessages,
+            // SupportsCausationTracking). Callers on a sync pipeline carry the usual deadlock caveat.
+            return ReplayCausationAsync(causationId, requestContext, args)
+                .ConfigureAwait(ContinueOnCapturedContext)
+                .GetAwaiter()
+                .GetResult();
+        }
+
+        /// <inheritdoc />
+        public async Task<bool> ReplayCausationAsync(string causationId, RequestContext? requestContext,
+            Dictionary<string, object>? args = null, CancellationToken cancellationToken = default)
+        {
+            using var timeout = CreateTimeoutSource();
+            using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+            cancellationToken = linkedCancellation.Token;
+            cancellationToken.ThrowIfCancellationRequested();
+
+            // Mirror the relational no-op for the "inbox migrated, outbox not yet" mixed state (AC10): a table
+            // provisioned before the Replay feature has no Causation GSI, so querying that index would throw a
+            // ValidationException that unwinds the handler pipeline on every duplicate. Degrade to a no-op
+            // instead. SupportsCausationTrackingAsync probes and memoizes live index existence. Return false so
+            // the caller does not report a successful replay for this no-op.
+            if (!await SupportsCausationTrackingAsync(cancellationToken).ConfigureAwait(ContinueOnCapturedContext))
+                return false;
+
+            var span = Tracer?.CreateDbSpan(
+                new BoxSpanInfo(DbSystem.Dynamodb, DYNAMO_DB_NAME, BoxDbOperation.Replay, _configuration.TableName),
+                requestContext?.Span,
+                options: _instrumentationOptions);
+
+            try
+            {
+                Dictionary<string, AttributeValue>? lastEvaluatedKey = null;
+                do
+                {
+                    var queryRequest = new QueryRequest
+                    {
+                        TableName = _configuration.TableName,
+                        IndexName = _configuration.CausationIndexName,
+                        KeyConditionExpression = "CausationId = :causationId",
+                        ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                        {
+                            { ":causationId", new AttributeValue { S = causationId } }
+                        },
+                        ProjectionExpression = "MessageId",
+                        ExclusiveStartKey = lastEvaluatedKey
+                    };
+
+                    var queryResponse = await _client.QueryAsync(queryRequest, cancellationToken)
+                        .ConfigureAwait(ContinueOnCapturedContext);
+
+                    foreach (var item in queryResponse.Items)
+                    {
+                        if (!item.TryGetValue("MessageId", out var messageId))
+                            continue;
+
+                        // Restore the outstanding marker (from the still-present CreatedTime) and clear the
+                        // dispatched state so the sweeper resends the message.
+                        var updateItemRequest = new UpdateItemRequest
+                        {
+                            TableName = _configuration.TableName,
+                            Key = new Dictionary<string, AttributeValue>
+                            {
+                                { "MessageId", new AttributeValue { S = messageId.S } }
+                            },
+                            UpdateExpression = "SET OutstandingCreatedTime = CreatedTime REMOVE DeliveryTime, DeliveredAt",
+                            ConditionExpression = "attribute_exists(MessageId)"
+                        };
+
+                        try
+                        {
+                            await _client.UpdateItemAsync(updateItemRequest, cancellationToken)
+                                .ConfigureAwait(ContinueOnCapturedContext);
+                        }
+                        catch (ConditionalCheckFailedException)
+                        {
+                            // The Causation GSI is eventually consistent, so it can list a MessageId whose base
+                            // item was swept / TTL-deleted / concurrently deleted since the index last updated.
+                            // Skip the vanished item and keep re-dispatching the rest of the causation rather than
+                            // let the exception unwind the pagination loop (mirrors MarkDispatchedAsync).
+                        }
+                    }
+
+                    lastEvaluatedKey = queryResponse.LastEvaluatedKey is { Count: > 0 }
+                        ? queryResponse.LastEvaluatedKey
+                        : null;
+                } while (lastEvaluatedKey != null);
+
+                return true;
+            }
+            finally
+            {
+                Tracer?.EndSpan(span);
+            }
+        }
+
+        private static string? ReadCausationId(RequestContext? requestContext)
+            => requestContext?.Bag.TryGetValue(RequestContextBagNames.CausationId, out var value) == true
+                ? value as string
+                : null;
+
+        /// <summary>
         /// Returns messages that have yet to be dispatched
         /// Sync over async
         /// </summary>
@@ -554,6 +761,9 @@ namespace Paramore.Brighter.Outbox.DynamoDB
         /// <param name="trippedTopics">Collection of tripped topics</param>
         /// <param name="args"></param>
         /// <returns>A list of messages that are outstanding for dispatch</returns>
+        /// <exception cref="ArgumentException">
+        /// The <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/> entry of <paramref name="args"/> has more than one topic.
+        /// </exception>
         public IEnumerable<Message> OutstandingMessages(
             TimeSpan dispatchedSince, 
             RequestContext? requestContext,
@@ -562,7 +772,7 @@ namespace Paramore.Brighter.Outbox.DynamoDB
             IEnumerable<RoutingKey>? trippedTopics = null,
             Dictionary<string, object>? args = null)
         {
-            return OutstandingMessagesAsync(dispatchedSince, requestContext, pageSize, pageNumber, args: args)
+            return OutstandingMessagesAsync(dispatchedSince, requestContext, pageSize, pageNumber, trippedTopics, args)
                 .GetAwaiter()
                 .GetResult();
         }
@@ -579,6 +789,13 @@ namespace Paramore.Brighter.Outbox.DynamoDB
         /// <param name="args"></param>
         /// <param name="cancellationToken">Async Cancellation Token</param>
         /// <returns>A list of messages that are outstanding for dispatch</returns>
+        /// <exception cref="ArgumentException">
+        /// The <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/> entry of <paramref name="args"/> has more than one topic.
+        /// </exception>
+        /// <remarks>
+        /// All-topic scans with tripped topics read at most one batch per segment and may return a partial or empty page.
+        /// Subsequent calls continue from the saved scan position, including calls requesting page 1.
+        /// </remarks>
         public async Task<IEnumerable<Message>> OutstandingMessagesAsync(
             TimeSpan dispatchedSince,
             RequestContext? requestContext,
@@ -588,6 +805,11 @@ namespace Paramore.Brighter.Outbox.DynamoDB
             Dictionary<string, object>? args = null,
             CancellationToken cancellationToken = default)
         {
+            using var timeout = CreateTimeoutSource();
+            using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+            cancellationToken = linkedCancellation.Token;
+            cancellationToken.ThrowIfCancellationRequested();
+
             var span = Tracer?.CreateDbSpan(
                 new BoxSpanInfo(DbSystem.Dynamodb, DYNAMO_DB_NAME, BoxDbOperation.OutStandingMessages, _configuration.TableName),
                 requestContext?.Span,
@@ -595,14 +817,26 @@ namespace Paramore.Brighter.Outbox.DynamoDB
 
             try
             {
+                var excludedTopics = new HashSet<string>(
+                    trippedTopics?.Select(topic => topic.Value) ?? Enumerable.Empty<string>(), StringComparer.Ordinal);
+                var expiry = OutstandingExpiry.From(args);
                 IEnumerable<Message> result;
-                if (args == null || !args.TryGetValue("Topic", out var topicArg))
+                var topic = TopicToRead(args, expiry);
+                if (topic == null && expiry.ReadsOnlyExpired)
                 {
-                    result = await OutstandingMessagesForAllTopicsAsync(dispatchedSince, pageSize, pageNumber, cancellationToken);
+                    result = Array.Empty<Message>();
+                }
+                else if (topic == null)
+                {
+                    result = await OutstandingMessagesForAllTopicsAsync(dispatchedSince, pageSize, pageNumber, excludedTopics, expiry, cancellationToken);
+                }
+                else if (excludedTopics.Contains(topic))
+                {
+                    result = Array.Empty<Message>();
                 }
                 else
                 {
-                    result = await OutstandingMessagesForTopicAsync(dispatchedSince, pageSize, pageNumber, (string)topicArg, cancellationToken);
+                    result = await OutstandingMessagesForTopicAsync(dispatchedSince, pageSize, pageNumber, topic, expiry, cancellationToken);
                 }
 
                 span?.AddTag("db.response.returned_rows", result.Count());
@@ -635,6 +869,11 @@ namespace Paramore.Brighter.Outbox.DynamoDB
             Dictionary<string, object>? args = null,
             CancellationToken cancellationToken = default)
         {
+            using var timeout = CreateTimeoutSource();
+            using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+            cancellationToken = linkedCancellation.Token;
+            cancellationToken.ThrowIfCancellationRequested();
+
             var span = Tracer?.CreateDbSpan(
                 new BoxSpanInfo(DbSystem.Dynamodb, DYNAMO_DB_NAME, BoxDbOperation.OutStandingMessageCount, _configuration.TableName),
                 requestContext?.Span,
@@ -646,15 +885,14 @@ namespace Paramore.Brighter.Outbox.DynamoDB
 
                 // Spin off requests to scan each segment
                 var tasks = new List<Task<int>>();
-                var segmentMaxCounts = GetSegmentPageSizes(maxCount);
                 for (var segmentNumber = 0; segmentNumber < _configuration.ScanConcurrency; segmentNumber++)
                 {
-                    tasks.Add(ScanOutstandingIndexSegmentForCount(olderThan, segmentMaxCounts[segmentNumber], segmentNumber, cancellationToken));
+                    tasks.Add(ScanOutstandingIndexSegmentForCount(olderThan, maxCount, segmentNumber, cancellationToken));
                 }
 
                 await Task.WhenAll(tasks);
 
-                var totalCount = tasks.Sum(t => t.Result);
+                var totalCount = Math.Min(tasks.Sum(t => t.Result), maxCount);
                 span?.AddTag("db.response.returned_rows", totalCount);
                 return totalCount;
             }
@@ -670,6 +908,11 @@ namespace Paramore.Brighter.Outbox.DynamoDB
             CancellationToken cancellationToken)
         {
             var segmentCount = 0;
+            if (maxCount <= 0)
+            {
+                return segmentCount;
+            }
+
             Dictionary<string,AttributeValue>? lastEvaluatedKey = null;
             do
             {
@@ -698,13 +941,119 @@ namespace Paramore.Brighter.Outbox.DynamoDB
             return segmentCount;
         }
 
-        private async Task<IEnumerable<Message>> OutstandingMessagesForAllTopicsAsync(TimeSpan dispatchedSince, int pageSize, int pageNumber, CancellationToken cancellationToken)
+        /// <inheritdoc/>
+        public async Task<IReadOnlyDictionary<RoutingKey, int>> GetOutstandingMessageCountsByTopicAsync(
+            IReadOnlyDictionary<RoutingKey, TimeSpan> dispatchedSinceByTopic,
+            RequestContext? requestContext,
+            int maxCountPerTopic,
+            Dictionary<string, object>? args = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (dispatchedSinceByTopic is null)
+                throw new ArgumentNullException(nameof(dispatchedSinceByTopic));
+            if (maxCountPerTopic < 1)
+                throw new ArgumentOutOfRangeException(nameof(maxCountPerTopic), maxCountPerTopic, "The ceiling per topic must be at least 1.");
+            CheckRequestedTopics(dispatchedSinceByTopic);
+
+            using var timeout = CreateTimeoutSource();
+            using var linkedCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+            cancellationToken = linkedCancellation.Token;
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var counts = new Dictionary<RoutingKey, int>();
+            if (dispatchedSinceByTopic.Count == 0)
+                return counts;
+
+            var span = Tracer?.CreateDbSpan(
+                new BoxSpanInfo(DbSystem.Dynamodb, DYNAMO_DB_NAME, BoxDbOperation.OutStandingMessageCount, _configuration.TableName),
+                requestContext?.Span,
+                options: _instrumentationOptions);
+
+            try
+            {
+                var now = _timeProvider.GetUtcNow();
+                var numberOfShards = Math.Max(1, _configuration.NumberOfShards);
+                var lowestShard = -(numberOfShards - 1);
+                foreach (var request in dispatchedSinceByTopic)
+                {
+                    var olderThan = now - request.Value;
+                    var count = 0;
+                    for (var shard = lowestShard; shard < numberOfShards && count < maxCountPerTopic; shard++)
+                    {
+                        count += await CountOutstandingTopicShardAsync(
+                            $"{request.Key.Value}_{shard}", olderThan, maxCountPerTopic - count, cancellationToken);
+                    }
+
+                    counts.Add(request.Key, count);
+                }
+
+                span?.AddTag("db.response.returned_rows", counts.Count);
+                return counts;
+            }
+            finally
+            {
+                Tracer?.EndSpan(span);
+            }
+        }
+
+        private async Task<int> CountOutstandingTopicShardAsync(string topicShard,
+            DateTimeOffset olderThan,
+            int maxCount,
+            CancellationToken cancellationToken)
+        {
+            var shardCount = 0;
+            Dictionary<string, AttributeValue>? lastEvaluatedKey = null;
+            do
+            {
+                var request = new QueryRequest
+                {
+                    TableName = _configuration.TableName,
+                    IndexName = _configuration.OutstandingIndexName,
+                    ConsistentRead = false,
+                    Limit = maxCount - shardCount,
+                    ExclusiveStartKey = lastEvaluatedKey,
+                    Select = Select.COUNT,
+                    KeyConditionExpression = "TopicShard = :topicShard and OutstandingCreatedTime <= :olderThan",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue>
+                    {
+                        {":topicShard", new AttributeValue { S = topicShard } },
+                        {":olderThan", new AttributeValue { N = olderThan.Ticks.ToString() } }
+                    }
+                };
+                var response = await _client.QueryAsync(request, cancellationToken);
+
+                lastEvaluatedKey = response.LastEvaluatedKey;
+                shardCount += response.Count;
+            } while (lastEvaluatedKey != null && lastEvaluatedKey.Keys.Any() && shardCount < maxCount);
+
+            return shardCount;
+        }
+
+        private static void CheckRequestedTopics(IReadOnlyDictionary<RoutingKey, TimeSpan> dispatchedSinceByTopic)
+        {
+            foreach (var request in dispatchedSinceByTopic)
+            {
+                if (RoutingKey.IsNullOrEmpty(request.Key))
+                    throw new ArgumentException("A requested topic is null or empty.", nameof(dispatchedSinceByTopic));
+                if (request.Value <= TimeSpan.Zero || request.Value > TimeSpan.FromDays(MAX_TOPIC_AGE_DAYS))
+                    throw new ArgumentException(
+                        $"The age requested for topic {request.Key} must be greater than zero and no greater than {MAX_TOPIC_AGE_DAYS} days.",
+                        nameof(dispatchedSinceByTopic));
+            }
+        }
+
+        private static string? TopicToRead(Dictionary<string, object>? args, OutstandingExpiry expiry) =>
+            args != null && args.TryGetValue("Topic", out var topicArg) ? (string)topicArg : expiry.OnlyExpiredTopic;
+
+        private async Task<IEnumerable<Message>> OutstandingMessagesForAllTopicsAsync(TimeSpan dispatchedSince, int pageSize, int pageNumber,
+            HashSet<string> excludedTopics, OutstandingExpiry expiry, CancellationToken cancellationToken)
         {
             // Only allow one outstanding messages scan at a time to ensure consistency of pagination tokens
             await _outstandingAllTopicsScanContext.Lock(cancellationToken);
             try
             {
-                var olderThan = _timeProvider.GetUtcNow() - dispatchedSince;
+                var now = _timeProvider.GetUtcNow();
+                var olderThan = now - dispatchedSince;
 
                 // Validate that this is a query for a page we can actually retrieve
                 if (pageNumber != 1 && _outstandingAllTopicsScanContext.NextPage != pageNumber)
@@ -715,19 +1064,27 @@ namespace Paramore.Brighter.Outbox.DynamoDB
                 }
 
                 // Spin off requests to scan each segment
-                var tasks = new List<Task<List<MessageItem>>>();
+                var tasks = new List<Task<(List<MessageItem> Messages, string? PaginationToken)>>();
                 var segmentPageSizes = GetSegmentPageSizes(pageSize);
                 for (var segmentNumber = 0; segmentNumber < _configuration.ScanConcurrency; segmentNumber++)
                 {
-                    tasks.Add(ScanOutstandingIndexSegmentForMessages(olderThan, segmentPageSizes[segmentNumber], pageNumber, segmentNumber, cancellationToken));
+                    tasks.Add(ScanOutstandingIndexSegmentForMessages(olderThan, segmentPageSizes[segmentNumber], pageNumber, segmentNumber, excludedTopics,
+                        expiry, now, cancellationToken));
                 }
 
-                await Task.WhenAll(tasks);
+                var segments = await Task.WhenAll(tasks);
+                cancellationToken.ThrowIfCancellationRequested();
+
+                // A failed segment must not advance past messages collected by the other segments.
+                for (var segmentNumber = 0; segmentNumber < segments.Length; segmentNumber++)
+                {
+                    _outstandingAllTopicsScanContext.SetPagingToken(segmentNumber, segments[segmentNumber].PaginationToken);
+                }
 
                 // Set the next page number based on the pagination tokens for the different segments
                 _outstandingAllTopicsScanContext.SetNextPage();
 
-                var allMessages = tasks.SelectMany(t => t.Result);
+                var allMessages = segments.SelectMany(segment => segment.Messages);
                 return allMessages
                     .OrderBy(m => m.OutstandingCreatedTime)
                     .Select(m => m.ConvertToMessage());
@@ -751,17 +1108,21 @@ namespace Paramore.Brighter.Outbox.DynamoDB
             return segmentPageSizes.ToArray();
         }
 
-        private async Task<List<MessageItem>> ScanOutstandingIndexSegmentForMessages(DateTimeOffset olderThan, 
+        private async Task<(List<MessageItem> Messages, string? PaginationToken)> ScanOutstandingIndexSegmentForMessages(
+            DateTimeOffset olderThan,
             int pageSize, 
             int pageNumber, 
             int segmentNumber,
+            HashSet<string> excludedTopics,
+            OutstandingExpiry expiry,
+            DateTimeOffset now,
             CancellationToken cancellationToken)
         {
             var paginationToken = _outstandingAllTopicsScanContext.GetPagingToken(segmentNumber);
             if (pageNumber != 1 && paginationToken == null)
             {
                 // It may be that this segment is done but other segments have more results
-                return new List<MessageItem>();
+                return (new List<MessageItem>(), null);
             }
             
             var segmentMessages = new List<MessageItem>();
@@ -789,33 +1150,26 @@ namespace Paramore.Brighter.Outbox.DynamoDB
                 };
                 var scan = _context.FromScanAsync<MessageItem>(scanConfig, _dynamoOverwriteTableConfig);
 
-                segmentMessages.AddRange(await scan.GetNextSetAsync(cancellationToken));
+                segmentMessages.AddRange((await scan.GetNextSetAsync(cancellationToken))
+                    .Where(message => !excludedTopics.Contains(message.Topic ?? string.Empty) && !expiry.Excludes(message, now)));
 
                 paginationToken = scan.IsDone ? null : scan.PaginationToken;
-            } while (paginationToken != null && segmentMessages.Count < pageSize);
+                // Return a partial page instead of scanning through an unbounded tripped-topic backlog.
+            } while (excludedTopics.Count == 0 && paginationToken != null && segmentMessages.Count < pageSize);
 
-            // If there are more results, store the context for retrieving the next page
-            if (paginationToken != null)
-            {
-                _outstandingAllTopicsScanContext.SetPagingToken(segmentNumber, paginationToken);
-            }
-            else
-            {
-                _outstandingAllTopicsScanContext.SetPagingToken(segmentNumber, null);
-            }
-
-            return segmentMessages;
+            return (segmentMessages, paginationToken);
         }
 
         private async Task<IEnumerable<Message>> OutstandingMessagesForTopicAsync(TimeSpan dispatchedSince, int pageSize, int pageNumber,
-            string topicName, CancellationToken cancellationToken)
+            string topicName, OutstandingExpiry expiry, CancellationToken cancellationToken)
         {
             var context = _outstandingTopicQueryContexts.GetOrAdd(topicName, new TopicQueryContext());
 
             await context.Lock(cancellationToken);
             try
             {
-                var olderThan = _timeProvider.GetUtcNow() - dispatchedSince;
+                var now = _timeProvider.GetUtcNow();
+                var olderThan = now - dispatchedSince;
 
                 // Validate that this is a query for a page we can actually retrieve
                 if (pageNumber != 1 && context.NextPage != pageNumber)
@@ -825,9 +1179,12 @@ namespace Paramore.Brighter.Outbox.DynamoDB
                     throw new ArgumentOutOfRangeException(nameof(pageNumber), errorMessage);
                 }
 
+                if (!expiry.TryGetKeyExpression(topicName, now, olderThan, out var keyExpression, out var createdBefore))
+                    return Array.Empty<Message>();
+
                 // Query as much as possible up to the max page (batch) size
                 string? paginationToken = null;
-                int initialShardNumber = 0;
+                int initialShardNumber = expiry.ReadsOnlyExpired ? -(Math.Max(1, _configuration.NumberOfShards) - 1) : 0;
                 if (pageNumber != 1)
                 {
                     paginationToken = context.LastEvaluatedKey;
@@ -835,12 +1192,12 @@ namespace Paramore.Brighter.Outbox.DynamoDB
                 }
 
                 var queryResult = await PageIndexQueryToBatchSize(topicName, 
-                    olderThan, 
+                    createdBefore,
                     pageSize, 
                     initialShardNumber, 
                     paginationToken, 
                     _configuration.OutstandingIndexName, 
-                    new KeyTopicOutstandingCreatedTimeExpression(), 
+                    keyExpression,
                     cancellationToken);
 
                 // Store the progress for this topic if there are further pages
@@ -861,11 +1218,12 @@ namespace Paramore.Brighter.Outbox.DynamoDB
             }
         }
 
-        private Task<TransactWriteItemsRequest?> AddToTransactionWrite(MessageItem messageToStore, DynamoDbUnitOfWork dynamoDbUnitOfWork)
+        private Task<TransactWriteItemsRequest?> AddToTransactionWrite(MessageItem messageToStore, DynamoDbUnitOfWork dynamoDbUnitOfWork, CancellationToken cancellationToken)
         {
             var tcs = new TaskCompletionSource<TransactWriteItemsRequest?>();
             var attributes = _context.ToDocument(messageToStore, _dynamoOverwriteTableConfig).ToAttributeMap();
             
+            cancellationToken.ThrowIfCancellationRequested();
             var transaction = dynamoDbUnitOfWork.GetTransaction();
             transaction.TransactItems.Add(new TransactWriteItem{Put = new Put{TableName = _configuration.TableName, Item = attributes}});
             tcs.SetResult(transaction);
@@ -1095,11 +1453,30 @@ namespace Paramore.Brighter.Outbox.DynamoDB
 
         private async Task WriteMessageToOutbox(CancellationToken cancellationToken, MessageItem messageToStore)
         {
-            await _context.SaveAsync(
-                    messageToStore,
-                    _dynamoOverwriteTableConfig,
-                    cancellationToken)
-                .ConfigureAwait(ContinueOnCapturedContext);
+            var request = new PutItemRequest
+            {
+                TableName = _configuration.TableName,
+                Item = _context.ToDocument(messageToStore, _dynamoOverwriteTableConfig).ToAttributeMap(),
+                ConditionExpression = "attribute_not_exists(MessageId)"
+            };
+            try
+            {
+                await _client.PutItemAsync(request, cancellationToken).ConfigureAwait(ContinueOnCapturedContext);
+            }
+            catch (ConditionalCheckFailedException)
+            {
+                // A duplicate Add keeps the original payload and its dispatch state.
+            }
+        }
+
+        private CancellationTokenSource CreateTimeoutSource(int outBoxTimeout = -1)
+        {
+            if (outBoxTimeout < -1)
+                throw new ArgumentOutOfRangeException(nameof(outBoxTimeout));
+
+            var timeout = outBoxTimeout == -1 ? _configuration.Timeout : outBoxTimeout;
+            return _timeProvider.CreateCancellationTokenSource(timeout <= 0
+                ? Timeout.InfiniteTimeSpan : TimeSpan.FromMilliseconds(timeout));
         }
 
         private int GetShardNumber(string? partitionKey)
