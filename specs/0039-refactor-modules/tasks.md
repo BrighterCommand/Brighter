@@ -2792,7 +2792,7 @@ None. Two items were ruled before this list was approved:
   - Refactoring: Replace Primitive with Object
   - Depends on: T18.10.
 
-- [ ] **STRUCTURAL: T24.7 — Name the occurrence forms and candidate kinds to remove Primitive Obsession in `modules_measure.cs`**
+- [x] **STRUCTURAL: T24.7 — Name the occurrence forms and candidate kinds to remove Primitive Obsession in `modules_measure.cs`**
   - Smell: Primitive Obsession — `.claude/commands/refactor/modules_measure.cs:243, 607, 635` (`"module"` beside `MODULE`; `"msbuild-item"`, `"attribute"` and the candidate kinds as bare literals)
   - Refactoring: Replace Primitive with Object (named constants); use `ProjectCatalogue.ModuleTargets` in `SpuriousReferences`
   - Run with: `/refactor:tidy-first add constants for the occurrence forms and candidate kinds in modules_measure.cs and use ModuleTargets in SpuriousReferences`
