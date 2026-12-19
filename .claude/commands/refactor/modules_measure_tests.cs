@@ -515,23 +515,16 @@ IEnumerable<string> GraphProjectsFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    if (run.Stdout.Length > 0)
+    if (measured.Record is not { } record)
     {
-        yield return "expected empty standard output";
-    }
-
-    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
-    if (record == null)
-    {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -568,18 +561,16 @@ IEnumerable<string> GraphReferencesFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
-    if (record == null)
+    if (measured.Record is not { } record)
     {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -626,18 +617,16 @@ IEnumerable<string> GraphConditionExternalFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
-    if (record == null)
+    if (measured.Record is not { } record)
     {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -724,18 +713,16 @@ IEnumerable<string> FaultsUnresolvedFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
-    if (record == null)
+    if (measured.Record is not { } record)
     {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -774,18 +761,16 @@ IEnumerable<string> FaultsUnevaluatedFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
-    if (record == null)
+    if (measured.Record is not { } record)
     {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -816,18 +801,16 @@ IEnumerable<string> FaultsUnparseableFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
-    if (record == null)
+    if (measured.Record is not { } record)
     {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -857,18 +840,16 @@ IEnumerable<string> FaultsCycleFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
-    if (record == null)
+    if (measured.Record is not { } record)
     {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -919,23 +900,16 @@ IEnumerable<string> TypesCountedFilesFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    if (run.Stdout.Length > 0)
+    if (measured.Record is not { } record)
     {
-        yield return "expected empty standard output";
-    }
-
-    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
-    if (record == null)
-    {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -967,18 +941,16 @@ IEnumerable<string> TypesLinesFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
-    if (record == null)
+    if (measured.Record is not { } record)
     {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -1005,18 +977,16 @@ IEnumerable<string> TypesKindsFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
-    if (record == null)
+    if (measured.Record is not { } record)
     {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -1044,18 +1014,16 @@ IEnumerable<string> TypesCommentsFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
-    if (record == null)
+    if (measured.Record is not { } record)
     {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -1078,18 +1046,16 @@ IEnumerable<string> TypesLiteralsFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
-    if (record == null)
+    if (measured.Record is not { } record)
     {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -1112,23 +1078,16 @@ IEnumerable<string> MarkerFormsFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    if (run.Stdout.Length > 0)
+    if (measured.Record is not { } record)
     {
-        yield return "expected empty standard output";
-    }
-
-    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
-    if (record == null)
-    {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -1154,23 +1113,16 @@ IEnumerable<string> SeamsHooksFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    if (run.Stdout.Length > 0)
+    if (measured.Record is not { } record)
     {
-        yield return "expected empty standard output";
-    }
-
-    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
-    if (record == null)
-    {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -1192,23 +1144,16 @@ IEnumerable<string> SeamsDerivingFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    if (run.Stdout.Length > 0)
+    if (measured.Record is not { } record)
     {
-        yield return "expected empty standard output";
-    }
-
-    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
-    if (record == null)
-    {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -1236,23 +1181,16 @@ IEnumerable<string> SeamsOrderFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    if (run.Stdout.Length > 0)
+    if (measured.Record is not { } record)
     {
-        yield return "expected empty standard output";
-    }
-
-    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
-    if (record == null)
-    {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -1274,23 +1212,16 @@ IEnumerable<string> CandidatesHubFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    if (run.Stdout.Length > 0)
+    if (measured.Record is not { } record)
     {
-        yield return "expected empty standard output";
-    }
-
-    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
-    if (record == null)
-    {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -1324,23 +1255,16 @@ IEnumerable<string> CandidatesByNecessityFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    if (run.Stdout.Length > 0)
+    if (measured.Record is not { } record)
     {
-        yield return "expected empty standard output";
-    }
-
-    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
-    if (record == null)
-    {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -1382,23 +1306,16 @@ IEnumerable<string> CandidatesSeamFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    if (run.Stdout.Length > 0)
+    if (measured.Record is not { } record)
     {
-        yield return "expected empty standard output";
-    }
-
-    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
-    if (record == null)
-    {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -1430,23 +1347,16 @@ IEnumerable<string> CandidatesPinningFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    if (run.Stdout.Length > 0)
+    if (measured.Record is not { } record)
     {
-        yield return "expected empty standard output";
-    }
-
-    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
-    if (record == null)
-    {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -1478,23 +1388,16 @@ IEnumerable<string> CandidatesSpuriousFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    if (run.Stdout.Length > 0)
+    if (measured.Record is not { } record)
     {
-        yield return "expected empty standard output";
-    }
-
-    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
-    if (record == null)
-    {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -1610,23 +1513,16 @@ IEnumerable<string> CandidatesDuplicatedFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    if (run.Stdout.Length > 0)
+    if (measured.Record is not { } record)
     {
-        yield return "expected empty standard output";
-    }
-
-    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
-    if (record == null)
-    {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -1675,18 +1571,16 @@ IEnumerable<string> CandidatesUsingAndQualifiedFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
-    if (record == null)
+    if (measured.Record is not { } record)
     {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -1715,23 +1609,16 @@ IEnumerable<string> CandidatesU3U4Failures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    if (run.Stdout.Length > 0)
+    if (measured.Record is not { } record)
     {
-        yield return "expected empty standard output";
-    }
-
-    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
-    if (record == null)
-    {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -1774,26 +1661,19 @@ IEnumerable<string> CandidatesOrderRulesFailures()
     const string expectedRules = "  \"candidate_rules\": {\"hub_module\":{\"min_ca\":10,\"min_percent_public\":80.0},\"public_by_necessity\":{\"phrases\":[\"internal use only\",\"not intended for direct application use\"]},\"inheritance_seam\":{\"min_hooks\":10},\"test_pinning\":{\"min_files\":20,\"base_prefixes\":[\"IAmA\",\"IAmAn\"]}},";
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    if (run.Stdout.Length > 0)
+    if (measured.Record is not { } record)
     {
-        yield return "expected empty standard output";
-    }
-
-    var text = File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "";
-    var record = TryParseRecord(text);
-    if (record == null)
-    {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
+    var text = File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "";
 
     var candidates = (record["candidates"]?.AsArray() ?? []).ToArray();
     var ids = candidates.Select(entry => entry?["id"]?.GetValue<string>()).ToArray();
@@ -1826,23 +1706,16 @@ IEnumerable<string> TestsCountedFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    if (run.Stdout.Length > 0)
+    if (measured.Record is not { } record)
     {
-        yield return "expected empty standard output";
-    }
-
-    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
-    if (record == null)
-    {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -1869,23 +1742,16 @@ IEnumerable<string> TestsNotCountedFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    if (run.Stdout.Length > 0)
+    if (measured.Record is not { } record)
     {
-        yield return "expected empty standard output";
-    }
-
-    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
-    if (record == null)
-    {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -1913,23 +1779,16 @@ IEnumerable<string> TestsEntriesFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    if (run.Stdout.Length > 0)
+    if (measured.Record is not { } record)
     {
-        yield return "expected empty standard output";
-    }
-
-    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
-    if (record == null)
-    {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -1957,23 +1816,16 @@ IEnumerable<string> IvtFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    if (run.Stdout.Length > 0)
+    if (measured.Record is not { } record)
     {
-        yield return "expected empty standard output";
-    }
-
-    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
-    if (record == null)
-    {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -2005,23 +1857,16 @@ IEnumerable<string> IvtPropsFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    if (run.Stdout.Length > 0)
+    if (measured.Record is not { } record)
     {
-        yield return "expected empty standard output";
-    }
-
-    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
-    if (record == null)
-    {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -2055,18 +1900,16 @@ IEnumerable<string> IvtPropsUnparseableFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
-    if (record == null)
+    if (measured.Record is not { } record)
     {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -2101,23 +1944,16 @@ IEnumerable<string> MarkerNonFormsFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    if (run.Stdout.Length > 0)
+    if (measured.Record is not { } record)
     {
-        yield return "expected empty standard output";
-    }
-
-    var record = TryParseRecord(File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "");
-    if (record == null)
-    {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -2143,26 +1979,19 @@ IEnumerable<string> TypesVisibilityFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    if (run.Stdout.Length > 0)
+    if (measured.Record is not { } record)
     {
-        yield return "expected empty standard output";
-    }
-
-    var text = File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "";
-    var record = TryParseRecord(text);
-    if (record == null)
-    {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
+    var text = File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "";
 
     var visibilities = (record["types"]?.AsArray() ?? [])
         .Where(type => type?["module"]?.GetValue<string>() == "A")
@@ -2200,23 +2029,16 @@ IEnumerable<string> TypesNamespacesFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    if (run.Stdout.Length > 0)
+    if (measured.Record is not { } record)
     {
-        yield return "expected empty standard output";
-    }
-
-    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
-    if (record == null)
-    {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -2239,23 +2061,16 @@ IEnumerable<string> TypesIdentityFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    if (run.Stdout.Length > 0)
+    if (measured.Record is not { } record)
     {
-        yield return "expected empty standard output";
-    }
-
-    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
-    if (record == null)
-    {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -2285,23 +2100,16 @@ IEnumerable<string> TypesHeadersFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    if (run.Stdout.Length > 0)
+    if (measured.Record is not { } record)
     {
-        yield return "expected empty standard output";
-    }
-
-    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
-    if (record == null)
-    {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -2439,23 +2247,16 @@ IEnumerable<string> TypesPartialBaseListFailures()
     Directory.CreateDirectory(Path.GetDirectoryName(fixture.OutPath)!);
 
     //Act
-    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var measured = RunMeasured(fixture);
 
     //Assert
-    if (run.ExitCode != 0)
+    foreach (var failure in EvidenceFailures(measured))
     {
-        yield return $"expected exit status 0, got {run.ExitCode}";
+        yield return failure;
     }
 
-    if (run.Stdout.Length > 0)
+    if (measured.Record is not { } record)
     {
-        yield return "expected empty standard output";
-    }
-
-    var record = File.Exists(fixture.OutPath) ? TryParseRecord(File.ReadAllText(fixture.OutPath)) : null;
-    if (record == null)
-    {
-        yield return "expected a record that parses as one JSON object";
         yield break;
     }
 
@@ -2545,6 +2346,31 @@ IEnumerable<string> TypesUnterminatedLiteralFailures()
 
 string[] LineCounts(System.Text.Json.Nodes.JsonNode? array) =>
     array?.AsArray().Select(element => $"{element?["name"]?.GetValue<string>()}={element?["lines"]?.GetValue<int>()}").ToArray() ?? [];
+
+MeasuredRun RunMeasured(MeasuredFixture fixture)
+{
+    var run = MeasureRun.Invoke(repositoryRoot, MeasureScript, ["--root", fixture.Root, "--out", fixture.OutPath]);
+    var text = File.Exists(fixture.OutPath) ? File.ReadAllText(fixture.OutPath) : "";
+    return new MeasuredRun(run, TryParseRecord(text));
+}
+
+IEnumerable<string> EvidenceFailures(MeasuredRun measured)
+{
+    if (measured.Run.ExitCode != 0)
+    {
+        yield return $"expected exit status 0, got {measured.Run.ExitCode}: {measured.Run.Stderr}";
+    }
+
+    if (measured.Run.Stdout.Length > 0)
+    {
+        yield return "expected empty standard output";
+    }
+
+    if (measured.Record == null)
+    {
+        yield return "expected a record that parses as one JSON object";
+    }
+}
 
 System.Text.Json.Nodes.JsonObject? TryParseRecord(string text)
 {
@@ -2752,6 +2578,8 @@ sealed record MeasuredFixture(string Root)
 
     public string RootFile => Path.Combine(Root, "src", "A", "A.csproj");
 }
+
+sealed record MeasuredRun(MeasureRun Run, System.Text.Json.Nodes.JsonObject? Record);
 
 sealed record MeasureRun(int ExitCode, string Stdout, string Stderr)
 {
