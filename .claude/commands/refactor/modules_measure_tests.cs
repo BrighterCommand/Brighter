@@ -2803,6 +2803,12 @@ static class OpenLiteralFiles
     }
 }
 
+static class Declarations
+{
+    public static string Classes(string visibility, string prefix, int count) =>
+        string.Concat(Enumerable.Range(1, count).Select(number => $"{visibility} class {prefix}{number} {{ }}\n"));
+}
+
 static class CandidatesGenerator
 {
     public static void Generate(string root)
@@ -2833,10 +2839,54 @@ static class CandidatesGenerator
 
     static void WriteTypes(string root, string module, string fileName, string visibility, string prefix, int count)
     {
-        var declarations = string.Concat(Enumerable.Range(1, count).Select(number => $"{visibility} class {prefix}{number} {{ }}\n"));
+        var declarations = Declarations.Classes(visibility, prefix, count);
         var directory = Path.Combine(root, "src", module);
         Directory.CreateDirectory(directory);
         File.WriteAllText(Path.Combine(directory, fileName + ".cs"), $"namespace Acme.Candidates.{module};\n\n{declarations}");
+    }
+}
+
+static class TypesGenerator
+{
+    public static void Generate(string root)
+    {
+        WriteFile(root, "src/A/bin/Debug/Hidden.cs", "public class Hidden\n{\n}\n");
+        WriteFile(root, "src/A/obj/Debug/A.AssemblyInfo.cs", "public class AssemblyInfo\n{\n}\n");
+        WriteFile(root, "src/P/P.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net10.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n");
+        WriteFile(root, "src/P/Declarations.cs", PublicAndInternalDeclarations(450, 33));
+        GenerateTextVariants(root);
+    }
+
+    static void GenerateTextVariants(string root)
+    {
+        var original = File.ReadAllText(Path.Combine(root, "src/X/Lf.cs"));
+        WriteVariant(root, "Crlf", original.Replace("\n", "\r\n"), []);
+        WriteVariant(root, "Bom", original, [0xEF, 0xBB, 0xBF]);
+        WriteVariant(root, "LoneCr", original.Replace("\n", "\r"), [], "Cr");
+        WriteVariant(root, "BadByte", original.Replace("a note", "a note\u0001"), [], "Bad");
+    }
+
+    static void WriteVariant(string root, string fileName, string text, byte[] prefix, string? suffix = null)
+    {
+        var renamed = text.Replace("Acme.Text.Lf", $"Acme.Text.{suffix ?? fileName}");
+        var bytes = prefix.Concat(new System.Text.UTF8Encoding(false).GetBytes(renamed)).ToArray();
+        if (fileName == "BadByte")
+        {
+            bytes = bytes.Select(value => value == 0x01 ? (byte)0xFF : value).ToArray();
+        }
+
+        var path = Path.Combine(root, "src/X", fileName + ".cs");
+        File.WriteAllBytes(path, bytes);
+    }
+
+    static string PublicAndInternalDeclarations(int publicCount, int internalCount) =>
+        Declarations.Classes("public", "Pub", publicCount) + Declarations.Classes("internal", "Int", internalCount);
+
+    static void WriteFile(string root, string relativePath, string content)
+    {
+        var path = Path.Combine(root, relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, content);
     }
 }
 
@@ -2918,45 +2968,7 @@ sealed class FixtureMaterialiser : IDisposable
             return;
         }
 
-        WriteFile(root, "src/A/bin/Debug/Hidden.cs", "public class Hidden\n{\n}\n");
-        WriteFile(root, "src/A/obj/Debug/A.AssemblyInfo.cs", "public class AssemblyInfo\n{\n}\n");
-        WriteFile(root, "src/P/P.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>net10.0</TargetFramework>\n  </PropertyGroup>\n</Project>\n");
-        WriteFile(root, "src/P/Declarations.cs", PublicAndInternalDeclarations(450, 33));
-        GenerateTextVariants(root);
-    }
-
-    static void GenerateTextVariants(string root)
-    {
-        var original = File.ReadAllText(Path.Combine(root, "src/X/Lf.cs"));
-        WriteVariant(root, "Crlf", original.Replace("\n", "\r\n"), []);
-        WriteVariant(root, "Bom", original, [0xEF, 0xBB, 0xBF]);
-        WriteVariant(root, "LoneCr", original.Replace("\n", "\r"), [], "Cr");
-        WriteVariant(root, "BadByte", original.Replace("a note", "a note\u0001"), [], "Bad");
-    }
-
-    static void WriteVariant(string root, string fileName, string text, byte[] prefix, string? suffix = null)
-    {
-        var renamed = text.Replace("Acme.Text.Lf", $"Acme.Text.{suffix ?? fileName}");
-        var bytes = prefix.Concat(new System.Text.UTF8Encoding(false).GetBytes(renamed)).ToArray();
-        if (fileName == "BadByte")
-        {
-            bytes = bytes.Select(value => value == 0x01 ? (byte)0xFF : value).ToArray();
-        }
-
-        var path = Path.Combine(root, "src/X", fileName + ".cs");
-        File.WriteAllBytes(path, bytes);
-    }
-
-    static string PublicAndInternalDeclarations(int publicCount, int internalCount) =>
-        string.Concat(
-            Enumerable.Range(1, publicCount).Select(number => $"public class Pub{number} {{ }}\n")
-                .Concat(Enumerable.Range(1, internalCount).Select(number => $"internal class Int{number} {{ }}\n")));
-
-    static void WriteFile(string root, string relativePath, string content)
-    {
-        var path = Path.Combine(root, relativePath);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, content);
+        TypesGenerator.Generate(root);
     }
 
     static void EnsureIgnored(string workDirectory)
