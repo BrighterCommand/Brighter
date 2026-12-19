@@ -25,7 +25,7 @@ namespace Paramore.Brighter.Outbox.Oracle;
 /// Oracle-specific SQL queries for the Brighter Outbox.
 /// Uses <c>OFFSET … ROWS FETCH NEXT … ROWS ONLY</c> for pagination (Oracle 12c+)
 /// and named bind variables prefixed with <c>:</c>.
-/// Parameter names are matched by name via <see cref="Oracle.ManagedDataAccess.Client.OracleCommand.BindByName"/>.
+/// Parameter names are matched by name via <see cref="global::Oracle.ManagedDataAccess.Client.OracleCommand.BindByName"/>.
 /// </summary>
 public class OracleQueries : IRelationDatabaseOutboxQueries
 {

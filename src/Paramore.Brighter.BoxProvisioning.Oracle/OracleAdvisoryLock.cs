@@ -39,7 +39,7 @@ namespace Paramore.Brighter.BoxProvisioning.Oracle;
 /// </para>
 /// <para>
 /// Because <c>ALLOCATE_UNIQUE</c> is idempotent for the same lock name within the same
-/// database, <c>ReleaseAsync</c> re-allocates the handle for the given <paramref name="lockKey"/>
+/// database, <c>ReleaseAsync</c> re-allocates the handle for the given <c>lockKey</c>
 /// before releasing — this keeps the interface stateless and avoids storing per-session state
 /// on the instance.
 /// </para>

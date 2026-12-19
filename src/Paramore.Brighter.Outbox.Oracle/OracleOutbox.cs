@@ -101,7 +101,8 @@ public class OracleOutbox : RelationDatabaseOutbox
     /// Generates <c>SELECT … FROM DUAL UNION ALL SELECT … FROM DUAL</c> rather than
     /// multi-row <c>VALUES</c> tuples, which Oracle does not support before version 23c.
     /// </remarks>
-    protected override (string insertClause, IDbDataParameter[] parameters) GenerateBulkInsert(List<Message> messages)
+    protected override (string insertClause, IDbDataParameter[] parameters) GenerateBulkInsert(
+        List<Message> messages, bool includeCausation = false, string? causationId = null)
     {
         var selects = new List<string>();
         var parameters = new List<IDbDataParameter>();

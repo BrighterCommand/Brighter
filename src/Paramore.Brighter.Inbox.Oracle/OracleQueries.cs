@@ -24,7 +24,7 @@ namespace Paramore.Brighter.Inbox.Oracle;
 /// <summary>
 /// Oracle-specific SQL queries for the Brighter Inbox.
 /// Uses named bind variables prefixed with <c>:</c>; parameter names are matched by name
-/// via <see cref="Oracle.ManagedDataAccess.Client.OracleCommand.BindByName"/>.
+/// via <see cref="global::Oracle.ManagedDataAccess.Client.OracleCommand.BindByName"/>.
 /// </summary>
 public class OracleQueries : IRelationalDatabaseInboxQueries
 {

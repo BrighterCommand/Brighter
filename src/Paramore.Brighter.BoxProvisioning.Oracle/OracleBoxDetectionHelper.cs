@@ -40,7 +40,7 @@ namespace Paramore.Brighter.BoxProvisioning.Oracle;
 /// is accepted but not consumed. The runner relies on <c>DBMS_LOCK</c> for mutual exclusion
 /// across instances.
 /// <para>
-/// When <paramref name="schemaName"/> is null, queries resolve the owner via
+/// When <c>schemaName</c> is null, queries resolve the owner via
 /// <c>SYS_CONTEXT('USERENV','CURRENT_SCHEMA')</c>. Stateless service; safe to register as
 /// a DI singleton.
 /// </para>
@@ -51,7 +51,10 @@ public class OracleBoxDetectionHelper :
     /// <summary>
     /// Returns true if a table with the given name exists in the given schema.
     /// </summary>
+    /// <param name="connection">The open Oracle connection to query.</param>
+    /// <param name="tableName">The name of the box table.</param>
     /// <param name="schemaName">Optional. Null is resolved to <c>SYS_CONTEXT('USERENV','CURRENT_SCHEMA')</c>.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
     /// <param name="transaction">Accepted and ignored — Oracle DDL auto-commits.</param>
     public async Task<bool> DoesTableExistAsync(
         OracleConnection connection, string tableName, string? schemaName,
@@ -76,9 +79,12 @@ WHERE OWNER = UPPER(:SchemaName) AND TABLE_NAME = UPPER(:TableName)";
     /// Returns true if the migration history table exists and has at least one row for the given
     /// box table.
     /// </summary>
+    /// <param name="connection">The open Oracle connection to query.</param>
+    /// <param name="tableName">The name of the box table.</param>
     /// <param name="schemaName">Optional. Null is resolved via <c>SYS_CONTEXT</c>.</param>
     /// <param name="historySchema">Accepted and ignored — Oracle keeps history in the
     /// connected user's schema; <see cref="MigrationHistoryScope.PerSchema"/> is a no-op.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
     /// <param name="transaction">Accepted and ignored — Oracle DDL auto-commits.</param>
     public async Task<bool> DoesHistoryExistAsync(
         OracleConnection connection, string tableName, string? schemaName, string? historySchema,
@@ -109,8 +115,11 @@ WHERE BoxTableName = :BoxTableName AND SchemaName = :SchemaName";
     /// Returns the highest migration version recorded in history for the given box table, or 0
     /// if no rows exist.
     /// </summary>
+    /// <param name="connection">The open Oracle connection to query.</param>
+    /// <param name="tableName">The name of the box table.</param>
     /// <param name="schemaName">Optional. Null is resolved via <c>SYS_CONTEXT</c>.</param>
     /// <param name="historySchema">Accepted and ignored — Oracle keeps history in the connected user's schema.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
     /// <param name="transaction">Accepted and ignored — Oracle DDL auto-commits.</param>
     public async Task<int> GetMaxVersionAsync(
         OracleConnection connection, string tableName, string? schemaName, string? historySchema,
@@ -136,7 +145,10 @@ WHERE BoxTableName = :BoxTableName AND SchemaName = :SchemaName";
     /// Oracle stores column names in uppercase; the returned set uses
     /// <see cref="StringComparer.OrdinalIgnoreCase"/> for PascalCase comparisons.
     /// </summary>
+    /// <param name="connection">The open Oracle connection to query.</param>
+    /// <param name="tableName">The name of the box table.</param>
     /// <param name="schemaName">Optional. Null is resolved via <c>SYS_CONTEXT</c>.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
     /// <param name="transaction">Accepted and ignored — Oracle DDL auto-commits.</param>
     public async Task<IReadOnlyCollection<string>> GetTableColumnsAsync(
         OracleConnection connection, string tableName, string? schemaName,
@@ -155,8 +167,12 @@ WHERE BoxTableName = :BoxTableName AND SchemaName = :SchemaName";
     ///   <item><description><c>V &gt;= 1</c> for the highest version whose cumulative <c>LogicalColumns</c> is a subset of the actual columns.</description></item>
     /// </list>
     /// </summary>
+    /// <param name="connection">The open Oracle connection to query.</param>
+    /// <param name="tableName">The name of the box table.</param>
     /// <param name="boxType">Selects the discriminator: <c>HeaderBag</c> for outbox, <c>CommandBody</c> for inbox.</param>
     /// <param name="schemaName">Optional. Null is resolved via <c>SYS_CONTEXT</c>.</param>
+    /// <param name="migrations">The ordered box migrations to evaluate against the table's columns.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
     /// <param name="transaction">Accepted and ignored — Oracle DDL auto-commits.</param>
     public async Task<int> DetectCurrentVersionAsync(
         OracleConnection connection, string tableName, string? schemaName,

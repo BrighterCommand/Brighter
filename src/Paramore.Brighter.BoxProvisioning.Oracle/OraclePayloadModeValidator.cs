@@ -35,7 +35,7 @@ namespace Paramore.Brighter.BoxProvisioning.Oracle;
 /// Queries <c>ALL_TAB_COLUMNS</c> for the column's <c>DATA_TYPE</c>. Oracle stores column
 /// names and owner names in uppercase by default; identifiers are uppercased before the
 /// lookup so callers may pass mixed-case names without issue.
-/// When <paramref name="schemaName"/> is null the current schema is resolved via
+/// When <c>schemaName</c> is null the current schema is resolved via
 /// <c>SYS_CONTEXT('USERENV','CURRENT_SCHEMA')</c>.
 /// Stateless service; safe to register as a DI singleton.
 /// </remarks>
