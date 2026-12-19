@@ -71,6 +71,7 @@ public class DefaultAmqpRetryPacketTests
                 received.Header.UpdateHandledCount();
                 Assert.True(await channel.RequeueAsync(received));
             }
+            await admin.WaitForReadyMessagesAsync(queue);
             var packet = await admin.BasicGetAsync(queue, true);
             Assert.NotNull(packet);
             Assert.Equal(queue, packet.RoutingKey);

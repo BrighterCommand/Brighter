@@ -12,7 +12,7 @@ This application provides a minimal example of:
 ## Prerequisites
 
 1. **Docker** - For running RabbitMQ with mTLS enabled
-2. **.NET 8.0 SDK or higher** - For building and running the application
+2. **.NET 10.0 SDK or higher** - For building and running the application
 3. **Test Certificates** - Generated using the provided script
 
 ## Quick Start

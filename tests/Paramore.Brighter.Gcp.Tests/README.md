@@ -25,7 +25,7 @@ Then run the tests with the emulator env vars set:
 
 ```bash
 export SPANNER_EMULATOR_HOST=localhost:9010 GOOGLE_CLOUD_PROJECT=brighter-tests
-dotnet test tests/Paramore.Brighter.Gcp.Tests -f net9.0 --filter "FullyQualifiedName~Spanner"
+dotnet test tests/Paramore.Brighter.Gcp.Tests -f net10.0 --filter "FullyQualifiedName~Spanner"
 ```
 
 (Use `--filter "FullyQualifiedName~BoxProvisioning"` for just the BoxProvisioning subset.)

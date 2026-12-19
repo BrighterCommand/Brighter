@@ -1,5 +1,5 @@
 {
-  "image": "mcr.microsoft.com/devcontainers/dotnet:8.0",
+  "image": "mcr.microsoft.com/devcontainers/dotnet:11.0",
   "features": {
     "ghcr.io/devcontainers/features/docker-in-docker:2": {},
     "ghcr.io/devcontainers/features/common-utils:2": {},
@@ -28,7 +28,7 @@
     "cpus": 4
   }//,
   // "remoteEnv": {
-  //   "TARGET": "net8.0"
+  //   "TARGET": "net10.0"
   // }
   // "portsAttributes": {
   //   "8080": {
