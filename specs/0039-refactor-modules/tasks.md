@@ -1469,7 +1469,7 @@ None. Two items were ruled before this list was approved:
   - Acceptance: each item holds.
   - Traces to: ADR 0094 step 8; FR-1, FR-20, FR-21, FR-26; NFR-3, NFR-4; AC-4, AC-34, AC-35, AC-37, AC-38, AC-39, AC-56, AC-72, AC-77. Depends on: T13.3.
 
-- [ ] **DOC: T13.5 — Evaluate's L4 finds the step in `steps[]` by kind, not in `known_kinds`** *(finding F1 of the T13.4 hand run)*
+- [x] **DOC: T13.5 — Evaluate's L4 finds the step in `steps[]` by kind, not in `known_kinds`** *(finding F1 of the T13.4 hand run)*
   - Do: in `modules-evaluate.md`'s L4 (line 29), replace "Find the step by kind: `known_kinds.evaluation`" with wording that finds the step whose `kind` is `evaluation` in the route report's `steps[]`, and keeps the two stops (not on the route, and another producer). The resolver's `known_kinds` holds only `requirements`, `design` and `tasks`, and the `evaluation` step has `known_kind: false`, so the text as written always stops with the Not on the route template. The `{step}` and `{producer}` of the Another producer template then read from that step's `name` and `producer`.
   - Before editing: check whether `spec_text_tests.cs` or `resolve_route_tests.cs` pins the L4 text, and change the pin with the text. The edit needs a session restart (S5).
   - Verification: S1 stays green. On a spec on flow `refactor-modules`, `/refactor:modules-evaluate` passes L4 and reaches L5. On a spec whose route lacks an `evaluation` step it prints the Not on the route template.
