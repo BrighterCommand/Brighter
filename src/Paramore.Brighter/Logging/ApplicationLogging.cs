@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Threading;
 using Microsoft.Extensions.Logging;
 
@@ -9,7 +10,9 @@ namespace Paramore.Brighter.Logging
     /// </summary>
     public static class ApplicationLogging
     {
-        private static ILoggerFactory s_loggerFactory = new LoggerFactory();
+        private static readonly LinkedList<ILoggerFactory> s_hostFactories = new();
+        private static ILoggerFactory s_defaultFactory = new LoggerFactory();
+        private static ILoggerFactory s_loggerFactory = s_defaultFactory;
 
         /// <summary>
         /// Gets or sets the factory used by both new and existing Brighter loggers.
@@ -17,12 +20,64 @@ namespace Paramore.Brighter.Logging
         /// <value>The process-wide application logging factory.</value>
         /// <remarks>
         /// The caller owns the factory's lifetime. Replacing it does not dispose the previous factory
-        /// or transfer scopes that were opened through that factory. The factory is shared process-wide.
+        /// or transfer scopes that were opened through that factory. Setting this property supersedes
+        /// existing host registrations and supplies the fallback for subsequent hosts.
         /// </remarks>
         public static ILoggerFactory LoggerFactory
         {
             get => Volatile.Read(ref s_loggerFactory);
-            set => Volatile.Write(ref s_loggerFactory, value);
+            set
+            {
+                lock (s_hostFactories)
+                {
+                    s_hostFactories.Clear();
+                    s_defaultFactory = value;
+                    Volatile.Write(ref s_loggerFactory, value);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Selects a host's logging factory for the lifetime of its service provider.
+        /// </summary>
+        /// <remarks>
+        /// Brighter's dependency injection extensions share one registration per provider.
+        /// The provider retains ownership of its factory.
+        /// </remarks>
+        public sealed class FactoryRegistration : IDisposable
+        {
+            private readonly LinkedListNode<ILoggerFactory>? _node;
+
+            /// <summary>
+            /// Registers the host factory if the host provides logging.
+            /// </summary>
+            /// <param name="factory">The host's factory, or null to leave logging unchanged.</param>
+            public FactoryRegistration(ILoggerFactory? factory = null)
+            {
+                if (factory == null)
+                    return;
+
+                lock (s_hostFactories)
+                {
+                    _node = s_hostFactories.AddLast(factory);
+                    Volatile.Write(ref s_loggerFactory, factory);
+                }
+            }
+
+            /// <summary>
+            /// Removes this registration, restoring the most recent remaining factory or the default.
+            /// </summary>
+            public void Dispose()
+            {
+                lock (s_hostFactories)
+                {
+                    if (_node?.List == null)
+                        return;
+
+                    s_hostFactories.Remove(_node);
+                    Volatile.Write(ref s_loggerFactory, s_hostFactories.Last?.Value ?? s_defaultFactory);
+                }
+            }
         }
 
         /// <summary>
@@ -70,15 +125,25 @@ namespace Paramore.Brighter.Logging
             {
                 lock (_sync)
                 {
-                    var factory = LoggerFactory;
-                    var binding = _binding;
-                    if (binding == null || !ReferenceEquals(binding.Factory, factory))
+                    while (true)
                     {
-                        binding = new LoggerBinding(factory, createLogger(factory));
-                        Volatile.Write(ref _binding, binding);
-                    }
+                        var factory = LoggerFactory;
+                        var binding = _binding;
+                        if (binding != null && ReferenceEquals(binding.Factory, factory))
+                            return binding.Logger;
 
-                    return binding.Logger;
+                        try
+                        {
+                            binding = new LoggerBinding(factory, createLogger(factory));
+                        }
+                        catch (ObjectDisposedException) when (!ReferenceEquals(factory, LoggerFactory))
+                        {
+                            continue;
+                        }
+
+                        Volatile.Write(ref _binding, binding);
+                        return binding.Logger;
+                    }
                 }
             }
 

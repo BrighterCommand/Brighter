@@ -181,6 +181,7 @@ namespace Paramore.Brighter.Extensions.DependencyInjection
                 return options.FeatureSwitchRegistry!;
             });
 
+            services.TryAddSingleton<ApplicationLogging.FactoryRegistration>();
             services.TryAdd(new ServiceDescriptor(typeof(IAmACommandProcessor), BuildCommandProcessor, ServiceLifetime.Singleton));
 
             var builder = new ServiceCollectionBrighterBuilder(
@@ -782,11 +783,7 @@ namespace Paramore.Brighter.Extensions.DependencyInjection
 
         private static IAmACommandProcessor BuildCommandProcessor(IServiceProvider provider)
         {
-            var loggerFactory = provider.GetService<ILoggerFactory>();
-            //if not supplied, use the default logger factory, which has no providers
-            if (loggerFactory != null)
-                ApplicationLogging.LoggerFactory = loggerFactory;
-
+            provider.GetRequiredService<ApplicationLogging.FactoryRegistration>();
 
             var options = provider.GetRequiredService<IBrighterOptions>();
             var subscriberRegistry = provider.GetRequiredService<ServiceCollectionSubscriberRegistry>();
