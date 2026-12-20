@@ -257,8 +257,11 @@ namespace Paramore.Brighter
                 OnMessagePublished?.Invoke(new PublishConfirmationResult(false, message.Id, message.Header.Topic, null));
                 return;
             }
+            // Read the topic before the message reaches the bus: a consumer can receive and reject it
+            // straight away, and Reject rewrites the shared header's topic to its dead-letter topic.
+            var topic = message.Header.Topic;
             _bus.Enqueue(message);
-            OnMessagePublished?.Invoke(new PublishConfirmationResult(true, message.Id, message.Header.Topic, null));
+            OnMessagePublished?.Invoke(new PublishConfirmationResult(true, message.Id, topic, null));
         }
 
         private async Task DrainAsync()
@@ -273,8 +276,10 @@ namespace Paramore.Brighter
                     await RaiseConfirmationCallbacksAsync(failResult);
                     continue;
                 }
+                // As in Enqueue: capture the topic before a consumer's Reject can rewrite it.
+                var topic = item.Message.Header.Topic;
                 _bus.Enqueue(item.Message);
-                var successResult = new PublishConfirmationResult(true, item.Message.Id, item.Message.Header.Topic, item.Context);
+                var successResult = new PublishConfirmationResult(true, item.Message.Id, topic, item.Context);
                 RaiseActionSubscribers(successResult);
                 await RaiseConfirmationCallbacksAsync(successResult);
             }

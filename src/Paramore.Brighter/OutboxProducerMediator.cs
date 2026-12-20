@@ -94,7 +94,10 @@ namespace Paramore.Brighter
         private readonly OutboxNotificationRegistry? _notifications;
         private readonly OutboxMaxAges _maxAges;
 
-        private readonly ConcurrentDictionary<string, (OutboxClearSource ClearSource, DateTimeOffset? CreatedAt)> _pendingConfirmations = new();
+        // One entry per send still awaiting its confirmation. The same id can be in flight more than once (two
+        // explicit clears of one message), and a confirmation carries only the id, so each id keeps a queue.
+        private readonly Dictionary<string, Queue<(OutboxClearSource ClearSource, DateTimeOffset? CreatedAt)>> _pendingConfirmations =
+            new(StringComparer.Ordinal);
 
         /// <inheritdoc />
         public IAmAnOutbox? Outbox => (IAmAnOutbox?)_outBox ?? _asyncOutbox;
@@ -1920,15 +1923,37 @@ namespace Paramore.Brighter
         private void TrackPendingConfirmation(Id messageId, OutboxClearSource clearSource, DateTimeOffset? createdAt)
         {
             if (_outboxMeter is not { Enabled: true }) return;
-            _pendingConfirmations[messageId.Value] = (clearSource, createdAt);
+            lock (_pendingConfirmations)
+            {
+                if (!_pendingConfirmations.TryGetValue(messageId.Value, out var pending))
+                    _pendingConfirmations[messageId.Value] = pending = new();
+                pending.Enqueue((clearSource, createdAt));
+            }
         }
 
         private void UntrackPendingConfirmation(Id messageId)
-            => _pendingConfirmations.TryRemove(messageId.Value, out _);
+            => TryTakePendingConfirmation(messageId, out _);
+
+        private bool TryTakePendingConfirmation(
+            Id messageId, out (OutboxClearSource ClearSource, DateTimeOffset? CreatedAt) entry)
+        {
+            lock (_pendingConfirmations)
+            {
+                if (!_pendingConfirmations.TryGetValue(messageId.Value, out var pending))
+                {
+                    entry = default;
+                    return false;
+                }
+
+                entry = pending.Dequeue();
+                if (pending.Count == 0) _pendingConfirmations.Remove(messageId.Value);
+                return true;
+            }
+        }
 
         private void RecordClearedOnConfirmation(PublishConfirmationResult result, DateTimeOffset dispatchedAt)
         {
-            if (!_pendingConfirmations.TryRemove(result.MessageId.Value, out var pending)) return;
+            if (!TryTakePendingConfirmation(result.MessageId, out var pending)) return;
             RecordCleared(result.Topic ?? RoutingKey.Empty, pending.ClearSource, pending.CreatedAt, dispatchedAt);
         }
 
