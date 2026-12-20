@@ -26,7 +26,7 @@ namespace Paramore.Brighter.Inbox.Oracle;
 /// Uses named bind variables prefixed with <c>:</c>; parameter names are matched by name
 /// via <see cref="global::Oracle.ManagedDataAccess.Client.OracleCommand.BindByName"/>.
 /// </summary>
-public class OracleQueries : IRelationalDatabaseInboxQueries
+public class OracleQueries : IRelationalDatabaseInboxQueries, IRelationalDatabaseInboxCausationQueries
 {
     /// <inheritdoc />
     public string AddCommand { get; } =
@@ -41,4 +41,19 @@ public class OracleQueries : IRelationalDatabaseInboxQueries
     /// <inheritdoc />
     public string GetCommand { get; } =
         "SELECT * FROM {0} WHERE CommandId = :CommandID AND ContextKey = :ContextKey";
+
+    /// <inheritdoc />
+    public string AddCausationCommand { get; } =
+        "INSERT INTO {0} (CommandId,CommandType,CommandBody,Timestamp,ContextKey,CausationId) " +
+        "VALUES (:CommandID,:CommandType,:CommandBody,:Timestamp,:ContextKey,:CausationId)";
+
+    /// <inheritdoc />
+    public string GetCausationIdCommand { get; } =
+        "SELECT CausationId FROM {0} WHERE CommandId = :CommandID AND ContextKey = :ContextKey " +
+        "FETCH FIRST 1 ROW ONLY";
+
+    /// <inheritdoc />
+    public string CausationColumnExistsCommand { get; } =
+        "SELECT 1 FROM ALL_TAB_COLUMNS WHERE OWNER = SYS_CONTEXT('USERENV','CURRENT_SCHEMA') " +
+        "AND TABLE_NAME = UPPER('{0}') AND COLUMN_NAME = 'CAUSATIONID'";
 }

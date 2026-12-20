@@ -39,6 +39,7 @@ public class OracleInboxBuilder
             CommandBody CLOB,
             Timestamp TIMESTAMP WITH TIME ZONE,
             ContextKey VARCHAR2(256 CHAR),
+            CausationId VARCHAR2(256 CHAR),
             CONSTRAINT UQ_{0}_Command_Context UNIQUE (CommandId, ContextKey) -- Optional: keeps the unique combo constraint if needed
         ); 
         """;
@@ -53,6 +54,7 @@ public class OracleInboxBuilder
             CommandBody BLOB,
             Timestamp TIMESTAMP WITH TIME ZONE,
             ContextKey VARCHAR2(256 CHAR),
+            CausationId VARCHAR2(256 CHAR),
             CONSTRAINT UQ_{0}_Command_Context UNIQUE (CommandId, ContextKey) -- Optional: keeps the unique combo constraint if needed
         ); 
         """;
@@ -67,6 +69,7 @@ public class OracleInboxBuilder
             CommandBody BLOB,
             Timestamp TIMESTAMP WITH TIME ZONE,
             ContextKey VARCHAR2(256 CHAR),
+            CausationId VARCHAR2(256 CHAR),
             CONSTRAINT UQ_{0}_Command_Context UNIQUE (CommandId, ContextKey),
             CONSTRAINT ENSURE_{0}_JSON CHECK (CommandBody IS JSON)
         );

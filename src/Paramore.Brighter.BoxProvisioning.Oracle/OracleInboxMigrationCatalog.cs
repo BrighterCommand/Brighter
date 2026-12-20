@@ -43,7 +43,7 @@ public class OracleInboxMigrationCatalog : IAmABoxMigrationCatalog
 {
     // Oracle inbox was born with all columns present; V1 LogicalColumns = full set.
     private static readonly string[] s_v1Columns =
-        ["CommandId", "CommandType", "CommandBody", "Timestamp", "ContextKey"];
+        ["CommandId", "CommandType", "CommandBody", "Timestamp", "ContextKey", "CausationId"];
 
     /// <inheritdoc />
     public string FreshInstallDdl(IAmARelationalDatabaseConfiguration configuration)
