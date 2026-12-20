@@ -90,6 +90,18 @@ and a 5 second timeout on each attempt. The timeout cancels an asynchronous key 
 of the same name before `AddBrighterDefault` to replace it; see
 [Key store resilience for message encryption](docs/guides/encryption-key-store-resilience.md).
 
+### A failed acknowledge, reject or nack no longer stops the consumer (#4553)
+
+When a broker refused to acknowledge, reject or negatively acknowledge a message, the exception ended the message pump and that
+performer read nothing more. Since 10.8.0 this happened on Azure Service Bus whenever the message lock was lost before its handler finished.
+Both pumps now log the failure at `Error`, release the message for redelivery, pause briefly and carry on.
+
+- A message whose acknowledge failed is delivered again although its handler succeeded, as it was before 10.8.0. Make handlers
+  idempotent, or raise `MaxAutoLockRenewalDuration` on Azure Service Bus above your longest handler.
+- A reject that keeps failing is now retried instead of stopping the consumer. Set `UnacceptableMessageLimit` if you want the
+  consumer to stop after repeated failures.
+- A configuration error still stops the pump.
+
 ### Outbox sweep skips messages with no matching producer (#4823)
 
 One outstanding message whose topic had no producer used to end every sweep with a
