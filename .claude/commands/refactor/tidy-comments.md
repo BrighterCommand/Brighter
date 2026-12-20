@@ -79,7 +79,8 @@ Then:
    need the surrounding method to decide whether a comment can become an extraction.
 6. Check the build is green and the relevant tests pass, **before you edit anything**, and note the
    test count. If the work is still moving or the tests fail, say so and stop: the extractions below
-   need a green baseline. For tests that need a container, bring it up first (`/test-infra:run-tests`);
+   need a green baseline. For tests that need a container, bring it up first, as
+   `.agent_instructions/build_and_development.md` describes;
    check the run actually executed tests, since a framework filter the project does not target runs
    nothing and still reports success.
 

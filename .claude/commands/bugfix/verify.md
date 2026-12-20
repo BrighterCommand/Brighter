@@ -28,8 +28,9 @@ commit/PR.
    `dotnet test {test-project} --filter "FullyQualifiedName~When_{...}"`
 2. Run the broader suite for the touched project(s) to check for regressions:
    `dotnet test {test-project}`
-   (For transport/integration tests that need infrastructure, use `/test-infra:run-tests` or note
-   that the run requires a container runtime.)
+   (For integration tests that need infrastructure, such as containers or cloud services, use the
+   command that `.agent_instructions/build_and_development.md` names for them; if it names none,
+   note that the run requires that infrastructure.)
 3. **Report results faithfully.** If anything fails, say so with the output and stop — do not
    declare the bug fixed. The regression test must stay (never delete or `[Skip]` it).
 
