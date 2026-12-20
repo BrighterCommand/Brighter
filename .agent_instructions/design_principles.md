@@ -77,3 +77,27 @@
 - Not all of our code follows these conventions.
     - Some of our older code uses older conventions.
     - Follow the boy scout rule, and fix these, as part of your work.
+
+## Calibrating `/refactor:smells`
+
+Fowler's catalogue is a set of prompts for judgement, not rules. Brighter's principles settle some
+cases.
+
+**Do not report** these as smells:
+
+- **An `IAmA*` interface with one implementation on a public type.** Interfaces exist for user
+  override and for TDD. That is not Speculative Generality.
+- **Message, command and event types** (`IRequest`, `Message`, DTOs, configuration records). They
+  carry data across a boundary by design. Report Data Class only where behaviour that belongs to the
+  type lives in its callers.
+- **Primitives used for serialisation or interoperability**, which the primitive-obsession rule above allows.
+- **Sync/async pairs** (`Send`/`SendAsync`, `IAmA*`/`IAmA*Async`) with parallel bodies. The
+  duplication is deliberate across the sync and async pipelines. Report it only where shared logic
+  could be extracted without crossing that line.
+
+**Do report**, as Brighter's evidence of the smells:
+
+- A class whose role cannot be stated in one phrase, or whose collaborators cannot be named (Large
+  Class, Divergent Change: the *single role principle*).
+- Primitive obsession as the rule above defines it.
+- More than one level of indentation in a method (Long Function).

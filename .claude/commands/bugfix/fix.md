@@ -52,8 +52,9 @@ Read the suspect code (Confirmed Root Cause + Suspected Location).
      comment, extract a method whose name says what it guards against.
 3. If the Scope Notes listed additional defects, fix those too — they share the confirmed cause
    and each has its own red test from `/bugfix:test`.
-4. **Cross-backend parity**: if the cause touches one backend (MSSQL/PostgreSQL/MySQL/SQLite/
-   Spanner/Dynamo) and the Scope Notes flagged parity, apply the equivalent fix to the others.
+4. **Cross-backend parity**: if the cause touches one of the backends that
+   `.agent_instructions/testing.md` § *Integration Tests* says must behave the same, and the Scope
+   Notes flagged parity, apply the equivalent fix to the others.
 
 ### Step 4: Run the Targeted Test
 

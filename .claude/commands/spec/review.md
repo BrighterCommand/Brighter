@@ -330,11 +330,12 @@ Every finding MUST cite concrete evidence: a file path, a line range, a diff hun
 - Flag scope creep: changed files or new abstractions that don't trace back to any FR, AC, or ADR decision.
 - Flag scope holes: tasks in `tasks.md` marked done but with no visible code.
 
-**TDD Compliance (Brighter-specific):**
+**TDD Compliance (read `.agent_instructions/testing.md` yourself to verify):**
 - For each behavioral change, confirm a test exists. Prefer finding the test commit BEFORE the implementation commit in `git log {base}..HEAD` — that's the TDD signature. Absence isn't proof of violation, but combined with tests committed *after* implementation, it's a finding.
-- Test naming: `When_X_should_Y.cs` (Given/When/Then). Class name: `[Behavior]Tests`. Violations are Low–Medium unless pervasive.
-- **Critical Brighter rule**: integration tests that touch a database MUST hit a real database, not a mock. Mocked DB tests masking real migration behavior is a High/Critical finding (see feedback memory — prior incident).
-- Check for `[Skip]`, `[Fact(Skip=...)]`, commented-out `Assert`, or empty test bodies — any of these in the diff is at least Medium.
+- Test naming and layout follow `testing.md` § *TDD Style*. Violations are Low–Medium unless pervasive.
+- A test double for a type in the module under test is a finding (`testing.md` § *Test Doubles*: double only another module's types).
+- **Integration tests use the real dependency, not a double** (`testing.md` § *Test Doubles*). An integration test that doubles the database, broker or other dependency it exists to prove, masking its real behaviour (a migration, a dialect, a delivery guarantee), is a High/Critical finding.
+- Check for skipped tests (`[Fact(Skip=...)]` or the project's framework equivalent), commented-out asserts, or empty test bodies — any of these in the diff is at least Medium.
 
 **Correctness:**
 - Walk the logic of non-trivial new methods. Look for: off-by-one, null derefs on parameters without `[NotNull]`, resource leaks (connections/streams not disposed), async methods that swallow exceptions or skip `ConfigureAwait` where the codebase uses it, race conditions in shared state.
@@ -349,18 +350,18 @@ Every finding MUST cite concrete evidence: a file path, a line range, a diff hun
 - Weak crypto or `Random` used for security-sensitive values
 - Missing authorization checks on new endpoints
 
-**Project Conventions (read `.agent_instructions/code_style.md` yourself to verify):**
-- Primary constructors for new classes (project default)
+**Project Conventions (read `.agent_instructions/code_style.md` and `documentation.md` yourself to verify):**
+- New code follows `code_style.md` (naming, layout, preferred language features); a deviation is a finding. Cite the rule.
 - `Async` suffix on async methods; `ValueTask` vs `Task` consistency with surrounding code
 - Nullability annotations consistent with the file's existing style
-- XML doc comments on public APIs (project requires them), and not on internal/private members
+- API documentation as `documentation.md` § *API Documentation* requires
 - Comments follow `.agent_instructions/documentation.md` § *Comments in Code*: no comments inside method bodies (beyond `//Arrange` `//Act` `//Assert` and suppression reasons), no issue/PR/spec references, no change history or reviewer notes. A violation is a finding; suggest `/refactor:tidy-comments`
 - No dead code, speculative abstractions, or commented-out blocks
 - No mixing of structural and behavioral changes in the same commit (tidy-first rule)
 
-**Cross-backend consistency (Brighter-specific):**
-- When a feature touches multiple backends (MSSQL, PostgreSQL, MySQL, SQLite, Spanner, Dynamo), check parity. If MSSQL got a new safety check and PostgreSQL didn't, that's a finding.
-- Check case sensitivity for identifiers — PostgreSQL folds to lowercase, Spanner is strict, others vary. Flag any V1Columns-style comparisons with wrong `StringComparer`.
+**Cross-backend consistency (`testing.md` § *Integration Tests*):**
+- When a feature touches one of the backends or providers that `testing.md` says must behave the same, check the others got the same change and the same test. If one backend got a new safety check and another didn't, that's a finding.
+- Apply any per-backend rules it gives (identifier case, quoting, dialect differences).
 
 **Hygiene:**
 - `git status --porcelain` non-empty → Medium finding ("uncommitted work on branch at time of review").

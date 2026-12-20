@@ -74,10 +74,8 @@ Running unattended changes *who reviews when*. It changes nothing else. Every ta
   `--filter`.
 - **Produces two commits** — a `feat:`/`test:`/`fix:`/`refactor:` commit for the change, then a
   separate `docs:` commit ticking the task off in `tasks.md`.
-- **Obeys every standing test-authoring convention**: TestDoubles one class per file; a distinct
-  request type per new test double so assembly scans do not collide; new closed generics registered
-  with each test project's logging `Initializer.cs`; `When_[condition]_should_[behavior]` naming;
-  no mocks for isolation; `InMemory*` for I/O.
+- **Obeys every standing test-authoring convention** in [.agent_instructions/testing.md](../../../.agent_instructions/testing.md): naming, test doubles, and the
+  conventions the project says hold in both gears.
 
 ## Your Task
 
@@ -251,13 +249,10 @@ push, or touch the task list.
 from conversation.
 
 🔴 **RED — Write a Failing Test**
-- Test naming: `When_[condition]_should_[expected_behavior]`; one test case per file named
-  the same; Arrange/Act/Assert with explicit comments; highlight evident data.
-- Test behavior, not implementation — public exports only; no mocks for isolation, use
-  `InMemory*` implementations for I/O.
-- TestDoubles: one class per file. Give each new test double its **own distinct request type** so
-  assembly scans do not collide with other tests. Register any new closed generic with the test
-  project's logging `Initializer.cs`.
+- Follow `.agent_instructions/testing.md`: naming, one test case per file, Arrange/Act/Assert,
+  evident data (§ *TDD Style*); test through public exports (§ *Test Scope and Isolation*); double
+  only another module's types, preferring `InMemory*` (§ *Test Doubles*); and the conventions the
+  project says hold in both gears (§ *The review gear*).
 - Write the test file at the path the task specifies.
 - Run the verify command and confirm the test **FAILS** for the right reason (behavior doesn't
   exist yet). **Do not skip this.** Running unattended does not make this test-after.
