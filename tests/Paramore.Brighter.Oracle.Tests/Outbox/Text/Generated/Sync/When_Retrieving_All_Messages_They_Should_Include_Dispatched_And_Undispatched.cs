@@ -35,6 +35,7 @@ using System.Linq;
 namespace Paramore.Brighter.Oracle.Tests.Outbox.Text.Sync;
 
 [Trait("Category", "Oracle")]
+[Collection("OracleTextOutbox")]
 public class WhenRetrievingAllMessagesTheyShouldIncludeDispatchedAndUndispatched : IDisposable
 {
     private readonly IAmAnOutboxProviderSync _outboxProvider;

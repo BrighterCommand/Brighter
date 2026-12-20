@@ -30,10 +30,12 @@ THE SOFTWARE. */
 using Xunit;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Paramore.Brighter.Oracle.Tests.Outbox.Binary.Sync;
 
 [Trait("Category", "Oracle")]
+[Collection("OracleBinaryOutbox")]
 public class WhenAddingAMessageWithinTransactionAndRollbackItShouldNotBeStored : IDisposable
 {
     private readonly IAmAnOutboxProviderSync _outboxProvider;

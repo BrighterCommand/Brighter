@@ -1,37 +1,31 @@
+using System;
 using System.Collections.Generic;
 using System.Data.Common;
 using System.Threading.Tasks;
 using Oracle.ManagedDataAccess.Client;
+using Paramore.Brighter.Base.Test.Outbox;
 using Paramore.Brighter.Oracle.Tests.Outbox.Binary.Async;
+using Paramore.Brighter.Oracle.Tests.Outbox.Binary.OutstandingCount;
 using Paramore.Brighter.Oracle.Tests.Outbox.Binary.Sync;
 using Paramore.Brighter.Outbox.Oracle;
 
 namespace Paramore.Brighter.Oracle.Tests.Outbox.Binary;
 
-public class OracleBinaryOutboxProvider : IAmAnOutboxProviderSync, IAmAnOutboxProviderAsync
+public class OracleBinaryOutboxProvider : IAmAnOutboxProviderSync, IAmAnOutboxProviderAsync, IAmAnOutstandingCountOutboxProvider
 {
     private readonly RelationalDatabaseConfiguration _configuration = new(
         Const.DefaultConnectingString,
         outBoxTableName: $"{Const.TablePrefix}{Uuid.New():N}",
         binaryMessagePayload: true);
 
-    private readonly OracleTransactionProvider _transactionProvider;
-    private readonly OracleOutbox _outbox;
-
-    public OracleBinaryOutboxProvider()
-    {
-        _transactionProvider = new OracleTransactionProvider(_configuration);
-        _outbox = new OracleOutbox(_configuration, _transactionProvider);
-    }
-
     public IAmAnOutboxSync<Message, DbTransaction> CreateOutbox()
     {
-        return _outbox;
+        return new OracleOutbox(_configuration);
     }
 
     public IAmAnOutboxAsync<Message, DbTransaction> CreateOutboxAsync()
     {
-        return _outbox;
+        return new OracleOutbox(_configuration);
     }
 
     public void CreateStore()
@@ -54,7 +48,7 @@ public class OracleBinaryOutboxProvider : IAmAnOutboxProviderSync, IAmAnOutboxPr
 
     public IAmABoxTransactionProvider<DbTransaction> CreateTransactionProvider()
     {
-        return _transactionProvider;
+        return new OracleTransactionProvider(_configuration);
     }
 
     public void DeleteStore(IEnumerable<Message> messages)
@@ -86,4 +80,24 @@ public class OracleBinaryOutboxProvider : IAmAnOutboxProviderSync, IAmAnOutboxPr
         var outbox = new OracleOutbox(_configuration);
         return await outbox.GetAsync(new RequestContext());
     }
+
+    public IAmAnOutboxAsync<Message, DbTransaction> CreateOutstandingCountStore()
+    {
+        CreateStore();
+        return new OracleOutbox(_configuration);
+    }
+
+    public void DeleteOutstandingCountStore()
+    {
+        try
+        {
+            DeleteStore(Array.Empty<Message>());
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    public Task<OutstandingCountCancellationSetup<DbTransaction>> PrepareCancellationAsync(TimeSpan holdFor) =>
+        HeldOracleOutstandingCountStore.PrepareAsync(binaryMessagePayload: true, holdFor);
 }

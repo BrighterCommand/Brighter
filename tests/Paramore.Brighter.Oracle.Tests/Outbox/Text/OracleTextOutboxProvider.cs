@@ -1,14 +1,17 @@
+using System;
 using System.Collections.Generic;
 using System.Data.Common;
 using System.Threading.Tasks;
 using Oracle.ManagedDataAccess.Client;
+using Paramore.Brighter.Base.Test.Outbox;
 using Paramore.Brighter.Oracle.Tests.Outbox.Text.Async;
+using Paramore.Brighter.Oracle.Tests.Outbox.Text.OutstandingCount;
 using Paramore.Brighter.Oracle.Tests.Outbox.Text.Sync;
 using Paramore.Brighter.Outbox.Oracle;
 
 namespace Paramore.Brighter.Oracle.Tests.Outbox.Text;
 
-public class OracleTextOutboxProvider : IAmAnOutboxProviderSync, IAmAnOutboxProviderAsync
+public class OracleTextOutboxProvider : IAmAnOutboxProviderSync, IAmAnOutboxProviderAsync, IAmAnOutstandingCountOutboxProvider
 {
     private readonly RelationalDatabaseConfiguration _configuration = new(
         Const.DefaultConnectingString,
@@ -77,4 +80,24 @@ public class OracleTextOutboxProvider : IAmAnOutboxProviderSync, IAmAnOutboxProv
         var outbox = new OracleOutbox(_configuration);
         return await outbox.GetAsync(new RequestContext());
     }
+
+    public IAmAnOutboxAsync<Message, DbTransaction> CreateOutstandingCountStore()
+    {
+        CreateStore();
+        return new OracleOutbox(_configuration);
+    }
+
+    public void DeleteOutstandingCountStore()
+    {
+        try
+        {
+            DeleteStore(Array.Empty<Message>());
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    public Task<OutstandingCountCancellationSetup<DbTransaction>> PrepareCancellationAsync(TimeSpan holdFor) =>
+        HeldOracleOutstandingCountStore.PrepareAsync(binaryMessagePayload: false, holdFor);
 }

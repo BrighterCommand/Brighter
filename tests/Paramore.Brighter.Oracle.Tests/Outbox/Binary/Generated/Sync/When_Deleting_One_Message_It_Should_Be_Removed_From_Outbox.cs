@@ -35,6 +35,7 @@ using System.Linq;
 namespace Paramore.Brighter.Oracle.Tests.Outbox.Binary.Sync;
 
 [Trait("Category", "Oracle")]
+[Collection("OracleBinaryOutbox")]
 public class WhenDeletingOneMessageItShouldBeRemovedFromOutbox : IDisposable
 {
     private readonly IAmAnOutboxProviderSync _outboxProvider;
