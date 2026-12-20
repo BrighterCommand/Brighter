@@ -120,83 +120,93 @@ public class ScopedArtefactCacheFaultEvictionTests
         // unconditionally (rather than only its own now-stale entry) can wipe out a healthy resolution a
         // concurrent resolver already published, so this needs a different arrangement from the owned
         // and borrowed facts above: real concurrency, not a second sequential call
-        var cache = new ScopedArtefactCache();
-        var artefactType = typeof(object);
         const int loserCount = 4;
-        var startBarrier = new Barrier(loserCount + 1);
-        var losersReady = new CountdownEvent(loserCount);
-        var factoryEntered = new ManualResetEventSlim(false);
-        var releaseGate = new ManualResetEventSlim(false);
-        var successfulInstances = new ConcurrentBag<object>();
+        const int maxArrangementAttempts = 25;
+        var artefactType = typeof(object);
 
-        object FaultingFactory()
+        // A loser that is descheduled between signalling readiness and entering GetOrAdd can arrive
+        // only after the retrying resolvers have already published a healthy entry; it then returns
+        // that entry without ever calling FaultingFactory. That is a valid cache outcome, but it
+        // means the arrangement never exercised the fault race, so the arrangement is retried with
+        // a fresh cache rather than asserted against. Scheduling cannot be forced, so retrying is
+        // what makes the test deterministic; the product assertions only apply to a complete
+        // arrangement, where every loser observed the fault.
+        for (var arrangementAttempt = 1; ; arrangementAttempt++)
         {
-            factoryEntered.Set();
-            releaseGate.Wait();
-            throw new InvalidOperationException("first generation always faults");
-        }
+            using var cache = new ScopedArtefactCache();
+            var startBarrier = new Barrier(loserCount + 1);
+            var losersReady = new CountdownEvent(loserCount);
+            var factoryEntered = new ManualResetEventSlim(false);
+            var releaseGate = new ManualResetEventSlim(false);
+            var successfulInstances = new ConcurrentBag<object>();
 
-        object SucceedingFactory()
-        {
-            var instance = new object();
-            successfulInstances.Add(instance);
-            return instance;
-        }
-
-        object ResolveRetrying()
-        {
-            for (var attempt = 0; attempt < 100_000; attempt++)
+            object FaultingFactory()
             {
-                try
-                {
-                    return cache.GetOrAdd(artefactType, SucceedingFactory)!;
-                }
-                catch (InvalidOperationException)
-                {
-                }
+                factoryEntered.Set();
+                releaseGate.Wait();
+                throw new InvalidOperationException("first generation always faults");
             }
 
-            throw new TimeoutException("ResolveRetrying did not observe a healthy resolution within its attempt budget");
-        }
-
-        // Act - four losers all racing the one faulted resolution, synchronised past their own
-        // start so none arrives late enough to open a second, unrelated fault generation; once the
-        // fault is genuinely established and mid-flight, four retrying resolvers join, so their own
-        // republish races the losers' cleanup of the stale entry.
-        //
-        // startBarrier only proves every loser reached that statement together - it says nothing
-        // about how long the scheduler then takes to run each one's next statement, and under a
-        // contended CI runner that gap can outlast the whole fault-then-heal cycle below, letting a
-        // late loser's own GetOrAdd find the retryers' already-published healthy entry and return it
-        // without ever calling FaultingFactory (Record.Exception then sees no exception at all).
-        // losersReady closes that gap: every loser signals immediately before calling GetOrAdd, and
-        // the retryers are not started until all four signals have landed, so none of them can begin
-        // that call after healing has already happened.
-        var losers = Enumerable.Range(0, loserCount)
-            .Select(_ => Task.Run(() =>
+            object SucceedingFactory()
             {
-                startBarrier.SignalAndWait();
-                losersReady.Signal();
-                return Record.Exception(() => cache.GetOrAdd(artefactType, FaultingFactory));
-            }))
-            .ToArray();
-        startBarrier.SignalAndWait();
+                var instance = new object();
+                successfulInstances.Add(instance);
+                return instance;
+            }
 
-        losersReady.Wait();
-        factoryEntered.Wait();
-        var retryingResolvers = Enumerable.Range(0, 4).Select(_ => Task.Run(ResolveRetrying)).ToArray();
-        releaseGate.Set();
+            object ResolveRetrying()
+            {
+                for (var attempt = 0; attempt < 100_000; attempt++)
+                {
+                    try
+                    {
+                        return cache.GetOrAdd(artefactType, SucceedingFactory)!;
+                    }
+                    catch (InvalidOperationException)
+                    {
+                    }
+                }
 
-        var faults = await Task.WhenAll(losers);
-        var resolved = await Task.WhenAll(retryingResolvers);
+                throw new TimeoutException("ResolveRetrying did not observe a healthy resolution within its attempt budget");
+            }
 
-        // Assert - every loser saw the fault
-        Assert.All(faults, fault => Assert.IsType<InvalidOperationException>(fault));
+            // Act - four losers all racing the one faulted resolution, synchronised past their own
+            // start so none arrives late enough to open a second, unrelated fault generation; once the
+            // fault is genuinely established and mid-flight, four retrying resolvers join, so their own
+            // republish races the losers' cleanup of the stale entry.
+            var losers = Enumerable.Range(0, loserCount)
+                .Select(_ => Task.Run(() =>
+                {
+                    startBarrier.SignalAndWait();
+                    losersReady.Signal();
+                    return Record.Exception(() => cache.GetOrAdd(artefactType, FaultingFactory));
+                }))
+                .ToArray();
+            startBarrier.SignalAndWait();
 
-        // Assert - exactly one healthy instance was ever created: every retrying resolver, and a
-        // further resolution afterward, all observe that same instance - no loser's cleanup deleted it
-        var healthyInstance = Assert.Single(successfulInstances);
-        Assert.All(resolved, instance => Assert.Same(healthyInstance, instance));
-        Assert.Same(healthyInstance, cache.GetOrAdd(artefactType, SucceedingFactory));
+            losersReady.Wait();
+            factoryEntered.Wait();
+            var retryingResolvers = Enumerable.Range(0, 4).Select(_ => Task.Run(ResolveRetrying)).ToArray();
+            releaseGate.Set();
+
+            var faults = await Task.WhenAll(losers);
+            var resolved = await Task.WhenAll(retryingResolvers);
+
+            // Assert - product invariants: exactly one healthy instance was ever created, and every
+            // retrying resolver, and a further resolution afterward, all observe that same instance -
+            // no loser's cleanup deleted it
+            var healthyInstance = Assert.Single(successfulInstances);
+            Assert.All(resolved, instance => Assert.Same(healthyInstance, instance));
+            Assert.Same(healthyInstance, cache.GetOrAdd(artefactType, SucceedingFactory));
+
+            if (faults.All(fault => fault is InvalidOperationException))
+                return;
+
+            // Incomplete arrangement: a loser reached the cache only after the healthy entry was
+            // published. Try again with a fresh cache, bounded so a systematic failure still surfaces.
+            Assert.True(arrangementAttempt < maxArrangementAttempts,
+                $"No arrangement attempt out of {maxArrangementAttempts} had every loser observe the fault: " +
+                string.Join(", ", faults.Select(fault => fault?.GetType().Name ?? "null")));
+        }
     }
 }
