@@ -235,7 +235,17 @@ an unrelated 4.3 container holding 5672 on a developer machine. Do not "fix" the
 sites in `Paramore.Brighter.RMQ.Sync.Tests` to make a 4.3 run pass; they match the product default
 the package deliberately keeps.
 
-*Still to answer (Phase 2 moves these rules out of Crave's commands and into this file):*
+### Backend parity
 
-- Which backends or providers must behave the same, so that a change to one needs the same change
-  and test in the others?
+The database backends must behave the same: MSSQL, PostgreSQL, MySQL, SQLite, Spanner and DynamoDB.
+`/spec:review` and `/bugfix:fix` read this list.
+
+- A change to one backend (a new safety check, a migration, a query) needs the same change, and the
+  same test, in the others. If MSSQL gets a new safety check and PostgreSQL does not, that is a
+  finding.
+- Identifier case differs between them: PostgreSQL folds unquoted identifiers to lowercase, Spanner
+  is strict, and the others vary. Compare column names (as in the `V1Columns` lists) with the
+  `StringComparer` each backend needs.
+- An integration test that touches a database runs against a real one. A mocked database once hid
+  how a migration really behaved, so a mocked database in such a test is a High or Critical review
+  finding.
