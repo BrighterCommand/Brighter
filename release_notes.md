@@ -102,6 +102,17 @@ Both pumps now log the failure at `Error`, release the message for redelivery, p
   consumer to stop after repeated failures.
 - A configuration error still stops the pump.
 
+### The SQL Server consumer no longer loses a message on a slow reply, or stops after a database error (#4914)
+
+Receiving from the SQL Server queue deletes the message. The async consumer cancelled a receive that took longer than the
+subscription's `TimeOut`, 300 ms by default. If SQL Server had already deleted the message, it was lost, and the consumer
+stopped. This has been so since 10.0.0.
+
+- Once a receive has been sent to SQL Server, the async consumer waits for the reply. Neither `TimeOut` nor a cancellation token
+  interrupts it. The SQL command timeout still applies, 30 seconds by default, as it does for the sync consumer.
+- When SQL Server reports an error during a receive, both consumers now log it at `Error` and try again, instead of stopping.
+  A permanent fault, such as a missing queue table, is retried until you fix it, so watch the log or the consumer health checks.
+
 ### Outbox sweep skips messages with no matching producer (#4823)
 
 One outstanding message whose topic had no producer used to end every sweep with a
