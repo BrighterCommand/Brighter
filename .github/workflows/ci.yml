@@ -34,8 +34,9 @@ env:
 
 jobs:
   build:
-    # Compilation plus four test suites: Core.Tests, Extensions.Tests, Transforms.Adaptors.Tests
-    # and Test.Generator.Tests. 60 minutes leaves room for a cold NuGet cache on a slow runner.
+    # Compilation plus five test suites: Core.Tests, Extensions.Tests, Extensions.AspNetCore.Tests,
+    # Transforms.Adaptors.Tests and Test.Generator.Tests. 60 minutes leaves room for a cold NuGet
+    # cache on a slow runner.
     timeout-minutes: 60
     runs-on: ubuntu-latest
     outputs:
@@ -133,6 +134,7 @@ jobs:
         run: |
           dotnet test tests/Paramore.Brighter.Core.Tests/Paramore.Brighter.Core.Tests.csproj --filter "Fragile!=CI" -c Release --logger GitHubActions --no-restore --no-build
           dotnet test tests/Paramore.Brighter.Extensions.Tests/Paramore.Brighter.Extensions.Tests.csproj -c Release --no-restore --logger GitHubActions --no-build
+          dotnet test tests/Paramore.Brighter.Extensions.AspNetCore.Tests/Paramore.Brighter.Extensions.AspNetCore.Tests.csproj -c Release --no-restore --logger GitHubActions --no-build
           dotnet test tests/Paramore.Brighter.Transforms.Adaptors.Tests/Paramore.Brighter.Transforms.Adaptors.Tests.csproj -c Release --no-restore --logger GitHubActions --no-build
 
       - name: Upload packages as artifacts
