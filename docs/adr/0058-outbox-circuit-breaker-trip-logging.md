@@ -1,3 +1,17 @@
+---
+id: 0058-outbox-circuit-breaker-trip-logging
+title: "Outbox Circuit Breaker Trip Observability (Logging, Tracing, Metrics)"
+status: Proposed
+author:
+  - "Michael Freeman"
+created: 2026-09-22
+summary: "Adds structured logs, an OpenTelemetry span per state change and a span-derived metric inside InMemoryOutboxCircuitBreaker, so a topic tripping, re-tripping or recovering is observable from one place."
+tags:
+  - "outbox"
+  - "circuit-breaker"
+  - "observability"
+---
+
 # 58. Outbox Circuit Breaker Trip Observability (Logging, Tracing, Metrics)
 
 Date: 2026-09-22
