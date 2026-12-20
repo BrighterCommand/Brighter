@@ -55,6 +55,7 @@ public class OracleOutboxBuilder
             TraceState VARCHAR2(255 CHAR),
             Baggage CLOB,
             DataRef VARCHAR2(255 CHAR),
+            CausationId VARCHAR2(255 CHAR),
             SpecVersion VARCHAR2(255 CHAR)
         ); 
         """;
@@ -85,6 +86,7 @@ public class OracleOutboxBuilder
             TraceState VARCHAR2(255 CHAR),
             Baggage CLOB,
             DataRef VARCHAR2(255 CHAR),
+            CausationId VARCHAR2(255 CHAR),
             SpecVersion VARCHAR2(255 CHAR)
         ); 
         """;

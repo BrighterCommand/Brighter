@@ -55,7 +55,7 @@ public class OracleOutboxMigrationCatalog : IAmABoxMigrationCatalog
         "WorkflowId", "JobId", "Dispatched", "HeaderBag", "Body",
         "Source", "Type", "DataSchema", "Subject",
         "TraceParent", "TraceState", "Baggage",
-        "DataRef", "SpecVersion"
+        "DataRef", "CausationId", "SpecVersion"
     ];
 
     /// <inheritdoc />

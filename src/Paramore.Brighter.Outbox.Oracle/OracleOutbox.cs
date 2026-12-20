@@ -35,7 +35,7 @@ namespace Paramore.Brighter.Outbox.Oracle;
 /// Implements an Outbox using Oracle as a backing store.
 /// Requires Oracle 12c or later.
 /// </summary>
-public class OracleOutbox : RelationDatabaseOutbox
+public class OracleOutbox : RelationDatabaseOutbox, IAmATopicCountingOutbox
 {
     /// <summary>
     /// Initializes a new instance of the <see cref="OracleOutbox"/> class.
@@ -109,16 +109,29 @@ public class OracleOutbox : RelationDatabaseOutbox
 
         for (var i = 0; i < messages.Count; i++)
         {
+            var causationColumn = includeCausation ? $",:p{i}_CausationId" : string.Empty;
             selects.Add(
                 $"SELECT :p{i}_MessageId,:p{i}_MessageType,:p{i}_Topic,:p{i}_Timestamp,:p{i}_CorrelationId," +
                 $":p{i}_ReplyTo,:p{i}_ContentType,:p{i}_PartitionKey,:p{i}_HeaderBag,:p{i}_Body," +
                 $":p{i}_Source,:p{i}_Type,:p{i}_DataSchema,:p{i}_Subject,:p{i}_TraceParent,:p{i}_TraceState," +
-                $":p{i}_Baggage,:p{i}_WorkflowId,:p{i}_JobId FROM DUAL");
+                $":p{i}_Baggage,:p{i}_WorkflowId,:p{i}_JobId{causationColumn} FROM DUAL");
             parameters.AddRange(InitAddDbParameters(messages[i], i));
+            if (includeCausation)
+            {
+                parameters.Add(CreateSqlParameter($":p{i}_CausationId", DbType.String, causationId));
+            }
         }
 
         return (string.Join(" UNION ALL ", selects), parameters.ToArray());
     }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The base class writes some parameter names into the clauses it supplies with an <c>@</c> prefix, for
+    /// example the expiry predicate. Oracle binds by <c>:</c>, so they are translated before formatting.
+    /// </remarks>
+    protected override string GenerateSqlText(string sqlFormat, params string[] orderedParams)
+        => base.GenerateSqlText(sqlFormat, orderedParams.Select(clause => clause.Replace("@", ":")).ToArray());
 
     protected override (string inClause, IDbDataParameter[] parameters) GenerateInClauseAndAddParameters(
         List<string> messageIds)

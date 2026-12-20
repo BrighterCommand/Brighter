@@ -27,7 +27,9 @@ namespace Paramore.Brighter.Outbox.Oracle;
 /// and named bind variables prefixed with <c>:</c>.
 /// Parameter names are matched by name via <see cref="global::Oracle.ManagedDataAccess.Client.OracleCommand.BindByName"/>.
 /// </summary>
-public class OracleQueries : IRelationDatabaseOutboxQueries
+public class OracleQueries : IRelationDatabaseOutboxQueries, IRelationalDatabaseOutboxCountQueries,
+    IRelationalDatabaseOutboxTopicCountQueries, IRelationalDatabaseOutboxExpiryQueries,
+    IRelationalDatabaseOutboxCausationQueries
 {
     /// <inheritdoc />
     public string PagedDispatchedCommand { get; } =
@@ -84,4 +86,47 @@ public class OracleQueries : IRelationDatabaseOutboxQueries
     /// <inheritdoc />
     public string GetNumberOfOutstandingMessagesCommand { get; } =
         "SELECT COUNT(1) FROM {0} WHERE Dispatched IS NULL";
+
+    /// <inheritdoc />
+    public string GetOutstandingMessageCountCommand { get; } =
+        "SELECT COUNT(1) FROM (SELECT 1 FROM {0} WHERE Dispatched IS NULL AND Timestamp < :TimestampSince " +
+        "FETCH FIRST :Take ROWS ONLY)";
+
+    /// <inheritdoc />
+    public string GetOutstandingMessageCountByTopicCommand { get; } =
+        "SELECT COUNT(1) FROM (SELECT 1 FROM {0} WHERE Dispatched IS NULL AND Timestamp < :TimestampSince " +
+        "AND Topic = :Topic FETCH FIRST :Take ROWS ONLY)";
+
+    /// <inheritdoc />
+    public string ExpiredMessageFragment { get; } =
+        "(Topic IS NOT NULL AND Timestamp IS NOT NULL AND Topic = {0} AND Timestamp < {1})";
+
+    /// <inheritdoc />
+    public System.DateTimeOffset EarliestTimestamp { get; } = System.DateTimeOffset.MinValue;
+
+    /// <inheritdoc />
+    public string PagedExpiredCommand { get; } =
+        "SELECT * FROM {0} WHERE Dispatched IS NULL AND Timestamp < :TimestampSince {1} " +
+        "ORDER BY Timestamp ASC OFFSET :Skip ROWS FETCH NEXT :Take ROWS ONLY";
+
+    /// <inheritdoc />
+    public string AddCausationCommand { get; } =
+        "INSERT INTO {0} (MessageId,MessageType,Topic,Timestamp,CorrelationId,ReplyTo,ContentType,PartitionKey," +
+        "HeaderBag,Body,Source,Type,DataSchema,Subject,TraceParent,TraceState,Baggage,WorkflowId,JobId,CausationId) " +
+        "VALUES (:MessageId,:MessageType,:Topic,:Timestamp,:CorrelationId,:ReplyTo,:ContentType,:PartitionKey," +
+        ":HeaderBag,:Body,:Source,:Type,:DataSchema,:Subject,:TraceParent,:TraceState,:Baggage,:WorkflowId,:JobId," +
+        ":CausationId)";
+
+    /// <inheritdoc />
+    public string BulkAddCausationCommand { get; } =
+        "INSERT INTO {0} (MessageId,MessageType,Topic,Timestamp,CorrelationId,ReplyTo,ContentType,PartitionKey," +
+        "HeaderBag,Body,Source,Type,DataSchema,Subject,TraceParent,TraceState,Baggage,WorkflowId,JobId,CausationId) {1}";
+
+    /// <inheritdoc />
+    public string ReplayCausationCommand { get; } = "UPDATE {0} SET Dispatched = NULL WHERE CausationId = :CausationId";
+
+    /// <inheritdoc />
+    public string CausationColumnExistsCommand { get; } =
+        "SELECT 1 FROM ALL_TAB_COLUMNS WHERE OWNER = SYS_CONTEXT('USERENV','CURRENT_SCHEMA') " +
+        "AND TABLE_NAME = UPPER('{0}') AND COLUMN_NAME = 'CAUSATIONID'";
 }
