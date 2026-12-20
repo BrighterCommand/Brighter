@@ -448,8 +448,8 @@ The ADR has been added to specs/0001-kafka-dead-letter-queue/.adr-list
   That immutability is about the decision, not the prose. Restructuring an accepted ADR for
   readability — reordering sections, adding a diagram or a roles table, moving `file:line`
   citations into `Implementation Approach`, fixing a title — is allowed and is not a supersession,
-  provided no decision, fact, citation or requirement reference changes. Say so explicitly when
-  you do it, and verify it: no citation present before may be absent after.
+  provided no decision, fact, citation or requirement reference changes. Say so explicitly in the
+  commit message, not in the ADR, and verify it: no citation present before may be absent after.
 - The `/spec:design` command uses this same workflow when working with specifications, and both
   commands read their skeleton and rules from
   [`.agent_instructions/documentation.md`](../../../.agent_instructions/documentation.md)
