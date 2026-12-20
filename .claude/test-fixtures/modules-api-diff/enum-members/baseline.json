@@ -1,0 +1,8 @@
+{
+  "schema": "refactor-modules-record",
+  "schema_version": 1,
+  "types": [
+    {"identity":"Acme.Colour","module":"Acme","namespace":"Acme","name":"Colour","arity":0,"kind":"enum","visibility":"public","marked":false,"abstract":false,"sealed":false,"static":false,"base_list":[],"declarations":[{"path":"src/Acme/Colour.cs","line":5}]},
+    {"identity":"Acme.Palette","module":"Acme","namespace":"Acme","name":"Palette","arity":0,"kind":"class","visibility":"public","marked":false,"abstract":false,"sealed":false,"static":false,"base_list":[],"declarations":[{"path":"src/Acme/Colour.cs","line":13}]}
+  ]
+}

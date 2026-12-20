@@ -1,0 +1,12 @@
+# flow: refactor-modules
+
+| Step | Kind | Producer | Artefacts | Marker | Marker-writer |
+| --- | --- | --- | --- | --- | --- |
+| evaluation | evaluation | /refactor:modules-evaluate | evaluation.md, baseline.json, suggestion.md | .evaluation-approved | /refactor:modules-approve |
+| requirements | requirements | /refactor:modules-approve | requirements.md | .requirements-approved | /refactor:modules-approve |
+| design | design | /refactor:modules-design | .adr-list | .design-approved | /spec:approve design |
+| tasks | tasks | /refactor:modules-tasks | tasks.md | .tasks-approved | /spec:approve tasks |
+
+hand-off: /spec:implement
+
+detour: /refactor:modules-check @ hand-off -> hand-off

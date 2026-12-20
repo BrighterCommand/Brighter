@@ -11,26 +11,104 @@ using System.Text.RegularExpressions;
 
 var repositoryRoot = Directory.GetCurrentDirectory();
 
+const string AdrReadme = ".claude/commands/adr/README.md";
+const string AdrAccept = ".claude/commands/adr/accept.md";
+const string AdrAdr = ".claude/commands/adr/adr.md";
+const string AdrReportApproval = ".claude/commands/adr/report-approval.md";
+const string AdrRetireSuperseded = ".claude/commands/adr/retire-superseded.md";
+const string RefactorReadme = ".claude/commands/refactor/README.md";
+const string RefactorModulesApprove = ".claude/commands/refactor/modules-approve.md";
+const string RefactorModulesCheck = ".claude/commands/refactor/modules-check.md";
+const string RefactorModulesDesign = ".claude/commands/refactor/modules-design.md";
+const string RefactorModulesEvaluate = ".claude/commands/refactor/modules-evaluate.md";
+const string RefactorModulesSuggest = ".claude/commands/refactor/modules-suggest.md";
+const string RefactorModulesSurvey = ".claude/commands/refactor/modules-survey.md";
+const string RefactorModulesTasks = ".claude/commands/refactor/modules-tasks.md";
+const string SpecReadme = ".claude/commands/spec/README.md";
+const string SpecApprove = ".claude/commands/spec/approve.md";
+const string SpecDesign = ".claude/commands/spec/design.md";
+const string SpecImplement = ".claude/commands/spec/implement.md";
+const string SpecNew = ".claude/commands/spec/new.md";
+const string SpecRalphImplement = ".claude/commands/spec/ralph-implement.md";
+const string SpecRequirements = ".claude/commands/spec/requirements.md";
+const string SpecReview = ".claude/commands/spec/review.md";
+const string SpecRoute = ".claude/commands/spec/route.md";
+const string SpecStatus = ".claude/commands/spec/status.md";
+const string SpecSwitch = ".claude/commands/spec/switch.md";
+const string SpecTasks = ".claude/commands/spec/tasks.md";
+
 var registry = new List<RoutingTextBlock>
 {
     new(
         "adr-selection-rule",
-        ".claude/commands/adr/README.md",
+        AdrReadme,
         [
-            ".claude/commands/adr/accept.md",
-            ".claude/commands/adr/retire-superseded.md",
-            ".claude/commands/adr/report-approval.md"
+            AdrAccept,
+            AdrRetireSuperseded,
+            AdrReportApproval
         ]),
-    new("route-instructions", ".claude/commands/spec/README.md", [".claude/commands/spec/review.md", ".claude/commands/spec/requirements.md", ".claude/commands/spec/design.md", ".claude/commands/spec/tasks.md", ".claude/commands/spec/approve.md", ".claude/commands/spec/implement.md", ".claude/commands/spec/ralph-implement.md", ".claude/commands/adr/adr.md"]),
-    new("closing-instructions", ".claude/commands/spec/README.md", [".claude/commands/spec/requirements.md", ".claude/commands/spec/design.md", ".claude/commands/spec/tasks.md", ".claude/commands/spec/approve.md", ".claude/commands/adr/adr.md"]),
-    new("gate-run-contract", ".claude/commands/spec/README.md", []),
-    new("sub-flow-instructions", ".claude/commands/spec/README.md", [".claude/commands/spec/approve.md"]),
-    new("provenance-commands", ".claude/commands/spec/README.md", [".claude/commands/spec/approve.md"]),
-    new("installation-steps", ".claude/commands/spec/README.md", [".claude/commands/spec/route.md", ".claude/commands/spec/new.md"]),
-    new("write-order", ".claude/commands/spec/README.md", [".claude/commands/spec/route.md"])
+    new("route-instructions", SpecReadme, [SpecReview, SpecRequirements, SpecDesign, SpecTasks, SpecApprove, SpecImplement, SpecRalphImplement, AdrAdr, RefactorModulesEvaluate, RefactorModulesApprove, RefactorModulesDesign, RefactorModulesTasks]),
+    new("closing-instructions", SpecReadme, [SpecRequirements, SpecDesign, SpecTasks, SpecApprove, AdrAdr, RefactorModulesEvaluate, RefactorModulesApprove, RefactorModulesDesign, RefactorModulesTasks]),
+    new("gate-run-contract", SpecReadme, [RefactorModulesApprove]),
+    new("sub-flow-instructions", SpecReadme, [SpecApprove, RefactorModulesApprove]),
+    new("provenance-commands", SpecReadme, [SpecApprove, RefactorModulesApprove]),
+    new("installation-steps", SpecReadme, [SpecRoute, SpecNew, RefactorModulesSuggest]),
+    new("write-order", SpecReadme, [SpecRoute]),
+    new(
+        "modules-flow-check",
+        RefactorReadme,
+        [
+            RefactorModulesEvaluate,
+            RefactorModulesApprove,
+            RefactorModulesDesign,
+            RefactorModulesTasks,
+            RefactorModulesCheck
+        ]),
+    new(
+        "modules-leftover-marker",
+        RefactorReadme,
+        [
+            RefactorModulesApprove,
+            RefactorModulesDesign
+        ]),
+    new(
+        "modules-measure-run",
+        RefactorReadme,
+        [
+            RefactorModulesSurvey,
+            RefactorModulesSuggest,
+            RefactorModulesEvaluate,
+            RefactorModulesCheck
+        ]),
+    new(
+        "modules-evaluation-forms",
+        RefactorReadme,
+        [
+            RefactorModulesEvaluate,
+            RefactorModulesApprove,
+            RefactorModulesDesign,
+            RefactorModulesTasks,
+            RefactorModulesCheck
+        ]),
+    new(
+        "modules-card-form",
+        RefactorReadme,
+        [
+            RefactorModulesEvaluate,
+            RefactorModulesDesign,
+            RefactorModulesTasks,
+            RefactorModulesCheck
+        ]),
+    new(
+        "modules-target-form",
+        RefactorReadme,
+        [
+            RefactorModulesEvaluate,
+            RefactorModulesApprove,
+            RefactorModulesDesign,
+            RefactorModulesCheck
+        ])
 };
-
-const string SpecReadme = ".claude/commands/spec/README.md";
 
 string[] gateLadderStartingStates =
 [
@@ -46,34 +124,45 @@ var provenancePattern = new Regex(
 
 var templateRegistry = new List<TemplateExpectation>
 {
-    new(".claude/commands/adr/README.md", ".claude/commands/adr/retire-superseded.md", ["Supersession question"]),
-    new(".claude/commands/adr/README.md", ".claude/commands/adr/report-approval.md", ["Report"]),
-    new(".claude/commands/spec/README.md", ".claude/commands/spec/status.md", ["Next-step line"]),
-    new(".claude/commands/spec/README.md", ".claude/commands/spec/switch.md", ["Next-step line", "Ambiguous spec id", "No spec matches"]),
-    new(".claude/commands/spec/README.md", ".claude/commands/spec/review.md", ["Next-step line", "Phase not on the route", "Step with no review criteria", "No requirements step"]),
-    new(".claude/commands/spec/README.md", ".claude/commands/spec/requirements.md", ["Next-step line", "Not on the route", "Another producer"]),
-    new(".claude/commands/spec/README.md", ".claude/commands/spec/design.md", ["Next-step line", "Not on the route", "Another producer"]),
-    new(".claude/commands/spec/README.md", ".claude/commands/spec/tasks.md", ["Next-step line", "Not on the route", "Another producer"]),
-    new(".claude/commands/spec/README.md", ".claude/commands/spec/approve.md", ["Next-step line", "Step not on the slip", "Another marker-writer", "Artefacts missing", "No usable entry", "Sub-flow failed, questions", "Sub-flow failed, actions", "Step approved"]),
-    new(".claude/commands/spec/README.md", ".claude/commands/adr/adr.md", ["Next-step line", "No design step"]),
-    new(".claude/commands/spec/README.md", ".claude/commands/spec/new.md", ["Flow not usable", "Next-step line", "New spec failed", "Start failed", "Spec name", "Spec exists", "Spec ignored", "Post-check"]),
-    new(".claude/commands/spec/README.md", ".claude/commands/spec/route.md", ["Next-step line", "Route usage", "Route spec name", "Route target not usable", "Already on target", "No reason", "Route changed", "Installation failed", "Post-check"])
+    new(AdrReadme, AdrRetireSuperseded, ["Supersession question"]),
+    new(AdrReadme, AdrReportApproval, ["Report"]),
+    new(SpecReadme, SpecStatus, ["Next-step line"]),
+    new(SpecReadme, SpecSwitch, ["Next-step line", "Ambiguous spec id", "No spec matches"]),
+    new(SpecReadme, SpecReview, ["Next-step line", "Phase not on the route", "Step with no review criteria", "No requirements step"]),
+    new(SpecReadme, SpecRequirements, ["Next-step line", "Not on the route", "Another producer"]),
+    new(SpecReadme, SpecDesign, ["Next-step line", "Not on the route", "Another producer"]),
+    new(SpecReadme, SpecTasks, ["Next-step line", "Not on the route", "Another producer"]),
+    new(SpecReadme, SpecApprove, ["Next-step line", "Step not on the slip", "Another marker-writer", "Artefacts missing", "No usable entry", "Sub-flow failed, questions", "Sub-flow failed, actions", "Step approved"]),
+    new(SpecReadme, AdrAdr, ["Next-step line", "No design step"]),
+    new(SpecReadme, SpecNew, ["Flow not usable", "Next-step line", "New spec failed", "Start failed", "Spec name", "Spec exists", "Spec ignored", "Post-check"]),
+    new(SpecReadme, SpecRoute, ["Next-step line", "Route usage", "Route spec name", "Route target not usable", "Already on target", "No reason", "Route changed", "Installation failed", "Post-check"]),
+    new(SpecReadme, RefactorModulesSuggest, ["Next-step line", "Post-check", "New spec failed", "Start failed", "Spec name", "Spec exists", "Spec ignored"]),
+    new(SpecReadme, RefactorModulesEvaluate, ["Next-step line", "Not on the route", "Another producer"]),
+    new(SpecReadme, RefactorModulesDesign, ["Next-step line", "Not on the route", "Another producer"]),
+    new(SpecReadme, RefactorModulesTasks, ["Next-step line", "Not on the route", "Another producer"]),
+    new(SpecReadme, RefactorModulesApprove, ["Next-step line", "Not on the route", "Artefacts missing", "No usable entry", "Sub-flow failed, questions", "Sub-flow failed, actions", "Step approved", "Gate, first question", "Gate, declined", "Gate, existing artefact", "Gate, second question"])
 };
 
 string[] toolingFaultFiles =
 [
-    ".claude/commands/spec/status.md",
-    ".claude/commands/spec/switch.md",
-    ".claude/commands/spec/review.md",
-    ".claude/commands/spec/requirements.md",
-    ".claude/commands/spec/design.md",
-    ".claude/commands/spec/tasks.md",
-    ".claude/commands/spec/approve.md",
-    ".claude/commands/spec/implement.md",
-    ".claude/commands/spec/ralph-implement.md",
-    ".claude/commands/adr/adr.md",
-    ".claude/commands/spec/new.md",
-    ".claude/commands/spec/route.md"
+    SpecStatus,
+    SpecSwitch,
+    SpecReview,
+    SpecRequirements,
+    SpecDesign,
+    SpecTasks,
+    SpecApprove,
+    SpecImplement,
+    SpecRalphImplement,
+    AdrAdr,
+    SpecNew,
+    SpecRoute,
+    RefactorModulesSuggest,
+    RefactorModulesEvaluate,
+    RefactorModulesApprove,
+    RefactorModulesDesign,
+    RefactorModulesTasks,
+    RefactorModulesCheck
 ];
 
 var reporter = new Reporter();

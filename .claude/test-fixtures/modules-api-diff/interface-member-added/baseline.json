@@ -1,0 +1,7 @@
+{
+  "schema": "refactor-modules-record",
+  "schema_version": 1,
+  "types": [
+    {"identity":"Acme.IWidget","module":"Acme","namespace":"Acme","name":"IWidget","arity":0,"kind":"interface","visibility":"public","marked":false,"abstract":false,"sealed":false,"static":false,"base_list":[],"declarations":[{"path":"src/Acme/IWidget.cs","line":3}]}
+  ]
+}

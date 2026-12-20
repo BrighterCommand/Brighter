@@ -1,0 +1,7 @@
+{
+  "schema": "refactor-modules-record",
+  "schema_version": 1,
+  "types": [
+    {"identity":"Acme.Pairing","module":"Acme","namespace":"Acme","name":"Pairing","arity":0,"kind":"class","visibility":"public","marked":false,"abstract":false,"sealed":false,"static":false,"base_list":[],"declarations":[{"path":"src/Acme/Pairing.cs","line":3}]}
+  ]
+}
