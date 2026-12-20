@@ -1,0 +1,7 @@
+{
+  "schema": "refactor-modules-record",
+  "schema_version": 1,
+  "types": [
+    {"identity":"Acme.Gadget","module":"Acme","namespace":"Acme","name":"Gadget","arity":0,"kind":"class","visibility":"public","marked":false,"abstract":true,"sealed":false,"static":false,"base_list":[],"declarations":[{"path":"src/Acme/Gadget.cs","line":3}]}
+  ]
+}

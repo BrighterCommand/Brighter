@@ -47,8 +47,8 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
+            11.0.x
       - run: dotnet --info
       - uses: actions/checkout@v7
         with:
@@ -171,8 +171,8 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: In Memory Transport Tests
@@ -190,8 +190,8 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: Hangfire Tests
@@ -209,8 +209,8 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: Quartz Tests
@@ -228,8 +228,8 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: TickerQ Tests
@@ -260,8 +260,8 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: Redis Transport Tests
@@ -286,8 +286,8 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: MQTT Transport Tests
@@ -319,8 +319,8 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
+            11.0.x
       - name: RMQ Async Transport Tests
         run: dotnet test ./tests/Paramore.Brighter.RMQ.Async.Tests/Paramore.Brighter.RMQ.Async.Tests.csproj --filter "Fragile!=CI&Requires!=Docker-mTLS&Category!=RMQNativeDelay" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
 
@@ -350,8 +350,8 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
+            11.0.x
       - name: RMQ Sync Transport Tests
         run: dotnet test ./tests/Paramore.Brighter.RMQ.Sync.Tests/Paramore.Brighter.RMQ.Sync.Tests.csproj --filter "Fragile!=CI&Requires!=Docker-mTLS&Category!=RMQNativeDelay" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
 
@@ -368,8 +368,8 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
+            11.0.x
       - name: Start stock RabbitMQ for native retry tests
         run: docker compose -f docker-compose-rmq-native-delay.yaml up -d --wait --wait-timeout 120
       - name: Verify unprivileged broker startup
@@ -464,8 +464,8 @@ jobs:
       uses: actions/setup-dotnet@v6
       with:
         dotnet-version: |
-          9.0.x
           10.0.x
+          11.0.x
     - name: Install dependencies
       run: dotnet restore
     - name: Kafka Transport Tests
@@ -496,8 +496,8 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: Postgres Tests
@@ -523,8 +523,8 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: MSSQL Tests
@@ -552,8 +552,8 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: Verify MariaDB connection
@@ -566,6 +566,39 @@ jobs:
       - name: MySQL Tests
         run: dotnet test ./tests/Paramore.Brighter.MySQL.Tests/Paramore.Brighter.MySQL.Tests.csproj --filter "Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
 
+  oracle-ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    needs: [build]
+
+    services:
+      oracle:
+        image: gvenzl/oracle-free:latest
+        ports:
+          - 1521:1521
+        env:
+          ORACLE_PASSWORD: oracle
+          APP_USER: brighter
+          APP_USER_PASSWORD: BrighterTests1!
+        options: >-
+          --health-cmd healthcheck.sh
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 30
+
+    steps:
+      - uses: actions/checkout@v7
+      - name: Setup dotnet
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Grant DBMS_LOCK to brighter user
+        run: docker exec -i "${{ job.services.oracle.id }}" sqlplus -s "/ as sysdba" @/dev/stdin < docker/oracle-init/01-grants.sql
+      - name: Oracle Tests
+        run: dotnet test ./tests/Paramore.Brighter.Oracle.Tests/Paramore.Brighter.Oracle.Tests.csproj --filter "Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
+
   dynamo-ci:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -577,7 +610,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        framework: [net9.0, net10.0]
+        framework: [net10.0, net11.0]
 
     services:
       dynamo:
@@ -591,8 +624,8 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: DynamoDB Tests
@@ -630,8 +663,8 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
+            11.0.x
       - uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
@@ -673,8 +706,8 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: Configure AWS Credentials
@@ -709,8 +742,8 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: Configure AWS Credentials
@@ -744,8 +777,8 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: Configure AWS Credentials
@@ -771,8 +804,8 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: Sqlite Tests
@@ -794,8 +827,8 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: Azure Tests
@@ -827,8 +860,8 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
+            11.0.x
       - name: Install dependencies
         run: dotnet restore
       - name: Start MongoDB replica set for transaction tests
@@ -885,6 +918,14 @@ jobs:
           create_index outbox_outstanding_count \
             --field-config=field-path=IsDispatched,order=ascending \
             --field-config=field-path=TimeStamp,order=descending
+          create_index outbox_outstanding_count \
+            --field-config=field-path=IsDispatched,order=ascending \
+            --field-config=field-path=Topic,order=ascending \
+            --field-config=field-path=TimeStamp,order=descending
+          create_index outbox \
+            --field-config=field-path=IsDispatched,order=ascending \
+            --field-config=field-path=Topic,order=ascending \
+            --field-config=field-path=TimeStamp,order=descending
           while true; do
             building=$(gcloud firestore indexes composite list --database="$database" \
               --filter="state=CREATING" --format="value(name)")
@@ -900,6 +941,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
             
       - name: Install dependencies
         run: dotnet restore
@@ -926,6 +968,7 @@ jobs:
         with:
           dotnet-version: |
             10.0.x
+            11.0.x
 
       - name: Start the Pub/Sub emulator
         run: |
@@ -1000,17 +1043,16 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            9.0.x
             10.0.x
+            11.0.x
 
       - name: Install dependencies
         run: dotnet restore
 
-      # --framework net10.0: every generated test uses a fixed topic name, so running both TFMs
+      # --framework net10.0: every generated test uses a fixed topic name, so running several TFMs
       # in turn against this same live broker is a re-run without tearing the stack down, which
-      # pollutes every topic's second pass (confirmed live: cross-run message-ID mismatches on
-      # the net9.0 → net10.0 transition). Pinned to one TFM, matching gcp-emulator-ci and the GCP
-      # Pull jobs for the same reason.
+      # pollutes every topic's second pass (confirmed live: cross-run message-ID mismatches).
+      # Pinned to one TFM, matching gcp-emulator-ci and the GCP Pull jobs for the same reason.
       - name: RocketMQ Tests
         run: dotnet test ./tests/Paramore.Brighter.RocketMQ.Tests/Paramore.Brighter.RocketMQ.Tests.csproj --filter "Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n --framework net10.0
 

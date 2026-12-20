@@ -26,11 +26,9 @@ using System;
 using System.Data;
 using System.Data.Common;
 using System.Linq;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Data.SqlClient;
-using Paramore.Brighter.JsonConverters;
 
 namespace Paramore.Brighter.MessagingGateway.MsSql.SqlQueues;
 
@@ -38,10 +36,10 @@ public partial class MsSqlMessageQueue<T>
 {
     private const int PURGE_BATCH_SIZE = 500;
 
-    internal void SendToChannels(T message, RoutingKey logicalTopic, ChannelName[] channels, int timeoutSeconds)
+    internal void SendToChannels(string payload, RoutingKey logicalTopic, ChannelName[] channels, int timeoutSeconds)
     {
         using var connection = _connectionProvider.GetConnection();
-        using var command = FanOutCommand(connection, message, logicalTopic, channels, timeoutSeconds);
+        using var command = FanOutCommand(connection, payload, logicalTopic, channels, timeoutSeconds);
         try
         {
             command.ExecuteNonQuery();
@@ -52,11 +50,11 @@ public partial class MsSqlMessageQueue<T>
         }
     }
 
-    internal async Task SendToChannelsAsync(T message, RoutingKey logicalTopic, ChannelName[] channels, int timeoutSeconds, CancellationToken cancellationToken)
+    internal async Task SendToChannelsAsync(string payload, RoutingKey logicalTopic, ChannelName[] channels, int timeoutSeconds, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var connection = await _connectionProvider.GetConnectionAsync(cancellationToken).ConfigureAwait(ContinueOnCapturedContext);
-        using var command = FanOutCommand(connection, message, logicalTopic, channels, timeoutSeconds);
+        using var command = FanOutCommand(connection, payload, logicalTopic, channels, timeoutSeconds);
         try
         {
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(ContinueOnCapturedContext);
@@ -84,7 +82,7 @@ public partial class MsSqlMessageQueue<T>
 
     // The empty table projection makes UNION compare names using the Topic column's collation.
     // One INSERT keeps delivery atomic even when one destination fails a table constraint.
-    private DbCommand FanOutCommand(DbConnection connection, T message, RoutingKey logicalTopic, ChannelName[] channels, int timeoutSeconds)
+    private DbCommand FanOutCommand(DbConnection connection, string payload, RoutingKey logicalTopic, ChannelName[] channels, int timeoutSeconds)
     {
         var table = _configuration.QueueStoreTable.Replace("]", "]]");
         var parameters = channels.Select((channel, index) =>
@@ -116,7 +114,7 @@ public partial class MsSqlMessageQueue<T>
         command.Parameters.Add(new SqlParameter("@messageType", SqlDbType.NVarChar, 1024)
         { Value = typeof(T).FullName ?? throw new InvalidOperationException("The message type must have a full name.") });
         command.Parameters.Add(new SqlParameter("@payload", SqlDbType.NVarChar, -1)
-        { Value = JsonSerializer.Serialize(message, JsonSerialisationOptions.Options) });
+        { Value = payload });
         return command;
     }
 

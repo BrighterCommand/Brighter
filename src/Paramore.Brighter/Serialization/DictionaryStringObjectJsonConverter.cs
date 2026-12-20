@@ -105,7 +105,13 @@ namespace Paramore.Brighter.Serialization
                     {
                         return result;
                     }
-                    return reader.GetDecimal();
+                    if (reader.TryGetDecimal(out var number))
+                    {
+                        return number;
+                    }
+                    // Past decimal's range (about ±7.9e28), e.g. a double such as 1e30: read it as
+                    // a double, so a bag Brighter wrote can always be read back (#4877).
+                    return reader.GetDouble();
                 case JsonTokenType.StartObject:
                     return Read(ref reader, null, options);
                 case JsonTokenType.StartArray:

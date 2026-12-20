@@ -115,11 +115,16 @@ public class AzureServiceBusConsumerFactory : IAmAMessageConsumerFactory
         if (usesQueue && !AzureServiceBusQueuePath.IsValid(sub.Configuration.ForwardTo ?? sub.RoutingKey.Value))
             throw new ConfigurationException("Retries require a physical queue name, not a subscription or subqueue path.");
 
+        var retryPublication = _publication.WireMapping == null && sub.WireMapping != null
+            ? new AzureServiceBusPublication { WireMapping = sub.WireMapping, MapToWire = _publication.MapToWire }
+            : _publication;
         IAmAMessageScheduler? scheduler = _publication.RequeueScheduler switch
         {
-            RequeueSchedulerMode.Native => usesQueue ? new AzureServiceBusRequeueScheduler(_clientProvider, instrumentationOptions: _instrumentationOptions) : null,
+            RequeueSchedulerMode.Native => usesQueue ? new AzureServiceBusRequeueScheduler(_clientProvider, instrumentationOptions: _instrumentationOptions) { Publication = retryPublication } : null,
             RequeueSchedulerMode.Global when !usesQueue => throw new ConfigurationException(
                 "Global retry scheduling requires UseServiceBusQueue or ForwardTo to identify a physical queue."),
+            RequeueSchedulerMode.Global when (retryPublication.MapToWire != null || retryPublication.WireMapping != null) && Scheduler is IAmAnAzureServiceBusRequeueSchedulerFactory factory
+                => factory.CreateRequeueScheduler(retryPublication),
             RequeueSchedulerMode.Global => Scheduler ?? throw new ConfigurationException(
                 "No scheduler is configured for RequeueSchedulerMode.Global."),
             _ => throw new ConfigurationException("Unknown requeue scheduler mode.")

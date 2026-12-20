@@ -6,9 +6,11 @@
     <!-- Remove these XML documentation suppressions as the existing comments are corrected. -->
     <NoWarn>$(NoWarn);CS1570;CS1573;CS1574;CS1723</NoWarn>
     <Nullable>enable</Nullable>
+    <DefineConstants>$(DefineConstants);AWS_SDK_V4</DefineConstants>
     <PackageTags>AWS;SQS;SNS;Amazon;Message Gateway;AWS SDK v4;Command;Event;Service Activator;Decoupled;Invocation;Messaging;Remote;Command Dispatcher;Command Processor;Request;Service;Task Queue;Work Queue;Retry;Circuit Breaker;Availability;Brighter</PackageTags>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Paramore.Brighter.MessagingGateway.AWSSQS.Shared/*.cs" Link="%(Filename)%(Extension)" />
     <ProjectReference Include="..\Paramore.Brighter\Paramore.Brighter.csproj" />
   </ItemGroup>
   <ItemGroup>

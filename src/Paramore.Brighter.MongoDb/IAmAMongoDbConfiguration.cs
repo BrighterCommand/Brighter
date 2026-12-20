@@ -63,6 +63,12 @@ public interface IAmAMongoDbConfiguration
     MongoDbCollectionConfiguration? Locking { get; set; }
 
     /// <summary>
+    /// Gets or sets the configuration for the collection that holds the tripped topics of the outbox circuit breaker.
+    /// </summary>
+    /// <value>The collection configuration, or <c>null</c> when no trip collection is named.</value>
+    MongoDbCollectionConfiguration? TrippedTopics { get; set; }
+
+    /// <summary>
     /// Gets or sets how long the outbox's outstanding message count may run before it gives up.
     /// </summary>
     /// <value>The timeout, or <c>null</c> for the default of 15 seconds.</value>

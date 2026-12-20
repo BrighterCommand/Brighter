@@ -272,9 +272,12 @@ Approve a step on the spec's slip. The step must be on the slip and `/spec:appro
 - Creates `.tasks-approved` marker
 - Allows progression to implementation with either driver (`/spec:implement` or
   `/spec:ralph-implement`)
-- Freezes the **content** of `tasks.md`. Checkbox state (`[ ]` → `[x]`/`[!]`) is progress
-  bookkeeping and both drivers write it; rewording, adding, removing or reordering tasks after
-  this point needs a fresh review
+- Freezes the **content** of `tasks.md` against unreviewed change. Checkbox state (`[ ]` →
+  `[x]`/`[!]`) is progress bookkeeping and both drivers write it. Rewording, adding, removing or
+  reordering tasks after this point needs the owner's approval of that specific amendment, which
+  is expected when implementation, a refactoring or a review (such as `/refactor:smells`) shows
+  the list is wrong. The amending commit says the owner approved it, and `.tasks-approved` stays.
+  A large rework still warrants `/spec:review tasks`. An unattended run never amends the list
 
 ---
 
@@ -603,6 +606,7 @@ task's leading label case-insensitively and treats synonyms as one shape:
 | Documentation | `DOC`, `DOCUMENT` | `docs:` |
 | Scaffolding | `SETUP` | `chore:` |
 | Checkpoint | `VERIFY`, `VALIDATION` | bookkeeping tick only |
+| Project | `PROJECT` | bookkeeping tick only for a verification or check; `chore:` for setup; skipped `- [!]` if a check fails or needs a source change |
 
 Anything else it marks `- [!]` and skips rather than improvising. The labels come from the ~750
 tasks currently in `specs/`; an unlisted label is skipped for a human to decide, never mapped to the
@@ -1121,7 +1125,7 @@ The contract has nine clauses:
 5. Produces artefacts whose kinds and filenames match the slip.
 6. Ensures every gate on its slip meets the gate run contract.
 7. Takes routing decisions from the resolver and stops on an invalid or tampered slip.
-8. Adds an approval-table entry for every flow-specific kind its slip uses, and runs a step's approval sub-flow before writing the marker.
+8. Adds an approval-table entry for every flow-specific kind its slip uses, and, before writing the marker, checks the step is on the slip, the command is its marker-writer and its artefacts are present, then runs the step's approval sub-flow.
 9. Ships resolver fixture tests that cover its slip at each step's approved and unapproved state.
 
 **Rule: a starter edits no `/spec:*` file.** A reviewer checks it with `git diff --stat -- .claude/commands/spec/`. It is a rule above the table, not an item in it.
