@@ -1,22 +1,25 @@
 {
   "crave": {
-    "commit": "4ac1f5f8e570b69908735f58ef4d879193066a3a"
+    "commit": "9263346376cef85531aeb8ba557ef1dbd7ab6218"
   },
   "hash": "sha256, text normalised to LF",
   "agents": [
     "claude"
   ],
   "files": {
+    ".agents/crave/check.cs": "949ce29cc6b96949b53643bd34f9d07d5b431f557f39a9a0a8064d3d290ce16d",
     ".claude/commands/README.md": "3682e3f4b691e56b2e2219aa5f4885dbd894a14efb2ac16bdc1b197a4ecc6efa",
     ".claude/commands/adr/README.md": "0996cc64f9ca9c32e15cf6bc5d7166bebd105eb4e2540d853c8aed43ad1cf519",
     ".claude/commands/adr/accept.md": "38ad96223186f8fc37e7f2ada1eecb10c2c0ba71f73ddfe922715c52edd1b25b",
     ".claude/commands/adr/adr.md": "67da74c3be57a60d231c9e08aaf2c588de7bb6f42f2fd955216b95ddbcd10b21",
+    ".claude/commands/adr/adr_tags.cs": "3c9c928899ac192598e16f15cc498ba6d1f797fe14b324146cd3452e4592b8d6",
+    ".claude/commands/adr/adr_tags_tests.cs": "2f04684e957bcaa40a56ca433d444adac67b21a6deb4d9b29e8b6cc88d334e41",
     ".claude/commands/adr/generate_adr_index.awk": "f96a4c82fc0247269ff93f099df0a09640d1649a724cdf0cd648bf19237070e4",
     ".claude/commands/adr/read_adr_metadata.md": "30e4d7df0f3d218d662b69e819ea0bd63a0714351ab7b87d45a1c4b24c8c00b3",
-    ".claude/commands/adr/regenerate-index.md": "ab9de2fe3b8be7fbb02ac7236ac0dced9bef9f2d53c0ebe44585a97cbd330c83",
+    ".claude/commands/adr/regenerate-index.md": "eda7900eb9c1fd80bf9de3fb7a958c63dced21c7c38c0a1393608ca6e48039d4",
     ".claude/commands/adr/report-approval.md": "e5cff5ca9c7c8e6758b1b56b6ec0c29fcdccae73a3d7fb36480033b9245cd685",
     ".claude/commands/adr/retire-superseded.md": "0a17e9eebf3e8a3c8adc314c4e77d33e42c192d7497073f25ed663ae177a9894",
-    ".claude/commands/adr/write_adr_metadata.md": "5140d5bef24f36e5adf88f42cf69be9406ff84995d7630c378ac95d4efc69b80",
+    ".claude/commands/adr/write_adr_metadata.md": "0c59b238ec741286cd899b41a594c9c6dae762d79ee13ab5fb97f9d1d9e37c64",
     ".claude/commands/bugfix/README.md": "693c77a7d3cbe7b0e3da2cb1711db61c678d7257ebf5790eb462b0ac601a5c73",
     ".claude/commands/bugfix/confirm.md": "9be8b1b7a69f90da5ea0f9d0dff155af8547b0ac0e42d222ab8a34c1de87c49d",
     ".claude/commands/bugfix/fix.md": "192d31cce8cd373e87f3227e6984941a1758ea33a987f89bfe1ce4200190bfaa",
@@ -24,7 +27,7 @@
     ".claude/commands/bugfix/switch.md": "c4b3cafb32a9fd76b39f3e71e8f92e9faca70d404c3f7e64dfe3255611958c2b",
     ".claude/commands/bugfix/test.md": "96638c0f356425626a7d7ec446866b62056055380d1169295354bfef262f7b2e",
     ".claude/commands/bugfix/triage.md": "7c2139e0eb025c3dd3abc8724e6b4a8aa76ee1ac06004a2bd7a95cde833f7d9a",
-    ".claude/commands/bugfix/verify.md": "76ba342c75cb72b58526fc8a6306cc6225dd37d5d930b7013465aea79d327dac",
+    ".claude/commands/bugfix/verify.md": "8561789641f91003497b7436f6918bec57d5ead00e13ab87047b346b1a050c24",
     ".claude/commands/refactor/README.md": "147544765fbccc94f1ba9a9fb74e9754079e56faed64da0a0aceed5029ae7f67",
     ".claude/commands/refactor/comment_census.cs": "80cb367e03388813556f1c8db4a11fd56c5ebfd4651c91f2413f959eaf8d62e8",
     ".claude/commands/refactor/comment_census_tests.cs": "cf879c8b65fc772d75f7b4cdc2877d53582c0d4c950a6f13a2c0849b0040d169",
@@ -42,7 +45,7 @@
     ".claude/commands/refactor/modules_measure.cs": "fc0d11cb53d5259f19769ee67f8224d1402469f69b4b8d1dee6a2a2161d86588",
     ".claude/commands/refactor/modules_measure_tests.cs": "2ee5e9d5483da4d0afcfcd7c524c6691be2d1143c2114896880d9b12cf330a73",
     ".claude/commands/refactor/smells.md": "366980bfa7e1c8fdea1c0557f7a8b7f426cc564ca4cf280f209b6b58f8640844",
-    ".claude/commands/refactor/tidy-comments.md": "be876cb720c55c93394a54ff5f93dcbb53ceb2be442256fecb14893e0f7b180e",
+    ".claude/commands/refactor/tidy-comments.md": "9d2298bab7020d8baddd9a3b612339585d193c4fd5df56d3032ef3fbafb214fc",
     ".claude/commands/refactor/tidy-first.md": "03ae8214400be98abe0d3a38842852e24a6633bd887a42c56b7416619bf37e3d",
     ".claude/commands/spec/README.md": "ace87303afea8e6ca04eabafbe46bfc1eecfca633bc9d93d30e990782bd91413",
     ".claude/commands/spec/approve.md": "e99cb1fac350e60c2131e576ff1d6fda0d236775dc0ddbb056b8ee72f5af1ae8",
@@ -66,8 +69,6 @@
     ".claude/commands/spec/write_release_notes.md": "5dd9f61ede719ab874b20a7c19ad1ef567b6770c7957578eaf6291875e0f19e0",
     ".claude/commands/tdd/README.md": "98d35ef5b33d7f509af9ce9ba5142b375bc736e0fbf384c57ef68221a6647ff1",
     ".claude/commands/tdd/test-first.md": "5be7581cf9919b782cd960741c6880558e75d45c3bd15ab531c25b85763ae400",
-    ".claude/commands/test-infra/README.md": "85dbf64f23626be62397f76e345c4477eba84bbf05f4e9cce81229ceb36debc3",
-    ".claude/commands/test-infra/run-tests.md": "da1c9540f60b6e8ea6ad48621641e1db12c46c5900eac9973b61f80e38f13b93",
     ".claude/flows/approvals.md": "6bf8246e0853b3de4f09eacd83ed3e09760f946705109794e5999c9a924845b8",
     ".claude/flows/feature.flow": "0dbe062013c42efbdfa6407fbb2817d8d5b682f860de482a6e69e16a28c04d6b",
     ".claude/flows/refactor-modules.flow": "49cf2efd85bdbaa2702e7b70263b1a3b13aad3cd0ccfb3bb93b53a2eb4a47097",
@@ -865,5 +866,55 @@
     ".claude/test-fixtures/show-me/wordcount-eight.md": "d7c251cca4f001117cb23ff94a4963cfe297dab8756019ba185b8479c08a5ef2",
     ".claude/test-fixtures/show-me/zero-id/requirements.md": "dda6191de2f182c4207248ccf8cfb2a6d3311e857d3c9dac81588afd57b7364e",
     ".claude/test-fixtures/show-me/zero-id/tasks.md": "6bca4fc436448daedc57e242fd3ab7309bcb230d7b1de7f2290d0a02e766a25a"
+  },
+  "sections": {
+    ".agent_instructions/adr_frontmatter.md": {
+      "about": "bcad84f1f895c31f51aa761a2296bfc411db714cc42997dc2b5a3c4147046bf5",
+      "derived-index": "47164f40246277e5db92dea9730fd091a92aa92c494cee82ab4f6fe830ba091a",
+      "field-reference": "761c5e8d39b4277580a645f860f21be35642b6dfc48da49e0aad6921461c0aca",
+      "identity": "a03c36ef2232dcced5d37fbf9620f8d94a3150a40a0134624cc5a83c5491bd4a",
+      "schema": "f18ec4fbea7895151b18dba1b9889e6f3e91c58883080119313f542efc739815",
+      "skills": "29e780ea6f995c8ef5a86f24470f0e2d2c65778b4fce4346cb2588043e7b02c5",
+      "status": "f0c6e4220941375cfda0d750c56242a3c55f6dce0ea289543525d52d973cf7bd",
+      "tag-core": "8f493cb29ec288a628255d10e8a5adb9cbe0c70b7957ef3fdb8d25e1d0ba2fde",
+      "tag-rules": "06ae50321a831aeb14a8b3ffe36da75d446622432a7e32efeadc561921ae1e72",
+      "why": "11cda0c1eaab204c5a7ac078a044c47576b7cbb28db50a3451f49690b10f6743"
+    },
+    ".agent_instructions/testing.md": {
+      "exploratory-tests": "dec03831ea4c8c73da977cd1fdff3ac9292ad4ca4e610b38929f9e4058fc7b2f",
+      "narrow-and-deep": "8bb2756a79e6d9d2eb937fbdaf669d77c9f749599c1674c4d6d5d9626c6a7680",
+      "no-internals-visible-to": "a7d87e0fbb6523299a3000a7c1e6c3d5e7aa28185865cd05dc7fec7de8c632c0",
+      "production-path": "a0e9abe54c76ceae57717927e8a309824e2290367c15c73b5d3c5b4ec8cb0ef1",
+      "review-gear": "3fe536e6834a92aeb200f8c987cb02dd1b1beeddf5a45dfb06c5857569648fac",
+      "tdd-gate": "060098ff98ad9efd8a0fdd9ce2ed66c56278e9008641d3a3a8f11dbcbecce160",
+      "tdd-style": "cabbd40f5528cea3bd4c3c9b03291cde153acaa18b45881b04faee8c44d94467",
+      "test-doubles": "081c92843fc5fa34c1b121c4ae384eb9601da0b2e2f98066e72519311699d630",
+      "test-scope": "29b7999e04fdd7f17c87a11e6146a16785314be0887449015f332f6c5c38d9fa",
+      "waiting-for-background-work": "b832ac5d4f877541609240f9a3413ff38ed73bfe499be1a85ef2114423474e53"
+    }
+  },
+  "contract": {
+    ".agent_instructions/adr_frontmatter.md": [
+      "Schema",
+      "Status",
+      "Tag taxonomy (controlled vocabulary)",
+      "Derived index"
+    ],
+    ".agent_instructions/build_and_development.md": [],
+    ".agent_instructions/code_style.md": [],
+    ".agent_instructions/dependency_management.md": [],
+    ".agent_instructions/design_principles.md": [],
+    ".agent_instructions/documentation.md": [
+      "Comments in Code",
+      "Architecture Decision Records",
+      "ADR structure",
+      "Diagrams in ADRs"
+    ],
+    ".agent_instructions/project_structure.md": [],
+    ".agent_instructions/skills_overview.md": [],
+    ".agent_instructions/testing.md": [
+      "TDD Style",
+      "The review gear"
+    ]
   }
 }

@@ -1,5 +1,5 @@
 ---
-allowed-tools: Read, Edit, Write, Glob, Bash(git config:*), Bash(date:*), Bash(ls:*), Bash(grep:*), Bash(basename:*), AskUserQuestion
+allowed-tools: Read, Edit, Write, Glob, Bash(git config:*), Bash(date:*), Bash(ls:*), Bash(grep:*), Bash(basename:*), AskUserQuestion, Bash(dotnet run .claude/commands/adr/adr_tags.cs:*)
 description: Add or update an ADR's YAML frontmatter and keep it in sync with the body Status
 argument-hint: <path> init|status <S>|supersede --by <id>|deprecate [options]
 ---
@@ -104,7 +104,8 @@ Confirm, and report, that:
 2. `id` equals the filename stem.
 3. `status` ∈ `{Proposed, Accepted, Deprecated, Superseded}`.
 4. `created` is a valid `YYYY-MM-DD` date.
-5. Every tag is in the controlled taxonomy; there are 1–4 of them.
+5. Every tag is in the controlled taxonomy; there are 1–4 of them. Check it mechanically:
+   `dotnet run .claude/commands/adr/adr_tags.cs -- <path>` must exit 0.
 6. The frontmatter `status` word matches the body `## Status` word.
 
 If any check fails, fix it (or ask) — do not leave the file in an inconsistent state.
