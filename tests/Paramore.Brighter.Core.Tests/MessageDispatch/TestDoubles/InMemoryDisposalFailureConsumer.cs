@@ -26,12 +26,13 @@ THE SOFTWARE. */
 #nullable enable
 
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace Paramore.Brighter.Core.Tests.MessageDispatch.TestDoubles;
 
-internal sealed class InMemoryDisposalFailureConsumer(InMemoryMessageConsumer inner, Exception? failure, bool failAcknowledgment)
+internal sealed class InMemoryDisposalFailureConsumer(InMemoryMessageConsumer inner, Exception? failure, bool crashPump)
     : IAmAMessageConsumerSync, IAmAMessageConsumerAsync
 {
     private int _disposeCount;
@@ -41,25 +42,15 @@ internal sealed class InMemoryDisposalFailureConsumer(InMemoryMessageConsumer in
 
     public Task DisposalAttempted => _disposalAttempted.Task;
 
-    public Message[] Receive(TimeSpan? timeOut = null) => inner.Receive(timeOut);
+    public Message[] Receive(TimeSpan? timeOut = null) => CorruptIfCrashing(inner.Receive(timeOut));
 
-    public Task<Message[]> ReceiveAsync(TimeSpan? timeOut = null, CancellationToken cancellationToken = default)
-        => inner.ReceiveAsync(timeOut, cancellationToken);
+    public async Task<Message[]> ReceiveAsync(TimeSpan? timeOut = null, CancellationToken cancellationToken = default)
+        => CorruptIfCrashing(await inner.ReceiveAsync(timeOut, cancellationToken));
 
-    public void Acknowledge(Message message)
-    {
-        // A failed acknowledgment lets the pump exit before it disposes the channel.
-        if (failure is not null && failAcknowledgment)
-            throw new InvalidOperationException("Acknowledgment failed");
-
-        inner.Acknowledge(message);
-    }
+    public void Acknowledge(Message message) => inner.Acknowledge(message);
 
     public Task AcknowledgeAsync(Message message, CancellationToken cancellationToken = default)
-    {
-        Acknowledge(message);
-        return Task.CompletedTask;
-    }
+        => inner.AcknowledgeAsync(message, cancellationToken);
 
     public bool Reject(Message message, MessageRejectionReason? reason = null) => inner.Reject(message, reason);
 
@@ -99,4 +90,10 @@ internal sealed class InMemoryDisposalFailureConsumer(InMemoryMessageConsumer in
     }
 
     public void ReleaseResources() => inner.Dispose();
+
+    // A message without a header makes the pump exit before it disposes the channel.
+    private Message[] CorruptIfCrashing(Message[] messages)
+        => crashPump && failure is not null && messages.Any(message => message.Header.MessageType != MessageType.MT_NONE)
+            ? [new Message { Header = null! }]
+            : messages;
 }
