@@ -1,7 +1,6 @@
 ﻿using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Extensions.DependencyInjection;
 using Paramore.Brighter.Logging;
 using Paramore.Brighter.Observability;
@@ -125,10 +124,7 @@ namespace Paramore.Brighter.ServiceActivator.Extensions.DependencyInjection
 
         private static Dispatcher BuildDispatcher(IServiceProvider serviceProvider)
         {
-            var loggerFactory = serviceProvider.GetService<ILoggerFactory>();
-            //if not supplied, use the default logger factory, which has no providers
-            if (loggerFactory != null)
-                ApplicationLogging.LoggerFactory = loggerFactory;
+            serviceProvider.GetRequiredService<ApplicationLogging.FactoryRegistration>();
         
             var options = serviceProvider.GetRequiredService<IAmConsumerOptions>();
             
