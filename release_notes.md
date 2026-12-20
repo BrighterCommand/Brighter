@@ -90,6 +90,29 @@ and a 5 second timeout on each attempt. The timeout cancels an asynchronous key 
 of the same name before `AddBrighterDefault` to replace it; see
 [Key store resilience for message encryption](docs/guides/encryption-key-store-resilience.md).
 
+### A failed acknowledge, reject or nack no longer stops the consumer (#4553)
+
+When a broker refused to acknowledge, reject or negatively acknowledge a message, the exception ended the message pump and that
+performer read nothing more. Since 10.8.0 this happened on Azure Service Bus whenever the message lock was lost before its handler finished.
+Both pumps now log the failure at `Error`, release the message for redelivery, pause briefly and carry on.
+
+- A message whose acknowledge failed is delivered again although its handler succeeded, as it was before 10.8.0. Make handlers
+  idempotent, or raise `MaxAutoLockRenewalDuration` on Azure Service Bus above your longest handler.
+- A reject that keeps failing is now retried instead of stopping the consumer. Set `UnacceptableMessageLimit` if you want the
+  consumer to stop after repeated failures.
+- A configuration error still stops the pump.
+
+### The SQL Server consumer no longer loses a message on a slow reply, or stops after a database error (#4914)
+
+Receiving from the SQL Server queue deletes the message. The async consumer cancelled a receive that took longer than the
+subscription's `TimeOut`, 300 ms by default. If SQL Server had already deleted the message, it was lost, and the consumer
+stopped. This has been so since 10.0.0.
+
+- Once a receive has been sent to SQL Server, the async consumer waits for the reply. Neither `TimeOut` nor a cancellation token
+  interrupts it. The SQL command timeout still applies, 30 seconds by default, as it does for the sync consumer.
+- When SQL Server reports an error during a receive, both consumers now log it at `Error` and try again, instead of stopping.
+  A permanent fault, such as a missing queue table, is retried until you fix it, so watch the log or the consumer health checks.
+
 ### Outbox sweep skips messages with no matching producer (#4823)
 
 One outstanding message whose topic had no producer used to end every sweep with a

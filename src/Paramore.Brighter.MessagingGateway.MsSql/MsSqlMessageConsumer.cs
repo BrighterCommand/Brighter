@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Logging;
 using Paramore.Brighter.MessagingGateway.MsSql.SqlQueues;
@@ -177,13 +178,21 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
         /// </summary>
         /// <param name="timeOut">How long to wait on a recieve. Default is 300ms</param>
         /// <returns>Message</returns>
+        /// <exception cref="ChannelFailureException">SQL Server reported an error; the receive can be retried</exception>
         public Message[] Receive(TimeSpan? timeOut = null)
         {
             timeOut ??= TimeSpan.FromMilliseconds(300);
 
-            var rc = _sqlMessageQueue.TryReceive(_topic, timeOut.Value);
-            var message = !rc.IsDataValid ? new Message() : rc.Message;
-            return [message!];
+            try
+            {
+                var rc = _sqlMessageQueue.TryReceive(_topic, timeOut.Value);
+                var message = !rc.IsDataValid ? new Message() : rc.Message;
+                return [message!];
+            }
+            catch (SqlException sqlException)
+            {
+                throw ReceiveFailure(sqlException);
+            }
         }
 
         /// <summary>
@@ -191,19 +200,34 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
         /// An abstraction over a third-party messaging library. Used to read messages from the broker and to acknowledge the processing of those messages or requeue them.
         /// Used by a <see cref="Channel"/> to provide access to a third-party message queue.
         /// </summary>
-        /// <param name="timeOut">How long to wait on a recieve. Default is 300ms</param>
-        /// <param name="cancellationToken">The <see cref="CancellationToken"/> for the operation</param>
+        /// <remarks>
+        /// Makes one attempt and returns straight away when the queue is empty. Receiving a message deletes it from
+        /// the queue, so a receive that has been sent to the server is neither timed out nor cancelled, as that would lose the message.
+        /// </remarks>
+        /// <param name="timeOut">Not used, because interrupting a receive would lose the message</param>
+        /// <param name="cancellationToken">Cancels the receive before it is sent to the server</param>
         /// <returns>Message</returns>
+        /// <exception cref="ChannelFailureException">SQL Server reported an error; the receive can be retried</exception>
         public async Task<Message[]> ReceiveAsync(TimeSpan? timeOut = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            using var ct = new CancellationTokenSource(timeOut ?? TimeSpan.FromMilliseconds(300));
-            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, ct.Token);
+            try
+            {
+                var rc = await _sqlMessageQueue.TryReceiveAsync(_topic, cancellationToken);
+                var message = !rc.IsDataValid ? new Message() : rc.Message;
+                return [message!];
+            }
+            catch (SqlException sqlException)
+            {
+                throw ReceiveFailure(sqlException);
+            }
+        }
 
-            var rc = await _sqlMessageQueue.TryReceiveAsync(_topic, linked.Token);
-            var message = !rc.IsDataValid ? new Message() : rc.Message;
-            return [message!];
+        private ChannelFailureException ReceiveFailure(SqlException sqlException)
+        {
+            Log.ErrorReceivingMessage(s_logger, sqlException, _topic);
+            return new ChannelFailureException("Error receiving from SQL Server, see inner exception for details", sqlException);
         }
 
         /// <summary>
@@ -520,6 +544,9 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
         {
             [LoggerMessage(LogLevel.Warning, "Could not map the incoming SQL Server payload from queue {Queue}")]
             public static partial void CouldNotMapWireMessage(ILogger logger, Exception exception, string queue);
+
+            [LoggerMessage(LogLevel.Error, "MsSqlMessagingConsumer: Error receiving a message from queue {Queue}")]
+            public static partial void ErrorReceivingMessage(ILogger logger, Exception exception, string queue);
 
             [LoggerMessage(LogLevel.Debug, "MsSqlMessagingConsumer: purging queue")]
             public static partial void PurgingQueue(ILogger logger);
