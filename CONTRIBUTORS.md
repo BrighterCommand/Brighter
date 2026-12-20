@@ -221,3 +221,4 @@ Brighter contributors (sorted alphabeticaly)
 
 **[tadatrolai](https://github.com/tadatrolai)**
   * Fix TickerQ scheduler to store an object-rooted request payload
+  * Make the scoped artefact cache fault/heal race deterministic
