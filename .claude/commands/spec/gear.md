@@ -171,10 +171,8 @@ explicitly whenever you shift:
 - **The full regression suite**, not just the new test's own `--filter`.
 - **The two-commit shape**: a `feat:`/`test:` commit for the behaviour, then a separate `docs:`
   commit ticking the task off in `tasks.md`.
-- **Every standing test-authoring convention**: TestDoubles one class per file; a distinct request
-  type per new test double so assembly scans do not collide; new closed generics registered with
-  each test project's logging `Initializer.cs`; `When_[condition]_should_[behavior]` naming; no mocks
-  for isolation; `InMemory*` for I/O.
+- **Every standing test-authoring convention** in `.agent_instructions/testing.md`: naming, test
+  doubles, and the conventions the project says hold in both gears (§ *The review gear*).
 
 If a run in `review-after` is dropping any of these, that is a defect in the run, not a consequence
 of the gear.

@@ -366,10 +366,8 @@ handing back — `dotnet run .claude/commands/refactor/comment_census.cs -- $(gi
 - **The full regression suite** — not just the new test's own `--filter`
 - **The two-commit shape** — `feat:`/`test:` for the behaviour, then a separate `docs:` for the
   task-list tick
-- **The test-authoring conventions** — TestDoubles one class per file; a distinct request type per
-  new test double so assembly scans do not collide; new closed generics registered with each test
-  project's logging `Initializer.cs`; `When_[condition]_should_[behavior]` naming; no mocks for
-  isolation; `InMemory*` for I/O
+- **The test-authoring conventions** in [.agent_instructions/testing.md](../../../.agent_instructions/testing.md) — naming, test doubles, and the conventions the
+  project says hold in both gears
 
 ### Code Quality Requirements
 

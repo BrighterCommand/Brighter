@@ -47,9 +47,8 @@ both gears:
 - **The two-commit shape**: a `feat:`/`test:` commit for the behaviour, then a separate `docs:`
   commit for any task-list checkbox.
 - **Every test-authoring convention below**, plus the standing ones in
-  [.agent_instructions/testing.md](../../../.agent_instructions/testing.md): TestDoubles one class
-  per file; a distinct request type per new test double so assembly scans do not collide; new closed
-  generics registered with each test project's logging `Initializer.cs`.
+  [.agent_instructions/testing.md](../../../.agent_instructions/testing.md): its Crave sections, and
+  the conventions the project says hold in both gears.
 
 ## Workflow Phases
 
