@@ -39,12 +39,18 @@ namespace Paramore.Brighter.Test.Generator.Tests.GeneratedFileAudit;
 /// A pure predicate over the names it is handed - an outbox is a directory name, named by a store
 /// type whose containing namespace equals it exactly. The comparison is exact equality, not a prefix
 /// match: under a prefix comparison, <c>DynamoDB.V4</c>'s store type would also name <c>DynamoDB</c>.
-/// <c>Paramore.Brighter.Outbox.Hosting</c> holds no store and is excluded by name. Reading the real
+/// <c>Paramore.Brighter.Outbox.Hosting</c> holds no store and is excluded by name.
+/// <c>Paramore.Brighter.Outbox.Oracle</c> is excluded by name until it has a store; remove it from the
+/// exclusions and add it to the expected backends when it does. Reading the real
 /// repository tree is a separate, thin concern - see <see cref="OfRepository"/>.
 /// </remarks>
 public sealed class TrippedTopicStoreAudit
 {
-    private const string HostingDirectory = "Paramore.Brighter.Outbox.Hosting";
+    private static readonly string[] s_excludedDirectories =
+    [
+        "Paramore.Brighter.Outbox.Hosting",
+        "Paramore.Brighter.Outbox.Oracle"
+    ];
 
     private TrippedTopicStoreAudit(
         IReadOnlyList<string> auditedOutboxes,
@@ -85,7 +91,7 @@ public sealed class TrippedTopicStoreAudit
         IEnumerable<string> outboxDirectories, IEnumerable<string> configuredStoreTypes)
     {
         var namingCount = AuditSupport.ExactNamespaceNamingCount(
-            outboxDirectories.Where(directory => !string.Equals(directory, HostingDirectory, StringComparison.Ordinal)),
+            outboxDirectories.Where(directory => !s_excludedDirectories.Contains(directory, StringComparer.Ordinal)),
             configuredStoreTypes);
 
         var auditedOutboxes = AuditSupport.Sorted(namingCount.Keys);
