@@ -83,7 +83,7 @@ public class ProactorOutboxClearContextTests
         var pump = new ServiceActivator.Proactor(commandProcessor, _ => typeof(MyCommand),
             mappers, new EmptyMessageTransformerFactoryAsync(), new InMemoryRequestContextFactory(), channel)
         {
-            Channel = channel, TimeOut = TimeSpan.FromMilliseconds(5000), RequeueCount = 1
+            Channel = channel, TimeOut = TimeSpan.FromMilliseconds(5000), EmptyChannelDelay = TimeSpan.FromMilliseconds(10), RequeueCount = 1
         };
 
         var command = new TransformPipelineBuilderAsync(mappers, null, InstrumentationOptions.All)

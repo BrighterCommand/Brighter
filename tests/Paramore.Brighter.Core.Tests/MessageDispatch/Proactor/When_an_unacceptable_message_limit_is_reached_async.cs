@@ -55,7 +55,7 @@ public class MessagePumpUnacceptableMessageLimitBreachedAsyncTests
             messageMapperRegistry, null, new InMemoryRequestContextFactory(), channel,
             timeProvider:_timeProvider)
         {
-            Channel = channel, TimeOut = TimeSpan.FromMilliseconds(5000), RequeueCount = 3, UnacceptableMessageLimit = 3,
+            Channel = channel, TimeOut = TimeSpan.FromMilliseconds(5000), EmptyChannelDelay = TimeSpan.FromMilliseconds(10), RequeueCount = 3, UnacceptableMessageLimit = 3,
             UnacceptableMessageLimitWindow =  TimeSpan.FromMinutes(1)
         };
             

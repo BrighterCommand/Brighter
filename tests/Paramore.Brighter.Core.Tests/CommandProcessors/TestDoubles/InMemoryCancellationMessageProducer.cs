@@ -42,6 +42,7 @@ internal sealed class InMemoryCancellationMessageProducer(IAmABus bus, Publicati
     public Activity? Span { get; set; }
     public IAmAMessageScheduler? Scheduler { get; set; }
     public List<CancellationToken> SendTokens { get; } = [];
+    public Action? OnCreatingBatches { get; set; }
     public Action? OnSending { get; set; }
 
     public Task SendAsync(Message message, CancellationToken cancellationToken = default)
@@ -62,7 +63,10 @@ internal sealed class InMemoryCancellationMessageProducer(IAmABus bus, Publicati
 
     public ValueTask<IEnumerable<IAmAMessageBatch>> CreateBatchesAsync(
         IEnumerable<Message> messages, CancellationToken cancellationToken)
-        => _producer.CreateBatchesAsync(messages, cancellationToken);
+    {
+        OnCreatingBatches?.Invoke();
+        return _producer.CreateBatchesAsync(messages, cancellationToken);
+    }
 
     public Task SendWithDelayAsync(Message message, TimeSpan? delay, CancellationToken cancellationToken = default)
         => _producer.SendWithDelayAsync(message, delay, cancellationToken);

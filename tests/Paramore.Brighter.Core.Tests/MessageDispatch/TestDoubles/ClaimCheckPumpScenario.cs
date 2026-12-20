@@ -168,14 +168,14 @@ public sealed class ClaimCheckPumpScenario : IDisposable
         {
             var transforms = new ServiceProviderTransformerFactoryAsync(_services);
             var pump = new ServiceActivator.Proactor(processor, _ => typeof(TRequest), mappers, transforms,
-                new InMemoryRequestContextFactory(), Channel) { DontAckDelay = TimeSpan.Zero, RequeueCount = 10 };
+                new InMemoryRequestContextFactory(), Channel) { EmptyChannelDelay = TimeSpan.FromMilliseconds(10), DontAckDelay = TimeSpan.Zero, RequeueCount = 10 };
             return (pump, transforms);
         }
         else
         {
             var transforms = new ServiceProviderTransformerFactory(_services);
             var pump = new ServiceActivator.Reactor(processor, _ => typeof(TRequest), mappers, transforms,
-                new InMemoryRequestContextFactory(), Channel) { DontAckDelay = TimeSpan.Zero, RequeueCount = 10 };
+                new InMemoryRequestContextFactory(), Channel) { EmptyChannelDelay = TimeSpan.FromMilliseconds(10), DontAckDelay = TimeSpan.Zero, RequeueCount = 10 };
             return (pump, transforms);
         }
     }

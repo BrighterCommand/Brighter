@@ -43,7 +43,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
                 channel)
             {
                 Channel = channel,
-                TimeOut = TimeSpan.FromMilliseconds(5000),
+                TimeOut = TimeSpan.FromMilliseconds(5000), EmptyChannelDelay = TimeSpan.FromMilliseconds(10),
                 RequeueCount = -1,
                 UnacceptableMessageLimit = 2,
                 DontAckDelay = TimeSpan.Zero

@@ -17,7 +17,7 @@ public class TimedOutboxArchiverNoOutboxTests
         var nullOutbox = new NullOutbox();
         var archiveProvider = new InMemoryArchiveProvider();
         var archiver = new OutboxArchiver<Message, CommittableTransaction>(nullOutbox, archiveProvider);
-        var distributedLock = new InMemoryLock();
+        var distributedLock = new SignallingLock();
         var options = new TimedOutboxArchiverOptions
         {
             TimerInterval = 5,
@@ -28,7 +28,7 @@ public class TimedOutboxArchiverNoOutboxTests
         //Act — should complete without throwing (FR3)
         using var cts = new CancellationTokenSource();
         await timedArchiver.StartAsync(cts.Token);
-        await Task.Delay(TimeSpan.FromSeconds(2));
+        await distributedLock.WhenReleasedAsync();
         await timedArchiver.StopAsync(cts.Token);
 
         //Assert

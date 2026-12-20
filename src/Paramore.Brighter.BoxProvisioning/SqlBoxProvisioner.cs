@@ -21,12 +21,13 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE. */
 #endregion
 
+using System;
 using System.Collections.Generic;
 using System.Data.Common;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using Paramore.Brighter.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Paramore.Brighter.BoxProvisioning;
 
@@ -52,11 +53,7 @@ public abstract class SqlBoxProvisioner<TConnection, TTransaction>
     where TConnection : DbConnection
     where TTransaction : DbTransaction
 {
-    // Static logger keeps the ctor surface unchanged across the 8 concrete provisioners; only
-    // exercised by the pre-lock-hint failure swallow below.
-    private static readonly ILogger s_logger =
-        ApplicationLogging.CreateLogger<SqlBoxProvisioner<TConnection, TTransaction>>();
-
+    private readonly ILogger _logger;
     private readonly IAmAVersionDetectingMigrationHelper<TConnection, TTransaction> _detectionHelper;
     private readonly IAmABoxMigrationCatalog _catalog;
     private readonly IAmABoxPayloadModeValidator<TConnection> _payloadValidator;
@@ -64,9 +61,12 @@ public abstract class SqlBoxProvisioner<TConnection, TTransaction>
     private readonly IAmABoxMigrationRunner _migrationRunner;
 
     /// <summary>
-    /// Initialises the base. Derived classes forward their 5-arg ctor plus the per-derivation
-    /// <see cref="BoxProvisioning.BoxType"/> value to this ctor.
+    /// Initialises the provisioner with logging disabled.
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// Thrown when <paramref name="boxType"/> is neither <see cref="BoxProvisioning.BoxType.Outbox"/> nor
+    /// <see cref="BoxProvisioning.BoxType.Inbox"/>, the only tables this provisioner knows how to name and provision.
+    /// </exception>
     protected SqlBoxProvisioner(
         IAmAVersionDetectingMigrationHelper<TConnection, TTransaction> detectionHelper,
         IAmABoxMigrationCatalog catalog,
@@ -74,14 +74,37 @@ public abstract class SqlBoxProvisioner<TConnection, TTransaction>
         IAmARelationalDatabaseConfiguration configuration,
         IAmABoxMigrationRunner migrationRunner,
         BoxType boxType)
+        : this(detectionHelper, catalog, payloadValidator, configuration, migrationRunner, boxType, logger: null)
+    {
+    }
+
+    /// <summary>
+    /// Initialises the provisioner with an optional logger for pre-lock detection failures.
+    /// </summary>
+    protected SqlBoxProvisioner(
+        IAmAVersionDetectingMigrationHelper<TConnection, TTransaction> detectionHelper,
+        IAmABoxMigrationCatalog catalog,
+        IAmABoxPayloadModeValidator<TConnection> payloadValidator,
+        IAmARelationalDatabaseConfiguration configuration,
+        IAmABoxMigrationRunner migrationRunner,
+        BoxType boxType,
+        ILogger? logger = null)
     {
         _detectionHelper = detectionHelper;
         _catalog = catalog;
         _payloadValidator = payloadValidator;
         _configuration = configuration;
         _migrationRunner = migrationRunner;
-        BoxType = boxType;
+        BoxType = RequireOutboxOrInbox(boxType);
+        _logger = logger ?? NullLogger.Instance;
     }
+
+    private static BoxType RequireOutboxOrInbox(BoxType boxType) => boxType switch
+    {
+        BoxType.Outbox or BoxType.Inbox => boxType,
+        _ => throw new ArgumentOutOfRangeException(
+            nameof(boxType), boxType, "SqlBoxProvisioner provisions an outbox or an inbox table only")
+    };
 
     /// <inheritdoc />
     public BoxType BoxType { get; }
@@ -183,7 +206,7 @@ public abstract class SqlBoxProvisioner<TConnection, TTransaction>
         }
         catch (DbException ex)
         {
-            s_logger.LogDebug(ex,
+            _logger.LogDebug(ex,
                 "Pre-lock historyExists hint for '{Schema}.{Table}' unavailable; deferring to the runner's under-lock authoritative detection.",
                 EffectiveSchemaName, BoxTableName);
             return false;
@@ -199,7 +222,7 @@ public abstract class SqlBoxProvisioner<TConnection, TTransaction>
         }
         catch (DbException ex)
         {
-            s_logger.LogDebug(ex,
+            _logger.LogDebug(ex,
                 "Pre-lock maxVersion hint for '{Schema}.{Table}' unavailable; deferring to the runner's under-lock authoritative detection.",
                 EffectiveSchemaName, BoxTableName);
             return 0;

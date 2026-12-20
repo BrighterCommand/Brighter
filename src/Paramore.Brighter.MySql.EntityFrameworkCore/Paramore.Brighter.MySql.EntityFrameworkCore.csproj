@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <Description>Entity Framework Core integration for MySQL provider in Paramore.Brighter Command Processor. Provides connection and transaction providers to obtain MySQL connections from Entity Framework Core DbContext.</Description>
-    <TargetFrameworks>$(BrighterNetNineEarlierTargetFrameworks)</TargetFrameworks>
+    <TargetFrameworks>$(BrighterCoreTargetFrameworks)</TargetFrameworks>
     <Authors>Ian Cooper</Authors>
     <Nullable>enable</Nullable>
     <PackageTags>MySQL;Entity Framework Core;EF Core;Database;Connection Provider;Transaction;Command;Event;Command Processor;Brighter</PackageTags>
@@ -13,8 +13,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.EntityFrameworkCore"/>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational"/>
+    <!-- Pomelo.EntityFrameworkCore.MySql 9.0.0 is built against EF Core 9; remove the overrides when it supports EF Core 10 -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore" VersionOverride="9.0.23"/>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" VersionOverride="9.0.23"/>
     <PackageReference Include="Pomelo.EntityFrameworkCore.MySql"/>
   </ItemGroup>
 

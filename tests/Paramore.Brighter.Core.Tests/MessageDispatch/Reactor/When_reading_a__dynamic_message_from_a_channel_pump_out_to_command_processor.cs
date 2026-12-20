@@ -48,7 +48,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
                             _ => throw new ArgumentException($"No type mapping found for message with type {message.Header.Type}", nameof(message)),
                        }, 
                     messagerMapperRegistry, new EmptyMessageTransformerFactory(), new InMemoryRequestContextFactory(), _channel) 
-                { Channel = _channel, TimeOut = TimeSpan.FromMilliseconds(5000) };
+                { Channel = _channel, TimeOut = TimeSpan.FromMilliseconds(5000), EmptyChannelDelay = TimeSpan.FromMilliseconds(10) };
         }
 
         [Fact]

@@ -25,6 +25,8 @@ THE SOFTWARE. */
 
 using System;
 
+using SqsMessage = Amazon.SQS.Model.Message;
+
 namespace Paramore.Brighter.MessagingGateway.AWSSQS;
 
 /// <summary>
@@ -36,6 +38,21 @@ namespace Paramore.Brighter.MessagingGateway.AWSSQS;
 /// </summary>
 public class SqsSubscription : Subscription, IUseBrighterDeadLetterSupport, IUseBrighterInvalidMessageSupport, IAmADeliveryCountingSubscription
 {
+    /// <summary>Converts an <see cref="Amazon.SQS.Model.Message"/> to a Brighter <see cref="Message"/> before Brighter applies the subscription rules.</summary>
+    /// <value>A delegate returning the decoded <see cref="Message"/>, or <see langword="null"/> to let the gateway read the delivery directly.</value>
+    public Func<SqsMessage, Message>? MapFromWire { get; set; }
+
+    /// <inheritdoc />
+    public override WireMessageMapping? WireMapping
+    {
+        get => base.WireMapping;
+        set
+        {
+            AwsWireAttributes.Validate(value);
+            base.WireMapping = value;
+        }
+    }
+
     /// <inheritdoc />
     public override Type ChannelFactoryType => typeof(ChannelFactory);
 
@@ -158,8 +175,10 @@ public class SqsSubscription : Subscription, IUseBrighterDeadLetterSupport, IUse
         QueueAttributes = queueAttributes ?? SqsAttributes.Empty;
         TopicAttributes = topicAttributes ?? SnsAttributes.Empty;
 
-        if (channelType == ChannelType.PubSub && QueueAttributes.Type != TopicAttributes.Type)
-            throw new InvalidOperationException(" For PubSub channels, you must set both queue and topic attribute to the same Type (default Standard)");
+        // SNS can deliver from a FIFO topic to a Standard queue (the queue then gives best-effort ordering and
+        // at-least-once delivery), but it cannot deliver from a Standard topic to a FIFO queue.
+        if (channelType == ChannelType.PubSub && TopicAttributes.Type == SqsType.Standard && QueueAttributes.Type == SqsType.Fifo)
+            throw new InvalidOperationException("For PubSub channels, a FIFO queue must subscribe to a FIFO topic; set the topic attribute Type to Fifo");
 
         ChannelType = channelType;
         FindTopicBy = findTopicBy;

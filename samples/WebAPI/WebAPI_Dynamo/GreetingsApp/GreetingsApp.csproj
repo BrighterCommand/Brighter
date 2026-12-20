@@ -5,14 +5,13 @@
     </PropertyGroup>
 
     <ItemGroup>
-      <ProjectReference Include="..\..\..\..\src\Paramore.Brighter.DynamoDb\Paramore.Brighter.DynamoDb.csproj" />
+      <ProjectReference Include="..\..\..\..\src\Paramore.Brighter.DynamoDb.V4\Paramore.Brighter.DynamoDb.V4.csproj" />
       <ProjectReference Include="..\..\..\..\src\Paramore.Brighter\Paramore.Brighter.csproj" />
     </ItemGroup>
 
     <ItemGroup>
       <PackageReference Include="Paramore.Darker" />
-      <PackageReference Include="Paramore.Darker.Policies" />
-      <PackageReference Include="Paramore.Darker.QueryLogging" />
+      <PackageReference Include="Paramore.Darker.Extensions.DependencyInjection" />
       <PackageReference Include="Polly.Contrib.WaitAndRetry" />
     </ItemGroup>
 

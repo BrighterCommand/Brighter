@@ -87,6 +87,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
             span?.AddTag("db.response.returned_rows", messages.Count);
             return messages;
         }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
+        }
         finally
         {
             Tracer?.EndSpan(span);
@@ -141,6 +146,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
             span?.AddTag("db.response.returned_rows", messages.Count);
             return messages;
         }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
+        }
         finally
         {
             Tracer?.EndSpan(span);
@@ -168,6 +178,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
                     Builders<OutboxMessage>.Filter.Eq(x => x.Dispatched, null),
                     cancellationToken: cancellationToken)
                 .ConfigureAwait(ContinueOnCapturedContext);
+        }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
         }
         finally
         {
@@ -218,12 +233,14 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
                     .ConfigureAwait(ContinueOnCapturedContext);
             }
         }
-        catch (MongoWriteException e)
+        catch (MongoWriteException e) when (e.WriteError.Category == ServerErrorCategory.DuplicateKey)
         {
-            if (e.WriteError.Category != ServerErrorCategory.DuplicateKey)
-            {
-                throw;
-            }
+            return;
+        }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
         }
         finally
         {
@@ -272,6 +289,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
                     .ConfigureAwait(ContinueOnCapturedContext);
             }
         }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
+        }
         finally
         {
             Tracer?.EndSpan(span);
@@ -302,6 +324,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
         {
             var filter = Builders<OutboxMessage>.Filter.In(x => x.MessageId, messageIds.Select(id => id.Value));
             await Collection.DeleteManyAsync(filter, cancellationToken).ConfigureAwait(ContinueOnCapturedContext);
+        }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
         }
         finally
         {
@@ -351,6 +378,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
             span?.AddTag("db.response.returned_rows", messages.Count);
             return messages;
         }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
+        }
         finally
         {
             Tracer?.EndSpan(span);
@@ -390,6 +422,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
 
             return first == null ? new Message() : first.ConvertToMessage();
         }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
+        }
         finally
         {
             Tracer?.EndSpan(span);
@@ -423,6 +460,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
 
             await Collection.UpdateOneAsync(filter, update, cancellationToken: cancellationToken)
                 .ConfigureAwait(ContinueOnCapturedContext);
+        }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
         }
         finally
         {
@@ -461,6 +503,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
             await Collection.UpdateManyAsync(filter, update, cancellationToken: cancellationToken)
                 .ConfigureAwait(ContinueOnCapturedContext);
         }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
+        }
         finally
         {
             Tracer?.EndSpan(span);
@@ -468,6 +515,9 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentException">
+    /// The <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/> entry of <paramref name="args"/> has more than one topic.
+    /// </exception>
     public async Task<IEnumerable<Message>> OutstandingMessagesAsync(
         TimeSpan dispatchedSince,
         RequestContext? requestContext,
@@ -486,7 +536,8 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
             options: Configuration.InstrumentationOptions);
         try
         {
-            var olderThan = Configuration.TimeProvider.GetLocalNow() - dispatchedSince;
+            var now = Configuration.TimeProvider.GetLocalNow();
+            var olderThan = now - dispatchedSince;
             
             var filter = Builders<OutboxMessage>.Filter.Eq(x => x.Dispatched, null);
             filter &= Builders<OutboxMessage>.Filter.Lt(x => x.TimeStamp, olderThan);
@@ -500,6 +551,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
             if (args != null && args.TryGetValue("Topic", out var topic))
             {
                 filter &= Builders<OutboxMessage>.Filter.Eq(x => x.Topic, topic);
+            }
+
+            if (!TryAddExpiryBounds(args, now.ToUniversalTime(), ref filter))
+            {
+                return [];
             }
 
             var cursor = await Collection.FindAsync(filter,
@@ -519,6 +575,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
 
             span?.AddTag("db.response.returned_rows", messages.Count);
             return messages;
+        }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
         }
         finally
         {
@@ -908,6 +969,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
             // The MongoDB store always supports causation tracking, so the replay is always performed.
             return true;
         }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
+        }
         finally
         {
             Tracer?.EndSpan(span);
@@ -920,6 +986,9 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
             : null;
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentException">
+    /// The <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/> entry of <paramref name="args"/> has more than one topic.
+    /// </exception>
     public IEnumerable<Message> OutstandingMessages(TimeSpan dispatchedSince, RequestContext? requestContext,
         int pageSize = 100,
         int pageNumber = 1,
@@ -935,7 +1004,8 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
             options: Configuration.InstrumentationOptions);
         try
         {
-            var olderThan = Configuration.TimeProvider.GetLocalNow() - dispatchedSince;
+            var now = Configuration.TimeProvider.GetLocalNow();
+            var olderThan = now - dispatchedSince;
             
             var filter = Builders<OutboxMessage>.Filter.Eq(x => x.Dispatched, null);
             filter &= Builders<OutboxMessage>.Filter.Lt(x => x.TimeStamp, olderThan);
@@ -949,6 +1019,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
             if (args != null && args.TryGetValue("Topic", out var topic))
             {
                 filter &= Builders<OutboxMessage>.Filter.Eq(x => x.Topic, topic);
+            }
+
+            if (!TryAddExpiryBounds(args, now.ToUniversalTime(), ref filter))
+            {
+                return [];
             }
 
             var cursor = Collection.FindSync(filter,
@@ -990,6 +1065,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
             span?.AddTag("db.response.returned_rows", 1);
             return checked((int)count);
         }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e);
+            throw;
+        }
         finally
         {
             Tracer?.EndSpan(span);
@@ -1013,6 +1093,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
                 .ConfigureAwait(ContinueOnCapturedContext);
             span?.AddTag("db.response.returned_rows", 1);
             return checked((int)count);
+        }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
         }
         finally
         {
@@ -1075,6 +1160,11 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
             span?.AddTag("db.response.returned_rows", counts.Count);
             return counts;
         }
+        catch (Exception e)
+        {
+            Tracer?.RecordException(span, e, cancellationToken);
+            throw;
+        }
         finally
         {
             Tracer?.EndSpan(span);
@@ -1093,4 +1183,40 @@ public class MongoDbOutbox : BaseMongoDb<OutboxMessage>, IAmAnOutboxAsync<Messag
                     nameof(dispatchedSinceByTopic));
         }
     }
+
+    // False when the page is empty without a query.
+    private static bool TryAddExpiryBounds(Dictionary<string, object>? args, DateTimeOffset now,
+        ref FilterDefinition<OutboxMessage> filter)
+    {
+        var onlyExpired = MaxAgesUnder(OutboxMaxAges.OnlyExpiredArgsKey, args);
+        if (onlyExpired?.ByTopic.Count > 1)
+            throw new ArgumentException($"The {OutboxMaxAges.OnlyExpiredArgsKey} entry accepts only one topic.", nameof(args));
+
+        var excluded = MaxAgesUnder(OutboxMaxAges.ExcludeExpiredArgsKey, args);
+        if (excluded is not null)
+        {
+            foreach (var expiredMessages in ExpiredMessagesOf(excluded, now))
+                filter &= !expiredMessages;
+        }
+
+        if (onlyExpired is null)
+            return true;
+
+        var onlyExpiredMessages = ExpiredMessagesOf(onlyExpired, now).SingleOrDefault();
+        if (onlyExpiredMessages is null)
+            return false;
+
+        filter &= onlyExpiredMessages;
+        return true;
+    }
+
+    // A max age that would put the cutoff before DateTimeOffset.MinValue expires nothing.
+    private static IEnumerable<FilterDefinition<OutboxMessage>> ExpiredMessagesOf(OutboxMaxAges maxAges, DateTimeOffset now) =>
+        maxAges.ByTopic
+            .Where(maxAge => maxAge.Value <= now - DateTimeOffset.MinValue)
+            .Select(maxAge => Builders<OutboxMessage>.Filter.Eq(x => x.Topic, maxAge.Key.Value)
+                & Builders<OutboxMessage>.Filter.Lt(x => x.TimeStamp, now - maxAge.Value));
+
+    private static OutboxMaxAges? MaxAgesUnder(string argsKey, Dictionary<string, object>? args) =>
+        args is not null && args.TryGetValue(argsKey, out var maxAges) ? maxAges as OutboxMaxAges : null;
 }

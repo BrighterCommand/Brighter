@@ -1,5 +1,12 @@
 {
   "Namespace": "Paramore.Brighter.DynamoDB.Tests",
+  "Inbox": {
+    "InboxProvider": "DynamoDBInboxProvider",
+    "InboxProviderAsync": "DynamoDBInboxProvider",
+    "Category": "DynamoDB",
+    "CollectionName": "DynamoDBInbox",
+    "Prefix": "DynamoDB"
+  },
   "Outbox": {
     "Transaction": "Amazon.DynamoDBv2.Model.TransactWriteItemsRequest",
     "OutboxProvider": "Paramore.Brighter.DynamoDB.Tests.Outbox.DynamoDBOutboxProvider",
@@ -9,5 +16,11 @@
     "OutstandingCountReadConsistencyTimeoutInMilliseconds": 10000,
     "OutstandingCountBelowScanConcurrency": true,
     "SupportsTopicCounting": true
+  },
+  "TrippedTopicStore": {
+    "StoreType": "Paramore.Brighter.Outbox.DynamoDB.DynamoDbTrippedTopicStore",
+    "StoreProvider": "Paramore.Brighter.DynamoDB.Tests.CircuitBreaker.DynamoDbTrippedTopicStoreProvider",
+    "Category": "DynamoDB",
+    "CollectionName": "DynamoDB"
   }
 }
