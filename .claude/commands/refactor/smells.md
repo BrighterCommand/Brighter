@@ -129,7 +129,7 @@ person to change this code:
 ```
 ## Code smells in <scope>
 
-### 1. Feature Envy — `src/Paramore.Brighter/Foo.cs:42-61`
+### 1. Feature Envy — `src/Acme.Shop/Foo.cs:42-61`
 **Evidence**: `Foo.Calculate` reads five properties of `Bar` and none of its own.
 **Refactoring**: Move Function — move `Calculate` to `Bar`.
 **Kind**: structural | public API change

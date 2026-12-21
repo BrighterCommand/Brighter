@@ -71,7 +71,7 @@ Running unattended changes *who reviews when*. It changes nothing else. Every ta
   generated tests pass on first run by design (see the dispatch table). Neither is ever
   `ALREADY_COMPLETE`; a characterisation test is never dropped and never rewritten.
 - **Runs the full regression suite** for the affected project(s), not just the new test's own
-  `--filter`.
+  filtered run.
 - **Produces two commits** — a `feat:`/`test:`/`fix:`/`refactor:` commit for the change, then a
   separate `docs:` commit ticking the task off in `tasks.md`.
 - **Obeys every standing test-authoring convention** in [.agent_instructions/testing.md](../../../.agent_instructions/testing.md): naming, test doubles, and the
@@ -149,7 +149,7 @@ Then STOP immediately. On `DOWNSHIFTED`, also print the next unchecked task and 
 Resolve the route first, before reading anything else. `{command}` is `/spec:ralph-implement`.
 
 <!-- routing-text:route-instructions:begin -->
-Run `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --current`. If the exit status is not `0`, or standard output has no line beginning `route-report: `, or the JSON after that prefix on the last such line does not parse, stop. Print `{command} could not run the route resolver (.claude/commands/spec/resolve_route.cs): {state}. This is a tooling fault, not a fault in the spec — re-run after restoring the script.` Create or modify no file. Otherwise hold that JSON object as the route report. If `stop` is not `null`, print `stop.message` and stop, creating or modifying no file.
+Run `dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/ --current`. If the exit status is not `0`, or standard output has no line beginning `route-report: `, or the JSON after that prefix on the last such line does not parse, stop. Print `{command} could not run the route resolver (.agents/crave/scripts/spec/resolve_route.cs): {state}. This is a tooling fault, not a fault in the spec — re-run after restoring the script.` Create or modify no file. Otherwise hold that JSON object as the route report. If `stop` is not `null`, print `stop.message` and stop, creating or modifying no file.
 <!-- routing-text:route-instructions:end -->
 
 The active specification directory is the report's `spec`. Never read the approval marker files
@@ -192,9 +192,9 @@ project's `/refactor:tidy-first` vocabulary and the `STRUCTURAL` label mean the 
 | **Characterisation** | `CHARACTERISE` | A test for behaviour an earlier task may already deliver (one task per acceptance criterion makes these unavoidable). Every test file the task names must be **observed RED** — either on first run, or under the task's **named RED mutation**. For each test file that passes on first run: apply the named mutation (a temporary change to *production* code, never to the test), confirm the test fails **on the assertion the task names** (not a compile error or an unrelated exception), **revert the mutation**, confirm green. If a test file fails on first run, the behaviour is missing: continue as Behavioural for that file, using the task's implementation notes. **Never revise the test and never return `ALREADY_COMPLETE`.** If a green-on-arrival file has no named mutation, or the mutation does not produce the named failure, return `FAILED`. Returns `CHARACTERISED` when no production code was kept, `GREEN` otherwise. |
 | **Generated** | `GENERATE` | The test files are rendered by a generator and must **never** be hand-written. Run the generator exactly as the task says, build, run the generated tests and the task's named audit, and return the generated files under `TEST_FILES` with `STATUS: GREEN` (commit as `test:`). Never `ALREADY_COMPLETE` — generated files passing on first run is the expected case, and they must still be committed. If the generated tests fail, return `FAILED`. |
 | **Documentation** | `DOC`, `DOCS`, `DOCUMENT` | No test. Delegate the edit; commit as `docs:`. That is the change commit for the task — the checkbox tick still gets its own second commit. |
-| **Scaffolding** | `SETUP` | Project/config/package scaffolding. No test, but `dotnet build` of the affected project(s) MUST succeed. Commit as `chore:`. |
+| **Scaffolding** | `SETUP` | Project/config/package scaffolding. No test, but the build of the affected project(s) (`.agent_instructions/build_and_development.md` § *Building the Solution*) MUST succeed. Commit as `chore:`. |
 | **Checkpoint** | `VERIFY`, `VALIDATION` | Run the checks the task names and report. A checkpoint asserts the state is already correct, so it should need **no** source change: if it passes, tick it with the `docs:` bookkeeping commit alone. If it fails, or would require a change to pass, mark `- [!]` with the failure — do not "fix" it here, because whatever it caught belongs to some other task. |
-| **Project** | `PROJECT` | The tag `/spec:tasks` requires for work that is not a feature test: phase verification, environment checks, project setup. Handle it by what the task asks for. **Verification or check** ("verification", "Check that ...", "Confirm ..."): run the checks the task names, with no source change; if they pass, tick it with the `docs:` bookkeeping commit alone, and put what was observed (versions, counts, outcomes) in that commit's body when the task asks to record it. **Setup** (the task asks for project, config or package changes): as Scaffolding, `dotnet build` of the affected project(s) MUST succeed, commit as `chore:`. If a check fails, would need a source change to pass, or the task is a mix you cannot classify, mark `- [!]` with the failure or `RALPH-SKIPPED: PROJECT task needs a decision` — never "fix" it here, because whatever it caught belongs to some other task. A verification that finds a fixable gap (a missing test category, say) is `- [!]` too: the fix is for a person to approve. |
+| **Project** | `PROJECT` | The tag `/spec:tasks` requires for work that is not a feature test: phase verification, environment checks, project setup. Handle it by what the task asks for. **Verification or check** ("verification", "Check that ...", "Confirm ..."): run the checks the task names, with no source change; if they pass, tick it with the `docs:` bookkeeping commit alone, and put what was observed (versions, counts, outcomes) in that commit's body when the task asks to record it. **Setup** (the task asks for project, config or package changes): as Scaffolding, the build of the affected project(s) MUST succeed, commit as `chore:`. If a check fails, would need a source change to pass, or the task is a mix you cannot classify, mark `- [!]` with the failure or `RALPH-SKIPPED: PROJECT task needs a decision` — never "fix" it here, because whatever it caught belongs to some other task. A verification that finds a fixable gap (a missing test category, say) is `- [!]` too: the fix is for a person to approve. |
 | **Anything else** | free prose, unlabelled | Do **not** guess: mark `- [!]` with `RALPH-SKIPPED: unrecognised task shape, needs /spec:implement`, commit the marker, and continue. An unattended loop should skip what it does not understand, not improvise. |
 
 These labels were taken from the ~750 tasks currently in `specs/`. If you meet a label that is not
@@ -231,12 +231,23 @@ prompt MUST include:
    with an instruction to **read them before writing code**.
 3. The **verify command(s)** to use. If the task text states its own commands (a `GENERATE` task
    does), pass those. Otherwise `tasks.md` tasks name a test location and test file(s) but not a
-   filter command — derive **one per test file the task names** and state them explicitly:
-   `dotnet test {test project from the task's test location} --filter "FullyQualifiedName~{test method name}"`
-4. The cycle instructions, code-style rules, and hard constraints below — and, for a
+   filter command — derive **one per test file the task names** and state them explicitly, from
+   the command `.agent_instructions/build_and_development.md` § *Running Tests* gives for running
+   one test, applied to the test project from the task's test location and the test method name.
+4. If the task has a `` **USE COMMAND**: `/a:b …` `` line, an instruction to **load that skill before
+   anything else** and follow it, invoked from `/spec:ralph-implement` and so in `review-after`.
+   Render it for the agent that runs the sub-agent:
+
+   - Claude Code: the Skill tool, with skill `a:b` (for example `tdd:test-first`) and the rest of
+     the line as its arguments.
+   - OpenCode: its `skill` tool, on skill `a-b` (for example `tdd-test-first`).
+   - Codex: `$a-b` (for example `$tdd-test-first`).
+   - Any agent, if loading fails: read the skill's file directly (`.claude/commands/<a>/<b>.md`).
+
+5. The cycle instructions, code-style rules, and hard constraints below — and, for a
    `CHARACTERISE` or `GENERATE` task, the matching **shape cycle** below, which takes precedence
    over the plain RED rules where they differ.
-5. The required return format below.
+6. The required return format below.
 
 The sub-agent runs unattended — it has full tool access (Read, Write, Edit, Glob, Grep,
 Bash) and DOES write the test and implementation source files. It just must not commit,
@@ -269,8 +280,8 @@ from conversation.
   No comments inside method bodies — extract a method to express intent; no issue/spec
   references, history or notes to a reviewer (`documentation.md` § *Comments in Code*).
 - Run the verify command and confirm the test **PASSES**.
-- Run the **full suite** for the affected project(s) — `dotnet test {project}`, not just the
-  filter — to catch regressions. If a regression appears, fix it before finishing.
+- Run the **full suite** for the affected project(s) — the command `.agent_instructions/build_and_development.md` gives for one
+  project's tests, not just the filtered run — to catch regressions. If a regression appears, fix it before finishing.
 
 🔵 **REFACTOR — Improve the Design**
 - Tidy First: structural changes only, no behavior changes. Keep methods small and focused;
@@ -440,7 +451,7 @@ there, rely on `RED_EVIDENCE`'s "reverted; re-run green" and the full-suite run,
    anything), the path list is empty — **skip this checkout entirely** (a bare
    `git checkout --` errors with "Nothing specified") and just commit the failure marker.
    Only KEEP the partial edits (and add them to the marker commit) if BOTH hold:
-   `dotnet build` of the affected project[s] succeeds, AND the edits are confined to the
+   the build of the affected project[s] succeeds, AND the edits are confined to the
    reported `TEST_FILES`/`IMPL_FILES` (no stray changes elsewhere). If either is in doubt,
    discard.
 4. Count it toward the run count and proceed to the next task — do NOT get stuck.

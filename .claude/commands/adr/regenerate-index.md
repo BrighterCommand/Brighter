@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(awk:*), Bash(dotnet run .claude/commands/adr/adr_tags.cs:*)
+allowed-tools: Bash(awk:*), Bash(dotnet run .agents/crave/scripts/adr/adr_tags.cs:*)
 description: Regenerate the derived ADR index docs/adr/index.md (a sub-flow command of the design approval)
 argument-hint: [questions|actions] ["{spec}" {step} {artefacts} [--select {word}]... [--answer {key}={value}]...]
 ---
@@ -36,7 +36,7 @@ Then check every ADR's tags against the controlled vocabulary in
 `.agent_instructions/adr_frontmatter.md`:
 
 ```bash
-dotnet run .claude/commands/adr/adr_tags.cs
+dotnet run .agents/crave/scripts/adr/adr_tags.cs
 ```
 
 If it exits 1, show its `!` lines as a warning: those ADRs use a tag outside the vocabulary, or the

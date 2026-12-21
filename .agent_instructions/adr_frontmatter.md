@@ -126,7 +126,7 @@ If no tag fits, propose an addition to the project's list rather than inventing 
 
 List tags as lines of backticked tags separated by commas, under a bold group name.
 `/adr:regenerate-index` and `write_adr_metadata` check every ADR's tags against these lines with
-`dotnet run .claude/commands/adr/adr_tags.cs`.
+`dotnet run .agents/crave/scripts/adr/adr_tags.cs`.
 <!-- crave:end tag-rules -->
 
 <!-- crave:begin tag-core -->

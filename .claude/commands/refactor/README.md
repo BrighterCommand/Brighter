@@ -1,6 +1,6 @@
 # Refactoring Commands
 
-This directory contains Claude Code commands for safe, disciplined refactoring following Brighter's code style principles.
+This directory contains Claude Code commands for safe, disciplined refactoring following the project's code style principles.
 
 ## Commands
 
@@ -12,7 +12,7 @@ Implements Kent Beck's "Tidy First" methodology by separating structural changes
 
 **Usage:**
 ```bash
-/refactor:tidy-first optimize the message processing in KafkaConsumer
+/refactor:tidy-first optimize the message processing in OrderConsumer
 ```
 
 ### `/refactor:smells [base-ref | base..head | path...]`
@@ -20,7 +20,7 @@ Implements Kent Beck's "Tidy First" methodology by separating structural changes
 An opt-in review, run after a unit of work completes (a task, a spec section, or a branch) and its
 tests are green, that looks for Martin Fowler's code smells (*Refactoring*, 2nd ed.) in the changed
 code — for example Long Function, Feature Envy, Data Clumps, Primitive Obsession, Shotgun Surgery,
-Speculative Generality and Message Chains — calibrated against Brighter's design principles.
+Speculative Generality and Message Chains — calibrated against the project's design principles.
 
 **Purpose**: Turn "this could be tidier" into scheduled, named refactorings. Each finding gives the
 smell, its location and evidence, and the refactoring from Fowler's catalogue that removes it, and is
@@ -34,7 +34,7 @@ marked `structural` (a `/refactor:tidy-first` job) or `public API change` (needs
 /refactor:smells                 # current branch vs master, plus uncommitted changes
 /refactor:smells HEAD~3          # changes since a ref
 /refactor:smells abc123^1..abc123  # changes between two refs, e.g. a merged PR's merge commit
-/refactor:smells src/Paramore.Brighter/CommandProcessor.cs
+/refactor:smells src/Acme.Shop/CommandProcessor.cs
 ```
 
 ### `/refactor:tidy-comments [base-ref | base..head | path...]`
@@ -70,8 +70,8 @@ Two file-based helpers sit beside the skill, each with a sibling test script
 ```bash
 /refactor:tidy-comments                 # comments this branch added or changed
 /refactor:tidy-comments HEAD~3          # comments changed since a ref
-/refactor:tidy-comments src/Paramore.Brighter/CommandProcessor.cs  # every comment in a file with no changes
-/refactor:tidy-comments 83e0e5e47^1..83e0e5e47 src/Paramore.Brighter.BoxProvisioning  # one slice of a merged range
+/refactor:tidy-comments src/Acme.Shop/CommandProcessor.cs  # every comment in a file with no changes
+/refactor:tidy-comments 83e0e5e47^1..83e0e5e47 src/Acme.Shop.BoxProvisioning  # one slice of a merged range
 ```
 
 ## The Core Principle
@@ -155,9 +155,9 @@ Shows both commits and suggests next steps
 ## Example: Optimizing Message Processing
 
 ```bash
-$ /refactor:tidy-first optimize the message processing in KafkaConsumer
+$ /refactor:tidy-first optimize the message processing in OrderConsumer
 
-Analyzing KafkaConsumer.cs...
+Analyzing OrderConsumer.cs...
 
 I've identified these changes:
 
@@ -301,7 +301,7 @@ Format: `refactor: [brief description]`
 
 Examples:
 - `refactor: extract method to simplify error handling`
-- `refactor: rename variables for clarity in KafkaConsumer`
+- `refactor: rename variables for clarity in OrderConsumer`
 - `refactor: reduce nesting in message processing loop`
 - `refactor: convert magic numbers to named constants`
 
@@ -318,18 +318,13 @@ Types and examples:
 ## Validation Strategy
 
 **Structural validation:**
-```bash
-# All existing tests must pass
-dotnet test
-
-# No new tests needed (behavior unchanged)
-# If tests fail, you broke behavior - fix it
-```
+All existing tests must pass, run with the command `.agent_instructions/build_and_development.md`
+§ *Running Tests* gives for all tests. No new tests are needed (behaviour is unchanged). If a test
+fails, you broke behaviour: fix it.
 
 **Behavioral validation:**
-```bash
-# Tests should pass with new behavior
-dotnet test
+```text
+# Tests should pass with new behavior (the full suite, as build_and_development.md runs it)
 
 # May need to write new tests for new functionality
 # Consider using /tdd:test-first for test-driven approach
@@ -351,7 +346,7 @@ dotnet test
 
 ## The modules flow
 
-The `refactor-modules` flow takes a proposed change to Brighter's module boundaries from a measured survey of the tree, through an evaluated suggestion and an approval gate, into the ordinary `design`, `tasks` and implementation steps, and then checks the finished change against the baseline it started from. Its seven `/refactor:modules-*` commands carry the spec along the route that `.claude/flows/refactor-modules.flow` defines.
+The `refactor-modules` flow takes a proposed change to a project's module boundaries from a measured survey of the tree, through an evaluated suggestion and an approval gate, into the ordinary `design`, `tasks` and implementation steps, and then checks the finished change against the baseline it started from. Its seven `/refactor:modules-*` commands carry the spec along the route that `.agents/crave/flows/refactor-modules.flow` defines.
 
 Every number the flow states comes from the measurement record; the commands judge, the script counts.
 
@@ -381,7 +376,7 @@ flowchart TD
 
 ### The slip
 
-Each run keeps its state in an ordinary spec directory, `specs/NNNN-modules-{slug}/`, which carries a `.flow` slip for the flow `refactor-modules`. The flow is defined once, in `.claude/flows/refactor-modules.flow`:
+Each run keeps its state in an ordinary spec directory, `specs/NNNN-modules-{slug}/`, which carries a `.flow` slip for the flow `refactor-modules`. The flow is defined once, in `.agents/crave/flows/refactor-modules.flow`:
 
 | Step | Kind | Producer | Artefacts | Marker | Marker-writer |
 | --- | --- | --- | --- | --- | --- |
@@ -397,7 +392,7 @@ hand-off: /spec:implement
 detour: /refactor:modules-check @ hand-off -> hand-off
 ```
 
-`evaluation` is a flow-specific artefact kind, so `.claude/flows/approvals.md` gains the row `| evaluation | (empty) |`: approving an evaluation runs no sub-flow. Past `tasks.md` the existing commands work unchanged: `/spec:approve`, `/spec:review`, `/spec:implement`, `/spec:ralph-implement`, `/spec:gear`, `/spec:status` and `/spec:show-me`.
+`evaluation` is a flow-specific artefact kind, so `.agents/crave/flows/approvals.md` gains the row `| evaluation | (empty) |`: approving an evaluation runs no sub-flow. Past `tasks.md` the existing commands work unchanged: `/spec:approve`, `/spec:review`, `/spec:implement`, `/spec:ralph-implement`, `/spec:gear`, `/spec:status` and `/spec:show-me`.
 
 ### The flow check
 
@@ -432,13 +427,13 @@ Each of `/refactor:modules-evaluate`, `/refactor:modules-approve`, `/refactor:mo
 1. When `{out}` lies under `.work/modules/`, prepare the working directory before the script runs:
    1. `mkdir -p .work/modules`
    2. If `test -f .work/.gitignore` fails, write `.work/.gitignore` holding the single line `*`. An existing `.work/.gitignore` is left as it is.
-2. Run `dotnet run .claude/commands/refactor/modules_measure.cs -- --root . --out {out}` from the repository root.
+2. Run `dotnet run .agents/crave/scripts/refactor/modules_measure.cs -- --root . --out {out}` from the repository root.
 3. Map the outcome:
    - Exit `0`: read the record with Grep, one entry per line.
    - Exit `3`: print `No src modules found: ./src/*/*.csproj matched nothing.` and stop.
    - Any other exit, or a record that does not parse: print the following and stop, with `{command}` the command's name and `{outcome}` as below:
 
-`{command} could not run the measurement script (.claude/commands/refactor/modules_measure.cs): {outcome}. This is a tooling fault, not a fault in the tree — re-run after restoring the script or the .NET SDK.`
+`{command} could not run the measurement script (.agents/crave/scripts/refactor/modules_measure.cs): {outcome}. This is a tooling fault, not a fault in the tree — re-run after restoring the script or the .NET SDK.`
 
 4. `{outcome}` is `usage error` for `2`, `internal fault` for `70`, `record does not parse` for an unreadable record, and `exited {n}` otherwise, including `127` for a missing `dotnet`.
 5. Every `{out}` is a literal relative path, so the command text matches the allow-list entry with no variable to expand.
@@ -468,9 +463,9 @@ Each of `/refactor:modules-evaluate`, `/refactor:modules-approve`, `/refactor:mo
 
 These conventions bind every section:
 
-- **Names.** Every module name and type identity is a code span that holds the name exactly as the record spells it. An identity with a backtick uses a double-backtick span with one padding space, for example ``` `` Paramore.Brighter.OutboxProducerMediator`2 `` ```. A reader takes the span's content without the padding. A name is never abbreviated, so `Paramore.Brighter.Extensions.DependencyInjection` is always written in full. Card headings are the one exception: they hold the bare module name.
+- **Names.** Every module name and type identity is a code span that holds the name exactly as the record spells it. An identity with a backtick uses a double-backtick span with one padding space, for example ``` `` Acme.Shop.OutboxProducerMediator`2 `` ```. A reader takes the span's content without the padding. A name is never abbreviated, so `Acme.Shop.Extensions.DependencyInjection` is always written in full. Card headings are the one exception: they hold the bare module name.
 - **Three empty words.** `none` means the field, list or table has no entries, and replaces the whole table on its own line. `—` in a table cell means that the column does not apply to that row's kind. `absent` means the record holds no entry for the subject.
-- **Citations.** A source citation is a code span of a repository-relative path with a line or range, for example `` `src/Paramore.Brighter/CommandProcessorBuilder.cs:82` ``. A record citation is a code span of `baseline.json#` followed by the record array, the subject in brackets and the field, for example `` `baseline.json#modules[Paramore.Brighter.Extensions.DependencyInjection].ca` ``.
+- **Citations.** A source citation is a code span of a repository-relative path with a line or range, for example `` `src/Acme.Shop/CommandProcessorBuilder.cs:82` ``. A record citation is a code span of `baseline.json#` followed by the record array, the subject in brackets and the field, for example `` `baseline.json#modules[Acme.Shop.Extensions.DependencyInjection].ca` ``.
 - **The judgement line.** `## Dependencies`, `## Public API impact`, `## Tests that pin implementation`, `## Module cards` and `## Verdict` each open with this line, and no other section carries it:
 
 ```markdown
@@ -486,10 +481,10 @@ These conventions bind every section:
 #### `## Suggestion`
 
 ```markdown
-- **Statement**: Remove the ProjectReference to Paramore.Brighter.Extensions.DependencyInjection from the six outbox modules that do not use it.
+- **Statement**: Remove the ProjectReference to Acme.Shop.Extensions.DependencyInjection from the six outbox modules that do not use it.
 - **Kind**: spurious-reference
 - **Source**: free text
-- **Modules**: `Paramore.Brighter.Outbox.MsSql` (origin, existing); `Paramore.Brighter.Outbox.MySql` (origin, existing); `Paramore.Brighter.Outbox.PostgreSql` (origin, existing); `Paramore.Brighter.Outbox.Sqlite` (origin, existing); `Paramore.Brighter.Outbox.DynamoDB` (origin, existing); `Paramore.Brighter.Outbox.DynamoDB.V4` (origin, existing); `Paramore.Brighter.Extensions.DependencyInjection` (affected, existing)
+- **Modules**: `Acme.Shop.Outbox.MsSql` (origin, existing); `Acme.Shop.Outbox.MySql` (origin, existing); `Acme.Shop.Outbox.PostgreSql` (origin, existing); `Acme.Shop.Outbox.Sqlite` (origin, existing); `Acme.Shop.Outbox.DynamoDB` (origin, existing); `Acme.Shop.Outbox.DynamoDB.V4` (origin, existing); `Acme.Shop.Extensions.DependencyInjection` (affected, existing)
 - **Decision hidden**: Unstated — evaluate must propose one
 - **Evidence**: none
 ```
@@ -511,12 +506,12 @@ This is the **field form** of a suggestion. `suggestion.md` holds its fields in 
 
 | Module | Ce | Ca | Ca_tests | I | public | internal | % public |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `Paramore.Brighter.Extensions.DependencyInjection` | {ce} | 16 | {ca_tests} | {i} | {public} | {internal} | {percent_public} |
-| `Paramore.Brighter.Outbox.MsSql` | 3 | {ca} | {ca_tests} | {i} | {public} | {internal} | {percent_public} |
+| `Acme.Shop.Extensions.DependencyInjection` | {ce} | 16 | {ca_tests} | {i} | {public} | {internal} | {percent_public} |
+| `Acme.Shop.Outbox.MsSql` | 3 | {ca} | {ca_tests} | {i} | {public} | {internal} | {percent_public} |
 
 | Type | Module | hooks | test-constructions |
 | --- | --- | --- | --- |
-| `Paramore.Brighter.RelationDatabaseOutbox` | `Paramore.Brighter` | 73 | {count} |
+| `Acme.Shop.RelationDatabaseOutbox` | `Acme.Shop` | 73 | {count} |
 
 | edges | CT | cycles | InternalsVisibleTo | graph faults |
 | --- | --- | --- | --- | --- |
@@ -543,10 +538,10 @@ The sub-agent computes the touched modules by the Definitions' rule. They are ea
 ```markdown
 | Kind | Subject | From | To | Change | Forwarded | Visibility | Marked |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| reference change | — | `Paramore.Brighter.Outbox.MsSql` | `Paramore.Brighter.Extensions.DependencyInjection` | removed | — | — | — |
-| type move | `Paramore.Brighter.FeatureSwitch.Providers.FluentConfigRegistry` | `Paramore.Brighter` | `Paramore.Brighter.FeatureSwitch` | moved | yes | public -> public | unmarked -> unmarked |
-| create | `Paramore.Brighter.FeatureSwitch` | — | — | created | — | — | — |
-| visibility/marker change | `Paramore.Brighter.AmbientScopeSuppression` | `Paramore.Brighter` | — | changed | — | public -> internal | unmarked -> marked |
+| reference change | — | `Acme.Shop.Outbox.MsSql` | `Acme.Shop.Extensions.DependencyInjection` | removed | — | — | — |
+| type move | `Acme.Shop.FeatureSwitch.Providers.FluentConfigRegistry` | `Acme.Shop` | `Acme.Shop.FeatureSwitch` | moved | yes | public -> public | unmarked -> unmarked |
+| create | `Acme.Shop.FeatureSwitch` | — | — | created | — | — | — |
+| visibility/marker change | `Acme.Shop.AmbientScopeSuppression` | `Acme.Shop` | — | changed | — | public -> internal | unmarked -> marked |
 
 - **Group expansion**: the JSON converter stacks — every public class in `baseline.json#types` of module `{module}` whose name ends in `JsonConverter`.
 - **Fault**: `{identity}` is listed in the Statement and is not in the baseline record.
@@ -577,11 +572,11 @@ The example rows come from three suggestions, so that it shows each kind. A real
 ```markdown
 *Judgement: …*
 
-### `Paramore.Brighter.FeatureSwitch.Providers.FluentConfigRegistry`
+### `Acme.Shop.FeatureSwitch.Providers.FluentConfigRegistry`
 
 | Direction | Type | Module after | Evidence |
 | --- | --- | --- | --- |
-| uses | `Paramore.Brighter.FeatureSwitch.IAmAFeatureSwitchRegistry` | `Paramore.Brighter` | `src/Paramore.Brighter/FeatureSwitch/Providers/FluentConfigRegistry.cs:30` |
+| uses | `Acme.Shop.FeatureSwitch.IAmAFeatureSwitchRegistry` | `Acme.Shop` | `src/Acme.Shop/FeatureSwitch/Providers/FluentConfigRegistry.cs:30` |
 
 **Reference removals**: none
 
@@ -593,7 +588,7 @@ The example rows come from three suggestions, so that it shows each kind. A real
 
 | Destination | Kind | Origin frameworks | Destination frameworks | Signing | Evidence | Finding |
 | --- | --- | --- | --- | --- | --- | --- |
-| `Paramore.Brighter.FeatureSwitch` | new | `$(BrighterTargetFrameworks)` | requirement: at least the origin's | requirement: `Brighter.snk`, as the origin | `src/Paramore.Brighter/Paramore.Brighter.csproj:5`, `src/Directory.Build.props:42`, `src/Directory.Build.props:16-18` | none |
+| `Acme.Shop.FeatureSwitch` | new | `$(ShopTargetFrameworks)` | requirement: at least the origin's | requirement: `Shop.snk`, as the origin | `src/Acme.Shop/Acme.Shop.csproj:5`, `src/Directory.Build.props:42`, `src/Directory.Build.props:16-18` | none |
 ```
 
 | Field | Form | Read by | Rule |
@@ -613,8 +608,8 @@ For an existing destination, the row compares the two project files' frameworks,
 
 | Subject | Change | Class | Baseline-marked | Evidence |
 | --- | --- | --- | --- | --- |
-| `Paramore.Brighter.AmbientScopeSuppression` | `[EditorBrowsable(EditorBrowsableState.Never)]` added | marking | no | `src/Paramore.Brighter/AmbientScopeSuppression.cs:55`, `baseline.json#types[Paramore.Brighter.AmbientScopeSuppression].marked` |
-| `Paramore.Brighter.AmbientScopeSuppression` | public -> internal | unmarked-break | no | `src/Paramore.Brighter/AmbientScopeSuppression.cs:55`, `baseline.json#types[Paramore.Brighter.AmbientScopeSuppression].visibility` |
+| `Acme.Shop.AmbientScopeSuppression` | `[EditorBrowsable(EditorBrowsableState.Never)]` added | marking | no | `src/Acme.Shop/AmbientScopeSuppression.cs:55`, `baseline.json#types[Acme.Shop.AmbientScopeSuppression].marked` |
+| `Acme.Shop.AmbientScopeSuppression` | public -> internal | unmarked-break | no | `src/Acme.Shop/AmbientScopeSuppression.cs:55`, `baseline.json#types[Acme.Shop.AmbientScopeSuppression].visibility` |
 ```
 
 | Field | Form | Read by | Rule |
@@ -635,14 +630,14 @@ The sub-agent finds impacts in two passes.
 ```markdown
 | Package | Reference | Change | Packable | Note |
 | --- | --- | --- | --- | --- |
-| `Paramore.Brighter.Outbox.MsSql` | `Paramore.Brighter.Extensions.DependencyInjection`, `src/Paramore.Brighter.Outbox.MsSql/Paramore.Brighter.Outbox.MsSql.csproj:16` | removed | yes — no file sets IsPackable | release note required |
+| `Acme.Shop.Outbox.MsSql` | `Acme.Shop.Extensions.DependencyInjection`, `src/Acme.Shop.Outbox.MsSql/Acme.Shop.Outbox.MsSql.csproj:16` | removed | yes — no file sets IsPackable | release note required |
 ```
 
 | Field | Form | Read by | Rule |
 | --- | --- | --- | --- |
 | a row | one reference added or removed in a packable module | the gate's release-note NFR (V5); FR-21 | rows come from `reference change` rows, from the forwarding reference of a forwarded move when the edge is new, and from a new module's own references |
 | Package | the module name | — | the package id is the module name. A project that sets `PackageId` is cited with that id |
-| Packable | `yes — {file:line}` or `yes — no file sets IsPackable` | E8; E12 | the setting that decides it, from the project file or the nearest `Directory.Build.props`. A module whose effective value is `false` has no row (AC-71), for example `src/Paramore.Brighter.Analyzer/Paramore.Brighter.Analyzer.csproj:8` |
+| Packable | `yes — {file:line}` or `yes — no file sets IsPackable` | E8; E12 | the setting that decides it, from the project file or the nearest `Directory.Build.props`. A module whose effective value is `false` has no row (AC-71), for example `src/Acme.Shop.Analyzer/Acme.Shop.Analyzer.csproj:8` |
 | Note | `release note required` | E8 | fixed |
 | empty section | `none` | the gate | the gate adds the release-note NFR only when the section is not `none` |
 
@@ -651,16 +646,16 @@ The sub-agent finds impacts in two passes.
 ```markdown
 *Judgement: …*
 
-### `` Paramore.Brighter.OutboxProducerMediator`2 ``
+### `` Acme.Shop.OutboxProducerMediator`2 ``
 
 - **Change**: made internal
-- **Constructing files**: {count} (`` baseline.json#test_constructions[Paramore.Brighter.OutboxProducerMediator`2].count ``)
+- **Constructing files**: {count} (`` baseline.json#test_constructions[Acme.Shop.OutboxProducerMediator`2].count ``)
 - **Retargeting group**: yes
-- **Facade path**: `Paramore.Brighter.CommandProcessorBuilder` (`src/Paramore.Brighter/CommandProcessorBuilder.cs:82`)
+- **Facade path**: `Acme.Shop.CommandProcessorBuilder` (`src/Acme.Shop/CommandProcessorBuilder.cs:82`)
 - **Test doubles**: none
 - **Files**:
-  - `Paramore.Brighter.Core.Tests` ({n}):
-    - `tests/Paramore.Brighter.Core.Tests/{path}.cs`
+  - `Acme.Shop.Core.Tests` ({n}):
+    - `tests/Acme.Shop.Core.Tests/{path}.cs`
 ```
 
 | Field | Form | Read by | Rule |
@@ -686,22 +681,22 @@ The sub-agent finds impacts in two passes.
 
 | Finding | Subject | Section |
 | --- | --- | --- |
-| unmarked-break | `Paramore.Brighter.RelationDatabaseOutbox`: public -> internal | Public API impact |
+| unmarked-break | `Acme.Shop.RelationDatabaseOutbox`: public -> internal | Public API impact |
 
 **Rationale**: The class is public, abstract and unmarked, and four or more outbox modules derive from it (`## Baseline`, `## Dependencies`). Making it internal is an unmarked-break (`## Public API impact`). Moving it with a forward keeps its identity and its public API.
 
 **Reshaped suggestion**:
 
-- **Statement**: Move Paramore.Brighter.RelationDatabaseOutbox to a new Paramore.Brighter.Outbox.Relational with a forward, introduce a narrow dialect port, and keep the abstract base as an [Obsolete] shim.
+- **Statement**: Move Acme.Shop.RelationDatabaseOutbox to a new Acme.Shop.Outbox.Relational with a forward, introduce a narrow dialect port, and keep the abstract base as an [Obsolete] shim.
 - **Kind**: other
 - **Source**: free text
-- **Modules**: `Paramore.Brighter` (origin, existing); `Paramore.Brighter.Outbox.Relational` (destination, new)
+- **Modules**: `Acme.Shop` (origin, existing); `Acme.Shop.Outbox.Relational` (destination, new)
 - **Decision hidden**: How a relational outbox maps outbox operations onto one SQL dialect.
-- **Evidence**: `src/Paramore.Brighter/RelationDatabaseOutbox.cs:17`
+- **Evidence**: `src/Acme.Shop/RelationDatabaseOutbox.cs:17`
 
 **Reshape clears**:
 
-- unmarked-break, `Paramore.Brighter.RelationDatabaseOutbox`: the class stays public and keeps its identity through `[TypeForwardedTo]`, so no visibility narrows.
+- unmarked-break, `Acme.Shop.RelationDatabaseOutbox`: the class stays public and keeps its identity through `[TypeForwardedTo]`, so no visibility narrows.
 ```
 
 | Field | Form | Read by | Rule |
@@ -723,13 +718,13 @@ The sub-agent finds impacts in two passes.
 #### The module card
 
 ```markdown
-### Paramore.Brighter.Outbox.MsSql
+### Acme.Shop.Outbox.MsSql
 
-- **Decision hidden**: How the outbox stores and queries messages in SQL Server's dialect (`src/Paramore.Brighter.Outbox.MsSql/MsSqlQueries.cs:3`).
-- **Exports**: facade `Paramore.Brighter.Outbox.MsSql.MsSqlOutbox`; others `Paramore.Brighter.Outbox.MsSql.MsSqlQueries`, `Paramore.Brighter.Outbox.MsSql.SqlOutboxBuilder`
-- **Ports**: `Paramore.Brighter.IAmATopicCountingOutbox` — from `Paramore.Brighter`, provided here (`src/Paramore.Brighter.Outbox.MsSql/MsSqlOutbox.cs:40`); `Paramore.Brighter.IRelationDatabaseOutboxQueries` — from `Paramore.Brighter`, provided here (`src/Paramore.Brighter.Outbox.MsSql/MsSqlQueries.cs:3`)
-- **Allowed dependencies**: `Paramore.Brighter`, `Paramore.Brighter.MsSql`
-- **Test project**: `Paramore.Brighter.MSSQL.Tests`; integration none
+- **Decision hidden**: How the outbox stores and queries messages in SQL Server's dialect (`src/Acme.Shop.Outbox.MsSql/MsSqlQueries.cs:3`).
+- **Exports**: facade `Acme.Shop.Outbox.MsSql.MsSqlOutbox`; others `Acme.Shop.Outbox.MsSql.MsSqlQueries`, `Acme.Shop.Outbox.MsSql.SqlOutboxBuilder`
+- **Ports**: `Acme.Shop.IAmATopicCountingOutbox` — from `Acme.Shop`, provided here (`src/Acme.Shop.Outbox.MsSql/MsSqlOutbox.cs:40`); `Acme.Shop.IRelationDatabaseOutboxQueries` — from `Acme.Shop`, provided here (`src/Acme.Shop.Outbox.MsSql/MsSqlQueries.cs:3`)
+- **Allowed dependencies**: `Acme.Shop`, `Acme.Shop.MsSql`
+- **Test project**: `Acme.Shop.MSSQL.Tests`; integration none
 - **Rules**: No InternalsVisibleTo. Public API of unmarked types is frozen.
 ```
 
@@ -754,13 +749,13 @@ The sub-agent finds impacts in two passes.
 ```markdown
 | Metric | Subject | Comparator | Value | Rationale |
 | --- | --- | --- | --- | --- |
-| Ca | `Paramore.Brighter.Extensions.DependencyInjection` | = | 10 | 16 at baseline minus six spurious edges |
+| Ca | `Acme.Shop.Extensions.DependencyInjection` | = | 10 | 16 at baseline minus six spurious edges |
 | edges | total | = | 143 | 149 at baseline minus six removed references |
 | InternalsVisibleTo | total | = | 0 | invariant: InternalsVisibleTo is never acceptable (C-2) |
 | cycles | total | = | 0 | invariant: MSBuild refuses ProjectReference cycles (C-5) |
 ```
 
-The one-line rendering of a row joins Metric, Subject without its code span, Comparator and Value with single spaces: `Ca Paramore.Brighter.Extensions.DependencyInjection = 10`. Prose, the gate's summary and `requirements.md` use the rendering. ADRs restate the rows (FR-22, AC-65).
+The one-line rendering of a row joins Metric, Subject without its code span, Comparator and Value with single spaces: `Ca Acme.Shop.Extensions.DependencyInjection = 10`. Prose, the gate's summary and `requirements.md` use the rendering. ADRs restate the rows (FR-22, AC-65).
 
 | Field | Form | Read by | Rule |
 | --- | --- | --- | --- |
@@ -774,7 +769,7 @@ The one-line rendering of a row joins Metric, Subject without its code span, Com
 Evaluate may write a target only under these rules:
 
 - A relative target is written as the absolute value it implies (FR-19).
-- A module subject is a module in `modules[]` or the Subject of a `create` row, whose baseline values are `absent`. A target on a new module is allowed (FR-19, FR-24), as in the requirements' option C example, `Ca Paramore.Brighter.Outbox.Relational >= 1`. Its rationale says the module is absent at baseline, and check reports its baseline value as `absent`. A module that a `merge` row merges away is never a subject, because the after record cannot hold it.
+- A module subject is a module in `modules[]` or the Subject of a `create` row, whose baseline values are `absent`. A target on a new module is allowed (FR-19, FR-24), as in the requirements' option C example, `Ca Acme.Shop.Outbox.Relational >= 1`. Its rationale says the module is absent at baseline, and check reports its baseline value as `absent`. A module that a `merge` row merges away is never a subject, because the after record cannot hold it.
 - A type subject has a value for that metric in the record: an entry in `seams[]` for `hooks`, an entry in `test_constructions[]` for `test-constructions`. A target on a type that the refactoring creates is never written (FR-19).
 - Targets anticipate the forwarding reference. A forwarded move adds an origin-to-destination edge when none exists, which raises the origin's Ce and the destination's Ca (C-4).
 - No two rows share metric, subject and comparator (FR-19).
@@ -793,12 +788,12 @@ A namespace declared in B is the full name of a namespace declaration in B's cou
 
 ### The measurement script
 
-`.claude/commands/refactor/modules_measure.cs` is a dependency-free C# file-based app. It lexes every counted source file once, derives every quantity from the code tokens and the project files' XML, and writes one deterministic JSON record, one entry per line, atomically to a confined output path. The record holds the totals, the module and test-project figures, the dependency edges and their faults, the types, the inheritance seams, the test constructions, the `InternalsVisibleTo` occurrences, the thresholds it applied, and the candidates. A search for `"identity":"Paramore.Brighter.CommandProcessor"` returns the one line that holds everything the record knows about that type. The record carries no timestamp, absolute path, machine or user name, or sha.
+`.agents/crave/scripts/refactor/modules_measure.cs` is a dependency-free C# file-based app. It lexes every counted source file once, derives every quantity from the code tokens and the project files' XML, and writes one deterministic JSON record, one entry per line, atomically to a confined output path. The record holds the totals, the module and test-project figures, the dependency edges and their faults, the types, the inheritance seams, the test constructions, the `InternalsVisibleTo` occurrences, the thresholds it applied, and the candidates. A search for `"identity":"Acme.Shop.CommandProcessor"` returns the one line that holds everything the record knows about that type. The record carries no timestamp, absolute path, machine or user name, or sha.
 
 The commands invoke it, from the repository root, as:
 
 ```
-dotnet run .claude/commands/refactor/modules_measure.cs -- --root . --out {file}
+dotnet run .agents/crave/scripts/refactor/modules_measure.cs -- --root . --out {file}
 ```
 
 The `--` is load-bearing: without it `dotnet run` reads later options as its own. The script refuses to write anywhere except a spec directory or `.work/modules/`, and a single `permissions.allow` entry in `.claude/settings.json` permits its invocations. **Users do not invoke the script directly.** Survey, suggest, evaluate and check run it through the measurement run above, and the commands map its outcomes onto their messages.
@@ -815,12 +810,12 @@ The script writes nothing to standard output. Exit `3` is the commands' no-modul
 
 ### The API diff script
 
-`.claude/commands/refactor/modules_api_diff.cs` is a C# file-based app, used by `/refactor:modules-check` alone. It reads the changed and untracked `src/**/*.cs` files of the check's scope with Roslyn's syntax API, through a version-less `#:package Microsoft.CodeAnalysis.CSharp` that `Directory.Packages.props` pins, and compares each public type's surface at the scope base with its surface at the scope head. It decides only what changed, never whether the change is allowed. It runs offline once the package is in the local NuGet cache, which any machine that has restored the solution has. On an empty cache the first run restores the package and needs the network once. It writes one candidate file, `.work/modules/api-candidates.json`, with the scope, the files it read, the types public at the base that the baseline record does not hold, and one candidate per removed, narrowed, re-shaped or newly abstract member or type, each with its normalised declaration text and `file:line` evidence. Each candidate also names the `#if` symbol sets it holds under, in `conditions`, which is `null` when it holds under all of them. Check classifies each candidate under FR-16 from the declaration it reads. The file is a transient input, not a record, and a re-run overwrites it.
+`.agents/crave/scripts/refactor/modules_api_diff.cs` is a C# file-based app, used by `/refactor:modules-check` alone. It reads the changed and untracked `src/**/*.cs` files of the check's scope with Roslyn's syntax API, through a version-less `#:package Microsoft.CodeAnalysis.CSharp` that `Directory.Packages.props` pins, and compares each public type's surface at the scope base with its surface at the scope head. It decides only what changed, never whether the change is allowed. It runs offline once the package is in the local NuGet cache, which any machine that has restored the solution has. On an empty cache the first run restores the package and needs the network once. It writes one candidate file, `.work/modules/api-candidates.json`, with the scope, the files it read, the types public at the base that the baseline record does not hold, and one candidate per removed, narrowed, re-shaped or newly abstract member or type, each with its normalised declaration text and `file:line` evidence. Each candidate also names the `#if` symbol sets it holds under, in `conditions`, which is `null` when it holds under all of them. Check classifies each candidate under FR-16 from the declaration it reads. The file is a transient input, not a record, and a re-run overwrites it.
 
 Check invokes it at P6, from the repository root, as:
 
 ```
-dotnet run .claude/commands/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json --baseline specs/{dir}/baseline.json --base {sha} [--head {sha}] [--path {path}]...
+dotnet run .agents/crave/scripts/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json --baseline specs/{dir}/baseline.json --base {sha} [--head {sha}] [--path {path}]...
 ```
 
 The `--` is load-bearing, and `--out` comes first so that the single `permissions.allow` entry in `.claude/settings.json` can fix its value. The script refuses to write anywhere except `.work/modules/`. It runs `git` for reads only, which the measurement script does not. **Users do not invoke the script directly.** Check runs it, and maps its outcomes onto its API diff tooling-fault message.
@@ -881,5 +876,5 @@ After an interrupted first run of /refactor:modules-design, which leaves one ADR
 
 Notes for maintainers of the flow:
 
-- **Re-run the installation steps after editing the definition.** The `mod-*` cases under `.claude/test-fixtures/routing/specs/` each hold a `.flow` and a `.flow.record`, written with the slip installation steps in `.claude/commands/spec/README.md` (*Slip creation and route change*) against `.claude/flows/refactor-modules.flow`. After any edit to the definition, re-run those steps for every `mod-*` case. The test that compares each case with its own record checks only that the two agree, so a stale fixture is not caught. Never write a slip by hand.
+- **Re-run the installation steps after editing the definition.** The `mod-*` cases under `.agents/crave/test-fixtures/routing/specs/` each hold a `.flow` and a `.flow.record`, written with the slip installation steps in `.claude/commands/spec/README.md` (*Slip creation and route change*) against `.agents/crave/flows/refactor-modules.flow`. After any edit to the definition, re-run those steps for every `mod-*` case. The test that compares each case with its own record checks only that the two agree, so a stale fixture is not caught. Never write a slip by hand.
 - **Design and tasks depend on named steps of `/spec:design` and `/spec:tasks`.** `/refactor:modules-design` and `/refactor:modules-tasks` read those steps at run time, by heading and number together, rather than copying or invoking them. `design.md` and `tasks.md` carry no marked blocks, so `spec_text_tests.cs` cannot pin them. A review of any change that renumbers or renames a step in either file must check this flow.

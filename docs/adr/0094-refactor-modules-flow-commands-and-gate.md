@@ -324,7 +324,7 @@ When an Accept reshape writes `evaluation.md` and its verdict is again `RESHAPE`
 | S6 | Each **new** module: the same test must fail. Otherwise ask, as FR-14 does, whether the user meant "the existing module or a different new name". **The existing module** re-marks that Modules entry as existing, which S5's test already accepts. **A different new name** takes the name the user gives in place of the entry's, and S6 runs again on it. The question is **cancelled** when the user dismisses it or gives no choice, which is FR-20's "cancelling" | a cancelled S6 question prints `No spec created: '{name}' already exists and no choice was made.` and stops, creating no spec (AC-26) |
 | S7 | Derive `{slug}`, at most 50 characters of `[a-z0-9-]`. Number `{NNNN}` by `/spec:new`'s rule. `{dir}` is `{NNNN}-modules-{slug}` | Spec name, when the slug is empty |
 | S8 | `git check-ignore -q --no-index "specs/{dir}/.flow"`, then `mkdir "specs/{dir}"` with no `-p` | Spec ignored, Spec exists, Start failed |
-| S9 | Write `README.md`. Run the installation steps with `{S}` as `.claude/flows/refactor-modules.flow`. Write `.issue-number` for form (b), then `suggestion.md` in ADR 0095's field form (FR-14's six bold-labelled fields, each Modules entry written `` `{name}` ({role}, {existing or new}) `` and the entries joined by `; `), then `specs/.current-spec`, last | New spec failed |
+| S9 | Write `README.md`. Run the installation steps with `{S}` as `.agents/crave/flows/refactor-modules.flow`. Write `.issue-number` for form (b), then `suggestion.md` in ADR 0095's field form (FR-14's six bold-labelled fields, each Modules entry written `` `{name}` ({role}, {existing or new}) `` and the entries joined by `; `), then `specs/.current-spec`, last | New spec failed |
 | S10 | Post-check: `--spec "{dir}"`. Flow `refactor-modules` from `slip`, valid and not tampered gives the next-step line, which names `/refactor:modules-evaluate`. Anything else gives the Post-check template with `{target}` as `refactor-modules`. No write is undone | — (AC-51) |
 | S11 | Only after a successful S10: offer `git switch -c "spec/modules-{slug}"`, and run it only on acceptance | — (AC-23) |
 | S12 | When S9 completed and `test -d .work/modules` succeeds: ask `Keep` or `Delete` for `.work/modules/`, listing its files. `Delete` runs `rm -rf .work/modules`. `Keep`, or a dismissed question, leaves it. `.work/.gitignore` is never removed | `Could not remove .work/modules: {reason}. The spec is created; remove the directory by hand.` No write is undone (AC-75) |
@@ -349,14 +349,14 @@ When `{out}` lies under `.work/modules/`, the block prepares the working directo
 
 The pattern `*` matches every path under `.work/`, including `.work/.gitignore` itself, so the working directory is ignored with no edit to the root `.gitignore`, and `git status --porcelain` never shows it. `.work/` is a repository-level scratch area that other flows may share later. This flow owns `.work/modules/`, where its commands write, and `.work/tests/`, where its two test scripts build their fixture copies and scratch repositories (ADR 0093, ADR 0096). The test scripts create `.work/.gitignore` by the same rule. S12's removal names `.work/modules` only, so it never touches a test run, and the flow never removes `.work/.gitignore`.
 
-The invocation is `dotnet run .claude/commands/refactor/modules_measure.cs -- --root . --out {out}`, from the repository root. Its outcomes map as follows:
+The invocation is `dotnet run .agents/crave/scripts/refactor/modules_measure.cs -- --root . --out {out}`, from the repository root. Its outcomes map as follows:
 
 - Exit `0`: read the record with Grep, one entry per line.
 - Exit `3`: print `No src modules found: ./src/*/*.csproj matched nothing.` and stop (AC-7).
 - Any other exit, or a record that does not parse, prints the measurement tooling-fault message and stops (AC-52):
 
 ```
-{command} could not run the measurement script (.claude/commands/refactor/modules_measure.cs): {outcome}. This is a tooling fault, not a fault in the tree — re-run after restoring the script or the .NET SDK.
+{command} could not run the measurement script (.agents/crave/scripts/refactor/modules_measure.cs): {outcome}. This is a tooling fault, not a fault in the tree — re-run after restoring the script or the .NET SDK.
 ```
 
 `{outcome}` is `usage error` for `2`, `internal fault` for `70`, `record does not parse` for an unreadable record, and `exited {n}` otherwise, including `127` for a missing `dotnet`. Every `{out}` is a literal relative path, so the command text matches ADR 0093's allow-list entry with no variable to expand, and lies where ADR 0093's output check accepts it.
@@ -426,7 +426,7 @@ An interrupted run leaves either a predecessor that is the `{p}` of no draft or 
 
 ```mermaid
 flowchart LR
-    subgraph FLOWS[".claude/flows/"]
+    subgraph FLOWS[".agents/crave/flows/"]
         DEF["refactor-modules.flow<br/>new"]
         APR["approvals.md<br/>changed, evaluation row"]
     end
@@ -443,7 +443,7 @@ flowchart LR
         STT["spec_text_tests.cs<br/>changed, registrations"]
         RRT["resolve_route_tests.cs<br/>unchanged"]
     end
-    subgraph FIX[".claude/test-fixtures/routing/"]
+    subgraph FIX[".agents/crave/test-fixtures/routing/"]
         FX["mod-* cases and expectations<br/>new"]
     end
     subgraph RUN["specs/NNNN-modules-slug/"]
@@ -486,8 +486,8 @@ Dependencies point from the commands to the resolver, the script and the texts t
 
 | Role | Type | Responsibilities | Responsibility classifier | Collaborators |
 | --- | --- | --- | --- | --- |
-| Holds the route | `refactor-modules.flow` (`.claude/flows/`) | Names the four steps, their producers, artefacts, markers and marker-writers, the hand-off and the detour | knowing | `approvals.md` |
-| Holds the evaluation's approval work | the `evaluation` row (`.claude/flows/approvals.md`) | Declares that approving an evaluation runs no sub-flow | knowing | the resolver |
+| Holds the route | `refactor-modules.flow` (`.agents/crave/flows/`) | Names the four steps, their producers, artefacts, markers and marker-writers, the hand-off and the detour | knowing | `approvals.md` |
+| Holds the evaluation's approval work | the `evaluation` row (`.agents/crave/flows/approvals.md`) | Declares that approving an evaluation runs no sub-flow | knowing | the resolver |
 | Judges the route | `resolve_route.cs` (`.claude/commands/spec/`, unchanged) | Validates the slip and reports each step's state, precondition and the next step | deciding | the definition, the spec directory |
 | Lists candidates | `/refactor:modules-survey` (`modules-survey.md`) | Presents the record's shape, faults and candidates, keeps its record and report in the working directory, and leaves the tracked tree unchanged | doing | the measurement script |
 | Starts a spec | `/refactor:modules-suggest` (`modules-suggest.md`) | Validates one suggestion, creates the spec, installs the slip, post-checks, and offers to delete the working directory | doing, deciding | the resolver, the script, `gh` |
@@ -499,7 +499,7 @@ Dependencies point from the commands to the resolver, the script and the texts t
 | Holds the flow's texts | six canonical blocks (`.claude/commands/refactor/README.md`) | Holds the flow check, the leftover-marker row and the measurement run with its working-directory preparation, and ADR 0095's evaluation forms, card form and target form, once | knowing | `spec_text_tests.cs` |
 | Keeps the working files | `.work/modules/` (created at run time, ignored by `.work/.gitignore`) | Keeps survey's record and report, suggest's record and check's API candidates for the user to inspect, until suggest's S12 deletes them | knowing | survey, suggest, check |
 | Pins the copies | `spec_text_tests.cs` registrations | Fails a missing or differing copy, and an unexpected template | deciding | every command file |
-| Proves the route | resolver fixtures (`.claude/test-fixtures/routing/`) | Show the slip valid and untampered at every step, approved and unapproved | knowing | `resolve_route_tests.cs` |
+| Proves the route | resolver fixtures (`.agents/crave/test-fixtures/routing/`) | Show the slip valid and untampered at every step, approved and unapproved | knowing | `resolve_route_tests.cs` |
 
 The split that matters most is between the resolver and the commands. The resolver alone decides where a spec is. Each command decides only what its own rungs test, and every rung reads a report field, so no command keeps a second opinion about approval state.
 
@@ -533,7 +533,7 @@ detour: /refactor:modules-check @ hand-off -> hand-off
 
 #### `/refactor:modules-survey`
 
-Front matter: `allowed-tools: Bash(dotnet run .claude/commands/refactor/modules_measure.cs -- --root . --out :*), Bash(mkdir -p .work/modules), Bash(test:*), Read, Write, Grep, Glob`. It has a `description` and no `argument-hint`.
+Front matter: `allowed-tools: Bash(dotnet run .agents/crave/scripts/refactor/modules_measure.cs -- --root . --out :*), Bash(mkdir -p .work/modules), Bash(test:*), Read, Write, Grep, Glob`. It has a `description` and no `argument-hint`.
 
 | Member | Input | Output | Error conditions |
 | --- | --- | --- | --- |
@@ -629,7 +629,7 @@ Each path is under `.claude/commands/refactor/`. The gate ladder check and the p
 
 #### The resolver fixtures
 
-The cases live under `.claude/test-fixtures/routing/specs/`. Each `.flow` is produced from the shipped definition by the installation steps. Each expectation omits `"flows"`, so it runs against the shipped `.claude/flows`, including the real `evaluation` row.
+The cases live under `.agents/crave/test-fixtures/routing/specs/`. Each `.flow` is produced from the shipped definition by the installation steps. Each expectation omits `"flows"`, so it runs against the shipped `.agents/crave/flows`, including the real `evaluation` row.
 
 | Case or expectation | Holds | Asserts |
 | --- | --- | --- |
@@ -652,9 +652,9 @@ Together the cases cover every step approved and unapproved (C5b, C9, AC-6). Sho
 `.claude/settings.json` gains three entries after the `show_me_facts.cs` entry, as JSON strings:
 
 ```json
-"Bash(dotnet run .claude/commands/refactor/modules_measure.cs -- --root . --out :*)",
+"Bash(dotnet run .agents/crave/scripts/refactor/modules_measure.cs -- --root . --out :*)",
 "Bash(rm -rf .work/modules)",
-"Bash(dotnet run .claude/commands/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json :*)"
+"Bash(dotnet run .agents/crave/scripts/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json :*)"
 ```
 
 The first is ADR 0093's entry, unchanged. It covers every command's output path, because each `{out}` is a literal path after `--out`. The second is an exact rule with no `:*`, so it permits that one command and no further operand. It names a literal path inside the repository, so no variable needs expanding, and it removes only `.work/modules`, never `.work/.gitignore` or anything outside `.work/`. The third is ADR 0096's entry for its API diff script, which that ADR decides and adds after these two. These three are the flow's only entries.
@@ -663,14 +663,14 @@ The first is ADR 0093's entry, unchanged. It covers every command's output path,
 
 | File | Section | Change |
 | --- | --- | --- |
-| `.claude/flows/refactor-modules.flow` | whole file | **new** |
-| `.claude/flows/approvals.md` | last row | `\| evaluation \| (empty) \|` added |
+| `.agents/crave/flows/refactor-modules.flow` | whole file | **new** |
+| `.agents/crave/flows/approvals.md` | last row | `\| evaluation \| (empty) \|` added |
 | `.claude/commands/refactor/modules-{survey,suggest,evaluate,approve,design,tasks,check}.md` | whole files | **new**, front matter per NFR-6 |
 | `.claude/commands/refactor/README.md` | new section `## The modules flow` | the flow diagram, the command table, the slip, the model-policy table (NFR-5), the six canonical blocks (three from this ADR, three from ADR 0095), the U1 to U4 statement, ADR 0093's measurement-script and known-limitations text, ADR 0096's paragraph on the API diff script and its known limitations, and, in the flow description, the sentences `After an interrupted re-open of the design, run /refactor:modules-design again before following the route: it finishes the re-open.` and `After an interrupted first run of /refactor:modules-design, which leaves one ADR with no Supersedes line naming a linked ADR, and no .adr-list, add the ADR's file name to the spec's .adr-list, running /adr:write_adr_metadata {path} init first if the ADR has no frontmatter, then follow the route. Or, if the ADR has no frontmatter, delete the ADR file and run /refactor:modules-design again.` |
 | `.claude/commands/README.md` | `## Available Skills` | a catalogue entry, `### 5. Modules refactoring`, plus a line under *Development Workflow Skills* |
-| `.claude/commands/spec/spec_text_tests.cs` | `registry`, `templateRegistry`, `toolingFaultFiles` | the registrations above, six of them for the canonical blocks; no entry removed |
+| `.agents/crave/scripts/spec/spec_text_tests.cs` | `registry`, `templateRegistry`, `toolingFaultFiles` | the registrations above, six of them for the canonical blocks; no entry removed |
 | `.claude/settings.json` | `permissions.allow` | the three entries above: the first two from this ADR, the third from ADR 0096 |
-| `.claude/test-fixtures/routing/specs/mod-*`, `expect/` | — | **new** cases and expectations |
+| `.agents/crave/test-fixtures/routing/specs/mod-*`, `expect/` | — | **new** cases and expectations |
 
 These are deliberately unchanged:
 
@@ -711,7 +711,7 @@ A copy of the definition in a fixture `flows/` directory would test the copy. Th
 
 Numbered in commit order. Each behavioural step is test-first: the fixture, expectation or registration lands first and fails, and then the command text makes it pass.
 
-1. **Structural.** Add `.claude/flows/refactor-modules.flow` as shown, LF only and with no CR. Append `| evaluation | (empty) |` after `approvals.md:7`. `--definition refactor-modules` now reports R4 for each step cell naming a missing command (`resolve_route.cs:359-368`) and R15 for the missing detour command (`resolve_route.cs:495-518`). That is the red state the next steps turn green.
+1. **Structural.** Add `.agents/crave/flows/refactor-modules.flow` as shown, LF only and with no CR. Append `| evaluation | (empty) |` after `approvals.md:7`. `--definition refactor-modules` now reports R4 for each step cell naming a missing command (`resolve_route.cs:359-368`) and R15 for the missing detour command (`resolve_route.cs:495-518`). That is the red state the next steps turn green.
 2. **Test.** Add the definition expectation, `expect/definition-refactor-modules.json`, and the ten `mod-*` cases, with no `"flows"` key. Produce each `.flow` and `.flow.record` by running the installation steps from the README (`README.md:956-964`) against the shipped definition. `CheckCreationRecords` (`resolve_route_tests.cs:636-672`) then verifies each record. The cases fail on R4 and R15.
 3. **Test, then Behavioural, in two commits.**
     1. **Test.** Add the registrations to `spec_text_tests.cs:14-31`, `:47-61` and `:63-77`. The script now fails for each missing canonical block (ADR 0095's step 1 for its three).
@@ -820,5 +820,5 @@ One more marked copy would be pinned. The route instructions print `stop.message
   - [0078-spec-family-machine-readable-forms](0078-spec-family-machine-readable-forms.md): the declaration and task forms that the generated `requirements.md` and `tasks.md` use
   - [0072-show-me-command-resolution-and-output](0072-show-me-command-resolution-and-output.md): the tooling-fault message precedent, and the single path-scoped allow-list entry
   - [0093-modules-measurement-script](0093-modules-measurement-script.md), [0095-modules-evaluation-document](0095-modules-evaluation-document.md), [0096-modules-check](0096-modules-check.md) and [0097-modules-api-diff-roslyn-syntax](0097-modules-api-diff-roslyn-syntax.md): the sibling ADRs in *Where this ADR sits*
-- Code and configuration: `.claude/flows/feature.flow`, `.claude/flows/approvals.md`, `.claude/commands/spec/README.md`, `.claude/commands/spec/resolve_route.cs`, `.claude/commands/spec/resolve_route_tests.cs`, `.claude/commands/spec/spec_text_tests.cs`, `.claude/commands/spec/new.md`, `.claude/commands/spec/approve.md`, `.claude/commands/spec/design.md`, `.claude/commands/spec/tasks.md`, `.claude/commands/spec/requirements.md`, `.claude/commands/bugfix/confirm.md`, `.claude/commands/refactor/smells.md`, `.claude/commands/README.md`, `.claude/settings.json`, `.claude/test-fixtures/routing/`
+- Code and configuration: `.agents/crave/flows/feature.flow`, `.agents/crave/flows/approvals.md`, `.claude/commands/spec/README.md`, `.agents/crave/scripts/spec/resolve_route.cs`, `.agents/crave/scripts/spec/resolve_route_tests.cs`, `.agents/crave/scripts/spec/spec_text_tests.cs`, `.claude/commands/spec/new.md`, `.claude/commands/spec/approve.md`, `.claude/commands/spec/design.md`, `.claude/commands/spec/tasks.md`, `.claude/commands/spec/requirements.md`, `.claude/commands/bugfix/confirm.md`, `.claude/commands/refactor/smells.md`, `.claude/commands/README.md`, `.claude/settings.json`, `.agents/crave/test-fixtures/routing/`
 - External references: [Claude Code permission rules](https://docs.claude.com/en/docs/claude-code/iam); [gitignore pattern format](https://git-scm.com/docs/gitignore)

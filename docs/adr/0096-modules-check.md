@@ -186,7 +186,7 @@ Could not resolve the scope {argument}: {git's first error line}. Nothing was wr
 ```
 
 ```
-/refactor:modules-check could not run the API diff script (.claude/commands/refactor/modules_api_diff.cs): {outcome}. This is a tooling fault, not a fault in the tree — re-run after restoring the script, git or the .NET SDK.
+/refactor:modules-check could not run the API diff script (.agents/crave/scripts/refactor/modules_api_diff.cs): {outcome}. This is a tooling fault, not a fault in the tree — re-run after restoring the script, git or the .NET SDK.
 ```
 
 ```
@@ -335,7 +335,7 @@ flowchart LR
         SM["smells.md<br/>unchanged"]
         RD["README.md<br/>flow section, ADR 0094"]
     end
-    subgraph FIX[".claude/test-fixtures/modules-api-diff/"]
+    subgraph FIX[".agents/crave/test-fixtures/modules-api-diff/"]
         FX["base and head trees per case<br/>new"]
     end
     subgraph SCRATCH[".work/tests/, ignored"]
@@ -406,7 +406,7 @@ The split that matters most is between the API diff script and the main agent. T
 #### The API diff script
 
 ```
-dotnet run .claude/commands/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json --baseline specs/{dir}/baseline.json --base {sha} [--head {sha}] [--path {path}]...
+dotnet run .agents/crave/scripts/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json --baseline specs/{dir}/baseline.json --base {sha} [--head {sha}] [--path {path}]...
 ```
 
 The current directory is the repository root. `--out` comes first so that the allow-list entry can fix its value.
@@ -525,7 +525,7 @@ The README's known-limitations list for the API diff script is ADR 0097's.
 Front matter:
 
 ```yaml
-allowed-tools: Bash(dotnet run .claude/commands/spec/resolve_route.cs -- specs/:*), Bash(dotnet run .claude/commands/refactor/modules_measure.cs -- --root . --out :*), Bash(dotnet run .claude/commands/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json :*), Bash(mkdir -p .work/modules), Bash(git status:*), Bash(git rev-parse:*), Bash(git merge-base:*), Bash(git diff:*), Bash(git log:*), Bash(git show:*), Bash(diff:*), Bash(grep:*), Bash(test:*), Bash(shasum:*), Bash(sha256sum:*), Bash(date:*), Bash(cat:*), Bash(ls:*), Read, Write, Edit, Grep, Glob, AskUserQuestion, Skill
+allowed-tools: Bash(dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/:*), Bash(dotnet run .agents/crave/scripts/refactor/modules_measure.cs -- --root . --out :*), Bash(dotnet run .agents/crave/scripts/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json :*), Bash(mkdir -p .work/modules), Bash(git status:*), Bash(git rev-parse:*), Bash(git merge-base:*), Bash(git diff:*), Bash(git log:*), Bash(git show:*), Bash(diff:*), Bash(grep:*), Bash(test:*), Bash(shasum:*), Bash(sha256sum:*), Bash(date:*), Bash(cat:*), Bash(ls:*), Read, Write, Edit, Grep, Glob, AskUserQuestion, Skill
 description: Re-measure a modules spec, compare it with its baseline and targets, flag module smells, run /refactor:smells and schedule follow-ups
 argument-hint: [base-ref | base..head | path...]
 ```
@@ -636,7 +636,7 @@ There is one redraft. The main agent drafts `check.md` itself, because NFR-5 kee
 #### The test script and its fixtures
 
 ```
-dotnet run .claude/commands/refactor/modules_api_diff_tests.cs
+dotnet run .agents/crave/scripts/refactor/modules_api_diff_tests.cs
 ```
 
 | Member | Input | Output | Error conditions |
@@ -645,7 +645,7 @@ dotnet run .claude/commands/refactor/modules_api_diff_tests.cs
 | `ScratchRepository` | a fixture case | a git repository in a fresh, uniquely named directory `.work/tests/{random}` under the repository root, which it locates from the script's own location, creating `.work/` and `.work/tests/` as needed and `.work/.gitignore` holding `*` when it is absent, with the case's `base/` tree committed, its `head/` tree laid over it, with files absent from `head/` deleted, and, for a range case, committed | a `git` failure is a `FAIL`. The directory is deleted in a `finally` |
 | `ApiDiffRun` | the scratch root and the script's arguments | exit status, standard error, and the output's raw text and `JsonDocument` | output that does not parse is a `FAIL` |
 
-The fixtures live under `.claude/test-fixtures/modules-api-diff/`, one directory per case. Each holds `base/` and `head/` trees under `src/`, a hand-written `baseline.json` holding only `schema`, `schema_version` and the `types[]` entries the case needs, and a `README.md` stating the expected candidates. The trees hold `.cs` files and no project file, so `Brighter.slnx` and CI's solution check cannot reach them.
+The fixtures live under `.agents/crave/test-fixtures/modules-api-diff/`, one directory per case. Each holds `base/` and `head/` trees under `src/`, a hand-written `baseline.json` holding only `schema`, `schema_version` and the `types[]` entries the case needs, and a `README.md` stating the expected candidates. The trees hold `.cs` files and no project file, so `Brighter.slnx` and CI's solution check cannot reach them.
 
 The test script does not use the operating system's temporary directory, as ADR 0093 decides for the measurement test script. Each scratch repository nests under the main working tree in `.work/tests/`, which `.work/.gitignore` ignores, and never in `.work/modules/`, which suggest's `rm -rf .work/modules` removes. Each row writes its candidates to `{scratch root}/.work/modules/`, creating that directory first. It lies outside `src/`, so it is never in the script's scope.
 
@@ -691,11 +691,11 @@ The script also runs these rows:
 
 | File | Type or section | Change |
 | --- | --- | --- |
-| `.claude/commands/refactor/modules_api_diff.cs` | every type from *Invocation* to *Candidate writer* | **new**, mode `100644` |
-| `.claude/commands/refactor/modules_api_diff_tests.cs` | `ScratchRepository`, `ApiDiffRun`, `Check` rows | **new**, mode `100644` |
-| `.claude/test-fixtures/modules-api-diff/` | one directory per case, each with its README | **new** |
+| `.agents/crave/scripts/refactor/modules_api_diff.cs` | every type from *Invocation* to *Candidate writer* | **new**, mode `100644` |
+| `.agents/crave/scripts/refactor/modules_api_diff_tests.cs` | `ScratchRepository`, `ApiDiffRun`, `Check` rows | **new**, mode `100644` |
+| `.agents/crave/test-fixtures/modules-api-diff/` | one directory per case, each with its README | **new** |
 | `.claude/commands/refactor/modules-check.md` | front matter, and everything after ADR 0094's K8 | **new** file, shared with ADR 0094's route half |
-| `.claude/settings.json` | `permissions.allow` | **one entry**: `Bash(dotnet run .claude/commands/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json :*)`, after the measurement-script and `rm` entries that ADR 0094 lists |
+| `.claude/settings.json` | `permissions.allow` | **one entry**: `Bash(dotnet run .agents/crave/scripts/refactor/modules_api_diff.cs -- --out .work/modules/api-candidates.json :*)`, after the measurement-script and `rm` entries that ADR 0094 lists |
 | `.claude/commands/refactor/README.md` | ADR 0094's flow section | a paragraph on the API diff script (what it emits, how check invokes it, that users do not run it directly) and its known limitations |
 
 These are deliberately unchanged:
@@ -749,7 +749,7 @@ FR-24 requires smells to run unmodified with the same argument. The Skill tool r
 
 Numbered in commit order. Each behavioural step is test-first: the fixture case and its row land first and fail, and then the script or command text makes them pass.
 
-1. **Structural.** Add `.claude/test-fixtures/modules-api-diff/` with the `interface-member-removed`, `abstract-member-added` and `multiline-signature` cases, each with `base/`, `head/`, `baseline.json` and `README.md`. Confirm that `git ls-files -- '*.csproj'` lists no new path.
+1. **Structural.** Add `.agents/crave/test-fixtures/modules-api-diff/` with the `interface-member-removed`, `abstract-member-added` and `multiline-signature` cases, each with `base/`, `head/`, `baseline.json` and `README.md`. Confirm that `git ls-files -- '*.csproj'` lists no new path.
 2. **Behavioural.** Add `modules_api_diff_tests.cs`'s harness. `ScratchRepository` follows `comment_census_tests.cs:149-190`, but builds under `.work/tests/` rather than `Path.GetTempPath()` and stops at the first `git` failure, so no `git` command can run against the enclosing repository, and `ApiDiffRun` runs the script by absolute path from the scratch root with `--`, as `comment_census_tests.cs:133-134` does. Add the usage rows. Then add the script's skeleton: `Invocation`, the constants `0`, `2` and `70`, and `CandidateWriter`'s atomic write after `show_me_facts.cs:356-375`, with `NewLine` set to LF.
 3. **Behavioural.** Add `ScopeFiles`, which reads `git` output with `ArgumentList` as `comment_census.cs:189-215` does, and the `range`, `untracked` and `paths` rows.
 4. **Behavioural.** Copy `CSharpLexer` from `modules_measure.cs`. Add `SurfaceScanner`, `TypeSurface` and the `noise`, `multiline-signature`, `nested` and `if-directive` cases. ADR 0097's Implementation Approach replaces this lexical reading with syntax trees.
@@ -858,5 +858,5 @@ A planning sub-agent could draft `check.md`. NFR-5 puts MS-8 and the report in t
   - [0092-routing-fixtures-and-test-scripts](0092-routing-fixtures-and-test-scripts.md): framework-free test scripts, tracked fixtures, cases generated where git cannot keep them, and `dotnet run`'s status 1
   - [0071-tdd-review-gear](0071-tdd-review-gear.md): the `tasks.md` and `.tasks-approved` that check appends to
   - [0089-slips-resolver-and-routing](0089-slips-resolver-and-routing.md) and [0091-slip-creation-tamper-detection-and-route-change](0091-slip-creation-tamper-detection-and-route-change.md): the route report and the tamper cases that ADR 0094's check ladder reads
-- Code and configuration: `.claude/commands/refactor/smells.md`, `.claude/commands/refactor/comment_census.cs`, `.claude/commands/refactor/comment_census_tests.cs`, `.claude/commands/spec/show_me_facts.cs`, `.claude/commands/spec/show_me_facts_tests.cs`, `.claude/commands/spec/resolve_route.cs`, `.claude/settings.json`
+- Code and configuration: `.claude/commands/refactor/smells.md`, `.agents/crave/scripts/refactor/comment_census.cs`, `.agents/crave/scripts/refactor/comment_census_tests.cs`, `.agents/crave/scripts/spec/show_me_facts.cs`, `.agents/crave/scripts/spec/show_me_facts_tests.cs`, `.agents/crave/scripts/spec/resolve_route.cs`, `.claude/settings.json`
 - External references: [C# lexical structure](https://learn.microsoft.com/dotnet/csharp/language-reference/language-specification/lexical-structure); [Interface members, default interface methods](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/interface); [Breaking change rules for .NET](https://learn.microsoft.com/dotnet/core/compatibility/library-change-rules); [file-based apps](https://learn.microsoft.com/dotnet/core/sdk/file-based-apps); `sysexits.h` (`EX_SOFTWARE`); [Roslyn syntax API overview](https://learn.microsoft.com/dotnet/csharp/roslyn-sdk/work-with-syntax)

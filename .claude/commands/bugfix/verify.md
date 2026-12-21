@@ -24,10 +24,9 @@ commit/PR.
 
 ### Step 2: Run the Suite
 
-1. Run the regression test(s) and confirm they pass:
-   `dotnet test {test-project} --filter "FullyQualifiedName~When_{...}"`
-2. Run the broader suite for the touched project(s) to check for regressions:
-   `dotnet test {test-project}`
+1. Run the regression test(s), with the command `.agent_instructions/build_and_development.md` § *Running Tests* gives for running one test, and confirm they pass.
+2. Run the broader suite for the touched project(s) to check for regressions, with the command
+   `.agent_instructions/build_and_development.md` § *Running Tests* gives for one project's tests.
    (For integration tests that need infrastructure, such as containers or cloud services, use the
    command that `.agent_instructions/build_and_development.md` names for them; if it names none,
    note that the run requires that infrastructure.)
@@ -40,7 +39,7 @@ A bug fix is where comments like "fix for #4519" or "previously this threw" cree
 the bug verified, size the comments the branch added, including uncommitted work:
 
 ```bash
-dotnet run .claude/commands/refactor/comment_census.cs -- $(git merge-base HEAD master)
+dotnet run .agents/crave/scripts/refactor/comment_census.cs -- $(git merge-base HEAD master)
 ```
 
 If the `refs` column is non-zero, or the fix put comments inside method bodies (other than

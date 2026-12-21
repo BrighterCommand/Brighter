@@ -95,7 +95,7 @@ foreach (var (path, headings) in root["contract"]?.AsObject() ?? [])
     var full = Path.Combine(target, path);
     if (!File.Exists(full))
     {
-        drift.Add($"{path}: missing; it is part of the .agent_instructions contract (re-install to create it from its stub)");
+        drift.Add($"{path}: missing; it is part of the contract (re-install to create it from its stub)");
         continue;
     }
 

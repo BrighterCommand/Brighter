@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(dotnet run .claude/commands/spec/resolve_route.cs -- specs/:*), Bash(cat:*), Bash(test:*), Bash(touch:*), Bash(ls:*), Bash(echo:*), Bash(git:*), Bash(awk:*), Bash(date:*), Bash(basename:*), Bash(grep:*), Bash(mkdir:*), Bash(npx:*), Bash(python3:*), Read, Write, Edit, Glob, Agent, AskUserQuestion, Skill
+allowed-tools: Bash(dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/:*), Bash(cat:*), Bash(test:*), Bash(touch:*), Bash(ls:*), Bash(echo:*), Bash(git:*), Bash(awk:*), Bash(date:*), Bash(basename:*), Bash(grep:*), Bash(mkdir:*), Bash(npx:*), Bash(python3:*), Read, Write, Edit, Glob, Agent, AskUserQuestion, Skill
 description: Write the design ADRs of a modules refactoring spec
 argument-hint: [focus-area]
 ---
@@ -9,7 +9,7 @@ argument-hint: [focus-area]
 Resolve the route first. `{command}` is `/refactor:modules-design`.
 
 <!-- routing-text:route-instructions:begin -->
-Run `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --current`. If the exit status is not `0`, or standard output has no line beginning `route-report: `, or the JSON after that prefix on the last such line does not parse, stop. Print `{command} could not run the route resolver (.claude/commands/spec/resolve_route.cs): {state}. This is a tooling fault, not a fault in the spec — re-run after restoring the script.` Create or modify no file. Otherwise hold that JSON object as the route report. If `stop` is not `null`, print `stop.message` and stop, creating or modifying no file.
+Run `dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/ --current`. If the exit status is not `0`, or standard output has no line beginning `route-report: `, or the JSON after that prefix on the last such line does not parse, stop. Print `{command} could not run the route resolver (.agents/crave/scripts/spec/resolve_route.cs): {state}. This is a tooling fault, not a fault in the spec — re-run after restoring the script.` Create or modify no file. Otherwise hold that JSON object as the route report. If `stop` is not `null`, print `stop.message` and stop, creating or modifying no file.
 <!-- routing-text:route-instructions:end -->
 
 The flow check:
@@ -71,7 +71,7 @@ Step 1 and Step 2 are replaced by L1 to L4 and D1 to D4. Step 8 does not run: th
 
 The five subsections. The ADR template's headings stay as `/spec:design` gives them. Under `### Key Components` the ADR holds these five H4 subsections, in this order, after the template's own H4 subsections:
 
-1. `#### Module cards`: one card for every touched module, that is one for each row of `evaluation.md`'s `## Baseline` module table, each in the card form above under an H5 heading holding the bare module name (`##### Paramore.Brighter.Outbox.MsSql`), so that the template's H3 structure stays intact. A card is carried over from `evaluation.md`'s `## Module cards`, or revised, and a revision states its reason in a sentence directly below the card. A card's **Allowed dependencies** line is never revised: it is restated unchanged from the evaluation's card for the same module.
+1. `#### Module cards`: one card for every touched module, that is one for each row of `evaluation.md`'s `## Baseline` module table, each in the card form above under an H5 heading holding the bare module name (`##### Acme.Shop.Outbox.MsSql`), so that the template's H3 structure stays intact. A card is carried over from `evaluation.md`'s `## Module cards`, or revised, and a revision states its reason in a sentence directly below the card. A card's **Allowed dependencies** line is never revised: it is restated unchanged from the evaluation's card for the same module.
 2. `#### Type forwards`: a table with the columns Type, Origin and Destination, one row for each row of `evaluation.md`'s `## Moves` whose Kind is `type move` and whose Forwarded is `yes`, or `none`.
 3. `#### Compatibility shims`: each shim, its `[Obsolete]` message, and the version in which it may be removed, or `none`.
 4. `#### Test project changes`: the test projects that are new, split or retargeted, and which tests move, or `none`.
@@ -143,7 +143,7 @@ An interrupted run leaves either a predecessor that is the `{p}` of no draft or 
 The closing instructions:
 
 <!-- routing-text:closing-instructions:begin -->
-After your last write, run `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --current` again, and apply the same test for a tooling fault as above. If it passes, print the next-step line, built from `next` in this second report. If it fails, print the tooling-fault message in place of the next-step line. Undo no write.
+After your last write, run `dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/ --current` again, and apply the same test for a tooling fault as above. If it passes, print the next-step line, built from `next` in this second report. If it fails, print the tooling-fault message in place of the next-step line. Undo no write.
 <!-- routing-text:closing-instructions:end -->
 
 The evaluation forms:
@@ -168,9 +168,9 @@ The evaluation forms:
 
 These conventions bind every section:
 
-- **Names.** Every module name and type identity is a code span that holds the name exactly as the record spells it. An identity with a backtick uses a double-backtick span with one padding space, for example ``` `` Paramore.Brighter.OutboxProducerMediator`2 `` ```. A reader takes the span's content without the padding. A name is never abbreviated, so `Paramore.Brighter.Extensions.DependencyInjection` is always written in full. Card headings are the one exception: they hold the bare module name.
+- **Names.** Every module name and type identity is a code span that holds the name exactly as the record spells it. An identity with a backtick uses a double-backtick span with one padding space, for example ``` `` Acme.Shop.OutboxProducerMediator`2 `` ```. A reader takes the span's content without the padding. A name is never abbreviated, so `Acme.Shop.Extensions.DependencyInjection` is always written in full. Card headings are the one exception: they hold the bare module name.
 - **Three empty words.** `none` means the field, list or table has no entries, and replaces the whole table on its own line. `—` in a table cell means that the column does not apply to that row's kind. `absent` means the record holds no entry for the subject.
-- **Citations.** A source citation is a code span of a repository-relative path with a line or range, for example `` `src/Paramore.Brighter/CommandProcessorBuilder.cs:82` ``. A record citation is a code span of `baseline.json#` followed by the record array, the subject in brackets and the field, for example `` `baseline.json#modules[Paramore.Brighter.Extensions.DependencyInjection].ca` ``.
+- **Citations.** A source citation is a code span of a repository-relative path with a line or range, for example `` `src/Acme.Shop/CommandProcessorBuilder.cs:82` ``. A record citation is a code span of `baseline.json#` followed by the record array, the subject in brackets and the field, for example `` `baseline.json#modules[Acme.Shop.Extensions.DependencyInjection].ca` ``.
 - **The judgement line.** `## Dependencies`, `## Public API impact`, `## Tests that pin implementation`, `## Module cards` and `## Verdict` each open with this line, and no other section carries it:
 
 ```markdown
@@ -186,10 +186,10 @@ These conventions bind every section:
 #### `## Suggestion`
 
 ```markdown
-- **Statement**: Remove the ProjectReference to Paramore.Brighter.Extensions.DependencyInjection from the six outbox modules that do not use it.
+- **Statement**: Remove the ProjectReference to Acme.Shop.Extensions.DependencyInjection from the six outbox modules that do not use it.
 - **Kind**: spurious-reference
 - **Source**: free text
-- **Modules**: `Paramore.Brighter.Outbox.MsSql` (origin, existing); `Paramore.Brighter.Outbox.MySql` (origin, existing); `Paramore.Brighter.Outbox.PostgreSql` (origin, existing); `Paramore.Brighter.Outbox.Sqlite` (origin, existing); `Paramore.Brighter.Outbox.DynamoDB` (origin, existing); `Paramore.Brighter.Outbox.DynamoDB.V4` (origin, existing); `Paramore.Brighter.Extensions.DependencyInjection` (affected, existing)
+- **Modules**: `Acme.Shop.Outbox.MsSql` (origin, existing); `Acme.Shop.Outbox.MySql` (origin, existing); `Acme.Shop.Outbox.PostgreSql` (origin, existing); `Acme.Shop.Outbox.Sqlite` (origin, existing); `Acme.Shop.Outbox.DynamoDB` (origin, existing); `Acme.Shop.Outbox.DynamoDB.V4` (origin, existing); `Acme.Shop.Extensions.DependencyInjection` (affected, existing)
 - **Decision hidden**: Unstated — evaluate must propose one
 - **Evidence**: none
 ```
@@ -211,12 +211,12 @@ This is the **field form** of a suggestion. `suggestion.md` holds its fields in 
 
 | Module | Ce | Ca | Ca_tests | I | public | internal | % public |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `Paramore.Brighter.Extensions.DependencyInjection` | {ce} | 16 | {ca_tests} | {i} | {public} | {internal} | {percent_public} |
-| `Paramore.Brighter.Outbox.MsSql` | 3 | {ca} | {ca_tests} | {i} | {public} | {internal} | {percent_public} |
+| `Acme.Shop.Extensions.DependencyInjection` | {ce} | 16 | {ca_tests} | {i} | {public} | {internal} | {percent_public} |
+| `Acme.Shop.Outbox.MsSql` | 3 | {ca} | {ca_tests} | {i} | {public} | {internal} | {percent_public} |
 
 | Type | Module | hooks | test-constructions |
 | --- | --- | --- | --- |
-| `Paramore.Brighter.RelationDatabaseOutbox` | `Paramore.Brighter` | 73 | {count} |
+| `Acme.Shop.RelationDatabaseOutbox` | `Acme.Shop` | 73 | {count} |
 
 | edges | CT | cycles | InternalsVisibleTo | graph faults |
 | --- | --- | --- | --- | --- |
@@ -243,10 +243,10 @@ The sub-agent computes the touched modules by the Definitions' rule. They are ea
 ```markdown
 | Kind | Subject | From | To | Change | Forwarded | Visibility | Marked |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| reference change | — | `Paramore.Brighter.Outbox.MsSql` | `Paramore.Brighter.Extensions.DependencyInjection` | removed | — | — | — |
-| type move | `Paramore.Brighter.FeatureSwitch.Providers.FluentConfigRegistry` | `Paramore.Brighter` | `Paramore.Brighter.FeatureSwitch` | moved | yes | public -> public | unmarked -> unmarked |
-| create | `Paramore.Brighter.FeatureSwitch` | — | — | created | — | — | — |
-| visibility/marker change | `Paramore.Brighter.AmbientScopeSuppression` | `Paramore.Brighter` | — | changed | — | public -> internal | unmarked -> marked |
+| reference change | — | `Acme.Shop.Outbox.MsSql` | `Acme.Shop.Extensions.DependencyInjection` | removed | — | — | — |
+| type move | `Acme.Shop.FeatureSwitch.Providers.FluentConfigRegistry` | `Acme.Shop` | `Acme.Shop.FeatureSwitch` | moved | yes | public -> public | unmarked -> unmarked |
+| create | `Acme.Shop.FeatureSwitch` | — | — | created | — | — | — |
+| visibility/marker change | `Acme.Shop.AmbientScopeSuppression` | `Acme.Shop` | — | changed | — | public -> internal | unmarked -> marked |
 
 - **Group expansion**: the JSON converter stacks — every public class in `baseline.json#types` of module `{module}` whose name ends in `JsonConverter`.
 - **Fault**: `{identity}` is listed in the Statement and is not in the baseline record.
@@ -277,11 +277,11 @@ The example rows come from three suggestions, so that it shows each kind. A real
 ```markdown
 *Judgement: …*
 
-### `Paramore.Brighter.FeatureSwitch.Providers.FluentConfigRegistry`
+### `Acme.Shop.FeatureSwitch.Providers.FluentConfigRegistry`
 
 | Direction | Type | Module after | Evidence |
 | --- | --- | --- | --- |
-| uses | `Paramore.Brighter.FeatureSwitch.IAmAFeatureSwitchRegistry` | `Paramore.Brighter` | `src/Paramore.Brighter/FeatureSwitch/Providers/FluentConfigRegistry.cs:30` |
+| uses | `Acme.Shop.FeatureSwitch.IAmAFeatureSwitchRegistry` | `Acme.Shop` | `src/Acme.Shop/FeatureSwitch/Providers/FluentConfigRegistry.cs:30` |
 
 **Reference removals**: none
 
@@ -293,7 +293,7 @@ The example rows come from three suggestions, so that it shows each kind. A real
 
 | Destination | Kind | Origin frameworks | Destination frameworks | Signing | Evidence | Finding |
 | --- | --- | --- | --- | --- | --- | --- |
-| `Paramore.Brighter.FeatureSwitch` | new | `$(BrighterTargetFrameworks)` | requirement: at least the origin's | requirement: `Brighter.snk`, as the origin | `src/Paramore.Brighter/Paramore.Brighter.csproj:5`, `src/Directory.Build.props:42`, `src/Directory.Build.props:16-18` | none |
+| `Acme.Shop.FeatureSwitch` | new | `$(ShopTargetFrameworks)` | requirement: at least the origin's | requirement: `Shop.snk`, as the origin | `src/Acme.Shop/Acme.Shop.csproj:5`, `src/Directory.Build.props:42`, `src/Directory.Build.props:16-18` | none |
 ```
 
 | Field | Form | Read by | Rule |
@@ -313,8 +313,8 @@ For an existing destination, the row compares the two project files' frameworks,
 
 | Subject | Change | Class | Baseline-marked | Evidence |
 | --- | --- | --- | --- | --- |
-| `Paramore.Brighter.AmbientScopeSuppression` | `[EditorBrowsable(EditorBrowsableState.Never)]` added | marking | no | `src/Paramore.Brighter/AmbientScopeSuppression.cs:55`, `baseline.json#types[Paramore.Brighter.AmbientScopeSuppression].marked` |
-| `Paramore.Brighter.AmbientScopeSuppression` | public -> internal | unmarked-break | no | `src/Paramore.Brighter/AmbientScopeSuppression.cs:55`, `baseline.json#types[Paramore.Brighter.AmbientScopeSuppression].visibility` |
+| `Acme.Shop.AmbientScopeSuppression` | `[EditorBrowsable(EditorBrowsableState.Never)]` added | marking | no | `src/Acme.Shop/AmbientScopeSuppression.cs:55`, `baseline.json#types[Acme.Shop.AmbientScopeSuppression].marked` |
+| `Acme.Shop.AmbientScopeSuppression` | public -> internal | unmarked-break | no | `src/Acme.Shop/AmbientScopeSuppression.cs:55`, `baseline.json#types[Acme.Shop.AmbientScopeSuppression].visibility` |
 ```
 
 | Field | Form | Read by | Rule |
@@ -335,14 +335,14 @@ The sub-agent finds impacts in two passes.
 ```markdown
 | Package | Reference | Change | Packable | Note |
 | --- | --- | --- | --- | --- |
-| `Paramore.Brighter.Outbox.MsSql` | `Paramore.Brighter.Extensions.DependencyInjection`, `src/Paramore.Brighter.Outbox.MsSql/Paramore.Brighter.Outbox.MsSql.csproj:16` | removed | yes — no file sets IsPackable | release note required |
+| `Acme.Shop.Outbox.MsSql` | `Acme.Shop.Extensions.DependencyInjection`, `src/Acme.Shop.Outbox.MsSql/Acme.Shop.Outbox.MsSql.csproj:16` | removed | yes — no file sets IsPackable | release note required |
 ```
 
 | Field | Form | Read by | Rule |
 | --- | --- | --- | --- |
 | a row | one reference added or removed in a packable module | the gate's release-note NFR (V5); FR-21 | rows come from `reference change` rows, from the forwarding reference of a forwarded move when the edge is new, and from a new module's own references |
 | Package | the module name | — | the package id is the module name. A project that sets `PackageId` is cited with that id |
-| Packable | `yes — {file:line}` or `yes — no file sets IsPackable` | E8; E12 | the setting that decides it, from the project file or the nearest `Directory.Build.props`. A module whose effective value is `false` has no row (AC-71), for example `src/Paramore.Brighter.Analyzer/Paramore.Brighter.Analyzer.csproj:8` |
+| Packable | `yes — {file:line}` or `yes — no file sets IsPackable` | E8; E12 | the setting that decides it, from the project file or the nearest `Directory.Build.props`. A module whose effective value is `false` has no row (AC-71), for example `src/Acme.Shop.Analyzer/Acme.Shop.Analyzer.csproj:8` |
 | Note | `release note required` | E8 | fixed |
 | empty section | `none` | the gate | the gate adds the release-note NFR only when the section is not `none` |
 
@@ -351,16 +351,16 @@ The sub-agent finds impacts in two passes.
 ```markdown
 *Judgement: …*
 
-### `` Paramore.Brighter.OutboxProducerMediator`2 ``
+### `` Acme.Shop.OutboxProducerMediator`2 ``
 
 - **Change**: made internal
-- **Constructing files**: {count} (`` baseline.json#test_constructions[Paramore.Brighter.OutboxProducerMediator`2].count ``)
+- **Constructing files**: {count} (`` baseline.json#test_constructions[Acme.Shop.OutboxProducerMediator`2].count ``)
 - **Retargeting group**: yes
-- **Facade path**: `Paramore.Brighter.CommandProcessorBuilder` (`src/Paramore.Brighter/CommandProcessorBuilder.cs:82`)
+- **Facade path**: `Acme.Shop.CommandProcessorBuilder` (`src/Acme.Shop/CommandProcessorBuilder.cs:82`)
 - **Test doubles**: none
 - **Files**:
-  - `Paramore.Brighter.Core.Tests` ({n}):
-    - `tests/Paramore.Brighter.Core.Tests/{path}.cs`
+  - `Acme.Shop.Core.Tests` ({n}):
+    - `tests/Acme.Shop.Core.Tests/{path}.cs`
 ```
 
 | Field | Form | Read by | Rule |
@@ -386,22 +386,22 @@ The sub-agent finds impacts in two passes.
 
 | Finding | Subject | Section |
 | --- | --- | --- |
-| unmarked-break | `Paramore.Brighter.RelationDatabaseOutbox`: public -> internal | Public API impact |
+| unmarked-break | `Acme.Shop.RelationDatabaseOutbox`: public -> internal | Public API impact |
 
 **Rationale**: The class is public, abstract and unmarked, and four or more outbox modules derive from it (`## Baseline`, `## Dependencies`). Making it internal is an unmarked-break (`## Public API impact`). Moving it with a forward keeps its identity and its public API.
 
 **Reshaped suggestion**:
 
-- **Statement**: Move Paramore.Brighter.RelationDatabaseOutbox to a new Paramore.Brighter.Outbox.Relational with a forward, introduce a narrow dialect port, and keep the abstract base as an [Obsolete] shim.
+- **Statement**: Move Acme.Shop.RelationDatabaseOutbox to a new Acme.Shop.Outbox.Relational with a forward, introduce a narrow dialect port, and keep the abstract base as an [Obsolete] shim.
 - **Kind**: other
 - **Source**: free text
-- **Modules**: `Paramore.Brighter` (origin, existing); `Paramore.Brighter.Outbox.Relational` (destination, new)
+- **Modules**: `Acme.Shop` (origin, existing); `Acme.Shop.Outbox.Relational` (destination, new)
 - **Decision hidden**: How a relational outbox maps outbox operations onto one SQL dialect.
-- **Evidence**: `src/Paramore.Brighter/RelationDatabaseOutbox.cs:17`
+- **Evidence**: `src/Acme.Shop/RelationDatabaseOutbox.cs:17`
 
 **Reshape clears**:
 
-- unmarked-break, `Paramore.Brighter.RelationDatabaseOutbox`: the class stays public and keeps its identity through `[TypeForwardedTo]`, so no visibility narrows.
+- unmarked-break, `Acme.Shop.RelationDatabaseOutbox`: the class stays public and keeps its identity through `[TypeForwardedTo]`, so no visibility narrows.
 ```
 
 | Field | Form | Read by | Rule |
@@ -419,13 +419,13 @@ The sub-agent finds impacts in two passes.
 #### The module card
 
 ```markdown
-### Paramore.Brighter.Outbox.MsSql
+### Acme.Shop.Outbox.MsSql
 
-- **Decision hidden**: How the outbox stores and queries messages in SQL Server's dialect (`src/Paramore.Brighter.Outbox.MsSql/MsSqlQueries.cs:3`).
-- **Exports**: facade `Paramore.Brighter.Outbox.MsSql.MsSqlOutbox`; others `Paramore.Brighter.Outbox.MsSql.MsSqlQueries`, `Paramore.Brighter.Outbox.MsSql.SqlOutboxBuilder`
-- **Ports**: `Paramore.Brighter.IAmATopicCountingOutbox` — from `Paramore.Brighter`, provided here (`src/Paramore.Brighter.Outbox.MsSql/MsSqlOutbox.cs:40`); `Paramore.Brighter.IRelationDatabaseOutboxQueries` — from `Paramore.Brighter`, provided here (`src/Paramore.Brighter.Outbox.MsSql/MsSqlQueries.cs:3`)
-- **Allowed dependencies**: `Paramore.Brighter`, `Paramore.Brighter.MsSql`
-- **Test project**: `Paramore.Brighter.MSSQL.Tests`; integration none
+- **Decision hidden**: How the outbox stores and queries messages in SQL Server's dialect (`src/Acme.Shop.Outbox.MsSql/MsSqlQueries.cs:3`).
+- **Exports**: facade `Acme.Shop.Outbox.MsSql.MsSqlOutbox`; others `Acme.Shop.Outbox.MsSql.MsSqlQueries`, `Acme.Shop.Outbox.MsSql.SqlOutboxBuilder`
+- **Ports**: `Acme.Shop.IAmATopicCountingOutbox` — from `Acme.Shop`, provided here (`src/Acme.Shop.Outbox.MsSql/MsSqlOutbox.cs:40`); `Acme.Shop.IRelationDatabaseOutboxQueries` — from `Acme.Shop`, provided here (`src/Acme.Shop.Outbox.MsSql/MsSqlQueries.cs:3`)
+- **Allowed dependencies**: `Acme.Shop`, `Acme.Shop.MsSql`
+- **Test project**: `Acme.Shop.MSSQL.Tests`; integration none
 - **Rules**: No InternalsVisibleTo. Public API of unmarked types is frozen.
 ```
 
@@ -446,13 +446,13 @@ The sub-agent finds impacts in two passes.
 ```markdown
 | Metric | Subject | Comparator | Value | Rationale |
 | --- | --- | --- | --- | --- |
-| Ca | `Paramore.Brighter.Extensions.DependencyInjection` | = | 10 | 16 at baseline minus six spurious edges |
+| Ca | `Acme.Shop.Extensions.DependencyInjection` | = | 10 | 16 at baseline minus six spurious edges |
 | edges | total | = | 143 | 149 at baseline minus six removed references |
 | InternalsVisibleTo | total | = | 0 | invariant: InternalsVisibleTo is never acceptable (C-2) |
 | cycles | total | = | 0 | invariant: MSBuild refuses ProjectReference cycles (C-5) |
 ```
 
-The one-line rendering of a row joins Metric, Subject without its code span, Comparator and Value with single spaces: `Ca Paramore.Brighter.Extensions.DependencyInjection = 10`. Prose, the gate's summary and `requirements.md` use the rendering. ADRs restate the rows (FR-22, AC-65).
+The one-line rendering of a row joins Metric, Subject without its code span, Comparator and Value with single spaces: `Ca Acme.Shop.Extensions.DependencyInjection = 10`. Prose, the gate's summary and `requirements.md` use the rendering. ADRs restate the rows (FR-22, AC-65).
 
 | Field | Form | Read by | Rule |
 | --- | --- | --- | --- |
@@ -466,7 +466,7 @@ The one-line rendering of a row joins Metric, Subject without its code span, Com
 Evaluate may write a target only under these rules:
 
 - A relative target is written as the absolute value it implies (FR-19).
-- A module subject is a module in `modules[]` or the Subject of a `create` row, whose baseline values are `absent`. A target on a new module is allowed (FR-19, FR-24), as in the requirements' option C example, `Ca Paramore.Brighter.Outbox.Relational >= 1`. Its rationale says the module is absent at baseline, and check reports its baseline value as `absent`. A module that a `merge` row merges away is never a subject, because the after record cannot hold it.
+- A module subject is a module in `modules[]` or the Subject of a `create` row, whose baseline values are `absent`. A target on a new module is allowed (FR-19, FR-24), as in the requirements' option C example, `Ca Acme.Shop.Outbox.Relational >= 1`. Its rationale says the module is absent at baseline, and check reports its baseline value as `absent`. A module that a `merge` row merges away is never a subject, because the after record cannot hold it.
 - A type subject has a value for that metric in the record: an entry in `seams[]` for `hooks`, an entry in `test_constructions[]` for `test-constructions`. A target on a type that the refactoring creates is never written (FR-19).
 - Targets anticipate the forwarding reference. A forwarded move adds an origin-to-destination edge when none exists, which raises the origin's Ce and the destination's Ca (C-4).
 - No two rows share metric, subject and comparator (FR-19).

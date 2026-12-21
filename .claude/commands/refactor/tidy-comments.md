@@ -40,7 +40,7 @@ Resolve the scope from the arguments:
 | a git ref (e.g. `HEAD~3`) | `git diff <ref>` |
 | a range `<base>..<head>` | `git diff <base>..<head>` — work already committed or merged |
 | one or more paths | The changes to those paths on the current branch; if they have no changes, **every** comment in those files |
-| a ref or range, then paths (e.g. `abc123^1..abc123 src/Paramore.Brighter.Foo`) | The ref or range, limited to those paths. This is how a slice is named (see step 3 below) |
+| a ref or range, then paths (e.g. `abc123^1..abc123 src/Acme.Shop.Foo`) | The ref or range, limited to those paths. This is how a slice is named (see step 3 below) |
 
 Then:
 
@@ -50,7 +50,7 @@ Then:
    non-code files.
 3. **Size the scope before reading it.** Count the comment lines the scope added, split into `//`
    or `/* */` lines and `///` lines, per project:
-   `dotnet run .claude/commands/refactor/comment_census.cs -- <range> [path...] [--liquid]`.
+   `dotnet run .agents/crave/scripts/refactor/comment_census.cs -- <range> [path...] [--liquid]`.
    It prints one row per project (`//` lines excluding bare AAA markers, `///` lines, files, and lines
    carrying a spec, PR, issue or `File.cs:N` reference), skipping licence regions, `Generated/` and
    `*.Designer.cs`; `--liquid` adds the generator's templates.
@@ -212,7 +212,7 @@ Show the plan grouped by file, then a count by action:
 ```
 ## Comment tidy for <scope>
 
-### src/Paramore.Brighter/Foo.cs
+### src/Acme.Shop/Foo.cs
 - L42-46 **Delete** — narrates the history of the fix (substance is in ADR 0057)
 - L71    **Strip reference** — "(Spec 0027, #2541)"
 - L88-90 **Extract** — "validate the header" labels L91-104 → `private bool HasValidHeader(Message)`
@@ -234,13 +234,13 @@ Two passes, so a reviewer can read each one quickly:
 
 1. **Comment-only pass** — Delete, Strip reference, Trim, Move to signature, Convert XML.
    - Check that the pass changed only comments:
-     `dotnet run .claude/commands/refactor/comment_only_check.cs -- [git diff arguments]` (with none,
+     `dotnet run .agents/crave/scripts/refactor/comment_only_check.cs -- [git diff arguments]` (with none,
      the working tree against `HEAD`). It exits 0 when every changed line in a `.cs` or `.liquid` file
      is a comment or blank, allowing a changed trailing comment whose code is identical, and exits 2,
      printing each offending line, otherwise. Fix or explain every line it prints before committing.
    - Grep the changed files for references that survived (`Spec 0`, `PR #`, `#NNNN`, `Item X`,
      `File.cs:N`, `Phase N`).
-   - Build (`dotnet build` on the affected projects). A comment-only change cannot change behaviour,
+   - Build the affected projects (`.agent_instructions/build_and_development.md` § *Building the Solution*). A comment-only change cannot change behaviour,
      but a broken `/* */` or a malformed `///` can break the build or add warnings.
    - Commit, if the user chose to: `refactor: tidy comments in <area>`
    - **For 30 or more files**, two agents doing this pass on disjoint file sets work well. Neither

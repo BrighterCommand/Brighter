@@ -5,7 +5,7 @@ status: Accepted
 author:
   - "Ian Cooper"
 created: 2026-11-23
-summary: "Every number in the refactor-modules flow comes from one dependency-free C# file-based app, .claude/commands/refactor/modules_measure.cs (--root, --out; exit 0 success, 2 usage error, 3 no modules, 70 internal fault), which lexes each counted source file once, computes FR-4 to FR-13's quantities and candidates by stated lexical rules, and atomically writes one deterministic, line-per-entry JSON record into a spec directory or the flow's working directory .work/modules/. Its sibling test script modules_measure_tests.cs materialises tracked fixture trees from .claude/test-fixtures/modules/ under the repository's .work/tests/ before measuring them, and one path-scoped allow-list entry covers the commands' calls of the script."
+summary: "Every number in the refactor-modules flow comes from one dependency-free C# file-based app, .agents/crave/scripts/refactor/modules_measure.cs (--root, --out; exit 0 success, 2 usage error, 3 no modules, 70 internal fault), which lexes each counted source file once, computes FR-4 to FR-13's quantities and candidates by stated lexical rules, and atomically writes one deterministic, line-per-entry JSON record into a spec directory or the flow's working directory .work/modules/. Its sibling test script modules_measure_tests.cs materialises tracked fixture trees from .agents/crave/test-fixtures/modules/ under the repository's .work/tests/ before measuring them, and one path-scoped allow-list entry covers the commands' calls of the script."
 tags:
   - "meta"
   - "testing"
@@ -53,7 +53,7 @@ This ADR deliberately does not decide these things:
 - How each command invokes the script, chooses its output path, prepares and cleans up the working directory `.work/modules/`, maps outcomes to messages, and presents the survey. ADR 0094 decides them, and it owns the README section that NFR-6 requires. This ADR supplies the text of that section's measurement-script and known-limitations parts.
 - How the evaluation reads the baseline record, and the target grammar that FR-19 states. ADR 0095 decides them.
 - How check compares two records, judges targets, and detects MS-1 to MS-8. ADR 0096 decides them, including MS-8's public-API change detection. FR-3 limits the record to what FR-4 to FR-13 define, so MS-8's detection is not in the record.
-- The flow's resolver fixtures under `.claude/test-fixtures/routing/`. NFR-7 keeps them separate, and ADR 0094 adds them.
+- The flow's resolver fixtures under `.agents/crave/test-fixtures/routing/`. NFR-7 keeps them separate, and ADR 0094 adds them.
 
 ### Terms
 
@@ -151,7 +151,7 @@ flowchart LR
         CMD["modules-*.md commands<br/>new, ADR 0094"]
         RD["README.md<br/>flow section, ADR 0094"]
     end
-    subgraph FIX[".claude/test-fixtures/modules/"]
+    subgraph FIX[".agents/crave/test-fixtures/modules/"]
         FX["fixture trees<br/>new"]
     end
     subgraph TESTS[".work/tests/, ignored"]
@@ -212,7 +212,7 @@ The split that matters most is between the knowing roles and the deciding roles.
 #### The command line and its outcomes
 
 ```
-dotnet run .claude/commands/refactor/modules_measure.cs -- --root {directory} --out {file}
+dotnet run .agents/crave/scripts/refactor/modules_measure.cs -- --root {directory} --out {file}
 ```
 
 The `--` after the script's path is load-bearing. ADR 0072 measured that, without it, `dotnet run` reads later options such as `--file` as its own. With it, every later token reaches the script as an argument.
@@ -443,7 +443,7 @@ The README's known-limitations list, which ADR 0094 places, carries these items.
 #### The test script and its fixtures
 
 ```
-dotnet run .claude/commands/refactor/modules_measure_tests.cs
+dotnet run .agents/crave/scripts/refactor/modules_measure_tests.cs
 ```
 
 | Member | Input | Output | Error conditions |
@@ -452,7 +452,7 @@ dotnet run .claude/commands/refactor/modules_measure_tests.cs
 | `FixtureMaterialiser` | a fixture name | a fresh, uniquely named root `.work/tests/{random}` under the repository root, which it locates from the script's own location, creating `.work/` and `.work/tests/` as needed and `.work/.gitignore` holding `*` when it is absent; the root is deleted in a `finally` | a missing fixture directory is a `FAIL` |
 | `MeasureRun` | a root, an output path and an optional working directory and culture | exit status, standard error, and the record's raw text and `JsonDocument` | a record that does not parse as one JSON object is a `FAIL` |
 
-The fixtures are tracked under `.claude/test-fixtures/modules/`, one directory per tree, each with a `README.md` stating its purpose. A tracked file whose name ends in `.fixture` is copied with that suffix removed. Every `.csproj` and `Directory.Build.props` in a fixture is therefore tracked as `{name}.csproj.fixture` or `Directory.Build.props.fixture`. No tracked file under `.claude/` is an MSBuild file, so `Brighter.slnx`, CI's build and CI's solution check cannot reach a fixture. The script never runs against the tracked tree itself, only against a materialised copy.
+The fixtures are tracked under `.agents/crave/test-fixtures/modules/`, one directory per tree, each with a `README.md` stating its purpose. A tracked file whose name ends in `.fixture` is copied with that suffix removed. Every `.csproj` and `Directory.Build.props` in a fixture is therefore tracked as `{name}.csproj.fixture` or `Directory.Build.props.fixture`. No tracked file under `.claude/` is an MSBuild file, so `Brighter.slnx`, CI's build and CI's solution check cannot reach a fixture. The script never runs against the tracked tree itself, only against a materialised copy.
 
 The test script does not use the operating system's temporary directory, and ADR 0096's API diff test script follows the same rule. Every copy lives under `.work/tests/`, which `.work/.gitignore` ignores, following ADR 0094's rule for creating that file: write it holding `*` when it is absent, and never rewrite an existing one. `.work/tests/` is deliberately not `.work/modules/`, so suggest's `rm -rf .work/modules` cannot remove a materialised copy or a scratch repository in progress; only the repository row's kept record, `{repository}/.work/modules/repository-row.json`, lies where that removal reaches. Each row writes its record to `{root}/.work/modules/` inside its own materialised root, creating that directory first. The module glob and the test-project glob never reach `.work/`, so a record there is never measured.
 
@@ -488,10 +488,10 @@ The script also runs these rows, which use no tree of their own. NFR-7's table n
 
 | File | Type or section | Change |
 | --- | --- | --- |
-| `.claude/commands/refactor/modules_measure.cs` | every role in the first table except the last three | **new**, mode `100644`, no first-line marker |
-| `.claude/commands/refactor/modules_measure_tests.cs` | `FixtureMaterialiser`, `MeasureRun`, `Check` rows | **new**, mode `100644` |
-| `.claude/test-fixtures/modules/` | ten fixture trees and their READMEs | **new** |
-| `.claude/settings.json` | `permissions.allow` | **one entry** for the script: `Bash(dotnet run .claude/commands/refactor/modules_measure.cs -- --root . --out :*)`. ADR 0094 adds the flow's `rm` entry, and ADR 0096 the API diff script's entry |
+| `.agents/crave/scripts/refactor/modules_measure.cs` | every role in the first table except the last three | **new**, mode `100644`, no first-line marker |
+| `.agents/crave/scripts/refactor/modules_measure_tests.cs` | `FixtureMaterialiser`, `MeasureRun`, `Check` rows | **new**, mode `100644` |
+| `.agents/crave/test-fixtures/modules/` | ten fixture trees and their READMEs | **new** |
+| `.claude/settings.json` | `permissions.allow` | **one entry** for the script: `Bash(dotnet run .agents/crave/scripts/refactor/modules_measure.cs -- --root . --out :*)`. ADR 0094 adds the flow's `rm` entry, and ADR 0096 the API diff script's entry |
 | `.claude/commands/refactor/README.md` | the flow's section | the measurement-script and known-limitations text, placed by ADR 0094 |
 
 These are deliberately unchanged:
@@ -539,7 +539,7 @@ ADR 0092 put expectations in JSON files because each new flow adds cases without
 
 Numbered in commit order. Each behavioural step is test-first: the fixture and its row land first and fail, and then the script code makes them pass.
 
-1. **Structural.** Add `.claude/test-fixtures/modules/` with `graph`, `faults` and `no-src`, each project file suffixed `.fixture`. `git ls-files -- '*.csproj'` must still list only the paths it listed before, so `check_solution_projects.sh:35` stays green.
+1. **Structural.** Add `.agents/crave/test-fixtures/modules/` with `graph`, `faults` and `no-src`, each project file suffixed `.fixture`. `git ls-files -- '*.csproj'` must still list only the paths it listed before, so `check_solution_projects.sh:35` stays green.
 2. **Behavioural.** Add the test script's harness: `FixtureMaterialiser`, `MeasureRun` with `ArgumentList` and the `--` separator as in `show_me_facts_tests.cs:522-524`, the `FAIL` reporter and the pre-check that the script runs at all. Add the usage rows and the `no-src` row. Then add the script's skeleton: `Invocation`, the outcomes with the constants `0`, `2`, `3` and `70` (not `resolve_route.cs:9-11`'s shared `1`), the module glob, and `RecordWriter`'s atomic write as in `show_me_facts.cs:356-375`, with `NewLine` set to LF.
 3. **Behavioural.** Add the `graph` and `faults` rows, then `ProjectFileReader`, `ReferenceResolver` and `DependencyGraph` with Tarjan's algorithm.
 4. **Behavioural.** Add the `types` fixture, its generated files and its rows. Then add `SourceFileFilter`, `CSharpLexer`, `DeclarationScanner`, `FileFacts` and `TypeCatalogue`. Include the `DbMeter.cs:72-76` shape and the lone-CR case, which is the resolver's `resolve_route.cs:230` failure turned into a fixture.
@@ -630,10 +630,10 @@ Expectation files keep a growing set of cases out of a script. This fixture set 
 - Parent: [specs/0039-refactor-modules/requirements.md](../../specs/0039-refactor-modules/requirements.md)
 - Related ADRs (this ADR supersedes none of them):
   - [0072-show-me-command-resolution-and-output](0072-show-me-command-resolution-and-output.md): the counting and judging seam, the file-based app, the `--` separator, the relaxed encoder, the atomic write, and the one path-scoped allow-list entry
-  - [0092-routing-fixtures-and-test-scripts](0092-routing-fixtures-and-test-scripts.md): framework-free test scripts, fixtures under `.claude/test-fixtures/`, cases generated where git cannot keep them, and `dotnet run`'s exit status 1
+  - [0092-routing-fixtures-and-test-scripts](0092-routing-fixtures-and-test-scripts.md): framework-free test scripts, fixtures under `.agents/crave/test-fixtures/`, cases generated where git cannot keep them, and `dotnet run`'s exit status 1
   - [0089-slips-resolver-and-routing](0089-slips-resolver-and-routing.md): strictly parsed inputs in a read-only file-based app
   - [0078-spec-family-machine-readable-forms](0078-spec-family-machine-readable-forms.md): machine-readable forms in the `/spec` family
   - [0065-add-frontmatter-to-adrs](0065-add-frontmatter-to-adrs.md): the frontmatter this ADR will carry
   - [0094-refactor-modules-flow-commands-and-gate](0094-refactor-modules-flow-commands-and-gate.md), [0095-modules-evaluation-document](0095-modules-evaluation-document.md), [0096-modules-check](0096-modules-check.md) and [0097-modules-api-diff-roslyn-syntax](0097-modules-api-diff-roslyn-syntax.md): the sibling ADRs in *Where this ADR sits*
-- Code and configuration: `.claude/commands/spec/show_me_facts.cs`, `.claude/commands/spec/show_me_facts_tests.cs`, `.claude/commands/spec/resolve_route.cs`, `.claude/commands/refactor/comment_census.cs`, `.claude/settings.json`, `check_solution_projects.sh`, `.github/workflows/ci.yml`, `.gitignore`, `.gitattributes`
+- Code and configuration: `.agents/crave/scripts/spec/show_me_facts.cs`, `.agents/crave/scripts/spec/show_me_facts_tests.cs`, `.agents/crave/scripts/spec/resolve_route.cs`, `.agents/crave/scripts/refactor/comment_census.cs`, `.claude/settings.json`, `check_solution_projects.sh`, `.github/workflows/ci.yml`, `.gitignore`, `.gitattributes`
 - External references: [C# lexical structure](https://learn.microsoft.com/dotnet/csharp/language-reference/language-specification/lexical-structure); [raw string literals](https://learn.microsoft.com/dotnet/csharp/language-reference/tokens/raw-string); [file-based apps](https://learn.microsoft.com/dotnet/core/sdk/file-based-apps); Tarjan, R. E., "Depth-first search and linear graph algorithms", *SIAM Journal on Computing* 1(2), 1972; `sysexits.h` (`EX_SOFTWARE`)

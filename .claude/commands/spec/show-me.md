@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(ls:*), Bash(cat:*), Bash(date:*), Bash(head:*), Bash(tail:*), Bash(test:*), Bash(wc:*), Bash(grep:*), Bash(git diff:*), Bash(git log:*), Bash(git ls-files:*), Bash(dotnet run .claude/commands/spec/show_me_facts.cs -- specs/:*), Read, Write
+allowed-tools: Bash(ls:*), Bash(cat:*), Bash(date:*), Bash(head:*), Bash(tail:*), Bash(test:*), Bash(wc:*), Bash(grep:*), Bash(git diff:*), Bash(git log:*), Bash(git ls-files:*), Bash(dotnet run .agents/crave/scripts/spec/show_me_facts.cs -- specs/:*), Read, Write
 description: Summarise a finished spec and give an advisory merge-risk read
 argument-hint: [spec-id]
 ---
@@ -63,7 +63,7 @@ rule set, stopping at the first rule that yields exactly one match:
 
 ### Step 2 — Probe and invoke the measurement script, and map its exit status
 
-The script is `.claude/commands/spec/show_me_facts.cs`. Every stop in this step (all but the
+The script is `.agents/crave/scripts/spec/show_me_facts.cs`. Every stop in this step (all but the
 `unchecked`/`zero checkboxes`/`tasks.md absent` messages below) prints exactly:
 `/spec:show-me could not run its measurement script ({path}): {state}. No show-me.md was written.
 This is a tooling fault, not a fault in spec {dir} — re-run after restoring the script.` — with
@@ -71,7 +71,7 @@ This is a tooling fault, not a fault in spec {dir} — re-run after restoring th
 
 - Run `test -f {path}`. If it fails, stop with `{state}` = `absent`.
 - Run `test -r {path}`. If it fails, stop with `{state}` = `unreadable`.
-- Otherwise invoke `dotnet run .claude/commands/spec/show_me_facts.cs -- specs/{dir}` — quoting
+- Otherwise invoke `dotnet run .agents/crave/scripts/spec/show_me_facts.cs -- specs/{dir}` — quoting
   `{dir}` after `specs/` whenever it contains a space, the only form the allow-list entry permits
   without a permission prompt. Never pass `--pinned` or `--release-notes`; those are the test
   script's inputs only, never the command's.
@@ -106,7 +106,7 @@ file has been read. Parse the concatenated text once, as a single JSON object.
 
 **If it does not parse as one JSON object**, stop. Do not create or modify any file — the ledger the
 script wrote stays exactly as it is. Print exactly:
-`/spec:show-me could not run its measurement script (.claude/commands/spec/show_me_facts.cs): ledger
+`/spec:show-me could not run its measurement script (.agents/crave/scripts/spec/show_me_facts.cs): ledger
 was not a single JSON object. No show-me.md was written. This is a tooling fault, not a fault in
 spec {dir} — re-run after restoring the script.`
 
@@ -510,7 +510,7 @@ every number from the ledger or from the Classifier's tallies, never computing o
 
 **`## What changed and why`** (FR-6) states, in 150–600 words of prose (fenced diagram lines
 excluded, NFR-2 (d)) — never a bullet dump, never a copy-paste of an ADR's *Decision* section — what
-the spec set out to fix, what a user of Brighter can now do differently (or what now behaves
+the spec set out to fix, what a user of the project can now do differently (or what now behaves
 differently), and the one or two decisions that most shaped the result. An internal type name is
 never introduced without a short gloss on first use.
 
@@ -747,7 +747,7 @@ Hold, for Step 8: whether Step 4's `test -f` failed (created) or succeeded (repl
 
 ### Step 7 — Word-count the written file
 
-Invoke `dotnet run .claude/commands/spec/show_me_facts.cs -- specs/{dir}/show-me.md --word-count`
+Invoke `dotnet run .agents/crave/scripts/spec/show_me_facts.cs -- specs/{dir}/show-me.md --word-count`
 exactly once, from the repository root — the second and last invocation of the script this run
 (FR-21 *Modes*). This never revises `specs/{dir}/show-me.md` and never touches the ledger.
 

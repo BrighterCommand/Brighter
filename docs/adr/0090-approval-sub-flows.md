@@ -67,7 +67,7 @@ These words keep the meaning that [requirements § Definitions](../../specs/0040
 - FR-12, approve side — `/spec:approve` runs the sub-flow instructions after 0089's checks. It writes the marker only when every sub-flow command completes, and it holds no kind-specific action. A `null` sub-flow stops it, naming the kind. The words after the step name reach the sub-flow as `--select` arguments.
 - FR-13 — the provenance line: its format, the append-only write, and the `unavailable` sha.
 - FR-27, run side — the gate ladder, its questions, the three interrupted states and the never-overwrite rule. The structural rules (R9, R10) and the `gates` report fields are 0089's.
-- FR-29, run side — the two-pass protocol, the argument convention, the protocol lines, failure and re-run, and per-command idempotence. It also names the four `/adr:*` commands that carry the `design` sub-flow. 0089 step 2 writes the `design` row of `.claude/flows/approvals.md` with those names.
+- FR-29, run side — the two-pass protocol, the argument convention, the protocol lines, failure and re-run, and per-command idempotence. It also names the four `/adr:*` commands that carry the `design` sub-flow. 0089 step 2 writes the `design` row of `.agents/crave/flows/approvals.md` with those names.
 - FR-19, contributing — four checklist items, which 0091 owns: (a) the step checks a flow's own marker-writing command runs before its sub-flow (*The sub-flow instructions*, lead-in), (b) the provenance line, (c) running the sub-flow before the marker, and (d) the gate run contract. Items (b) to (d) point at this ADR's README text.
 - FR-26, two parts — the README notes on running a sub-flow (and the gate run contract) and on the provenance line.
 - NFR-2 — a provenance line is one plain-text line that `grep` and `awk` read.
@@ -285,7 +285,7 @@ flowchart LR
         WAM["write_adr_metadata.md<br/>unchanged"]
         AWK["generate_adr_index.awk<br/>unchanged"]
     end
-    subgraph FLOWS[".claude/flows/"]
+    subgraph FLOWS[".agents/crave/flows/"]
         AT["approvals.md<br/>0089 - design row names the four"]
     end
     subgraph DOCS["docs/adr/"]
@@ -396,7 +396,7 @@ A `change` step would record `artefacts=scope.md`, because neither of its comman
 
 #### The `design` sub-flow commands
 
-The `design` row of `.claude/flows/approvals.md` reads `/adr:accept, /adr:retire-superseded, /adr:regenerate-index, /adr:report-approval`. Three commands apply the **ADR selection rule**, whose canonical text lives in `.claude/commands/adr/README.md`. Each of the three carries an identical copy, and 0092 compares them:
+The `design` row of `.agents/crave/flows/approvals.md` reads `/adr:accept, /adr:retire-superseded, /adr:regenerate-index, /adr:report-approval`. Three commands apply the **ADR selection rule**, whose canonical text lives in `.claude/commands/adr/README.md`. Each of the three carries an identical copy, and 0092 compares them:
 
 1. Read `{spec}/.adr-list`. Each non-blank line, trimmed, names one ADR. A leading `docs/adr/` is removed, because both forms occur in existing specs. The path is `docs/adr/{name}`.
 2. With no `--select`, select every ADR. With one, select the line whose stem equals the word. Failing that, select the lines whose name starts with `{word}-`.
