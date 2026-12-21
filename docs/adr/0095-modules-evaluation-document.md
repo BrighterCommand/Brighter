@@ -585,7 +585,7 @@ Evaluate may write a target only under these rules:
 | `.claude/commands/refactor/modules-design.md` | the drafting inputs | copies of all three blocks |
 | `.claude/commands/refactor/modules-tasks.md` | the drafting inputs | copies of `modules-evaluation-forms` and `modules-card-form` |
 | `.claude/commands/refactor/modules-check.md` | the procedure inputs | copies of all three blocks |
-| `.claude/commands/spec/spec_text_tests.cs` | `registry` | three entries, canonical in the refactor README, listing the copies above |
+| `.agents/crave/scripts/spec/spec_text_tests.cs` | `registry` | three entries, canonical in the refactor README, listing the copies above |
 
 These are deliberately unchanged:
 
@@ -721,5 +721,5 @@ One heading level would serve both containers. In an ADR it would break the temp
   - [0073-show-me-advisory-risk-model](0073-show-me-advisory-risk-model.md): an advisory judgement computed from stated factors, which may be raised with a reason and never lowered
   - [0072-show-me-command-resolution-and-output](0072-show-me-command-resolution-and-output.md): the seam between counting and judging
   - [0090-approval-sub-flows](0090-approval-sub-flows.md): the gate run contract that the verdict feeds
-- Code and configuration: `.claude/commands/spec/requirements.md` and `.claude/commands/spec/design.md` (sub-agent drafting with main-agent validation), `.claude/commands/bugfix/confirm.md` (the model gate), `.claude/commands/refactor/smells.md`, `.claude/commands/spec/spec_text_tests.cs`, `src/Directory.Build.props`
+- Code and configuration: `.claude/commands/spec/requirements.md` and `.claude/commands/spec/design.md` (sub-agent drafting with main-agent validation), `.claude/commands/bugfix/confirm.md` (the model gate), `.claude/commands/refactor/smells.md`, `.agents/crave/scripts/spec/spec_text_tests.cs`, `src/Directory.Build.props`
 - External references: D. L. Parnas, "On the Criteria To Be Used in Decomposing Systems into Modules", *Communications of the ACM* 15(12), 1972 (the "decision hidden" field); R. Wirfs-Brock and A. McKean, *Object Design: Roles, Responsibilities, and Collaborations*, 2003; [CommonMark code spans](https://spec.commonmark.org/0.31.2/#code-spans) (double-backtick spans and padding)

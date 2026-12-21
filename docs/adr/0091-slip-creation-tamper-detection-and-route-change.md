@@ -131,7 +131,7 @@ flowchart LR
         RR["resolve_route.cs<br/>changed - RouteRecordInspector"]
         RM["README.md<br/>changed - canonical text"]
     end
-    subgraph FLOWS[".claude/flows/"]
+    subgraph FLOWS[".agents/crave/flows/"]
         FD["flow definitions<br/>unchanged"]
     end
     subgraph DIR["specs/NNNN-name/"]
@@ -258,10 +258,10 @@ The analogue of `/spec:gear` (`gear.md:121-128`). It acts on the current spec, a
 
 - **Arguments.**
   - The first word is the target flow.
-  - `--flows-dir {dir}` may appear anywhere after it, and is taken out before the reason is read. It defaults to `.claude/flows`. Tests use it, and it is passed to every resolver run and used as the source of the copy (FR-17, AC-36).
+  - `--flows-dir {dir}` may appear anywhere after it, and is taken out before the reason is read. It defaults to `.agents/crave/flows`. Tests use it, and it is passed to every resolver run and used as the source of the copy (FR-17, AC-36).
   - The rest of the text, trimmed and with any wrapping quotes removed, is the reason. It reaches the shell only inside a quoted here-document.
 - **The reason question** (ladder row 6) is asked with `AskUserQuestion`, offering free text and suggestions such as "the route drops a step this work does not need" and "re-copy after a fixed definition".
-- **`allowed-tools`:** `Bash(dotnet run .claude/commands/spec/resolve_route.cs -- specs/:*)`, `Bash(tr:*)`, `Bash(shasum:*)`, `Bash(sha256sum:*)`, `Bash(date:*)`, `Bash(cat:*)`, `Bash(test:*)`, `Bash(rm:*)`, `Read`, `AskUserQuestion`.
+- **`allowed-tools`:** `Bash(dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/:*)`, `Bash(tr:*)`, `Bash(shasum:*)`, `Bash(sha256sum:*)`, `Bash(date:*)`, `Bash(cat:*)`, `Bash(test:*)`, `Bash(rm:*)`, `Read`, `AskUserQuestion`.
 
 #### The write order
 
@@ -303,7 +303,7 @@ This lands after 0089 step 9.9, which adds the `--definition feature` check befo
 2. **Spec numbering rule** (replaces `new.md:15`, "format: 001, 002, etc."). List the immediate subdirectories of `specs/` whose names match `^[0-9]{4,}-`, and take the highest number. The new number is that plus one, zero-padded to at least four digits, or `0001` when there are none. Only the whole name `{NNNN}-{name}` must be unique, because numbers repeat.
 3. **Ignore check.** Run `git check-ignore -q --no-index "specs/{NNNN}-{name}/.flow"`. Exit `0` means git would ignore the spec's files, so print the spec-ignored template and stop with nothing created. Exit `1` means it would not. Any other exit prints the start-failed template.
 4. `mkdir "specs/{NNNN}-{name}"`, with no `-p`. If it fails because the name exists, including a directory that arrived after step 2, print the spec-exists template and stop with nothing created (AC-87, AC-88). Any other failure prints the start-failed template. Every later step is skipped.
-5. Run the installation steps with `{flow}` = `feature` and `{flows-dir}` = `.claude/flows`.
+5. Run the installation steps with `{flow}` = `feature` and `{flows-dir}` = `.agents/crave/flows`.
 6. Write `README.md` as today (`new.md:18-21`), then write `specs/.current-spec`. The current spec changes only once the new spec is complete.
 7. **Post-check.** Run `--spec "{NNNN}-{name}"`, applying 0089's tooling-fault test. On a fault, print the tooling-fault message and undo no write. If the report shows `feature` from `slip`, valid and not tampered (AC-38), print the next-step line built from `next`. Otherwise print the post-check template with `/spec:route feature <reason>` as the repair.
 
@@ -415,7 +415,7 @@ Numbered in commit order. Resolver steps are test-first, with 0092's row added b
 4. **Behavioural, after 0089 step 9.9.** Change `new.md`: the name rule, the numbering rule, the corrected `:15`, the ignore check (the rules it exists for are `.gitignore:8`, `:79`, `:251` and `:255`), `mkdir`, the installation steps, the post-check and the grants.
 5. **Documentation.** The `/spec:new` and `/spec:requirements` README entries, File Structure, `.claude/commands/README.md`, and `skills_overview.md`.
 6. **Verification by hand, on a throwaway branch.**
-   1. `/spec:new foo` creates `specs/{highest+1}-foo/` with `README.md`, `.flow` byte-equal to `tr -d '\r' < .claude/flows/feature.flow`, and a record. `--spec` then reports `feature`, `slip`, valid, not tampered (AC-38). `git status` lists all three files as untracked, not ignored (AC-52).
+   1. `/spec:new foo` creates `specs/{highest+1}-foo/` with `README.md`, `.flow` byte-equal to `tr -d '\r' < .agents/crave/flows/feature.flow`, and a record. `--spec` then reports `feature`, `slip`, valid, not tampered (AC-38). `git status` lists all three files as untracked, not ignored (AC-52).
    2. Run `/spec:new` steps 2 to 4 by hand, because nothing interrupts the command between them: after step 2, create `specs/{next}-foo/`, then run step 4's `mkdir`. It fails, and the spec-exists template applies (AC-88). `/spec:new 'a$b'`, `/spec:new foo.log` and `/spec:new 'a/b'` each stop and create nothing. Make step 5 fail by putting failing `shasum` and `sha256sum` scripts earlier on `PATH`: the new-spec-failed message names the directory, and deleting it and re-running takes the same number.
    3. Change one character of a command in `.flow`. The resolver reports case (a), and `/spec:tasks` stops naming both recoveries (AC-31). `unix2dos` on `.flow` alone is not tampered (AC-32). Delete `.flow` for case (b). Delete only the record for case (c) (AC-33).
    4. Run `/spec:route light --flows-dir {fixture}` with no reason, then dismiss the question. `git status` is unchanged (AC-35).

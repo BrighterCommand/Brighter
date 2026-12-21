@@ -58,8 +58,7 @@ Read the suspect code (Confirmed Root Cause + Suspected Location).
 
 ### Step 4: Run the Targeted Test
 
-Run the regression test(s):
-`dotnet test {test-project} --filter "FullyQualifiedName~When_{...}"`
+Run the regression test(s), with the command `.agent_instructions/build_and_development.md` § *Running Tests* gives for running one test.
 Confirm they now pass (green). Report the result faithfully — if still red, iterate; do not
 declare success.
 

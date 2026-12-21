@@ -168,7 +168,7 @@ explicitly whenever you shift:
 
 - **RED first.** The test is written and observed to fail *for the right reason* before any
   production code exists. Ungated is not test-after.
-- **The full regression suite**, not just the new test's own `--filter`.
+- **The full regression suite**, not just the new test's own filtered run.
 - **The two-commit shape**: a `feat:`/`test:` commit for the behaviour, then a separate `docs:`
   commit ticking the task off in `tasks.md`.
 - **Every standing test-authoring convention** in `.agent_instructions/testing.md`: naming, test

@@ -66,7 +66,7 @@ This is a one-time check at the start of the command.
 Resolve the route first, before reading anything else. `{command}` is `/spec:implement`.
 
 <!-- routing-text:route-instructions:begin -->
-Run `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --current`. If the exit status is not `0`, or standard output has no line beginning `route-report: `, or the JSON after that prefix on the last such line does not parse, stop. Print `{command} could not run the route resolver (.claude/commands/spec/resolve_route.cs): {state}. This is a tooling fault, not a fault in the spec — re-run after restoring the script.` Create or modify no file. Otherwise hold that JSON object as the route report. If `stop` is not `null`, print `stop.message` and stop, creating or modifying no file.
+Run `dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/ --current`. If the exit status is not `0`, or standard output has no line beginning `route-report: `, or the JSON after that prefix on the last such line does not parse, stop. Print `{command} could not run the route resolver (.agents/crave/scripts/spec/resolve_route.cs): {state}. This is a tooling fault, not a fault in the spec — re-run after restoring the script.` Create or modify no file. Otherwise hold that JSON object as the route report. If `stop` is not `null`, print `stop.message` and stop, creating or modifying no file.
 <!-- routing-text:route-instructions:end -->
 
 The active specification directory is the report's `spec`. Never read the approval marker files
@@ -132,6 +132,21 @@ Otherwise, suggest the next logical task to work on.
 
 ### Step 4: TDD Implementation Cycle
 
+#### Load the task's command first
+
+If the task has a `` **USE COMMAND**: `/a:b …` `` line, load that skill **before anything else** and
+follow it for this task:
+
+- Claude Code: the Skill tool, with skill `a:b` (for example `tdd:test-first`) and the rest of
+  the line as its arguments.
+- OpenCode: its `skill` tool, on skill `a-b` (for example `tdd-test-first`).
+- Codex: `$a-b` (for example `$tdd-test-first`).
+- Any agent, if loading fails: read the skill's file directly (`.claude/commands/<a>/<b>.md`).
+
+Never skip this step because the cycle below looks familiar: the skill holds rules this command
+does not repeat. You invoke it from `/spec:implement`, so the gear resolved in Step 1a decides
+whether its approval gate fires.
+
 For each task, follow this strict workflow:
 
 #### 🔴 RED: Write a Failing Test
@@ -154,7 +169,7 @@ For each task, follow this strict workflow:
 
 4. **Create/Update Test File**: Use Write or Edit tool to create the test
 
-5. **Run the Test**: Use Bash to run: `dotnet test [test-project] --filter "FullyQualifiedName~When_[test_name]"`
+5. **Run the Test**: run `When_[test_name]` with the command `.agent_instructions/build_and_development.md` § *Running Tests* gives for running one test
    - Verify the test FAILS (Red)
    - The failure should be for the expected reason (behavior doesn't exist yet)
    - **`CHARACTERISE` task, test passes on first run**: an earlier task already delivers the
@@ -238,10 +253,10 @@ for the routine case, not a gag order.
 
 4. **Create/Update Implementation Files**: Use Write or Edit tool
 
-5. **Run the Test Again**: `dotnet test [test-project] --filter "FullyQualifiedName~When_[test_name]"`
+5. **Run the Test Again**: run `When_[test_name]` the same way
    - Verify the test PASSES (Green)
 
-6. **Run All Tests**: `dotnet test` to ensure no regressions
+6. **Run All Tests**: with the command `.agent_instructions/build_and_development.md` § *Running Tests* gives for all tests, to ensure no regressions
 
 7. **Show Results to User**:
    - Show what code was added/changed
@@ -269,7 +284,7 @@ for the routine case, not a gag order.
      to every comment the task added: nothing inside method bodies beyond `//Arrange` `//Act`
      `//Assert`; no task, spec, PR or issue references ("Task 3.2", "#4207"); no RED/GREEN or
      "previously" history; no XML docs on non-public members.
-   - `dotnet run .claude/commands/refactor/comment_census.cs -- HEAD` sizes them; a non-zero `refs`
+   - `dotnet run .agents/crave/scripts/refactor/comment_census.cs -- HEAD` sizes them; a non-zero `refs`
      column means a reference crept in.
    - A comment that labels a block or explains a literal becomes an extraction or a named constant
      here, in REFACTOR, with the tests still green.
@@ -345,7 +360,7 @@ terminal while you were working, and a downshift must take effect at the very ne
   the same `tasks.md`, with a run bound, a kill-switch and per-task sub-agents.
 
 **In either gear, when no unchecked tasks remain**, size the comments the whole branch added before
-handing back — `dotnet run .claude/commands/refactor/comment_census.cs -- $(git merge-base HEAD master)`
+handing back — `dotnet run .agents/crave/scripts/refactor/comment_census.cs -- $(git merge-base HEAD master)`
 — and, if the `refs` column is non-zero or comments sit in method bodies, recommend
 `/refactor:tidy-comments` (no arguments) before the PR. Report it; do not run it on the user's behalf.
 
@@ -363,7 +378,7 @@ handing back — `dotnet run .claude/commands/refactor/comment_census.cs -- $(gi
 ### What `review-after` does NOT remove
 
 - **RED first** — the test is observed failing for the right reason before any production code
-- **The full regression suite** — not just the new test's own `--filter`
+- **The full regression suite** — not just the new test's own filtered run
 - **The two-commit shape** — `feat:`/`test:` for the behaviour, then a separate `docs:` for the
   task-list tick
 - **The test-authoring conventions** in [.agent_instructions/testing.md](../../../.agent_instructions/testing.md) — naming, test doubles, and the conventions the
@@ -407,7 +422,7 @@ Asking: Should I proceed to make this test pass?
 User: Yes, proceed
 
 🟢 GREEN Phase:
-Adding SendToDeadLetterQueue method to KafkaMessageConsumer
+Adding SendToDeadLetterQueue method to OrderMessageConsumer
 [Shows implementation]
 Test now passes ✓
 All tests pass ✓
