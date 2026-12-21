@@ -28,7 +28,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using Paramore.Brighter.Test.Generator.Configuration;
 using Paramore.Brighter.Test.Generator.Tests.GeneratedFileAudit;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Test.Generator.Tests.GeneratorPlan;
 
@@ -57,9 +57,9 @@ public class TripStorePlanCoverageTests : IDisposable
         Directory.CreateDirectory(_destination);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     public async Task When_planning_a_trip_store_should_cover_every_file_it_generates(bool named)
     {
         // Arrange
@@ -92,12 +92,12 @@ public class TripStorePlanCoverageTests : IDisposable
             .ToArray();
 
         // Assert
-        Assert.NotEmpty(planned);
-        Assert.Equal(written, planned);
+        await Assert.That(planned).IsNotEmpty();
+        await Assert.That(planned).IsEquivalentTo(written, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void When_auditing_a_tree_with_a_trip_store_should_expect_its_generated_files()
+    [Test]
+    public async Task When_auditing_a_tree_with_a_trip_store_should_expect_its_generated_files()
     {
         // Arrange
         var testsRoot = Path.Combine(_root, "tests");
@@ -111,7 +111,7 @@ public class TripStorePlanCoverageTests : IDisposable
         // Assert
         var providerInterface = Path.GetFullPath(Path.Combine(
             projectFolder, "CircuitBreaker", "Generated", "TrippedTopics", "IAmATrippedTopicStoreProvider.cs"));
-        Assert.Contains(providerInterface, audit.Missing);
+        await Assert.That(audit.Missing).Contains(providerInterface);
     }
 
     public void Dispose()

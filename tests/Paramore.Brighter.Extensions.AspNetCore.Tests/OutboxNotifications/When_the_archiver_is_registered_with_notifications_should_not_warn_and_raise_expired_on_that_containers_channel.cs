@@ -32,13 +32,12 @@ using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Extensions.AspNetCore.Tests.TestDoubles;
 using Paramore.Brighter.Extensions.DependencyInjection;
 using Paramore.Brighter.Outbox.Hosting;
-using Xunit;
 
 namespace Paramore.Brighter.Extensions.AspNetCore.Tests.OutboxNotifications;
 
 public class ArchiverWithNotificationsRegistrationTests
 {
-    [Fact]
+    [Test]
     public async Task When_the_archiver_is_registered_with_notifications_should_not_warn_and_raise_expired_on_that_containers_channel()
     {
         //Arrange
@@ -79,13 +78,13 @@ public class ArchiverWithNotificationsRegistrationTests
         await archiver.ArchiveAsync(TimeSpan.FromMinutes(15), context);
 
         //Assert
-        Assert.DoesNotContain(capturingProvider.Entries, entry => entry.Level == LogLevel.Warning);
-        Assert.Empty(await outbox.OutstandingMessagesAsync(TimeSpan.Zero, context));
+        await Assert.That(capturingProvider.Entries).DoesNotContain(entry => entry.Level == LogLevel.Warning);
+        await Assert.That(await outbox.OutstandingMessagesAsync(TimeSpan.Zero, context)).IsEmpty();
         using var bounded = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         await using var reader = channel.ReadAllAsync(bounded.Token).GetAsyncEnumerator(bounded.Token);
-        Assert.True(await reader.MoveNextAsync());
-        Assert.Equal(new Id("m1"), reader.Current.MessageId);
-        Assert.Equal(orders, reader.Current.Topic);
-        Assert.Equal(OutboxNotificationKind.Expired, reader.Current.Kind);
+        await Assert.That(await reader.MoveNextAsync()).IsTrue();
+        await Assert.That(reader.Current.MessageId).IsEqualTo(new Id("m1"));
+        await Assert.That(reader.Current.Topic).IsEqualTo(orders);
+        await Assert.That(reader.Current.Kind).IsEqualTo(OutboxNotificationKind.Expired);
     }
 }

@@ -27,11 +27,10 @@ using System.Threading.Tasks;
 using MongoDB.Bson;
 using MongoDB.Driver;
 using Paramore.Brighter.MongoDb.Tests.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.MongoDb.Tests.Outbox;
 
-[Trait("Category", "MongoDB")]
+[Property("Category", "MongoDB")]
 public class When_a_collection_is_resolved_asynchronously_should_apply_the_configured_rule : IDisposable
 {
     private readonly string _databaseName = $"brighter_async_resolution_{Guid.NewGuid():N}";
@@ -43,7 +42,7 @@ public class When_a_collection_is_resolved_asynchronously_should_apply_the_confi
         _database = Const.Client.GetDatabase(_databaseName);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_collection_is_missing_under_validate_should_fault_naming_it()
     {
         //Arrange
@@ -51,16 +50,16 @@ public class When_a_collection_is_resolved_asynchronously_should_apply_the_confi
 
         //Act
         Task<IMongoCollection<MongoDbAsyncResolutionDocument>>? resolution = null;
-        var thrown = Record.Exception(() => { resolution = store.ResolveAsync(); });
+        var thrown = TestExceptionRecorder.Capture(() => { resolution = store.ResolveAsync(); });
 
         //Assert
-        Assert.Null(thrown);
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => resolution!);
-        Assert.Contains(_collectionName, exception.Message);
-        Assert.False(await CollectionExistsAsync());
+        await Assert.That(thrown).IsNull();
+        var exception = await Assert.That(() => resolution!).ThrowsExactly<InvalidOperationException>();
+        await Assert.That(exception.Message).Contains(_collectionName);
+        await Assert.That(await CollectionExistsAsync()).IsFalse();
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_collection_is_missing_under_create_if_not_exists_should_create_it()
     {
         //Arrange
@@ -70,10 +69,10 @@ public class When_a_collection_is_resolved_asynchronously_should_apply_the_confi
         await store.ResolveAsync();
 
         //Assert
-        Assert.True(await CollectionExistsAsync());
+        await Assert.That(await CollectionExistsAsync()).IsTrue();
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_ttl_is_configured_under_assume_should_create_the_ttl_index()
     {
         //Arrange
@@ -85,12 +84,12 @@ public class When_a_collection_is_resolved_asynchronously_should_apply_the_confi
 
         //Assert
         using var cursor = await _database.GetCollection<BsonDocument>(_collectionName).Indexes.ListAsync();
-        var ttlIndex = Assert.Single(await cursor.ToListAsync(), index => index.Contains("expireAfterSeconds"));
-        Assert.Equal($"brighter_ttl_{_collectionName}", ttlIndex["name"].AsString);
-        Assert.Equal(3600L, ttlIndex["expireAfterSeconds"].ToInt64());
+        var ttlIndex = await Assert.That((await cursor.ToListAsync()).Where(index => index.Contains("expireAfterSeconds"))).HasSingleItem();
+        await Assert.That(ttlIndex["name"].AsString).IsEqualTo($"brighter_ttl_{_collectionName}");
+        await Assert.That(ttlIndex["expireAfterSeconds"].ToInt64()).IsEqualTo(3600L);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_collection_is_resolved_twice_should_reuse_the_first_resolution()
     {
         //Arrange
@@ -101,7 +100,7 @@ public class When_a_collection_is_resolved_asynchronously_should_apply_the_confi
         var second = await store.ResolveAsync();
 
         //Assert
-        Assert.Same(first, second);
+        await Assert.That(second).IsSameReferenceAs(first);
     }
 
     private MongoDbAsyncResolutionStore CreateStore(OnResolvingACollection mode, TimeSpan? ttl)

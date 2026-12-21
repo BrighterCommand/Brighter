@@ -23,58 +23,57 @@ THE SOFTWARE. */
 
 using Paramore.Brighter.Outbox.Sqlite;
 using Paramore.Brighter.Sqlite;
-using Xunit;
 
 namespace Paramore.Brighter.Sqlite.Tests.CircuitBreaker;
 
-[Trait("Category", "Sqlite")]
+[Property("Category", "Sqlite")]
 public class SqliteTrippedTopicStoreIdentifierTests
 {
     private const string UNSAFE_NAME = "trips; DROP TABLE x";
 
-    [Fact]
-    public void When_the_sqlite_trip_store_is_given_an_unsafe_name_should_throw_from_the_provider_constructor()
+    [Test]
+    public async Task When_the_sqlite_trip_store_is_given_an_unsafe_name_should_throw_from_the_provider_constructor()
     {
         // Arrange
         var connectionProvider = new SqliteConnectionProvider(new RelationalDatabaseConfiguration("Data Source=unused.db"));
 
         // Act
-        var thrown = Record.Exception(() => new SqliteTrippedTopicStore(connectionProvider, UNSAFE_NAME));
+        var thrown = TestExceptionRecorder.Capture(() => new SqliteTrippedTopicStore(connectionProvider, UNSAFE_NAME));
 
         // Assert
-        Assert.IsType<ConfigurationException>(thrown);
+        await Assert.That(thrown).IsTypeOf<ConfigurationException>();
     }
 
-    [Fact]
-    public void When_the_sqlite_trip_store_is_given_an_unsafe_name_should_throw_from_the_configuration_constructor()
+    [Test]
+    public async Task When_the_sqlite_trip_store_is_given_an_unsafe_name_should_throw_from_the_configuration_constructor()
     {
         // Arrange
         var configuration = new RelationalDatabaseConfiguration("Data Source=unused.db");
 
         // Act
-        var thrown = Record.Exception(() => new SqliteTrippedTopicStore(configuration, UNSAFE_NAME));
+        var thrown = TestExceptionRecorder.Capture(() => new SqliteTrippedTopicStore(configuration, UNSAFE_NAME));
 
         // Assert
-        Assert.IsType<ConfigurationException>(thrown);
+        await Assert.That(thrown).IsTypeOf<ConfigurationException>();
     }
 
-    [Fact]
-    public void When_the_sqlite_ddl_is_requested_for_an_unsafe_name_should_throw()
+    [Test]
+    public async Task When_the_sqlite_ddl_is_requested_for_an_unsafe_name_should_throw()
     {
         // Act
-        var thrown = Record.Exception(() => SqliteTrippedTopicStore.GetDDL(UNSAFE_NAME));
+        var thrown = TestExceptionRecorder.Capture(() => SqliteTrippedTopicStore.GetDDL(UNSAFE_NAME));
 
         // Assert
-        Assert.IsType<ConfigurationException>(thrown);
+        await Assert.That(thrown).IsTypeOf<ConfigurationException>();
     }
 
-    [Fact]
-    public void When_the_sqlite_purge_is_requested_for_an_unsafe_name_should_throw()
+    [Test]
+    public async Task When_the_sqlite_purge_is_requested_for_an_unsafe_name_should_throw()
     {
         // Act
-        var thrown = Record.Exception(() => SqliteTrippedTopicStore.GetPurgeSql(UNSAFE_NAME));
+        var thrown = TestExceptionRecorder.Capture(() => SqliteTrippedTopicStore.GetPurgeSql(UNSAFE_NAME));
 
         // Assert
-        Assert.IsType<ConfigurationException>(thrown);
+        await Assert.That(thrown).IsTypeOf<ConfigurationException>();
     }
 }

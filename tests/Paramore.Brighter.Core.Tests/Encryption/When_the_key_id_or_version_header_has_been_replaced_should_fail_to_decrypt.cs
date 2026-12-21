@@ -28,14 +28,13 @@ using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
 
 public class SwappedKeyHeaderTests
 {
-    [Fact]
-    public void When_the_key_id_or_version_header_has_been_replaced_should_fail_to_decrypt()
+    [Test]
+    public async Task When_the_key_id_or_version_header_has_been_replaced_should_fail_to_decrypt()
     {
         //Arrange
         var keyStore = new SharedKeyKeyStore();
@@ -50,12 +49,12 @@ public class SwappedKeyHeaderTests
         keyIdSwapped.Header.Bag["encryption_key_id"] = "invoices";
 
         //Act
-        var versionSwappedException = Record.Exception(() => transformer.Unwrap(versionSwapped));
-        var keyIdSwappedException = Record.Exception(() => transformer.Unwrap(keyIdSwapped));
+        var versionSwappedException = TestExceptionRecorder.Capture(() => transformer.Unwrap(versionSwapped));
+        var keyIdSwappedException = TestExceptionRecorder.Capture(() => transformer.Unwrap(keyIdSwapped));
 
         //Assert
-        Assert.IsAssignableFrom<CryptographicException>(versionSwappedException);
-        Assert.IsAssignableFrom<CryptographicException>(keyIdSwappedException);
+        await Assert.That(versionSwappedException).IsAssignableTo<CryptographicException>();
+        await Assert.That(keyIdSwappedException).IsAssignableTo<CryptographicException>();
     }
 
     private static Message CreateMessage() => new(

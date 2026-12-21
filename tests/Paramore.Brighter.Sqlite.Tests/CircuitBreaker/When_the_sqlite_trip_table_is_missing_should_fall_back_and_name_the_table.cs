@@ -34,18 +34,17 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Logging;
 using Paramore.Brighter.Outbox.Sqlite;
 using Paramore.Brighter.Sqlite;
-using Xunit;
 
 namespace Paramore.Brighter.Sqlite.Tests.CircuitBreaker;
 
-[Trait("Category", "Sqlite")]
+[Property("Category", "Sqlite")]
 public class SqliteMissingTripTableTests
 {
     private static readonly TimeSpan s_bound = TimeSpan.FromSeconds(5);
     private const string READ_FAILED = "Reading tripped topics from the store failed with";
     private const string READ_STILL_FAILING = "Reading tripped topics from the store is still failing with";
 
-    [Fact]
+    [Test]
     public async Task When_the_sqlite_trip_table_is_missing_should_fall_back_and_name_the_table()
     {
         // Arrange
@@ -65,7 +64,7 @@ public class SqliteMissingTripTableTests
             var breaker = new DistributedOutboxCircuitBreaker(store);
 
             // Act
-            var firstThrown = await Record.ExceptionAsync(() => breaker.ReadTrippedTopicsAsync());
+            var firstThrown = await TestExceptionRecorder.CaptureAsync(() => breaker.ReadTrippedTopicsAsync());
             var firstReadFailures = logs.Entries.Where(IsReadFailure).ToList();
 
             breaker.TripTopic(orders);
@@ -74,7 +73,7 @@ public class SqliteMissingTripTableTests
             var deadline = DateTime.UtcNow + s_bound;
             while (!logs.Entries.Any(e => e.Message.Contains(READ_STILL_FAILING)) && DateTime.UtcNow < deadline)
             {
-                secondThrown = await Record.ExceptionAsync(async () => secondRead = await breaker.ReadTrippedTopicsAsync());
+                secondThrown = await TestExceptionRecorder.CaptureAsync(async () => secondRead = await breaker.ReadTrippedTopicsAsync());
                 await Task.Delay(5);
             }
 
@@ -82,22 +81,22 @@ public class SqliteMissingTripTableTests
                 () => logs.Entries.Any(e => e.Level == LogLevel.Warning && e.Message.Contains("Writing trips to the store failed")), s_bound);
 
             // Assert
-            Assert.Null(firstThrown);
-            var firstFailure = Assert.Single(firstReadFailures);
-            Assert.Equal(LogLevel.Warning, firstFailure.Level);
-            Assert.IsType<SqliteException>(firstFailure.Exception);
-            Assert.Contains($"no such table: {tableName}", firstFailure.Exception!.Message);
+            await Assert.That(firstThrown).IsNull();
+            var firstFailure = await Assert.That(firstReadFailures).HasSingleItem();
+            await Assert.That(firstFailure.Level).IsEqualTo(LogLevel.Warning);
+            await Assert.That(firstFailure.Exception).IsTypeOf<SqliteException>();
+            await Assert.That(firstFailure.Exception!.Message).Contains($"no such table: {tableName}");
 
-            Assert.Null(secondThrown);
-            Assert.NotNull(secondRead);
-            Assert.Contains(orders, secondRead!);
+            await Assert.That(secondThrown).IsNull();
+            await Assert.That(secondRead).IsNotNull();
+            await Assert.That(secondRead!).Contains(orders);
             var stillFailing = logs.Entries.First(e => e.Message.Contains(READ_STILL_FAILING));
-            Assert.Equal(LogLevel.Debug, stillFailing.Level);
-            Assert.Contains(nameof(SqliteException), stillFailing.Message);
-            Assert.Single(logs.Entries, IsReadFailure);
-            Assert.True(writeLogged, "The failed trip write was not logged");
-            Assert.True(breaker.StoreStatus.IsUsingFallback);
-            Assert.Equal(nameof(SqliteException), breaker.StoreStatus.LastFailure);
+            await Assert.That(stillFailing.Level).IsEqualTo(LogLevel.Debug);
+            await Assert.That(stillFailing.Message).Contains(nameof(SqliteException));
+            await Assert.That(logs.Entries.Where(IsReadFailure)).HasSingleItem();
+            await Assert.That(writeLogged).IsTrue().Because("The failed trip write was not logged");
+            await Assert.That(breaker.StoreStatus.IsUsingFallback).IsTrue();
+            await Assert.That(breaker.StoreStatus.LastFailure).IsEqualTo(nameof(SqliteException));
         }
         finally
         {

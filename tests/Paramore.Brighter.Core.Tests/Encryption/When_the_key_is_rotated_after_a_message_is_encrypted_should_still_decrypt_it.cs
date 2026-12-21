@@ -26,14 +26,14 @@ using System.Text;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
 
 public class KeyRotationTests
 {
-    [Fact]
-    public void When_the_key_is_rotated_after_a_message_is_encrypted_should_still_decrypt_it()
+    [Test]
+    public async Task When_the_key_is_rotated_after_a_message_is_encrypted_should_still_decrypt_it()
     {
         //Arrange
         var plaintext = Encoding.UTF8.GetBytes("{\"name\":\"Ada\"}");
@@ -52,9 +52,9 @@ public class KeyRotationTests
         var unwrappedAfterRotation = transformer.Unwrap(wrappedAfterRotation);
 
         //Assert
-        Assert.Equal("2", versionAfterRotation);
-        Assert.Equal(plaintext, unwrappedBeforeRotation.Body.Memory.ToArray());
-        Assert.Equal(plaintext, unwrappedAfterRotation.Body.Memory.ToArray());
+        await Assert.That(versionAfterRotation).IsEqualTo("2");
+        await Assert.That(unwrappedBeforeRotation.Body.Memory.ToArray()).IsEquivalentTo(plaintext, CollectionOrdering.Matching);
+        await Assert.That(unwrappedAfterRotation.Body.Memory.ToArray()).IsEquivalentTo(plaintext, CollectionOrdering.Matching);
     }
 
     private static Message CreateMessage(byte[] plaintext) => new(

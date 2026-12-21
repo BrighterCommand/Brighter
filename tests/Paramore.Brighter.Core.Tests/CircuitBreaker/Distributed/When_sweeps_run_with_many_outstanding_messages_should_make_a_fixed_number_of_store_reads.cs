@@ -31,7 +31,6 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -85,7 +84,7 @@ public class FixedStoreReadTests
         return store.Reads;
     }
 
-    [Fact]
+    [Test]
     public async Task When_sweeps_run_with_many_outstanding_messages_should_make_a_fixed_number_of_store_reads()
     {
         // Arrange
@@ -94,13 +93,13 @@ public class FixedStoreReadTests
         var (readsForTenThousand, writesForTenThousand) = await SweepAsync(10_000, this);
 
         // Assert
-        Assert.Equal(readsForTen, readsForTenThousand);
-        Assert.Equal(1, readsForTen);
-        Assert.Equal(0, writesForTen);
-        Assert.Equal(0, writesForTenThousand);
+        await Assert.That(readsForTenThousand).IsEqualTo(readsForTen);
+        await Assert.That(readsForTen).IsEqualTo(1);
+        await Assert.That(writesForTen).IsEqualTo(0);
+        await Assert.That(writesForTenThousand).IsEqualTo(0);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_refresh_starts_should_make_a_fixed_number_of_store_reads()
     {
         // Arrange
@@ -113,7 +112,7 @@ public class FixedStoreReadTests
         var reads = await WaitForReadsAsync(store);
 
         // Assert
-        Assert.Equal(1, reads);
-        Assert.Empty(store.Writes);
+        await Assert.That(reads).IsEqualTo(1);
+        await Assert.That(store.Writes).IsEmpty();
     }
 }

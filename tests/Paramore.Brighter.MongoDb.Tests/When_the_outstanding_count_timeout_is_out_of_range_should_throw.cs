@@ -25,13 +25,12 @@ THE SOFTWARE. */
 using System;
 using System.Threading;
 using Paramore.Brighter.MongoDb;
-using Xunit;
 
 namespace Paramore.Brighter.MongoDb.Tests;
 
 public class OutOfRangeOutstandingCountTimeoutTests
 {
-    public static TheoryData<TimeSpan> OutOfRangeTimeouts => new()
+    public static List<TimeSpan> OutOfRangeTimeouts => new()
     {
         TimeSpan.Zero,
         TimeSpan.FromSeconds(-1),
@@ -41,18 +40,18 @@ public class OutOfRangeOutstandingCountTimeoutTests
         TimeSpan.MaxValue
     };
 
-    [Theory]
-    [MemberData(nameof(OutOfRangeTimeouts))]
-    public void When_the_outstanding_count_timeout_is_out_of_range_should_throw(TimeSpan outstandingCountTimeout)
+    [Test]
+    [MethodDataSource(nameof(OutOfRangeTimeouts))]
+    public async Task When_the_outstanding_count_timeout_is_out_of_range_should_throw(TimeSpan outstandingCountTimeout)
     {
         //Arrange
         var configuration = new MongoDbConfiguration(Const.Client, Const.DatabaseName);
 
         //Act
-        var exception = Record.Exception(() => configuration.OutstandingCountTimeout = outstandingCountTimeout);
+        var exception = TestExceptionRecorder.Capture(() => configuration.OutstandingCountTimeout = outstandingCountTimeout);
 
         //Assert
-        var outOfRange = Assert.IsType<ArgumentOutOfRangeException>(exception);
-        Assert.Equal(nameof(MongoDbConfiguration.OutstandingCountTimeout), outOfRange.ParamName);
+        var outOfRange = await Assert.That(exception).IsTypeOf<ArgumentOutOfRangeException>();
+        await Assert.That(outOfRange.ParamName).IsEqualTo(nameof(MongoDbConfiguration.OutstandingCountTimeout));
     }
 }

@@ -31,12 +31,11 @@ using Microsoft.Data.Sqlite;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Outbox.Sqlite;
 using Paramore.Brighter.Sqlite;
-using Xunit;
 
 namespace Paramore.Brighter.Sqlite.Tests.CircuitBreaker;
 
-[Trait("Category", "Sqlite")]
-public class SqliteTrippedTopicStoreUncancellableCallTests : IAsyncLifetime
+[Property("Category", "Sqlite")]
+public class SqliteTrippedTopicStoreUncancellableCallTests
 {
     private const int GATE_BOUND_IN_MILLISECONDS = 5_000;
 
@@ -56,12 +55,14 @@ public class SqliteTrippedTopicStoreUncancellableCallTests : IAsyncLifetime
             new RelationalDatabaseConfiguration($"Data Source={_databasePath};Pooling=False"));
     }
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync()
     {
         await using var connection = await _connectionProvider.GetConnectionAsync(CancellationToken.None);
         await ExecuteAsync(connection, SqliteTrippedTopicStore.GetDDL(_tableName));
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         if (_holder != null)
@@ -73,7 +74,7 @@ public class SqliteTrippedTopicStoreUncancellableCallTests : IAsyncLifetime
         File.Delete(_databasePath);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_sqlite_trip_store_call_has_an_uncancellable_token_should_not_block_its_caller()
     {
         // Arrange
@@ -93,13 +94,13 @@ public class SqliteTrippedTopicStoreUncancellableCallTests : IAsyncLifetime
         await Task.WhenAny(Task.WhenAll(write, endExpired));
 
         // Assert
-        Assert.True(writeReturnedAfter < s_returnWithin, $"WriteAsync returned after {writeReturnedAfter}");
-        Assert.True(endExpiredReturnedAfter < s_returnWithin, $"EndExpiredAsync returned after {endExpiredReturnedAfter}");
-        Assert.False(completedWhileHeld);
-        Assert.True(write.IsCompletedSuccessfully && endExpired.IsCompletedSuccessfully);
+        await Assert.That(writeReturnedAfter < s_returnWithin).IsTrue().Because($"WriteAsync returned after {writeReturnedAfter}");
+        await Assert.That(endExpiredReturnedAfter < s_returnWithin).IsTrue().Because($"EndExpiredAsync returned after {endExpiredReturnedAfter}");
+        await Assert.That(completedWhileHeld).IsFalse();
+        await Assert.That(write.IsCompletedSuccessfully && endExpired.IsCompletedSuccessfully).IsTrue();
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_sqlite_trip_store_read_has_an_uncancellable_token_should_run_off_the_calling_thread()
     {
         // Arrange
@@ -116,9 +117,9 @@ public class SqliteTrippedTopicStoreUncancellableCallTests : IAsyncLifetime
         var live = await read;
 
         // Assert
-        Assert.True(returnedAfter < s_returnWithin, $"ReadLiveAsync returned after {returnedAfter}");
-        Assert.False(completedWhileGated);
-        Assert.Empty(live);
+        await Assert.That(returnedAfter < s_returnWithin).IsTrue().Because($"ReadLiveAsync returned after {returnedAfter}");
+        await Assert.That(completedWhileGated).IsFalse();
+        await Assert.That(live).IsEmpty();
     }
 
     private async Task HoldTheWriteLockAsync()

@@ -30,7 +30,6 @@ using Paramore.Brighter.Core.Tests.MessageDispatch.TestDoubles;
 using Paramore.Brighter.ServiceActivator;
 using Serilog.Events;
 using Serilog.Sinks.TestCorrelator;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessageDispatch;
 
@@ -39,16 +38,16 @@ public class MessagePumpSettlementFailureTests
     private readonly InvalidOperationException _settlementFailure = new("Lock lost");
     private readonly InvalidOperationException _nackFailure = new("Broker unavailable during negative acknowledgment");
 
-    [Theory]
-    [InlineData(false, false, false)]
-    [InlineData(false, false, true)]
-    [InlineData(false, true, false)]
-    [InlineData(false, true, true)]
-    [InlineData(true, false, false)]
-    [InlineData(true, false, true)]
-    [InlineData(true, true, false)]
-    [InlineData(true, true, true)]
-    public void When_acknowledging_a_message_fails_should_log_release_it_and_continue(
+    [Test]
+    [Arguments(false, false, false)]
+    [Arguments(false, false, true)]
+    [Arguments(false, true, false)]
+    [Arguments(false, true, true)]
+    [Arguments(true, false, false)]
+    [Arguments(true, false, true)]
+    [Arguments(true, true, false)]
+    [Arguments(true, true, true)]
+    public async Task When_acknowledging_a_message_fails_should_log_release_it_and_continue(
         bool useProactor, bool handlerFails, bool nackFails)
     {
         //Arrange
@@ -61,34 +60,34 @@ public class MessagePumpSettlementFailureTests
         scenario.Consumer.NackFailure = nackFails ? _nackFailure : null;
 
         //Act
-        var exception = Record.Exception(scenario.Run);
+        var exception = TestExceptionRecorder.Capture(scenario.Run);
 
         //Assert
-        Assert.Null(exception);
-        AssertReleasedAndContinued(scenario);
-        AssertLogged(scenario, _settlementFailure);
+        await Assert.That(exception).IsNull();
+        await AssertReleasedAndContinued(scenario);
+        await AssertLogged(scenario, _settlementFailure);
         if (nackFails)
-            AssertLogged(scenario, _nackFailure);
+            await AssertLogged(scenario, _nackFailure);
     }
 
-    [Theory]
-    [InlineData(false, false, RejectionCause.RejectAction)]
-    [InlineData(false, true, RejectionCause.RejectAction)]
-    [InlineData(false, false, RejectionCause.InvalidAction)]
-    [InlineData(false, true, RejectionCause.InvalidAction)]
-    [InlineData(false, false, RejectionCause.MappingFailure)]
-    [InlineData(false, false, RejectionCause.UnparseableMessage)]
-    [InlineData(false, false, RejectionCause.RequeueLimitReached)]
-    [InlineData(false, true, RejectionCause.RequeueLimitReached)]
-    [InlineData(true, false, RejectionCause.RejectAction)]
-    [InlineData(true, true, RejectionCause.RejectAction)]
-    [InlineData(true, false, RejectionCause.InvalidAction)]
-    [InlineData(true, true, RejectionCause.InvalidAction)]
-    [InlineData(true, false, RejectionCause.MappingFailure)]
-    [InlineData(true, false, RejectionCause.UnparseableMessage)]
-    [InlineData(true, false, RejectionCause.RequeueLimitReached)]
-    [InlineData(true, true, RejectionCause.RequeueLimitReached)]
-    public void When_rejecting_a_message_fails_should_log_release_it_and_continue(
+    [Test]
+    [Arguments(false, false, RejectionCause.RejectAction)]
+    [Arguments(false, true, RejectionCause.RejectAction)]
+    [Arguments(false, false, RejectionCause.InvalidAction)]
+    [Arguments(false, true, RejectionCause.InvalidAction)]
+    [Arguments(false, false, RejectionCause.MappingFailure)]
+    [Arguments(false, false, RejectionCause.UnparseableMessage)]
+    [Arguments(false, false, RejectionCause.RequeueLimitReached)]
+    [Arguments(false, true, RejectionCause.RequeueLimitReached)]
+    [Arguments(true, false, RejectionCause.RejectAction)]
+    [Arguments(true, true, RejectionCause.RejectAction)]
+    [Arguments(true, false, RejectionCause.InvalidAction)]
+    [Arguments(true, true, RejectionCause.InvalidAction)]
+    [Arguments(true, false, RejectionCause.MappingFailure)]
+    [Arguments(true, false, RejectionCause.UnparseableMessage)]
+    [Arguments(true, false, RejectionCause.RequeueLimitReached)]
+    [Arguments(true, true, RejectionCause.RequeueLimitReached)]
+    public async Task When_rejecting_a_message_fails_should_log_release_it_and_continue(
         bool useProactor, bool isEvent, RejectionCause cause)
     {
         //Arrange
@@ -108,20 +107,20 @@ public class MessagePumpSettlementFailureTests
         scenario.Consumer.RejectFailure = _settlementFailure;
 
         //Act
-        var exception = Record.Exception(scenario.Run);
+        var exception = TestExceptionRecorder.Capture(scenario.Run);
 
         //Assert
-        Assert.Null(exception);
-        AssertReleasedAndContinued(scenario);
-        AssertLogged(scenario, _settlementFailure);
+        await Assert.That(exception).IsNull();
+        await AssertReleasedAndContinued(scenario);
+        await AssertLogged(scenario, _settlementFailure);
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public void When_not_acknowledging_a_message_fails_should_log_and_continue(bool useProactor, bool isEvent)
+    [Test]
+    [Arguments(false, false)]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
+    public async Task When_not_acknowledging_a_message_fails_should_log_and_continue(bool useProactor, bool isEvent)
     {
         //Arrange
         using var logs = TestCorrelator.CreateContext();
@@ -129,20 +128,20 @@ public class MessagePumpSettlementFailureTests
         scenario.Consumer.NackFailure = _nackFailure;
 
         //Act
-        var exception = Record.Exception(scenario.Run);
+        var exception = TestExceptionRecorder.Capture(scenario.Run);
 
         //Assert
-        Assert.Null(exception);
-        AssertReleasedAndContinued(scenario);
-        AssertLogged(scenario, _nackFailure);
+        await Assert.That(exception).IsNull();
+        await AssertReleasedAndContinued(scenario);
+        await AssertLogged(scenario, _nackFailure);
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public void When_rejecting_fails_after_a_configuration_error_should_log_and_still_stop_the_pump(bool useProactor, bool isEvent)
+    [Test]
+    [Arguments(false, false)]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
+    public async Task When_rejecting_fails_after_a_configuration_error_should_log_and_still_stop_the_pump(bool useProactor, bool isEvent)
     {
         //Arrange
         using var logs = TestCorrelator.CreateContext();
@@ -153,27 +152,27 @@ public class MessagePumpSettlementFailureTests
         scenario.Consumer.RejectFailure = _settlementFailure;
 
         //Act
-        var exception = Record.Exception(scenario.Run);
+        var exception = TestExceptionRecorder.Capture(scenario.Run);
 
         //Assert
-        Assert.Null(exception);
-        Assert.Equal(MessagePumpStatus.MP_ERROR, scenario.Status);
-        Assert.True(scenario.Consumer.IsDisposed);
-        Assert.Equal(scenario.FailingId, Assert.Single(scenario.Handled));
-        Assert.Empty(scenario.Consumer.Acknowledged);
-        AssertLogged(scenario, _settlementFailure);
+        await Assert.That(exception).IsNull();
+        await Assert.That(scenario.Status).IsEqualTo(MessagePumpStatus.MP_ERROR);
+        await Assert.That(scenario.Consumer.IsDisposed).IsTrue();
+        await Assert.That(await Assert.That(scenario.Handled).HasSingleItem()).IsEqualTo(scenario.FailingId);
+        await Assert.That(scenario.Consumer.Acknowledged).IsEmpty();
+        await AssertLogged(scenario, _settlementFailure);
     }
 
-    private static void AssertReleasedAndContinued(SettlementFailureScenario scenario)
+    private static async Task AssertReleasedAndContinued(SettlementFailureScenario scenario)
     {
-        Assert.Equal(MessagePumpStatus.MP_STOPPED, scenario.Status);
-        Assert.Equal(scenario.SubsequentId, scenario.Handled[^1]);
-        Assert.Equal(scenario.FailingId, Assert.Single(scenario.Consumer.NegativelyAcknowledged));
-        Assert.Equal(scenario.SubsequentId, Assert.Single(scenario.Consumer.Acknowledged));
+        await Assert.That(scenario.Status).IsEqualTo(MessagePumpStatus.MP_STOPPED);
+        await Assert.That(scenario.Handled[^1]).IsEqualTo(scenario.SubsequentId);
+        await Assert.That(await Assert.That(scenario.Consumer.NegativelyAcknowledged).HasSingleItem()).IsEqualTo(scenario.FailingId);
+        await Assert.That(await Assert.That(scenario.Consumer.Acknowledged).HasSingleItem()).IsEqualTo(scenario.SubsequentId);
     }
 
-    private static void AssertLogged(SettlementFailureScenario scenario, Exception failure) =>
-        Assert.Contains(TestCorrelator.GetLogEventsFromCurrentContext(), entry =>
+    private static async Task AssertLogged(SettlementFailureScenario scenario, Exception failure) =>
+        await Assert.That(TestCorrelator.GetLogEventsFromCurrentContext()).Contains(entry =>
             entry.Level == LogEventLevel.Error
             && ReferenceEquals(entry.Exception, failure)
             && entry.RenderMessage().Contains(scenario.FailingId.Value)

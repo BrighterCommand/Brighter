@@ -29,15 +29,14 @@ THE SOFTWARE. */
 
 #nullable enable
 
-using Xunit;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 
 namespace Paramore.Brighter.DynamoDB.Tests.Outbox.Sync;
 
-[Trait("Category", "DynamoDB")]
-[Collection("DynamoDBOutbox")]
+[Property("Category", "DynamoDB")]
+[NotInParallel("DynamoDBOutbox")]
 public class WhenRetrievingOutstandingMessagesItShouldExcludeExpiredMessages : IDisposable
 {
     private const string PARTITION_KEY_ON_SHARD_MINUS_TWO = "partition-19";
@@ -53,13 +52,13 @@ public class WhenRetrievingOutstandingMessagesItShouldExcludeExpiredMessages : I
         _outboxProvider.CreateStore();
     }
 
-    [Fact]
-    public void When_Retrieving_Outstanding_Messages_It_Should_Exclude_Expired_Messages()
+    [Test]
+    public async Task When_Retrieving_Outstanding_Messages_It_Should_Exclude_Expired_Messages()
     {
-        AnExpiredBacklogOnOneTopicDoesNotHideAnotherTopicsMessagesFromAPage();
-        AHugeAgeExpiresNothing();
-        ATopicWhoseMaxAgeIsBelowTheMinimumAgeHasNoneOfItsMessagesInAPage();
-        AnExpiredBacklogOnTheAskedTopicDoesNotHideItsUnexpiredMessageFromAPage();
+        await AnExpiredBacklogOnOneTopicDoesNotHideAnotherTopicsMessagesFromAPage();
+        await AHugeAgeExpiresNothing();
+        await ATopicWhoseMaxAgeIsBelowTheMinimumAgeHasNoneOfItsMessagesInAPage();
+        await AnExpiredBacklogOnTheAskedTopicDoesNotHideItsUnexpiredMessageFromAPage();
     }
 
     public void Dispose()
@@ -67,7 +66,7 @@ public class WhenRetrievingOutstandingMessagesItShouldExcludeExpiredMessages : I
         _outboxProvider.DeleteStore(_createdMessages);
     }
 
-    private void AnExpiredBacklogOnOneTopicDoesNotHideAnotherTopicsMessagesFromAPage()
+    private async Task AnExpiredBacklogOnOneTopicDoesNotHideAnotherTopicsMessagesFromAPage()
     {
         //Arrange
         var shortLived = NewTopic();
@@ -90,12 +89,15 @@ public class WhenRetrievingOutstandingMessagesItShouldExcludeExpiredMessages : I
             .ToArray();
 
         //Assert
-        Assert.Contains(longLivedOlderThanTheBacklog.Id, page);
-        Assert.Contains(longLivedNewerThanTheBacklog.Id, page);
-        Assert.All(backlog, expired => Assert.DoesNotContain(expired.Id, page));
+        await Assert.That(page).Contains(longLivedOlderThanTheBacklog.Id);
+        await Assert.That(page).Contains(longLivedNewerThanTheBacklog.Id);
+        foreach (var expired in backlog)
+        {
+            await Assert.That(page).DoesNotContain(expired.Id);
+        }
     }
 
-    private void AHugeAgeExpiresNothing()
+    private async Task AHugeAgeExpiresNothing()
     {
         //Arrange
         var largestAge = NewTopic();
@@ -113,11 +115,11 @@ public class WhenRetrievingOutstandingMessagesItShouldExcludeExpiredMessages : I
             .ToArray();
 
         //Assert
-        Assert.Contains(keptByTheLargestAge.Id, page);
-        Assert.Contains(keptByAThousandYears.Id, page);
+        await Assert.That(page).Contains(keptByTheLargestAge.Id);
+        await Assert.That(page).Contains(keptByAThousandYears.Id);
     }
 
-    private void ATopicWhoseMaxAgeIsBelowTheMinimumAgeHasNoneOfItsMessagesInAPage()
+    private async Task ATopicWhoseMaxAgeIsBelowTheMinimumAgeHasNoneOfItsMessagesInAPage()
     {
         //Arrange
         var topic = NewTopic();
@@ -138,10 +140,13 @@ public class WhenRetrievingOutstandingMessagesItShouldExcludeExpiredMessages : I
             .ToArray();
 
         //Assert
-        Assert.All(expired, message => Assert.DoesNotContain(message.Id, page));
+        foreach (var message in expired)
+        {
+            await Assert.That(page).DoesNotContain(message.Id);
+        }
     }
 
-    private void AnExpiredBacklogOnTheAskedTopicDoesNotHideItsUnexpiredMessageFromAPage()
+    private async Task AnExpiredBacklogOnTheAskedTopicDoesNotHideItsUnexpiredMessageFromAPage()
     {
         //Arrange
         var topic = NewTopic();
@@ -161,8 +166,11 @@ public class WhenRetrievingOutstandingMessagesItShouldExcludeExpiredMessages : I
             .ToArray();
 
         //Assert
-        Assert.Contains(unexpired.Id, page);
-        Assert.All(backlog, expired => Assert.DoesNotContain(expired.Id, page));
+        await Assert.That(page).Contains(unexpired.Id);
+        foreach (var expired in backlog)
+        {
+            await Assert.That(page).DoesNotContain(expired.Id);
+        }
     }
 
     private static RoutingKey NewTopic() => new($"max-age-{Uuid.New():N}");

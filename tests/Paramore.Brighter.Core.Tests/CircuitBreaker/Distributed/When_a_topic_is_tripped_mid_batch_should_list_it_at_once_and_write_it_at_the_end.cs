@@ -27,13 +27,13 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
 public class DistributedBreakerMidBatchTripTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_topic_is_tripped_mid_batch_should_list_it_at_once_and_write_it_at_the_end()
     {
         // Arrange
@@ -50,9 +50,9 @@ public class DistributedBreakerMidBatchTripTests
         await batch.WriteAsync();
 
         // Assert
-        Assert.Equal([orders], listedMidBatch);
-        Assert.Equal(0, writesMidBatch);
-        var write = Assert.Single(store.Writes);
-        Assert.Equal([orders], write.Select(trip => trip.Topic).ToArray());
+        await Assert.That(listedMidBatch).IsEquivalentTo([orders], CollectionOrdering.Matching);
+        await Assert.That(writesMidBatch).IsEqualTo(0);
+        var write = await Assert.That(store.Writes).HasSingleItem();
+        await Assert.That(write.Select(trip => trip.Topic).ToArray()).IsEquivalentTo([orders], CollectionOrdering.Matching);
     }
 }

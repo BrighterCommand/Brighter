@@ -6,16 +6,15 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class AsyncCallbackMarkDispatchedFailureNotificationTests
 {
-    public static TheoryData<Id> MessageIds => new() { new Id("m1"), Id.Empty };
+    public static IEnumerable<Id> MessageIds() => [new Id("m1"), Id.Empty];
 
-    [Theory]
-    [MemberData(nameof(MessageIds))]
+    [Test]
+    [MethodDataSource(nameof(MessageIds))]
     public async Task When_marking_dispatched_fails_after_an_async_callback_confirmation_should_notify_mark_dispatched_failed(
         Id id)
     {
@@ -47,9 +46,7 @@ public class AsyncCallbackMarkDispatchedFailureNotificationTests
         notifications.Dispose();
 
         //Assert
-        var notification = Assert.Single(await subscriber.ReceivedWhenClosedAsync());
-        Assert.Equal(
-            new OutboxNotification(id, orders, OutboxNotificationKind.MarkDispatchedFailed, failure, timeProvider.GetUtcNow()),
-            notification);
+        var notification = await Assert.That(await subscriber.ReceivedWhenClosedAsync()).HasSingleItem();
+        await Assert.That(notification).IsEqualTo(new OutboxNotification(id, orders, OutboxNotificationKind.MarkDispatchedFailed, failure, timeProvider.GetUtcNow()));
     }
 }

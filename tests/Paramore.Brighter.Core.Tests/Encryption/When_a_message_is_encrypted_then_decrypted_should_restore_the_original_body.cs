@@ -26,14 +26,14 @@ using System.Text;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
 
 public class EncryptedMessageRoundTripTests
 {
-    [Fact]
-    public void When_a_message_is_encrypted_then_decrypted_should_restore_the_original_body()
+    [Test]
+    public async Task When_a_message_is_encrypted_then_decrypted_should_restore_the_original_body()
     {
         //Arrange
         var plaintext = Encoding.UTF8.GetBytes("{\"name\":\"Ada\"}");
@@ -56,8 +56,8 @@ public class EncryptedMessageRoundTripTests
         var decrypted = decryptor.Unwrap(encrypted);
 
         //Assert
-        Assert.NotEqual(plaintext, encryptedBody);
-        Assert.Equal(plaintext, decrypted.Body.Memory.ToArray());
-        Assert.Equal(originalContentType, decrypted.Header.ContentType);
+        await Assert.That(encryptedBody).IsNotEquivalentTo(plaintext, CollectionOrdering.Matching);
+        await Assert.That(decrypted.Body.Memory.ToArray()).IsEquivalentTo(plaintext, CollectionOrdering.Matching);
+        await Assert.That(decrypted.Header.ContentType).IsEqualTo(originalContentType);
     }
 }

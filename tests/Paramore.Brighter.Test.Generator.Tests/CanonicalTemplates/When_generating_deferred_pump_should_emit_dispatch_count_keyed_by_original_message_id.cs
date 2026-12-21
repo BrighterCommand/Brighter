@@ -22,7 +22,6 @@ using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Test.Generator.Configuration;
-using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates;
 
@@ -66,7 +65,7 @@ public class WhenGeneratingDeferredPumpShouldEmitDispatchCountKeyedByOriginalMes
         _logger = factory.CreateLogger<Generators.MessagingGatewayGenerator>();
     }
 
-    [Fact]
+    [Test]
     public async Task When_generating_deferred_pump_should_emit_dispatch_count_keyed_by_original_message_id()
     {
         // Arrange
@@ -79,72 +78,69 @@ public class WhenGeneratingDeferredPumpShouldEmitDispatchCountKeyedByOriginalMes
 
         // Assert
         var pump = await File.ReadAllTextAsync(PumpPath());
-        AssertPumpObligations(pump);
+        await AssertPumpObligations(pump);
 
         var reactorFr23 = await File.ReadAllTextAsync(ReactorFr23Path());
-        AssertConstructorContainsReset(reactorFr23, "Reactor FR-23");
+        await AssertConstructorContainsReset(reactorFr23, "Reactor FR-23");
 
         var proactorFr23 = await File.ReadAllTextAsync(ProactorFr23Path());
-        AssertConstructorContainsReset(proactorFr23, "Proactor FR-23");
+        await AssertConstructorContainsReset(proactorFr23, "Proactor FR-23");
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 
-    private static void AssertPumpObligations(string pump)
+    private static async Task AssertPumpObligations(string pump)
     {
-        AssertStaticThreadSafeStore(pump);
-        AssertKeyedByOriginalMessageIdElseMessageId(pump);
-        AssertBothHandlersReadOriginatingMessage(pump);
-        AssertIncrementPrecedesDefer(pump);
-        AssertResetAndReadEntryPoints(pump);
+        await AssertStaticThreadSafeStore(pump);
+        await AssertKeyedByOriginalMessageIdElseMessageId(pump);
+        await AssertBothHandlersReadOriginatingMessage(pump);
+        await AssertIncrementPrecedesDefer(pump);
+        await AssertResetAndReadEntryPoints(pump);
     }
 
-    private static void AssertStaticThreadSafeStore(string pump) =>
-        Assert.Contains(CONCURRENT_DICTIONARY, pump);
+    private static async Task AssertStaticThreadSafeStore(string pump) =>
+        await Assert.That(pump).Contains(CONCURRENT_DICTIONARY);
 
-    private static void AssertKeyedByOriginalMessageIdElseMessageId(string pump)
+    private static async Task AssertKeyedByOriginalMessageIdElseMessageId(string pump)
     {
-        Assert.Contains(ORIGINAL_MESSAGE_ID_HEADER, pump);
-        Assert.Contains(HEADER_MESSAGE_ID_FALLBACK, pump);
+        await Assert.That(pump).Contains(ORIGINAL_MESSAGE_ID_HEADER);
+        await Assert.That(pump).Contains(HEADER_MESSAGE_ID_FALLBACK);
     }
 
-    private static void AssertBothHandlersReadOriginatingMessage(string pump)
+    private static async Task AssertBothHandlersReadOriginatingMessage(string pump)
     {
         var originatingMessageCount = CountOccurrences(pump, ORIGINATING_MESSAGE_ACCESS);
-        Assert.True(originatingMessageCount >= 2,
-            $"Expected Context.OriginatingMessage in at least 2 handler bodies, found {originatingMessageCount}");
+        await Assert.That(originatingMessageCount >= 2).IsTrue().Because($"Expected Context.OriginatingMessage in at least 2 handler bodies, found {originatingMessageCount}");
     }
 
-    private static void AssertIncrementPrecedesDefer(string pump)
+    private static async Task AssertIncrementPrecedesDefer(string pump)
     {
         var accessIndex = pump.IndexOf(ORIGINATING_MESSAGE_ACCESS, StringComparison.Ordinal);
         var deferIndex = pump.IndexOf(DEFER_MESSAGE_ACTION, StringComparison.Ordinal);
-        Assert.True(accessIndex < deferIndex,
-            $"Context.OriginatingMessage access (at {accessIndex}) must precede " +
+        await Assert.That(accessIndex < deferIndex).IsTrue().Because($"Context.OriginatingMessage access (at {accessIndex}) must precede " +
             $"throw new DeferMessageAction() (at {deferIndex})");
     }
 
-    private static void AssertResetAndReadEntryPoints(string pump)
+    private static async Task AssertResetAndReadEntryPoints(string pump)
     {
-        Assert.Contains(RESET_METHOD, pump);
-        Assert.Contains(GET_DISPATCH_COUNT, pump);
+        await Assert.That(pump).Contains(RESET_METHOD);
+        await Assert.That(pump).Contains(GET_DISPATCH_COUNT);
     }
 
-    // Appearing before the first [Fact] stands in for "inside the constructor".
-    private static void AssertConstructorContainsReset(string content, string label)
+    // Appearing before the first [Test] stands in for "inside the constructor".
+    private static async Task AssertConstructorContainsReset(string content, string label)
     {
-        Assert.Contains(RESET_CALL_IN_CONSTRUCTOR, content);
+        await Assert.That(content).Contains(RESET_CALL_IN_CONSTRUCTOR);
 
         var resetIndex = content.IndexOf(RESET_CALL_IN_CONSTRUCTOR, StringComparison.Ordinal);
-        var firstFactIndex = content.IndexOf("[Fact", StringComparison.Ordinal);
+        var firstTestIndex = content.IndexOf("[Test]", StringComparison.Ordinal);
 
-        Assert.True(resetIndex >= 0, $"{label}: ResetDispatchCount call not found");
+        await Assert.That(resetIndex >= 0).IsTrue().Because($"{label}: ResetDispatchCount call not found");
 
-        if (firstFactIndex >= 0)
+        if (firstTestIndex >= 0)
         {
-            Assert.True(resetIndex < firstFactIndex,
-                $"{label}: ConformanceDeferredPump.ResetDispatchCount() call (at {resetIndex}) " +
-                $"must appear before first [Fact] attribute (at {firstFactIndex}), " +
+            await Assert.That(resetIndex < firstTestIndex).IsTrue().Because($"{label}: ConformanceDeferredPump.ResetDispatchCount() call (at {resetIndex}) " +
+                $"must appear before first [Test] attribute (at {firstTestIndex}), " +
                 $"i.e. inside the constructor, not a test method");
         }
     }

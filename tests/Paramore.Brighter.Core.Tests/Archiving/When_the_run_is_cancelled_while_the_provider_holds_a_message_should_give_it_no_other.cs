@@ -5,13 +5,13 @@ using System.Threading.Tasks;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverCancelledRunTests
 {
-    [Fact]
+    [Test]
     public async Task When_the_run_is_cancelled_while_the_provider_holds_a_message_should_give_it_no_other()
     {
         //Arrange
@@ -44,10 +44,9 @@ public class ArchiverCancelledRunTests
         }
 
         //Act
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => archiver.ArchiveAsync(TimeSpan.FromMinutes(15), context, run.Token));
+        await Assert.That(() => archiver.ArchiveAsync(TimeSpan.FromMinutes(15), context, run.Token)).Throws<OperationCanceledException>();
 
         //Assert
-        Assert.Equal(new[] { new Id("m1") }, archiveProvider.Received);
+        await Assert.That(archiveProvider.Received).IsEquivalentTo(new[] { new Id("m1") }, CollectionOrdering.Matching);
     }
 }

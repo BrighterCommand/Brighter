@@ -24,14 +24,13 @@ THE SOFTWARE. */
 
 using System;
 using Paramore.Brighter.MessagingGateway.Postgres;
-using Xunit;
 
 namespace Paramore.Brighter.PostgresSQL.Tests.MessagingGateway;
 
 public class PostgresWireMappingFailureTests
 {
-    [Fact]
-    public void When_the_inbound_wire_mapping_throws_should_preserve_the_payload_for_rejection()
+    [Test]
+    public async Task When_the_inbound_wire_mapping_throws_should_preserve_the_payload_for_rejection()
     {
         //Arrange
         const string FOREIGN_PAYLOAD = "\"unsupported-schema\"";
@@ -52,10 +51,10 @@ public class PostgresWireMappingFailureTests
 
             //Assert
 #pragma warning disable CS0618 // The pump uses MT_UNACCEPTABLE to route decoding failures.
-            Assert.Equal(MessageType.MT_UNACCEPTABLE, received.Header.MessageType);
+            await Assert.That(received.Header.MessageType).IsEqualTo(MessageType.MT_UNACCEPTABLE);
 #pragma warning restore CS0618
-            Assert.Equal(FOREIGN_PAYLOAD, received.Body.Value);
-            Assert.True(channel.Reject(received, new MessageRejectionReason(RejectionReason.Unacceptable, "foreign schema")));
+            await Assert.That(received.Body.Value).IsEqualTo(FOREIGN_PAYLOAD);
+            await Assert.That(channel.Reject(received, new MessageRejectionReason(RejectionReason.Unacceptable, "foreign schema"))).IsTrue();
         }
         finally
         {

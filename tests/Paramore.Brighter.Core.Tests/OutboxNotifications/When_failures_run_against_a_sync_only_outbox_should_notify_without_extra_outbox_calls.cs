@@ -12,13 +12,13 @@ using Paramore.Brighter.Core.Tests.Observability.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class SyncOnlyOutboxShapeNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_failures_run_against_a_sync_only_outbox_should_notify_without_extra_outbox_calls()
     {
         //Arrange
@@ -30,27 +30,23 @@ public class SyncOnlyOutboxShapeNotificationTests
         await RunTheScriptedFailuresAsync(withNotifications);
 
         //Assert
-        Assert.Equal(
-            [
+        await Assert.That(withoutNotifications.OutboxCalls).IsEquivalentTo([
                 "Add(sync-send-1)", "Get([sync-send-1])",
                 "Add(sync-mark-1)", "Get([sync-mark-1])", "MarkDispatched(sync-mark-1)", "MarkDispatched(sync-mark-1)",
                 "MarkDispatched(sync-mark-1)", "MarkDispatched(sync-mark-1)",
                 "MarkDispatched(sync-confirmation-mark-1)", "MarkDispatched(sync-confirmation-mark-1)",
                 "MarkDispatched(sync-confirmation-mark-1)", "MarkDispatched(sync-confirmation-mark-1)",
                 "Add(confirming-sync-send-1)", "Get([confirming-sync-send-1])"
-            ],
-            withoutNotifications.OutboxCalls);
-        Assert.Equal(withoutNotifications.OutboxCalls, withNotifications.OutboxCalls);
-        Assert.Equal(
-            [
+            ], CollectionOrdering.Matching);
+        await Assert.That(withNotifications.OutboxCalls).IsEquivalentTo(withoutNotifications.OutboxCalls, CollectionOrdering.Matching);
+        await Assert.That(withNotifications.Notifications).IsEquivalentTo([
                 "SendFailed(sync-send-1)",
                 "ConfirmationFailed(sync-confirmation-1)",
                 "ConfirmationFailed(async-confirmation-1)",
                 "MarkDispatchedFailed(sync-mark-1)",
                 "MarkDispatchedFailed(sync-confirmation-mark-1)",
                 "SendFailed(confirming-sync-send-1)"
-            ],
-            withNotifications.Notifications);
+            ], CollectionOrdering.Matching);
     }
 
     private static async Task RunTheScriptedFailuresAsync(Probes probes)

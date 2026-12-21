@@ -33,25 +33,24 @@ using MQTTnet;
 using MQTTnet.Client;
 using Paramore.Brighter.MessagingGateway.MQTT;
 using Paramore.Brighter.MQTT.Tests.MessagingGateway.Helpers.Server;
-using Xunit;
 
 namespace Paramore.Brighter.MQTT.Tests.MessagingGateway;
 
-[Trait("Category", "MQTT")]
+[Property("Category", "MQTT")]
 public class DefaultMqttWireFormatTests
 {
-    [Fact]
-    public void When_publishing_with_defaults_should_preserve_the_mqtt_wire_format()
+    [Test]
+    public async Task When_publishing_with_defaults_should_preserve_the_mqtt_wire_format()
     {
         var message = new Message(new MessageHeader(new Id("order-42"), new RoutingKey("orders"), MessageType.MT_EVENT,
             correlationId: "batch-7"), new MessageBody("order placed"));
         var packet = MqttMessagePublisher.CreateMqttMessage(message, "partners");
 
-        Assert.Equal("partners/orders", packet.Topic);
-        Assert.Equal(MQTTnet.Protocol.MqttQualityOfServiceLevel.AtLeastOnce, packet.QualityOfServiceLevel);
+        await Assert.That(packet.Topic).IsEqualTo("partners/orders");
+        await Assert.That(packet.QualityOfServiceLevel).IsEqualTo(MQTTnet.Protocol.MqttQualityOfServiceLevel.AtLeastOnce);
         using var json = JsonDocument.Parse(packet.PayloadSegment.AsMemory());
-        Assert.Equal("order-42", json.RootElement.GetProperty("header").GetProperty("messageId").GetString());
-        Assert.Equal("batch-7", json.RootElement.GetProperty("header").GetProperty("correlationId").GetString());
-        Assert.Equal("order placed", json.RootElement.GetProperty("body").GetProperty("value").GetString());
+        await Assert.That(json.RootElement.GetProperty("header").GetProperty("messageId").GetString()).IsEqualTo("order-42");
+        await Assert.That(json.RootElement.GetProperty("header").GetProperty("correlationId").GetString()).IsEqualTo("batch-7");
+        await Assert.That(json.RootElement.GetProperty("body").GetProperty("value").GetString()).IsEqualTo("order placed");
     }
 }

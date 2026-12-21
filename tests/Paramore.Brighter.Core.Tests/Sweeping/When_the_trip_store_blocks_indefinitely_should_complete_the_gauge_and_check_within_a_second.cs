@@ -36,16 +36,17 @@ using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Paramore.Brighter.Observability;
 using Paramore.Brighter.Outbox.Hosting;
 using Paramore.Brighter.Outbox.Hosting.HealthChecks;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Sweeping;
 
+[NotInParallel]
 public class TripStoreBlockedHealthSignalLatencyTests
 {
     private const string TrippedTopicsGauge = "paramore.brighter.outbox_sweeper.tripped_topics";
     private static readonly TimeSpan s_withinASecond = TimeSpan.FromSeconds(1);
 
-    [Fact]
+    [Test]
     public async Task When_the_trip_store_blocks_indefinitely_should_complete_the_gauge_within_a_second()
     {
         //Arrange
@@ -68,11 +69,11 @@ public class TripStoreBlockedHealthSignalLatencyTests
         await Task.Run(() => listener.RecordObservableInstruments()).WaitAsync(s_withinASecond);
 
         //Assert
-        Assert.Equal([1L], values);
+        await Assert.That(values).IsEquivalentTo([1L], CollectionOrdering.Matching);
         GC.KeepAlive(meter);
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_trip_store_blocks_indefinitely_should_complete_the_check_within_a_second()
     {
         //Arrange
@@ -85,9 +86,9 @@ public class TripStoreBlockedHealthSignalLatencyTests
             .WaitAsync(s_withinASecond);
 
         //Assert
-        var tripped = Assert.IsAssignableFrom<IDictionary<string, object>>(result.Data["tripped_topics"]);
-        Assert.Equal(new[] { "orders" }, Assert.IsType<string[]>(tripped["topics"]));
-        Assert.Equal(1, tripped["count"]);
+        var tripped = (IDictionary<string, object>)(await Assert.That(result.Data["tripped_topics"]).IsAssignableTo<IDictionary<string, object>>())!;
+        await Assert.That(await Assert.That(tripped["topics"]).IsTypeOf<string[]>()).IsEquivalentTo(new[] { "orders" }, CollectionOrdering.Matching);
+        await Assert.That(tripped["count"]).IsEqualTo(1);
     }
 
     private static OutboxSweeperState ActiveState()

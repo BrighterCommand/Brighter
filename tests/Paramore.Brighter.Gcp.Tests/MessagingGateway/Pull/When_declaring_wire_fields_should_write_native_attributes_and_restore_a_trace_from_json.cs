@@ -33,16 +33,15 @@ using OpenTelemetry;
 using OpenTelemetry.Trace;
 using Paramore.Brighter.Gcp.Tests.TestDoubles;
 using Paramore.Brighter.MessagingGateway.GcpPubSub;
-using Xunit;
 
 namespace Paramore.Brighter.Gcp.Tests.MessagingGateway.Pull;
 
-[Trait("Category", "GcpPubSubPull")]
+[Property("Category", "GcpPubSubPull")]
 public class GcpDeclarativeWireMappingTests
 {
-    [Theory]
-    [InlineData(SubscriptionMode.Pull)]
-    [InlineData(SubscriptionMode.Stream)]
+    [Test]
+    [Arguments(SubscriptionMode.Pull)]
+    [Arguments(SubscriptionMode.Stream)]
     public async Task When_declaring_wire_fields_should_write_native_attributes_and_restore_a_trace_from_json(SubscriptionMode mode)
     {
         //Arrange
@@ -95,17 +94,17 @@ public class GcpDeclarativeWireMappingTests
             var received = await channel.ReceiveAsync(TimeSpan.FromSeconds(20));
 
             //Assert
-            Assert.Equal("order-17", nativeReference);
-            Assert.False(carriedDefaultTrace);
-            Assert.False(carriedDefaultBaggage);
-            Assert.Equal("tenant=north", nativeBaggage);
-            Assert.Equal(nativeBaggage, received.Header.Baggage.ToString());
+            await Assert.That(nativeReference).IsEqualTo("order-17");
+            await Assert.That(carriedDefaultTrace).IsFalse();
+            await Assert.That(carriedDefaultBaggage).IsFalse();
+            await Assert.That(nativeBaggage).IsEqualTo("tenant=north");
+            await Assert.That(received.Header.Baggage.ToString()).IsEqualTo(nativeBaggage);
             using var json = JsonDocument.Parse(nativeBody!);
-            Assert.Equal(activity.Id, json.RootElement.GetProperty("metadata").GetProperty("traceparent").GetString());
-            Assert.Equal(BODY, sent.Body.Value);
-            Assert.Equal("order-17", received.Header.CorrelationId.Value);
-            Assert.Equal("A12E6AF4-82CB-42BC-9BD4-1304BBD940FD", received.Header.Subject);
-            Assert.Equal(activity.Id, received.Header.TraceParent?.Value);
+            await Assert.That(json.RootElement.GetProperty("metadata").GetProperty("traceparent").GetString()).IsEqualTo(activity.Id);
+            await Assert.That(sent.Body.Value).IsEqualTo(BODY);
+            await Assert.That(received.Header.CorrelationId.Value).IsEqualTo("order-17");
+            await Assert.That(received.Header.Subject).IsEqualTo("A12E6AF4-82CB-42BC-9BD4-1304BBD940FD");
+            await Assert.That(received.Header.TraceParent?.Value).IsEqualTo(activity.Id);
             await channel.AcknowledgeAsync(received);
         }
         finally

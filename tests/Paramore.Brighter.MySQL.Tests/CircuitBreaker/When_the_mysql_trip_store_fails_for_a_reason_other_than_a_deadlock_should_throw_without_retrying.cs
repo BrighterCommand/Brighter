@@ -27,13 +27,12 @@ using MySqlConnector;
 using Paramore.Brighter.Base.Test.CircuitBreaker;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Outbox.MySql;
-using Xunit;
 
 namespace Paramore.Brighter.MySQL.Tests.CircuitBreaker;
 
 public class MySqlTrippedTopicStoreOtherFailureTests : MySqlTrippedTopicStoreTestBase
 {
-    [Fact]
+    [Test]
     public async Task When_the_mysql_trip_store_fails_for_a_reason_other_than_a_deadlock_should_throw_without_retrying()
     {
         // Arrange
@@ -41,11 +40,10 @@ public class MySqlTrippedTopicStoreOtherFailureTests : MySqlTrippedTopicStoreTes
         var store = new MySqlTrippedTopicStore(recordingProvider, $"missing_{Guid.NewGuid():N}");
 
         // Act
-        var exception = await Assert.ThrowsAsync<MySqlException>(
-            () => store.WriteAsync([new TopicTrip(new RoutingKey("orders"), DateTimeOffset.UtcNow)]));
+        var exception = await Assert.That(() => store.WriteAsync([new TopicTrip(new RoutingKey("orders"), DateTimeOffset.UtcNow)])).ThrowsExactly<MySqlException>();
 
         // Assert
-        Assert.NotEqual(MySqlErrorCode.LockDeadlock, exception.ErrorCode);
-        Assert.Single(recordingProvider.ExecutedCommands);
+        await Assert.That(exception.ErrorCode).IsNotEqualTo(MySqlErrorCode.LockDeadlock);
+        await Assert.That(recordingProvider.ExecutedCommands).HasSingleItem();
     }
 }

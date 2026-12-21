@@ -4,13 +4,12 @@
 
 using System.Threading.Tasks;
 using Paramore.Brighter.Base.Test.Requests;
-using Xunit;
 
 namespace Paramore.Brighter.MSSQL.Tests.Inbox.MSSQLText.Async;
 
-[Trait("Category", "MSSQL")]
-[Collection("MSSQLTextInbox")]
-public class WhenAddingToInboxWithCausationIdShouldStoreAndRetrieveAsync : IAsyncLifetime
+[Property("Category", "MSSQL")]
+[NotInParallel("MSSQLTextInbox")]
+public class WhenAddingToInboxWithCausationIdShouldStoreAndRetrieveAsync
 {
     private const string CausationId = "causation-123";
 
@@ -21,14 +20,14 @@ public class WhenAddingToInboxWithCausationIdShouldStoreAndRetrieveAsync : IAsyn
         _inboxProvider = new MSSQLTextInboxProvider();
     }
 
-    [Fact]
+    [Test]
     public async Task When_Adding_To_Inbox_With_Causation_Id_Should_Store_And_Retrieve_Async()
     {
         // Arrange
         var contextKey = Uuid.NewAsString();
         var command = new MyCommand { Value = Uuid.NewAsString() };
         var inbox = _inboxProvider.CreateInboxAsync();
-        var trackingInbox = Assert.IsAssignableFrom<IAmACausationTrackingInbox>(inbox);
+        var trackingInbox = (IAmACausationTrackingInbox)(await Assert.That(inbox).IsAssignableTo<IAmACausationTrackingInbox>())!;
         var context = new RequestContext();
         context.Bag[RequestContextBagNames.CausationId] = CausationId;
 
@@ -37,14 +36,16 @@ public class WhenAddingToInboxWithCausationIdShouldStoreAndRetrieveAsync : IAsyn
         var storedCausationId = await trackingInbox.GetCausationIdAsync(command.Id, contextKey, context);
 
         // Assert
-        Assert.Equal(CausationId, storedCausationId);
+        await Assert.That(storedCausationId).IsEqualTo(CausationId);
     }
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync()
     {
         await _inboxProvider.CreateStoreAsync();
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         await _inboxProvider.DeleteStoreAsync();

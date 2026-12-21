@@ -28,11 +28,10 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Paramore.Brighter.Outbox.Sqlite;
-using Xunit;
 
 namespace Paramore.Brighter.Sqlite.Tests.Outbox;
 
-[Trait("Category", "Sqlite")]
+[Property("Category", "Sqlite")]
 public class TopicCountCeilingPerTopicTests : IDisposable
 {
     private readonly SqliteConnection _connection;
@@ -59,7 +58,7 @@ public class TopicCountCeilingPerTopicTests : IDisposable
         _outbox = new SqliteOutbox(new RelationalDatabaseConfiguration(connectionString, outBoxTableName: "outbox"));
     }
 
-    [Fact]
+    [Test]
     public async Task When_several_topics_exceed_the_ceiling_should_cap_each_topic_on_its_own()
     {
         //Arrange
@@ -80,7 +79,7 @@ public class TopicCountCeilingPerTopicTests : IDisposable
             [_payments] = 2,
             [_refunds] = 1
         };
-        Assert.Equal(expected, counts);
+        await Assert.That(counts).IsEquivalentTo(expected);
     }
 
     public void Dispose() => _connection.Dispose();

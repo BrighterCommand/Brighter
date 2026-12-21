@@ -23,14 +23,13 @@ THE SOFTWARE. */
 
 #endregion
 
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessagingGateway;
 
 public class FlattenedWireBagTests
 {
-    [Fact]
-    public void When_projecting_a_flattened_bag_should_keep_an_explicit_bag_destination()
+    [Test]
+    public async Task When_projecting_a_flattened_bag_should_keep_an_explicit_bag_destination()
     {
         //Arrange
         var mapping = new WireMessageMapping()
@@ -50,16 +49,16 @@ public class FlattenedWireBagTests
             (WireField.Subject, "subject"), (WireField.CorrelationId, "correlation"));
 
         //Assert
-        Assert.Empty(attributes);
-        Assert.False(projected.Header.Bag.ContainsKey("x-state"));
-        Assert.False(projected.Header.Bag.ContainsKey("subject"));
-        Assert.Equal("current", projected.Header.Bag["correlation"]);
-        Assert.Equal("keep", projected.Header.Bag["other"]);
-        Assert.Equal("old", message.Header.Bag["x-state"]);
+        await Assert.That(attributes).IsEmpty();
+        await Assert.That(projected.Header.Bag.ContainsKey("x-state")).IsFalse();
+        await Assert.That(projected.Header.Bag.ContainsKey("subject")).IsFalse();
+        await Assert.That(projected.Header.Bag["correlation"]).IsEqualTo("current");
+        await Assert.That(projected.Header.Bag["other"]).IsEqualTo("keep");
+        await Assert.That(message.Header.Bag["x-state"]).IsEqualTo("old");
     }
 
-    [Fact]
-    public void When_bag_and_attribute_rules_share_one_physical_header_should_reject_the_mapping()
+    [Test]
+    public async Task When_bag_and_attribute_rules_share_one_physical_header_should_reject_the_mapping()
     {
         //Arrange
         var mapping = new WireMessageMapping()
@@ -67,9 +66,9 @@ public class FlattenedWireBagTests
             .Map(WireField.Subject, WireTarget.Bag("x-state"));
 
         //Act
-        var error = Assert.Throws<ConfigurationException>(mapping.Gateway.ValidateDistinctBagAndAttributeTargets);
+        var error = await Assert.That(mapping.Gateway.ValidateDistinctBagAndAttributeTargets).ThrowsExactly<ConfigurationException>();
 
         //Assert
-        Assert.Contains("x-state", error.Message);
+        await Assert.That(error.Message).Contains("x-state");
     }
 }

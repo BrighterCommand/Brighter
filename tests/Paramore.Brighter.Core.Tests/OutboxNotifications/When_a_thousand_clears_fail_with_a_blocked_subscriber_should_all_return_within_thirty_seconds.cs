@@ -7,7 +7,6 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
@@ -15,7 +14,7 @@ public class BlockedSubscriberNotificationTests : IDisposable
 {
     private readonly ManualResetEventSlim _releaseSubscriber = new();
 
-    [Fact]
+    [Test]
     public async Task When_a_thousand_clears_fail_with_a_blocked_subscriber_should_all_return_within_thirty_seconds()
     {
         //Arrange
@@ -70,12 +69,12 @@ public class BlockedSubscriberNotificationTests : IDisposable
                 await mediator.ClearOutboxAsync([id], context);
             }
         });
-        var timeout = await Record.ExceptionAsync(() => clears.WaitAsync(TimeSpan.FromSeconds(30)));
+        var timeout = await TestExceptionRecorder.CaptureAsync(() => clears.WaitAsync(TimeSpan.FromSeconds(30)));
 
         //Assert
-        Assert.Null(timeout);
-        Assert.True(subscriberBlocked.IsSet);
-        Assert.InRange(channel.DroppedCount, 998, 1000);
+        await Assert.That(timeout).IsNull();
+        await Assert.That(subscriberBlocked.IsSet).IsTrue();
+        await Assert.That(channel.DroppedCount).IsBetween(998, 1000);
     }
 
     public void Dispose()

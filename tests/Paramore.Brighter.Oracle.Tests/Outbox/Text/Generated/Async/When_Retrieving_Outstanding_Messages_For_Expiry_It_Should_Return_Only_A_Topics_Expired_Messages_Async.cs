@@ -29,17 +29,17 @@ THE SOFTWARE. */
 
 #nullable enable
 
-using Xunit;
 using System;
+using TUnit.Assertions.Enums;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
 namespace Paramore.Brighter.Oracle.Tests.Outbox.Text.Async;
 
-[Trait("Category", "Oracle")]
-[Collection("OracleTextOutbox")]
-public class WhenRetrievingOutstandingMessagesForExpiryItShouldReturnOnlyATopicsExpiredMessagesAsync : IAsyncLifetime
+[Property("Category", "Oracle")]
+[NotInParallel("OracleTextOutbox")]
+public class WhenRetrievingOutstandingMessagesForExpiryItShouldReturnOnlyATopicsExpiredMessagesAsync
 {
     private const string PARTITION_KEY_ON_SHARD_MINUS_TWO = "partition-19";
 
@@ -52,17 +52,19 @@ public class WhenRetrievingOutstandingMessagesForExpiryItShouldReturnOnlyATopics
         _outboxProvider = new OracleTextOutboxProvider();
     }
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync()
     {
         await _outboxProvider.CreateStoreAsync();
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         await _outboxProvider.DeleteStoreAsync(_createdMessages);
     }
 
-    [Fact]
+    [Test]
     public async Task When_Retrieving_Outstanding_Messages_For_Expiry_It_Should_Return_Only_A_Topics_Expired_Messages_Async()
     {
         await OnlyTheTopicsOutstandingExpiredMessagesAreReturned();
@@ -104,7 +106,7 @@ public class WhenRetrievingOutstandingMessagesForExpiryItShouldReturnOnlyATopics
             .ToArray();
 
         //Assert
-        Assert.Equal(expectedIds, page);
+        await Assert.That(page).IsEquivalentTo(expectedIds, CollectionOrdering.Matching);
     }
 
     private async Task AHugeAgeGivesAnEmptyPage()
@@ -121,8 +123,8 @@ public class WhenRetrievingOutstandingMessagesForExpiryItShouldReturnOnlyATopics
             .OutstandingMessagesAsync(TimeSpan.Zero, _context, args: OnlyExpired(topic, (topic, TimeSpan.FromDays(365 * 1000))));
 
         //Assert
-        Assert.Empty(pageForTheLargestAge);
-        Assert.Empty(pageForAThousandYears);
+        await Assert.That(pageForTheLargestAge).IsEmpty();
+        await Assert.That(pageForAThousandYears).IsEmpty();
     }
 
     private async Task TwoTopicsUnderTheKeyAreRejected()
@@ -134,11 +136,11 @@ public class WhenRetrievingOutstandingMessagesForExpiryItShouldReturnOnlyATopics
         var twoTopics = OnlyExpired(topic, (topic, TimeSpan.FromMinutes(10)), (otherTopic, TimeSpan.FromMinutes(20)));
 
         //Act
-        var exception = await Record.ExceptionAsync(async () =>
+        var exception = await TestExceptionRecorder.CaptureAsync(async () =>
             (await outbox.OutstandingMessagesAsync(TimeSpan.Zero, _context, args: twoTopics)).ToArray());
 
         //Assert
-        Assert.IsType<ArgumentException>(exception);
+        await Assert.That(exception).IsTypeOf<ArgumentException>();
     }
 
     private static RoutingKey NewTopic() => new($"max-age-{Uuid.New():N}");

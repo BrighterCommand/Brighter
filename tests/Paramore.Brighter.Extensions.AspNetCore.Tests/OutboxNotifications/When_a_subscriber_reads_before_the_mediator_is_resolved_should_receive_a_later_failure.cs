@@ -29,13 +29,12 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Paramore.Brighter.Extensions.AspNetCore.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Paramore.Brighter.Extensions.AspNetCore.Tests.OutboxNotifications;
 
 public class SubscriberBeforeMediatorTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_subscriber_reads_before_the_mediator_is_resolved_should_receive_a_later_failure()
     {
         //Arrange
@@ -77,8 +76,8 @@ public class SubscriberBeforeMediatorTests
 
         //Assert
         var notification = await subscriber.First.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal(new Id("m1"), notification.MessageId);
-        Assert.Equal(OutboxNotificationKind.SendFailed, notification.Kind);
+        await Assert.That(notification.MessageId).IsEqualTo(new Id("m1"));
+        await Assert.That(notification.Kind).IsEqualTo(OutboxNotificationKind.SendFailed);
 
         await host.StopAsync();
     }

@@ -27,23 +27,24 @@ using System.Threading;
 using System.Threading.Tasks;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Gcp.Tests.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Gcp.Tests.Firestore.CircuitBreaker;
 
-[Trait("Category", "Firestore")]
-public class FirestoreCancelledEndExpiredCommitRollbackTests : IAsyncLifetime
+[Property("Category", "Firestore")]
+public class FirestoreCancelledEndExpiredCommitRollbackTests
 {
     private static readonly DateTimeOffset s_now = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan s_tripTime = TimeSpan.FromMinutes(1);
 
     private readonly FirestoreTrippedTopicStoreProvider _provider = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_a_firestore_end_expired_commit_is_cancelled_should_release_its_locks()
     {
         // Arrange
@@ -55,11 +56,11 @@ public class FirestoreCancelledEndExpiredCommitRollbackTests : IAsyncLifetime
         var store = _provider.CreateStoreOver(new CancelBeforeCommitHandler(caller));
 
         // Act
-        await Assert.ThrowsAnyAsync<Exception>(() => store.EndExpiredAsync(window, caller.Token));
+        await Assert.That(() => store.EndExpiredAsync(window, caller.Token)).Throws<Exception>();
 
         // Assert
-        var ended = Assert.Single(await (await _provider.CreateStoreAsync()).EndExpiredAsync(window));
-        Assert.Equal(topic, ended.Topic);
-        Assert.Equal(stamp, ended.TripTime);
+        var ended = await Assert.That(await (await _provider.CreateStoreAsync()).EndExpiredAsync(window)).HasSingleItem();
+        await Assert.That(ended.Topic).IsEqualTo(topic);
+        await Assert.That(ended.TripTime).IsEqualTo(stamp);
     }
 }

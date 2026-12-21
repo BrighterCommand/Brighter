@@ -27,12 +27,11 @@ using System.Linq;
 using System.Threading.Tasks;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Gcp.Tests.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Gcp.Tests.Firestore.CircuitBreaker;
 
-[Trait("Category", "Firestore")]
-public class FirestoreTripWriteBatchingTests : IAsyncLifetime
+[Property("Category", "Firestore")]
+public class FirestoreTripWriteBatchingTests
 {
     private const int TopicCount = 501;
     private static readonly DateTimeOffset s_now = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
@@ -40,11 +39,13 @@ public class FirestoreTripWriteBatchingTests : IAsyncLifetime
 
     private readonly FirestoreTrippedTopicStoreProvider _provider = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_a_firestore_trip_write_holds_501_topics_should_commit_in_two_transactions()
     {
         // Arrange
@@ -61,14 +62,17 @@ public class FirestoreTripWriteBatchingTests : IAsyncLifetime
         var results = await store.WriteAsync(trips);
 
         // Assert
-        Assert.Equal(TopicCount, results.Count);
-        Assert.Equal(2, handler.Commits);
+        await Assert.That(results.Count).IsEqualTo(TopicCount);
+        await Assert.That(handler.Commits).IsEqualTo(2);
         var live = await store.ReadLiveAsync(window);
-        Assert.Equal(TopicCount, live.Count);
-        Assert.All(live, trip => Assert.Equal(stamp, trip.TripTime));
+        await Assert.That(live.Count).IsEqualTo(TopicCount);
+        foreach (var trip in live)
+        {
+            await Assert.That(trip.TripTime).IsEqualTo(stamp);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_firestore_trip_write_of_501_topics_carries_earlier_stamps_should_change_none_of_them()
     {
         // Arrange
@@ -84,10 +88,16 @@ public class FirestoreTripWriteBatchingTests : IAsyncLifetime
         var results = await store.WriteAsync(earlier);
 
         // Assert
-        Assert.Equal(TopicCount, results.Count);
-        Assert.All(results, result => Assert.Equal(stamp, result.StoredTripTime));
+        await Assert.That(results.Count).IsEqualTo(TopicCount);
+        foreach (var result in results)
+        {
+            await Assert.That(result.StoredTripTime).IsEqualTo(stamp);
+        }
         var live = await store.ReadLiveAsync(window);
-        Assert.Equal(TopicCount, live.Count);
-        Assert.All(live, trip => Assert.Equal(stamp, trip.TripTime));
+        await Assert.That(live.Count).IsEqualTo(TopicCount);
+        foreach (var trip in live)
+        {
+            await Assert.That(trip.TripTime).IsEqualTo(stamp);
+        }
     }
 }

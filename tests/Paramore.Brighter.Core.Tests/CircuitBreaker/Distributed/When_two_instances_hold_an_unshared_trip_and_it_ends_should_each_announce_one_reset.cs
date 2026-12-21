@@ -30,7 +30,6 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Serilog.Sinks.TestCorrelator;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -64,7 +63,7 @@ public class TwoInstancesHoldUnsharedTripAndItEndsTests
     private static int Announced(string operation) => TestCorrelator.GetLogEventsFromCurrentContext()
         .Count(e => e.MessageTemplate.Text.StartsWith($"Circuit breaker {operation} for topic"));
 
-    [Fact]
+    [Test]
     public async Task When_the_unshared_trips_end_should_announce_one_reset_per_instance_from_the_first_announcing_call()
     {
         using (TestCorrelator.CreateContext())
@@ -81,12 +80,12 @@ public class TwoInstancesHoldUnsharedTripAndItEndsTests
             await _b.ReadTrippedTopicsAsync();
 
             // Assert
-            Assert.Equal(2, Announced("tripped"));
-            Assert.Equal(2, Announced("reset"));
+            await Assert.That(Announced("tripped")).IsEqualTo(2);
+            await Assert.That(Announced("reset")).IsEqualTo(2);
         }
     }
 
-    [Fact]
+    [Test]
     public async Task When_gauge_check_and_trip_reads_run_after_the_end_should_announce_nothing()
     {
         using (TestCorrelator.CreateContext())
@@ -100,11 +99,11 @@ public class TwoInstancesHoldUnsharedTripAndItEndsTests
             _ = _a.TrippedTopics.ToList();
 
             // Assert
-            Assert.Equal(0, Announced("reset"));
+            await Assert.That(Announced("reset")).IsEqualTo(0);
         }
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_fallback_has_already_ended_should_still_announce_one_reset_from_the_first_cooldown()
     {
         using (TestCorrelator.CreateContext())
@@ -119,12 +118,12 @@ public class TwoInstancesHoldUnsharedTripAndItEndsTests
             _a.CoolDown();
 
             // Assert
-            Assert.False(isUsingFallback);
-            Assert.Equal(1, Announced("reset"));
+            await Assert.That(isUsingFallback).IsFalse();
+            await Assert.That(Announced("reset")).IsEqualTo(1);
         }
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_later_write_shares_a_trip_announced_from_the_view_should_not_announce_it_again_but_still_announce_the_reset()
     {
         using (TestCorrelator.CreateContext())
@@ -140,9 +139,9 @@ public class TwoInstancesHoldUnsharedTripAndItEndsTests
             await TripUnshared(_a, _orders);
 
             // Assert
-            Assert.Equal(1, Announced("tripped"));
-            Assert.Equal(1, Announced("reset"));
-            Assert.False(_a.StoreStatus.IsUsingFallback);
+            await Assert.That(Announced("tripped")).IsEqualTo(1);
+            await Assert.That(Announced("reset")).IsEqualTo(1);
+            await Assert.That(_a.StoreStatus.IsUsingFallback).IsFalse();
         }
     }
 }

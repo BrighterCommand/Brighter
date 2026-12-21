@@ -31,7 +31,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -43,7 +42,7 @@ public class DistributedTripRacesEndingReadTests
     private static readonly TimeSpan s_cooldown = TimeSpan.FromSeconds(50);
     private static readonly OutboxCircuitBreakerOptions s_options = new() { CooldownDuration = s_cooldown };
 
-    [Fact]
+    [Test]
     public async Task When_a_distributed_trip_races_the_ending_read_should_restart_the_cooldown_at_the_trip()
     {
         // Arrange
@@ -60,15 +59,15 @@ public class DistributedTripRacesEndingReadTests
             var exceptions = await RaceATripAgainstTheEndingReadsAsync(breaker, orders);
 
             // Assert
-            Assert.Empty(exceptions);
-            Assert.Contains(orders, breaker.TrippedTopics);
+            await Assert.That(exceptions).IsEmpty();
+            await Assert.That(breaker.TrippedTopics).Contains(orders);
 
             clock.Advance(s_cooldown - TimeSpan.FromSeconds(1));
-            Assert.Contains(orders, breaker.TrippedTopics);
-            Assert.Contains(orders, await breaker.ReadTrippedTopicsAsync());
+            await Assert.That(breaker.TrippedTopics).Contains(orders);
+            await Assert.That(await breaker.ReadTrippedTopicsAsync()).Contains(orders);
 
             clock.Advance(TimeSpan.FromSeconds(1));
-            Assert.DoesNotContain(orders, await breaker.ReadTrippedTopicsAsync());
+            await Assert.That(await breaker.ReadTrippedTopicsAsync()).DoesNotContain(orders);
         }
     }
 

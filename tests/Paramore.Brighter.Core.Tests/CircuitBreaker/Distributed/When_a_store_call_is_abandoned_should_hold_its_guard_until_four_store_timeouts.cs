@@ -32,7 +32,7 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Serilog.Events;
 using Serilog.Sinks.TestCorrelator;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -66,7 +66,7 @@ public class StoreCallIsAbandonedTests
     private static int WarningCount()
         => TestCorrelator.GetLogEventsFromCurrentContext().Count(e => e.Level == LogEventLevel.Warning);
 
-    [Fact]
+    [Test]
     public async Task When_a_sweep_read_is_abandoned_should_drop_further_reads_until_four_store_timeouts()
     {
         // Arrange
@@ -91,10 +91,10 @@ public class StoreCallIsAbandonedTests
             var returnedAtOnce = await CompletesAsync(dropping);
 
             // Assert
-            Assert.True(returnedAtOnce);
-            Assert.Equal(1, store.ReadCount);
-            Assert.Equal([_orders], (await dropping).ToArray());
-            Assert.Equal(warningsBeforeDrop, WarningCount());
+            await Assert.That(returnedAtOnce).IsTrue();
+            await Assert.That(store.ReadCount).IsEqualTo(1);
+            await Assert.That((await dropping).ToArray()).IsEquivalentTo([_orders], CollectionOrdering.Matching);
+            await Assert.That(WarningCount()).IsEqualTo(warningsBeforeDrop);
 
             // Act
             clock.Advance(s_guardTimeout - s_storeTimeout);
@@ -104,8 +104,8 @@ public class StoreCallIsAbandonedTests
             await CompletesAsync(next);
 
             // Assert
-            Assert.True(released);
-            Assert.Equal(2, store.ReadCount);
+            await Assert.That(released).IsTrue();
+            await Assert.That(store.ReadCount).IsEqualTo(2);
         }
         finally
         {
@@ -114,10 +114,10 @@ public class StoreCallIsAbandonedTests
 
         GC.Collect();
         GC.WaitForPendingFinalizers();
-        Assert.Equal(0, unobserved);
+        await Assert.That(unobserved).IsEqualTo(0);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_callback_write_is_abandoned_should_hold_its_guard_until_four_store_timeouts()
     {
         // Arrange
@@ -138,8 +138,8 @@ public class StoreCallIsAbandonedTests
         var reachedStore = await BecomesTrueAsync(() => store.WriteCount == 2);
 
         // Assert
-        Assert.True(heldBack);
-        Assert.True(released);
-        Assert.True(reachedStore);
+        await Assert.That(heldBack).IsTrue();
+        await Assert.That(released).IsTrue();
+        await Assert.That(reachedStore).IsTrue();
     }
 }

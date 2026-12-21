@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -9,11 +9,10 @@ using Paramore.Brighter.Core.Tests.MessageDispatch.TestDoubles;
 using Paramore.Brighter.Testing;
 using Paramore.Brighter.Extensions.DependencyInjection;
 using Paramore.Brighter.ServiceActivator;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
 {
-    public class MessageDispatcherMultipleConnectionTestsAsync : IDisposable
+    public class MessageDispatcherMultipleConnectionTestsAsync
     {
         private readonly Dispatcher _dispatcher;
         private readonly DrainSignal _drain = new();
@@ -22,19 +21,13 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
         private readonly FakeTimeProvider _timeProvider = new();
         private readonly RoutingKey _commandRoutingKey = new("myCommand");
         private readonly RoutingKey _eventRoutingKey = new("myEvent");
-
         public MessageDispatcherMultipleConnectionTestsAsync()
         {
             var commandProcessor = new SpyCommandProcessor();
-
             var container = new ServiceCollection();
             container.AddTransient<MyEventMessageMapperAsync>();
             container.AddTransient<MyCommandMessageMapperAsync>();
-
-            var messageMapperRegistry = new MessageMapperRegistry(
-                null,
-                new ServiceProviderMapperFactoryAsync(container.BuildServiceProvider())
-                );
+            var messageMapperRegistry = new MessageMapperRegistry(null, new ServiceProviderMapperFactoryAsync(container.BuildServiceProvider()));
             messageMapperRegistry.RegisterAsync<MyEvent, MyEventMessageMapperAsync>();
             messageMapperRegistry.RegisterAsync<MyCommand, MyCommandMessageMapperAsync>();
 
@@ -59,51 +52,42 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
                 routingKey: _commandRoutingKey
                 );
             _dispatcher = new Dispatcher(commandProcessor, new List<Subscription> { myEventConnection, myCommandConnection }, messageMapperRegistryAsync: messageMapperRegistry);
+        }
 
+        [Before(HookType.Test)]
+        public async Task Setup()
+        {
             var @event = new MyEvent();
-            var eventMessage = new MyEventMessageMapperAsync().MapToMessageAsync(@event, new Publication{Topic = _eventRoutingKey})
-                .GetAwaiter()
-                .GetResult();
-            
+            var eventMessage = await new MyEventMessageMapperAsync().MapToMessageAsync(@event, new Publication { Topic = _eventRoutingKey });
             _bus.Enqueue(eventMessage);
-
             var command = new MyCommand();
-            var commandMessage = new MyCommandMessageMapperAsync().MapToMessageAsync(command, new Publication{Topic = _commandRoutingKey})
-                .GetAwaiter()
-                .GetResult();
-            
+            var commandMessage = await new MyCommandMessageMapperAsync().MapToMessageAsync(command, new Publication { Topic = _commandRoutingKey });
             _bus.Enqueue(commandMessage);
-            
-            Assert.Equal(DispatcherState.DS_AWAITING, _dispatcher.State);
+            await Assert.That(_dispatcher.State).IsEqualTo(DispatcherState.DS_AWAITING);
             _dispatcher.Receive();
         }
 
-
-        [Fact]
+        [Test]
         public async Task When_A_Message_Dispatcher_Starts_Different_Types_Of_Performers()
         {
             await _drain.WhenDrainedAsync(_commandRoutingKey);
             await _drain.WhenDrainedAsync(_eventRoutingKey);
             
             _numberOfConsumers = _dispatcher.Consumers.Count();
-            
             _timeProvider.Advance(TimeSpan.FromSeconds(2)); //This will trigger requeue of not acked/rejected messages
-            
             await _dispatcher.End();
-
-            Assert.Empty(_bus.Stream(_eventRoutingKey));
-            Assert.Empty(_bus.Stream(_commandRoutingKey));
-            Assert.Equal(DispatcherState.DS_STOPPED, _dispatcher.State);
-            Assert.Empty(_dispatcher.Consumers);
-            Assert.Equal(2, _numberOfConsumers);
+            await Assert.That(_bus.Stream(_eventRoutingKey)).IsEmpty();
+            await Assert.That(_bus.Stream(_commandRoutingKey)).IsEmpty();
+            await Assert.That(_dispatcher.State).IsEqualTo(DispatcherState.DS_STOPPED);
+            await Assert.That(_dispatcher.Consumers).IsEmpty();
+            await Assert.That(_numberOfConsumers).IsEqualTo(2);
         }
-        
-        public void Dispose()
+
+        [After(HookType.Test)]
+        public async Task Dispose()
         {
             if (_dispatcher?.State == DispatcherState.DS_RUNNING)
-                _dispatcher.End().Wait();
+                await _dispatcher.End();
         }
-
     }
-
 }

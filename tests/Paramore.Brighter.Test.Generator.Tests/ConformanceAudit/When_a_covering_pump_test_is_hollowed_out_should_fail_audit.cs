@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.ConformanceAudit;
 
@@ -15,8 +14,8 @@ namespace Paramore.Brighter.Test.Generator.Tests.ConformanceAudit;
 /// </remarks>
 public class HollowedOutPumpTestAuditTests
 {
-    [Fact]
-    public void When_a_covering_pump_test_is_hollowed_out_should_fail_audit()
+    [Test]
+    public async Task When_a_covering_pump_test_is_hollowed_out_should_fail_audit()
     {
         // Arrange
         var hollowed = "requeue count threshold reached";
@@ -28,15 +27,13 @@ public class HollowedOutPumpTestAuditTests
             var result = PumpCoverageAudit.CheckCoverage(repoRoot);
 
             // Assert
-            Assert.True(
-                result.Violations.Any(v =>
+            await Assert.That(result.Violations.Any(v =>
                     v.Kind == "PumpBehaviourCoverageHollowedOut"
                     && v.Behaviour == hollowed
-                    && v.Detail.Contains("Proactor", StringComparison.Ordinal)),
-                $"Expected a PumpBehaviourCoverageHollowedOut violation for '{hollowed}' but got:\n"
+                    && v.Detail.Contains("Proactor", StringComparison.Ordinal))).IsTrue().Because($"Expected a PumpBehaviourCoverageHollowedOut violation for '{hollowed}' but got:\n"
                 + FormatViolations(result.Violations));
 
-            Assert.DoesNotContain(result.Violations, v => v.Behaviour != hollowed);
+            await Assert.That(System.Linq.Enumerable.Any(result.Violations, v => v.Behaviour != hollowed)).IsFalse();
         }
         finally
         {
@@ -76,7 +73,7 @@ public class HollowedOutPumpTestAuditTests
             Path.Combine(directory, $"{testName}.cs"),
             "public class CanaryTests\n"
             + "{\n"
-            + "    [Fact]\n"
+            + "    [Test]\n"
             + $"    public void {testName}()\n"
             + "    {\n"
             + (asserting ? "        Assert.True(true);\n" : "        // assertions removed\n")

@@ -1,13 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxMaxAge;
 
 public class OutboxMaxAgesSmallestPerTopicTests
 {
-    [Fact]
-    public void When_two_publications_on_a_topic_set_max_ages_should_take_the_smallest()
+    [Test]
+    public async Task When_two_publications_on_a_topic_set_max_ages_should_take_the_smallest()
     {
         //Arrange
         var orders = new RoutingKey("orders");
@@ -24,12 +23,10 @@ public class OutboxMaxAgesSmallestPerTopicTests
         var maxAges = OutboxMaxAges.From(publications);
 
         //Assert
-        Assert.Equal(
-            new Dictionary<RoutingKey, TimeSpan>
+        await Assert.That(maxAges.ByTopic).IsEquivalentTo(new Dictionary<RoutingKey, TimeSpan>
             {
                 [orders] = TimeSpan.FromMinutes(5),
                 [payments] = TimeSpan.FromMinutes(30)
-            },
-            maxAges.ByTopic);
+            });
     }
 }

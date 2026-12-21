@@ -26,21 +26,22 @@ using System;
 using System.Threading.Tasks;
 using Google.Cloud.Firestore.V1;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 using Timestamp = Google.Protobuf.WellKnownTypes.Timestamp;
 
 namespace Paramore.Brighter.Gcp.Tests.Firestore.CircuitBreaker;
 
-[Trait("Category", "Firestore")]
-public class FirestoreReTripExpiryTests : IAsyncLifetime
+[Property("Category", "Firestore")]
+public class FirestoreReTripExpiryTests
 {
     private readonly FirestoreTrippedTopicStoreProvider _provider = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_a_firestore_trip_is_re_tripped_later_should_move_its_expiry_forward()
     {
         // Arrange
@@ -56,8 +57,8 @@ public class FirestoreReTripExpiryTests : IAsyncLifetime
 
         // Assert
         var document = await _provider.ReadDocumentAsync(documentId);
-        Assert.True(document.Fields.TryGetValue("Ttl", out var ttl));
-        Assert.Equal(Value.ValueTypeOneofCase.TimestampValue, ttl!.ValueTypeCase);
-        Assert.Equal(Timestamp.FromDateTimeOffset(expected), ttl.TimestampValue);
+        await Assert.That(document.Fields.TryGetValue("Ttl", out var ttl)).IsTrue();
+        await Assert.That(ttl!.ValueTypeCase).IsEqualTo(Value.ValueTypeOneofCase.TimestampValue);
+        await Assert.That(ttl.TimestampValue).IsEqualTo(Timestamp.FromDateTimeOffset(expected));
     }
 }

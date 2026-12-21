@@ -6,13 +6,13 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.OutboxMaxAge;
 
 public class CausationReplayMaxAgeTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_causation_replay_restores_a_message_older_than_its_max_age_should_leave_it_out_of_the_sweep()
     {
         //Arrange
@@ -55,8 +55,8 @@ public class CausationReplayMaxAgeTests
         await mediator.ClearOutstandingFromOutboxAsync(1, TimeSpan.Zero, useBulk: false, context);
 
         //Assert
-        Assert.Equal(start, replayedStamp);
-        Assert.Equal(["m1"], outbox.OutstandingMessages(TimeSpan.Zero, context).Select(message => message.Id.Value));
-        Assert.Empty(bus.Stream(orders));
+        await Assert.That(replayedStamp).IsEqualTo(start);
+        await Assert.That(outbox.OutstandingMessages(TimeSpan.Zero, context).Select(message => message.Id.Value)).IsEquivalentTo(["m1"], CollectionOrdering.Matching);
+        await Assert.That(bus.Stream(orders)).IsEmpty();
     }
 }

@@ -23,15 +23,14 @@ THE SOFTWARE. */
 
 #nullable enable
 using Paramore.Brighter.Firestore;
-using Xunit;
 
 namespace Paramore.Brighter.Gcp.Tests.Firestore.CircuitBreaker;
 
-[Trait("Category", "Firestore")]
+[Property("Category", "Firestore")]
 public class FirestoreTrippedTopicsConfigurationTests
 {
-    [Fact]
-    public void When_a_firestore_configuration_names_a_trip_collection_should_hold_it_beside_the_outbox()
+    [Test]
+    public async Task When_a_firestore_configuration_names_a_trip_collection_should_hold_it_beside_the_outbox()
     {
         // Arrange
         var configuration = new FirestoreConfiguration("brighter-test", "(default)");
@@ -48,10 +47,10 @@ public class FirestoreTrippedTopicsConfigurationTests
         configuration.TrippedTopics = tripped;
 
         // Assert
-        Assert.Null(unsetByDefault);
-        Assert.Same(tripped, configuration.TrippedTopics);
-        Assert.Same(outbox, configuration.Outbox);
-        Assert.Same(inbox, configuration.Inbox);
-        Assert.Same(locking, configuration.Locking);
+        await Assert.That(unsetByDefault).IsNull();
+        await Assert.That(configuration.TrippedTopics).IsSameReferenceAs(tripped);
+        await Assert.That(configuration.Outbox).IsSameReferenceAs(outbox);
+        await Assert.That(configuration.Inbox).IsSameReferenceAs(inbox);
+        await Assert.That(configuration.Locking).IsSameReferenceAs(locking);
     }
 }

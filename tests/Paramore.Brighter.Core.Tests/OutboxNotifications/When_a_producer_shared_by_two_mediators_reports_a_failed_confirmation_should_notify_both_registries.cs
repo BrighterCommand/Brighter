@@ -6,13 +6,12 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class SharedProducerConfirmationNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_producer_shared_by_two_mediators_reports_a_failed_confirmation_should_notify_both_registries()
     {
         //Arrange
@@ -40,13 +39,13 @@ public class SharedProducerConfirmationNotificationTests
         secondNotifications.Dispose();
 
         //Assert
-        var first = Assert.Single(await firstSubscriber.ReceivedWhenClosedAsync());
-        var second = Assert.Single(await secondSubscriber.ReceivedWhenClosedAsync());
-        Assert.All([first, second], notification =>
+        var first = await Assert.That(await firstSubscriber.ReceivedWhenClosedAsync()).HasSingleItem();
+        var second = await Assert.That(await secondSubscriber.ReceivedWhenClosedAsync()).HasSingleItem();
+        foreach (var notification in new[] { first, second })
         {
-            Assert.Equal(new Id("m1"), notification.MessageId);
-            Assert.Equal(OutboxNotificationKind.ConfirmationFailed, notification.Kind);
-        });
+            await Assert.That(notification.MessageId).IsEqualTo(new Id("m1"));
+            await Assert.That(notification.Kind).IsEqualTo(OutboxNotificationKind.ConfirmationFailed);
+        }
     }
 
     private static OutboxProducerMediator<Message, CommittableTransaction> NewMediator(

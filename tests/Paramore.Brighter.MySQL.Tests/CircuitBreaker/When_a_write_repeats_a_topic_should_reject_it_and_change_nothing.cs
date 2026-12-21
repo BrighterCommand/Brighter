@@ -24,7 +24,6 @@ THE SOFTWARE. */
 using System;
 using System.Threading.Tasks;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.MySQL.Tests.CircuitBreaker;
 
@@ -32,7 +31,7 @@ public class MySqlTrippedTopicStoreDuplicateTopicWriteTests : MySqlTrippedTopicS
 {
     private static readonly DateTimeOffset s_firstStamp = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
 
-    [Fact]
+    [Test]
     public async Task When_a_write_repeats_a_topic_should_reject_it_and_change_nothing()
     {
         // Arrange
@@ -43,14 +42,14 @@ public class MySqlTrippedTopicStoreDuplicateTopicWriteTests : MySqlTrippedTopicS
         // Act
         var repeatsATopic = async () => await Store.WriteAsync(
             [new TopicTrip(orders, stamp), new TopicTrip(invoices, stamp), new TopicTrip(orders, stamp)]);
-        await Assert.ThrowsAsync<ArgumentException>(repeatsATopic);
+        await Assert.That(repeatsATopic).ThrowsExactly<ArgumentException>();
         var afterRejectedWrite = await Store.ReadLiveAsync(new TripWindow(stamp.AddSeconds(1), TimeSpan.FromHours(1)));
         var results = await Store.WriteAsync([new TopicTrip(orders, stamp), new TopicTrip(invoices, stamp)]);
 
         // Assert
-        Assert.DoesNotContain(afterRejectedWrite, trip => trip.Topic == orders || trip.Topic == invoices);
-        Assert.Equal(2, results.Count);
-        Assert.Contains(results, result => result.Topic == orders);
-        Assert.Contains(results, result => result.Topic == invoices);
+        await Assert.That(afterRejectedWrite).DoesNotContain(trip => trip.Topic == orders || trip.Topic == invoices);
+        await Assert.That(results.Count).IsEqualTo(2);
+        await Assert.That(results).Contains(result => result.Topic == orders);
+        await Assert.That(results).Contains(result => result.Topic == invoices);
     }
 }

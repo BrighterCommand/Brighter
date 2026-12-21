@@ -8,11 +8,11 @@ using Paramore.Brighter.Core.Tests.Observability.StaleMessages.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
-[Collection(StaleMessageLoggingCollection.Name)]
+[NotInParallel]
+[ClassDataSource<StaleMessageLoggingFixture>(Shared = SharedType.PerTestSession)]
 public class ThrowingConfirmationFailedLoggerAsyncNotificationTests
 {
     private const string MediatorCategory = "Paramore.Brighter.CommandProcessor";
@@ -23,7 +23,7 @@ public class ThrowingConfirmationFailedLoggerAsyncNotificationTests
         _logs = fixture.Logs;
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_logger_throws_after_an_async_confirmation_fails_should_still_notify()
     {
         //Arrange
@@ -54,19 +54,17 @@ public class ThrowingConfirmationFailedLoggerAsyncNotificationTests
             notifications: notifications);
 
         //Act
-        var exception = await Record.ExceptionAsync(
+        var exception = await TestExceptionRecorder.CaptureAsync(
             () => producer.ConfirmAsync(new PublishConfirmationResult(false, new Id("async-failed-confirmation"), orders, null)));
         notifications.Dispose();
 
         //Assert
-        Assert.Null(exception);
-        Assert.Contains(_logs.Entries, entry =>
+        await Assert.That(exception).IsNull();
+        await Assert.That(_logs.Entries).Contains(entry =>
             entry.Message == "Error handling publish confirmation for message Id:async-failed-confirmation on topic orders; message left un-dispatched for Sweeper retry"
             && entry.Exception is AggregateException loggingError
             && loggingError.InnerExceptions is [var only] && only == loggerFailure);
-        var notification = Assert.Single(await subscriber.ReceivedWhenClosedAsync());
-        Assert.Equal(
-            new OutboxNotification(new Id("async-failed-confirmation"), orders, OutboxNotificationKind.ConfirmationFailed, null, timeProvider.GetUtcNow()),
-            notification);
+        var notification = await Assert.That(await subscriber.ReceivedWhenClosedAsync()).HasSingleItem();
+        await Assert.That(notification).IsEqualTo(new OutboxNotification(new Id("async-failed-confirmation"), orders, OutboxNotificationKind.ConfirmationFailed, null, timeProvider.GetUtcNow()));
     }
 }

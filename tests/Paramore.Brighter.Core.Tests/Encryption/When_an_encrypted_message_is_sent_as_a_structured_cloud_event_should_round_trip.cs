@@ -28,14 +28,13 @@ using Paramore.Brighter.Extensions;
 using Paramore.Brighter.JsonConverters;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
 
 public class EncryptedStructuredCloudEventTests
 {
-    [Fact]
-    public void When_an_encrypted_message_is_sent_as_a_structured_cloud_event_should_round_trip()
+    [Test]
+    public async Task When_an_encrypted_message_is_sent_as_a_structured_cloud_event_should_round_trip()
     {
         //Arrange
         TransformPipelineBuilder.ClearPipelineCache();
@@ -67,23 +66,23 @@ public class EncryptedStructuredCloudEventTests
         var extensionAttributes = JsonSerializer.Deserialize<CloudEventsTransformer.JsonEvent>(message.Body.Bytes, JsonSerialisationOptions.Options)
             .AdditionalProperties ?? new Dictionary<string, object>();
         MyEncryptedCloudEventCommand request = null;
-        var unwrapException = Record.Exception(() => request = unwrapPipeline.Unwrap(message, new RequestContext()));
+        var unwrapException = TestExceptionRecorder.Capture(() => request = unwrapPipeline.Unwrap(message, new RequestContext()));
 
         //Assert
-        Assert.Null(unwrapException);
-        Assert.Equal(command.Id, request.Id);
-        Assert.Equal(command.Name, request.Name);
+        await Assert.That(unwrapException).IsNull();
+        await Assert.That(request.Id).IsEqualTo(command.Id);
+        await Assert.That(request.Name).IsEqualTo(command.Name);
 
-        Assert.Contains("encryption_algorithm", bagBetweenPipelines.Keys);
-        Assert.Contains("encryption_key_id", bagBetweenPipelines.Keys);
-        Assert.Contains("encryption_key_version", bagBetweenPipelines.Keys);
-        Assert.Contains("encryption_wrapped_key", bagBetweenPipelines.Keys);
-        Assert.Contains("encryption_original_content_type", bagBetweenPipelines.Keys);
+        await Assert.That(bagBetweenPipelines.Keys).Contains("encryption_algorithm");
+        await Assert.That(bagBetweenPipelines.Keys).Contains("encryption_key_id");
+        await Assert.That(bagBetweenPipelines.Keys).Contains("encryption_key_version");
+        await Assert.That(bagBetweenPipelines.Keys).Contains("encryption_wrapped_key");
+        await Assert.That(bagBetweenPipelines.Keys).Contains("encryption_original_content_type");
 
-        Assert.DoesNotContain("encryption_algorithm", extensionAttributes.Keys);
-        Assert.DoesNotContain("encryption_key_id", extensionAttributes.Keys);
-        Assert.DoesNotContain("encryption_key_version", extensionAttributes.Keys);
-        Assert.DoesNotContain("encryption_wrapped_key", extensionAttributes.Keys);
-        Assert.DoesNotContain("encryption_original_content_type", extensionAttributes.Keys);
+        await Assert.That(extensionAttributes.Keys).DoesNotContain("encryption_algorithm");
+        await Assert.That(extensionAttributes.Keys).DoesNotContain("encryption_key_id");
+        await Assert.That(extensionAttributes.Keys).DoesNotContain("encryption_key_version");
+        await Assert.That(extensionAttributes.Keys).DoesNotContain("encryption_wrapped_key");
+        await Assert.That(extensionAttributes.Keys).DoesNotContain("encryption_original_content_type");
     }
 }

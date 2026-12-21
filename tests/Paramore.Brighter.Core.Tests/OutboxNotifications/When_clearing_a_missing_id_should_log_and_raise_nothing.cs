@@ -10,11 +10,12 @@ using Paramore.Brighter.Core.Tests.Observability.StaleMessages.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
-[Collection(StaleMessageLoggingCollection.Name)]
+[NotInParallel]
+[ClassDataSource<StaleMessageLoggingFixture>(Shared = SharedType.PerTestSession)]
 public class MissingIdClearNotificationTests
 {
     private const string MediatorCategory = "Paramore.Brighter.CommandProcessor";
@@ -25,7 +26,7 @@ public class MissingIdClearNotificationTests
         _logs = fixture.Logs;
     }
 
-    [Fact]
+    [Test]
     public async Task When_clearing_a_missing_id_should_log_and_raise_nothing()
     {
         //Arrange
@@ -62,11 +63,11 @@ public class MissingIdClearNotificationTests
         notifications.Dispose();
 
         //Assert
-        Assert.Equal(["m1"], bus.Stream(orders).Select(m => m.Id.Value));
-        Assert.Contains(_logs.Entries, entry =>
+        await Assert.That(bus.Stream(orders).Select(m => m.Id.Value)).IsEquivalentTo(["m1"], CollectionOrdering.Matching);
+        await Assert.That(_logs.Entries).Contains(entry =>
             entry.Category == MediatorCategory
             && entry.LogLevel == LogLevel.Error
             && entry.Message == "Message(s) with Id(s) ghost not found in Outbox; dispatching found messages");
-        Assert.Empty(await subscriber.ReceivedWhenClosedAsync());
+        await Assert.That(await subscriber.ReceivedWhenClosedAsync()).IsEmpty();
     }
 }

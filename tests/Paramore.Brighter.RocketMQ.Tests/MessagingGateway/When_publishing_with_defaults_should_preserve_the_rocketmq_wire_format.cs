@@ -26,15 +26,14 @@ THE SOFTWARE. */
 using System;
 using System.Text;
 using Paramore.Brighter.MessagingGateway.RocketMQ;
-using Xunit;
 
 namespace Paramore.Brighter.RocketMQ.Tests.MessagingGateway;
 
-[Trait("Category", "RocketMQBrokerFree")]
+[Property("Category", "RocketMQBrokerFree")]
 public class DefaultRocketMqWireFormatTests
 {
-    [Fact]
-    public void When_publishing_with_defaults_should_preserve_the_rocketmq_wire_format()
+    [Test]
+    public async Task When_publishing_with_defaults_should_preserve_the_rocketmq_wire_format()
     {
         var message = new Message(new MessageHeader(new Id("order-42"), new RoutingKey("orders"), MessageType.MT_EVENT,
             correlationId: "batch-7", subject: "invoice"), new MessageBody("order placed"));
@@ -43,10 +42,10 @@ public class DefaultRocketMqWireFormatTests
         var packet = RocketMqMessagePublisher.CreateRocketMqMessage(message,
             new RocketMqPublication { Topic = message.Header.Topic }, null, TimeProvider.System);
 
-        Assert.Equal("orders", packet.Topic);
-        Assert.Equal("order placed", Encoding.UTF8.GetString(packet.Body));
-        Assert.Equal("order-42", packet.Properties["CE_id"]);
-        Assert.Equal("batch-7", packet.Properties["CorrelationId"]);
-        Assert.Equal("north", packet.Properties["tenant"]);
+        await Assert.That(packet.Topic).IsEqualTo("orders");
+        await Assert.That(Encoding.UTF8.GetString(packet.Body)).IsEqualTo("order placed");
+        await Assert.That(packet.Properties["CE_id"]).IsEqualTo("order-42");
+        await Assert.That(packet.Properties["CorrelationId"]).IsEqualTo("batch-7");
+        await Assert.That(packet.Properties["tenant"]).IsEqualTo("north");
     }
 }

@@ -32,12 +32,11 @@ using Paramore.Brighter.Base.Test.CircuitBreaker;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Outbox.Sqlite;
 using Paramore.Brighter.Sqlite;
-using Xunit;
 
 namespace Paramore.Brighter.Sqlite.Tests.CircuitBreaker;
 
-[Trait("Category", "Sqlite")]
-public class SqliteTrippedTopicStoreHeldWriteLockTests : IAsyncLifetime
+[Property("Category", "Sqlite")]
+public class SqliteTrippedTopicStoreHeldWriteLockTests
 {
     private const int SQLITE_BUSY = 5;
 
@@ -57,12 +56,14 @@ public class SqliteTrippedTopicStoreHeldWriteLockTests : IAsyncLifetime
             new RelationalDatabaseConfiguration($"Data Source={_databasePath};Pooling=False"));
     }
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync()
     {
         await using var connection = await _connectionProvider.GetConnectionAsync(CancellationToken.None);
         await ExecuteAsync(connection, SqliteTrippedTopicStore.GetDDL(_tableName));
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         if (_holder != null)
@@ -74,7 +75,7 @@ public class SqliteTrippedTopicStoreHeldWriteLockTests : IAsyncLifetime
         File.Delete(_databasePath);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_sqlite_write_lock_is_held_past_the_command_timeout_should_fail_without_a_retry()
     {
         // Arrange
@@ -85,14 +86,13 @@ public class SqliteTrippedTopicStoreHeldWriteLockTests : IAsyncLifetime
 
         // Act
         var stopwatch = Stopwatch.StartNew();
-        var thrown = await Assert.ThrowsAsync<SqliteException>(
-            () => store.WriteAsync([new TopicTrip(new RoutingKey($"orders-{Uuid.NewAsString()}"), s_stamp)]));
+        var thrown = await Assert.That(() => store.WriteAsync([new TopicTrip(new RoutingKey($"orders-{Uuid.NewAsString()}"), s_stamp)])).ThrowsExactly<SqliteException>();
         var elapsed = stopwatch.Elapsed;
 
         // Assert
-        Assert.Equal(SQLITE_BUSY, thrown.SqliteErrorCode);
-        Assert.Single(recordingProvider.ExecutedCommands);
-        Assert.InRange(elapsed, s_atLeast, s_lessThan);
+        await Assert.That(thrown.SqliteErrorCode).IsEqualTo(SQLITE_BUSY);
+        await Assert.That(recordingProvider.ExecutedCommands).HasSingleItem();
+        await Assert.That(elapsed).IsBetween(s_atLeast, s_lessThan);
     }
 
     private static async Task ExecuteAsync(DbConnection connection, string sql)

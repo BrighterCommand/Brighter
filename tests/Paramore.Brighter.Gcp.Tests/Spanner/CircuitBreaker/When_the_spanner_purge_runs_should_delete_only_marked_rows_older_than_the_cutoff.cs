@@ -29,13 +29,12 @@ using System.Threading.Tasks;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Outbox.Spanner;
 using Paramore.Brighter.Spanner;
-using Xunit;
 
 namespace Paramore.Brighter.Gcp.Tests.Spanner.CircuitBreaker;
 
-[Trait("Category", "Spanner")]
-[Collection("Spanner")]
-public class SpannerTrippedTopicStorePurgeTests : IAsyncLifetime
+[Property("Category", "Spanner")]
+[NotInParallel("Spanner")]
+public class SpannerTrippedTopicStorePurgeTests
 {
     private static readonly DateTimeOffset s_midday = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan s_tripLength = TimeSpan.FromSeconds(50);
@@ -43,12 +42,14 @@ public class SpannerTrippedTopicStorePurgeTests : IAsyncLifetime
     private readonly string _tableName = $"trips_{Guid.NewGuid():N}";
     private readonly SpannerConnectionProvider _connectionProvider = new(new SpannerTestHelper().Configuration);
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync()
     {
         await ExecuteAsync(SpannerTrippedTopicStore.GetDDL(_tableName));
         await ExecuteAsync(SpannerTrippedTopicStore.GetIndexDDL(_tableName));
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         try
@@ -61,7 +62,7 @@ public class SpannerTrippedTopicStorePurgeTests : IAsyncLifetime
         }
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_spanner_purge_runs_should_delete_only_marked_rows_older_than_the_cutoff()
     {
         // Arrange
@@ -87,12 +88,12 @@ public class SpannerTrippedTopicStorePurgeTests : IAsyncLifetime
 
         // Assert
         var purgeSql = SpannerTrippedTopicStore.GetPurgeSql(_tableName);
-        Assert.StartsWith("DELETE", purgeSql);
-        Assert.Contains("@EndedBefore", purgeSql);
-        Assert.DoesNotContain(endedLongAgo.Value, remaining);
-        Assert.Contains(endedRecently.Value, remaining);
-        Assert.Contains(neverEnded.Value, remaining);
-        Assert.Contains(revived.Value, remaining);
+        await Assert.That(purgeSql).StartsWith("DELETE");
+        await Assert.That(purgeSql).Contains("@EndedBefore");
+        await Assert.That(remaining).DoesNotContain(endedLongAgo.Value);
+        await Assert.That(remaining).Contains(endedRecently.Value);
+        await Assert.That(remaining).Contains(neverEnded.Value);
+        await Assert.That(remaining).Contains(revived.Value);
     }
 
     private async Task PurgeEndedBeforeAsync(DateTimeOffset endedBefore)

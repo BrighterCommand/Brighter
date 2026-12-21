@@ -30,11 +30,10 @@ using MongoDB.Driver;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.MongoDb;
 using Paramore.Brighter.Outbox.MongoDb;
-using Xunit;
 
 namespace Paramore.Brighter.MongoDb.Tests.CircuitBreaker;
 
-[Trait("Category", "MongoDB")]
+[Property("Category", "MongoDB")]
 public class When_the_mongodb_trip_collection_is_created_if_not_exists_should_key_each_topic_by_id : IDisposable
 {
     private readonly string _databaseName = $"brighter_trip_id_{Guid.NewGuid():N}";
@@ -46,7 +45,7 @@ public class When_the_mongodb_trip_collection_is_created_if_not_exists_should_ke
         _database = Const.Client.GetDatabase(_databaseName);
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_trip_collection_is_created_if_not_exists_should_key_each_topic_by_id()
     {
         // Arrange
@@ -60,7 +59,7 @@ public class When_the_mongodb_trip_collection_is_created_if_not_exists_should_ke
                 TimeToLive = null
             }
         });
-        Assert.DoesNotContain(_collectionName, await CollectionNamesAsync());
+        await Assert.That(await CollectionNamesAsync()).DoesNotContain(_collectionName);
 
         // Act
         for (var i = 1; i <= 3; i++)
@@ -69,19 +68,19 @@ public class When_the_mongodb_trip_collection_is_created_if_not_exists_should_ke
         }
 
         // Assert
-        Assert.Contains(_collectionName, await CollectionNamesAsync());
+        await Assert.That(await CollectionNamesAsync()).Contains(_collectionName);
 
         var collection = _database.GetCollection<BsonDocument>(_collectionName);
         var documents = await collection.Find(FilterDefinition<BsonDocument>.Empty).ToListAsync();
-        var document = Assert.Single(documents);
-        Assert.Equal(BsonType.String, document["_id"].BsonType);
-        Assert.Equal("orders", document["_id"].AsString);
+        var document = await Assert.That(documents).HasSingleItem();
+        await Assert.That(document["_id"].BsonType).IsEqualTo(BsonType.String);
+        await Assert.That(document["_id"].AsString).IsEqualTo("orders");
 
         using var cursor = await collection.Indexes.ListAsync();
         var indexes = await cursor.ToListAsync();
-        var only = Assert.Single(indexes);
-        Assert.Equal("_id_", only["name"].AsString);
-        Assert.False(only.Contains("expireAfterSeconds"));
+        var only = await Assert.That(indexes).HasSingleItem();
+        await Assert.That(only["name"].AsString).IsEqualTo("_id_");
+        await Assert.That(only.Contains("expireAfterSeconds")).IsFalse();
     }
 
     private async Task<System.Collections.Generic.List<string>> CollectionNamesAsync()

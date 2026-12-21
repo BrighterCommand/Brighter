@@ -5,13 +5,12 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverExpiredNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_archiving_an_expired_message_should_raise_expired_on_its_publications_channel()
     {
         //Arrange
@@ -53,9 +52,7 @@ public class ArchiverExpiredNotificationTests
         notifications.Dispose();
 
         //Assert
-        Assert.Equal(
-            new OutboxNotification(new Id("m1"), orders, OutboxNotificationKind.Expired, null, runAt),
-            Assert.Single(await ordersSubscriber.ReceivedWhenClosedAsync()));
-        Assert.Empty(await auditSubscriber.ReceivedWhenClosedAsync());
+        await Assert.That(await Assert.That(await ordersSubscriber.ReceivedWhenClosedAsync()).HasSingleItem()).IsEqualTo(new OutboxNotification(new Id("m1"), orders, OutboxNotificationKind.Expired, null, runAt));
+        await Assert.That(await auditSubscriber.ReceivedWhenClosedAsync()).IsEmpty();
     }
 }

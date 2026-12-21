@@ -32,17 +32,16 @@ using System.Threading.Tasks;
 using OpenTelemetry;
 using OpenTelemetry.Trace;
 using Paramore.Brighter.MessagingGateway.Kafka;
-using Xunit;
 
 namespace Paramore.Brighter.Kafka.Tests.MessagingGateway;
 
-[Trait("Category", "Kafka")]
-[Collection("Kafka")]
+[Property("Category", "Kafka")]
+[NotInParallel("Kafka")]
 public class KafkaWireMappingTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     public async Task When_configuring_wire_mappings_should_exchange_a_custom_payload(bool exceedBrokerLimit)
     {
         //Arrange
@@ -102,19 +101,19 @@ public class KafkaWireMappingTests
             var received = await channel.ReceiveAsync(TimeSpan.FromSeconds(20));
 
             //Assert
-            Assert.Equal(sent.Id, received.Id);
-            Assert.Equal(activity.Id, received.Header.TraceParent?.Value);
-            Assert.Equal("decoded:order-17", received.Body.Value);
-            Assert.Equal(sent.Id, (await confirmed.Task.WaitAsync(TimeSpan.FromSeconds(10))).MessageId);
+            await Assert.That(received.Id).IsEqualTo(sent.Id);
+            await Assert.That(received.Header.TraceParent?.Value).IsEqualTo(activity.Id);
+            await Assert.That(received.Body.Value).IsEqualTo("decoded:order-17");
+            await Assert.That((await confirmed.Task.WaitAsync(TimeSpan.FromSeconds(10))).MessageId).IsEqualTo(sent.Id);
             if (exceedBrokerLimit)
-                await Assert.ThrowsAsync<ChannelFailureException>(() => channel.RequeueAsync(received));
+                await Assert.That(() => channel.RequeueAsync(received)).ThrowsExactly<ChannelFailureException>();
             else
-                await Assert.ThrowsAsync<FormatException>(() => channel.RequeueAsync(received));
-            Assert.IsType<Confluent.Kafka.TopicPartitionOffset>(received.Header.Bag[HeaderNames.PARTITION_OFFSET]);
+                await Assert.That(() => channel.RequeueAsync(received)).ThrowsExactly<FormatException>();
+            await Assert.That(received.Header.Bag[HeaderNames.PARTITION_OFFSET]).IsTypeOf<Confluent.Kafka.TopicPartitionOffset>();
             failRetry = false;
-            Assert.True(await channel.RequeueAsync(received));
+            await Assert.That(await channel.RequeueAsync(received)).IsTrue();
             var retried = await channel.ReceiveAsync(TimeSpan.FromSeconds(20));
-            Assert.Equal("decoded:order-17", retried.Body.Value);
+            await Assert.That(retried.Body.Value).IsEqualTo("decoded:order-17");
             await channel.AcknowledgeAsync(retried);
         }
         finally

@@ -57,7 +57,7 @@ jobs:
 
     - name: Build the solution with the .NET 11 SDK
       run: |
-        dotnet new globaljson --sdk-version 11.0.100 --roll-forward latestFeature
+        dotnet new globaljson --force --sdk-version 11.0.100 --roll-forward latestFeature
         dotnet build Brighter.slnx --configuration Release
 
     - name: Perform CodeQL Analysis

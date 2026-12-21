@@ -3,14 +3,13 @@ using System.Transactions;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class SecondMediatorAttachTests
 {
-    [Fact]
-    public void When_a_second_mediator_attaches_to_a_registry_should_throw_and_add_no_handler_to_a_shared_producer()
+    [Test]
+    public async Task When_a_second_mediator_attaches_to_a_registry_should_throw_and_add_no_handler_to_a_shared_producer()
     {
         //Arrange
         var orders = new RoutingKey("orders");
@@ -26,8 +25,8 @@ public class SecondMediatorAttachTests
         var attachSecond = () => MediatorOver(producerRegistry, notifications);
 
         //Assert
-        Assert.Throws<ConfigurationException>(attachSecond);
-        Assert.Equal(1, sharedProducer.HandlerCount);
+        await Assert.That(attachSecond).ThrowsExactly<ConfigurationException>();
+        await Assert.That(sharedProducer.HandlerCount).IsEqualTo(1);
     }
 
     private static OutboxProducerMediator<Message, CommittableTransaction> MediatorOver(

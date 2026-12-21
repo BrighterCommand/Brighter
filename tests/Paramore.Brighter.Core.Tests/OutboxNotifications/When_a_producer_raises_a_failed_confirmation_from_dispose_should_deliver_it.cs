@@ -6,13 +6,12 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class DisposeRaisedConfirmationNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_producer_raises_a_failed_confirmation_from_dispose_should_deliver_it()
     {
         //Arrange
@@ -48,8 +47,8 @@ public class DisposeRaisedConfirmationNotificationTests
         }
 
         //Assert
-        var notification = Assert.Single(received);
-        Assert.Equal("m1", notification.MessageId.Value);
-        Assert.Equal(OutboxNotificationKind.ConfirmationFailed, notification.Kind);
+        var notification = await Assert.That(received).HasSingleItem();
+        await Assert.That(notification.MessageId.Value).IsEqualTo("m1");
+        await Assert.That(notification.Kind).IsEqualTo(OutboxNotificationKind.ConfirmationFailed);
     }
 }

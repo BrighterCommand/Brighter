@@ -32,7 +32,7 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -71,7 +71,7 @@ public class MidCallDispatchAfterTripTests
             timeProvider: clock,
             outboxCircuitBreaker: breaker);
 
-    [Fact]
+    [Test]
     public async Task When_the_first_message_trips_its_topic_should_still_attempt_later_messages_for_it()
     {
         // Arrange
@@ -90,10 +90,10 @@ public class MidCallDispatchAfterTripTests
         await mediator.ClearOutboxAsync(batch.Select(message => message.Id), context);
 
         // Assert
-        Assert.Equal([firstOrder.Id, secondOrder.Id, invoice.Id], _attempted.Distinct().ToArray());
-        Assert.Equal([_orders], _listedWhenInvoicesSent);
-        Assert.Equal(0, _writesWhenInvoicesSent);
-        var write = Assert.Single(store.Writes);
-        Assert.Equal([_orders], write.Select(trip => trip.Topic).ToArray());
+        await Assert.That(_attempted.Distinct().ToArray()).IsEquivalentTo([firstOrder.Id, secondOrder.Id, invoice.Id], CollectionOrdering.Matching);
+        await Assert.That(_listedWhenInvoicesSent).IsEquivalentTo([_orders], CollectionOrdering.Matching);
+        await Assert.That(_writesWhenInvoicesSent).IsEqualTo(0);
+        var write = await Assert.That(store.Writes).HasSingleItem();
+        await Assert.That(write.Select(trip => trip.Topic).ToArray()).IsEquivalentTo([_orders], CollectionOrdering.Matching);
     }
 }

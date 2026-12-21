@@ -7,13 +7,12 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class CancelledSendNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_send_is_cancelled_should_notify_send_failed_with_the_cancellation()
     {
         //Arrange
@@ -52,8 +51,8 @@ public class CancelledSendNotificationTests
         notifications.Dispose();
 
         //Assert
-        var notification = Assert.Single(await subscriber.ReceivedWhenClosedAsync());
-        Assert.Equal(OutboxNotificationKind.SendFailed, notification.Kind);
-        Assert.IsAssignableFrom<OperationCanceledException>(notification.Exception);
+        var notification = await Assert.That(await subscriber.ReceivedWhenClosedAsync()).HasSingleItem();
+        await Assert.That(notification.Kind).IsEqualTo(OutboxNotificationKind.SendFailed);
+        await Assert.That(notification.Exception).IsAssignableTo<OperationCanceledException>();
     }
 }

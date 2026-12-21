@@ -36,15 +36,15 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class OutboxEncodingPaginationTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     public async Task When_a_full_page_of_outbox_messages_cannot_be_encoded_should_send_the_next_page(bool useBulk)
     {
         //Arrange
@@ -86,24 +86,24 @@ public class OutboxEncodingPaginationTests
         notifications.Dispose();
 
         //Assert
-        Assert.Equal("valid", Assert.Single(producer.SentIds).Value);
+        await Assert.That((await Assert.That(producer.SentIds).HasSingleItem()).Value).IsEqualTo("valid");
         var outstanding = outbox.OutstandingMessages(TimeSpan.Zero, context);
-        Assert.Equal(["bad-1", "bad-2"], outstanding.Select(m => m.Id.Value));
-        Assert.DoesNotContain(orders, breaker.TrippedTopics);
+        await Assert.That(outstanding.Select(m => m.Id.Value)).IsEquivalentTo(["bad-1", "bad-2"], CollectionOrdering.Matching);
+        await Assert.That(breaker.TrippedTopics).DoesNotContain(orders);
 
         var failures = await subscriber.ReceivedWhenClosedAsync();
         if (useBulk)
         {
-            Assert.Empty(failures);
+            await Assert.That(failures).IsEmpty();
         }
         else
         {
-            Assert.Equal(["bad-1", "bad-2"], failures.Select(n => n.MessageId.Value));
-            Assert.All(failures, n =>
+            await Assert.That(failures.Select(n => n.MessageId.Value)).IsEquivalentTo(["bad-1", "bad-2"], CollectionOrdering.Matching);
+            foreach (var n in failures)
             {
-                Assert.Equal(OutboxNotificationKind.SendFailed, n.Kind);
-                Assert.IsType<WireMappingException>(n.Exception);
-            });
+                await Assert.That(n.Kind).IsEqualTo(OutboxNotificationKind.SendFailed);
+                await Assert.That(n.Exception).IsTypeOf<WireMappingException>();
+            }
         }
     }
 }

@@ -8,11 +8,11 @@ using Paramore.Brighter.Core.Tests.Observability.StaleMessages.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
-[Collection(StaleMessageLoggingCollection.Name)]
+[NotInParallel]
+[ClassDataSource<StaleMessageLoggingFixture>(Shared = SharedType.PerTestSession)]
 public class ThrowingBatchGuardLogNotificationTests
 {
     private static readonly string MediatorCategory = typeof(CommandProcessor).FullName!;
@@ -23,7 +23,7 @@ public class ThrowingBatchGuardLogNotificationTests
         _logs = fixture.Logs;
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_batch_guards_log_throws_should_return_from_the_batch_call()
     {
         //Arrange
@@ -69,11 +69,11 @@ public class ThrowingBatchGuardLogNotificationTests
         timeProvider.Advance(TimeSpan.FromSeconds(1));
 
         //Act
-        var exception = await Record.ExceptionAsync(
+        var exception = await TestExceptionRecorder.CaptureAsync(
             () => mediator.ClearOutstandingFromOutboxAsync(1, TimeSpan.Zero, true, context));
 
         //Assert
-        Assert.Null(exception);
-        Assert.Contains("TripTopic(orders)", breaker.Calls);
+        await Assert.That(exception).IsNull();
+        await Assert.That(breaker.Calls).Contains("TripTopic(orders)");
     }
 }

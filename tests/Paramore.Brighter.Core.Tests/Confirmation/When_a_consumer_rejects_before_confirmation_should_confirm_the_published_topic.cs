@@ -25,7 +25,6 @@ THE SOFTWARE. */
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Confirmation;
 
@@ -34,8 +33,8 @@ public class InMemoryProducerConfirmationTopicTests
     private static readonly RoutingKey s_topic = new("Confirmation.Topic.Published");
     private static readonly RoutingKey s_deadLetterTopic = new("Confirmation.Topic.Published.dlq");
 
-    [Fact]
-    public void When_a_consumer_rejects_before_a_sync_confirmation_should_confirm_the_published_topic()
+    [Test]
+    public async Task When_a_consumer_rejects_before_a_sync_confirmation_should_confirm_the_published_topic()
     {
         // Arrange
         var producer = new InMemoryMessageProducer(
@@ -47,12 +46,12 @@ public class InMemoryProducerConfirmationTopicTests
         producer.Send(CreateMessage());
 
         // Assert
-        Assert.NotNull(confirmation);
-        Assert.True(confirmation.Success);
-        Assert.Equal(s_topic, confirmation.Topic);
+        await Assert.That(confirmation).IsNotNull();
+        await Assert.That(confirmation.Success).IsTrue();
+        await Assert.That(confirmation.Topic).IsEqualTo(s_topic);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_consumer_rejects_before_an_async_confirmation_should_confirm_the_published_topic()
     {
         // Arrange
@@ -71,8 +70,8 @@ public class InMemoryProducerConfirmationTopicTests
         await producer.DisposeAsync();
 
         // Assert
-        Assert.True(confirmation.Success);
-        Assert.Equal(s_topic, confirmation.Topic);
+        await Assert.That(confirmation.Success).IsTrue();
+        await Assert.That(confirmation.Topic).IsEqualTo(s_topic);
     }
 
     private static Message CreateMessage() => new(

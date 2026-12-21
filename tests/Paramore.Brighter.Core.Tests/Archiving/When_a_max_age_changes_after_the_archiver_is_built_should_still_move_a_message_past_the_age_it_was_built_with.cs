@@ -4,13 +4,13 @@ using System.Threading.Tasks;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverMaxAgeReadOnceTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_max_age_changes_after_the_archiver_is_built_should_still_move_a_message_past_the_age_it_was_built_with()
     {
         //Arrange
@@ -37,8 +37,8 @@ public class ArchiverMaxAgeReadOnceTests
         await archiver.ArchiveAsync(TimeSpan.FromMinutes(15), context);
 
         //Assert
-        Assert.Equal(["m1"], archiveProvider.ArchivedMessages.Keys);
-        Assert.Equal(0, outbox.EntryCount);
+        await Assert.That(archiveProvider.ArchivedMessages.Keys).IsEquivalentTo(["m1"], CollectionOrdering.Matching);
+        await Assert.That(outbox.EntryCount).IsEqualTo(0);
     }
 
     private static DateTimeOffset At(int hour, int minute) => new(2026, 12, 4, hour, minute, 0, TimeSpan.Zero);

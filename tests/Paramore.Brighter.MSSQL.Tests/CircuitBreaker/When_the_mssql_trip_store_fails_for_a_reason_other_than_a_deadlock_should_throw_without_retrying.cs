@@ -27,13 +27,12 @@ using Microsoft.Data.SqlClient;
 using Paramore.Brighter.Base.Test.CircuitBreaker;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Outbox.MsSql;
-using Xunit;
 
 namespace Paramore.Brighter.MSSQL.Tests.CircuitBreaker;
 
 public class MsSqlTrippedTopicStoreOtherFailureTests : MsSqlTrippedTopicStoreTestBase
 {
-    [Fact]
+    [Test]
     public async Task When_the_mssql_trip_store_fails_for_a_reason_other_than_a_deadlock_should_throw_without_retrying()
     {
         // Arrange
@@ -41,11 +40,10 @@ public class MsSqlTrippedTopicStoreOtherFailureTests : MsSqlTrippedTopicStoreTes
         var store = new MsSqlTrippedTopicStore(recordingProvider, $"missing_{Guid.NewGuid():N}");
 
         // Act
-        var exception = await Assert.ThrowsAsync<SqlException>(
-            () => store.WriteAsync([new TopicTrip(new RoutingKey("orders"), DateTimeOffset.UtcNow)]));
+        var exception = await Assert.That(() => store.WriteAsync([new TopicTrip(new RoutingKey("orders"), DateTimeOffset.UtcNow)])).ThrowsExactly<SqlException>();
 
         // Assert
-        Assert.NotEqual(1205, exception.Number);
-        Assert.Single(recordingProvider.ExecutedCommands);
+        await Assert.That(exception.Number).IsNotEqualTo(1205);
+        await Assert.That(recordingProvider.ExecutedCommands).HasSingleItem();
     }
 }

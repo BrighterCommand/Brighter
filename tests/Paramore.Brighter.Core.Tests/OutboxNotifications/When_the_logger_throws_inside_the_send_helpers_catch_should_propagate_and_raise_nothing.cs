@@ -8,11 +8,11 @@ using Paramore.Brighter.Core.Tests.Observability.StaleMessages.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
-[Collection(StaleMessageLoggingCollection.Name)]
+[NotInParallel]
+[ClassDataSource<StaleMessageLoggingFixture>(Shared = SharedType.PerTestSession)]
 public class ThrowingSendLoggerNotificationTests
 {
     private const string MediatorCategory = "Paramore.Brighter.CommandProcessor";
@@ -23,7 +23,7 @@ public class ThrowingSendLoggerNotificationTests
         _logs = fixture.Logs;
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_logger_throws_inside_the_send_helpers_catch_should_propagate_and_raise_nothing()
     {
         //Arrange
@@ -58,13 +58,13 @@ public class ThrowingSendLoggerNotificationTests
         await outbox.AddAsync(m1, context);
 
         //Act
-        var exception = await Record.ExceptionAsync(
+        var exception = await TestExceptionRecorder.CaptureAsync(
             () => mediator.ClearOutboxAsync([m1.Id], context));
         notifications.Dispose();
 
         //Assert
-        var loggingError = Assert.IsType<AggregateException>(exception);
-        Assert.Same(loggerFailure, Assert.Single(loggingError.InnerExceptions));
-        Assert.Empty(await subscriber.ReceivedWhenClosedAsync());
+        var loggingError = await Assert.That(exception).IsTypeOf<AggregateException>();
+        await Assert.That(await Assert.That(loggingError.InnerExceptions).HasSingleItem()).IsSameReferenceAs(loggerFailure);
+        await Assert.That(await subscriber.ReceivedWhenClosedAsync()).IsEmpty();
     }
 }

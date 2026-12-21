@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Text.Json;
 using Microsoft.Extensions.Time.Testing;
@@ -7,7 +7,6 @@ using Paramore.Brighter.Core.Tests.MessageDispatch.TestDoubles;
 using Paramore.Brighter.Testing;
 using Paramore.Brighter.JsonConverters;
 using Paramore.Brighter.ServiceActivator;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
 {
@@ -20,7 +19,6 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
         private readonly IAmAMessagePump _messagePump;
         private readonly SpyCommandProcessor _commandProcessor;
         private readonly MyCommand _command = new();
-
         public MessagePumpCommandRequeueTestsAsync()
         {
             _commandProcessor = new SpyRequeueCommandProcessor();
@@ -47,21 +45,16 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
             
             channel.Enqueue(message1);
             channel.Enqueue(message2);
-            var quitMessage = new Message(
-                new MessageHeader(string.Empty, RoutingKey.Empty, MessageType.MT_QUIT), 
-                new MessageBody("")
-            );
+            var quitMessage = new Message(new MessageHeader(string.Empty, RoutingKey.Empty, MessageType.MT_QUIT), new MessageBody(""));
             channel.Enqueue(quitMessage);
-            
         }
 
-        [Fact]
-        public void When_A_Requeue_Of_Command_Exception_Is_Thrown()
+        [Test]
+        public async Task When_A_Requeue_Of_Command_Exception_Is_Thrown()
         {
             _messagePump.Run();
-
-            Assert.Equal(CommandType.SendAsync, _commandProcessor.Commands[0]);
-            Assert.Equal(2, _bus.Stream(_routingKey).Count());
+            await Assert.That(_commandProcessor.Commands[0]).IsEqualTo(CommandType.SendAsync);
+            await Assert.That(_bus.Stream(_routingKey).Count()).IsEqualTo(2);
         }
     }
 }

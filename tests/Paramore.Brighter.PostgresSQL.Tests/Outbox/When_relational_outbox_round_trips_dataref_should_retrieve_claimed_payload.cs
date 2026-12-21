@@ -36,6 +36,7 @@ namespace Paramore.Brighter.PostgresSQL.Tests.Outbox;
 /// <summary>
 /// Verifies DataRef round trips and legacy table compatibility using PostgreSql.
 /// </summary>
+[InheritsTests]
 public class PostgreSqlOutboxDataRefTests : RelationalOutboxDataRefTests
 {
     /// <inheritdoc />

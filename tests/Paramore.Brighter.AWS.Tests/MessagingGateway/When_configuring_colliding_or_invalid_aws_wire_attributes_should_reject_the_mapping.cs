@@ -24,21 +24,20 @@ THE SOFTWARE. */
 #endregion
 
 using Paramore.Brighter.MessagingGateway.AWSSQS;
-using Xunit;
 
 namespace Paramore.Brighter.AWS.Tests.MessagingGateway;
 
 public class AwsTraceAttributeNameTests
 {
-    [Theory]
-    [InlineData("partner-trace")]
-    [InlineData("correlation-id")]
-    [InlineData("AWS.trace")]
-    [InlineData("aMaZoN.trace")]
-    [InlineData("partner..trace")]
-    [InlineData("partner.trace.")]
-    [InlineData("")]
-    public void When_configuring_colliding_or_invalid_aws_wire_attributes_should_reject_the_mapping(string name)
+    [Test]
+    [Arguments("partner-trace")]
+    [Arguments("correlation-id")]
+    [Arguments("AWS.trace")]
+    [Arguments("aMaZoN.trace")]
+    [Arguments("partner..trace")]
+    [Arguments("partner.trace.")]
+    [Arguments("")]
+    public async Task When_configuring_colliding_or_invalid_aws_wire_attributes_should_reject_the_mapping(string name)
     {
         //Arrange
         var mapping = new WireMessageMapping()
@@ -47,11 +46,11 @@ public class AwsTraceAttributeNameTests
 
         //Act
         var publication = new SqsPublication { WireMapping = mapping };
-        var exception = Assert.Throws<ConfigurationException>(() =>
-            publication.WireMapping = mapping.Map(WireField.Baggage, WireTarget.Attribute(name)));
+        var exception = await Assert.That(() =>
+            publication.WireMapping = mapping.Map(WireField.Baggage, WireTarget.Attribute(name))).ThrowsExactly<ConfigurationException>();
 
         //Assert
-        Assert.Contains(name, exception.Message);
-        Assert.Same(mapping, publication.WireMapping);
+        await Assert.That(exception.Message).Contains(name);
+        await Assert.That(publication.WireMapping).IsSameReferenceAs(mapping);
     }
 }

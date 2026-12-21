@@ -35,7 +35,6 @@ using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Paramore.Brighter.Core.Tests.Sweeping.TestDoubles;
 using Paramore.Brighter.Observability;
 using Paramore.Brighter.Outbox.Hosting;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Sweeping;
 
@@ -44,7 +43,7 @@ public class SweeperRefreshOnOverrunTests
     private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(10);
     private static readonly OutboxCircuitBreakerOptions s_options = new() { CooldownDuration = TimeSpan.FromSeconds(50), ClockSkewLeeway = TimeSpan.Zero };
 
-    [Fact]
+    [Test]
     public async Task When_a_sweep_overruns_the_timer_interval_should_refresh_the_view_from_the_overrun_timer()
     {
         // Arrange
@@ -84,10 +83,10 @@ public class SweeperRefreshOnOverrunTests
         await Task.Delay(300);
 
         // Assert
-        Assert.True(held, "The sweep was not held by the dispatch double");
-        Assert.True(tickRead && written, "The tick did not refresh, or instance A did not share its trip");
-        Assert.True(listed, "The overrun timer did not refresh the view while the sweep was held");
-        Assert.True(stillHeld, "The sweep ended before the view was refreshed");
-        Assert.Equal(readsAtStop, observedStore.ReadCount);
+        await Assert.That(held).IsTrue().Because("The sweep was not held by the dispatch double");
+        await Assert.That(tickRead && written).IsTrue().Because("The tick did not refresh, or instance A did not share its trip");
+        await Assert.That(listed).IsTrue().Because("The overrun timer did not refresh the view while the sweep was held");
+        await Assert.That(stillHeld).IsTrue().Because("The sweep ended before the view was refreshed");
+        await Assert.That(observedStore.ReadCount).IsEqualTo(readsAtStop);
     }
 }

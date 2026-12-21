@@ -37,16 +37,17 @@ using Paramore.Brighter.Core.Tests.Sweeping.TestDoubles;
 using Paramore.Brighter.Observability;
 using Paramore.Brighter.Outbox.Hosting;
 using Paramore.Brighter.Outbox.Hosting.HealthChecks;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Sweeping;
 
+[NotInParallel]
 public class InMemoryBreakerTripOnInactiveSweeperTests
 {
     private const string TrippedTopics = "paramore.brighter.outbox_sweeper.tripped_topics";
 
-    [Fact]
-    public void When_an_in_memory_breaker_has_a_trip_on_an_inactive_sweeper_should_report_zero_on_the_gauge()
+    [Test]
+    public async Task When_an_in_memory_breaker_has_a_trip_on_an_inactive_sweeper_should_report_zero_on_the_gauge()
     {
         //Arrange
         var state = InactiveSweeperState();
@@ -57,10 +58,10 @@ public class InMemoryBreakerTripOnInactiveSweeperTests
         var values = ObserveGauge(state, breaker);
 
         //Assert
-        Assert.Equal([0L], values);
+        await Assert.That(values).IsEquivalentTo([0L], CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task When_an_in_memory_breaker_has_a_trip_on_an_inactive_sweeper_should_report_healthy()
     {
         //Arrange
@@ -72,13 +73,13 @@ public class InMemoryBreakerTripOnInactiveSweeperTests
         var result = await Check(state, breaker);
 
         //Assert
-        Assert.False(state.Read().IsActive);
-        Assert.Equal(HealthStatus.Healthy, result.Status);
-        Assert.Empty(Assert.IsType<string[]>(result.Data[RemedyCheckConvention.ConditionsKey]));
+        await Assert.That(state.Read().IsActive).IsFalse();
+        await Assert.That(result.Status).IsEqualTo(HealthStatus.Healthy);
+        await Assert.That(await Assert.That(result.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>()).IsEmpty();
     }
 
-    [Fact]
-    public void When_a_third_party_breaker_has_a_trip_on_an_inactive_sweeper_should_report_zero_on_the_gauge()
+    [Test]
+    public async Task When_a_third_party_breaker_has_a_trip_on_an_inactive_sweeper_should_report_zero_on_the_gauge()
     {
         //Arrange
         var state = InactiveSweeperState();
@@ -88,10 +89,10 @@ public class InMemoryBreakerTripOnInactiveSweeperTests
         var values = ObserveGauge(state, breaker);
 
         //Assert
-        Assert.Equal([0L], values);
+        await Assert.That(values).IsEquivalentTo([0L], CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_third_party_breaker_has_a_trip_on_an_inactive_sweeper_should_report_healthy()
     {
         //Arrange
@@ -102,9 +103,9 @@ public class InMemoryBreakerTripOnInactiveSweeperTests
         var result = await Check(state, breaker);
 
         //Assert
-        Assert.False(state.Read().IsActive);
-        Assert.Equal(HealthStatus.Healthy, result.Status);
-        Assert.Empty(Assert.IsType<string[]>(result.Data[RemedyCheckConvention.ConditionsKey]));
+        await Assert.That(state.Read().IsActive).IsFalse();
+        await Assert.That(result.Status).IsEqualTo(HealthStatus.Healthy);
+        await Assert.That(await Assert.That(result.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>()).IsEmpty();
     }
 
     private static OutboxSweeperState InactiveSweeperState()

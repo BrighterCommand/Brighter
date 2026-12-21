@@ -27,18 +27,18 @@ using System;
 using System.Text;
 using Paramore.Brighter.MessagingGateway.RMQ.Sync;
 using RabbitMQ.Client;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.RMQ.Sync.Tests.MessagingGateway;
 
-[Trait("Category", "RMQ")]
-[Collection("RMQ")]
+[Property("Category", "RMQ")]
+[NotInParallel("RMQ")]
 public class UnmappableDeliveryRejectionTests
 {
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void When_rejecting_an_unmappable_delivery_should_settle_only_after_forwarding_its_original_bytes(bool invalidRouteBound)
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task When_rejecting_an_unmappable_delivery_should_settle_only_after_forwarding_its_original_bytes(bool invalidRouteBound)
     {
         //Arrange
         var queue = $"reject-wire-{Guid.NewGuid():N}";
@@ -76,42 +76,42 @@ public class UnmappableDeliveryRejectionTests
                 producer.Send(original);
                 var received = channel.Receive(TimeSpan.FromSeconds(10));
 #pragma warning disable CS0618 // An unmappable delivery uses the pump's failure signal.
-                Assert.Equal(MessageType.MT_UNACCEPTABLE, received.Header.MessageType);
+                await Assert.That(received.Header.MessageType).IsEqualTo(MessageType.MT_UNACCEPTABLE);
 #pragma warning restore CS0618
-                Assert.Equal(original.Id, received.Id);
+                await Assert.That(received.Id).IsEqualTo(original.Id);
                 if (!invalidRouteBound)
                     admin.QueueUnbind(invalid, connection.Exchange.Name, invalid, null);
 
                 //Act
                 if (invalidRouteBound)
-                    Assert.True(channel.Reject(received, reason));
+                    await Assert.That(channel.Reject(received, reason)).IsTrue();
                 else
-                    Assert.Throws<ChannelFailureException>(() => channel.Reject(received, reason));
+                    await Assert.That(() => channel.Reject(received, reason)).ThrowsExactly<ChannelFailureException>();
             }
 
             //Assert
-            Assert.Equal(0, writes);
-            admin.WaitForReadyMessages(invalidRouteBound ? invalid : queue);
+            await Assert.That(writes).IsEqualTo(0);
+            await admin.WaitForReadyMessages(invalidRouteBound ? invalid : queue);
             var forwarded = admin.BasicGet(invalid, autoAck: true);
             var remaining = admin.BasicGet(queue, autoAck: true);
             if (invalidRouteBound)
             {
-                Assert.Null(remaining);
-                Assert.NotNull(forwarded);
-                Assert.Equal(bytes, forwarded.Body.ToArray());
-                Assert.Equal(original.Id.Value, forwarded.BasicProperties.MessageId);
+                await Assert.That(remaining).IsNull();
+                await Assert.That(forwarded).IsNotNull();
+                await Assert.That(forwarded.Body.ToArray()).IsEquivalentTo(bytes, CollectionOrdering.Matching);
+                await Assert.That(forwarded.BasicProperties.MessageId).IsEqualTo(original.Id.Value);
                 var headers = forwarded.BasicProperties.Headers!;
-                Assert.Equal(topic.Value, Encoding.UTF8.GetString((byte[])headers[HeaderNames.ORIGINAL_TOPIC]!));
-                Assert.Equal("Unacceptable", Encoding.UTF8.GetString((byte[])headers[HeaderNames.REJECTION_REASON]!));
-                Assert.Equal(reason.Description, Encoding.UTF8.GetString((byte[])headers[HeaderNames.REJECTION_MESSAGE]!));
+                await Assert.That(Encoding.UTF8.GetString((byte[])headers[HeaderNames.ORIGINAL_TOPIC]!)).IsEqualTo(topic.Value);
+                await Assert.That(Encoding.UTF8.GetString((byte[])headers[HeaderNames.REJECTION_REASON]!)).IsEqualTo("Unacceptable");
+                await Assert.That(Encoding.UTF8.GetString((byte[])headers[HeaderNames.REJECTION_MESSAGE]!)).IsEqualTo(reason.Description);
             }
             else
             {
-                Assert.Null(forwarded);
-                Assert.NotNull(remaining);
-                Assert.True(remaining.Redelivered);
-                Assert.Equal(original.Id.Value, remaining.BasicProperties.MessageId);
-                Assert.Equal(bytes, remaining.Body.ToArray());
+                await Assert.That(forwarded).IsNull();
+                await Assert.That(remaining).IsNotNull();
+                await Assert.That(remaining.Redelivered).IsTrue();
+                await Assert.That(remaining.BasicProperties.MessageId).IsEqualTo(original.Id.Value);
+                await Assert.That(remaining.Body.ToArray()).IsEquivalentTo(bytes, CollectionOrdering.Matching);
             }
         }
         finally

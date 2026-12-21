@@ -24,7 +24,6 @@ THE SOFTWARE. */
 using System;
 using System.Net.Mime;
 using System.Text;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessageBodyTests;
 
@@ -32,11 +31,11 @@ public class MessageBodyCallersContentTypeTests
 {
     private const string PAYLOAD = "{\"key\":\"value\"}";
 
-    [Theory]
-    [InlineData("string")]
-    [InlineData("bytes")]
-    [InlineData("memory")]
-    public void When_constructing_a_MessageBody_with_a_callers_ContentType_should_not_modify_it(string constructor)
+    [Test]
+    [Arguments("string")]
+    [Arguments("bytes")]
+    [Arguments("memory")]
+    public async Task When_constructing_a_MessageBody_with_a_callers_ContentType_should_not_modify_it(string constructor)
     {
         // Arrange
         var callersContentType = new ContentType("application/json");
@@ -45,8 +44,8 @@ public class MessageBodyCallersContentTypeTests
         var body = Construct(constructor, callersContentType);
 
         // Assert
-        Assert.Equal("application/json", callersContentType.ToString());
-        Assert.Equal("application/json; charset=utf-8", body.ContentType?.ToString());
+        await Assert.That(callersContentType.ToString()).IsEqualTo("application/json");
+        await Assert.That(body.ContentType?.ToString()).IsEqualTo("application/json; charset=utf-8");
     }
 
     private static MessageBody Construct(string constructor, ContentType contentType) => constructor switch

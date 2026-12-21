@@ -31,15 +31,14 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using Paramore.Brighter.Extensions.Tests.TestDoubles;
 using Paramore.Brighter.Observability;
-using Xunit;
 
 namespace Paramore.Brighter.Extensions.Tests.Outbox;
 
 public class RelationalDialectWithoutExpiryRoleTests
 {
-    [Theory]
-    [InlineData(OutboxMaxAges.ExcludeExpiredArgsKey)]
-    [InlineData(OutboxMaxAges.OnlyExpiredArgsKey)]
+    [Test]
+    [Arguments(OutboxMaxAges.ExcludeExpiredArgsKey)]
+    [Arguments(OutboxMaxAges.OnlyExpiredArgsKey)]
     public async Task When_a_relational_dialect_lacks_the_expiry_role_should_throw_not_supported_for_an_expiry_key(string expiryKey)
     {
         //Arrange
@@ -57,13 +56,13 @@ public class RelationalDialectWithoutExpiryRoleTests
         };
 
         //Act
-        var exception = Record.Exception(() =>
+        var exception = TestExceptionRecorder.Capture(() =>
             outbox.OutstandingMessages(TimeSpan.Zero, new RequestContext(), args: args));
-        var asyncException = await Record.ExceptionAsync(() =>
+        var asyncException = await TestExceptionRecorder.CaptureAsync(() =>
             outbox.OutstandingMessagesAsync(TimeSpan.Zero, new RequestContext(), args: args));
 
         //Assert
-        Assert.IsType<NotSupportedException>(exception);
-        Assert.IsType<NotSupportedException>(asyncException);
+        await Assert.That(exception).IsTypeOf<NotSupportedException>();
+        await Assert.That(asyncException).IsTypeOf<NotSupportedException>();
     }
 }

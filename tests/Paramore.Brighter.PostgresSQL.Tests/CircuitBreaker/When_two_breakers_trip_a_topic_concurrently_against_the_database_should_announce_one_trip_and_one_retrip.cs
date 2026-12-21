@@ -32,7 +32,7 @@ using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Observability;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.PostgresSQL.Tests.CircuitBreaker;
 
@@ -47,7 +47,7 @@ public class PostgreSqlConcurrentFirstTripAnnouncementTests : PostgreSqlProvisio
     private readonly string _run = Guid.NewGuid().ToString("N");
     private readonly List<Activity> _activities = [];
 
-    [Fact]
+    [Test]
     public async Task When_two_breakers_trip_a_topic_concurrently_against_the_database_should_announce_one_trip_and_one_retrip()
     {
         // Arrange
@@ -84,17 +84,20 @@ public class PostgreSqlConcurrentFirstTripAnnouncementTests : PostgreSqlProvisio
             spanNames = _activities.Select(a => a.DisplayName).ToArray();
 
         // Assert
-        Assert.Equal(topics.Select(t => t.Value).Order(), liveBeforeEnd.Select(t => t.Topic.Value).Order());
-        Assert.All(liveBeforeEnd, trip => Assert.Equal(later, trip.TripTime));
-        Assert.Empty(endedBeforeEnd);
-        Assert.Empty(liveAtEnd);
-        Assert.Equal(Repetitions, endedAtEnd.Count);
+        await Assert.That(liveBeforeEnd.Select(t => t.Topic.Value).Order()).IsEquivalentTo(topics.Select(t => t.Value).Order(), CollectionOrdering.Matching);
+        foreach (var trip in liveBeforeEnd)
+        {
+            await Assert.That(trip.TripTime).IsEqualTo(later);
+        }
+        await Assert.That(endedBeforeEnd).IsEmpty();
+        await Assert.That(liveAtEnd).IsEmpty();
+        await Assert.That(endedAtEnd.Count).IsEqualTo(Repetitions);
         foreach (var topic in topics)
         {
-            Assert.Equal(1, spanNames.Count(n => n == $"{topic} {CircuitBreakerSpanOperation.Trip.ToSpanName()}"));
-            Assert.Equal(1, spanNames.Count(n => n == $"{topic} {CircuitBreakerSpanOperation.ReTrip.ToSpanName()}"));
+            await Assert.That(spanNames.Count(n => n == $"{topic} {CircuitBreakerSpanOperation.Trip.ToSpanName()}")).IsEqualTo(1);
+            await Assert.That(spanNames.Count(n => n == $"{topic} {CircuitBreakerSpanOperation.ReTrip.ToSpanName()}")).IsEqualTo(1);
         }
-        Assert.Equal(Repetitions * 2, spanNames.Count(n => n.Contains(_run)));
+        await Assert.That(spanNames.Count(n => n.Contains(_run))).IsEqualTo(Repetitions * 2);
     }
 
     private DistributedOutboxCircuitBreaker NewBreaker(BrighterTracer tracer, DateTimeOffset clockStart) =>

@@ -32,11 +32,10 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.MySQL.Tests.BoxProvisioning;
 using Paramore.Brighter.MySql;
 using Paramore.Brighter.Outbox.MySql;
-using Xunit;
 
 namespace Paramore.Brighter.MySQL.Tests.CircuitBreaker;
 
-public abstract class MySqlProvisionedTripTableTestBase : IAsyncLifetime
+public abstract class MySqlProvisionedTripTableTestBase
 {
     protected string ConnectionString { get; } = Const.DefaultConnectingString;
     protected string TableName { get; } = $"test_trips_{Guid.NewGuid():N}";
@@ -55,8 +54,10 @@ public abstract class MySqlProvisionedTripTableTestBase : IAsyncLifetime
         await services.BuildServiceProvider().GetServices<IAmABoxProvisioner>().Single().ProvisionAsync();
     }
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         await using var connection = new MySqlConnection(ConnectionString);

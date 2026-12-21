@@ -9,11 +9,11 @@ using Paramore.Brighter.Core.Tests.Observability.StaleMessages.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
-[Collection(StaleMessageLoggingCollection.Name)]
+[NotInParallel]
+[ClassDataSource<StaleMessageLoggingFixture>(Shared = SharedType.PerTestSession)]
 public class TripTopicAfterSyncConfirmationNotificationTests
 {
     private const string MediatorCategory = "Paramore.Brighter.CommandProcessor";
@@ -24,7 +24,7 @@ public class TripTopicAfterSyncConfirmationNotificationTests
         _logs = fixture.Logs;
     }
 
-    [Fact]
+    [Test]
     public async Task When_trip_topic_throws_after_a_sync_confirmation_fails_should_notify_once()
     {
         //Arrange
@@ -54,18 +54,16 @@ public class TripTopicAfterSyncConfirmationNotificationTests
             notifications: notifications);
 
         //Act
-        var exception = Record.Exception(
+        var exception = TestExceptionRecorder.Capture(
             () => producer.Confirm(new PublishConfirmationResult(false, new Id("m1"), orders, null)));
         notifications.Dispose();
 
         //Assert
-        Assert.Null(exception);
-        Assert.Contains(_logs.Entries, entry =>
+        await Assert.That(exception).IsNull();
+        await Assert.That(_logs.Entries).Contains(entry =>
             entry.Message == "Error handling publish confirmation for message Id:m1 on topic orders; message left un-dispatched for Sweeper retry"
             && entry.Exception is InvalidOperationException { Message: "Circuit breaker failure injected by the test" });
-        var notification = Assert.Single(await subscriber.ReceivedWhenClosedAsync());
-        Assert.Equal(
-            new OutboxNotification(new Id("m1"), orders, OutboxNotificationKind.ConfirmationFailed, null, timeProvider.GetUtcNow()),
-            notification);
+        var notification = await Assert.That(await subscriber.ReceivedWhenClosedAsync()).HasSingleItem();
+        await Assert.That(notification).IsEqualTo(new OutboxNotification(new Id("m1"), orders, OutboxNotificationKind.ConfirmationFailed, null, timeProvider.GetUtcNow()));
     }
 }

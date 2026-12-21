@@ -8,13 +8,13 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class CancelledReaderNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_reader_is_cancelled_after_its_first_read_of_a_full_buffer_should_throw_before_the_next_notification()
     {
         //Arrange
@@ -62,14 +62,14 @@ public class CancelledReaderNotificationTests
         }
 
         //Act
-        var exception = await Record.ExceptionAsync(() => ReadAndCancelAfterTheFirst().WaitAsync(TimeSpan.FromSeconds(5)));
+        var exception = await TestExceptionRecorder.CaptureAsync(() => ReadAndCancelAfterTheFirst().WaitAsync(TimeSpan.FromSeconds(5)));
 
         //Assert
-        var cancelled = Assert.IsAssignableFrom<OperationCanceledException>(exception);
-        Assert.Equal(cancellation.Token, cancelled.CancellationToken);
-        var first = Assert.Single(received);
+        var cancelled = (OperationCanceledException)(await Assert.That(exception).IsAssignableTo<OperationCanceledException>())!;
+        await Assert.That(cancelled.CancellationToken).IsEqualTo(cancellation.Token);
+        var first = await Assert.That(received).HasSingleItem();
         await using var next = channel.ReadAllAsync().GetAsyncEnumerator();
-        Assert.True(await next.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5)));
-        Assert.Equal(["m1", "m2"], new[] { first, next.Current }.Select(n => n.MessageId.Value).Order());
+        await Assert.That(await next.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5))).IsTrue();
+        await Assert.That(new[] { first, next.Current }.Select(n => n.MessageId.Value).Order()).IsEquivalentTo(["m1", "m2"], CollectionOrdering.Matching);
     }
 }

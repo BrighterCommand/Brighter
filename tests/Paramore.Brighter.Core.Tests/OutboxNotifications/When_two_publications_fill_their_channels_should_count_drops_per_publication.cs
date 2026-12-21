@@ -7,13 +7,13 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class PerPublicationDropNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_two_publications_fill_their_channels_should_count_drops_per_publication()
     {
         //Arrange
@@ -59,10 +59,10 @@ public class PerPublicationDropNotificationTests
         //Assert
         var ordersChannel = notifications.LookupBy(orders);
         var invoicesChannel = notifications.LookupBy(invoices);
-        Assert.Equal(["m3"], (await ReadToEndAsync(invoicesChannel)).Select(n => n.MessageId.Value));
-        Assert.Single(await ReadToEndAsync(ordersChannel));
-        Assert.Equal(1, ordersChannel.DroppedCount);
-        Assert.Equal(0, invoicesChannel.DroppedCount);
+        await Assert.That((await ReadToEndAsync(invoicesChannel)).Select(n => n.MessageId.Value)).IsEquivalentTo(["m3"], CollectionOrdering.Matching);
+        await Assert.That(await ReadToEndAsync(ordersChannel)).HasSingleItem();
+        await Assert.That(ordersChannel.DroppedCount).IsEqualTo(1);
+        await Assert.That(invoicesChannel.DroppedCount).IsEqualTo(0);
     }
 
     private static Message NewMessage(string id, RoutingKey topic, TimeProvider timeProvider) =>

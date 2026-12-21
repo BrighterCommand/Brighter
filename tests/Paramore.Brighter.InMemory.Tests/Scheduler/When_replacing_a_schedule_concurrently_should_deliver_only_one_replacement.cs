@@ -35,12 +35,11 @@ using Paramore.Brighter.Scheduler.Events;
 using Paramore.Brighter.Scheduler.Handlers;
 using Polly;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.InMemory.Tests.Scheduler;
 
-[Trait("Category", "InMemory")]
-[Collection(ThreadPoolSaturatingCollection.Name)]
+[Property("Category", "InMemory")]
+[NotInParallel]
 public class ConcurrentSchedulerReplacementTests : IDisposable
 {
     private static readonly AsyncLocal<string> s_callbackContext = new();
@@ -131,11 +130,11 @@ public class ConcurrentSchedulerReplacementTests : IDisposable
         );
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
+    [Test]
+    [Arguments(false, false)]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
     public async Task When_replacing_a_schedule_concurrently_should_deliver_only_one_replacement(
         bool asyncSchedule, bool requestSchedule)
     {
@@ -146,25 +145,25 @@ public class ConcurrentSchedulerReplacementTests : IDisposable
 
         //Act
         await ReplaceConcurrently(scheduler, asyncSchedule, requestSchedule);
-        Assert.Equal(1, _timeProvider.ActiveTimerCount);
+        await Assert.That(_timeProvider.ActiveTimerCount).IsEqualTo(1);
         _timeProvider.Advance(TimeSpan.FromMinutes(2));
 
         //Assert
-        var delivered = Assert.Single(_internalBus.Stream(_routingKey));
-        Assert.Contains(delivered.Id.Value, new[] { "event-1", "event-2" });
-        Assert.False(scheduler.ReScheduler(FIXED_SCHEDULER_ID, TimeSpan.FromMinutes(1)));
-        Assert.Equal(0, _timeProvider.ActiveTimerCount);
+        var delivered = await Assert.That(_internalBus.Stream(_routingKey)).HasSingleItem();
+        await Assert.That(new[] { "event-1", "event-2" }).Contains(delivered.Id.Value);
+        await Assert.That(scheduler.ReScheduler(FIXED_SCHEDULER_ID, TimeSpan.FromMinutes(1))).IsFalse();
+        await Assert.That(_timeProvider.ActiveTimerCount).IsEqualTo(0);
     }
 
-    [Theory]
-    [InlineData(false, false, false)]
-    [InlineData(false, false, true)]
-    [InlineData(false, true, false)]
-    [InlineData(false, true, true)]
-    [InlineData(true, false, false)]
-    [InlineData(true, false, true)]
-    [InlineData(true, true, false)]
-    [InlineData(true, true, true)]
+    [Test]
+    [Arguments(false, false, false)]
+    [Arguments(false, false, true)]
+    [Arguments(false, true, false)]
+    [Arguments(false, true, true)]
+    [Arguments(true, false, false)]
+    [Arguments(true, false, true)]
+    [Arguments(true, true, false)]
+    [Arguments(true, true, true)]
     public async Task When_cancelling_concurrent_replacements_should_deliver_no_messages(
         bool asyncSchedule, bool requestSchedule, bool asyncCancel)
     {
@@ -183,20 +182,20 @@ public class ConcurrentSchedulerReplacementTests : IDisposable
         {
             scheduler.Cancel(FIXED_SCHEDULER_ID);
         }
-        Assert.Equal(0, _timeProvider.ActiveTimerCount);
+        await Assert.That(_timeProvider.ActiveTimerCount).IsEqualTo(0);
         _timeProvider.Advance(TimeSpan.FromMinutes(2));
 
         //Assert
-        Assert.Empty(_internalBus.Stream(_routingKey));
-        Assert.False(scheduler.ReScheduler(FIXED_SCHEDULER_ID, TimeSpan.FromMinutes(1)));
-        Assert.Equal(0, _timeProvider.ActiveTimerCount);
+        await Assert.That(_internalBus.Stream(_routingKey)).IsEmpty();
+        await Assert.That(scheduler.ReScheduler(FIXED_SCHEDULER_ID, TimeSpan.FromMinutes(1))).IsFalse();
+        await Assert.That(_timeProvider.ActiveTimerCount).IsEqualTo(0);
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
+    [Test]
+    [Arguments(false, false)]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
     public async Task When_scheduling_with_zero_delay_should_deliver_once_and_release_the_id(
         bool asyncSchedule, bool requestSchedule)
     {
@@ -207,16 +206,16 @@ public class ConcurrentSchedulerReplacementTests : IDisposable
         await Schedule(scheduler, 1, TimeSpan.Zero, asyncSchedule, requestSchedule);
 
         //Assert
-        Assert.Equal("event-1", Assert.Single(_internalBus.Stream(_routingKey)).Id.Value);
-        Assert.False(scheduler.ReScheduler(FIXED_SCHEDULER_ID, TimeSpan.FromMinutes(1)));
-        Assert.Equal(0, _timeProvider.ActiveTimerCount);
+        await Assert.That((await Assert.That(_internalBus.Stream(_routingKey)).HasSingleItem()).Id.Value).IsEqualTo("event-1");
+        await Assert.That(scheduler.ReScheduler(FIXED_SCHEDULER_ID, TimeSpan.FromMinutes(1))).IsFalse();
+        await Assert.That(_timeProvider.ActiveTimerCount).IsEqualTo(0);
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
+    [Test]
+    [Arguments(false, false)]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
     public async Task When_rejecting_a_duplicate_with_zero_delay_should_not_dispatch_it(
         bool asyncSchedule, bool requestSchedule)
     {
@@ -226,20 +225,20 @@ public class ConcurrentSchedulerReplacementTests : IDisposable
         scheduler.Schedule(CreateMessage(0), TimeSpan.FromMinutes(1));
 
         //Act
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            Schedule(scheduler, 1, TimeSpan.Zero, asyncSchedule, requestSchedule));
+        await Assert.That(() =>
+            Schedule(scheduler, 1, TimeSpan.Zero, asyncSchedule, requestSchedule)).ThrowsExactly<InvalidOperationException>();
 
         //Assert
-        Assert.Empty(_internalBus.Stream(_routingKey));
+        await Assert.That(_internalBus.Stream(_routingKey)).IsEmpty();
         _timeProvider.Advance(TimeSpan.FromMinutes(2));
-        Assert.Equal("event-0", Assert.Single(_internalBus.Stream(_routingKey)).Id.Value);
+        await Assert.That((await Assert.That(_internalBus.Stream(_routingKey)).HasSingleItem()).Id.Value).IsEqualTo("event-0");
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
+    [Test]
+    [Arguments(false, false)]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
     public async Task When_rescheduling_during_activation_should_keep_the_rescheduled_delay(
         bool asyncSchedule, bool requestSchedule)
     {
@@ -254,7 +253,7 @@ public class ConcurrentSchedulerReplacementTests : IDisposable
         Task<bool> rescheduling = Task.FromResult(false);
         try
         {
-            Assert.True(_timeProvider.WaitForActivation());
+            await Assert.That(_timeProvider.WaitForActivation()).IsTrue();
             rescheduling = Task.Factory.StartNew(
                 () => scheduler.ReSchedulerAsync(FIXED_SCHEDULER_ID, TimeSpan.FromMinutes(1)),
                 CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
@@ -265,21 +264,21 @@ public class ConcurrentSchedulerReplacementTests : IDisposable
             _timeProvider.ResumeActivation();
             await scheduling.WaitAsync(TimeSpan.FromSeconds(30));
         }
-        Assert.True(await rescheduling.WaitAsync(TimeSpan.FromSeconds(30)));
+        await Assert.That(await rescheduling.WaitAsync(TimeSpan.FromSeconds(30))).IsTrue();
         _timeProvider.Advance(TimeSpan.FromMinutes(2));
 
         //Assert
-        Assert.Equal("event-1", Assert.Single(_internalBus.Stream(_routingKey)).Id.Value);
-        Assert.Equal(0, _timeProvider.ActiveTimerCount);
+        await Assert.That((await Assert.That(_internalBus.Stream(_routingKey)).HasSingleItem()).Id.Value).IsEqualTo("event-1");
+        await Assert.That(_timeProvider.ActiveTimerCount).IsEqualTo(0);
         _timeProvider.Advance(TimeSpan.FromMinutes(10));
-        Assert.Single(_internalBus.Stream(_routingKey));
+        await Assert.That(_internalBus.Stream(_routingKey)).HasSingleItem();
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
+    [Test]
+    [Arguments(false, false)]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
     public async Task When_a_timer_fires_on_another_thread_during_activation_should_preserve_callback_context(
         bool asyncSchedule, bool requestSchedule)
     {
@@ -293,21 +292,21 @@ public class ConcurrentSchedulerReplacementTests : IDisposable
         await Schedule(scheduler, 1, TimeSpan.Zero, asyncSchedule, requestSchedule);
 
         //Assert
-        Assert.Equal("event-1", Assert.Single(_internalBus.Stream(_routingKey)).Id.Value);
-        Assert.Equal("timer-callback-context", _observedCallbackContext);
-        Assert.Equal("scheduling-context", s_callbackContext.Value);
-        Assert.Equal(0, _timeProvider.ActiveTimerCount);
+        await Assert.That((await Assert.That(_internalBus.Stream(_routingKey)).HasSingleItem()).Id.Value).IsEqualTo("event-1");
+        await Assert.That(_observedCallbackContext).IsEqualTo("timer-callback-context");
+        await Assert.That(s_callbackContext.Value).IsEqualTo("scheduling-context");
+        await Assert.That(_timeProvider.ActiveTimerCount).IsEqualTo(0);
     }
 
-    [Theory]
-    [InlineData(false, false, false)]
-    [InlineData(false, false, true)]
-    [InlineData(false, true, false)]
-    [InlineData(false, true, true)]
-    [InlineData(true, false, false)]
-    [InlineData(true, false, true)]
-    [InlineData(true, true, false)]
-    [InlineData(true, true, true)]
+    [Test]
+    [Arguments(false, false, false)]
+    [Arguments(false, false, true)]
+    [Arguments(false, true, false)]
+    [Arguments(false, true, true)]
+    [Arguments(true, false, false)]
+    [Arguments(true, false, true)]
+    [Arguments(true, true, false)]
+    [Arguments(true, true, true)]
     public async Task When_cancelling_during_activation_should_complete_without_dispatching(
         bool asyncSchedule, bool requestSchedule, bool asyncCancel)
     {
@@ -322,7 +321,7 @@ public class ConcurrentSchedulerReplacementTests : IDisposable
         //Act
         try
         {
-            Assert.True(_timeProvider.WaitForActivation());
+            await Assert.That(_timeProvider.WaitForActivation()).IsTrue();
             if (asyncCancel)
             {
                 await scheduler.CancelAsync(FIXED_SCHEDULER_ID);
@@ -331,7 +330,7 @@ public class ConcurrentSchedulerReplacementTests : IDisposable
             {
                 scheduler.Cancel(FIXED_SCHEDULER_ID);
             }
-            Assert.Equal(0, _timeProvider.ActiveTimerCount);
+            await Assert.That(_timeProvider.ActiveTimerCount).IsEqualTo(0);
         }
         finally
         {
@@ -340,18 +339,18 @@ public class ConcurrentSchedulerReplacementTests : IDisposable
         }
 
         //Assert
-        Assert.Equal(FIXED_SCHEDULER_ID, await scheduling);
+        await Assert.That(await scheduling).IsEqualTo(FIXED_SCHEDULER_ID);
         _timeProvider.Advance(TimeSpan.FromMinutes(2));
-        Assert.Empty(_internalBus.Stream(_routingKey));
-        Assert.False(scheduler.ReScheduler(FIXED_SCHEDULER_ID, TimeSpan.FromMinutes(1)));
-        Assert.Equal(0, _timeProvider.ActiveTimerCount);
+        await Assert.That(_internalBus.Stream(_routingKey)).IsEmpty();
+        await Assert.That(scheduler.ReScheduler(FIXED_SCHEDULER_ID, TimeSpan.FromMinutes(1))).IsFalse();
+        await Assert.That(_timeProvider.ActiveTimerCount).IsEqualTo(0);
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
+    [Test]
+    [Arguments(false, false)]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
     public async Task When_replacing_during_activation_should_complete_and_deliver_only_the_replacement(
         bool asyncSchedule, bool requestSchedule)
     {
@@ -366,10 +365,9 @@ public class ConcurrentSchedulerReplacementTests : IDisposable
         //Act
         try
         {
-            Assert.True(_timeProvider.WaitForActivation());
-            Assert.Equal(FIXED_SCHEDULER_ID,
-                await Schedule(scheduler, 2, TimeSpan.FromMinutes(1), asyncSchedule, requestSchedule));
-            Assert.Equal(1, _timeProvider.ActiveTimerCount);
+            await Assert.That(_timeProvider.WaitForActivation()).IsTrue();
+            await Assert.That(await Schedule(scheduler, 2, TimeSpan.FromMinutes(1), asyncSchedule, requestSchedule)).IsEqualTo(FIXED_SCHEDULER_ID);
+            await Assert.That(_timeProvider.ActiveTimerCount).IsEqualTo(1);
         }
         finally
         {
@@ -378,16 +376,16 @@ public class ConcurrentSchedulerReplacementTests : IDisposable
         }
 
         //Assert
-        Assert.Equal(FIXED_SCHEDULER_ID, await scheduling);
+        await Assert.That(await scheduling).IsEqualTo(FIXED_SCHEDULER_ID);
         _timeProvider.Advance(TimeSpan.FromMinutes(2));
-        Assert.Equal("event-2", Assert.Single(_internalBus.Stream(_routingKey)).Id.Value);
-        Assert.False(scheduler.ReScheduler(FIXED_SCHEDULER_ID, TimeSpan.FromMinutes(1)));
-        Assert.Equal(0, _timeProvider.ActiveTimerCount);
+        await Assert.That((await Assert.That(_internalBus.Stream(_routingKey)).HasSingleItem()).Id.Value).IsEqualTo("event-2");
+        await Assert.That(scheduler.ReScheduler(FIXED_SCHEDULER_ID, TimeSpan.FromMinutes(1))).IsFalse();
+        await Assert.That(_timeProvider.ActiveTimerCount).IsEqualTo(0);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     public async Task When_cancelling_during_rescheduling_should_return_false_without_dispatching(bool asyncReschedule)
     {
         //Arrange
@@ -404,7 +402,7 @@ public class ConcurrentSchedulerReplacementTests : IDisposable
         //Act
         try
         {
-            Assert.True(_timeProvider.WaitForActivation());
+            await Assert.That(_timeProvider.WaitForActivation()).IsTrue();
             scheduler.Cancel(FIXED_SCHEDULER_ID);
         }
         finally
@@ -414,10 +412,10 @@ public class ConcurrentSchedulerReplacementTests : IDisposable
         }
 
         //Assert
-        Assert.False(await rescheduling);
+        await Assert.That(await rescheduling).IsFalse();
         _timeProvider.Advance(TimeSpan.FromMinutes(11));
-        Assert.Empty(_internalBus.Stream(_routingKey));
-        Assert.Equal(0, _timeProvider.ActiveTimerCount);
+        await Assert.That(_internalBus.Stream(_routingKey)).IsEmpty();
+        await Assert.That(_timeProvider.ActiveTimerCount).IsEqualTo(0);
     }
 
     private Task<string> Schedule(InMemoryScheduler scheduler, int index, TimeSpan delay,

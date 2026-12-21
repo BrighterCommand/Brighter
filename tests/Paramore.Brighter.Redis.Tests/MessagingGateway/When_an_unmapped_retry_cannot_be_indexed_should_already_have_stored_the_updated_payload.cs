@@ -26,16 +26,15 @@ using System;
 using System.Threading.Tasks;
 using ServiceStack.Redis;
 using Paramore.Brighter.MessagingGateway.Redis;
-using Xunit;
 
 namespace Paramore.Brighter.Redis.Tests.MessagingGateway;
 
-[Collection("Redis Shared Pool")]
+[NotInParallel("Redis Shared Pool")]
 public class DefaultRedisRetryStorageTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     public async Task When_an_unmapped_retry_cannot_be_indexed_should_already_have_stored_the_updated_payload(bool asynchronous)
     {
         var gateway = new RedisMessageGatewayProvider();
@@ -48,23 +47,23 @@ public class DefaultRedisRetryStorageTests
         var message = new Message(new MessageHeader(Id.Random(), topic, MessageType.MT_EVENT), new MessageBody("original"));
         consumer.Receive(TimeSpan.FromMilliseconds(50));
         producer.Send(message);
-        var key = topic.Value + "." + Assert.Single(redis.GetAllItemsFromList(queue.Value));
+        var key = topic.Value + "." + await Assert.That(redis.GetAllItemsFromList(queue.Value)).HasSingleItem();
         try
         {
-            var received = Assert.Single(consumer.Receive(TimeSpan.FromSeconds(3)));
-            Assert.Equal(message.Id, received.Id);
+            var received = await Assert.That(consumer.Receive(TimeSpan.FromSeconds(3))).HasSingleItem();
+            await Assert.That(received.Id).IsEqualTo(message.Id);
             received.Body = new MessageBody("updated");
             // A scalar at the index makes RPUSH fail while the message store remains writable.
             redis.SetValue(queue.Value, "occupied");
             if (asynchronous)
-                await Assert.ThrowsAsync<RedisResponseException>(() => consumer.RequeueAsync(received));
+                await Assert.That(() => consumer.RequeueAsync(received)).ThrowsExactly<RedisResponseException>();
             else
-                Assert.Throws<RedisResponseException>(() => consumer.Requeue(received));
+                await Assert.That(() => consumer.Requeue(received)).ThrowsExactly<RedisResponseException>();
 
             var wire = redis.GetValue(key);
-            Assert.StartsWith("<HEADER ", wire);
-            Assert.Contains("<BODY" + Environment.NewLine + "updated" + Environment.NewLine + "BODY/>", wire);
-            Assert.Equal(message.Id, RedisMessageCreator.CreateMessage(wire).Id);
+            await Assert.That(wire).StartsWith("<HEADER ");
+            await Assert.That(wire).Contains("<BODY" + Environment.NewLine + "updated" + Environment.NewLine + "BODY/>");
+            await Assert.That(RedisMessageCreator.CreateMessage(wire).Id).IsEqualTo(message.Id);
         }
         finally
         {

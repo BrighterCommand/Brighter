@@ -31,18 +31,18 @@ using Microsoft.Extensions.DependencyInjection;
 using Paramore.Brighter.BoxProvisioning;
 using Paramore.Brighter.BoxProvisioning.Spanner;
 using Paramore.Brighter.Outbox.Spanner;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Gcp.Tests.Spanner.BoxProvisioning;
 
-[Trait("Category", "Spanner")]
-[Collection("Spanner")]
-public class SpannerTrippedTopicsProvisionerTests : IAsyncLifetime
+[Property("Category", "Spanner")]
+[NotInParallel("Spanner")]
+public class SpannerTrippedTopicsProvisionerTests
 {
     private readonly string _tableName = $"test_trips_{Guid.NewGuid():N}";
     private readonly string _handCreatedTableName = $"test_trips_hand_{Guid.NewGuid():N}";
 
-    [Fact]
+    [Test]
     public async Task When_spanner_tripped_topics_provisioner_runs_on_fresh_database_it_should_create_the_trip_table()
     {
         //Arrange
@@ -52,16 +52,15 @@ public class SpannerTrippedTopicsProvisionerTests : IAsyncLifetime
         await provisioner.ProvisionAsync();
 
         //Assert
-        Assert.IsType<TrippedTopicsProvisioner>(provisioner);
-        Assert.Equal(BoxType.TrippedTopics, provisioner.BoxType);
-        Assert.Equal(_tableName, provisioner.BoxTableName.Value);
-        Assert.Equal(["EndedAt:TIMESTAMP:YES", "PriorTripTime:TIMESTAMP:YES", "Topic:STRING(255):NO", "TripTime:TIMESTAMP:NO"],
-            await ColumnsOfAsync(_tableName));
-        Assert.Equal([$"idx_{_tableName}_EndedAt_TripTime:EndedAt,TripTime"], await IndexesOfAsync(_tableName));
-        Assert.Equal(1, await HistoryRowCountAsync());
+        await Assert.That(provisioner).IsTypeOf<TrippedTopicsProvisioner>();
+        await Assert.That(provisioner.BoxType).IsEqualTo(BoxType.TrippedTopics);
+        await Assert.That(provisioner.BoxTableName.Value).IsEqualTo(_tableName);
+        await Assert.That(await ColumnsOfAsync(_tableName)).IsEquivalentTo(["EndedAt:TIMESTAMP:YES", "PriorTripTime:TIMESTAMP:YES", "Topic:STRING(255):NO", "TripTime:TIMESTAMP:NO"], CollectionOrdering.Matching);
+        await Assert.That(await IndexesOfAsync(_tableName)).IsEquivalentTo([$"idx_{_tableName}_EndedAt_TripTime:EndedAt,TripTime"], CollectionOrdering.Matching);
+        await Assert.That(await HistoryRowCountAsync()).IsEqualTo(1);
     }
 
-    [Fact]
+    [Test]
     public async Task When_spanner_tripped_topics_provisioner_runs_twice_it_should_be_idempotent()
     {
         //Arrange
@@ -71,16 +70,16 @@ public class SpannerTrippedTopicsProvisionerTests : IAsyncLifetime
         var indexes = await IndexesOfAsync(_tableName);
 
         //Act
-        var exception = await Record.ExceptionAsync(() => provisioner.ProvisionAsync());
+        var exception = await TestExceptionRecorder.CaptureAsync(() => provisioner.ProvisionAsync());
 
         //Assert
-        Assert.Null(exception);
-        Assert.Equal(columns, await ColumnsOfAsync(_tableName));
-        Assert.Equal(indexes, await IndexesOfAsync(_tableName));
-        Assert.Equal(1, await HistoryRowCountAsync());
+        await Assert.That(exception).IsNull();
+        await Assert.That(await ColumnsOfAsync(_tableName)).IsEquivalentTo(columns, CollectionOrdering.Matching);
+        await Assert.That(await IndexesOfAsync(_tableName)).IsEquivalentTo(indexes, CollectionOrdering.Matching);
+        await Assert.That(await HistoryRowCountAsync()).IsEqualTo(1);
     }
 
-    [Fact]
+    [Test]
     public async Task When_spanner_tripped_topics_provisioner_is_compared_with_ddl_run_by_hand_it_should_match()
     {
         //Arrange
@@ -91,10 +90,8 @@ public class SpannerTrippedTopicsProvisionerTests : IAsyncLifetime
         await ExecuteDdlAsync(SpannerTrippedTopicStore.GetIndexDDL(_handCreatedTableName));
 
         //Assert
-        Assert.Equal(await ColumnsOfAsync(_tableName), await ColumnsOfAsync(_handCreatedTableName));
-        Assert.Equal(
-            (await IndexesOfAsync(_tableName)).Select(index => index.Replace(_tableName, "TABLE")),
-            (await IndexesOfAsync(_handCreatedTableName)).Select(index => index.Replace(_handCreatedTableName, "TABLE")));
+        await Assert.That(await ColumnsOfAsync(_handCreatedTableName)).IsEquivalentTo(await ColumnsOfAsync(_tableName), CollectionOrdering.Matching);
+        await Assert.That((await IndexesOfAsync(_handCreatedTableName)).Select(index => index.Replace(_handCreatedTableName, "TABLE"))).IsEquivalentTo((await IndexesOfAsync(_tableName)).Select(index => index.Replace(_tableName, "TABLE")), CollectionOrdering.Matching);
     }
 
     private IAmABoxProvisioner ProvisionerFor()
@@ -168,8 +165,10 @@ ORDER BY INDEX_NAME, ORDINAL_POSITION",
         return connection;
     }
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         foreach (var tableName in new[] { _tableName, _handCreatedTableName })

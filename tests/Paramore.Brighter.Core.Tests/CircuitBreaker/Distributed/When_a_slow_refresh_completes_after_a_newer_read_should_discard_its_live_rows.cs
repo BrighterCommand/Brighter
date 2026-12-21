@@ -32,7 +32,7 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Serilog.Events;
 using Serilog.Sinks.TestCorrelator;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -78,7 +78,7 @@ public class SlowRefreshCompletesAfterNewerReadTests
         await sweep;
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_slow_refresh_completes_after_a_newer_sweep_read_should_discard_its_live_rows_and_announce_its_ended_rows()
     {
         // Arrange
@@ -93,11 +93,11 @@ public class SlowRefreshCompletesAfterNewerReadTests
         await Task.Delay(100);
 
         // Assert
-        Assert.Equal([_orders], _breaker.TrippedTopics);
-        Assert.Equal(1, ResetCountFor("shipping"));
+        await Assert.That(_breaker.TrippedTopics).IsEquivalentTo([_orders], CollectionOrdering.Matching);
+        await Assert.That(ResetCountFor("shipping")).IsEqualTo(1);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_slow_read_started_before_a_write_completes_after_it_should_keep_the_written_trip()
     {
         // Arrange
@@ -111,10 +111,10 @@ public class SlowRefreshCompletesAfterNewerReadTests
         await Task.Delay(200);
 
         // Assert
-        Assert.Equal([_orders], _breaker.TrippedTopics);
+        await Assert.That(_breaker.TrippedTopics).IsEquivalentTo([_orders], CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_stale_read_fails_should_change_neither_the_fallback_state_nor_the_last_failure()
     {
         // Arrange
@@ -126,11 +126,11 @@ public class SlowRefreshCompletesAfterNewerReadTests
         await Task.Delay(200);
 
         // Assert
-        Assert.False(_breaker.StoreStatus.IsUsingFallback);
-        Assert.Null(_breaker.StoreStatus.LastFailure);
+        await Assert.That(_breaker.StoreStatus.IsUsingFallback).IsFalse();
+        await Assert.That(_breaker.StoreStatus.LastFailure).IsNull();
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_slow_read_succeeds_after_a_newer_read_failed_should_stay_in_fallback_with_the_newer_failure()
     {
         // Arrange
@@ -145,7 +145,7 @@ public class SlowRefreshCompletesAfterNewerReadTests
         await Task.Delay(200);
 
         // Assert
-        Assert.True(_breaker.StoreStatus.IsUsingFallback);
-        Assert.Equal("InvalidOperationException", _breaker.StoreStatus.LastFailure);
+        await Assert.That(_breaker.StoreStatus.IsUsingFallback).IsTrue();
+        await Assert.That(_breaker.StoreStatus.LastFailure).IsEqualTo("InvalidOperationException");
     }
 }

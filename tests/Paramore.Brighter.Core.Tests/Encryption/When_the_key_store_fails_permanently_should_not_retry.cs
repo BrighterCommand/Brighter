@@ -31,7 +31,6 @@ using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
 
@@ -39,8 +38,8 @@ public class PermanentKeyStoreFailureTests
 {
     private readonly ResiliencePipelineRegistry<string> _registry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
 
-    [Fact]
-    public void When_the_key_store_fails_permanently_should_not_retry()
+    [Test]
+    public async Task When_the_key_store_fails_permanently_should_not_retry()
     {
         //Arrange
         var keyStore = new CountingKeyStore(new InMemoryKeyStore());
@@ -49,15 +48,15 @@ public class PermanentKeyStoreFailureTests
         encrypted.Header.Bag["encryption_key_version"] = "99";
 
         //Act
-        var exception = Record.Exception(() => transformer.Unwrap(encrypted));
+        var exception = TestExceptionRecorder.Capture(() => transformer.Unwrap(encrypted));
 
         //Assert
-        Assert.IsType<EncryptionKeyNotFoundException>(exception);
-        Assert.Equal(1, keyStore.UnwrapDataKeyCalls);
+        await Assert.That(exception).IsTypeOf<EncryptionKeyNotFoundException>();
+        await Assert.That(keyStore.UnwrapDataKeyCalls).IsEqualTo(1);
     }
 
-    [Fact]
-    public void When_the_key_store_throws_a_cryptographic_exception_should_not_retry()
+    [Test]
+    public async Task When_the_key_store_throws_a_cryptographic_exception_should_not_retry()
     {
         //Arrange
         var keyStore = new ThrowingUnwrapKeyStore(new InMemoryKeyStore(), () => new CryptographicException("The wrapped key failed to unwrap"));
@@ -65,14 +64,14 @@ public class PermanentKeyStoreFailureTests
         var encrypted = transformer.Wrap(CreateMessage(), new Publication());
 
         //Act
-        var exception = Record.Exception(() => transformer.Unwrap(encrypted));
+        var exception = TestExceptionRecorder.Capture(() => transformer.Unwrap(encrypted));
 
         //Assert
-        Assert.IsType<CryptographicException>(exception);
-        Assert.Equal(1, keyStore.UnwrapDataKeyCalls);
+        await Assert.That(exception).IsTypeOf<CryptographicException>();
+        await Assert.That(keyStore.UnwrapDataKeyCalls).IsEqualTo(1);
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_caller_cancels_the_key_store_call_should_not_retry()
     {
         //Arrange
@@ -86,11 +85,11 @@ public class PermanentKeyStoreFailureTests
         var encrypted = transformer.Wrap(CreateMessage(), new Publication());
 
         //Act
-        var exception = await Record.ExceptionAsync(() => transformer.UnwrapAsync(encrypted, cancellation.Token));
+        var exception = await TestExceptionRecorder.CaptureAsync(() => transformer.UnwrapAsync(encrypted, cancellation.Token));
 
         //Assert
-        Assert.IsAssignableFrom<OperationCanceledException>(exception);
-        Assert.Equal(1, keyStore.UnwrapDataKeyCalls);
+        await Assert.That(exception).IsAssignableTo<OperationCanceledException>();
+        await Assert.That(keyStore.UnwrapDataKeyCalls).IsEqualTo(1);
     }
 
     private EncryptPayloadTransformer CreateEncryptor<TKeyStore>(TKeyStore keyStore)

@@ -1,14 +1,13 @@
 ﻿using System;
 using System.Collections.Generic;
 using Microsoft.Extensions.Time.Testing;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxMaxAge;
 
 public class InMemoryOutboxOnlyExpiredOfTwoTopicsTests
 {
-    [Fact]
-    public void When_in_memory_outbox_is_asked_for_only_expired_messages_of_two_topics_should_throw()
+    [Test]
+    public async Task When_in_memory_outbox_is_asked_for_only_expired_messages_of_two_topics_should_throw()
     {
         //Arrange
         var outbox = new InMemoryOutbox(new FakeTimeProvider());
@@ -21,10 +20,10 @@ public class InMemoryOutboxOnlyExpiredOfTwoTopicsTests
         };
 
         //Act
-        var exception = Record.Exception(() =>
+        var exception = TestExceptionRecorder.Capture(() =>
             outbox.OutstandingMessages(TimeSpan.Zero, new RequestContext(), args: onlyExpiredOfTwoTopics));
 
         //Assert
-        Assert.IsType<ArgumentException>(exception);
+        await Assert.That(exception).IsTypeOf<ArgumentException>();
     }
 }

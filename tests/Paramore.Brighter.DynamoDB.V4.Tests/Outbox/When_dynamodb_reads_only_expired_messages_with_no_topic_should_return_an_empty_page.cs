@@ -30,20 +30,19 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Outbox.DynamoDB.V4;
-using Xunit;
 
 namespace Paramore.Brighter.DynamoDB.V4.Tests.Outbox;
 
-[Trait("Category", "DynamoDB")]
-[Collection("DynamoDBOutbox")]
-public class DynamoDbOnlyExpiredWithNoTopicTests : IAsyncLifetime
+[Property("Category", "DynamoDB")]
+[NotInParallel("DynamoDBOutbox")]
+public class DynamoDbOnlyExpiredWithNoTopicTests
 {
     private readonly FakeTimeProvider _timeProvider = new(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
     private readonly RoutingKey _orders = new($"orders-{Uuid.New():N}");
     private readonly RequestContext _context = new();
     private string _tableName = "";
 
-    [Fact]
+    [Test]
     public async Task When_dynamodb_reads_only_expired_messages_with_no_topic_should_return_an_empty_page()
     {
         //Arrange
@@ -63,10 +62,12 @@ public class DynamoDbOnlyExpiredWithNoTopicTests : IAsyncLifetime
         var page = await outbox.OutstandingMessagesAsync(TimeSpan.Zero, _context, args: args);
 
         //Assert
-        Assert.Empty(page);
+        await Assert.That(page).IsEmpty();
     }
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync() => _tableName = await DynamoDbOutboxTable.CreateTableAsync(Const.DynamoDbClient);
 
+    [After(HookType.Test)]
     public async Task DisposeAsync() => await DynamoDbOutboxTable.DeleteTableAsync(Const.DynamoDbClient, _tableName);
 }

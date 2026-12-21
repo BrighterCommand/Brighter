@@ -22,7 +22,6 @@ using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Test.Generator.Configuration;
-using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates;
 
@@ -86,7 +85,7 @@ public class WhenGeneratingDeferredPumpShouldEmitRecordingConsumerCountingRequeu
         _logger = factory.CreateLogger<Generators.MessagingGatewayGenerator>();
     }
 
-    [Fact]
+    [Test]
     public async Task When_generating_deferred_pump_should_emit_recording_consumer_counting_requeues_and_handled_counts()
     {
         // Arrange
@@ -99,93 +98,92 @@ public class WhenGeneratingDeferredPumpShouldEmitRecordingConsumerCountingRequeu
 
         // Assert
         var pump = await File.ReadAllTextAsync(PumpPath());
-        AssertRecordingConsumerObligations(pump);
+        await AssertRecordingConsumerObligations(pump);
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 
-    private static void AssertRecordingConsumerObligations(string pump)
+    private static async Task AssertRecordingConsumerObligations(string pump)
     {
-        AssertSyncDecoratorImplementsConsumer(pump);
-        AssertAsyncDecoratorImplementsConsumer(pump);
-        AssertSyncDecoratorForwardsEveryMember(pump);
-        AssertAsyncDecoratorForwardsEveryMember(pump);
-        AssertRequeueCountRecorded(pump);
-        AssertHandledCountLogRecorded(pump);
-        AssertHandledCountReadAfterReceive(pump);
-        AssertResetClearsRecordings(pump);
-        AssertRecordingChannelFactories(pump);
+        await AssertSyncDecoratorImplementsConsumer(pump);
+        await AssertAsyncDecoratorImplementsConsumer(pump);
+        await AssertSyncDecoratorForwardsEveryMember(pump);
+        await AssertAsyncDecoratorForwardsEveryMember(pump);
+        await AssertRequeueCountRecorded(pump);
+        await AssertHandledCountLogRecorded(pump);
+        await AssertHandledCountReadAfterReceive(pump);
+        await AssertResetClearsRecordings(pump);
+        await AssertRecordingChannelFactories(pump);
     }
 
-    private static void AssertSyncDecoratorImplementsConsumer(string pump)
+    private static async Task AssertSyncDecoratorImplementsConsumer(string pump)
     {
-        Assert.Contains(SYNC_DECORATOR_CLASS, pump);
-        Assert.Contains(SYNC_IMPLEMENTS, pump);
+        await Assert.That(pump).Contains(SYNC_DECORATOR_CLASS);
+        await Assert.That(pump).Contains(SYNC_IMPLEMENTS);
     }
 
-    private static void AssertAsyncDecoratorImplementsConsumer(string pump)
+    private static async Task AssertAsyncDecoratorImplementsConsumer(string pump)
     {
-        Assert.Contains(ASYNC_DECORATOR_CLASS, pump);
-        Assert.Contains(ASYNC_IMPLEMENTS, pump);
+        await Assert.That(pump).Contains(ASYNC_DECORATOR_CLASS);
+        await Assert.That(pump).Contains(ASYNC_IMPLEMENTS);
     }
 
-    private static void AssertSyncDecoratorForwardsEveryMember(string pump)
+    private static async Task AssertSyncDecoratorForwardsEveryMember(string pump)
     {
-        Assert.Contains(SYNC_FORWARD_ACKNOWLEDGE, pump);
-        Assert.Contains(SYNC_FORWARD_REJECT, pump);
-        Assert.Contains(SYNC_FORWARD_PURGE, pump);
-        Assert.Contains(SYNC_FORWARD_RECEIVE, pump);
-        Assert.Contains(SYNC_FORWARD_NACK, pump);
-        Assert.Contains(SYNC_FORWARD_REQUEUE, pump);
-        Assert.Contains(SYNC_FORWARD_DISPOSE, pump);
+        await Assert.That(pump).Contains(SYNC_FORWARD_ACKNOWLEDGE);
+        await Assert.That(pump).Contains(SYNC_FORWARD_REJECT);
+        await Assert.That(pump).Contains(SYNC_FORWARD_PURGE);
+        await Assert.That(pump).Contains(SYNC_FORWARD_RECEIVE);
+        await Assert.That(pump).Contains(SYNC_FORWARD_NACK);
+        await Assert.That(pump).Contains(SYNC_FORWARD_REQUEUE);
+        await Assert.That(pump).Contains(SYNC_FORWARD_DISPOSE);
     }
 
-    private static void AssertAsyncDecoratorForwardsEveryMember(string pump)
+    private static async Task AssertAsyncDecoratorForwardsEveryMember(string pump)
     {
-        Assert.Contains(ASYNC_FORWARD_ACKNOWLEDGE, pump);
-        Assert.Contains(ASYNC_FORWARD_REJECT, pump);
-        Assert.Contains(ASYNC_FORWARD_PURGE, pump);
-        Assert.Contains(ASYNC_FORWARD_RECEIVE, pump);
-        Assert.Contains(ASYNC_FORWARD_NACK, pump);
-        Assert.Contains(ASYNC_FORWARD_REQUEUE, pump);
-        Assert.Contains(ASYNC_FORWARD_DISPOSE, pump);
+        await Assert.That(pump).Contains(ASYNC_FORWARD_ACKNOWLEDGE);
+        await Assert.That(pump).Contains(ASYNC_FORWARD_REJECT);
+        await Assert.That(pump).Contains(ASYNC_FORWARD_PURGE);
+        await Assert.That(pump).Contains(ASYNC_FORWARD_RECEIVE);
+        await Assert.That(pump).Contains(ASYNC_FORWARD_NACK);
+        await Assert.That(pump).Contains(ASYNC_FORWARD_REQUEUE);
+        await Assert.That(pump).Contains(ASYNC_FORWARD_DISPOSE);
     }
 
-    private static void AssertRequeueCountRecorded(string pump)
+    private static async Task AssertRequeueCountRecorded(string pump)
     {
-        Assert.Contains(REQUEUE_COUNT_FIELD, pump);
-        Assert.Contains(GET_REQUEUE_COUNT, pump);
+        await Assert.That(pump).Contains(REQUEUE_COUNT_FIELD);
+        await Assert.That(pump).Contains(GET_REQUEUE_COUNT);
     }
 
-    private static void AssertHandledCountLogRecorded(string pump)
+    private static async Task AssertHandledCountLogRecorded(string pump)
     {
-        Assert.Contains(HANDLED_COUNT_LOG_FIELD, pump);
-        Assert.Contains(GET_HANDLED_COUNT_LOG, pump);
+        await Assert.That(pump).Contains(HANDLED_COUNT_LOG_FIELD);
+        await Assert.That(pump).Contains(GET_HANDLED_COUNT_LOG);
     }
 
-    private static void AssertHandledCountReadAfterReceive(string pump)
+    private static async Task AssertHandledCountReadAfterReceive(string pump)
     {
         var syncReceiveIndex = pump.IndexOf(SYNC_FORWARD_RECEIVE, StringComparison.Ordinal);
-        Assert.True(syncReceiveIndex >= 0, $"Expected '{SYNC_FORWARD_RECEIVE}' in the pump");
+        await Assert.That(syncReceiveIndex >= 0).IsTrue().Because($"Expected '{SYNC_FORWARD_RECEIVE}' in the pump");
         var handledCountAfterSyncReceive = pump.IndexOf(
             HANDLED_COUNT_PROPERTY,
             syncReceiveIndex,
             StringComparison.Ordinal);
-        Assert.True(handledCountAfterSyncReceive > syncReceiveIndex,
-            $"Expected '{HANDLED_COUNT_PROPERTY}' to be read after '{SYNC_FORWARD_RECEIVE}' " +
+        await Assert.That(handledCountAfterSyncReceive > syncReceiveIndex).IsTrue().Because($"Expected '{HANDLED_COUNT_PROPERTY}' to be read after '{SYNC_FORWARD_RECEIVE}' " +
             $"(HandledCount must be copied as an integer from each received message before the pump sees it)");
     }
 
-    private static void AssertResetClearsRecordings(string pump)
+    private static async Task AssertResetClearsRecordings(string pump)
     {
-        Assert.Contains(RESET_CLEARS_REQUEUE, pump);
-        Assert.Contains(RESET_CLEARS_HANDLED_COUNT, pump);
+        await Assert.That(pump).Contains(RESET_CLEARS_REQUEUE);
+        await Assert.That(pump).Contains(RESET_CLEARS_HANDLED_COUNT);
     }
 
-    private static void AssertRecordingChannelFactories(string pump)
+    private static async Task AssertRecordingChannelFactories(string pump)
     {
-        Assert.Contains(CREATE_RECORDING_CHANNEL, pump);
-        Assert.Contains(CREATE_RECORDING_CHANNEL_ASYNC, pump);
+        await Assert.That(pump).Contains(CREATE_RECORDING_CHANNEL);
+        await Assert.That(pump).Contains(CREATE_RECORDING_CHANNEL_ASYNC);
     }
 
     private static InMemoryConformanceLedger PassLedger(string frColumn) =>

@@ -31,7 +31,7 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Serilog.Events;
 using Serilog.Sinks.TestCorrelator;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -39,7 +39,7 @@ public class StoreThrowsOnReadTests
 {
     private readonly RoutingKey _orders = new("orders");
 
-    [Fact]
+    [Test]
     public async Task When_the_store_throws_on_read_should_return_only_the_fallback_view_and_log_a_warning()
     {
         // Arrange
@@ -54,10 +54,9 @@ public class StoreThrowsOnReadTests
         var topics = await breaker.ReadTrippedTopicsAsync();
 
         // Assert
-        Assert.Equal([_orders], topics.ToArray());
-        Assert.True(breaker.StoreStatus.IsUsingFallback);
-        Assert.Equal("InvalidOperationException", breaker.StoreStatus.LastFailure);
-        Assert.Contains(TestCorrelator.GetLogEventsFromCurrentContext(),
-            e => e.Level == LogEventLevel.Warning && e.RenderMessage().Contains("InvalidOperationException"));
+        await Assert.That(topics.ToArray()).IsEquivalentTo([_orders], CollectionOrdering.Matching);
+        await Assert.That(breaker.StoreStatus.IsUsingFallback).IsTrue();
+        await Assert.That(breaker.StoreStatus.LastFailure).IsEqualTo("InvalidOperationException");
+        await Assert.That(TestCorrelator.GetLogEventsFromCurrentContext()).Contains(e => e.Level == LogEventLevel.Warning && e.RenderMessage().Contains("InvalidOperationException"));
     }
 }

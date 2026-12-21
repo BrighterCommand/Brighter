@@ -25,20 +25,21 @@ THE SOFTWARE. */
 using System;
 using System.Threading.Tasks;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.DynamoDB.V4.Tests.CircuitBreaker;
 
-[Trait("Category", "DynamoDB")]
-public class DynamoDbLosingWriteExpiryTests : IAsyncLifetime
+[Property("Category", "DynamoDB")]
+public class DynamoDbLosingWriteExpiryTests
 {
     private readonly DynamoDbTrippedTopicStoreProvider _provider = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_a_dynamodb_write_loses_to_the_stored_stamp_should_leave_its_expiry()
     {
         // Arrange
@@ -52,6 +53,6 @@ public class DynamoDbLosingWriteExpiryTests : IAsyncLifetime
         await store.WriteAsync([new TopicTrip(new RoutingKey("orders"), t1)]);
 
         // Assert
-        Assert.Equal(t2.AddDays(7).ToUnixTimeSeconds(), await _provider.ReadExpiresAtAsync("orders"));
+        await Assert.That(await _provider.ReadExpiresAtAsync("orders")).IsEqualTo(t2.AddDays(7).ToUnixTimeSeconds());
     }
 }

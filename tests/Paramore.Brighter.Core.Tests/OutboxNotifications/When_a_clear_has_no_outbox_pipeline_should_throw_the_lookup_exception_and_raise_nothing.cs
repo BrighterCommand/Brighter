@@ -5,13 +5,12 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class MissingOutboxPipelineClearNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_clear_has_no_outbox_pipeline_should_throw_the_lookup_exception_and_raise_nothing()
     {
         //Arrange
@@ -42,12 +41,12 @@ public class MissingOutboxPipelineClearNotificationTests
         await outbox.AddAsync(m1, context);
 
         //Act
-        var exception = await Record.ExceptionAsync(
+        var exception = await TestExceptionRecorder.CaptureAsync(
             () => mediator.ClearOutboxAsync([m1.Id], context));
         notifications.Dispose();
 
         //Assert
-        Assert.IsType<KeyNotFoundException>(exception);
-        Assert.Empty(await subscriber.ReceivedWhenClosedAsync());
+        await Assert.That(exception).IsTypeOf<KeyNotFoundException>();
+        await Assert.That(await subscriber.ReceivedWhenClosedAsync()).IsEmpty();
     }
 }

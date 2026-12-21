@@ -23,16 +23,15 @@ THE SOFTWARE. */
 #endregion
 
 using Paramore.Brighter.Observability;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Observability.Trace;
 
 public class NamespacedBaggageTests
 {
-    [Theory]
-    [InlineData("tunit.test.id")]
-    [InlineData("tenant.region")]
-    public void When_baggage_contains_namespaced_keys_should_round_trip(string key)
+    [Test]
+    [Arguments("tunit.test.id")]
+    [Arguments("tenant.region")]
+    public async Task When_baggage_contains_namespaced_keys_should_round_trip(string key)
     {
         // Arrange
         var serialized = $"{key}=value";
@@ -41,6 +40,6 @@ public class NamespacedBaggageTests
         var baggage = Baggage.FromString(serialized);
 
         // Assert
-        Assert.Equal(serialized, baggage.ToString());
+        await Assert.That(baggage.ToString()).IsEqualTo(serialized);
     }
 }

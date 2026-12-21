@@ -42,14 +42,13 @@ using Paramore.Brighter.MessagingGateway.AWSSQS;
 using Paramore.Brighter.Observability;
 using Polly;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.AWS.Tests.MessagingGateway;
 
-[Trait("Category", "AWS")]
+[Property("Category", "AWS")]
 public class SqsOutboxWireTraceTests
 {
-    [Fact]
+    [Test]
     public async Task When_dispatching_a_mapped_outbox_message_should_expose_the_dispatch_trace_to_a_partner()
     {
         //Arrange
@@ -79,9 +78,9 @@ public class SqsOutboxWireTraceTests
             legacyProducer.Span = parent;
             var legacy = new Message(new MessageHeader(Id.Random(), topic, MessageType.MT_EVENT), new MessageBody(BODY));
             await legacyProducer.SendAsync(legacy, timeout.Token);
-            var old = Assert.Single(await reader.ReceiveAsync(TimeSpan.FromSeconds(5), timeout.Token));
-            Assert.Equal(legacy.Id, old.Id);
-            Assert.Equal(parent!.Id, old.Header.TraceParent?.Value);
+            var old = await Assert.That(await reader.ReceiveAsync(TimeSpan.FromSeconds(5), timeout.Token)).HasSingleItem();
+            await Assert.That(old.Id).IsEqualTo(legacy.Id);
+            await Assert.That(old.Header.TraceParent?.Value).IsEqualTo(parent!.Id);
             await reader.AcknowledgeAsync(old, timeout.Token);
 
             var publication = new SqsPublication(url, findQueueBy: QueueFindBy.Url) { Topic = topic, RequestType = typeof(MyDeferredCommand), WireMapping = mapping };
@@ -108,24 +107,24 @@ public class SqsOutboxWireTraceTests
             var id = await processor.DepositPostAsync(order, context, cancellationToken: timeout.Token);
             var storedBody = (await outbox.GetAsync(id, context)).Body.Value;
             await processor.ClearOutboxAsync([id], context, cancellationToken: timeout.Token);
-            var packet = Assert.Single((await sqs.ReceiveMessageAsync(new ReceiveMessageRequest
+            var packet = await Assert.That((await sqs.ReceiveMessageAsync(new ReceiveMessageRequest
             {
                 QueueUrl = queue.QueueUrl, MessageAttributeNames = ["All"], WaitTimeSeconds = 5
-            }, timeout.Token)).Messages);
+            }, timeout.Token)).Messages).HasSingleItem();
 
             //Assert
-            Assert.NotNull(dispatch);
-            Assert.Equal(ActivityKind.Producer, dispatch.Kind);
-            Assert.NotEqual(parent.Id, dispatch.Id);
-            Assert.Equal(dispatch.Id, packet.MessageAttributes[ALIAS].StringValue);
+            await Assert.That(dispatch).IsNotNull();
+            await Assert.That(dispatch.Kind).IsEqualTo(ActivityKind.Producer);
+            await Assert.That(dispatch.Id).IsNotEqualTo(parent.Id);
+            await Assert.That(packet.MessageAttributes[ALIAS].StringValue).IsEqualTo(dispatch.Id);
             using var payload = JsonDocument.Parse(packet.Body);
-            Assert.Equal(id.Value, payload.RootElement.GetProperty("orderId").GetString());
-            Assert.DoesNotContain("orderId", storedBody);
-            Assert.Equal(storedBody, (await outbox.GetAsync(id, context)).Body.Value);
+            await Assert.That(payload.RootElement.GetProperty("orderId").GetString()).IsEqualTo(id.Value);
+            await Assert.That(storedBody).DoesNotContain("orderId");
+            await Assert.That((await outbox.GetAsync(id, context)).Body.Value).IsEqualTo(storedBody);
             await sqs.ChangeMessageVisibilityAsync(queue.QueueUrl, packet.ReceiptHandle, 0, timeout.Token);
-            var mapped = Assert.Single(await reader.ReceiveAsync(TimeSpan.FromSeconds(10), timeout.Token));
-            Assert.Equal(id, mapped.Id);
-            Assert.Equal(dispatch.Id, mapped.Header.TraceParent?.Value);
+            var mapped = await Assert.That(await reader.ReceiveAsync(TimeSpan.FromSeconds(10), timeout.Token)).HasSingleItem();
+            await Assert.That(mapped.Id).IsEqualTo(id);
+            await Assert.That(mapped.Header.TraceParent?.Value).IsEqualTo(dispatch.Id);
             await reader.AcknowledgeAsync(mapped, timeout.Token);
         }
         finally

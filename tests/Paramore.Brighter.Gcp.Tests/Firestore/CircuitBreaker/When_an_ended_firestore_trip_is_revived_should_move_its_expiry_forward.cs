@@ -26,23 +26,24 @@ using System;
 using System.Threading.Tasks;
 using Google.Cloud.Firestore.V1;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 using Timestamp = Google.Protobuf.WellKnownTypes.Timestamp;
 
 namespace Paramore.Brighter.Gcp.Tests.Firestore.CircuitBreaker;
 
-[Trait("Category", "Firestore")]
-public class FirestoreReviveExpiryTests : IAsyncLifetime
+[Property("Category", "Firestore")]
+public class FirestoreReviveExpiryTests
 {
     private static readonly TimeSpan s_tripTime = TimeSpan.FromMinutes(10);
 
     private readonly FirestoreTrippedTopicStoreProvider _provider = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_an_ended_firestore_trip_is_revived_should_move_its_expiry_forward()
     {
         // Arrange
@@ -55,15 +56,15 @@ public class FirestoreReviveExpiryTests : IAsyncLifetime
         var store = _provider.CreateStoreWithTtl(TimeSpan.FromDays(7));
         await store.WriteAsync([new TopicTrip(new RoutingKey(topic), t1)]);
         var ended = await store.EndExpiredAsync(new TripWindow(now + TimeSpan.FromHours(1), s_tripTime));
-        Assert.Equal(topic, Assert.Single(ended).Topic.Value);
+        await Assert.That((await Assert.That(ended).HasSingleItem()).Topic.Value).IsEqualTo(topic);
 
         // Act
         await store.WriteAsync([new TopicTrip(new RoutingKey(topic), t3)]);
 
         // Assert
         var document = await _provider.ReadDocumentAsync(documentId);
-        Assert.True(document.Fields.TryGetValue("Ttl", out var ttl));
-        Assert.Equal(Value.ValueTypeOneofCase.TimestampValue, ttl!.ValueTypeCase);
-        Assert.Equal(Timestamp.FromDateTimeOffset(expected), ttl.TimestampValue);
+        await Assert.That(document.Fields.TryGetValue("Ttl", out var ttl)).IsTrue();
+        await Assert.That(ttl!.ValueTypeCase).IsEqualTo(Value.ValueTypeOneofCase.TimestampValue);
+        await Assert.That(ttl.TimestampValue).IsEqualTo(Timestamp.FromDateTimeOffset(expected));
     }
 }

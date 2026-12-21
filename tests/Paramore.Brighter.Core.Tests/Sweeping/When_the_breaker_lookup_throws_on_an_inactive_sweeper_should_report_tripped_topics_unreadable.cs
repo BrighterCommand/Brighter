@@ -38,15 +38,16 @@ using Paramore.Brighter.Core.Tests.Sweeping.TestDoubles;
 using Paramore.Brighter.Observability;
 using Paramore.Brighter.Outbox.Hosting;
 using Paramore.Brighter.Outbox.Hosting.HealthChecks;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Sweeping;
 
+[NotInParallel]
 public class BreakerLookupThrowsOnInactiveSweeperTests
 {
     private const string TrippedTopics = "paramore.brighter.outbox_sweeper.tripped_topics";
 
-    [Fact]
+    [Test]
     public async Task When_the_breaker_lookup_throws_on_an_inactive_sweeper_should_report_tripped_topics_unreadable()
     {
         //Arrange
@@ -56,22 +57,22 @@ public class BreakerLookupThrowsOnInactiveSweeperTests
 
         //Act
         HealthCheckResult result = default;
-        var exception = await Record.ExceptionAsync(async () => result = await check.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None));
+        var exception = await TestExceptionRecorder.CaptureAsync(async () => result = await check.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None));
 
         //Assert
-        Assert.Null(exception);
-        Assert.False(state.Read().IsActive);
-        Assert.False(state.Read().IsStopped);
-        Assert.Equal(HealthStatus.Degraded, result.Status);
-        Assert.Equal(RemedyCheckConvention.Name(RemedyKind.Investigate), result.Data[RemedyCheckConvention.RemedyKindKey]);
-        Assert.Equal(new[] { "tripped_topics_unreadable" }, Assert.IsType<string[]>(result.Data[RemedyCheckConvention.ConditionsKey]));
-        var logged = Assert.Single(CapturingLogSink.Instance.Find(typeof(OutboxSweeperInvestigateHealthCheck).FullName!, marker));
-        Assert.Equal(Serilog.Events.LogEventLevel.Error, logged.Level);
-        Assert.IsType<InvalidOperationException>(logged.Exception);
+        await Assert.That(exception).IsNull();
+        await Assert.That(state.Read().IsActive).IsFalse();
+        await Assert.That(state.Read().IsStopped).IsFalse();
+        await Assert.That(result.Status).IsEqualTo(HealthStatus.Degraded);
+        await Assert.That(result.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
+        await Assert.That(await Assert.That(result.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>()).IsEquivalentTo(new[] { "tripped_topics_unreadable" }, CollectionOrdering.Matching);
+        var logged = await Assert.That(CapturingLogSink.Instance.Find(typeof(OutboxSweeperInvestigateHealthCheck).FullName!, marker)).HasSingleItem();
+        await Assert.That(logged.Level).IsEqualTo(Serilog.Events.LogEventLevel.Error);
+        await Assert.That(logged.Exception).IsTypeOf<InvalidOperationException>();
     }
 
-    [Fact]
-    public void When_the_breaker_lookup_throws_on_an_inactive_sweeper_should_record_zero_and_log_the_gauge_fault_once()
+    [Test]
+    public async Task When_the_breaker_lookup_throws_on_an_inactive_sweeper_should_record_zero_and_log_the_gauge_fault_once()
     {
         //Arrange
         var marker = $"inactive-lookup-gauge-{Guid.NewGuid():N}";
@@ -81,13 +82,13 @@ public class BreakerLookupThrowsOnInactiveSweeperTests
         var values = Observe(state, () => throw new InvalidOperationException(marker), out var recordException);
 
         //Assert
-        Assert.Null(recordException);
-        Assert.Equal([0L], values);
-        var logged = Assert.Single(CapturingLogSink.Instance.Find(typeof(SweeperMeter).FullName!, marker));
-        Assert.Equal(Serilog.Events.LogEventLevel.Warning, logged.Level);
+        await Assert.That(recordException).IsNull();
+        await Assert.That(values).IsEquivalentTo([0L], CollectionOrdering.Matching);
+        var logged = await Assert.That(CapturingLogSink.Instance.Find(typeof(SweeperMeter).FullName!, marker)).HasSingleItem();
+        await Assert.That(logged.Level).IsEqualTo(Serilog.Events.LogEventLevel.Warning);
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_breaker_lookup_throws_on_a_stopped_sweeper_should_report_healthy_without_calling_the_lookup()
     {
         //Arrange
@@ -104,9 +105,9 @@ public class BreakerLookupThrowsOnInactiveSweeperTests
         var result = await check.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
 
         //Assert
-        Assert.True(state.Read().IsStopped);
-        Assert.Equal(0, calls);
-        Assert.Equal(HealthStatus.Healthy, result.Status);
+        await Assert.That(state.Read().IsStopped).IsTrue();
+        await Assert.That(calls).IsEqualTo(0);
+        await Assert.That(result.Status).IsEqualTo(HealthStatus.Healthy);
     }
 
     private static OutboxSweeperState InactiveState()
@@ -132,7 +133,7 @@ public class BreakerLookupThrowsOnInactiveSweeperTests
         listener.SetMeasurementEventCallback<long>((_, value, _, _) => values.Add(value));
         listener.Start();
 
-        recordException = Record.Exception(listener.RecordObservableInstruments);
+        recordException = TestExceptionRecorder.Capture(listener.RecordObservableInstruments);
 
         GC.KeepAlive(meter);
         return values;

@@ -35,16 +35,15 @@ using MongoDB.Driver.Core.Events;
 using Paramore.Brighter.MongoDb.Tests.TestDoubles;
 using Paramore.Brighter.Observability;
 using Paramore.Brighter.Outbox.MongoDb;
-using Xunit;
 
 namespace Paramore.Brighter.MongoDb.Tests.Outbox;
 
-[Trait("Category", "MongoDB")]
+[Property("Category", "MongoDB")]
 public class MongoWriteCancellationTracingTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     public async Task When_cancelling_a_mongo_write_should_export_a_cancelled_database_span(bool bulk)
     {
         // Arrange
@@ -91,15 +90,15 @@ public class MongoWriteCancellationTracingTests
                 : outbox.AddAsync(message, context, cancellationToken: caller.Token);
             await insertStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
             caller.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => write.WaitAsync(TimeSpan.FromSeconds(10)));
+            await Assert.That(() => write.WaitAsync(TimeSpan.FromSeconds(10))).Throws<OperationCanceledException>();
 
             // Assert
-            var span = Assert.Single(spans);
-            Assert.Equal(ActivityKind.Client, span.Kind);
-            Assert.Equal(ActivityStatusCode.Unset, span.Status);
-            Assert.Single(span.Events, e => e.Name == "paramore.brighter.cancelled");
-            Assert.DoesNotContain(span.Events, e => e.Name == "exception");
-            Assert.Null(span.GetTagItem("error.type"));
+            var span = await Assert.That(spans).HasSingleItem();
+            await Assert.That(span.Kind).IsEqualTo(ActivityKind.Client);
+            await Assert.That(span.Status).IsEqualTo(ActivityStatusCode.Unset);
+            await Assert.That(System.Linq.Enumerable.Where(span.Events, e => e.Name == "paramore.brighter.cancelled")).HasSingleItem();
+            await Assert.That(System.Linq.Enumerable.Any(span.Events, e => e.Name == "exception")).IsFalse();
+            await Assert.That(span.GetTagItem("error.type")).IsNull();
         }
         finally
         {

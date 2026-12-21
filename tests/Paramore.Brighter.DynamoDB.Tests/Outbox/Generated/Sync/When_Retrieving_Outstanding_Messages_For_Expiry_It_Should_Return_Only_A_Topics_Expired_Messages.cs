@@ -29,15 +29,15 @@ THE SOFTWARE. */
 
 #nullable enable
 
-using Xunit;
 using System;
+using TUnit.Assertions.Enums;
 using System.Collections.Generic;
 using System.Linq;
 
 namespace Paramore.Brighter.DynamoDB.Tests.Outbox.Sync;
 
-[Trait("Category", "DynamoDB")]
-[Collection("DynamoDBOutbox")]
+[Property("Category", "DynamoDB")]
+[NotInParallel("DynamoDBOutbox")]
 public class WhenRetrievingOutstandingMessagesForExpiryItShouldReturnOnlyATopicsExpiredMessages : IDisposable
 {
     private const string PARTITION_KEY_ON_SHARD_MINUS_TWO = "partition-19";
@@ -52,12 +52,12 @@ public class WhenRetrievingOutstandingMessagesForExpiryItShouldReturnOnlyATopics
         _outboxProvider.CreateStore();
     }
 
-    [Fact]
-    public void When_Retrieving_Outstanding_Messages_For_Expiry_It_Should_Return_Only_A_Topics_Expired_Messages()
+    [Test]
+    public async Task When_Retrieving_Outstanding_Messages_For_Expiry_It_Should_Return_Only_A_Topics_Expired_Messages()
     {
-        OnlyTheTopicsOutstandingExpiredMessagesAreReturned();
-        AHugeAgeGivesAnEmptyPage();
-        TwoTopicsUnderTheKeyAreRejected();
+        await OnlyTheTopicsOutstandingExpiredMessagesAreReturned();
+        await AHugeAgeGivesAnEmptyPage();
+        await TwoTopicsUnderTheKeyAreRejected();
     }
 
     public void Dispose()
@@ -65,7 +65,7 @@ public class WhenRetrievingOutstandingMessagesForExpiryItShouldReturnOnlyATopics
         _outboxProvider.DeleteStore(_createdMessages);
     }
 
-    private void OnlyTheTopicsOutstandingExpiredMessagesAreReturned()
+    private async Task OnlyTheTopicsOutstandingExpiredMessagesAreReturned()
     {
         //Arrange
         var topic = NewTopic();
@@ -100,10 +100,10 @@ public class WhenRetrievingOutstandingMessagesForExpiryItShouldReturnOnlyATopics
             .ToArray();
 
         //Assert
-        Assert.Equal(expectedIds, page);
+        await Assert.That(page).IsEquivalentTo(expectedIds, CollectionOrdering.Matching);
     }
 
-    private void AHugeAgeGivesAnEmptyPage()
+    private async Task AHugeAgeGivesAnEmptyPage()
     {
         //Arrange
         var topic = NewTopic();
@@ -117,11 +117,11 @@ public class WhenRetrievingOutstandingMessagesForExpiryItShouldReturnOnlyATopics
             .OutstandingMessages(TimeSpan.Zero, _context, args: OnlyExpired(topic, (topic, TimeSpan.FromDays(365 * 1000))));
 
         //Assert
-        Assert.Empty(pageForTheLargestAge);
-        Assert.Empty(pageForAThousandYears);
+        await Assert.That(pageForTheLargestAge).IsEmpty();
+        await Assert.That(pageForAThousandYears).IsEmpty();
     }
 
-    private void TwoTopicsUnderTheKeyAreRejected()
+    private async Task TwoTopicsUnderTheKeyAreRejected()
     {
         //Arrange
         var topic = NewTopic();
@@ -130,10 +130,10 @@ public class WhenRetrievingOutstandingMessagesForExpiryItShouldReturnOnlyATopics
         var twoTopics = OnlyExpired(topic, (topic, TimeSpan.FromMinutes(10)), (otherTopic, TimeSpan.FromMinutes(20)));
 
         //Act
-        var exception = Record.Exception(() => outbox.OutstandingMessages(TimeSpan.Zero, _context, args: twoTopics).ToArray());
+        var exception = TestExceptionRecorder.Capture(() => outbox.OutstandingMessages(TimeSpan.Zero, _context, args: twoTopics).ToArray());
 
         //Assert
-        Assert.IsType<ArgumentException>(exception);
+        await Assert.That(exception).IsTypeOf<ArgumentException>();
     }
 
     private static RoutingKey NewTopic() => new($"max-age-{Uuid.New():N}");

@@ -27,12 +27,11 @@ using System.Linq;
 using System.Threading.Tasks;
 using Paramore.Brighter.Base.Test.CircuitBreaker;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.Gcp.Tests.Firestore.CircuitBreaker;
 
-[Trait("Category", "Firestore")]
-public class FirestoreEndExpiredBatchingTests : IAsyncLifetime
+[Property("Category", "Firestore")]
+public class FirestoreEndExpiredBatchingTests
 {
     private const int TopicCount = 501;
     private static readonly DateTimeOffset s_now = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
@@ -40,11 +39,13 @@ public class FirestoreEndExpiredBatchingTests : IAsyncLifetime
 
     private readonly FirestoreTrippedTopicStoreProvider _provider = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_501_firestore_trips_have_expired_should_end_them_in_two_transactions()
     {
         // Arrange
@@ -64,14 +65,14 @@ public class FirestoreEndExpiredBatchingTests : IAsyncLifetime
         var ended = await store.EndExpiredAsync(new TripWindow(s_now, s_tripTime));
 
         // Assert
-        Assert.Equal(TopicCount, ended.Count);
-        Assert.Equal(1 + 3 * 2, counter.Count);
+        await Assert.That(ended.Count).IsEqualTo(TopicCount);
+        await Assert.That(counter.Count).IsEqualTo(1 + 3 * 2);
         var stillUnmarked = await seeder.ReadLiveAsync(new TripWindow(s_now - TimeSpan.FromDays(1), s_tripTime));
-        Assert.Empty(stillUnmarked);
-        Assert.Equal(TopicCount, await _provider.CountRowsAsync());
+        await Assert.That(stillUnmarked).IsEmpty();
+        await Assert.That(await _provider.CountRowsAsync()).IsEqualTo(TopicCount);
     }
 
-    [Fact]
+    [Test]
     public async Task When_no_firestore_trip_has_expired_should_cost_one_rpc()
     {
         // Arrange
@@ -86,7 +87,7 @@ public class FirestoreEndExpiredBatchingTests : IAsyncLifetime
         var ended = await store.EndExpiredAsync(new TripWindow(s_now, s_tripTime));
 
         // Assert
-        Assert.Empty(ended);
-        Assert.Equal(1, counter.Count);
+        await Assert.That(ended).IsEmpty();
+        await Assert.That(counter.Count).IsEqualTo(1);
     }
 }

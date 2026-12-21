@@ -31,14 +31,14 @@ using System.Linq;
 using System.Threading.Tasks;
 using Paramore.Brighter.MSSQL.Tests.TestDoubles;
 using Paramore.Brighter.Outbox.MsSql;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.MSSQL.Tests.Outbox;
 
-[Trait("Category", "MSSQL")]
+[Property("Category", "MSSQL")]
 public class MsSqlExpiryExactTopicTests
 {
-    [Fact]
+    [Test]
     public async Task When_mssql_reads_only_a_topics_expired_messages_should_match_the_topic_exactly()
     {
         //Arrange
@@ -60,7 +60,7 @@ public class MsSqlExpiryExactTopicTests
         var page = await outbox.OutstandingMessagesAsync(TimeSpan.Zero, context, args: args);
 
         //Assert
-        Assert.Equal([expiredOnOrders.Id], page.Select(message => message.Id));
+        await Assert.That(page.Select(message => message.Id)).IsEquivalentTo([expiredOnOrders.Id], CollectionOrdering.Matching);
     }
 
     private static Message ExpiredMessage(string topic) => new(

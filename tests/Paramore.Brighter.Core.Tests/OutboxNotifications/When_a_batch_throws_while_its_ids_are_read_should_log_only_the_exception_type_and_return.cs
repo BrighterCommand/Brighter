@@ -8,11 +8,11 @@ using Paramore.Brighter.Core.Tests.Observability.StaleMessages.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
-[Collection(StaleMessageLoggingCollection.Name)]
+[NotInParallel]
+[ClassDataSource<StaleMessageLoggingFixture>(Shared = SharedType.PerTestSession)]
 public class BatchIdsFaultLoggingNotificationTests
 {
     private const string Body = "{\"card\":\"4111-1111-1111-1111\"}";
@@ -24,7 +24,7 @@ public class BatchIdsFaultLoggingNotificationTests
         _logs = fixture.Logs;
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_batch_throws_while_its_ids_are_read_should_log_only_the_exception_type_and_return()
     {
         //Arrange
@@ -67,20 +67,16 @@ public class BatchIdsFaultLoggingNotificationTests
         timeProvider.Advance(TimeSpan.FromSeconds(1));
 
         //Act
-        var exception = await Record.ExceptionAsync(
+        var exception = await TestExceptionRecorder.CaptureAsync(
             () => mediator.ClearOutstandingFromOutboxAsync(1, TimeSpan.Zero, true, context));
 
         //Assert
-        Assert.Null(exception);
-        Assert.Contains("TripTopic(orders)", breaker.Calls);
-        var fault = Assert.Single(
-            _logs.Entries,
-            entry => entry.Category == MediatorCategory
-                     && entry.Message.Contains("failed to raise notifications for a batch"));
-        Assert.Equal(
-            "Outbox notification channel for topic 'orders' and type '' failed to raise notifications for a batch: System.InvalidOperationException",
-            fault.Message);
-        Assert.Null(fault.Exception);
-        Assert.DoesNotContain(Body, fault.Message);
+        await Assert.That(exception).IsNull();
+        await Assert.That(breaker.Calls).Contains("TripTopic(orders)");
+        var fault = await Assert.That(_logs.Entries.Where(entry => entry.Category == MediatorCategory
+                     && entry.Message.Contains("failed to raise notifications for a batch"))).HasSingleItem();
+        await Assert.That(fault.Message).IsEqualTo("Outbox notification channel for topic 'orders' and type '' failed to raise notifications for a batch: System.InvalidOperationException");
+        await Assert.That(fault.Exception).IsNull();
+        await Assert.That(fault.Message).DoesNotContain(Body);
     }
 }

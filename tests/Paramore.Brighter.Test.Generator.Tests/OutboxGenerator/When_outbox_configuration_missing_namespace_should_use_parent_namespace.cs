@@ -1,9 +1,8 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Test.Generator.Configuration;
-using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.OutboxGenerator;
 
@@ -21,7 +20,7 @@ public class WhenOutboxConfigurationMissingNamespaceShouldUseParentNamespace : I
         _logger = factory.CreateLogger<Generators.OutboxGenerator>();
     }
 
-    [Fact]
+    [Test]
     public async Task When_outbox_configuration_missing_namespace_should_use_parent_namespace()
     {
         // Arrange
@@ -45,7 +44,7 @@ public class WhenOutboxConfigurationMissingNamespaceShouldUseParentNamespace : I
         // Assert
         var generated = ReadGeneratedSyncStoredMessageTest();
         // The whole line: a prefix such as "namespace MyApp.Tests.Outbox" would also match MyApp.Tests.OutboxAnythingElse
-        Assert.Contains("namespace MyApp.Tests.OutboxSqlServer.Sync;", generated);
+        await Assert.That(generated).Contains("namespace MyApp.Tests.OutboxSqlServer.Sync;");
     }
 
     // The generator does not write per-render values back onto the configuration, so assert on a

@@ -173,7 +173,7 @@ public static class PumpCoverageAudit
         behaviour.FileNameFragments.All(fragment =>
             testFileName.Contains(fragment, StringComparison.OrdinalIgnoreCase));
 
-    // xUnit's Assert is the only assertion form this repository uses.
+    // TUnit's Assert is the only assertion form this repository uses.
     private static bool Asserts(string testFile) =>
         File.ReadAllText(testFile).Contains("Assert.", StringComparison.Ordinal);
 

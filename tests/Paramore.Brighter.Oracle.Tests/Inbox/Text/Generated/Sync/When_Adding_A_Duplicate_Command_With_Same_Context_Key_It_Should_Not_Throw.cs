@@ -4,12 +4,11 @@
 
 using System;
 using Paramore.Brighter.Base.Test.Requests;
-using Xunit;
 
 namespace Paramore.Brighter.Oracle.Tests.Inbox.Text.Sync;
 
-[Trait("Category", "Oracle")]
-[Collection("OracleTextInbox")]
+[Property("Category", "Oracle")]
+[NotInParallel("OracleTextInbox")]
 public class WhenAddingADuplicateCommandWithSameContextKeyItShouldNotThrow : IDisposable
 {
     private readonly IAmAnInboxProviderSync _inboxProvider;
@@ -20,8 +19,8 @@ public class WhenAddingADuplicateCommandWithSameContextKeyItShouldNotThrow : IDi
         _inboxProvider.CreateStore();
     }
 
-    [Fact]
-    public void When_Adding_A_Duplicate_Command_With_Same_Context_Key_It_Should_Not_Throw()
+    [Test]
+    public async Task When_Adding_A_Duplicate_Command_With_Same_Context_Key_It_Should_Not_Throw()
     {
         // Arrange
         var contextKey = Uuid.NewAsString();
@@ -34,7 +33,7 @@ public class WhenAddingADuplicateCommandWithSameContextKeyItShouldNotThrow : IDi
 
         // Assert
         var exists = inbox.Exists<MyCommand>(command.Id, contextKey, null);
-        Assert.True(exists, $"A command with '{command.Id.Value}' Id should exist");
+        await Assert.That(exists).IsTrue().Because($"A command with '{command.Id.Value}' Id should exist");
     }
 
     public void Dispose()

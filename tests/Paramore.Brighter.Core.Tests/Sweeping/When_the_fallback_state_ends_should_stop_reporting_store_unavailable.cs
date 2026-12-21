@@ -34,13 +34,12 @@ using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Paramore.Brighter.Observability;
 using Paramore.Brighter.Outbox.Hosting;
 using Paramore.Brighter.Outbox.Hosting.HealthChecks;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Sweeping;
 
 public class FallbackStateEndsTests
 {
-    [Fact]
+    [Test]
     public async Task When_the_fallback_state_ends_should_stop_reporting_store_unavailable()
     {
         //Arrange
@@ -57,12 +56,12 @@ public class FallbackStateEndsTests
         var result = await check.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
 
         //Assert
-        Assert.Contains("tripped_topics_store_unavailable", Assert.IsType<string[]>(whileFailing.Data[RemedyCheckConvention.ConditionsKey]));
-        Assert.False(result.Data.ContainsKey("tripped_topics_store_unavailable"));
-        Assert.Equal(HealthStatus.Healthy, result.Status);
+        await Assert.That(await Assert.That(whileFailing.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>()).Contains("tripped_topics_store_unavailable");
+        await Assert.That(result.Data.ContainsKey("tripped_topics_store_unavailable")).IsFalse();
+        await Assert.That(result.Status).IsEqualTo(HealthStatus.Healthy);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_shared_breaker_has_not_yet_read_should_not_report_store_unavailable()
     {
         //Arrange
@@ -74,8 +73,8 @@ public class FallbackStateEndsTests
         var result = await check.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
 
         //Assert
-        Assert.Equal(HealthStatus.Healthy, result.Status);
-        Assert.False(result.Data.ContainsKey("tripped_topics_store_unavailable"));
+        await Assert.That(result.Status).IsEqualTo(HealthStatus.Healthy);
+        await Assert.That(result.Data.ContainsKey("tripped_topics_store_unavailable")).IsFalse();
     }
 
     private static OutboxSweeperState RunningState()

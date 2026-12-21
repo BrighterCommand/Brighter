@@ -29,14 +29,13 @@ using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
 
 public class ExhaustedKeyStoreRetriesTests
 {
-    [Fact]
-    public void When_the_key_store_keeps_failing_should_throw_after_the_retries()
+    [Test]
+    public async Task When_the_key_store_keeps_failing_should_throw_after_the_retries()
     {
         //Arrange
         var keyStore = new ThrowingUnwrapKeyStore(new InMemoryKeyStore(), () => new TimeoutException("The key store timed out"));
@@ -46,15 +45,15 @@ public class ExhaustedKeyStoreRetriesTests
         var encrypted = transformer.Wrap(CreateMessage(), new Publication());
 
         //Act
-        var exception = Record.Exception(() => transformer.Unwrap(encrypted));
+        var exception = TestExceptionRecorder.Capture(() => transformer.Unwrap(encrypted));
 
         //Assert
-        Assert.IsType<TimeoutException>(exception);
-        Assert.Equal(4, keyStore.UnwrapDataKeyCalls);
+        await Assert.That(exception).IsTypeOf<TimeoutException>();
+        await Assert.That(keyStore.UnwrapDataKeyCalls).IsEqualTo(4);
     }
 
-    [Fact]
-    public void When_the_key_store_times_out_with_a_canceled_task_should_retry()
+    [Test]
+    public async Task When_the_key_store_times_out_with_a_canceled_task_should_retry()
     {
         //Arrange - HttpClient reports a timeout as a TaskCanceledException, with no cancellation from the caller
         var keyStore = new ThrowingUnwrapKeyStore(new InMemoryKeyStore(), () => new TaskCanceledException("The request timed out"));
@@ -64,11 +63,11 @@ public class ExhaustedKeyStoreRetriesTests
         var encrypted = transformer.Wrap(CreateMessage(), new Publication());
 
         //Act
-        var exception = Record.Exception(() => transformer.Unwrap(encrypted));
+        var exception = TestExceptionRecorder.Capture(() => transformer.Unwrap(encrypted));
 
         //Assert
-        Assert.IsType<TaskCanceledException>(exception);
-        Assert.Equal(4, keyStore.UnwrapDataKeyCalls);
+        await Assert.That(exception).IsTypeOf<TaskCanceledException>();
+        await Assert.That(keyStore.UnwrapDataKeyCalls).IsEqualTo(4);
     }
 
     private static Message CreateMessage() => new(

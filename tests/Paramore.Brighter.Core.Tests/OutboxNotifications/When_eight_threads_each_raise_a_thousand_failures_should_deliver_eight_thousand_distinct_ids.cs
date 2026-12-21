@@ -7,13 +7,12 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class ConcurrentRaisingNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_eight_threads_each_raise_a_thousand_failures_should_deliver_eight_thousand_distinct_ids()
     {
         //Arrange
@@ -61,7 +60,7 @@ public class ConcurrentRaisingNotificationTests
         notifications.Dispose();
 
         //Assert
-        Assert.True(allFinished);
+        await Assert.That(allFinished).IsTrue();
         var channel = notifications.LookupBy(orders);
         var received = new List<OutboxNotification>();
         var stream = channel.ReadAllAsync().GetAsyncEnumerator();
@@ -69,8 +68,8 @@ public class ConcurrentRaisingNotificationTests
         {
             received.Add(stream.Current);
         }
-        Assert.Equal(8_000, received.Select(notification => notification.MessageId).Distinct().Count());
-        Assert.Equal(8_000, received.Count);
-        Assert.Equal(0, channel.DroppedCount);
+        await Assert.That(received.Select(notification => notification.MessageId).Distinct().Count()).IsEqualTo(8_000);
+        await Assert.That(received.Count).IsEqualTo(8_000);
+        await Assert.That(channel.DroppedCount).IsEqualTo(0);
     }
 }

@@ -7,13 +7,12 @@ using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverRacingSweepNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_the_archiver_moves_a_message_while_its_send_waits_should_raise_expired_then_mark_dispatched_failed()
     {
         //Arrange
@@ -67,11 +66,11 @@ public class ArchiverRacingSweepNotificationTests
 
         //Assert
         var received = await subscriber.ReceivedWhenClosedAsync();
-        Assert.Equal(2, received.Count);
-        Assert.Equal(OutboxNotificationKind.Expired, received[0].Kind);
-        Assert.Equal(new Id("m1"), received[0].MessageId);
-        Assert.Equal(OutboxNotificationKind.MarkDispatchedFailed, received[1].Kind);
-        Assert.Equal(new Id("m1"), received[1].MessageId);
-        Assert.Equal(1, producer.SendCount);
+        await Assert.That(received.Count).IsEqualTo(2);
+        await Assert.That(received[0].Kind).IsEqualTo(OutboxNotificationKind.Expired);
+        await Assert.That(received[0].MessageId).IsEqualTo(new Id("m1"));
+        await Assert.That(received[1].Kind).IsEqualTo(OutboxNotificationKind.MarkDispatchedFailed);
+        await Assert.That(received[1].MessageId).IsEqualTo(new Id("m1"));
+        await Assert.That(producer.SendCount).IsEqualTo(1);
     }
 }

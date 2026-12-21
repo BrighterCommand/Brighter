@@ -38,10 +38,10 @@ using OpenTelemetry.Trace;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.Observability.TestDoubles;
 using Paramore.Brighter.Observability;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
+[NotInParallel]
 public class DistributedBreakerCooldownDurationSpanTests
 {
     private static readonly DateTimeOffset s_start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
@@ -66,7 +66,7 @@ public class DistributedBreakerCooldownDurationSpanTests
         throw new TimeoutException("No circuit breaker span was exported");
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_distributed_breaker_announces_a_trip_should_tag_the_span_with_the_cooldown_duration()
     {
         // Arrange
@@ -87,15 +87,15 @@ public class DistributedBreakerCooldownDurationSpanTests
         var span = await WaitForSpanAsync(provider, activities);
 
         // Assert
-        Assert.Equal($"{_orders} {CircuitBreakerSpanOperation.Trip.ToSpanName()}", span.DisplayName);
-        Assert.Contains(span.TagObjects, t =>
+        await Assert.That(span.DisplayName).IsEqualTo($"{_orders} {CircuitBreakerSpanOperation.Trip.ToSpanName()}");
+        await Assert.That(span.TagObjects).Contains(t =>
             t.Key == BrighterSemanticConventions.CircuitBreakerCooldownDuration && (double)t.Value! == s_cooldown.TotalSeconds);
-        Assert.Contains(span.TagObjects, t =>
+        await Assert.That(span.TagObjects).Contains(t =>
             t.Key == BrighterSemanticConventions.CircuitBreakerCooldownCount && (int)t.Value! == 0);
     }
 
-    [Fact]
-    public void When_an_in_memory_breaker_trips_should_not_tag_the_span_with_a_cooldown_duration()
+    [Test]
+    public async Task When_an_in_memory_breaker_trips_should_not_tag_the_span_with_a_cooldown_duration()
     {
         // Arrange
         var activities = new List<Activity>();
@@ -111,12 +111,12 @@ public class DistributedBreakerCooldownDurationSpanTests
         provider.ForceFlush();
 
         // Assert
-        var span = Assert.Single(activities);
-        Assert.DoesNotContain(span.TagObjects, t => t.Key == BrighterSemanticConventions.CircuitBreakerCooldownDuration);
-        Assert.Contains(span.TagObjects, t => t.Key == BrighterSemanticConventions.CircuitBreakerCooldownCount && (int)t.Value! == 4);
+        var span = await Assert.That(activities).HasSingleItem();
+        await Assert.That(span.TagObjects).DoesNotContain(t => t.Key == BrighterSemanticConventions.CircuitBreakerCooldownDuration);
+        await Assert.That(span.TagObjects).Contains(t => t.Key == BrighterSemanticConventions.CircuitBreakerCooldownCount && (int)t.Value! == 4);
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_distributed_breaker_announces_a_trip_should_keep_the_trips_counter_attributes_unchanged()
     {
         // Arrange
@@ -159,12 +159,13 @@ public class DistributedBreakerCooldownDurationSpanTests
         await WaitForSpanAsync(provider, activities);
 
         // Assert
-        string[] keys;
+        string[][] recorded;
         lock (recordedTags)
-            keys = Assert.Single(recordedTags);
-        Assert.Contains(BrighterSemanticConventions.Operation, keys);
-        Assert.Contains(BrighterSemanticConventions.CircuitBreakerTopic, keys);
-        Assert.DoesNotContain(BrighterSemanticConventions.CircuitBreakerCooldownDuration, keys);
-        Assert.DoesNotContain(BrighterSemanticConventions.CircuitBreakerCooldownCount, keys);
+            recorded = recordedTags.ToArray();
+        var keys = await Assert.That(recorded).HasSingleItem();
+        await Assert.That(keys).Contains(BrighterSemanticConventions.Operation);
+        await Assert.That(keys).Contains(BrighterSemanticConventions.CircuitBreakerTopic);
+        await Assert.That(keys).DoesNotContain(BrighterSemanticConventions.CircuitBreakerCooldownDuration);
+        await Assert.That(keys).DoesNotContain(BrighterSemanticConventions.CircuitBreakerCooldownCount);
     }
 }

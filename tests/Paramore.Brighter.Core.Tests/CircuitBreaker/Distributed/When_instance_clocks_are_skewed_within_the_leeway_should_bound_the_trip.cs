@@ -28,7 +28,6 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -39,9 +38,9 @@ public class ClockSkewLeewayTests
     private static readonly TimeSpan s_skew = TimeSpan.FromSeconds(5);
     private static readonly RoutingKey s_orders = new("orders");
 
-    [Theory]
-    [InlineData(5000)]
-    [InlineData(2500)]
+    [Test]
+    [Arguments(5000)]
+    [Arguments(2500)]
     public async Task When_instance_clocks_differ_by_a_skew_covered_by_the_leeway_should_list_the_topic_until_the_cooldown_and_drop_it_by_the_cooldown_plus_twice_the_skew(int actualDifferenceMilliseconds)
     {
         // Arrange
@@ -74,13 +73,13 @@ public class ClockSkewLeewayTests
         var tripperListsAfterSkew = await tripper.ReadTrippedTopicsAsync();
 
         // Assert
-        Assert.Contains(s_orders, aheadListsBeforeCooldown);
-        Assert.Contains(s_orders, aheadViewBeforeCooldown);
-        Assert.Contains(s_orders, tripperListsBeforeCooldown);
-        Assert.Contains(s_orders, tripperViewBeforeCooldown);
-        Assert.DoesNotContain(s_orders, aheadListsAfterSkew);
-        Assert.DoesNotContain(s_orders, ahead.TrippedTopics);
-        Assert.DoesNotContain(s_orders, tripperListsAfterSkew);
-        Assert.DoesNotContain(s_orders, tripper.TrippedTopics);
+        await Assert.That(aheadListsBeforeCooldown).Contains(s_orders);
+        await Assert.That(aheadViewBeforeCooldown).Contains(s_orders);
+        await Assert.That(tripperListsBeforeCooldown).Contains(s_orders);
+        await Assert.That(tripperViewBeforeCooldown).Contains(s_orders);
+        await Assert.That(aheadListsAfterSkew).DoesNotContain(s_orders);
+        await Assert.That(ahead.TrippedTopics).DoesNotContain(s_orders);
+        await Assert.That(tripperListsAfterSkew).DoesNotContain(s_orders);
+        await Assert.That(tripper.TrippedTopics).DoesNotContain(s_orders);
     }
 }

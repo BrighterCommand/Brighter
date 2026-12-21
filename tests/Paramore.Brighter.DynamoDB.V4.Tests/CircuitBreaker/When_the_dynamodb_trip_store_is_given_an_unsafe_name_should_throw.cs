@@ -27,11 +27,10 @@ using Amazon.DynamoDBv2;
 using Amazon.Runtime;
 using Paramore.Brighter.Base.Test.CircuitBreaker;
 using Paramore.Brighter.Outbox.DynamoDB.V4;
-using Xunit;
 
 namespace Paramore.Brighter.DynamoDB.V4.Tests.CircuitBreaker;
 
-[Trait("Category", "DynamoDB")]
+[Property("Category", "DynamoDB")]
 public class DynamoDbTrippedTopicStoreNameGuardTests
 {
     private readonly TrippedTopicStoreOperationCounter _requests = new();
@@ -45,51 +44,51 @@ public class DynamoDbTrippedTopicStoreNameGuardTests
         return client;
     }
 
-    [Theory]
-    [InlineData("trips; DROP TABLE x")]
-    [InlineData("tr")]
-    public void When_the_dynamodb_trip_store_is_given_an_unsafe_name_should_throw(string tableName)
+    [Test]
+    [Arguments("trips; DROP TABLE x")]
+    [Arguments("tr")]
+    public async Task When_the_dynamodb_trip_store_is_given_an_unsafe_name_should_throw(string tableName)
     {
         // Arrange
         var client = UnreachableClient();
 
         // Act
-        var thrown = Record.Exception(() => new DynamoDbTrippedTopicStore(client, tableName));
+        var thrown = TestExceptionRecorder.Capture(() => new DynamoDbTrippedTopicStore(client, tableName));
 
         // Assert
-        Assert.IsType<ConfigurationException>(thrown);
-        Assert.Equal(0, _requests.Count);
+        await Assert.That(thrown).IsTypeOf<ConfigurationException>();
+        await Assert.That(_requests.Count).IsEqualTo(0);
     }
 
-    [Fact]
-    public void When_the_dynamodb_trip_store_is_given_a_name_of_256_characters_should_throw()
+    [Test]
+    public async Task When_the_dynamodb_trip_store_is_given_a_name_of_256_characters_should_throw()
     {
         // Arrange
         var client = UnreachableClient();
         var tableName = new string('a', 256);
 
         // Act
-        var thrown = Record.Exception(() => new DynamoDbTrippedTopicStore(client, tableName));
+        var thrown = TestExceptionRecorder.Capture(() => new DynamoDbTrippedTopicStore(client, tableName));
 
         // Assert
-        Assert.IsType<ConfigurationException>(thrown);
-        Assert.Equal(0, _requests.Count);
+        await Assert.That(thrown).IsTypeOf<ConfigurationException>();
+        await Assert.That(_requests.Count).IsEqualTo(0);
     }
 
-    [Theory]
-    [InlineData(3)]
-    [InlineData(255)]
-    public void When_the_dynamodb_trip_store_is_given_a_name_at_the_length_limits_should_accept_it(int length)
+    [Test]
+    [Arguments(3)]
+    [Arguments(255)]
+    public async Task When_the_dynamodb_trip_store_is_given_a_name_at_the_length_limits_should_accept_it(int length)
     {
         // Arrange
         var client = UnreachableClient();
         var tableName = new string('a', length);
 
         // Act
-        var thrown = Record.Exception(() => new DynamoDbTrippedTopicStore(client, tableName));
+        var thrown = TestExceptionRecorder.Capture(() => new DynamoDbTrippedTopicStore(client, tableName));
 
         // Assert
-        Assert.Null(thrown);
-        Assert.Equal(0, _requests.Count);
+        await Assert.That(thrown).IsNull();
+        await Assert.That(_requests.Count).IsEqualTo(0);
     }
 }

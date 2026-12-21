@@ -28,14 +28,14 @@ using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
 
 public class FreshNonceTests
 {
-    [Fact]
-    public void When_two_identical_messages_are_encrypted_with_the_same_data_key_should_differ()
+    [Test]
+    public async Task When_two_identical_messages_are_encrypted_with_the_same_data_key_should_differ()
     {
         //Arrange
         var dataKey = Enumerable.Range(1, 32).Select(i => (byte)i).ToArray();
@@ -50,7 +50,7 @@ public class FreshNonceTests
         var second = transformer.Wrap(CreateMessage(), new Publication());
 
         //Assert
-        Assert.NotEqual(first.Body.Memory.ToArray(), second.Body.Memory.ToArray());
+        await Assert.That(second.Body.Memory.ToArray()).IsNotEquivalentTo(first.Body.Memory.ToArray(), CollectionOrdering.Matching);
     }
 
     private static Message CreateMessage() => new(

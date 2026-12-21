@@ -30,24 +30,25 @@ using MongoDB.Driver;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.MongoDb.Tests.TestDoubles;
 using Paramore.Brighter.Outbox.MongoDb;
-using Xunit;
 
 namespace Paramore.Brighter.MongoDb.Tests.CircuitBreaker;
 
-[Trait("Category", "MongoDB")]
-public class When_two_first_mongodb_writes_of_a_topic_race_should_both_succeed : IAsyncLifetime
+[Property("Category", "MongoDB")]
+public class When_two_first_mongodb_writes_of_a_topic_race_should_both_succeed
 {
     private const int Repetitions = 1000;
     private const int PairsInFlight = 50;
 
     private readonly string _collectionName = $"trips_{Guid.NewGuid():N}";
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync() =>
         Const.Client.GetDatabase(Const.DatabaseName).DropCollectionAsync(_collectionName);
 
-    [Fact]
+    [Test]
     public async Task When_two_first_writes_of_a_topic_race_should_both_succeed()
     {
         // Arrange
@@ -74,14 +75,23 @@ public class When_two_first_mongodb_writes_of_a_topic_race_should_both_succeed :
         var live = await storeA.ReadLiveAsync(new TripWindow(later, TimeSpan.FromHours(1)));
 
         // Assert
-        Assert.Equal(Repetitions, racedPairs.Count);
-        Assert.All(racedPairs, pair => Assert.Equal(1, new[] { pair.A, pair.B }.Count(result => result.PriorTripTime is null)));
-        Assert.All(racedPairs, pair => Assert.Equal(later, pair.B.StoredTripTime));
-        Assert.Equal(Repetitions, live.Count(trip => trip.Topic.Value.StartsWith("topic-")));
-        Assert.All(live.Where(trip => trip.Topic.Value.StartsWith("topic-")), trip => Assert.Equal(later, trip.TripTime));
+        await Assert.That(racedPairs.Count).IsEqualTo(Repetitions);
+        foreach (var pair in racedPairs)
+        {
+            await Assert.That(new[] { pair.A, pair.B }.Count(result => result.PriorTripTime is null)).IsEqualTo(1);
+        }
+        foreach (var pair in racedPairs)
+        {
+            await Assert.That(pair.B.StoredTripTime).IsEqualTo(later);
+        }
+        await Assert.That(live.Count(trip => trip.Topic.Value.StartsWith("topic-"))).IsEqualTo(Repetitions);
+        foreach (var trip in live.Where(trip => trip.Topic.Value.StartsWith("topic-")))
+        {
+            await Assert.That(trip.TripTime).IsEqualTo(later);
+        }
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_first_write_meets_a_duplicate_key_should_retry_once_and_succeed()
     {
         // Arrange
@@ -93,12 +103,12 @@ public class When_two_first_mongodb_writes_of_a_topic_race_should_both_succeed :
         var results = await store.WriteAsync([new TopicTrip(new RoutingKey("orders"), stamp)]);
 
         // Assert
-        var result = Assert.Single(results);
-        Assert.Equal(stamp, result.StoredTripTime);
-        Assert.Equal(2, provider.FindOneAndUpdateCalls);
+        var result = await Assert.That(results).HasSingleItem();
+        await Assert.That(result.StoredTripTime).IsEqualTo(stamp);
+        await Assert.That(provider.FindOneAndUpdateCalls).IsEqualTo(2);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_retried_write_meets_a_second_duplicate_key_should_throw_it()
     {
         // Arrange
@@ -107,12 +117,12 @@ public class When_two_first_mongodb_writes_of_a_topic_race_should_both_succeed :
         var stamp = new DateTimeOffset(2026, 3, 4, 5, 6, 7, TimeSpan.Zero);
 
         // Act
-        var exception = await Record.ExceptionAsync(() => store.WriteAsync([new TopicTrip(new RoutingKey("orders"), stamp)]));
+        var exception = await TestExceptionRecorder.CaptureAsync(() => store.WriteAsync([new TopicTrip(new RoutingKey("orders"), stamp)]));
 
         // Assert
-        var commandException = Assert.IsType<MongoCommandException>(exception);
-        Assert.Equal(11000, commandException.Code);
-        Assert.Equal(2, provider.FindOneAndUpdateCalls);
+        var commandException = await Assert.That(exception).IsTypeOf<MongoCommandException>();
+        await Assert.That(commandException.Code).IsEqualTo(11000);
+        await Assert.That(provider.FindOneAndUpdateCalls).IsEqualTo(2);
     }
 
     private MongoDbConfiguration ConfigurationFor(IMongoClient client) =>

@@ -24,16 +24,15 @@ THE SOFTWARE. */
 
 using System;
 using Microsoft.Extensions.Time.Testing;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessagingGateway;
 
 public class InMemoryRejectTimeoutTests
 {
-    [Theory]
-    [InlineData(500, false)]
-    [InlineData(2000, true)]
-    public void When_reject_and_ack_timeout_compete_should_route_only_once(int rejectAfterMilliseconds, bool timeoutWon)
+    [Test]
+    [Arguments(500, false)]
+    [Arguments(2000, true)]
+    public async Task When_reject_and_ack_timeout_compete_should_route_only_once(int rejectAfterMilliseconds, bool timeoutWon)
     {
         // Arrange
         var clock = new FakeTimeProvider();
@@ -44,19 +43,19 @@ public class InMemoryRejectTimeoutTests
             ackTimeout: TimeSpan.FromSeconds(1));
         bus.Enqueue(new Message(new MessageHeader(Guid.NewGuid().ToString(), source, MessageType.MT_EVENT),
             new MessageBody("order")));
-        var original = Assert.Single(consumer.Receive());
+        var original = await Assert.That(consumer.Receive()).HasSingleItem();
 
         // Act
         clock.Advance(TimeSpan.FromMilliseconds(rejectAfterMilliseconds));
-        Assert.Equal(!timeoutWon, consumer.Reject(original));
+        await Assert.That(consumer.Reject(original)).IsEqualTo(!timeoutWon);
         clock.Advance(TimeSpan.FromSeconds(2));
 
         // Assert
         var destination = timeoutWon ? source : deadLetter;
-        var pending = Assert.Single(bus.Stream(destination));
-        Assert.Empty(bus.Stream(timeoutWon ? deadLetter : source));
-        Assert.Equal(destination, pending.Header.Topic);
-        Assert.Equal(source, original.Header.Topic);
-        Assert.Equal(original.Id, pending.Id);
+        var pending = await Assert.That(bus.Stream(destination)).HasSingleItem();
+        await Assert.That(bus.Stream(timeoutWon ? deadLetter : source)).IsEmpty();
+        await Assert.That(pending.Header.Topic).IsEqualTo(destination);
+        await Assert.That(original.Header.Topic).IsEqualTo(source);
+        await Assert.That(pending.Id).IsEqualTo(original.Id);
     }
 }

@@ -7,15 +7,14 @@ using Paramore.Brighter.Core.Tests.Observability.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class SucceedingSweepNotificationTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     public async Task When_a_sweep_sends_two_messages_without_an_exception_should_raise_nothing(bool useBulk)
     {
         //Arrange
@@ -58,7 +57,7 @@ public class SucceedingSweepNotificationTests
         notifications.Dispose();
 
         //Assert
-        Assert.Empty(await subscriber.ReceivedWhenClosedAsync());
-        Assert.Empty(outbox.OutstandingMessages(TimeSpan.Zero, context));
+        await Assert.That(await subscriber.ReceivedWhenClosedAsync()).IsEmpty();
+        await Assert.That(outbox.OutstandingMessages(TimeSpan.Zero, context)).IsEmpty();
     }
 }

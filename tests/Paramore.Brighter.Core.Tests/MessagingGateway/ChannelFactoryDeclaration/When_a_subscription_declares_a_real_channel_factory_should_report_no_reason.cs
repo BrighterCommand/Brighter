@@ -23,14 +23,13 @@ THE SOFTWARE. */
 #endregion
 
 using Paramore.Brighter.Core.Tests.MessagingGateway.ChannelFactoryDeclaration.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessagingGateway.ChannelFactoryDeclaration;
 
 public class ChannelFactoryDeclarationSoundTests
 {
-    [Fact]
-    public void When_a_subscription_declares_a_real_channel_factory_should_report_no_reason()
+    [Test]
+    public async System.Threading.Tasks.Task When_a_subscription_declares_a_real_channel_factory_should_report_no_reason()
     {
         // Arrange
         // Evident Data: both arguments are written literally, matching what a real reading path hands Check
@@ -41,6 +40,6 @@ public class ChannelFactoryDeclarationSoundTests
         var reason = Paramore.Brighter.SubscriptionChannelFactoryDeclaration.Check(subscriptionType, declaredFactoryType);
 
         // Assert
-        Assert.Null(reason);
+        await Assert.That(reason).IsNull();
     }
 }

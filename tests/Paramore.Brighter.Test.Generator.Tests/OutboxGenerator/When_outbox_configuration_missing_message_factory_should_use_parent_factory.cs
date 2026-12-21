@@ -1,9 +1,8 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Test.Generator.Configuration;
-using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.OutboxGenerator;
 
@@ -21,7 +20,7 @@ public class WhenOutboxConfigurationMissingMessageFactoryShouldUseParentFactory 
         _logger = factory.CreateLogger<Generators.OutboxGenerator>();
     }
 
-    [Fact]
+    [Test]
     public async Task When_outbox_configuration_missing_message_factory_should_use_parent_factory()
     {
         // Arrange
@@ -45,7 +44,7 @@ public class WhenOutboxConfigurationMissingMessageFactoryShouldUseParentFactory 
         // Assert
         var generated = ReadGeneratedSyncStoredMessageTest();
         // The construction site: the bare name would match a comment or a using
-        Assert.Contains("new TestMessageBuilder()", generated);
+        await Assert.That(generated).Contains("new TestMessageBuilder()");
     }
 
     // The generator does not write per-render values back onto the configuration, so assert on a

@@ -7,15 +7,15 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class BulkSendFailureNotificationTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     public async Task When_a_bulk_send_fails_should_notify_once_per_id_with_the_same_exception(bool wireMappingFailure)
     {
         //Arrange
@@ -59,12 +59,12 @@ public class BulkSendFailureNotificationTests
 
         //Assert
         var received = await subscriber.ReceivedWhenClosedAsync();
-        Assert.Equal(["m1", "m2", "m3"], received.Select(n => n.MessageId.Value).Order());
-        Assert.All(received, n =>
+        await Assert.That(received.Select(n => n.MessageId.Value).Order()).IsEquivalentTo(["m1", "m2", "m3"], CollectionOrdering.Matching);
+        foreach (var n in received)
         {
-            Assert.Equal(orders, n.Topic);
-            Assert.Equal(OutboxNotificationKind.SendFailed, n.Kind);
-            Assert.Same(failure, n.Exception);
-        });
+            await Assert.That(n.Topic).IsEqualTo(orders);
+            await Assert.That(n.Kind).IsEqualTo(OutboxNotificationKind.SendFailed);
+            await Assert.That(n.Exception).IsSameReferenceAs(failure);
+        }
     }
 }

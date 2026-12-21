@@ -8,7 +8,8 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
-using Xunit;
+using TUnit.Core;
+using TUnit.Assertions;
 
 namespace Paramore.Brighter.AWS.Tests.MessagingGateway.SnsFifo.Proactor;
 
@@ -17,9 +18,9 @@ namespace Paramore.Brighter.AWS.Tests.MessagingGateway.SnsFifo.Proactor;
 /// Messages are identified by id, never by arrival order; a redelivery is the nacked id seen a
 /// second time (ADR 0066, Conventions the canonical templates follow).
 /// </summary>
-[Trait("Category", "Sns")]
-[Collection("SnsFifo")]
-public class WhenNackingAMessageItShouldBeRedeliveredAsync : IAsyncLifetime
+[Property("Category", "Sns")]
+[NotInParallel("SnsFifo")]
+public class WhenNackingAMessageItShouldBeRedeliveredAsync
 {
     private readonly IAmAMessageGatewayProactorProvider _messageGatewayProvider;
     private readonly IAmAMessageBuilder _messageBuilder;
@@ -40,17 +41,20 @@ public class WhenNackingAMessageItShouldBeRedeliveredAsync : IAsyncLifetime
         _messageAssertion = new AwsMessageAssertion();
     }
 
+    [Before(HookType.Test)]
     public Task InitializeAsync()
     {
         return Task.CompletedTask;
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         await _messageGatewayProvider.CleanUpAsync(_producer, _channel, _sentMessages);
     }
 
-    [Fact]
+    [Test]
+
     public async Task When_nacking_a_message_it_should_be_redelivered_async()
     {
         // Arrange
@@ -72,7 +76,7 @@ public class WhenNackingAMessageItShouldBeRedeliveredAsync : IAsyncLifetime
 
         // Act
         var received = await _channel.ReceiveAsync(TimeSpan.FromMilliseconds(4000));
-        Assert.NotEqual(MessageType.MT_NONE, received.Header.MessageType);
+        await Assert.That(received.Header.MessageType).IsNotEqualTo(MessageType.MT_NONE);
 
         await _channel.NackAsync(received);
 
@@ -82,11 +86,12 @@ public class WhenNackingAMessageItShouldBeRedeliveredAsync : IAsyncLifetime
             ceiling: TimeSpan.FromSeconds(30),
             pauseAfterMiss: TimeSpan.Zero);
 
-        Assert.NotEqual(MessageType.MT_NONE, redelivered.Header.MessageType);
-        AssertIsRedeliveryOf(message, redelivered);
+        await Assert.That(redelivered.Header.MessageType).IsNotEqualTo(MessageType.MT_NONE);
+        await AssertIsRedeliveryOf(message, redelivered);
     }
 
-    [Fact]
+    [Test]
+
     public async Task When_nacking_first_of_two_messages_should_redeliver_nacked_then_receive_second_async()
     {
         // Arrange
@@ -115,7 +120,7 @@ public class WhenNackingAMessageItShouldBeRedeliveredAsync : IAsyncLifetime
 
         // Act
         var receivedForNack = await _channel.ReceiveAsync(TimeSpan.FromMilliseconds(4000));
-        Assert.NotEqual(MessageType.MT_NONE, receivedForNack.Header.MessageType);
+        await Assert.That(receivedForNack.Header.MessageType).IsNotEqualTo(MessageType.MT_NONE);
 
         var nackedMessage = _sentMessages.Single(m => m.Header.MessageId == receivedForNack.Header.MessageId);
         var theOtherMessage = _sentMessages.Single(m => m.Header.MessageId != nackedMessage.Header.MessageId);
@@ -137,17 +142,16 @@ public class WhenNackingAMessageItShouldBeRedeliveredAsync : IAsyncLifetime
             await _channel.AcknowledgeAsync(received);
         }
 
-        Assert.Contains(nackedMessage.Header.MessageId.Value, observedIds);
-        Assert.Contains(theOtherMessage.Header.MessageId.Value, observedIds);
+        await Assert.That(observedIds).Contains(nackedMessage.Header.MessageId.Value);
+        await Assert.That(observedIds).Contains(theOtherMessage.Header.MessageId.Value);
     }
 
     // HandledCount may rise on redelivery (ADR 0077, Conformance oracle change for the redelivery
     // arms), so it is normalised to let the shared assertion compare the rest of the header.
-    private void AssertIsRedeliveryOf(Message message, Message redelivered)
+    private async Task AssertIsRedeliveryOf(Message message, Message redelivered)
     {
-        Assert.True(redelivered.Header.HandledCount >= message.Header.HandledCount,
-            $"Redelivered HandledCount {redelivered.Header.HandledCount} must be >= sent {message.Header.HandledCount} (R-1)");
+        await Assert.That(redelivered.Header.HandledCount >= message.Header.HandledCount).IsTrue().Because($"Redelivered HandledCount {redelivered.Header.HandledCount} must be >= sent {message.Header.HandledCount} (R-1)");
         redelivered.Header.HandledCount = message.Header.HandledCount;
-        _messageAssertion.Assert(message, redelivered);
+        await _messageAssertion.AssertAsync(message, redelivered);
     }
 }

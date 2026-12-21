@@ -27,15 +27,14 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Paramore.Brighter.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Paramore.Brighter.Extensions.AspNetCore.Tests.OutboxNotifications;
 
 public class ContainerDisposalNotificationTests
 {
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
     public async Task When_the_container_disposes_the_mediator_and_the_registry_should_end_the_reader_and_throw_nothing(
         bool disposeTheRegistryFirst)
     {
@@ -60,7 +59,7 @@ public class ContainerDisposalNotificationTests
         });
 
         //Act
-        var exception = await Record.ExceptionAsync(async () =>
+        var exception = await TestExceptionRecorder.CaptureAsync(async () =>
         {
             if (disposeTheRegistryFirst)
                 registry.Dispose();
@@ -70,7 +69,7 @@ public class ContainerDisposalNotificationTests
         });
 
         //Assert
-        Assert.Null(exception);
+        await Assert.That(exception).IsNull();
         await reading.WaitAsync(TimeSpan.FromSeconds(5));
     }
 }

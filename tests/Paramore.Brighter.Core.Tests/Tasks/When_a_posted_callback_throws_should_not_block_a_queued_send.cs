@@ -2,14 +2,13 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Paramore.Brighter.Tasks;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Tasks;
 
 public class BrighterSynchronizationContextSendTests
 {
-    [Fact]
-    public void When_a_posted_callback_throws_should_not_block_a_queued_send()
+    [Test]
+    public async Task When_a_posted_callback_throws_should_not_block_a_queued_send()
     {
         //Arrange
         using var postedCallbackRunning = new ManualResetEventSlim(false);
@@ -17,7 +16,7 @@ public class BrighterSynchronizationContextSendTests
         Task<Exception?>? send = null;
 
         //Act
-        var pumpFault = Record.Exception(() => BrighterAsyncContext.Run(async () =>
+        var pumpFault = TestExceptionRecorder.Capture(() => BrighterAsyncContext.Run(async () =>
         {
             var context = SynchronizationContext.Current!;
             send = Task.Run(() =>
@@ -37,11 +36,11 @@ public class BrighterSynchronizationContextSendTests
         }));
 
         //Assert
-        Assert.IsType<InvalidOperationException>(pumpFault);
-        Assert.NotNull(send);
-        Assert.True(send!.Wait(TimeSpan.FromSeconds(5)), "Send blocked forever after a posted callback threw");
-        Assert.True(send.Result is null or ObjectDisposedException,
-            $"Send should return or throw ObjectDisposedException, but threw {send.Result}");
+        await Assert.That(pumpFault).IsTypeOf<InvalidOperationException>();
+        await Assert.That(send is not null).IsTrue();
+        await Assert.That(send!.Wait(TimeSpan.FromSeconds(5))).IsTrue().Because("Send blocked forever after a posted callback threw");
+        await Assert.That(send.Result is null or ObjectDisposedException).IsTrue()
+            .Because($"Send should return or throw ObjectDisposedException, but threw {send.Result}");
     }
 
     private static Exception? SendFromThisThread(SynchronizationContext context, ManualResetEventSlim sendQueued)

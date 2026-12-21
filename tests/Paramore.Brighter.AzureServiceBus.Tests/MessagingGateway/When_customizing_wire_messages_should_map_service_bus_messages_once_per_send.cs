@@ -30,19 +30,20 @@ using OpenTelemetry;
 using OpenTelemetry.Trace;
 using Paramore.Brighter.AzureServiceBus.Tests.Fakes;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus;
-using Xunit;
 
 namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway;
 
 public partial class AzureServiceBusWireMappingTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     public async Task When_customizing_wire_messages_should_map_service_bus_messages_once_per_send(bool bulk)
     {
         //Arrange
         var calls = 0;
+        object? traceSeenByMapper = null;
+        string? expectedTrace = null;
         var publication = new AzureServiceBusPublication
         {
             MakeChannels = OnMissingChannel.Assume,
@@ -51,7 +52,8 @@ public partial class AzureServiceBusWireMappingTests
             {
                 calls++;
                 wire.ApplicationProperties["external-id"] = message.Id.Value;
-                Assert.Equal(message.Header.TraceParent.Value, wire.ApplicationProperties["external-trace"]);
+                traceSeenByMapper = wire.ApplicationProperties["external-trace"];
+                expectedTrace = message.Header.TraceParent!.Value;
                 wire.Body = BinaryData.FromString("foreign body");
                 return wire;
             }
@@ -69,7 +71,7 @@ public partial class AzureServiceBusWireMappingTests
         if (bulk)
         {
             var batches = await producer.CreateBatchesAsync([message], default);
-            await producer.SendAsync(Assert.Single(batches), default);
+            await producer.SendAsync(await Assert.That(batches).HasSingleItem(), default);
         }
         else
         {
@@ -77,11 +79,13 @@ public partial class AzureServiceBusWireMappingTests
         }
 
         //Assert
-        var sent = Assert.Single(sender.SentMessages);
-        Assert.Equal(1, calls);
-        Assert.Equal(message.Id.Value, sent.ApplicationProperties["external-id"]);
-        Assert.Equal("foreign body", sent.Body.ToString());
-        Assert.Equal(span!.Id, sent.ApplicationProperties["external-trace"]);
-        Assert.False(sent.ApplicationProperties.ContainsKey("cloudevents:traceparent"));
+        var sent = await Assert.That(sender.SentMessages).HasSingleItem();
+        await Assert.That(calls).IsEqualTo(1);
+        await Assert.That(expectedTrace).IsNotNull();
+        await Assert.That(traceSeenByMapper).IsEqualTo(expectedTrace);
+        await Assert.That(sent.ApplicationProperties["external-id"]).IsEqualTo(message.Id.Value);
+        await Assert.That(sent.Body.ToString()).IsEqualTo("foreign body");
+        await Assert.That(sent.ApplicationProperties["external-trace"]).IsEqualTo(span!.Id);
+        await Assert.That(sent.ApplicationProperties.ContainsKey("cloudevents:traceparent")).IsFalse();
     }
 }

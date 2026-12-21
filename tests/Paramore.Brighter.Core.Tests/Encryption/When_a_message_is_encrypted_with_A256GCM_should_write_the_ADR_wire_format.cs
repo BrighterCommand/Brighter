@@ -31,7 +31,7 @@ using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
 
@@ -40,8 +40,8 @@ public class A256GcmWireFormatTests
     private const int NONCE_SIZE = 12;
     private const int TAG_SIZE = 16;
 
-    [Fact]
-    public void When_a_message_is_encrypted_with_A256GCM_should_write_the_ADR_wire_format()
+    [Test]
+    public async Task When_a_message_is_encrypted_with_A256GCM_should_write_the_ADR_wire_format()
     {
         //Arrange
         var plaintext = Encoding.UTF8.GetBytes("{\"name\":\"Ada\"}");
@@ -66,20 +66,20 @@ public class A256GcmWireFormatTests
         var decrypted = transformer.Unwrap(encrypted);
 
         //Assert
-        Assert.Equal("A256GCM", bag["encryption_algorithm"]);
-        Assert.Equal("orders", bag["encryption_key_id"]);
-        Assert.Equal("7", bag["encryption_key_version"]);
-        Assert.Equal(Convert.ToBase64String(wrappedKey), bag["encryption_wrapped_key"]);
-        Assert.Equal("application/json", bag["encryption_original_content_type"]);
-        Assert.Equal(new ContentType("application/octet-stream"), contentType);
+        await Assert.That(bag["encryption_algorithm"]).IsEqualTo("A256GCM");
+        await Assert.That(bag["encryption_key_id"]).IsEqualTo("orders");
+        await Assert.That(bag["encryption_key_version"]).IsEqualTo("7");
+        await Assert.That(bag["encryption_wrapped_key"]).IsEqualTo(Convert.ToBase64String(wrappedKey));
+        await Assert.That(bag["encryption_original_content_type"]).IsEqualTo("application/json");
+        await Assert.That(contentType).IsEqualTo(new ContentType("application/octet-stream"));
 
-        Assert.Equal(plaintext, DecryptWithAesGcm(dataKey, body, AdditionalData("A256GCM", "orders", "7")));
+        await Assert.That(DecryptWithAesGcm(dataKey, body, AdditionalData("A256GCM", "orders", "7"))).IsEquivalentTo(plaintext, CollectionOrdering.Matching);
 
-        Assert.DoesNotContain("encryption_algorithm", decrypted.Header.Bag.Keys);
-        Assert.DoesNotContain("encryption_key_id", decrypted.Header.Bag.Keys);
-        Assert.DoesNotContain("encryption_key_version", decrypted.Header.Bag.Keys);
-        Assert.DoesNotContain("encryption_wrapped_key", decrypted.Header.Bag.Keys);
-        Assert.DoesNotContain("encryption_original_content_type", decrypted.Header.Bag.Keys);
+        await Assert.That(decrypted.Header.Bag.Keys).DoesNotContain("encryption_algorithm");
+        await Assert.That(decrypted.Header.Bag.Keys).DoesNotContain("encryption_key_id");
+        await Assert.That(decrypted.Header.Bag.Keys).DoesNotContain("encryption_key_version");
+        await Assert.That(decrypted.Header.Bag.Keys).DoesNotContain("encryption_wrapped_key");
+        await Assert.That(decrypted.Header.Bag.Keys).DoesNotContain("encryption_original_content_type");
     }
 
     private static byte[] DecryptWithAesGcm(byte[] key, byte[] body, byte[] additionalData)

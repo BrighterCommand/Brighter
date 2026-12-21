@@ -6,13 +6,12 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverNoChannelNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_the_notification_registry_has_no_channel_for_an_expired_message_should_raise_nothing()
     {
         //Arrange
@@ -49,15 +48,15 @@ public class ArchiverNoChannelNotificationTests
             context);
 
         //Act
-        var exception = await Record.ExceptionAsync(() => archiver.ArchiveAsync(TimeSpan.FromMinutes(15), context));
+        var exception = await TestExceptionRecorder.CaptureAsync(() => archiver.ArchiveAsync(TimeSpan.FromMinutes(15), context));
         notifications.Dispose();
 
         //Assert
-        Assert.Null(exception);
-        Assert.True(archiveProvider.ArchivedMessages.ContainsKey("m1"));
+        await Assert.That(exception).IsNull();
+        await Assert.That(archiveProvider.ArchivedMessages.ContainsKey("m1")).IsTrue();
         foreach (var subscriber in subscribers)
         {
-            Assert.Empty(await subscriber.ReceivedWhenClosedAsync());
+            await Assert.That(await subscriber.ReceivedWhenClosedAsync()).IsEmpty();
         }
     }
 }

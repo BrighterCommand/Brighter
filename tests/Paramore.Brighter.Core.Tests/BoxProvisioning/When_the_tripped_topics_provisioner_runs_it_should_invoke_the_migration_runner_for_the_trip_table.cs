@@ -25,13 +25,12 @@ using System.Threading;
 using System.Threading.Tasks;
 using Paramore.Brighter.BoxProvisioning;
 using Paramore.Brighter.Core.Tests.BoxProvisioning.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.BoxProvisioning;
 
 public class TrippedTopicsProvisionerRunsTests
 {
-    [Fact]
+    [Test]
     public async Task When_the_provisioner_runs_should_call_the_runner_once_with_the_trip_table_the_schema_and_the_tripped_topics_box_type()
     {
         //Arrange
@@ -42,15 +41,15 @@ public class TrippedTopicsProvisionerRunsTests
         await provisioner.ProvisionAsync(CancellationToken.None);
 
         //Assert
-        Assert.Equal(BoxType.TrippedTopics, provisioner.BoxType);
-        Assert.Equal("BrighterTrippedTopics", provisioner.BoxTableName.Value);
-        var call = Assert.Single(runner.Calls);
-        Assert.Equal("BrighterTrippedTopics", call.TableName.Value);
-        Assert.Equal("brighter", call.SchemaName?.Value);
-        Assert.Equal(BoxType.TrippedTopics, call.BoxType);
+        await Assert.That(provisioner.BoxType).IsEqualTo(BoxType.TrippedTopics);
+        await Assert.That(provisioner.BoxTableName.Value).IsEqualTo("BrighterTrippedTopics");
+        var call = await Assert.That(runner.Calls).HasSingleItem();
+        await Assert.That(call.TableName.Value).IsEqualTo("BrighterTrippedTopics");
+        await Assert.That(call.SchemaName?.Value).IsEqualTo("brighter");
+        await Assert.That(call.BoxType).IsEqualTo(BoxType.TrippedTopics);
     }
 
-    [Fact]
+    [Test]
     public async Task When_no_schema_is_configured_should_call_the_runner_with_no_schema()
     {
         //Arrange
@@ -61,14 +60,14 @@ public class TrippedTopicsProvisionerRunsTests
         await provisioner.ProvisionAsync(CancellationToken.None);
 
         //Assert
-        var call = Assert.Single(runner.Calls);
-        Assert.Null(call.SchemaName);
+        var call = await Assert.That(runner.Calls).HasSingleItem();
+        await Assert.That(call.SchemaName).IsNull();
     }
 
-    [Theory]
-    [InlineData("Trips; DROP TABLE Outbox", null)]
-    [InlineData("1Trips", null)]
-    [InlineData("BrighterTrippedTopics", "dbo; DROP TABLE Outbox")]
+    [Test]
+    [Arguments("Trips; DROP TABLE Outbox", null)]
+    [Arguments("1Trips", null)]
+    [Arguments("BrighterTrippedTopics", "dbo; DROP TABLE Outbox")]
     public async Task When_a_table_or_schema_name_is_unsafe_should_reject_it_before_calling_the_runner(string tableName, string? schemaName)
     {
         //Arrange
@@ -77,9 +76,9 @@ public class TrippedTopicsProvisionerRunsTests
             tableName, schemaName is null ? null : new SchemaName(schemaName), runner);
 
         //Act
-        await Assert.ThrowsAsync<ConfigurationException>(() => provisioner.ProvisionAsync(CancellationToken.None));
+        await Assert.That(() => provisioner.ProvisionAsync(CancellationToken.None)).ThrowsExactly<ConfigurationException>();
 
         //Assert
-        Assert.Empty(runner.Calls);
+        await Assert.That(runner.Calls).IsEmpty();
     }
 }

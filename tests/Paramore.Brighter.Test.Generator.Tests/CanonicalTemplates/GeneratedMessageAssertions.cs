@@ -46,7 +46,7 @@ internal static class GeneratedMessageAssertions
         foreach (var call in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
         {
             if (!IsMessageAssertion(call)) continue;
-            if (call.Parent is not ExpressionStatementSyntax { Parent: BlockSyntax block } assertStatement) continue;
+            if (call.Parent?.Parent is not ExpressionStatementSyntax { Parent: BlockSyntax block } assertStatement) continue;
 
             var arguments = call.ArgumentList.Arguments;
             if (arguments.Count != 2) continue;
@@ -71,7 +71,7 @@ internal static class GeneratedMessageAssertions
         call.Expression is MemberAccessExpressionSyntax
         {
             Expression: IdentifierNameSyntax { Identifier.Text: "_messageAssertion" },
-            Name.Identifier.Text: "Assert"
+            Name.Identifier.Text: "AssertAsync"
         };
 
     private static bool ChecksCountAtLeastSent(StatementSyntax statement, string sent, string received) =>

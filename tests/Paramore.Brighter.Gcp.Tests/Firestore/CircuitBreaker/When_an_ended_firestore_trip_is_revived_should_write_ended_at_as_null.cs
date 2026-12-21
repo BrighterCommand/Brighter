@@ -27,23 +27,24 @@ using System.Linq;
 using System.Threading.Tasks;
 using Google.Cloud.Firestore.V1;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.Gcp.Tests.Firestore.CircuitBreaker;
 
-[Trait("Category", "Firestore")]
-public class FirestoreReviveEndedAtTests : IAsyncLifetime
+[Property("Category", "Firestore")]
+public class FirestoreReviveEndedAtTests
 {
     private static readonly DateTimeOffset s_now = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan s_tripTime = TimeSpan.FromMinutes(10);
 
     private readonly FirestoreTrippedTopicStoreProvider _provider = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_an_ended_firestore_trip_is_revived_should_write_ended_at_as_null()
     {
         // Arrange
@@ -52,7 +53,7 @@ public class FirestoreReviveEndedAtTests : IAsyncLifetime
         var store = await _provider.CreateStoreAsync();
         await store.WriteAsync([new TopicTrip(new RoutingKey(topic), s_now - TimeSpan.FromMinutes(1))]);
         var ended = await store.EndExpiredAsync(new TripWindow(s_now + TimeSpan.FromHours(1), s_tripTime));
-        Assert.Equal(topic, Assert.Single(ended).Topic.Value);
+        await Assert.That((await Assert.That(ended).HasSingleItem()).Topic.Value).IsEqualTo(topic);
         var revivedAt = s_now + TimeSpan.FromHours(2);
 
         // Act
@@ -60,9 +61,9 @@ public class FirestoreReviveEndedAtTests : IAsyncLifetime
 
         // Assert
         var document = await _provider.ReadDocumentAsync(documentId);
-        Assert.True(document.Fields.TryGetValue("EndedAt", out var endedAt));
-        Assert.Equal(Value.ValueTypeOneofCase.NullValue, endedAt!.ValueTypeCase);
+        await Assert.That(document.Fields.TryGetValue("EndedAt", out var endedAt)).IsTrue();
+        await Assert.That(endedAt!.ValueTypeCase).IsEqualTo(Value.ValueTypeOneofCase.NullValue);
         var live = await store.ReadLiveAsync(new TripWindow(revivedAt, s_tripTime));
-        Assert.Equal(topic, Assert.Single(live).Topic.Value);
+        await Assert.That((await Assert.That(live).HasSingleItem()).Topic.Value).IsEqualTo(topic);
     }
 }

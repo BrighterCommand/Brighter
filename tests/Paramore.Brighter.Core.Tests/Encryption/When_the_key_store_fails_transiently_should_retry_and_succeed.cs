@@ -28,13 +28,13 @@ using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
 
 public class TransientKeyStoreFaultTests
 {
-    [Fact]
+    [Test]
     public async Task When_the_key_store_fails_transiently_should_retry_and_succeed()
     {
         //Arrange
@@ -49,8 +49,8 @@ public class TransientKeyStoreFaultTests
         var decryptedAsync = await transformer.UnwrapAsync(await transformer.WrapAsync(CreateMessage(plaintext), new Publication()));
 
         //Assert
-        Assert.Equal(plaintext, decrypted.Body.Memory.ToArray());
-        Assert.Equal(plaintext, decryptedAsync.Body.Memory.ToArray());
+        await Assert.That(decrypted.Body.Memory.ToArray()).IsEquivalentTo(plaintext, CollectionOrdering.Matching);
+        await Assert.That(decryptedAsync.Body.Memory.ToArray()).IsEquivalentTo(plaintext, CollectionOrdering.Matching);
     }
 
     private static Message CreateMessage(byte[] plaintext) => new(

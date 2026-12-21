@@ -31,17 +31,18 @@ using System.Linq;
 using System.Threading.Tasks;
 using MySqlConnector;
 using Paramore.Brighter.Outbox.MySql;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.MySQL.Tests.Outbox;
 
-[Trait("Category", "MySQL")]
-public class MySqlExpiryExactTopicTests : IAsyncLifetime
+[Property("Category", "MySQL")]
+public class MySqlExpiryExactTopicTests
 {
     private readonly RelationalDatabaseConfiguration _configuration = new(Const.DefaultConnectingString,
         databaseName: "brightertests",
         outBoxTableName: $"outbox_{Guid.NewGuid():N}");
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync()
     {
         await using var connection = new MySqlConnection(_configuration.ConnectionString);
@@ -51,6 +52,7 @@ public class MySqlExpiryExactTopicTests : IAsyncLifetime
         await command.ExecuteNonQueryAsync();
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         await using var connection = new MySqlConnection(_configuration.ConnectionString);
@@ -60,7 +62,7 @@ public class MySqlExpiryExactTopicTests : IAsyncLifetime
         await command.ExecuteNonQueryAsync();
     }
 
-    [Fact]
+    [Test]
     public async Task When_mysql_reads_only_a_topics_expired_messages_should_match_the_topic_exactly()
     {
         //Arrange
@@ -80,7 +82,7 @@ public class MySqlExpiryExactTopicTests : IAsyncLifetime
         var page = await outbox.OutstandingMessagesAsync(TimeSpan.Zero, context, args: args);
 
         //Assert
-        Assert.Equal([expiredOnOrders.Id], page.Select(message => message.Id));
+        await Assert.That(page.Select(message => message.Id)).IsEquivalentTo([expiredOnOrders.Id], CollectionOrdering.Matching);
     }
 
     private static Message ExpiredMessage(string topic) => new(

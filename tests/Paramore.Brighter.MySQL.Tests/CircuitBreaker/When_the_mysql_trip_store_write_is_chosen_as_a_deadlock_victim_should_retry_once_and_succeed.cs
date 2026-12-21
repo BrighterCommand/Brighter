@@ -28,7 +28,6 @@ using Paramore.Brighter.Base.Test.CircuitBreaker;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.MySQL.Tests.TestDoubles;
 using Paramore.Brighter.Outbox.MySql;
-using Xunit;
 
 namespace Paramore.Brighter.MySQL.Tests.CircuitBreaker;
 
@@ -36,7 +35,7 @@ public class MySqlTrippedTopicStoreWriteDeadlockTests : MySqlTrippedTopicStoreTe
 {
     private static readonly DateTimeOffset s_firstStamp = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
 
-    [Fact]
+    [Test]
     public async Task When_the_mysql_trip_store_write_is_chosen_as_a_deadlock_victim_should_retry_once_and_succeed()
     {
         // Arrange
@@ -58,9 +57,9 @@ public class MySqlTrippedTopicStoreWriteDeadlockTests : MySqlTrippedTopicStoreTe
         var live = await Store.ReadLiveAsync(new TripWindow(laterStamp.AddSeconds(1), TimeSpan.FromHours(1)));
 
         // Assert
-        Assert.Equal(2, results.Count);
-        Assert.Equal(2, recordingProvider.ExecutedCommands.Count(command => command.CommandText.Contains("ON DUPLICATE KEY UPDATE")));
-        Assert.Equal(laterStamp, Assert.Single(live, trip => trip.Topic == first).TripTime);
-        Assert.Equal(laterStamp, Assert.Single(live, trip => trip.Topic == last).TripTime);
+        await Assert.That(results.Count).IsEqualTo(2);
+        await Assert.That(recordingProvider.ExecutedCommands.Count(command => command.CommandText.Contains("ON DUPLICATE KEY UPDATE"))).IsEqualTo(2);
+        await Assert.That((await Assert.That(live.Where(trip => trip.Topic == first)).HasSingleItem()).TripTime).IsEqualTo(laterStamp);
+        await Assert.That((await Assert.That(live.Where(trip => trip.Topic == last)).HasSingleItem()).TripTime).IsEqualTo(laterStamp);
     }
 }

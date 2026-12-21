@@ -2,14 +2,14 @@
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Extensions.Time.Testing;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.OutboxMaxAge;
 
 public class InMemoryOutboxOnlyExpiredLateWriteTests
 {
-    [Fact]
-    public void When_in_memory_outbox_is_asked_for_only_expired_messages_written_late_should_return_them_by_their_stamp()
+    [Test]
+    public async Task When_in_memory_outbox_is_asked_for_only_expired_messages_written_late_should_return_them_by_their_stamp()
     {
         //Arrange
         var start = new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero);
@@ -35,6 +35,6 @@ public class InMemoryOutboxOnlyExpiredLateWriteTests
         var expired = outbox.OutstandingMessages(TimeSpan.Zero, context, args: onlyExpiredOrders);
 
         //Assert
-        Assert.Equal(["m1"], expired.Select(message => message.Id.Value));
+        await Assert.That(expired.Select(message => message.Id.Value)).IsEquivalentTo(["m1"], CollectionOrdering.Matching);
     }
 }

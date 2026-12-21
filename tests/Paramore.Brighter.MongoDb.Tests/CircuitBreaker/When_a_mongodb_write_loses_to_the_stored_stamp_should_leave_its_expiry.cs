@@ -29,11 +29,10 @@ using MongoDB.Driver;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.MongoDb;
 using Paramore.Brighter.Outbox.MongoDb;
-using Xunit;
 
 namespace Paramore.Brighter.MongoDb.Tests.CircuitBreaker;
 
-[Trait("Category", "MongoDB")]
+[Property("Category", "MongoDB")]
 public class When_a_mongodb_write_loses_to_the_stored_stamp_should_leave_its_expiry : IDisposable
 {
     private readonly string _databaseName = $"brighter_trip_lose_{Guid.NewGuid():N}";
@@ -45,13 +44,13 @@ public class When_a_mongodb_write_loses_to_the_stored_stamp_should_leave_its_exp
         _database = Const.Client.GetDatabase(_databaseName);
     }
 
-    [Fact]
+    [Test]
     public async Task When_an_earlier_stamp_is_written_with_a_ttl_should_leave_time_stamp_at_the_stored_stamp()
     {
         await AssertLosingWriteLeavesTimeStampAsync(TimeSpan.FromDays(7));
     }
 
-    [Fact]
+    [Test]
     public async Task When_an_earlier_stamp_is_written_with_no_ttl_should_leave_time_stamp_at_the_stored_stamp()
     {
         await AssertLosingWriteLeavesTimeStampAsync(null);
@@ -89,8 +88,8 @@ public class When_a_mongodb_write_loses_to_the_stored_stamp_should_leave_its_exp
             .Find(new BsonDocument("_id", topic)).SingleAsync();
 
         var timeStamp = raw["TimeStamp"];
-        Assert.Equal(BsonType.DateTime, timeStamp.BsonType);
-        Assert.Equal(stamp.ToUnixTimeMilliseconds(), timeStamp.AsBsonDateTime.MillisecondsSinceEpoch);
+        await Assert.That(timeStamp.BsonType).IsEqualTo(BsonType.DateTime);
+        await Assert.That(timeStamp.AsBsonDateTime.MillisecondsSinceEpoch).IsEqualTo(stamp.ToUnixTimeMilliseconds());
     }
 
     public void Dispose() => Const.Client.DropDatabase(_databaseName);

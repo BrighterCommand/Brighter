@@ -36,6 +36,7 @@ namespace Paramore.Brighter.MySQL.Tests.Outbox;
 /// <summary>
 /// Verifies DataRef round trips and legacy table compatibility using MySql.
 /// </summary>
+[InheritsTests]
 public class MySqlOutboxDataRefTests : RelationalOutboxDataRefTests
 {
     /// <inheritdoc />

@@ -29,7 +29,6 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
 using Serilog.Events;
 using Serilog.Sinks.TestCorrelator;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -39,7 +38,7 @@ public class FutureStampedTripTests
     private static readonly TimeSpan s_leeway = TimeSpan.FromSeconds(5);
     private readonly RoutingKey _orders = new("orders");
 
-    [Fact]
+    [Test]
     public async Task When_a_live_trip_is_stamped_later_than_now_plus_the_leeway_should_not_list_the_topic_and_log_a_warning()
     {
         // Arrange
@@ -55,9 +54,8 @@ public class FutureStampedTripTests
         var topics = await breaker.ReadTrippedTopicsAsync();
 
         // Assert
-        Assert.DoesNotContain(_orders, topics);
-        Assert.DoesNotContain(_orders, breaker.TrippedTopics);
-        Assert.Contains(TestCorrelator.GetLogEventsFromCurrentContext(),
-            e => e.Level == LogEventLevel.Warning && e.RenderMessage().Contains("orders"));
+        await Assert.That(topics).DoesNotContain(_orders);
+        await Assert.That(breaker.TrippedTopics).DoesNotContain(_orders);
+        await Assert.That(TestCorrelator.GetLogEventsFromCurrentContext()).Contains(e => e.Level == LogEventLevel.Warning && e.RenderMessage().Contains("orders"));
     }
 }

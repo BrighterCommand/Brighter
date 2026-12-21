@@ -27,7 +27,6 @@ using System.Threading.Tasks;
 using Paramore.Brighter.Base.Test.CircuitBreaker;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Outbox.MySql;
-using Xunit;
 
 namespace Paramore.Brighter.MySQL.Tests.CircuitBreaker;
 
@@ -38,7 +37,7 @@ public class MySqlTrippedTopicStoreEndsManyExpiredTripsTests : MySqlTrippedTopic
     private static readonly DateTimeOffset s_now = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan s_tripLength = TimeSpan.FromSeconds(50);
 
-    [Fact]
+    [Test]
     public async Task When_many_trips_have_expired_should_end_them_in_a_bounded_number_of_statements()
     {
         // Arrange
@@ -52,8 +51,11 @@ public class MySqlTrippedTopicStoreEndsManyExpiredTripsTests : MySqlTrippedTopic
         var ended = await store.EndExpiredAsync(new TripWindow(s_now, s_tripLength));
 
         // Assert
-        Assert.Equal(topics.Count, ended.Count);
-        Assert.All(topics, topic => Assert.Contains(ended, trip => trip.Topic == topic));
-        Assert.InRange(recordingProvider.ExecutedCommands.Count, 1, MOST_STATEMENTS_ALLOWED);
+        await Assert.That(ended.Count).IsEqualTo(topics.Count);
+        foreach (var topic in topics)
+        {
+            await Assert.That(ended).Contains(trip => trip.Topic == topic);
+        }
+        await Assert.That(recordingProvider.ExecutedCommands.Count).IsBetween(1, MOST_STATEMENTS_ALLOWED);
     }
 }

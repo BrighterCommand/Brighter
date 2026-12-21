@@ -29,7 +29,6 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -40,7 +39,7 @@ public class LocalTripKeepsLaterStoreStampTests
     private static readonly TimeSpan s_aheadBy = TimeSpan.FromSeconds(5);
     private static readonly RoutingKey s_orders = new("orders");
 
-    [Fact]
+    [Test]
     public async Task When_a_local_trip_cannot_be_written_should_keep_the_later_stamp_read_from_the_store()
     {
         // Arrange
@@ -67,6 +66,6 @@ public class LocalTripKeepsLaterStoreStampTests
         var listed = local.TrippedTopics.ToList();
 
         // Assert
-        Assert.Contains(s_orders, listed);
+        await Assert.That(listed).Contains(s_orders);
     }
 }

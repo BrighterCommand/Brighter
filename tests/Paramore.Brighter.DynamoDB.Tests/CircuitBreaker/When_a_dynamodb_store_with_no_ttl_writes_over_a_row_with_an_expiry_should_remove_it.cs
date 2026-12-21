@@ -25,20 +25,21 @@ THE SOFTWARE. */
 using System;
 using System.Threading.Tasks;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.DynamoDB.Tests.CircuitBreaker;
 
-[Trait("Category", "DynamoDB")]
-public class DynamoDbNoTtlStoreOverRowWithExpiryTests : IAsyncLifetime
+[Property("Category", "DynamoDB")]
+public class DynamoDbNoTtlStoreOverRowWithExpiryTests
 {
     private readonly DynamoDbTrippedTopicStoreProvider _provider = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_a_dynamodb_store_with_no_ttl_writes_over_a_row_with_an_expiry_should_remove_it()
     {
         // Arrange
@@ -49,18 +50,18 @@ public class DynamoDbNoTtlStoreOverRowWithExpiryTests : IAsyncLifetime
         var t3 = t1.AddHours(2);
         await storeWithTtl.WriteAsync([new TopicTrip(new RoutingKey("orders"), t1)]);
         var ended = await storeWithTtl.EndExpiredAsync(new TripWindow(t1.AddHours(1), TimeSpan.FromMinutes(1)));
-        Assert.Single(ended);
-        Assert.NotNull(await _provider.ReadExpiresAtAsync("orders"));
+        await Assert.That(ended).HasSingleItem();
+        await Assert.That(await _provider.ReadExpiresAtAsync("orders")).IsNotNull();
 
         // Act
         var results = await storeWithNoTtl.WriteAsync([new TopicTrip(new RoutingKey("orders"), t3)]);
 
         // Assert
-        Assert.False(results[0].LeftEnded);
-        Assert.Null(await _provider.ReadExpiresAtAsync("orders"));
+        await Assert.That(results[0].LeftEnded).IsFalse();
+        await Assert.That(await _provider.ReadExpiresAtAsync("orders")).IsNull();
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_dynamodb_store_with_no_ttl_loses_a_write_should_leave_the_expiry()
     {
         // Arrange
@@ -75,6 +76,6 @@ public class DynamoDbNoTtlStoreOverRowWithExpiryTests : IAsyncLifetime
         await storeWithNoTtl.WriteAsync([new TopicTrip(new RoutingKey("orders"), t1)]);
 
         // Assert
-        Assert.Equal(t2.AddDays(7).ToUnixTimeSeconds(), await _provider.ReadExpiresAtAsync("orders"));
+        await Assert.That(await _provider.ReadExpiresAtAsync("orders")).IsEqualTo(t2.AddDays(7).ToUnixTimeSeconds());
     }
 }

@@ -6,7 +6,6 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
@@ -14,7 +13,7 @@ public class WaitingSubscriberConfirmationTests : IDisposable
 {
     private readonly ManualResetEventSlim _releaseSubscriber = new();
 
-    [Fact]
+    [Test]
     public async Task When_a_waiting_subscriber_blocks_after_its_read_should_let_a_confirming_producer_regain_control()
     {
         //Arrange
@@ -52,9 +51,9 @@ public class WaitingSubscriberConfirmationTests : IDisposable
         var regainedControl = producerThread.Join(TimeSpan.FromSeconds(5));
 
         //Assert
-        Assert.True(regainedControl);
-        Assert.True(subscriberRead.Wait(TimeSpan.FromSeconds(5)));
-        Assert.False(subscriber.IsCompleted);
+        await Assert.That(regainedControl).IsTrue();
+        await Assert.That(subscriberRead.Wait(TimeSpan.FromSeconds(5))).IsTrue();
+        await Assert.That(subscriber.IsCompleted).IsFalse();
     }
 
     public void Dispose()

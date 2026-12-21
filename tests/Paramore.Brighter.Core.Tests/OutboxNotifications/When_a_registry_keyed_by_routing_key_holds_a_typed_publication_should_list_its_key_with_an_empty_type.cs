@@ -1,13 +1,12 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class RegistryKeyedByRoutingKeyTests
 {
-    [Fact]
-    public void When_a_registry_keyed_by_routing_key_holds_a_typed_publication_should_list_its_key_with_an_empty_type()
+    [Test]
+    public async Task When_a_registry_keyed_by_routing_key_holds_a_typed_publication_should_list_its_key_with_an_empty_type()
     {
         //Arrange
         var topic = new RoutingKey("orders");
@@ -20,8 +19,8 @@ public class RegistryKeyedByRoutingKeyTests
         var registry = new OutboxNotificationRegistry(producerRegistry);
 
         //Assert
-        var key = Assert.Single(registry.Keys);
-        Assert.Equal(new ProducerKey(topic, CloudEventsType.Empty), key);
-        Assert.Equal(key, registry.LookupBy(topic).Key);
+        var key = await Assert.That(registry.Keys).HasSingleItem();
+        await Assert.That(key).IsEqualTo(new ProducerKey(topic, CloudEventsType.Empty));
+        await Assert.That(registry.LookupBy(topic).Key).IsEqualTo(key);
     }
 }

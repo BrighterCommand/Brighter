@@ -29,14 +29,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Extensions.AspNetCore.Tests.TestDoubles;
 using Paramore.Brighter.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Paramore.Brighter.Extensions.AspNetCore.Tests.OutboxNotifications;
 
 public class MaxAgesOnTwoTopicsWarningTests
 {
-    [Fact]
-    public void When_max_ages_are_set_on_two_topics_without_the_archiver_should_warn_once_for_each()
+    [Test]
+    public async Task When_max_ages_are_set_on_two_topics_without_the_archiver_should_warn_once_for_each()
     {
         //Arrange
         var orders = new RoutingKey("orders");
@@ -64,13 +63,13 @@ public class MaxAgesOnTwoTopicsWarningTests
         var mediator = provider.GetRequiredService<IAmAnOutboxProducerMediator>();
 
         //Assert
-        Assert.NotNull(mediator);
+        await Assert.That(mediator).IsNotNull();
         var warnings = capturingProvider.Entries
             .Where(entry => entry.Level == LogLevel.Warning)
             .Select(entry => entry.Message)
             .ToArray();
-        Assert.Equal(2, warnings.Length);
-        Assert.Single(warnings, warning => warning.Contains("orders"));
-        Assert.Single(warnings, warning => warning.Contains("payments"));
+        await Assert.That(warnings.Length).IsEqualTo(2);
+        await Assert.That(warnings.Where(warning => warning.Contains("orders"))).HasSingleItem();
+        await Assert.That(warnings.Where(warning => warning.Contains("payments"))).HasSingleItem();
     }
 }

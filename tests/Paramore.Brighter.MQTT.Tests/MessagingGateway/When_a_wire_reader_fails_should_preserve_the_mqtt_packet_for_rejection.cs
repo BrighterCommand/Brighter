@@ -30,14 +30,14 @@ using MQTTnet;
 using MQTTnet.Client;
 using Paramore.Brighter.MessagingGateway.MQTT;
 using Paramore.Brighter.MQTT.Tests.MessagingGateway.Helpers.Server;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.MQTT.Tests.MessagingGateway;
 
-[Trait("Category", "MQTT")]
+[Property("Category", "MQTT")]
 public class MqttWireReaderFailureTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_wire_reader_fails_should_preserve_the_mqtt_packet_for_rejection()
     {
         //Arrange
@@ -64,13 +64,13 @@ public class MqttWireReaderFailureTests
 
         //Act
         await publisher.PublishAsync(wire, timeout.Token);
-        var rejected = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(2), timeout.Token));
+        var rejected = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(2), timeout.Token)).HasSingleItem();
 
         //Assert
 #pragma warning disable CS0618 // The legacy message type identifies application messages and pump control signals.
-        Assert.Equal(MessageType.MT_UNACCEPTABLE, rejected.Header.MessageType);
+        await Assert.That(rejected.Header.MessageType).IsEqualTo(MessageType.MT_UNACCEPTABLE);
 #pragma warning restore CS0618
-        Assert.Equal("orders/placed", rejected.Header.Topic.Value);
-        Assert.Equal(bytes, rejected.Body.Memory.ToArray());
+        await Assert.That(rejected.Header.Topic.Value).IsEqualTo("orders/placed");
+        await Assert.That(rejected.Body.Memory.ToArray()).IsEquivalentTo(bytes, CollectionOrdering.Matching);
     }
 }

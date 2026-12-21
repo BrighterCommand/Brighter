@@ -23,16 +23,15 @@ THE SOFTWARE. */
 
 using System.Threading.Tasks;
 using Paramore.Brighter.InMemory.Tests.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.InMemory.Tests.Inbox;
 
-[Trait("Category", "InMemory")]
+[Property("Category", "InMemory")]
 public class InMemoryInboxConcurrentAddTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     public async Task When_the_same_request_is_added_while_another_add_of_it_is_in_flight_should_keep_the_later_write(bool useAsync)
     {
         //Arrange
@@ -53,15 +52,15 @@ public class InMemoryInboxConcurrentAddTests
 
         //Act
         var exception = useAsync
-            ? await Record.ExceptionAsync(() => inbox.AddAsync(command, contextKey, laterContext))
-            : Record.Exception(() => inbox.Add(command, contextKey, laterContext));
+            ? await TestExceptionRecorder.CaptureAsync(() => inbox.AddAsync(command, contextKey, laterContext))
+            : TestExceptionRecorder.Capture(() => inbox.Add(command, contextKey, laterContext));
 
         //Assert
-        Assert.True(clock.Interleaved);
-        Assert.Null(exception);
+        await Assert.That(clock.Interleaved).IsTrue();
+        await Assert.That(exception).IsNull();
         var stored = inbox.Get<InboxSerializationCommand>(command.Id, contextKey, null);
-        Assert.Equal("later payload", stored.Value);
-        Assert.Equal("later-causation", inbox.GetCausationId(command.Id, contextKey, null));
+        await Assert.That(stored.Value).IsEqualTo("later payload");
+        await Assert.That(inbox.GetCausationId(command.Id, contextKey, null)).IsEqualTo("later-causation");
     }
 
     private static RequestContext ContextWithCausation(string causationId)

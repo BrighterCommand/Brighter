@@ -24,22 +24,21 @@ THE SOFTWARE. */
 #nullable enable
 using System;
 using Paramore.Brighter.Firestore;
-using Xunit;
 
 namespace Paramore.Brighter.Gcp.Tests.Firestore;
 
 public class LargestOutstandingCountTimeoutTests
 {
-    [Fact]
-    public void When_the_outstanding_count_timeout_is_the_largest_allowed_should_be_accepted()
+    [Test]
+    public async Task When_the_outstanding_count_timeout_is_the_largest_allowed_should_be_accepted()
     {
         //Arrange
         var configuration = new FirestoreConfiguration("project", "database");
 
         //Act
-        var exception = Record.Exception(() => configuration.OutstandingCountTimeout = TimeSpan.FromSeconds(int.MaxValue / 1000));
+        var exception = TestExceptionRecorder.Capture(() => configuration.OutstandingCountTimeout = TimeSpan.FromSeconds(int.MaxValue / 1000));
 
         //Assert
-        Assert.Null(exception);
+        await Assert.That(exception).IsNull();
     }
 }

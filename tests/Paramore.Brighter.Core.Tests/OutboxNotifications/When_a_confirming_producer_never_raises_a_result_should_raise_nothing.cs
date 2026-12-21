@@ -6,13 +6,12 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class SilentConfirmingProducerNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_confirming_producer_never_raises_a_result_should_raise_nothing()
     {
         //Arrange
@@ -43,12 +42,12 @@ public class SilentConfirmingProducerNotificationTests
         mediator.AddToOutbox(m1, context);
 
         //Act
-        var exception = Record.Exception(
+        var exception = TestExceptionRecorder.Capture(
             () => mediator.ClearOutbox([m1.Id], context));
         notifications.Dispose();
 
         //Assert
-        Assert.Null(exception);
-        Assert.Empty(await subscriber.ReceivedWhenClosedAsync());
+        await Assert.That(exception).IsNull();
+        await Assert.That(await subscriber.ReceivedWhenClosedAsync()).IsEmpty();
     }
 }

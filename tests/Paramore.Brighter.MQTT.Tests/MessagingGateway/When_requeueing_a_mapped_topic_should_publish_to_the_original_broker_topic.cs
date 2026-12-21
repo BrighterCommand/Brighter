@@ -33,18 +33,17 @@ using MQTTnet;
 using MQTTnet.Client;
 using Paramore.Brighter.MessagingGateway.MQTT;
 using Paramore.Brighter.MQTT.Tests.MessagingGateway.Helpers.Server;
-using Xunit;
 
 namespace Paramore.Brighter.MQTT.Tests.MessagingGateway;
 
-[Trait("Category", "MQTT")]
+[Property("Category", "MQTT")]
 public class MqttRetryTopicTests
 {
-    [Theory]
-    [InlineData(false, "orders", false)]
-    [InlineData(true, "orders", false)]
-    [InlineData(false, "partners/orders", true)]
-    [InlineData(true, "partners/orders", true)]
+    [Test]
+    [Arguments(false, "orders", false)]
+    [Arguments(true, "orders", false)]
+    [Arguments(false, "partners/orders", true)]
+    [Arguments(true, "partners/orders", true)]
     public async Task When_requeueing_a_mapped_topic_should_publish_to_the_original_broker_topic(
         bool asynchronous, string prefix, bool replacePacket)
     {
@@ -84,25 +83,22 @@ public class MqttRetryTopicTests
         var ingress = prefix + "/ingress";
         var original = new MqttApplicationMessageBuilder().WithTopic(ingress).WithPayload("""{"logicalTopic":"billing"}""").Build();
         await sender.PublishAsync(original, timeout.Token);
-        var received = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5), timeout.Token));
-        Assert.Equal("billing", received.Header.Topic.Value);
+        var received = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5), timeout.Token)).HasSingleItem();
+        await Assert.That(received.Header.Topic.Value).IsEqualTo("billing");
 
         //Act
         var accepted = asynchronous
             ? await consumer.RequeueAsync(received, TimeSpan.Zero, timeout.Token)
             : consumer.Requeue(received, TimeSpan.Zero);
-        var retry = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5), timeout.Token));
+        var retry = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5), timeout.Token)).HasSingleItem();
 
         //Assert
-        Assert.True(accepted);
-        Assert.Collection(observed,
-            first => Assert.Equal(ingress, first.Topic),
-            second =>
-            {
-                Assert.Equal(ingress, second.Topic);
-                using var payload = JsonDocument.Parse(second.Payload);
-                Assert.Equal("billing", payload.RootElement.GetProperty("logicalTopic").GetString());
-            });
-        Assert.Equal("billing", retry.Header.Topic.Value);
+        await Assert.That(accepted).IsTrue();
+        await Assert.That(observed).Count().IsEqualTo(2);
+        await Assert.That(observed.ElementAt(0).Topic).IsEqualTo(ingress);
+        await Assert.That(observed.ElementAt(1).Topic).IsEqualTo(ingress);
+        using var payload = JsonDocument.Parse(observed.ElementAt(1).Payload);
+        await Assert.That(payload.RootElement.GetProperty("logicalTopic").GetString()).IsEqualTo("billing");
+        await Assert.That(retry.Header.Topic.Value).IsEqualTo("billing");
     }
 }

@@ -8,13 +8,13 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class ConsumedNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_subscriber_reads_again_with_no_further_failure_should_not_receive_the_notification_again()
     {
         //Arrange
@@ -47,8 +47,8 @@ public class ConsumedNotificationTests
         var channel = notifications.LookupBy(orders);
         await using (var firstRead = channel.ReadAllAsync().GetAsyncEnumerator())
         {
-            Assert.True(await firstRead.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5)));
-            Assert.Equal("m1", firstRead.Current.MessageId.Value);
+            await Assert.That(await firstRead.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5))).IsTrue();
+            await Assert.That(firstRead.Current.MessageId.Value).IsEqualTo("m1");
         }
 
         //Act
@@ -56,11 +56,11 @@ public class ConsumedNotificationTests
         await using var secondRead = channel.ReadAllAsync(cancellation.Token).GetAsyncEnumerator();
         var pendingRead = secondRead.MoveNextAsync();
         await cancellation.CancelAsync();
-        var exception = await Record.ExceptionAsync(() => pendingRead.AsTask().WaitAsync(TimeSpan.FromSeconds(5)));
+        var exception = await TestExceptionRecorder.CaptureAsync(() => pendingRead.AsTask().WaitAsync(TimeSpan.FromSeconds(5)));
 
         //Assert
-        Assert.IsAssignableFrom<OperationCanceledException>(exception);
+        await Assert.That(exception).IsAssignableTo<OperationCanceledException>();
         var outstanding = await outbox.OutstandingMessagesAsync(TimeSpan.Zero, context);
-        Assert.Equal(["m1"], outstanding.Select(message => message.Id.Value));
+        await Assert.That(outstanding.Select(message => message.Id.Value)).IsEquivalentTo(["m1"], CollectionOrdering.Matching);
     }
 }

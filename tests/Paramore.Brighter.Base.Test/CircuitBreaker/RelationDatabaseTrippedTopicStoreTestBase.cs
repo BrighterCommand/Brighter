@@ -25,11 +25,10 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.Base.Test.CircuitBreaker;
 
-public abstract class RelationDatabaseTrippedTopicStoreTestBase : IAsyncLifetime
+public abstract class RelationDatabaseTrippedTopicStoreTestBase
 {
     private IAmATrippedTopicStore? _store;
 
@@ -41,12 +40,14 @@ public abstract class RelationDatabaseTrippedTopicStoreTestBase : IAsyncLifetime
     protected abstract string DropTableSql { get; }
     protected abstract IAmATrippedTopicStore CreateStore();
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync()
     {
         await ExecuteAsync(CreateTableSql);
         _store = CreateStore();
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync() => await ExecuteAsync(DropTableSql);
 
     private async Task ExecuteAsync(string sql)

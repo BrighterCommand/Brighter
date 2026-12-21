@@ -29,12 +29,11 @@ using Google.Cloud.Firestore.V1;
 using Google.Protobuf.WellKnownTypes;
 using Paramore.Brighter.CircuitBreaker;
 using Value = Google.Cloud.Firestore.V1.Value;
-using Xunit;
 
 namespace Paramore.Brighter.Gcp.Tests.Firestore.CircuitBreaker;
 
-[Trait("Category", "Firestore")]
-public class FirestoreMalformedDocumentRollbackTests : IAsyncLifetime
+[Property("Category", "Firestore")]
+public class FirestoreMalformedDocumentRollbackTests
 {
     private static readonly DateTimeOffset s_firstTrip = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset s_secondTrip = s_firstTrip.AddMinutes(1);
@@ -42,11 +41,13 @@ public class FirestoreMalformedDocumentRollbackTests : IAsyncLifetime
 
     private readonly FirestoreTrippedTopicStoreProvider _provider = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_a_firestore_trip_write_fails_on_a_malformed_document_should_release_its_locks()
     {
         // Arrange
@@ -57,13 +58,13 @@ public class FirestoreMalformedDocumentRollbackTests : IAsyncLifetime
         await PlantWithoutTripTimeAsync(malformed);
 
         // Act
-        await Assert.ThrowsAnyAsync<Exception>(() => store.WriteAsync(
-            [new TopicTrip(healthy, s_secondTrip), new TopicTrip(malformed, s_secondTrip)]));
+        await Assert.That(() => store.WriteAsync(
+            [new TopicTrip(healthy, s_secondTrip), new TopicTrip(malformed, s_secondTrip)])).Throws<Exception>();
 
         // Assert
-        var followUp = Assert.Single(await (await _provider.CreateStoreAsync()).WriteAsync([new TopicTrip(healthy, s_thirdTrip)]));
-        Assert.Equal(s_firstTrip, followUp.PriorTripTime);
-        Assert.Equal(s_thirdTrip, followUp.StoredTripTime);
+        var followUp = await Assert.That(await (await _provider.CreateStoreAsync()).WriteAsync([new TopicTrip(healthy, s_thirdTrip)])).HasSingleItem();
+        await Assert.That(followUp.PriorTripTime).IsEqualTo(s_firstTrip);
+        await Assert.That(followUp.StoredTripTime).IsEqualTo(s_thirdTrip);
     }
 
     private async Task PlantWithoutTripTimeAsync(RoutingKey topic)
