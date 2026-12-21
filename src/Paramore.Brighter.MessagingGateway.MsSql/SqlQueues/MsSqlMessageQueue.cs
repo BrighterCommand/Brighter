@@ -148,8 +148,12 @@ namespace Paramore.Brighter.MessagingGateway.MsSql.SqlQueues
         /// <summary>
         ///     Try receiving a message (Async)
         /// </summary>
+        /// <remarks>
+        ///     Receiving a message deletes it from the queue, so cancelling part-way would lose it.
+        ///     Cancellation is only honoured until the command is sent; after that, the command timeout applies.
+        /// </remarks>
         /// <param name="topic">The topic name</param>
-        /// <param name="cancellationToken"></param>
+        /// <param name="cancellationToken">Cancels the receive before it is sent to the server</param>
         /// <returns>The message received -or- ReceivedResult&lt;T&gt;.Empty when no message is waiting</returns>
         public async Task<ReceivedResult<T>> TryReceiveAsync(string topic,
             CancellationToken cancellationToken = default)
@@ -159,10 +163,11 @@ namespace Paramore.Brighter.MessagingGateway.MsSql.SqlQueues
             var parameters = InitRemoveDbParameters(topic);
 
             using var connection = await _connectionProvider.GetConnectionAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             var sqlCmd = InitRemoveDbCommand(connection, parameters);
-            var reader = await sqlCmd.ExecuteReaderAsync(cancellationToken)
+            var reader = await sqlCmd.ExecuteReaderAsync(CancellationToken.None)
                 .ConfigureAwait(ContinueOnCapturedContext);
-            if (!await reader.ReadAsync(cancellationToken))
+            if (!await reader.ReadAsync(CancellationToken.None))
                 return ReceivedResult<T>.Empty;
             var json = (string) reader[0];
             var messageType = (string) reader[1];

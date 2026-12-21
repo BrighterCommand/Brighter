@@ -1,12 +1,12 @@
 ---
 allowed-tools: Read, Edit, Glob, Grep, Bash, AskUserQuestion, TodoWrite
-description: Bring comments into line with Brighter's comment rules, and surface refactorings a comment side-stepped
+description: Bring comments into line with the project's comment rules, and surface refactorings a comment side-stepped
 argument-hint: [base-ref | base..head] [path...]
 ---
 
 # Tidy Comments - Replace Comments With Intent
 
-You are bringing the comments in a unit of work into line with Brighter's rules, and finding the
+You are bringing the comments in a unit of work into line with the project's rules, and finding the
 places where a comment was written **instead of** a refactoring.
 
 This is a structural change. Nothing you do here may change behaviour.
@@ -17,8 +17,9 @@ $ARGUMENTS
 
 ## The Rules
 
-The source of truth is [documentation.md § Comments in Code](../../../.agent_instructions/documentation.md#comments-in-code).
-Read it before you start. In short:
+The source of truth is [documentation.md § Comments in Code](../../../.agent_instructions/documentation.md#comments-in-code),
+where Crave's `comments-in-code` section holds the org's rules and the project may add its own.
+Read it before you start. In short, under the org's rules:
 
 | Where | What is allowed |
 |-------|-----------------|
@@ -44,8 +45,9 @@ Resolve the scope from the arguments:
 Then:
 
 1. List the changed `*.cs` files with `git diff --stat` and show them to the user.
-2. **Exclude** generated tests (see `.agent_instructions/generated_tests.md`) — fix the template
-   instead, if the template is in scope — and `*.Designer.cs`, migrations, and non-code files.
+2. **Exclude** generated files (`.agent_instructions/project_structure.md` says which they are) —
+   fix the template instead, if the template is in scope — and `*.Designer.cs`, migrations, and
+   non-code files.
 3. **Size the scope before reading it.** Count the comment lines the scope added, split into `//`
    or `/* */` lines and `///` lines, per project:
    `dotnet run .claude/commands/refactor/comment_census.cs -- <range> [path...] [--liquid]`.
@@ -79,7 +81,8 @@ Then:
    need the surrounding method to decide whether a comment can become an extraction.
 6. Check the build is green and the relevant tests pass, **before you edit anything**, and note the
    test count. If the work is still moving or the tests fail, say so and stop: the extractions below
-   need a green baseline. For tests that need a container, bring it up first (`/test-infra:run-tests`);
+   need a green baseline. For tests that need a container, bring it up first, as
+   `.agent_instructions/build_and_development.md` describes;
    check the run actually executed tests, since a framework filter the project does not target runs
    nothing and still reports success.
 
@@ -117,7 +120,7 @@ and wrote it down instead of fixing it:
 | "same as in Foo", "keep in sync with…" | Duplicated Code or Shotgun Surgery. Extract Function, Move Function |
 | "step 1 / step 2 / step 3" across a long method | Long Function. Split Phase, Extract Function |
 | "hack", "workaround", "TODO", "for now" | Unfinished work. Ask whether it is still true; if it is, it is a task, not a comment |
-| "this is public so tests can reach it" | Insider Trading — Brighter's visibility rule (`testing.md`, `design_principles.md`) |
+| "this is public so tests can reach it" | Insider Trading — `testing.md` § *Narrow and deep*: widen honestly and record why, or test through an existing export |
 
 Name the refactoring from Fowler's catalogue, as `/refactor:smells` does. If the refactoring would
 change behaviour (a new guard that throws, a changed type a caller depends on) or change a `public` or

@@ -7,7 +7,7 @@ author:
 created: 2026-10-08
 summary: "Track accepted consumer operations so shutdown cannot overtake channel creation or task registration."
 tags:
-  - "service-activator"
+  - "dispatcher"
   - "concurrency"
 ---
 

@@ -6,6 +6,9 @@
 - `src/Paramore.Brighter.Outbox.*/` - Persistence implementations for outbox pattern
 - `src/Paramore.Brighter.Extensions.*/` - DI container integrations
 - `tests/` - Test suites organized by component
+- Generated tests: the outbox and messaging gateway suites under each test project's `Generated/`
+  folder come from the Liquid templates in `tools/Paramore.Brighter.Test.Generator/`. Never edit
+  them by hand; see [generated_tests.md](generated_tests.md).
 
 ## Testing Framework
 

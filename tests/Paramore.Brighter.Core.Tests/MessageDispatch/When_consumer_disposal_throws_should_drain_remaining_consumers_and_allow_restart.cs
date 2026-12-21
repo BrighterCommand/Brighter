@@ -60,7 +60,7 @@ public class DispatcherConsumerDisposalFailureTests
     [InlineData(MessagePumpType.Proactor, typeof(AggregateException), 1, false)]
     [InlineData(MessagePumpType.Proactor, typeof(TaskCanceledException), 1, false)]
     public async Task When_consumer_disposal_throws_should_drain_remaining_consumers_and_allow_restart(
-        MessagePumpType pumpType, Type exceptionType, int failingConsumerCount, bool failAcknowledgment)
+        MessagePumpType pumpType, Type exceptionType, int failingConsumerCount, bool crashPump)
     {
         //Arrange
         using var logs = TestCorrelator.CreateContext();
@@ -68,7 +68,7 @@ public class DispatcherConsumerDisposalFailureTests
         Exception failure = exceptionType == typeof(AggregateException)
             ? new AggregateException(new InvalidOperationException("Consumer disposal failed"))
             : (Exception)Activator.CreateInstance(exceptionType, "Consumer disposal failed")!;
-        var factory = new InMemoryDisposalFailureChannelFactory(failure, failingConsumerCount, failAcknowledgment);
+        var factory = new InMemoryDisposalFailureChannelFactory(failure, failingConsumerCount, crashPump);
         var subscriptions = Enumerable.Range(0, failingConsumerCount + 1)
             .Select(index => CreateSubscription($"consumer-{index}", pumpType, factory)).ToArray();
         using var mappers = new MessageMapperRegistry(
@@ -85,7 +85,7 @@ public class DispatcherConsumerDisposalFailureTests
             //Act
             foreach (var subscription in subscriptions.Take(failingConsumerCount))
             {
-                if (failAcknowledgment)
+                if (crashPump)
                 {
                     factory.Publish(new MyEventMessageMapper().MapToMessage(
                         new MyEvent(), new Publication { Topic = subscription.RoutingKey }));

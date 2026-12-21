@@ -48,16 +48,17 @@ Then:
 
 1. List the changed files with `git diff --stat` for the resolved scope and show the list to the user.
 2. **Exclude** from review:
-   - generated files (see `.agent_instructions/generated_tests.md`) — a smell there is fixed in the
-     template, so report it against the template instead if the template is in scope
+   - generated files (`.agent_instructions/project_structure.md` says which they are) — a smell
+     there is fixed in the template, so report it against the template instead if the template is
+     in scope
    - `*.Designer.cs`, migrations, `Directory.Packages.props`, project files, and non-code files
 3. Read each remaining changed file **in full**, not just the hunks. Many smells (Large Class,
    Divergent Change, Feature Envy) only show against the surrounding class. For a range, read each
    file as it is at `<head>` (`git show <head>:<path>`), not from the working tree, which may have
    moved on since.
 4. Read [design_principles.md](../../../.agent_instructions/design_principles.md) and
-   [code_style.md](../../../.agent_instructions/code_style.md). Brighter's conventions decide some
-   cases (see *Brighter Calibration* below).
+   [code_style.md](../../../.agent_instructions/code_style.md). The project's conventions decide
+   some cases (see *Calibration* below).
 
 If the scope is empty, say so and stop.
 
@@ -93,36 +94,32 @@ the line range, and the code that shows it. "This class feels large" is not a fi
 | **Refused Bequest** | A subclass that ignores or overrides away most of what it inherits | Push Down Method, Push Down Field, Replace Subclass with Delegate, Replace Superclass with Delegate |
 | **Comments** | A comment explaining *what* code does because the code does not say it | Extract Function, Change Function Declaration, Introduce Assertion |
 
-## Brighter Calibration
+## Calibration
 
-Fowler's catalogue is a set of prompts for judgement, not rules. Brighter's own principles settle some
-cases. **Do not report** these as smells:
+Fowler's catalogue is a set of prompts for judgement, not rules. The project's own principles
+settle some cases: [design_principles.md](../../../.agent_instructions/design_principles.md) says
+what this command should accept in its code base and what it should flag more strictly than Fowler
+does, and [code_style.md](../../../.agent_instructions/code_style.md) may add rules (a limit on
+indentation, say). Apply both. Crave's method settles these cases in every project.
 
-- **An `IAmA*` interface with one implementation on a public type** — the design principles provide
-  interfaces for user override and for TDD. That is not Speculative Generality.
-- **Message, command and event types (`IRequest`, `Message`, DTOs, configuration records)** — these
-  carry data across a boundary by design. Report Data Class only where behaviour that belongs to the
-  type lives in its callers.
-- **A `public` type that is public so tests can reach it** — that is Brighter's visibility rule, not
-  Insider Trading. (An `InternalsVisibleTo` added to reach across packages *is* a finding: the design
-  principles forbid it.)
-- **Primitives used for serialisation or interoperability**, which the design principles allow.
-- **XML documentation comments** on public members — required by
-  [documentation.md](../../../.agent_instructions/documentation.md). The Comments smell is about
-  comments inside method bodies that narrate the code. Where the change under review has many of
-  them, report one finding and point to `/refactor:tidy-comments`, which applies the full rules,
-  rather than listing every comment.
-- **Sync/async pairs** (`Send`/`SendAsync`, `IAmA*`/`IAmA*Async`) with parallel bodies — the duplication
-  is deliberate across the sync and async pipelines. Report it only where shared logic could be
-  extracted without crossing that line.
+**Do not report** these as smells:
 
-**Do report**, as Brighter-specific evidence of the smells above:
+- **Documentation comments** that [documentation.md](../../../.agent_instructions/documentation.md)
+  § *API Documentation* requires on public members. The Comments smell is about comments inside
+  method bodies that narrate the code, which § *Comments in Code* forbids. Where the change under
+  review has many of them, report one finding and point to `/refactor:tidy-comments`, which
+  applies the full rules, rather than listing every comment.
+- **A type made public honestly**: no path through the module's exports reached the behaviour, so
+  it was widened and the widening recorded, as
+  [testing.md](../../../.agent_instructions/testing.md) § *Narrow and deep* allows. That is not
+  Insider Trading.
 
-- A class whose role cannot be stated in one phrase, or whose collaborators cannot be named
-  (Large Class, Divergent Change — the *single role principle*).
-- Primitive obsession as the design principles define it.
-- More than one level of indentation in a method (Long Function — `code_style.md`).
-- Visibility widened only so a test can reach a member (Insider Trading; see `testing.md`).
+**Do report**:
+
+- An `InternalsVisibleTo` added so tests can reach a module's internals (Insider Trading;
+  `testing.md` § *No InternalsVisibleTo*).
+- A public member that nothing but tests calls, or visibility widened only so a test can reach a
+  member (Insider Trading; `testing.md` § *Narrow and deep*).
 
 ## Phase 3: Report
 
@@ -143,7 +140,7 @@ For each finding:
 
 - **Kind** — `structural` if the refactoring leaves every public signature unchanged, so `/refactor:tidy-first`
   can carry it with all tests green. `public API change` if it renames, removes, moves or changes the
-  signature of a `public` or `protected` member: that is a breaking change for Brighter's users, so it
+  signature of a `public` or `protected` member: that is a breaking change for the project's users, so it
   needs a decision (and possibly an ADR via `/adr`), not just a tidy.
 - **Size** — a rough guide for scheduling: *small* is one method or a rename; *medium* is one class;
   *large* crosses several classes or packages.
@@ -202,4 +199,4 @@ If no spec is active, offer only options 1, 3 and 4.
 - [`/tdd:test-first`](../tdd/test-first.md) — for any finding that turns out to need a behaviour change
 - [`/adr`](../adr/adr.md) — for a `public API change` finding that needs a recorded decision
 - [Design Principles](../../../.agent_instructions/design_principles.md) and
-  [Code Style](../../../.agent_instructions/code_style.md) — Brighter's calibration of the catalogue
+  [Code Style](../../../.agent_instructions/code_style.md) — the project's calibration of the catalogue

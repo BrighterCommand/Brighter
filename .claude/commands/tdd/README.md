@@ -81,9 +81,8 @@ reason for the shift.
 - **The full regression suite**, not just the new test's own `--filter`.
 - **The two-commit shape** — `feat:`/`test:` for the behaviour, then a separate `docs:` for any
   task-list tick.
-- **Every test-authoring convention** — naming, one test per file, TestDoubles one class per file,
-  a distinct request type per new test double, new closed generics registered with the test
-  project's logging `Initializer.cs`, no mocks for isolation, `InMemory*` for I/O.
+- **Every test-authoring convention** in `.agent_instructions/testing.md` — naming, one test per
+  file, test doubles, and the conventions the project says hold in both gears.
 
 **Related Guidelines:**
 - [Testing Guidelines](../../../.agent_instructions/testing.md)
