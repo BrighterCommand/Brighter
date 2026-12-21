@@ -1385,8 +1385,8 @@ namespace Paramore.Brighter
                                 )
                                 .ConfigureAwait(continueOnCapturedContext);
 
-                            if (sent.Error is not null)
-                                RaiseBatchSendFailed(producer, batch, sent.Error);
+                            if (sent.Fault is not null)
+                                RaiseBatchSendFailed(producer, batch, sent.Fault);
 
                             if (producer is not ISupportPublishConfirmation && sent.Succeeded)
                             {
@@ -1528,8 +1528,8 @@ namespace Paramore.Brighter
                             )
                             .ConfigureAwait(continueOnCapturedContext);
 
-                        if (sent.Error is not null)
-                            RaiseSendFailed(producer, message, sent.Error);
+                        if (sent.Fault is not null)
+                            RaiseSendFailed(producer, message, sent.Fault);
 
                         if (!sent.Succeeded) UntrackPendingConfirmation(message.Id);
 
