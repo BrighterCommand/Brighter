@@ -26,7 +26,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.PostgresSQL.Tests.CircuitBreaker;
 
@@ -39,7 +38,7 @@ public class PostgreSqlTrippedTopicStoreOverlappingBatchTests : PostgreSqlTrippe
     private static readonly DateTimeOffset s_start = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan s_tripLength = TimeSpan.FromSeconds(50);
 
-    [Fact]
+    [Test]
     public async Task When_overlapping_trip_batches_run_concurrently_should_not_deadlock()
     {
         for (var repetition = 0; repetition < REPETITIONS; repetition++)
@@ -62,7 +61,10 @@ public class PostgreSqlTrippedTopicStoreOverlappingBatchTests : PostgreSqlTrippe
             var live = await Store.ReadLiveAsync(new TripWindow(s_start, s_tripLength));
 
             // Assert
-            Assert.All(topics, topic => Assert.Equal(latestStamp, Assert.Single(live, trip => trip.Topic == topic).TripTime));
+            foreach (var topic in topics)
+            {
+                await Assert.That((await Assert.That(live.Where(trip => trip.Topic == topic)).HasSingleItem()).TripTime).IsEqualTo(latestStamp);
+            }
         }
     }
 }

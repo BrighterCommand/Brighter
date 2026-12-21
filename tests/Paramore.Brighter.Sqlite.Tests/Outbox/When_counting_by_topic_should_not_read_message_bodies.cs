@@ -28,11 +28,10 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Paramore.Brighter.Outbox.Sqlite;
-using Xunit;
 
 namespace Paramore.Brighter.Sqlite.Tests.Outbox;
 
-[Trait("Category", "Sqlite")]
+[Property("Category", "Sqlite")]
 public class TopicCountWithoutMessageBodiesTests : IDisposable
 {
     private readonly SqliteConnection _connection;
@@ -63,14 +62,14 @@ public class TopicCountWithoutMessageBodiesTests : IDisposable
         _outbox = new SqliteOutbox(new RelationalDatabaseConfiguration(connectionString, outBoxTableName: "outbox"));
     }
 
-    [Theory]
-    [InlineData(100, 3)]
-    [InlineData(2, 2)]
+    [Test]
+    [Arguments(100, 3)]
+    [Arguments(2, 2)]
     public async Task When_counting_by_topic_should_not_read_message_bodies(
         int maxCountPerTopic, int expectedOrders)
     {
         //Arrange
-        var counting = Assert.IsAssignableFrom<IAmATopicCountingOutbox>(_outbox);
+        var counting = await Assert.That(_outbox).IsAssignableTo<IAmATopicCountingOutbox>();
         var ages = new Dictionary<RoutingKey, TimeSpan>
         {
             [_orders] = TimeSpan.FromMinutes(5),
@@ -88,7 +87,7 @@ public class TopicCountWithoutMessageBodiesTests : IDisposable
             [_payments] = 1,
             [_refunds] = 0
         };
-        Assert.Equal(expected, counts);
+        await Assert.That(counts).IsEquivalentTo(expected);
     }
 
     public void Dispose() => _connection.Dispose();

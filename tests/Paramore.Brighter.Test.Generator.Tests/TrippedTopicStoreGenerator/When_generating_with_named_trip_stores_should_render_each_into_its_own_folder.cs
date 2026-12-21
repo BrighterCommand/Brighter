@@ -26,7 +26,6 @@ using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Test.Generator.Configuration;
-using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.TrippedTopicStoreGenerator;
 
@@ -44,7 +43,7 @@ public class NamedTripStoreGenerationTests : IDisposable
         _logger = factory.CreateLogger<Generators.TrippedTopicStoreGenerator>();
     }
 
-    [Fact]
+    [Test]
     public async Task When_generating_with_named_trip_stores_should_render_each_into_its_own_folder()
     {
         // Arrange
@@ -69,10 +68,8 @@ public class NamedTripStoreGenerationTests : IDisposable
             var providerInterface = Path.Combine(
                 _testDirectory, "CircuitBreaker", name, "Generated", "TrippedTopics", "IAmATrippedTopicStoreProvider.cs");
 
-            Assert.True(File.Exists(providerInterface), $"{name} should render the provider interface into its own folder");
-            Assert.Contains(
-                $"namespace My.Tests.CircuitBreaker.{name}.TrippedTopics;",
-                await File.ReadAllTextAsync(providerInterface));
+            await Assert.That(File.Exists(providerInterface)).IsTrue().Because($"{name} should render the provider interface into its own folder");
+            await Assert.That(await File.ReadAllTextAsync(providerInterface)).Contains($"namespace My.Tests.CircuitBreaker.{name}.TrippedTopics;");
         }
     }
 

@@ -5,13 +5,12 @@
 using System.Threading.Tasks;
 using Paramore.Brighter.Base.Test.Requests;
 using Paramore.Brighter.Inbox.Exceptions;
-using Xunit;
 
 namespace Paramore.Brighter.PostgresSQL.Tests.Inbox.Binary.Async;
 
-[Trait("Category", "PostgresSql")]
-[Collection("PostgresBinaryInbox")]
-public class WhenGettingACommandWithWrongContextKeyItShouldThrowRequestNotFoundException : IAsyncLifetime
+[Property("Category", "PostgresSql")]
+[NotInParallel("PostgresBinaryInbox")]
+public class WhenGettingACommandWithWrongContextKeyItShouldThrowRequestNotFoundException
 {
     private readonly IAmAnInboxProviderAsync _inboxProvider;
 
@@ -20,7 +19,7 @@ public class WhenGettingACommandWithWrongContextKeyItShouldThrowRequestNotFoundE
         _inboxProvider = new PostgresBinaryInboxProvider();
     }
 
-    [Fact]
+    [Test]
     public async Task When_Getting_A_Command_With_Wrong_Context_Key_It_Should_Throw_RequestNotFoundException_Async()
     {
         // Arrange
@@ -29,14 +28,16 @@ public class WhenGettingACommandWithWrongContextKeyItShouldThrowRequestNotFoundE
         await inbox.AddAsync(command, Uuid.NewAsString(), null);
 
         // Act & Assert
-        await Assert.ThrowsAsync<RequestNotFoundException<MyCommand>>(async () => await inbox.GetAsync<MyCommand>(command.Id, Uuid.NewAsString(), null));
+        await Assert.That(async () => await inbox.GetAsync<MyCommand>(command.Id, Uuid.NewAsString(), null)).ThrowsExactly<RequestNotFoundException<MyCommand>>();
     }
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync()
     {
         await _inboxProvider.CreateStoreAsync();
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         await _inboxProvider.DeleteStoreAsync();

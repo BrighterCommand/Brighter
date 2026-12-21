@@ -1,13 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxMaxAge;
 
 public class OutboxMaxAgesMixedLimitTests
 {
-    [Fact]
-    public void When_a_topic_mixes_a_positive_max_age_with_no_limit_should_keep_the_positive_age()
+    [Test]
+    public async Task When_a_topic_mixes_a_positive_max_age_with_no_limit_should_keep_the_positive_age()
     {
         //Arrange
         var orders = new RoutingKey("orders");
@@ -22,7 +21,7 @@ public class OutboxMaxAgesMixedLimitTests
         var maxAges = OutboxMaxAges.From(publications);
 
         //Assert
-        Assert.Equal(new Dictionary<RoutingKey, TimeSpan> { [orders] = TimeSpan.FromMinutes(10) }, maxAges.ByTopic);
-        Assert.False(maxAges.IsEmpty);
+        await Assert.That(maxAges.ByTopic).IsEquivalentTo(new Dictionary<RoutingKey, TimeSpan> { [orders] = TimeSpan.FromMinutes(10) });
+        await Assert.That(maxAges.IsEmpty).IsFalse();
     }
 }

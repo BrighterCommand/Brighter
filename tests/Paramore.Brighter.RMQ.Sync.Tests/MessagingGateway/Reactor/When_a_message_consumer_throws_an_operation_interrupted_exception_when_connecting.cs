@@ -26,12 +26,11 @@ using System;
 using Paramore.Brighter.MessagingGateway.RMQ.Sync;
 using Paramore.Brighter.RMQ.Sync.Tests.TestDoubles;
 using RabbitMQ.Client.Exceptions;
-using Xunit;
 
 namespace Paramore.Brighter.RMQ.Sync.Tests.MessagingGateway.Reactor;
 
-[Trait("Category", "RMQ")]
-[Collection("RMQ")]
+[NotInParallel("RMQ")]
+[Category("RMQ")]
 public class RmqMessageConsumerOperationInterruptedTests : IDisposable
 {
     private readonly IAmAMessageProducerSync _sender;
@@ -40,7 +39,7 @@ public class RmqMessageConsumerOperationInterruptedTests : IDisposable
 
     public RmqMessageConsumerOperationInterruptedTests()
     {
-        var messageHeader = new MessageHeader(Guid.NewGuid().ToString(), 
+        var messageHeader = new MessageHeader(Guid.NewGuid().ToString(),
             new RoutingKey(Guid.NewGuid().ToString()), MessageType.MT_COMMAND);
 
         messageHeader.UpdateHandledCount();
@@ -59,8 +58,8 @@ public class RmqMessageConsumerOperationInterruptedTests : IDisposable
         _sender.Send(sentMessage);
     }
 
-    [Fact]
-    public void  When_a_message_consumer_throws_an_operation_interrupted_exception_when_connecting()
+    [Test]
+    public async Task When_a_message_consumer_throws_an_operation_interrupted_exception_when_connecting()
     {
         bool exceptionHappened = false;
         try
@@ -70,10 +69,10 @@ public class RmqMessageConsumerOperationInterruptedTests : IDisposable
         catch (ChannelFailureException cfe)
         {
             exceptionHappened = true;
-            Assert.True((cfe.InnerException) is OperationInterruptedException);
+            await Assert.That((cfe.InnerException) is OperationInterruptedException).IsTrue();
         }
-            
-        Assert.True(exceptionHappened);
+
+        await Assert.That(exceptionHappened).IsTrue();
     }
 
     public void Dispose()

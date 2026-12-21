@@ -29,11 +29,10 @@ using MongoDB.Driver;
 using Paramore.Brighter.MongoDb.Tests.TestDoubles;
 using Paramore.Brighter.Observability;
 using Paramore.Brighter.Outbox.MongoDb;
-using Xunit;
 
 namespace Paramore.Brighter.MongoDb.Tests.Outbox;
 
-[Trait("Category", "MongoDB")]
+[Property("Category", "MongoDB")]
 public class ConfiguredOutstandingCountTimeoutAsyncTests : IDisposable
 {
     private readonly HeldReplyProxy _proxy;
@@ -57,7 +56,7 @@ public class ConfiguredOutstandingCountTimeoutAsyncTests : IDisposable
         });
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_async_outstanding_count_timeout_is_configured_should_give_up_after_it()
     {
         //Arrange
@@ -76,17 +75,17 @@ public class ConfiguredOutstandingCountTimeoutAsyncTests : IDisposable
         var stopwatch = Stopwatch.StartNew();
 
         //Act
-        var exception = await Record.ExceptionAsync(() =>
+        var exception = await TestExceptionRecorder.CaptureAsync(() =>
             _outbox.GetOutstandingMessageCountAsync(TimeSpan.FromMinutes(5), new RequestContext(), 100, null));
         stopwatch.Stop();
 
         //Assert
-        Assert.InRange(stopwatch.Elapsed, TimeSpan.FromSeconds(2.5), TimeSpan.FromSeconds(6));
-        Assert.IsAssignableFrom<OperationCanceledException>(exception);
-        Assert.NotNull(stoppedSpan);
-        Assert.Equal(ActivityStatusCode.Error, stoppedSpan.Status);
-        Assert.Contains(stoppedSpan.Events, e => e.Name == "exception");
-        Assert.DoesNotContain(stoppedSpan.Events, e => e.Name == BrighterSemanticConventions.CancelledEvent);
+        await Assert.That(stopwatch.Elapsed).IsBetween(TimeSpan.FromSeconds(2.5), TimeSpan.FromSeconds(6));
+        await Assert.That(exception).IsAssignableTo<OperationCanceledException>();
+        await Assert.That(stoppedSpan).IsNotNull();
+        await Assert.That(stoppedSpan.Status).IsEqualTo(ActivityStatusCode.Error);
+        await Assert.That(System.Linq.Enumerable.Any(stoppedSpan.Events, e => e.Name == "exception")).IsTrue();
+        await Assert.That(System.Linq.Enumerable.Any(stoppedSpan.Events, e => e.Name == BrighterSemanticConventions.CancelledEvent)).IsFalse();
     }
 
     public void Dispose()

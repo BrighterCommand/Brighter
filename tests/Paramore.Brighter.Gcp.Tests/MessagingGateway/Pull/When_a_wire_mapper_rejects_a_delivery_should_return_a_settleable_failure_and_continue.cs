@@ -30,11 +30,10 @@ using System.Linq;
 using System.Threading.Tasks;
 using Paramore.Brighter.Gcp.Tests.TestDoubles;
 using Paramore.Brighter.MessagingGateway.GcpPubSub;
-using Xunit;
 
 namespace Paramore.Brighter.Gcp.Tests.MessagingGateway.Pull;
 
-[Trait("Category", "GcpPubSubPull")]
+[Property("Category", "GcpPubSubPull")]
 public class GcpWireMappingFailureTests
 {
     public enum MappingFailure
@@ -44,13 +43,13 @@ public class GcpWireMappingFailureTests
         InvalidJsonBody
     }
 
-    [Theory]
-    [InlineData(SubscriptionMode.Pull, MappingFailure.CallbackThrows)]
-    [InlineData(SubscriptionMode.Pull, MappingFailure.CallbackCancels)]
-    [InlineData(SubscriptionMode.Pull, MappingFailure.InvalidJsonBody)]
-    [InlineData(SubscriptionMode.Stream, MappingFailure.CallbackThrows)]
-    [InlineData(SubscriptionMode.Stream, MappingFailure.CallbackCancels)]
-    [InlineData(SubscriptionMode.Stream, MappingFailure.InvalidJsonBody)]
+    [Test]
+    [Arguments(SubscriptionMode.Pull, MappingFailure.CallbackThrows)]
+    [Arguments(SubscriptionMode.Pull, MappingFailure.CallbackCancels)]
+    [Arguments(SubscriptionMode.Pull, MappingFailure.InvalidJsonBody)]
+    [Arguments(SubscriptionMode.Stream, MappingFailure.CallbackThrows)]
+    [Arguments(SubscriptionMode.Stream, MappingFailure.CallbackCancels)]
+    [Arguments(SubscriptionMode.Stream, MappingFailure.InvalidJsonBody)]
     public async Task When_a_wire_mapper_rejects_a_delivery_should_return_a_settleable_failure_and_continue(SubscriptionMode mode, MappingFailure failureMode)
     {
         //Arrange
@@ -91,13 +90,13 @@ public class GcpWireMappingFailureTests
             //Assert
             var failure = deliveries.Single(message => message.Id == bad.Id);
 #pragma warning disable CS0618 // MT_UNACCEPTABLE is the message pump control signal for an unreadable delivery.
-            Assert.Equal(MessageType.MT_UNACCEPTABLE, failure.Header.MessageType);
+            await Assert.That(failure.Header.MessageType).IsEqualTo(MessageType.MT_UNACCEPTABLE);
 #pragma warning restore CS0618
-            Assert.Equal("bad", failure.Body.Value);
-            Assert.Equal(good.Body.Value, deliveries.Single(message => message.Id == good.Id).Body.Value);
+            await Assert.That(failure.Body.Value).IsEqualTo("bad");
+            await Assert.That(deliveries.Single(message => message.Id == good.Id).Body.Value).IsEqualTo(good.Body.Value);
             foreach (var delivery in deliveries)
             {
-                Assert.Contains("ReceiptHandle", delivery.Header.Bag.Keys);
+                await Assert.That(delivery.Header.Bag.Keys).Contains("ReceiptHandle");
                 await channel.AcknowledgeAsync(delivery);
             }
         }

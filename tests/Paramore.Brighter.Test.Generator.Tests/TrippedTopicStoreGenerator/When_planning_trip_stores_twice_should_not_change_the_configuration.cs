@@ -26,7 +26,6 @@ using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using Paramore.Brighter.Test.Generator.Configuration;
-using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.TrippedTopicStoreGenerator;
 
@@ -40,7 +39,7 @@ public class TripStoreConfigurationPurityTests : IDisposable
         Directory.CreateDirectory(_testDirectory);
     }
 
-    [Fact]
+    [Test]
     public async Task When_generating_trip_stores_twice_should_not_change_the_configuration()
     {
         // Arrange
@@ -69,10 +68,10 @@ public class TripStoreConfigurationPurityTests : IDisposable
         await generator.GenerateAsync(namedConfiguration);
 
         // Assert
-        Assert.Null(configuration.TrippedTopicStore.Namespace);
-        Assert.Equal(string.Empty, configuration.TrippedTopicStore.Prefix);
-        Assert.Null(namedConfiguration.TrippedTopicStores["Firestore"].Namespace);
-        Assert.Equal(string.Empty, namedConfiguration.TrippedTopicStores["Firestore"].Prefix);
+        await Assert.That(configuration.TrippedTopicStore.Namespace).IsNull();
+        await Assert.That(configuration.TrippedTopicStore.Prefix).IsEqualTo(string.Empty);
+        await Assert.That(namedConfiguration.TrippedTopicStores["Firestore"].Namespace).IsNull();
+        await Assert.That(namedConfiguration.TrippedTopicStores["Firestore"].Prefix).IsEqualTo(string.Empty);
     }
 
     public void Dispose()

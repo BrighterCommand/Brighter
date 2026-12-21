@@ -32,11 +32,10 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.MSSQL.Tests.BoxProvisioning;
 using Paramore.Brighter.MsSql;
 using Paramore.Brighter.Outbox.MsSql;
-using Xunit;
 
 namespace Paramore.Brighter.MSSQL.Tests.CircuitBreaker;
 
-public abstract class MsSqlProvisionedTripTableTestBase : IAsyncLifetime
+public abstract class MsSqlProvisionedTripTableTestBase
 {
     protected string ConnectionString { get; } = Configuration.DefaultConnectingString;
     protected string TableName { get; } = $"test_trips_{Guid.NewGuid():N}";
@@ -56,8 +55,10 @@ public abstract class MsSqlProvisionedTripTableTestBase : IAsyncLifetime
         await services.BuildServiceProvider().GetServices<IAmABoxProvisioner>().Single().ProvisionAsync();
     }
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         await using var connection = new SqlConnection(ConnectionString);

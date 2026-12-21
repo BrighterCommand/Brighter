@@ -28,18 +28,17 @@ using System.Threading;
 using System.Threading.Tasks;
 using Paramore.Brighter.AWS.V4.Tests.Helpers;
 using Paramore.Brighter.MessagingGateway.AWSSQS.V4;
-using Xunit;
 
 namespace Paramore.Brighter.AWS.V4.Tests.MessagingGateway;
 
-[Trait("Category", "AWS")]
+[Property("Category", "AWS")]
 public class CompletedAwsPacketBudgetTests
 {
-    [Theory]
-    [InlineData(true, true)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(false, false)]
+    [Test]
+    [Arguments(true, true)]
+    [Arguments(true, false)]
+    [Arguments(false, true)]
+    [Arguments(false, false)]
     public async Task When_a_callback_adds_too_many_attributes_should_reject_the_completed_packet(bool sns, bool withRules)
     {
         //Arrange
@@ -76,10 +75,10 @@ public class CompletedAwsPacketBudgetTests
             var message = new Message(new MessageHeader(Id.Random(), new RoutingKey(name), MessageType.MT_EVENT), new MessageBody("order"));
 
             //Act
-            var error = await Assert.ThrowsAsync<WireMappingException>(() => producer.SendAsync(message, timeout.Token));
+            var error = await Assert.That(() => producer.SendAsync(message, timeout.Token)).ThrowsExactly<WireMappingException>();
 
             //Assert
-            Assert.Contains("11 attributes", error.Message);
+            await Assert.That(error.Message).Contains("11 attributes");
         }
         finally
         {

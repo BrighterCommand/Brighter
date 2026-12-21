@@ -35,14 +35,13 @@ using Paramore.Brighter.Extensions.Tests.TestDoubles;
 using Paramore.Brighter.Outbox.Hosting;
 using Paramore.Brighter.Outbox.Sqlite;
 using Paramore.Brighter.Sqlite;
-using Xunit;
 
 namespace Paramore.Brighter.Extensions.Tests.Outbox;
 
 public class DbTransactionArchiverMaxAgeWarningTests
 {
-    [Fact]
-    public void When_the_archiver_is_registered_for_a_db_transaction_outbox_should_not_warn()
+    [Test]
+    public async Task When_the_archiver_is_registered_for_a_db_transaction_outbox_should_not_warn()
     {
         //Arrange
         var orders = new RoutingKey("orders");
@@ -70,7 +69,7 @@ public class DbTransactionArchiverMaxAgeWarningTests
         var mediator = provider.GetRequiredService<IAmAnOutboxProducerMediator>();
 
         //Assert
-        Assert.IsType<OutboxProducerMediator<Message, DbTransaction>>(mediator);
-        Assert.DoesNotContain(capturingProvider.Entries, entry => entry.Level == LogLevel.Warning);
+        await Assert.That(mediator).IsTypeOf<OutboxProducerMediator<Message, DbTransaction>>();
+        await Assert.That(capturingProvider.Entries).DoesNotContain(entry => entry.Level == LogLevel.Warning);
     }
 }

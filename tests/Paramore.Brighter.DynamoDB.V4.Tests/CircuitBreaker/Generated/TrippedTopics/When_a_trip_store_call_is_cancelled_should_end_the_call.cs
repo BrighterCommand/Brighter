@@ -33,13 +33,12 @@ using System.Threading;
 using System.Threading.Tasks;
 using Paramore.Brighter.Base.Test.CircuitBreaker;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.DynamoDB.V4.Tests.CircuitBreaker.TrippedTopics;
 
-[Trait("Category", "DynamoDB")]
-[Collection("DynamoDB")]
-public class TrippedTopicStoreCancellationTests : IAsyncLifetime
+[Property("Category", "DynamoDB")]
+[NotInParallel("DynamoDB")]
+public class TrippedTopicStoreCancellationTests
 {
     private static readonly TimeSpan s_holdFor = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan s_cancelAfter = TimeSpan.FromMilliseconds(500);
@@ -51,11 +50,13 @@ public class TrippedTopicStoreCancellationTests : IAsyncLifetime
 
     private readonly Paramore.Brighter.DynamoDB.V4.Tests.CircuitBreaker.DynamoDbTrippedTopicStoreProvider _provider = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public async Task DisposeAsync() => await _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_a_trip_store_call_is_cancelled_should_end_the_call()
     {
         await using var setup = await _provider.PrepareCancellationAsync(s_holdFor);
@@ -85,14 +86,12 @@ public class TrippedTopicStoreCancellationTests : IAsyncLifetime
         await Task.Delay(s_holdFor + s_cancelAfter * 2);
 
         // Assert
-        Assert.True(returnedIncomplete, "the call should not complete before its first await");
-        Assert.Same(call, finished);
-        var thrown = await Record.ExceptionAsync(() => call);
-        Assert.True(EndedWithTheCancellation(thrown, setup.ClientCancellationException),
-            $"the call should end with the cancellation, but ended with {thrown?.GetType().Name ?? "no exception"}");
-        Assert.True(elapsed < s_endedWellBefore, $"the call should end well before the hold ends, but took {elapsed}");
-        Assert.True(setup.OperationCounter.Count <= operationsWhenTheCallEnded,
-            "the call should start no further operation once it has ended");
+        await Assert.That(returnedIncomplete).IsTrue().Because("the call should not complete before its first await");
+        await Assert.That(finished).IsSameReferenceAs(call);
+        var thrown = await TestExceptionRecorder.CaptureAsync(() => call);
+        await Assert.That(EndedWithTheCancellation(thrown, setup.ClientCancellationException)).IsTrue().Because($"the call should end with the cancellation, but ended with {thrown?.GetType().Name ?? "no exception"}");
+        await Assert.That(elapsed < s_endedWellBefore).IsTrue().Because($"the call should end well before the hold ends, but took {elapsed}");
+        await Assert.That(setup.OperationCounter.Count <= operationsWhenTheCallEnded).IsTrue().Because("the call should start no further operation once it has ended");
     }
 
     private async Task AssertNotHeldCallEndsWithTheCancellationAsync()
@@ -118,9 +117,9 @@ public class TrippedTopicStoreCancellationTests : IAsyncLifetime
         }
 
         // Assert
-        Assert.Null(thrownSynchronously);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call!);
-        Assert.Equal(0, counter.Count);
+        await Assert.That(thrownSynchronously).IsNull();
+        await Assert.That(() => call!).Throws<OperationCanceledException>();
+        await Assert.That(counter.Count).IsEqualTo(0);
     }
 
     private static bool EndedWithTheCancellation(Exception? thrown, Type? clientCancellationException) =>

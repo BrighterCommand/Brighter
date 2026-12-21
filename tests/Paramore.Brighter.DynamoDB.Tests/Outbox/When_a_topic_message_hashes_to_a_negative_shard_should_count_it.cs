@@ -28,13 +28,12 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Paramore.Brighter.Outbox.DynamoDB;
-using Xunit;
 
 namespace Paramore.Brighter.DynamoDB.Tests.Outbox;
 
-[Trait("Category", "DynamoDB")]
-[Collection("DynamoDBOutbox")]
-public class DynamoDbNegativeShardTopicCountTests : IAsyncLifetime
+[Property("Category", "DynamoDB")]
+[NotInParallel("DynamoDBOutbox")]
+public class DynamoDbNegativeShardTopicCountTests
 {
     private const int NUMBER_OF_SHARDS = 3;
     private const string PARTITION_KEY_ON_SHARD_ZERO = "partition-1";
@@ -45,7 +44,7 @@ public class DynamoDbNegativeShardTopicCountTests : IAsyncLifetime
     private readonly RequestContext _context = new();
     private string _tableName = "";
 
-    [Fact]
+    [Test]
     public async Task When_a_topic_message_hashes_to_a_negative_shard_should_count_it()
     {
         //Arrange
@@ -60,7 +59,7 @@ public class DynamoDbNegativeShardTopicCountTests : IAsyncLifetime
             new Dictionary<RoutingKey, TimeSpan> { [_orders] = TimeSpan.FromMinutes(5) }, _context, 100);
 
         //Assert
-        Assert.Equal(3, counts[_orders]);
+        await Assert.That(counts[_orders]).IsEqualTo(3);
     }
 
     private Message CreateStaleMessage(string partitionKey)
@@ -68,7 +67,9 @@ public class DynamoDbNegativeShardTopicCountTests : IAsyncLifetime
                 timeStamp: DateTimeOffset.UtcNow - TimeSpan.FromMinutes(10), partitionKey: partitionKey),
             new MessageBody("body"));
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync() => _tableName = await DynamoDbOutboxTable.CreateTableAsync(Const.DynamoDbClient);
 
+    [After(HookType.Test)]
     public async Task DisposeAsync() => await DynamoDbOutboxTable.DeleteTableAsync(Const.DynamoDbClient, _tableName);
 }

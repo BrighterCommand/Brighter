@@ -36,16 +36,15 @@ using Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
 using Paramore.Brighter.Core.Tests.MessageDispatch.TestDoubles;
 using Paramore.Brighter.Observability;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Observability.CommandProcessor.Send;
 
-[Collection("Observability")]
+[NotInParallel("Observability")]
 public class SendCancellationTracingTests
 {
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
     public async Task When_a_send_is_cancelled_should_record_an_error_only_if_the_caller_did_not_cancel(bool callerCancels)
     {
         // Arrange
@@ -72,28 +71,28 @@ public class SendCancellationTracingTests
         var command = new MyCommand();
 
         // Act
-        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            processor.SendAsync(command, cancellationToken: caller.Token));
+        var exception = await Assert.That(() =>
+            processor.SendAsync(command, cancellationToken: caller.Token)).Throws<OperationCanceledException>();
 
         // Assert
-        Assert.Equal(cancellation.Token, exception.CancellationToken);
-        Assert.True(provider.ForceFlush());
-        var span = Assert.Single(spans, activity =>
-            Equals(activity.GetTagItem(BrighterSemanticConventions.RequestId), command.Id.Value));
+        await Assert.That(exception.CancellationToken).IsEqualTo(cancellation.Token);
+        await Assert.That(provider.ForceFlush()).IsTrue();
+        var span = await Assert.That(System.Linq.Enumerable.Where(spans, activity =>
+            Equals(activity.GetTagItem(BrighterSemanticConventions.RequestId), command.Id.Value))).HasSingleItem();
         if (callerCancels)
         {
-            Assert.Equal(ActivityStatusCode.Unset, span.Status);
-            Assert.Null(span.StatusDescription);
-            Assert.Null(span.GetTagItem("error.type"));
-            Assert.DoesNotContain(span.Events, e => e.Name == "exception");
-            Assert.Single(span.Events, e => e.Name == "paramore.brighter.cancelled");
+            await Assert.That(span.Status).IsEqualTo(ActivityStatusCode.Unset);
+            await Assert.That(span.StatusDescription).IsNull();
+            await Assert.That(span.GetTagItem("error.type")).IsNull();
+            await Assert.That(System.Linq.Enumerable.Any(span.Events, e => e.Name == "exception")).IsFalse();
+            await Assert.That(System.Linq.Enumerable.Where(span.Events, e => e.Name == "paramore.brighter.cancelled")).HasSingleItem();
         }
         else
         {
-            Assert.Equal(ActivityStatusCode.Error, span.Status);
-            Assert.Equal(exception.Message, span.StatusDescription);
-            Assert.Contains(span.Events, e => e.Name == "exception");
-            Assert.DoesNotContain(span.Events, e => e.Name == "paramore.brighter.cancelled");
+            await Assert.That(span.Status).IsEqualTo(ActivityStatusCode.Error);
+            await Assert.That(span.StatusDescription).IsEqualTo(exception.Message);
+            await Assert.That(System.Linq.Enumerable.Any(span.Events, e => e.Name == "exception")).IsTrue();
+            await Assert.That(System.Linq.Enumerable.Any(span.Events, e => e.Name == "paramore.brighter.cancelled")).IsFalse();
         }
     }
 }

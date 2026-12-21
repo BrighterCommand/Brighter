@@ -27,20 +27,21 @@ using System.Linq;
 using System.Threading.Tasks;
 using Paramore.Brighter.Base.Test.CircuitBreaker;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.MongoDb.Tests.CircuitBreaker;
 
-[Trait("Category", "MongoDB")]
-public class When_mongodb_expired_trips_are_ended_should_return_only_the_rows_its_claim_marked : IAsyncLifetime
+[Property("Category", "MongoDB")]
+public class When_mongodb_expired_trips_are_ended_should_return_only_the_rows_its_claim_marked
 {
     private readonly MongoDbTrippedTopicStoreProvider _provider = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_a_second_call_ends_a_later_trip_should_return_only_that_trip_in_two_commands()
     {
         // Arrange
@@ -61,14 +62,14 @@ public class When_mongodb_expired_trips_are_ended_should_return_only_the_rows_it
         var secondCommands = counter.Count;
 
         // Assert
-        var ordersTrip = Assert.Single(first);
-        Assert.Equal("orders", ordersTrip.Topic.Value);
-        Assert.Equal(ordersStamp, ordersTrip.TripTime);
-        Assert.Equal(2, firstCommands);
+        var ordersTrip = await Assert.That(first).HasSingleItem();
+        await Assert.That(ordersTrip.Topic.Value).IsEqualTo("orders");
+        await Assert.That(ordersTrip.TripTime).IsEqualTo(ordersStamp);
+        await Assert.That(firstCommands).IsEqualTo(2);
 
-        var invoicesTrip = Assert.Single(second);
-        Assert.Equal("invoices", invoicesTrip.Topic.Value);
-        Assert.Equal(invoicesStamp, invoicesTrip.TripTime);
-        Assert.Equal(2, secondCommands);
+        var invoicesTrip = await Assert.That(second).HasSingleItem();
+        await Assert.That(invoicesTrip.Topic.Value).IsEqualTo("invoices");
+        await Assert.That(invoicesTrip.TripTime).IsEqualTo(invoicesStamp);
+        await Assert.That(secondCommands).IsEqualTo(2);
     }
 }

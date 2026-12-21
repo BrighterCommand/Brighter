@@ -29,16 +29,15 @@ using System.Threading.Tasks;
 using Paramore.Brighter.AWS.V4.Tests.Helpers;
 using Paramore.Brighter.MessagingGateway.AWSSQS.V4;
 using Paramore.Brighter.Observability;
-using Xunit;
 
 namespace Paramore.Brighter.AWS.V4.Tests.MessagingGateway;
 
-[Trait("Category", "AWS")]
+[Property("Category", "AWS")]
 public class SnsWireMappingTests
 {
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
     public async Task When_mapping_an_sns_publication_should_send_the_custom_payload_and_trace_attributes(bool raw)
     {
         //Arrange
@@ -79,9 +78,9 @@ public class SnsWireMappingTests
             var result = await channel.ReceiveAsync(TimeSpan.FromSeconds(10), timeout.Token);
 
             //Assert
-            Assert.Equal("orders=west/tenant=demo/order-42", result.Body.Value);
-            Assert.Equal("orders=west", result.Header.TraceState?.Value);
-            Assert.Equal("tenant=demo", result.Header.Baggage.ToString());
+            await Assert.That(result.Body.Value).IsEqualTo("orders=west/tenant=demo/order-42");
+            await Assert.That(result.Header.TraceState?.Value).IsEqualTo("orders=west");
+            await Assert.That(result.Header.Baggage.ToString()).IsEqualTo("tenant=demo");
             await channel.AcknowledgeAsync(result, timeout.Token);
         }
         finally

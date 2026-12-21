@@ -27,20 +27,22 @@ using System.Linq;
 using System.Threading.Tasks;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.DynamoDB.V4.Tests.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.DynamoDB.V4.Tests.CircuitBreaker;
 
-[Trait("Category", "DynamoDB")]
-public class DynamoDbTripRowEndedByAnotherCallerTests : IAsyncLifetime
+[Property("Category", "DynamoDB")]
+public class DynamoDbTripRowEndedByAnotherCallerTests
 {
     private readonly DynamoDbTrippedTopicStoreProvider _provider = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_a_dynamodb_trip_row_is_ended_by_another_caller_during_end_expired_should_skip_it()
     {
         // Arrange
@@ -60,7 +62,7 @@ public class DynamoDbTripRowEndedByAnotherCallerTests : IAsyncLifetime
         var ended = await losingStore.EndExpiredAsync(window);
 
         // Assert
-        Assert.Equal(["payments", "refunds"], ended.Select(trip => trip.Topic.Value).Order());
-        Assert.Equal(otherCallersEnd.UtcTicks, await _provider.ReadEndedAtAsync("orders"));
+        await Assert.That(ended.Select(trip => trip.Topic.Value).Order()).IsEquivalentTo(["payments", "refunds"], CollectionOrdering.Matching);
+        await Assert.That(await _provider.ReadEndedAtAsync("orders")).IsEqualTo(otherCallersEnd.UtcTicks);
     }
 }

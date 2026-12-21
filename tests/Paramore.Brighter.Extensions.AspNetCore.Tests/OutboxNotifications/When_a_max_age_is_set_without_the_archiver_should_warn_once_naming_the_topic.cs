@@ -28,14 +28,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Extensions.AspNetCore.Tests.TestDoubles;
 using Paramore.Brighter.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Paramore.Brighter.Extensions.AspNetCore.Tests.OutboxNotifications;
 
 public class MaxAgeWithoutArchiverWarningTests
 {
-    [Fact]
-    public void When_a_max_age_is_set_without_the_archiver_should_warn_once_naming_the_topic()
+    [Test]
+    public async Task When_a_max_age_is_set_without_the_archiver_should_warn_once_naming_the_topic()
     {
         //Arrange
         var orders = new RoutingKey("orders");
@@ -58,9 +57,7 @@ public class MaxAgeWithoutArchiverWarningTests
         var mediator = provider.GetRequiredService<IAmAnOutboxProducerMediator>();
 
         //Assert
-        Assert.NotNull(mediator);
-        Assert.Single(
-            capturingProvider.Entries,
-            entry => entry.Level == LogLevel.Warning && entry.Message.Contains("orders"));
+        await Assert.That(mediator).IsNotNull();
+        await Assert.That(capturingProvider.Entries.Where(entry => entry.Level == LogLevel.Warning && entry.Message.Contains("orders"))).HasSingleItem();
     }
 }

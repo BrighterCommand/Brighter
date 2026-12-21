@@ -28,15 +28,14 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Paramore.Brighter.Extensions.AspNetCore.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Paramore.Brighter.Extensions.AspNetCore.Tests.OutboxNotifications;
 
 public class SuccessfulSweepOnDependencyInjectionTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     public async Task When_a_sweep_succeeds_on_the_di_path_should_raise_nothing(bool useBulk)
     {
         //Arrange
@@ -80,8 +79,8 @@ public class SuccessfulSweepOnDependencyInjectionTests
         await mediator.ClearOutstandingFromOutboxAsync(2, TimeSpan.Zero, useBulk, context);
 
         //Assert
-        Assert.Empty(await outbox.OutstandingMessagesAsync(TimeSpan.Zero, context));
+        await Assert.That(await outbox.OutstandingMessagesAsync(TimeSpan.Zero, context)).IsEmpty();
         await provider.DisposeAsync();
-        Assert.Empty(await reading.WaitAsync(TimeSpan.FromSeconds(5)));
+        await Assert.That(await reading.WaitAsync(TimeSpan.FromSeconds(5))).IsEmpty();
     }
 }

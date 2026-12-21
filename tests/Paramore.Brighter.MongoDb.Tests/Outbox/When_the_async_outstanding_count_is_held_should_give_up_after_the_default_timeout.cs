@@ -28,11 +28,10 @@ using System.Threading.Tasks;
 using MongoDB.Driver;
 using Paramore.Brighter.MongoDb.Tests.TestDoubles;
 using Paramore.Brighter.Outbox.MongoDb;
-using Xunit;
 
 namespace Paramore.Brighter.MongoDb.Tests.Outbox;
 
-[Trait("Category", "MongoDB")]
+[Property("Category", "MongoDB")]
 public class OutstandingCountHeldReplyAsyncTests : IDisposable
 {
     private readonly HeldReplyProxy _proxy;
@@ -55,7 +54,7 @@ public class OutstandingCountHeldReplyAsyncTests : IDisposable
         });
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_async_outstanding_count_is_held_should_give_up_after_the_default_timeout()
     {
         //Arrange
@@ -64,13 +63,13 @@ public class OutstandingCountHeldReplyAsyncTests : IDisposable
         var stopwatch = Stopwatch.StartNew();
 
         //Act
-        var exception = await Record.ExceptionAsync(() =>
+        var exception = await TestExceptionRecorder.CaptureAsync(() =>
             _outbox.GetOutstandingMessageCountAsync(TimeSpan.FromMinutes(5), new RequestContext(), 100, null));
         stopwatch.Stop();
 
         //Assert
-        Assert.InRange(stopwatch.Elapsed, TimeSpan.FromSeconds(14), TimeSpan.FromSeconds(18));
-        Assert.IsAssignableFrom<OperationCanceledException>(exception);
+        await Assert.That(stopwatch.Elapsed).IsBetween(TimeSpan.FromSeconds(14), TimeSpan.FromSeconds(18));
+        await Assert.That(exception).IsAssignableTo<OperationCanceledException>();
     }
 
     public void Dispose()

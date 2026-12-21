@@ -30,11 +30,10 @@ using MongoDB.Driver;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.MongoDb;
 using Paramore.Brighter.Outbox.MongoDb;
-using Xunit;
 
 namespace Paramore.Brighter.MongoDb.Tests.CircuitBreaker;
 
-[Trait("Category", "MongoDB")]
+[Property("Category", "MongoDB")]
 public class When_the_mongodb_purge_runs_should_delete_only_marked_rows_older_than_the_cutoff : IDisposable
 {
     private readonly string _databaseName = $"brighter_trip_purge_{Guid.NewGuid():N}";
@@ -46,7 +45,7 @@ public class When_the_mongodb_purge_runs_should_delete_only_marked_rows_older_th
         _database = Const.Client.GetDatabase(_databaseName);
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_purge_runs_should_keep_unmarked_revived_and_recently_marked_rows()
     {
         // Arrange
@@ -69,7 +68,7 @@ public class When_the_mongodb_purge_runs_should_delete_only_marked_rows_older_th
             new TopicTrip(new RoutingKey("revived"), oldStamp)
         ]);
         var endedTwoDaysBack = await store.EndExpiredAsync(new TripWindow(twoDaysBack, tripLength));
-        Assert.Equal(2, endedTwoDaysBack.Count);
+        await Assert.That(endedTwoDaysBack.Count).IsEqualTo(2);
 
         await store.WriteAsync([new TopicTrip(new RoutingKey("revived"), now)]);
         await store.WriteAsync(
@@ -78,7 +77,7 @@ public class When_the_mongodb_purge_runs_should_delete_only_marked_rows_older_th
             new TopicTrip(new RoutingKey("recently-ended"), now.AddHours(-1))
         ]);
         var endedNow = await store.EndExpiredAsync(new TripWindow(now, tripLength));
-        Assert.Single(endedNow);
+        await Assert.That(endedNow).HasSingleItem();
 
         // Act
         var cutoff = now.AddDays(-1);
@@ -91,11 +90,11 @@ public class When_the_mongodb_purge_runs_should_delete_only_marked_rows_older_th
             .Select(document => document["_id"].AsString)
             .Order()
             .ToArray();
-        Assert.DoesNotContain("old-ended", remaining);
-        Assert.Contains("revived", remaining);
-        Assert.Contains("unmarked", remaining);
-        Assert.Contains("recently-ended", remaining);
-        Assert.Equal(3, remaining.Length);
+        await Assert.That(remaining).DoesNotContain("old-ended");
+        await Assert.That(remaining).Contains("revived");
+        await Assert.That(remaining).Contains("unmarked");
+        await Assert.That(remaining).Contains("recently-ended");
+        await Assert.That(remaining.Length).IsEqualTo(3);
     }
 
     public void Dispose() => Const.Client.DropDatabase(_databaseName);

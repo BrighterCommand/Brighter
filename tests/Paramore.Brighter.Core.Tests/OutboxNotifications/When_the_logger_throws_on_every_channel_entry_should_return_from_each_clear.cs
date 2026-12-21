@@ -10,11 +10,11 @@ using Paramore.Brighter.Core.Tests.Observability.StaleMessages.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
-[Collection(StaleMessageLoggingCollection.Name)]
+[NotInParallel]
+[ClassDataSource<StaleMessageLoggingFixture>(Shared = SharedType.PerTestSession)]
 public class AlwaysThrowingChannelLoggerNotificationTests
 {
     private static readonly string ChannelCategory = typeof(OutboxNotificationChannel).FullName!;
@@ -25,7 +25,7 @@ public class AlwaysThrowingChannelLoggerNotificationTests
         _logs = fixture.Logs;
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_logger_throws_on_every_channel_entry_should_return_from_each_clear()
     {
         //Arrange
@@ -57,11 +57,14 @@ public class AlwaysThrowingChannelLoggerNotificationTests
         var failures = new List<Exception?>();
         foreach (var id in new[] { "n1", "n2" })
         {
-            failures.Add(await Record.ExceptionAsync(() => ClearFailingMessageAsync(mediator, id, orders, timeProvider)));
+            failures.Add(await TestExceptionRecorder.CaptureAsync(() => ClearFailingMessageAsync(mediator, id, orders, timeProvider)));
         }
 
         //Assert
-        Assert.All(failures, Assert.Null);
+        foreach (var item in failures)
+        {
+            await Assert.That(item).IsNull();
+        }
     }
 
     private static async Task ClearFailingMessageAsync(

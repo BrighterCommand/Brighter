@@ -31,18 +31,18 @@ using Npgsql;
 using Paramore.Brighter.BoxProvisioning;
 using Paramore.Brighter.BoxProvisioning.PostgreSql;
 using Paramore.Brighter.Outbox.PostgreSql;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.PostgresSQL.Tests.BoxProvisioning;
 
-public class PostgreSqlTrippedTopicsProvisionerTests : IAsyncLifetime
+public class PostgreSqlTrippedTopicsProvisionerTests
 {
     private const int TRIP_TABLE_VERSION = 1;
     private readonly string _connectionString = PostgreSqlSettings.TestsBrighterConnectionString;
     private readonly string _tableName = $"test_trips_{Guid.NewGuid():N}";
     private readonly string _nonDefaultSchema = $"billing_for_trip_test_{Guid.NewGuid():N}";
 
-    [Fact]
+    [Test]
     public async Task When_postgresql_tripped_topics_provisioner_runs_on_fresh_database_it_should_create_the_trip_table()
     {
         //Arrange
@@ -53,15 +53,14 @@ public class PostgreSqlTrippedTopicsProvisionerTests : IAsyncLifetime
         await provisioner.ProvisionAsync();
 
         //Assert
-        Assert.Equal(BoxType.TrippedTopics, provisioner.BoxType);
-        Assert.Equal(_tableName, provisioner.BoxTableName.Value);
-        Assert.True(await TableExistsInSchemaAsync("public"));
-        Assert.Equal(["ended_at", "prior_trip_time", "topic", "trip_time"],
-            (await ColumnsOfAsync("public")).OrderBy(c => c, StringComparer.Ordinal));
-        Assert.Equal(1, await HistoryRowCountAsync("public"));
+        await Assert.That(provisioner.BoxType).IsEqualTo(BoxType.TrippedTopics);
+        await Assert.That(provisioner.BoxTableName.Value).IsEqualTo(_tableName);
+        await Assert.That(await TableExistsInSchemaAsync("public")).IsTrue();
+        await Assert.That((await ColumnsOfAsync("public")).OrderBy(c => c, StringComparer.Ordinal)).IsEquivalentTo(["ended_at", "prior_trip_time", "topic", "trip_time"], CollectionOrdering.Matching);
+        await Assert.That(await HistoryRowCountAsync("public")).IsEqualTo(1);
     }
 
-    [Fact]
+    [Test]
     public async Task When_postgresql_tripped_topics_provisioner_runs_twice_it_should_be_idempotent()
     {
         //Arrange
@@ -70,15 +69,15 @@ public class PostgreSqlTrippedTopicsProvisionerTests : IAsyncLifetime
         await provisioner.ProvisionAsync();
 
         //Act
-        var exception = await Record.ExceptionAsync(() => provisioner.ProvisionAsync());
+        var exception = await TestExceptionRecorder.CaptureAsync(() => provisioner.ProvisionAsync());
 
         //Assert
-        Assert.Null(exception);
-        Assert.True(await TableExistsInSchemaAsync("public"));
-        Assert.Equal(1, await HistoryRowCountAsync("public"));
+        await Assert.That(exception).IsNull();
+        await Assert.That(await TableExistsInSchemaAsync("public")).IsTrue();
+        await Assert.That(await HistoryRowCountAsync("public")).IsEqualTo(1);
     }
 
-    [Fact]
+    [Test]
     public async Task When_postgresql_tripped_topics_provisioner_finds_a_hand_created_table_it_should_bootstrap()
     {
         //Arrange
@@ -90,11 +89,11 @@ public class PostgreSqlTrippedTopicsProvisionerTests : IAsyncLifetime
         await provisioner.ProvisionAsync();
 
         //Assert
-        Assert.True(await TableExistsInSchemaAsync("public"));
-        Assert.Equal(1, await HistoryRowCountAsync("public"));
+        await Assert.That(await TableExistsInSchemaAsync("public")).IsTrue();
+        await Assert.That(await HistoryRowCountAsync("public")).IsEqualTo(1);
     }
 
-    [Fact]
+    [Test]
     public async Task When_postgresql_tripped_topics_provisioner_runs_with_a_non_default_schema_it_should_create_in_that_schema()
     {
         //Arrange
@@ -106,9 +105,9 @@ public class PostgreSqlTrippedTopicsProvisionerTests : IAsyncLifetime
         await provisioner.ProvisionAsync();
 
         //Assert
-        Assert.True(await TableExistsInSchemaAsync(_nonDefaultSchema));
-        Assert.False(await TableExistsInSchemaAsync("public"));
-        Assert.Equal(1, await HistoryRowCountAsync(_nonDefaultSchema));
+        await Assert.That(await TableExistsInSchemaAsync(_nonDefaultSchema)).IsTrue();
+        await Assert.That(await TableExistsInSchemaAsync("public")).IsFalse();
+        await Assert.That(await HistoryRowCountAsync(_nonDefaultSchema)).IsEqualTo(1);
     }
 
     private IAmABoxProvisioner ProvisionerFor(string? schemaName)
@@ -160,8 +159,10 @@ WHERE ""BoxTableName"" = '{_tableName}' AND ""SchemaName"" = '{schemaName}' AND 
         await command.ExecuteNonQueryAsync();
     }
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         try

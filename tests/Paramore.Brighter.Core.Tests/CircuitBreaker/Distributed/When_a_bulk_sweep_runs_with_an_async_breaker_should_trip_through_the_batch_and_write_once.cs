@@ -34,7 +34,7 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -64,7 +64,7 @@ public class AsyncBreakerBulkSweepTests
             timeProvider: clock,
             outboxCircuitBreaker: breaker);
 
-    [Fact]
+    [Test]
     public async Task When_a_bulk_sweep_runs_with_an_async_breaker_should_trip_through_the_batch_and_write_once()
     {
         // Arrange
@@ -81,9 +81,9 @@ public class AsyncBreakerBulkSweepTests
         await mediator.ClearOutstandingFromOutboxAsync(100, TimeSpan.Zero, true, context);
 
         // Assert
-        Assert.Equal(0, breaker.DirectTrips);
-        var write = Assert.Single(store.Writes);
-        Assert.Equal([_orders], write.Select(trip => trip.Topic).ToArray());
-        Assert.Equal(1, breaker.BatchesBegun);
+        await Assert.That(breaker.DirectTrips).IsEqualTo(0);
+        var write = await Assert.That(store.Writes).HasSingleItem();
+        await Assert.That(write.Select(trip => trip.Topic).ToArray()).IsEquivalentTo([_orders], CollectionOrdering.Matching);
+        await Assert.That(breaker.BatchesBegun).IsEqualTo(1);
     }
 }

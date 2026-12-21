@@ -30,11 +30,10 @@ using MongoDB.Driver;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.MongoDb;
 using Paramore.Brighter.Outbox.MongoDb;
-using Xunit;
 
 namespace Paramore.Brighter.MongoDb.Tests.CircuitBreaker;
 
-[Trait("Category", "MongoDB")]
+[Property("Category", "MongoDB")]
 public class When_the_mongodb_trip_collection_has_a_ttl_should_create_the_ttl_index : IDisposable
 {
     private static readonly TimeSpan s_ttl = TimeSpan.FromDays(7);
@@ -47,7 +46,7 @@ public class When_the_mongodb_trip_collection_has_a_ttl_should_create_the_ttl_in
         _database = Const.Client.GetDatabase(_databaseName);
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_trip_collection_has_a_ttl_under_validate_should_create_the_ttl_index()
     {
         // Arrange
@@ -61,7 +60,7 @@ public class When_the_mongodb_trip_collection_has_a_ttl_should_create_the_ttl_in
         await AssertTtlIndexAsync();
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_trip_collection_has_a_ttl_under_create_if_not_exists_should_create_the_ttl_index()
     {
         // Arrange
@@ -74,7 +73,7 @@ public class When_the_mongodb_trip_collection_has_a_ttl_should_create_the_ttl_in
         await AssertTtlIndexAsync();
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_trip_collection_has_a_ttl_under_assume_should_create_the_collection_and_the_ttl_index()
     {
         // Arrange
@@ -85,11 +84,11 @@ public class When_the_mongodb_trip_collection_has_a_ttl_should_create_the_ttl_in
 
         // Assert
         using var names = await _database.ListCollectionNamesAsync();
-        Assert.Contains(_collectionName, await names.ToListAsync());
+        await Assert.That(await names.ToListAsync()).Contains(_collectionName);
         await AssertTtlIndexAsync();
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_trip_collection_has_no_ttl_should_create_no_ttl_index()
     {
         // Arrange
@@ -100,8 +99,8 @@ public class When_the_mongodb_trip_collection_has_a_ttl_should_create_the_ttl_in
 
         // Assert
         var indexes = await ListIndexesAsync();
-        var only = Assert.Single(indexes);
-        Assert.Equal("_id_", only["name"].AsString);
+        var only = await Assert.That(indexes).HasSingleItem();
+        await Assert.That(only["name"].AsString).IsEqualTo("_id_");
     }
 
     private MongoDbTrippedTopicStore CreateStore(OnResolvingACollection mode, TimeSpan? ttl) =>
@@ -124,10 +123,10 @@ public class When_the_mongodb_trip_collection_has_a_ttl_should_create_the_ttl_in
     private async Task AssertTtlIndexAsync()
     {
         var indexes = await ListIndexesAsync();
-        var ttlIndex = Assert.Single(indexes, index => index["name"].AsString == $"brighter_ttl_{_collectionName}");
-        Assert.Equal(1, ttlIndex["key"].AsBsonDocument.ElementCount);
-        Assert.StartsWith("TimeStamp", ttlIndex["key"].AsBsonDocument.Names.Single());
-        Assert.Equal((long)s_ttl.TotalSeconds, ttlIndex["expireAfterSeconds"].ToInt64());
+        var ttlIndex = await Assert.That(indexes.Where(index => index["name"].AsString == $"brighter_ttl_{_collectionName}")).HasSingleItem();
+        await Assert.That(ttlIndex["key"].AsBsonDocument.ElementCount).IsEqualTo(1);
+        await Assert.That(ttlIndex["key"].AsBsonDocument.Names.Single()).StartsWith("TimeStamp");
+        await Assert.That(ttlIndex["expireAfterSeconds"].ToInt64()).IsEqualTo((long)s_ttl.TotalSeconds);
     }
 
     public void Dispose() => Const.Client.DropDatabase(_databaseName);

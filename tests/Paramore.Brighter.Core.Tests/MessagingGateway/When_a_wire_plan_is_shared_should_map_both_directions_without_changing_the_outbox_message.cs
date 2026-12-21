@@ -29,14 +29,13 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json;
 using Paramore.Brighter.JsonConverters;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessagingGateway;
 
 public class WireMessageMappingTests
 {
-    [Fact]
-    public void When_dispatching_uuid_and_timestamp_bag_entries_from_the_outbox_should_write_canonical_strings()
+    [Test]
+    public async Task When_dispatching_uuid_and_timestamp_bag_entries_from_the_outbox_should_write_canonical_strings()
     {
         //Arrange
         var storedBag = """{"partner-id":"C6E504CC-3D33-467D-BF9A-B34088DA6133","created":"2026-02-17T15:45:09Z"}""";
@@ -56,16 +55,16 @@ public class WireMessageMappingTests
         var received = mapping.Read(projected, key => attributes[key]);
 
         //Assert
-        Assert.IsType<Guid>(source.Header.Bag["partner-id"]);
-        Assert.IsType<DateTime>(source.Header.Bag["created"]);
-        Assert.Equal("c6e504cc-3d33-467d-bf9a-b34088da6133", attributes["id"]);
-        Assert.Equal("2026-02-17T15:45:09.0000000Z", attributes["created"]);
-        Assert.Equal("2026-02-17T15:45:09.0000000+02:00", attributes["offset"]);
-        Assert.Equal(attributes["id"], received.Header.Bag["partner-id"]);
+        await Assert.That(source.Header.Bag["partner-id"]).IsTypeOf<Guid>();
+        await Assert.That(source.Header.Bag["created"]).IsTypeOf<DateTime>();
+        await Assert.That(attributes["id"]).IsEqualTo("c6e504cc-3d33-467d-bf9a-b34088da6133");
+        await Assert.That(attributes["created"]).IsEqualTo("2026-02-17T15:45:09.0000000Z");
+        await Assert.That(attributes["offset"]).IsEqualTo("2026-02-17T15:45:09.0000000+02:00");
+        await Assert.That(received.Header.Bag["partner-id"]).IsEqualTo(attributes["id"]);
     }
 
-    [Fact]
-    public void When_a_wire_plan_is_shared_should_map_both_directions_without_changing_the_outbox_message()
+    [Test]
+    public async Task When_a_wire_plan_is_shared_should_map_both_directions_without_changing_the_outbox_message()
     {
         //Arrange
         var plan = new WireMessageMapping()
@@ -86,42 +85,42 @@ public class WireMessageMappingTests
         var received = plan.Read(wire, key => attributes[key]);
 
         //Assert
-        Assert.Equal("order-23", attributes["order-reference"]);
-        Assert.Equal("placed", wire.Header.Bag["order-kind"]);
+        await Assert.That(attributes["order-reference"]).IsEqualTo("order-23");
+        await Assert.That(wire.Header.Bag["order-kind"]).IsEqualTo("placed");
         using var body = JsonDocument.Parse(wire.Body.Memory);
-        Assert.Equal("partner-parent", body.RootElement.GetProperty("meta").GetProperty("parent").GetString());
-        Assert.Null(wire.Header.TraceParent);
-        Assert.Equal(Id.Empty, wire.Header.CorrelationId);
-        Assert.Equal(header.TraceParent, received.Header.TraceParent);
-        Assert.Equal(header.CorrelationId, received.Header.CorrelationId);
-        Assert.Equal(header.Subject, received.Header.Subject);
-        Assert.True(received.Persist);
-        Assert.Equal("""{"items":2}""", original.Body.Value);
-        Assert.Empty(original.Header.Bag);
-        Assert.Equal("partner-parent", original.Header.TraceParent!.Value);
+        await Assert.That(body.RootElement.GetProperty("meta").GetProperty("parent").GetString()).IsEqualTo("partner-parent");
+        await Assert.That(wire.Header.TraceParent).IsNull();
+        await Assert.That(wire.Header.CorrelationId).IsEqualTo(Id.Empty);
+        await Assert.That(received.Header.TraceParent).IsEqualTo(header.TraceParent);
+        await Assert.That(received.Header.CorrelationId).IsEqualTo(header.CorrelationId);
+        await Assert.That(received.Header.Subject).IsEqualTo(header.Subject);
+        await Assert.That(received.Persist).IsTrue();
+        await Assert.That(original.Body.Value).IsEqualTo("""{"items":2}""");
+        await Assert.That(original.Header.Bag).IsEmpty();
+        await Assert.That(original.Header.TraceParent!.Value).IsEqualTo("partner-parent");
     }
 
-    [Fact]
-    public void When_configuring_duplicate_destinations_or_overlapping_json_paths_should_reject_the_plan()
+    [Test]
+    public async Task When_configuring_duplicate_destinations_or_overlapping_json_paths_should_reject_the_plan()
     {
         //Arrange
         var empty = new WireMessageMapping();
         var plan = empty.Map(WireField.TraceParent, WireTarget.Body("context"));
 
         //Act
-        var conflictingPath = Record.Exception(() => plan.Map(WireField.Subject, WireTarget.Body("context", "trace")));
-        var duplicateTarget = Record.Exception(() => plan.Map(WireField.Subject, WireTarget.Body("context")));
-        var duplicateSource = Record.Exception(() => plan.Map(WireField.TraceParent, WireTarget.Attribute("trace")));
+        var conflictingPath = TestExceptionRecorder.Capture(() => plan.Map(WireField.Subject, WireTarget.Body("context", "trace")));
+        var duplicateTarget = TestExceptionRecorder.Capture(() => plan.Map(WireField.Subject, WireTarget.Body("context")));
+        var duplicateSource = TestExceptionRecorder.Capture(() => plan.Map(WireField.TraceParent, WireTarget.Attribute("trace")));
 
         //Assert
-        Assert.IsType<ConfigurationException>(conflictingPath);
-        Assert.IsType<ConfigurationException>(duplicateTarget);
-        Assert.IsType<ConfigurationException>(duplicateSource);
-        Assert.False(empty.HasBodyTargets);
+        await Assert.That(conflictingPath).IsTypeOf<ConfigurationException>();
+        await Assert.That(duplicateTarget).IsTypeOf<ConfigurationException>();
+        await Assert.That(duplicateSource).IsTypeOf<ConfigurationException>();
+        await Assert.That(empty.HasBodyTargets).IsFalse();
     }
 
-    [Fact]
-    public void When_the_partner_field_is_missing_should_keep_the_existing_header()
+    [Test]
+    public async Task When_the_partner_field_is_missing_should_keep_the_existing_header()
     {
         //Arrange
         var plan = new WireMessageMapping().Map(WireField.CorrelationId, WireTarget.Body("metadata", "correlation"));
@@ -134,12 +133,12 @@ public class WireMessageMappingTests
         var received = plan.Read(new Message(header, new MessageBody("""{"order":1}""")));
 
         //Assert
-        Assert.Equal("existing", received.Header.CorrelationId.Value);
-        Assert.Equal("""{"order":1}""", received.Body.Value);
+        await Assert.That(received.Header.CorrelationId.Value).IsEqualTo("existing");
+        await Assert.That(received.Body.Value).IsEqualTo("""{"order":1}""");
     }
 
-    [Fact]
-    public void When_republishing_with_cleared_fields_should_remove_old_values_from_the_wire_copy()
+    [Test]
+    public async Task When_republishing_with_cleared_fields_should_remove_old_values_from_the_wire_copy()
     {
         //Arrange
         var mapping = new WireMessageMapping()
@@ -154,15 +153,15 @@ public class WireMessageMappingTests
 
         //Assert
         using var body = JsonDocument.Parse(wire.Body.Memory);
-        Assert.False(body.RootElement.GetProperty("meta").TryGetProperty("externalId", out _));
-        Assert.Equal(7, body.RootElement.GetProperty("meta").GetProperty("order").GetInt32());
-        Assert.False(wire.Header.Bag.ContainsKey("kind"));
-        Assert.Equal("old", message.Header.Bag["kind"]);
-        Assert.Contains("externalId", message.Body.Value);
+        await Assert.That(body.RootElement.GetProperty("meta").TryGetProperty("externalId", out _)).IsFalse();
+        await Assert.That(body.RootElement.GetProperty("meta").GetProperty("order").GetInt32()).IsEqualTo(7);
+        await Assert.That(wire.Header.Bag.ContainsKey("kind")).IsFalse();
+        await Assert.That(message.Header.Bag["kind"]).IsEqualTo("old");
+        await Assert.That(message.Body.Value).Contains("externalId");
     }
 
-    [Fact]
-    public void When_writing_a_body_rule_without_a_value_should_still_require_a_json_object()
+    [Test]
+    public async Task When_writing_a_body_rule_without_a_value_should_still_require_a_json_object()
     {
         //Arrange
         var mapping = new WireMessageMapping().Map(WireField.TraceState, WireTarget.Body("state"));
@@ -170,14 +169,14 @@ public class WireMessageMappingTests
             new MessageBody("[]"));
 
         //Act
-        var error = Record.Exception(() => mapping.Write(message));
+        var error = TestExceptionRecorder.Capture(() => mapping.Write(message));
 
         //Assert
-        Assert.IsType<JsonException>(Assert.IsType<WireMappingException>(error).InnerException);
+        await Assert.That((await Assert.That(error).IsTypeOf<WireMappingException>()).InnerException).IsTypeOf<JsonException>();
     }
 
-    [Fact]
-    public void When_partner_fields_identify_a_message_should_read_the_id_and_timestamp()
+    [Test]
+    public async Task When_partner_fields_identify_a_message_should_read_the_id_and_timestamp()
     {
         //Arrange
         var mapping = new WireMessageMapping()
@@ -193,19 +192,19 @@ public class WireMessageMappingTests
 
         //Assert
 #pragma warning disable CS0618 // The legacy message type identifies application messages and pump control signals.
-        Assert.Equal(MessageType.MT_COMMAND, received.Header.MessageType);
+        await Assert.That(received.Header.MessageType).IsEqualTo(MessageType.MT_COMMAND);
 #pragma warning restore CS0618
-        Assert.Equal("evt-12", received.Id.Value);
-        Assert.Equal(received.Id, projected.Id);
-        Assert.Equal(new DateTimeOffset(2026, 2, 17, 15, 45, 9, TimeSpan.FromHours(2)), projected.Header.TimeStamp);
-        Assert.NotEqual(message.Id, received.Id);
+        await Assert.That(received.Id.Value).IsEqualTo("evt-12");
+        await Assert.That(projected.Id).IsEqualTo(received.Id);
+        await Assert.That(projected.Header.TimeStamp).IsEqualTo(new DateTimeOffset(2026, 2, 17, 15, 45, 9, TimeSpan.FromHours(2)));
+        await Assert.That(received.Id).IsNotEqualTo(message.Id);
     }
 
-    [Theory]
-    [InlineData(MessageType.MT_UNACCEPTABLE)]
-    [InlineData(MessageType.MT_NONE)]
-    [InlineData(MessageType.MT_QUIT)]
-    public void When_aliasing_the_legacy_message_kind_should_preserve_pump_control_signals(MessageType control)
+    [Test]
+    [Arguments(MessageType.MT_UNACCEPTABLE)]
+    [Arguments(MessageType.MT_NONE)]
+    [Arguments(MessageType.MT_QUIT)]
+    public async Task When_aliasing_the_legacy_message_kind_should_preserve_pump_control_signals(MessageType control)
     {
         //Arrange
         var mapping = new WireMessageMapping().Map(WireField.MessageType, WireTarget.Attribute("kind"));
@@ -216,9 +215,9 @@ public class WireMessageMappingTests
         var received = mapping.Read(wire, _ => "MT_EVENT");
 
         //Assert
-        Assert.Empty(attributes);
+        await Assert.That(attributes).IsEmpty();
 #pragma warning disable CS0618 // The legacy message type identifies application messages and pump control signals.
-        Assert.Equal(control, received.Header.MessageType);
+        await Assert.That(received.Header.MessageType).IsEqualTo(control);
 #pragma warning restore CS0618
     }
 }

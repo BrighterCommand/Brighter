@@ -24,17 +24,16 @@ THE SOFTWARE. */
 #endregion
 
 using Paramore.Brighter.MessagingGateway.AWSSQS;
-using Xunit;
 
 namespace Paramore.Brighter.AWS.Tests.MessagingGateway;
 
-[Trait("Category", "AWS")]
+[Property("Category", "AWS")]
 public class AwsWireAttributeBudgetTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void When_a_mapping_can_exceed_the_attribute_budget_should_reject_it_on_the_publication(bool sns)
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task When_a_mapping_can_exceed_the_attribute_budget_should_reject_it_on_the_publication(bool sns)
     {
         //Arrange
         Publication publication = sns ? new SnsPublication() : new SqsPublication();
@@ -42,13 +41,13 @@ public class AwsWireAttributeBudgetTests
             .Map(WireField.TraceState, WireTarget.Attribute("state"));
 
         //Act
-        var error = Assert.Throws<ConfigurationException>(() => publication.WireMapping = mapping);
+        var error = await Assert.That(() => publication.WireMapping = mapping).ThrowsExactly<ConfigurationException>();
 
         //Assert
-        Assert.Contains("10", error.Message);
-        Assert.Null(publication.WireMapping);
+        await Assert.That(error.Message).Contains("10");
+        await Assert.That(publication.WireMapping).IsNull();
         publication.WireMapping = mapping.Map(WireField.CorrelationId, WireTarget.Bag("reference"))
             .Map(WireField.ReplyTo, WireTarget.Bag("reply"));
-        Assert.NotNull(publication.WireMapping);
+        await Assert.That(publication.WireMapping).IsNotNull();
     }
 }

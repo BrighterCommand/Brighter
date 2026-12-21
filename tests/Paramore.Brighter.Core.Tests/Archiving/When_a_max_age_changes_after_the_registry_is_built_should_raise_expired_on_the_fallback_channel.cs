@@ -5,13 +5,12 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class RegistryMaxAgeReadOnceTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_max_age_changes_after_the_registry_is_built_should_raise_expired_on_the_fallback_channel()
     {
         //Arrange
@@ -43,8 +42,6 @@ public class RegistryMaxAgeReadOnceTests
         notifications.Dispose();
 
         //Assert
-        Assert.Equal(
-            new OutboxNotification(new Id("m1"), orders, OutboxNotificationKind.Expired, null, runAt),
-            Assert.Single(await subscriber.ReceivedWhenClosedAsync()));
+        await Assert.That(await Assert.That(await subscriber.ReceivedWhenClosedAsync()).HasSingleItem()).IsEqualTo(new OutboxNotification(new Id("m1"), orders, OutboxNotificationKind.Expired, null, runAt));
     }
 }

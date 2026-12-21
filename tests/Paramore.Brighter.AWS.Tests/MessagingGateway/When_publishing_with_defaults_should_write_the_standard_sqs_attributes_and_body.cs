@@ -31,14 +31,14 @@ using System.Threading.Tasks;
 using Amazon.SQS.Model;
 using Paramore.Brighter.AWS.Tests.Helpers;
 using Paramore.Brighter.MessagingGateway.AWSSQS;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.AWS.Tests.MessagingGateway;
 
-[Trait("Category", "AWS")]
+[Property("Category", "AWS")]
 public class DefaultSqsPacketTests
 {
-    [Fact]
+    [Test]
     public async Task When_publishing_with_defaults_should_write_the_standard_sqs_attributes_and_body()
     {
         //Arrange
@@ -66,14 +66,14 @@ public class DefaultSqsPacketTests
             }, timeout.Token);
 
             //Assert
-            var received = Assert.Single(response.Messages);
-            Assert.Equal("order placed", received.Body);
-            Assert.Equal(new[] { "bag", "cloudeventheaders", "content-type", "correlation-id", "id", "message-type",
-                "reply-to", "subject", "timestamp", "topic" }, received.MessageAttributes.Keys.OrderBy(key => key, StringComparer.Ordinal));
-            Assert.Equal("order-42", received.MessageAttributes["correlation-id"].StringValue);
-            Assert.Equal("invoice", received.MessageAttributes["subject"].StringValue);
+            var received = await Assert.That(response.Messages).HasSingleItem();
+            await Assert.That(received.Body).IsEqualTo("order placed");
+            await Assert.That(received.MessageAttributes.Keys.OrderBy(key => key, StringComparer.Ordinal)).IsEquivalentTo(new[] { "bag", "cloudeventheaders", "content-type", "correlation-id", "id", "message-type",
+                "reply-to", "subject", "timestamp", "topic" }, CollectionOrdering.Matching);
+            await Assert.That(received.MessageAttributes["correlation-id"].StringValue).IsEqualTo("order-42");
+            await Assert.That(received.MessageAttributes["subject"].StringValue).IsEqualTo("invoice");
             using var cloudEvents = JsonDocument.Parse(received.MessageAttributes["cloudeventheaders"].StringValue);
-            Assert.Equal(message.Id.Value, cloudEvents.RootElement.GetProperty("id").GetString());
+            await Assert.That(cloudEvents.RootElement.GetProperty("id").GetString()).IsEqualTo(message.Id.Value);
         }
         finally
         {

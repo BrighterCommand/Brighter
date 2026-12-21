@@ -29,7 +29,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -41,7 +41,7 @@ public class ReadsAndWritesFailAndRecoverTests
     private readonly InMemoryTrippedTopicStore _shared = new();
     private readonly OutboxCircuitBreakerOptions _options = new() { CooldownDuration = TimeSpan.FromSeconds(50), ClockSkewLeeway = TimeSpan.Zero };
 
-    [Fact]
+    [Test]
     public async Task When_reads_fail_and_then_recover_should_report_fallback_until_a_read_succeeds_and_merge_the_stores_trips()
     {
         // Arrange
@@ -52,18 +52,18 @@ public class ReadsAndWritesFailAndRecoverTests
         await WaitForWritesAsync(other);
         breaker.TripTopic(_orders);
         await breaker.ReadTrippedTopicsAsync();
-        Assert.True(breaker.StoreStatus.IsUsingFallback);
+        await Assert.That(breaker.StoreStatus.IsUsingFallback).IsTrue();
 
         // Act
         store.FailReads = false;
         var topics = await breaker.ReadTrippedTopicsAsync();
 
         // Assert
-        Assert.Equal([_orders, _payments], topics.OrderBy(topic => topic.Value).ToArray());
-        Assert.False(breaker.StoreStatus.IsUsingFallback);
+        await Assert.That(topics.OrderBy(topic => topic.Value).ToArray()).IsEquivalentTo([_orders, _payments], CollectionOrdering.Matching);
+        await Assert.That(breaker.StoreStatus.IsUsingFallback).IsFalse();
     }
 
-    [Fact]
+    [Test]
     public async Task When_reads_keep_failing_then_recover_should_keep_the_last_failure_until_fallback_ends()
     {
         // Arrange
@@ -78,12 +78,12 @@ public class ReadsAndWritesFailAndRecoverTests
         await breaker.ReadTrippedTopicsAsync();
 
         // Assert
-        Assert.Equal("InvalidOperationException", failureWhileFailing);
-        Assert.Null(breaker.StoreStatus.LastFailure);
-        Assert.False(breaker.StoreStatus.IsUsingFallback);
+        await Assert.That(failureWhileFailing).IsEqualTo("InvalidOperationException");
+        await Assert.That(breaker.StoreStatus.LastFailure).IsNull();
+        await Assert.That(breaker.StoreStatus.IsUsingFallback).IsFalse();
     }
 
-    [Fact]
+    [Test]
     public async Task When_reads_recover_should_let_the_later_stamp_win_over_a_local_trip()
     {
         // Arrange
@@ -97,14 +97,14 @@ public class ReadsAndWritesFailAndRecoverTests
         await WaitForWritesAsync(other);
         _clock.Advance(TimeSpan.FromSeconds(30));
         await breaker.ReadTrippedTopicsAsync();
-        Assert.Empty(breaker.TrippedTopics);
+        await Assert.That(breaker.TrippedTopics).IsEmpty();
 
         // Act
         store.FailReads = false;
         var topics = await breaker.ReadTrippedTopicsAsync();
 
         // Assert
-        Assert.Equal([_orders], topics.ToArray());
+        await Assert.That(topics.ToArray()).IsEquivalentTo([_orders], CollectionOrdering.Matching);
     }
 
     private static async Task WaitForWritesAsync(DistributedOutboxCircuitBreaker breaker)

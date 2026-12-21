@@ -22,7 +22,6 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using Xunit;
 using static Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates.CanonicalTemplateSetup;
 using static Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates.GeneratedMessageAssertions;
 
@@ -69,9 +68,9 @@ public class WhenGeneratingRedeliveryArmsShouldAssertHandledCountAtLeastSentBoth
         _logger = factory.CreateLogger<Generators.MessagingGatewayGenerator>();
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_plain_requeue_should_assert_redelivered_handled_count_is_at_least_sent_count(
         string variant)
     {
@@ -85,12 +84,12 @@ public class WhenGeneratingRedeliveryArmsShouldAssertHandledCountAtLeastSentBoth
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, PLAIN_REQUEUE_TEMPLATE));
-        AssertRedeliveryArmShape(content, $"{variant} plain-requeue");
+        await AssertRedeliveryArmShape(content, $"{variant} plain-requeue");
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_zero_delay_requeue_should_assert_redelivered_handled_count_is_at_least_sent_count(
         string variant)
     {
@@ -104,12 +103,12 @@ public class WhenGeneratingRedeliveryArmsShouldAssertHandledCountAtLeastSentBoth
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, ZERO_DELAY_TEMPLATE));
-        AssertRedeliveryArmShape(content, $"{variant} zero-delay requeue");
+        await AssertRedeliveryArmShape(content, $"{variant} zero-delay requeue");
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_delay_requeue_should_assert_redelivered_handled_count_is_at_least_sent_count(
         string variant)
     {
@@ -123,12 +122,12 @@ public class WhenGeneratingRedeliveryArmsShouldAssertHandledCountAtLeastSentBoth
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, DELAY_TEMPLATE));
-        AssertRedeliveryArmShape(content, $"{variant} delayed requeue");
+        await AssertRedeliveryArmShape(content, $"{variant} delayed requeue");
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_nack_should_assert_redelivered_handled_count_is_at_least_sent_count(
         string variant)
     {
@@ -142,12 +141,12 @@ public class WhenGeneratingRedeliveryArmsShouldAssertHandledCountAtLeastSentBoth
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, NACK_TEMPLATE));
-        AssertRedeliveryArmShape(content, $"{variant} nack redelivery");
+        await AssertRedeliveryArmShape(content, $"{variant} nack redelivery");
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_posting_should_not_add_handled_count_ge_check_to_first_receive(string variant)
     {
         // Arrange
@@ -161,16 +160,16 @@ public class WhenGeneratingRedeliveryArmsShouldAssertHandledCountAtLeastSentBoth
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, POSTING_TEMPLATE));
         var arms = GeneratedMessageAssertions.StepsIn(content);
-        Assert.All(arms, steps =>
-        {
-            Assert.DoesNotContain(CHECK_COUNT_AT_LEAST_SENT, steps);
-            Assert.DoesNotContain(COPY_SENT_COUNT, steps);
-        });
+        foreach (var steps in arms)
+            {
+            await Assert.That(steps).DoesNotContain(CHECK_COUNT_AT_LEAST_SENT);
+            await Assert.That(steps).DoesNotContain(COPY_SENT_COUNT);
+        }
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_posting_should_still_call_equality_assertion_on_first_received_message(
         string variant)
     {
@@ -184,27 +183,26 @@ public class WhenGeneratingRedeliveryArmsShouldAssertHandledCountAtLeastSentBoth
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, POSTING_TEMPLATE));
-        AssertFirstReceiveIntact(content, $"{variant} posting");
+        await AssertFirstReceiveIntact(content, $"{variant} posting");
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 
-    private static void AssertRedeliveryArmShape(string content, string label)
+    private static async Task AssertRedeliveryArmShape(string content, string label)
     {
         var arms = GeneratedMessageAssertions.StepsIn(content);
 
-        Assert.True(
-            arms.Any(steps => steps.SequenceEqual(REDELIVERY_STEPS)),
-            $"{label}: expected the >= check, then the HandledCount copy, then the message assertion. Found: "
+        await Assert.That(arms.Any(steps => steps.SequenceEqual(REDELIVERY_STEPS))).IsTrue().Because($"{label}: expected the >= check, then the HandledCount copy, then the message assertion. Found: "
             + string.Join(" | ", arms.Select(steps => string.Join(", ", steps))));
     }
 
-    private static void AssertFirstReceiveIntact(string content, string label)
+    private static async Task AssertFirstReceiveIntact(string content, string label)
     {
         var arms = GeneratedMessageAssertions.StepsIn(content);
 
-        Assert.True(arms.Count > 0, $"{label}: expected a message assertion on the first received message");
-        Assert.All(arms, steps => Assert.Equal(new[] { MESSAGE_ASSERTION }, steps));
+        await Assert.That(arms.Count > 0).IsTrue().Because($"{label}: expected a message assertion on the first received message");
+        foreach (var steps in arms)
+            await Assert.That(steps).IsEquivalentTo(new[] { MESSAGE_ASSERTION }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
     }
 
     public void Dispose()

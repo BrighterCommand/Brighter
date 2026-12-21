@@ -1,11 +1,10 @@
 using System;
 using System.Threading.Tasks;
 using Paramore.Brighter.BoxProvisioning.Oracle;
-using Xunit;
 
 namespace Paramore.Brighter.Oracle.Tests.BoxProvisioning;
 
-public class OracleOutboxProvisionerFreshDatabaseTests : IAsyncLifetime
+public class OracleOutboxProvisionerFreshDatabaseTests
 {
     private readonly string _connectionString = Const.DefaultConnectingString;
     private readonly string _tableName;
@@ -32,24 +31,26 @@ public class OracleOutboxProvisionerFreshDatabaseTests : IAsyncLifetime
             runner);
     }
 
-    [Fact]
+    [Test]
     public async Task When_outbox_provisioner_runs_on_fresh_database_it_should_create_outbox_table()
     {
         await _provisioner.ProvisionAsync();
 
         var tableExists = await OracleBoxProvisioningTestHelper.TableExistsAsync(_connectionString, _tableName);
-        Assert.True(tableExists);
+        await Assert.That(tableExists).IsTrue();
 
         var historyCount = await OracleBoxProvisioningTestHelper.HistoryCountForVersionAsync(
             _connectionString,
             _tableName,
             ExpectedMigrationVersions.OutboxLatest);
 
-        Assert.Equal(1, historyCount);
+        await Assert.That(historyCount).IsEqualTo(1);
     }
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         await OracleBoxProvisioningTestHelper.DropTableIfExistsAsync(_connectionString, _tableName);

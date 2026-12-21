@@ -27,7 +27,6 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using Paramore.Brighter.Test.Generator.Configuration;
-using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.TrippedTopicStoreGenerator;
 
@@ -59,8 +58,8 @@ public class TripStoreGapGenerationTests : IDisposable
         [(Action<TrippedTopicStoreConfiguration>)(store => store.CancellationGap = GAP_ISSUE), s_cases[6]],
     ];
 
-    [Theory]
-    [MemberData(nameof(Gaps))]
+    [Test]
+    [MethodDataSource(nameof(Gaps))]
     public async Task When_a_trip_store_gap_is_marked_should_render_that_case_as_a_deferred_skip(
         Action<TrippedTopicStoreConfiguration> markGap, string markedCase)
     {
@@ -72,14 +71,14 @@ public class TripStoreGapGenerationTests : IDisposable
         await GenerateAsync(store);
 
         // Assert
-        Assert.Contains($"[Fact(Skip = \"Deferred: #{GAP_ISSUE} ", await RenderedAsync(markedCase));
+        await Assert.That(await RenderedAsync(markedCase)).Contains($"[Skip(\"Deferred: #{GAP_ISSUE} ");
         foreach (var otherCase in s_cases.Where(name => name != markedCase))
         {
-            Assert.DoesNotContain("Skip", await RenderedAsync(otherCase));
+            await Assert.That(await RenderedAsync(otherCase)).DoesNotContain("Skip");
         }
     }
 
-    [Fact]
+    [Test]
     public async Task When_no_trip_store_gap_is_marked_should_render_every_case_without_a_skip()
     {
         // Arrange
@@ -89,10 +88,10 @@ public class TripStoreGapGenerationTests : IDisposable
         await GenerateAsync(store);
 
         // Assert
-        Assert.True(File.Exists(Path.Combine(RenderedFolder, "IAmATrippedTopicStoreProvider.cs")));
+        await Assert.That(File.Exists(Path.Combine(RenderedFolder, "IAmATrippedTopicStoreProvider.cs"))).IsTrue();
         foreach (var name in s_cases)
         {
-            Assert.DoesNotContain("Skip", await RenderedAsync(name));
+            await Assert.That(await RenderedAsync(name)).DoesNotContain("Skip");
         }
     }
 

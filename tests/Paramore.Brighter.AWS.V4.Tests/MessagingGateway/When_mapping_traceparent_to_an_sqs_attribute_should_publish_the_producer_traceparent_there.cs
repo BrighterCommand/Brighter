@@ -33,14 +33,13 @@ using OpenTelemetry;
 using OpenTelemetry.Trace;
 using Paramore.Brighter.AWS.V4.Tests.Helpers;
 using Paramore.Brighter.MessagingGateway.AWSSQS.V4;
-using Xunit;
 
 namespace Paramore.Brighter.AWS.V4.Tests.MessagingGateway;
 
-[Trait("Category", "AWS")]
+[Property("Category", "AWS")]
 public class SqsTraceParentAttributeMappingTests
 {
-    [Fact]
+    [Test]
     public async Task When_mapping_traceparent_to_an_sqs_attribute_should_publish_the_producer_traceparent_there()
     {
         //Arrange
@@ -62,7 +61,7 @@ public class SqsTraceParentAttributeMappingTests
                     .Map(WireField.TraceParent, WireTarget.Attribute(ATTRIBUTE_NAME))
             };
             using var span = source.StartActivity("publish", ActivityKind.Producer);
-            Assert.NotNull(span);
+            await Assert.That(span).IsNotNull();
             using var producer = new SqsMessageProducer(connection, publication) { Span = span };
             var message = new Message(
                 new MessageHeader(Id.Random(), new RoutingKey(queueName), MessageType.MT_EVENT),
@@ -78,11 +77,11 @@ public class SqsTraceParentAttributeMappingTests
             }, timeout.Token);
 
             //Assert
-            var received = Assert.Single(response.Messages);
-            Assert.Equal(span.Id, received.MessageAttributes[ATTRIBUTE_NAME].StringValue);
+            var received = await Assert.That(response.Messages).HasSingleItem();
+            await Assert.That(received.MessageAttributes[ATTRIBUTE_NAME].StringValue).IsEqualTo(span.Id);
             using var cloudEvents = JsonDocument.Parse(received.MessageAttributes["cloudeventheaders"].StringValue);
-            Assert.False(cloudEvents.RootElement.TryGetProperty("traceparent", out _));
-            Assert.Equal(message.Id.Value, cloudEvents.RootElement.GetProperty("id").GetString());
+            await Assert.That(cloudEvents.RootElement.TryGetProperty("traceparent", out _)).IsFalse();
+            await Assert.That(cloudEvents.RootElement.GetProperty("id").GetString()).IsEqualTo(message.Id.Value);
         }
         finally
         {

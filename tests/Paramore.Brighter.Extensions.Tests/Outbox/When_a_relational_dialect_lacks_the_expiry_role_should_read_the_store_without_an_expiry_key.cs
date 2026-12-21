@@ -31,13 +31,12 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using Paramore.Brighter.Extensions.Tests.TestDoubles;
 using Paramore.Brighter.Observability;
-using Xunit;
 
 namespace Paramore.Brighter.Extensions.Tests.Outbox;
 
 public class RelationalDialectWithoutExpiryRoleReadsStoreTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_relational_dialect_lacks_the_expiry_role_should_read_the_store_without_an_expiry_key()
     {
         //Arrange
@@ -51,14 +50,14 @@ public class RelationalDialectWithoutExpiryRoleReadsStoreTests
         var args = new Dictionary<string, object> { ["Topic"] = "orders" };
 
         //Act
-        Record.Exception(() =>
+        TestExceptionRecorder.Capture(() =>
             outbox.OutstandingMessages(TimeSpan.Zero, new RequestContext(), args: args));
         var connectionsAfterTheSyncRead = store.ConnectionsRequested;
-        await Record.ExceptionAsync(() =>
+        await TestExceptionRecorder.CaptureAsync(() =>
             outbox.OutstandingMessagesAsync(TimeSpan.Zero, new RequestContext(), args: args));
 
         //Assert
-        Assert.Equal(1, connectionsAfterTheSyncRead);
-        Assert.Equal(2, store.ConnectionsRequested);
+        await Assert.That(connectionsAfterTheSyncRead).IsEqualTo(1);
+        await Assert.That(store.ConnectionsRequested).IsEqualTo(2);
     }
 }

@@ -40,7 +40,7 @@ public class AwsTestResourceReaper
     /// </summary>
     /// <remarks>
     /// Every generated test builds its own provider, and so its own reaper, in its constructor,
-    /// and xUnit constructs one per test method — so an instance-level cache meant one
+    /// and TUnit constructs one per test method — so an instance-level cache meant one
     /// GetCallerIdentity round trip per test, not the one the remarks on
     /// <see cref="ResolveTopicArnAsync"/> claimed.
     ///
@@ -186,8 +186,8 @@ public class AwsTestResourceReaper
     /// </summary>
     /// <remarks>
     /// Blocking here is only safe because every await in this class carries
-    /// <c>ConfigureAwait(false)</c>. xUnit installs a synchronisation context bounded by
-    /// <c>maxParallelThreads</c>; a continuation posted back to it while enough test threads sit
+    /// <c>ConfigureAwait(false)</c>. A test framework may install a synchronisation context bounded by
+    /// its parallel limit; a continuation posted back to it while enough test threads sit
     /// blocked in this method has no worker left to run it, and the per-delete budget cannot
     /// rescue that — the cancelled call's continuation needs the same context. Do not drop the
     /// <c>ConfigureAwait(false)</c> calls.

@@ -26,14 +26,13 @@ using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Extensions.DependencyInjection;
 using Paramore.Brighter.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Paramore.Brighter.Extensions.AspNetCore.Tests.OutboxNotifications;
 
 public class OutboxNotificationStepCapacityValidationTests
 {
-    [Fact]
-    public void When_the_step_is_given_a_capacity_of_zero_should_throw_before_registering_anything()
+    [Test]
+    public async Task When_the_step_is_given_a_capacity_of_zero_should_throw_before_registering_anything()
     {
         //Arrange
         var orders = new RoutingKey("orders");
@@ -47,11 +46,10 @@ public class OutboxNotificationStepCapacityValidationTests
         var registrationsBefore = services.ToList();
 
         //Act
-        var exception = Assert.Throws<ConfigurationException>(
-            () => brighterBuilder.UseOutboxNotifications(options => options.Capacity = 0));
+        var exception = await Assert.That(() => brighterBuilder.UseOutboxNotifications(options => options.Capacity = 0)).ThrowsExactly<ConfigurationException>();
 
         //Assert
-        Assert.Contains("Capacity", exception.Message);
-        Assert.Equal(registrationsBefore, services);
+        await Assert.That(exception.Message).Contains("Capacity");
+        await Assert.That(services.SequenceEqual(registrationsBefore)).IsTrue();
     }
 }

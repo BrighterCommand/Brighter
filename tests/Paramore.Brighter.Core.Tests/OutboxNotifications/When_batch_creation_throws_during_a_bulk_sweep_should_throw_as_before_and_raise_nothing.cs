@@ -6,13 +6,12 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class FailedBatchCreationNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_batch_creation_throws_during_a_bulk_sweep_should_throw_as_before_and_raise_nothing()
     {
         //Arrange
@@ -50,12 +49,12 @@ public class FailedBatchCreationNotificationTests
             context);
 
         //Act
-        var exception = await Record.ExceptionAsync(
+        var exception = await TestExceptionRecorder.CaptureAsync(
             () => mediator.ClearOutstandingFromOutboxAsync(2, TimeSpan.Zero, true, context));
         notifications.Dispose();
 
         //Assert
-        Assert.Same(batchFailure, exception);
-        Assert.Empty(await subscriber.ReceivedWhenClosedAsync());
+        await Assert.That(exception).IsSameReferenceAs(batchFailure);
+        await Assert.That(await subscriber.ReceivedWhenClosedAsync()).IsEmpty();
     }
 }

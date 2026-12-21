@@ -30,7 +30,7 @@ using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
 
@@ -40,8 +40,8 @@ public class A256CbcHs512WireFormatTests
     private const int TAG_SIZE = 32;
     private const int HALF_KEY_SIZE = 32;
 
-    [Fact]
-    public void When_a_message_is_encrypted_with_A256CBC_HS512_should_write_the_RFC_7518_wire_format()
+    [Test]
+    public async Task When_a_message_is_encrypted_with_A256CBC_HS512_should_write_the_RFC_7518_wire_format()
     {
         //Arrange
         var plaintext = Encoding.UTF8.GetBytes("{\"name\":\"Ada\"}");
@@ -68,8 +68,8 @@ public class A256CbcHs512WireFormatTests
         var encryptionKey = dataKey.Skip(HALF_KEY_SIZE).ToArray();
         var additionalData = AdditionalData("A256CBC-HS512", "orders", "7");
 
-        Assert.Equal(Tag(macKey, additionalData, iv, ciphertext), tag);
-        Assert.Equal(plaintext, DecryptWithAesCbc(encryptionKey, iv, ciphertext));
+        await Assert.That(tag).IsEquivalentTo(Tag(macKey, additionalData, iv, ciphertext), CollectionOrdering.Matching);
+        await Assert.That(DecryptWithAesCbc(encryptionKey, iv, ciphertext)).IsEquivalentTo(plaintext, CollectionOrdering.Matching);
     }
 
     private static byte[] Tag(byte[] macKey, byte[] additionalData, byte[] iv, byte[] ciphertext)

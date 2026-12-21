@@ -29,17 +29,16 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Paramore.Brighter.Sqlite.Tests.Outbox.Text;
-using Xunit;
 
 namespace Paramore.Brighter.Sqlite.Tests.Outbox;
 
-[Trait("Category", "Sqlite")]
-public class SqliteOnlyExpiredWithNoTopicTests : IAsyncLifetime
+[Property("Category", "Sqlite")]
+public class SqliteOnlyExpiredWithNoTopicTests
 {
     private readonly SqliteTextOutboxProvider _provider = new();
     private readonly RequestContext _context = new();
 
-    [Fact]
+    [Test]
     public async Task When_sqlite_reads_only_expired_messages_with_no_topic_should_return_an_empty_page()
     {
         //Arrange
@@ -53,10 +52,12 @@ public class SqliteOnlyExpiredWithNoTopicTests : IAsyncLifetime
         var page = await outbox.OutstandingMessagesAsync(TimeSpan.Zero, _context, args: args);
 
         //Assert
-        Assert.Empty(page);
+        await Assert.That(page).IsEmpty();
     }
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => _provider.CreateStoreAsync();
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _provider.DeleteStoreAsync([]);
 }

@@ -4,13 +4,12 @@ using System.Threading.Tasks;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverUnreadChannelTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_subscriber_does_not_read_should_complete_the_archive_run_and_count_drops()
     {
         //Arrange
@@ -43,7 +42,7 @@ public class ArchiverUnreadChannelTests
         await Task.Run(() => archiver.ArchiveAsync(TimeSpan.FromMinutes(15), context)).WaitAsync(TimeSpan.FromSeconds(5));
 
         //Assert
-        Assert.Equal(0, outbox.EntryCount);
-        Assert.Equal(2, notifications.LookupBy(orders).DroppedCount);
+        await Assert.That(outbox.EntryCount).IsEqualTo(0);
+        await Assert.That(notifications.LookupBy(orders).DroppedCount).IsEqualTo(2);
     }
 }

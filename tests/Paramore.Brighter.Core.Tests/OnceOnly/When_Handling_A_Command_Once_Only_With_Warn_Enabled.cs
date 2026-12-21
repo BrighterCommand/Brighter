@@ -1,4 +1,4 @@
-﻿#region Licence
+#region Licence
 /* The MIT License (MIT)
 Copyright © 2014 Ian Cooper <ian_hammond_cooper@yahoo.co.uk>
 
@@ -19,9 +19,7 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE. */
-
 #endregion
-
 using System;
 using Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
 using Paramore.Brighter.Core.Tests.OnceOnly.TestDoubles;
@@ -29,7 +27,6 @@ using Polly.Registry;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Extensions.DependencyInjection;
-using Xunit;
 using Paramore.Brighter.Inbox.Handlers;
 
 namespace Paramore.Brighter.Core.Tests.OnceOnly
@@ -39,35 +36,30 @@ namespace Paramore.Brighter.Core.Tests.OnceOnly
         private readonly MyCommand _command;
         private readonly IAmAnInboxSync _inbox;
         private readonly IAmACommandProcessor _commandProcessor;
-
         public OnceOnlyAttributeWithWarnExceptionTests()
         {
             _inbox = new InMemoryInbox(new FakeTimeProvider());
-            
             var registry = new SubscriberRegistry();
             registry.Register<MyCommand, MyStoredCommandToWarnHandler>();
-
             var container = new ServiceCollection();
             container.AddTransient<MyStoredCommandToWarnHandler>();
             container.AddSingleton(_inbox);
             container.AddTransient<UseInboxHandler<MyCommand>>();
-            container.AddSingleton<IBrighterOptions>(new BrighterOptions {HandlerLifetime = ServiceLifetime.Transient});
-
+            container.AddSingleton<IBrighterOptions>(new BrighterOptions { HandlerLifetime = ServiceLifetime.Transient });
             var handlerFactory = new ServiceProviderHandlerFactory(container.BuildServiceProvider());
-            
-            _command = new MyCommand {Value = "My Test String"};
-            
-            _commandProcessor = new CommandProcessor(registry, handlerFactory, new InMemoryRequestContextFactory(), 
-                new PolicyRegistry(), new ResiliencePipelineRegistry<string>(),new InMemorySchedulerFactory());
+            _command = new MyCommand
+            {
+                Value = "My Test String"
+            };
+            _commandProcessor = new CommandProcessor(registry, handlerFactory, new InMemoryRequestContextFactory(), new PolicyRegistry(), new ResiliencePipelineRegistry<string>(), new InMemorySchedulerFactory());
         }
 
-        [Fact]
-        public void When_Handling_A_Command_Once_Only_With_Warn_Enabled()
+        [Test]
+        public async Task When_Handling_A_Command_Once_Only_With_Warn_Enabled()
         {
-            _commandProcessor.Send(_command);            
             _commandProcessor.Send(_command);
-
-            Assert.Equal(1, MyStoredCommandToWarnHandler.ReceivedCount);
+            _commandProcessor.Send(_command);
+            await Assert.That(MyStoredCommandToWarnHandler.ReceivedCount).IsEqualTo(1);
         }
     }
 }

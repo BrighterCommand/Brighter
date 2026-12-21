@@ -25,20 +25,21 @@ THE SOFTWARE. */
 using System;
 using System.Threading.Tasks;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.DynamoDB.Tests.CircuitBreaker;
 
-[Trait("Category", "DynamoDB")]
-public class DynamoDbEndedTripRevivedExpiryTests : IAsyncLifetime
+[Property("Category", "DynamoDB")]
+public class DynamoDbEndedTripRevivedExpiryTests
 {
     private readonly DynamoDbTrippedTopicStoreProvider _provider = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_an_ended_dynamodb_trip_is_revived_should_move_its_expiry_forward()
     {
         // Arrange
@@ -48,13 +49,13 @@ public class DynamoDbEndedTripRevivedExpiryTests : IAsyncLifetime
         var t3 = t1.AddHours(2);
         await store.WriteAsync([new TopicTrip(new RoutingKey("orders"), t1)]);
         var ended = await store.EndExpiredAsync(new TripWindow(t1.AddHours(1), TimeSpan.FromMinutes(1)));
-        Assert.Single(ended);
+        await Assert.That(ended).HasSingleItem();
 
         // Act
         var results = await store.WriteAsync([new TopicTrip(new RoutingKey("orders"), t3)]);
 
         // Assert
-        Assert.False(results[0].LeftEnded);
-        Assert.Equal(t3.AddDays(7).ToUnixTimeSeconds(), await _provider.ReadExpiresAtAsync("orders"));
+        await Assert.That(results[0].LeftEnded).IsFalse();
+        await Assert.That(await _provider.ReadExpiresAtAsync("orders")).IsEqualTo(t3.AddDays(7).ToUnixTimeSeconds());
     }
 }

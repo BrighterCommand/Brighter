@@ -36,10 +36,11 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Observability;
 using Serilog.Events;
 using Serilog.Sinks.TestCorrelator;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
+[NotInParallel]
 public class OutOfOrderStampedWriteTests
 {
     private static readonly DateTimeOffset s_start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
@@ -71,7 +72,7 @@ public class OutOfOrderStampedWriteTests
         }
     }
 
-    [Fact]
+    [Test]
     public async Task When_an_earlier_stamped_write_lands_after_a_later_one_should_keep_the_later_stamp_and_move_the_writers_view()
     {
         // Arrange
@@ -85,17 +86,17 @@ public class OutOfOrderStampedWriteTests
         scenario.ClockA.SetUtcNow(s_start + TimeSpan.FromSeconds(99.9));
         scenario.ClockB.SetUtcNow(s_start + TimeSpan.FromSeconds(99.9));
         var stored = await scenario.Store.ReadLiveAsync(new TripWindow(s_start + TimeSpan.FromSeconds(99.9), s_cooldown + s_leeway));
-        Assert.Equal([new TopicTrip(_orders, s_start + TimeSpan.FromSeconds(30))], stored);
-        Assert.Equal([_orders], scenario.BreakerA.TrippedTopics);
-        Assert.Equal([_orders], scenario.BreakerB.TrippedTopics);
+        await Assert.That(stored).IsEquivalentTo([new TopicTrip(_orders, s_start + TimeSpan.FromSeconds(30))], CollectionOrdering.Matching);
+        await Assert.That(scenario.BreakerA.TrippedTopics).IsEquivalentTo([_orders], CollectionOrdering.Matching);
+        await Assert.That(scenario.BreakerB.TrippedTopics).IsEquivalentTo([_orders], CollectionOrdering.Matching);
 
         scenario.ClockA.SetUtcNow(s_start + TimeSpan.FromSeconds(100));
         scenario.ClockB.SetUtcNow(s_start + TimeSpan.FromSeconds(100));
-        Assert.Empty(scenario.BreakerA.TrippedTopics);
-        Assert.Empty(scenario.BreakerB.TrippedTopics);
+        await Assert.That(scenario.BreakerA.TrippedTopics).IsEmpty();
+        await Assert.That(scenario.BreakerB.TrippedTopics).IsEmpty();
     }
 
-    [Fact]
+    [Test]
     public async Task When_an_earlier_stamped_write_lands_after_a_later_one_should_keep_the_later_stamp_and_export_a_re_trip_span_for_it_and_a_trip_span_for_the_later()
     {
         // Arrange
@@ -117,11 +118,11 @@ public class OutOfOrderStampedWriteTests
         var afterEarlierWrite = exportedActivities.Select(a => a.DisplayName).ToArray();
 
         // Assert
-        Assert.Equal([$"{_orders} {CircuitBreakerSpanOperation.Trip.ToSpanName()}"], afterLaterWrite);
-        Assert.Equal([$"{_orders} {CircuitBreakerSpanOperation.ReTrip.ToSpanName()}"], afterEarlierWrite);
+        await Assert.That(afterLaterWrite).IsEquivalentTo([$"{_orders} {CircuitBreakerSpanOperation.Trip.ToSpanName()}"], CollectionOrdering.Matching);
+        await Assert.That(afterEarlierWrite).IsEquivalentTo([$"{_orders} {CircuitBreakerSpanOperation.ReTrip.ToSpanName()}"], CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task When_an_earlier_stamped_write_lands_after_a_later_one_should_keep_the_later_stamp_and_log_a_trip_then_a_re_trip()
     {
         using (TestCorrelator.CreateContext())
@@ -135,12 +136,12 @@ public class OutOfOrderStampedWriteTests
 
             // Assert
             var logEvents = TestCorrelator.GetLogEventsFromCurrentContext().ToList();
-            Assert.Single(logEvents, e => e.Level == LogEventLevel.Warning &&
+            await Assert.That(logEvents.Where(e => e.Level == LogEventLevel.Warning &&
                 e.MessageTemplate.Text.StartsWith("Circuit breaker tripped for topic {Topic}") &&
-                e.Properties["Topic"].ToString() == "\"orders\"");
-            Assert.Single(logEvents, e => e.Level == LogEventLevel.Debug &&
+                e.Properties["Topic"].ToString() == "\"orders\"")).HasSingleItem();
+            await Assert.That(logEvents.Where(e => e.Level == LogEventLevel.Debug &&
                 e.MessageTemplate.Text.StartsWith("Circuit breaker re-tripped for topic {Topic}") &&
-                e.Properties["Topic"].ToString() == "\"orders\"");
+                e.Properties["Topic"].ToString() == "\"orders\"")).HasSingleItem();
         }
     }
 }

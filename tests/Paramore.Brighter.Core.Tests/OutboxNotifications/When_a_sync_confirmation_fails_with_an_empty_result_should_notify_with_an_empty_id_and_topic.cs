@@ -6,13 +6,12 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class EmptySyncConfirmationFailureNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_sync_confirmation_fails_with_an_empty_result_should_notify_with_an_empty_id_and_topic()
     {
         //Arrange
@@ -38,14 +37,12 @@ public class EmptySyncConfirmationFailureNotificationTests
             notifications: notifications);
 
         //Act
-        var raised = Record.Exception(() => producer.Confirm(new PublishConfirmationResult(false, Id.Empty, null, null)));
+        var raised = TestExceptionRecorder.Capture(() => producer.Confirm(new PublishConfirmationResult(false, Id.Empty, null, null)));
         notifications.Dispose();
 
         //Assert
-        Assert.Null(raised);
-        var notification = Assert.Single(await subscriber.ReceivedWhenClosedAsync());
-        Assert.Equal(
-            new OutboxNotification(Id.Empty, RoutingKey.Empty, OutboxNotificationKind.ConfirmationFailed, null, timeProvider.GetUtcNow()),
-            notification);
+        await Assert.That(raised).IsNull();
+        var notification = await Assert.That(await subscriber.ReceivedWhenClosedAsync()).HasSingleItem();
+        await Assert.That(notification).IsEqualTo(new OutboxNotification(Id.Empty, RoutingKey.Empty, OutboxNotificationKind.ConfirmationFailed, null, timeProvider.GetUtcNow()));
     }
 }

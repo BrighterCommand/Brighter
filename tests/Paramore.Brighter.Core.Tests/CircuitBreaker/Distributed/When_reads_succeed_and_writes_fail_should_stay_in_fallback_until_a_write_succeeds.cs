@@ -28,7 +28,6 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -47,7 +46,7 @@ public class ReadsSucceedAndWritesFailTests
         _breaker = new DistributedOutboxCircuitBreaker(_store, s_options, timeProvider: _clock);
     }
 
-    [Fact]
+    [Test]
     public async Task When_an_unshared_trip_is_followed_by_successful_reads_should_stay_in_fallback()
     {
         // Arrange
@@ -60,11 +59,11 @@ public class ReadsSucceedAndWritesFailTests
         await _breaker.ReadTrippedTopicsAsync();
 
         // Assert
-        Assert.True(_breaker.StoreStatus.IsUsingFallback);
-        Assert.Equal("InvalidOperationException", _breaker.StoreStatus.LastFailure);
+        await Assert.That(_breaker.StoreStatus.IsUsingFallback).IsTrue();
+        await Assert.That(_breaker.StoreStatus.LastFailure).IsEqualTo("InvalidOperationException");
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_later_write_of_the_topic_succeeds_should_end_the_fallback()
     {
         // Arrange
@@ -81,11 +80,11 @@ public class ReadsSucceedAndWritesFailTests
         await succeeding.WriteAsync();
 
         // Assert
-        Assert.False(_breaker.StoreStatus.IsUsingFallback);
-        Assert.Null(_breaker.StoreStatus.LastFailure);
+        await Assert.That(_breaker.StoreStatus.IsUsingFallback).IsFalse();
+        await Assert.That(_breaker.StoreStatus.LastFailure).IsNull();
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_unshared_trip_ends_should_end_the_fallback()
     {
         // Arrange
@@ -99,7 +98,7 @@ public class ReadsSucceedAndWritesFailTests
         await _breaker.ReadTrippedTopicsAsync();
 
         // Assert
-        Assert.False(_breaker.StoreStatus.IsUsingFallback);
-        Assert.Null(_breaker.StoreStatus.LastFailure);
+        await Assert.That(_breaker.StoreStatus.IsUsingFallback).IsFalse();
+        await Assert.That(_breaker.StoreStatus.LastFailure).IsNull();
     }
 }

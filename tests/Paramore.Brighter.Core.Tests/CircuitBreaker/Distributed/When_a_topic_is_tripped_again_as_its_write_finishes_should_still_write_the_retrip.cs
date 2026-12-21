@@ -31,7 +31,6 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -39,7 +38,7 @@ public class DistributedBreakerRetripAtWriteEndTests
 {
     private const int Topics = 20_000;
 
-    [Fact]
+    [Test]
     public async Task When_a_topic_is_tripped_again_as_its_write_finishes_should_still_write_the_retrip()
     {
         // Arrange
@@ -62,7 +61,7 @@ public class DistributedBreakerRetripAtWriteEndTests
         var unwritten = await UnwrittenAsync(store, retrips);
 
         // Assert
-        Assert.Empty(unwritten);
+        await Assert.That(unwritten).IsEmpty();
     }
 
     private static async Task<List<TopicTrip>> UnwrittenAsync(CountingTrippedTopicStore store, List<TopicTrip> retrips)

@@ -7,13 +7,12 @@ using Paramore.Brighter.Core.Tests.Observability.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class DefaultKindsNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_the_default_kinds_apply_should_raise_one_notification_of_each_kind()
     {
         //Arrange
@@ -72,10 +71,10 @@ public class DefaultKindsNotificationTests
         notifications.Dispose();
 
         //Assert
-        Assert.Equal(OutboxNotificationKind.SendFailed, Assert.Single(await sendsSubscriber.ReceivedWhenClosedAsync()).Kind);
-        Assert.Equal(OutboxNotificationKind.ConfirmationFailed, Assert.Single(await confirmsSubscriber.ReceivedWhenClosedAsync()).Kind);
-        Assert.Equal(OutboxNotificationKind.MarkDispatchedFailed, Assert.Single(await marksSubscriber.ReceivedWhenClosedAsync()).Kind);
-        Assert.Equal(OutboxNotificationKind.Expired, Assert.Single(await expiresSubscriber.ReceivedWhenClosedAsync()).Kind);
+        await Assert.That((await Assert.That(await sendsSubscriber.ReceivedWhenClosedAsync()).HasSingleItem()).Kind).IsEqualTo(OutboxNotificationKind.SendFailed);
+        await Assert.That((await Assert.That(await confirmsSubscriber.ReceivedWhenClosedAsync()).HasSingleItem()).Kind).IsEqualTo(OutboxNotificationKind.ConfirmationFailed);
+        await Assert.That((await Assert.That(await marksSubscriber.ReceivedWhenClosedAsync()).HasSingleItem()).Kind).IsEqualTo(OutboxNotificationKind.MarkDispatchedFailed);
+        await Assert.That((await Assert.That(await expiresSubscriber.ReceivedWhenClosedAsync()).HasSingleItem()).Kind).IsEqualTo(OutboxNotificationKind.Expired);
     }
 
     private static Message NewMessage(string id, RoutingKey topic, DateTimeOffset stamp) =>

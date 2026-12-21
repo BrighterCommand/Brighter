@@ -34,38 +34,39 @@ using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Observability;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
+[NotInParallel]
 public class AlternatingLockHolderTripEndTests
 {
     private static readonly DateTimeOffset s_start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan s_sweepInterval = TimeSpan.FromSeconds(10);
     private static readonly RoutingKey s_orders = new("orders");
 
-    [Fact]
+    [Test]
     public async Task When_instances_alternate_the_lock_should_end_the_trip_at_the_cooldown_duration_with_one_reset()
     {
         // Arrange
         var run = await SweepAlternatingAsync(firstSweeper: 0);
 
         // Assert
-        Assert.Equal([true, true, true, true, false, false, false], run.ExcludedAtEachSweep);
-        Assert.Equal(1, run.SpanCount("orders reset"));
-        Assert.Equal(1, run.SpanCount("orders trip"));
-        Assert.Equal(0, run.SpanCount("orders re_trip"));
+        await Assert.That(run.ExcludedAtEachSweep).IsEquivalentTo([true, true, true, true, false, false, false], CollectionOrdering.Matching);
+        await Assert.That(run.SpanCount("orders reset")).IsEqualTo(1);
+        await Assert.That(run.SpanCount("orders trip")).IsEqualTo(1);
+        await Assert.That(run.SpanCount("orders re_trip")).IsEqualTo(0);
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_other_instance_holds_the_lock_at_the_end_should_still_announce_one_reset()
     {
         // Arrange
         var run = await SweepAlternatingAsync(firstSweeper: 1);
 
         // Assert
-        Assert.Equal([true, true, true, true, false, false, false], run.ExcludedAtEachSweep);
-        Assert.Equal(1, run.SpanCount("orders reset"));
+        await Assert.That(run.ExcludedAtEachSweep).IsEquivalentTo([true, true, true, true, false, false, false], CollectionOrdering.Matching);
+        await Assert.That(run.SpanCount("orders reset")).IsEqualTo(1);
     }
 
     private static async Task<Run> SweepAlternatingAsync(int firstSweeper)

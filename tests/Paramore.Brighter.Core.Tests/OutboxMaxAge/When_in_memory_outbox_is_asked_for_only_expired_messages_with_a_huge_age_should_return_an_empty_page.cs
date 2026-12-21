@@ -1,14 +1,13 @@
 ﻿using System;
 using System.Collections.Generic;
 using Microsoft.Extensions.Time.Testing;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxMaxAge;
 
 public class InMemoryOutboxOnlyExpiredWithHugeAgeTests
 {
-    [Fact]
-    public void When_in_memory_outbox_is_asked_for_only_expired_messages_with_a_huge_age_should_return_an_empty_page()
+    [Test]
+    public async Task When_in_memory_outbox_is_asked_for_only_expired_messages_with_a_huge_age_should_return_an_empty_page()
     {
         //Arrange
         var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero));
@@ -29,11 +28,11 @@ public class InMemoryOutboxOnlyExpiredWithHugeAgeTests
 
         //Act
         IEnumerable<Message> page = [];
-        var exception = Record.Exception(() =>
+        var exception = TestExceptionRecorder.Capture(() =>
             page = outbox.OutstandingMessages(TimeSpan.Zero, context, args: onlyExpiredWithHugeAge));
 
         //Assert
-        Assert.Null(exception);
-        Assert.Empty(page);
+        await Assert.That(exception).IsNull();
+        await Assert.That(page).IsEmpty();
     }
 }

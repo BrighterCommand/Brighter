@@ -27,7 +27,6 @@ using System.Threading.Tasks;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Outbox.PostgreSql;
 using Paramore.Brighter.Base.Test.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.PostgresSQL.Tests.CircuitBreaker;
 
@@ -36,7 +35,7 @@ public class PostgreSqlTrippedTopicStoreIssuesNoDeleteTests : PostgreSqlTrippedT
     private static readonly DateTimeOffset s_now = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan s_tripLength = TimeSpan.FromSeconds(50);
 
-    [Fact]
+    [Test]
     public async Task When_the_postgresql_trip_store_runs_should_issue_no_delete_command()
     {
         // Arrange
@@ -52,10 +51,8 @@ public class PostgreSqlTrippedTopicStoreIssuesNoDeleteTests : PostgreSqlTrippedT
         await store.ReadLiveAsync(new TripWindow(s_now, s_tripLength));
 
         // Assert
-        Assert.Contains(firstEnded, trip => trip.Topic == topic);
-        Assert.NotEmpty(recordingProvider.ExecutedCommands);
-        Assert.DoesNotContain(
-            recordingProvider.ExecutedCommands,
-            command => command.CommandText.Contains("DELETE", StringComparison.OrdinalIgnoreCase));
+        await Assert.That(firstEnded).Contains(trip => trip.Topic == topic);
+        await Assert.That(recordingProvider.ExecutedCommands).IsNotEmpty();
+        await Assert.That(recordingProvider.ExecutedCommands).DoesNotContain(command => command.CommandText.Contains("DELETE", StringComparison.OrdinalIgnoreCase));
     }
 }

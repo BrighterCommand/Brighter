@@ -3,12 +3,11 @@
 // </auto-generated>
 
 using System;
-using Xunit;
 
 namespace Paramore.Brighter.MSSQL.Tests.Inbox.MSSQLBinary.Sync;
 
-[Trait("Category", "MSSQL")]
-[Collection("MSSQLBinaryInbox")]
+[Property("Category", "MSSQL")]
+[NotInParallel("MSSQLBinaryInbox")]
 public class WhenAskingInboxIfItSupportsCausationTrackingShouldBeTrue : IDisposable
 {
     private readonly MSSQLBinaryInboxProvider _inboxProvider;
@@ -19,17 +18,17 @@ public class WhenAskingInboxIfItSupportsCausationTrackingShouldBeTrue : IDisposa
         _inboxProvider.CreateStore();
     }
 
-    [Fact]
-    public void When_Asking_Inbox_If_It_Supports_Causation_Tracking_Should_Be_True()
+    [Test]
+    public async Task When_Asking_Inbox_If_It_Supports_Causation_Tracking_Should_Be_True()
     {
         // Arrange
-        var trackingInbox = Assert.IsAssignableFrom<IAmACausationTrackingInbox>(_inboxProvider.CreateInbox());
+        var trackingInbox = (IAmACausationTrackingInbox)(await Assert.That(_inboxProvider.CreateInbox()).IsAssignableTo<IAmACausationTrackingInbox>())!;
 
         // Act
         var supportsCausationTracking = trackingInbox.SupportsCausationTracking();
 
         // Assert
-        Assert.True(supportsCausationTracking);
+        await Assert.That(supportsCausationTracking).IsTrue();
     }
 
     public void Dispose()

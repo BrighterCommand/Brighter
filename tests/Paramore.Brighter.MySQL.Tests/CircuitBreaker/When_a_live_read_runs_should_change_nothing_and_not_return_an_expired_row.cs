@@ -26,7 +26,7 @@ using System.Threading.Tasks;
 using Paramore.Brighter.Base.Test.CircuitBreaker;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Outbox.MySql;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.MySQL.Tests.CircuitBreaker;
 
@@ -35,7 +35,7 @@ public class MySqlTrippedTopicStoreLiveReadTests : MySqlTrippedTopicStoreTestBas
     private static readonly DateTimeOffset s_now = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan s_tripLength = TimeSpan.FromSeconds(50);
 
-    [Fact]
+    [Test]
     public async Task When_a_live_read_runs_should_change_nothing_and_not_return_an_expired_row()
     {
         // Arrange
@@ -52,10 +52,13 @@ public class MySqlTrippedTopicStoreLiveReadTests : MySqlTrippedTopicStoreTestBas
         var ended = await store.EndExpiredAsync(new TripWindow(s_now, s_tripLength));
 
         // Assert
-        Assert.Equal([new TopicTrip(liveTopic, liveStamp)], firstRead);
-        Assert.Equal(firstRead, secondRead);
-        Assert.Equal(expiredTopic, Assert.Single(ended).Topic);
-        Assert.NotEmpty(recordingProvider.ExecutedCommands);
-        Assert.All(recordingProvider.ExecutedCommands, command => Assert.Equal(3, command.CommandTimeout));
+        await Assert.That(firstRead).IsEquivalentTo([new TopicTrip(liveTopic, liveStamp)], CollectionOrdering.Matching);
+        await Assert.That(secondRead).IsEquivalentTo(firstRead, CollectionOrdering.Matching);
+        await Assert.That((await Assert.That(ended).HasSingleItem()).Topic).IsEqualTo(expiredTopic);
+        await Assert.That(recordingProvider.ExecutedCommands).IsNotEmpty();
+        foreach (var command in recordingProvider.ExecutedCommands)
+        {
+            await Assert.That(command.CommandTimeout).IsEqualTo(3);
+        }
     }
 }

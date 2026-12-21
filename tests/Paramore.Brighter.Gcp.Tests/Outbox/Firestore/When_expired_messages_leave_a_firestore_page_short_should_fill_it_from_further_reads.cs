@@ -29,12 +29,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Gcp.Tests.Outbox.Firestore;
 
-[Trait("Category", "Firestore")]
-[Collection("FirestoreOutbox")]
+[Property("Category", "Firestore")]
+[NotInParallel("FirestoreOutbox")]
 public class FirestoreShortPageFurtherReadsTests : IDisposable
 {
     private readonly FirestoreOutboxProvider _provider = new();
@@ -47,7 +47,7 @@ public class FirestoreShortPageFurtherReadsTests : IDisposable
         _provider.DeleteOutstandingCountStore();
     }
 
-    [Fact]
+    [Test]
     public async Task When_expired_messages_leave_a_firestore_page_short_should_fill_it_from_further_reads()
     {
         //Arrange
@@ -69,7 +69,7 @@ public class FirestoreShortPageFurtherReadsTests : IDisposable
         var page = await outbox.OutstandingMessagesAsync(TimeSpan.Zero, _context, pageSize: 3, args: args);
 
         //Assert
-        Assert.Equal([k1.Id, k2.Id, k3.Id], page.Select(message => message.Id));
+        await Assert.That(page.Select(message => message.Id)).IsEquivalentTo([k1.Id, k2.Id, k3.Id], CollectionOrdering.Matching);
     }
 
     private static Message MessageOn(RoutingKey topic, DateTimeOffset timeStamp) =>

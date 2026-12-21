@@ -29,17 +29,17 @@ using Paramore.Brighter.Extensions;
 using Paramore.Brighter.JsonConverters;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
 
 public class SerialisedBagRoundTripTests
 {
-    [Theory]
-    [InlineData("0B8F6C1E-3A52-4D7B-9E21-5C4A7F60D3B9")]
-    [InlineData("0b8f6c1e-3a52-4d7b-9e21-5c4a7f60d3b9")]
-    [InlineData("2026-12-14T09:30:00Z")]
-    public void When_the_header_bag_of_an_encrypted_message_is_serialised_should_still_decrypt_it(string keyId)
+    [Test]
+    [Arguments("0B8F6C1E-3A52-4D7B-9E21-5C4A7F60D3B9")]
+    [Arguments("0b8f6c1e-3a52-4d7b-9e21-5c4a7f60d3b9")]
+    [Arguments("2026-12-14T09:30:00Z")]
+    public async Task When_the_header_bag_of_an_encrypted_message_is_serialised_should_still_decrypt_it(string keyId)
     {
         //Arrange
         var plaintext = Encoding.UTF8.GetBytes("{\"name\":\"Ada\"}");
@@ -61,7 +61,7 @@ public class SerialisedBagRoundTripTests
         var decrypted = transformer.Unwrap(encrypted);
 
         //Assert
-        Assert.Equal(plaintext, decrypted.Body.Memory.ToArray());
+        await Assert.That(decrypted.Body.Memory.ToArray()).IsEquivalentTo(plaintext, CollectionOrdering.Matching);
     }
 
     private static Message CreateMessage(byte[] plaintext) => new(

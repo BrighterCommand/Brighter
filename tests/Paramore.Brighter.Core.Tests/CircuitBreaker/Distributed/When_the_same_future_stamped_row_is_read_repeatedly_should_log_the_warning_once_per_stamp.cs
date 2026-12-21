@@ -29,7 +29,6 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
 using Serilog.Events;
 using Serilog.Sinks.TestCorrelator;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -39,7 +38,7 @@ public class RepeatedFutureStampedReadLoggingTests
     private static readonly TimeSpan s_leeway = TimeSpan.FromSeconds(5);
     private readonly RoutingKey _orders = new("orders");
 
-    [Fact]
+    [Test]
     public async Task When_the_same_future_stamped_row_is_read_repeatedly_should_log_the_warning_once_per_stamp()
     {
         // Arrange
@@ -59,8 +58,8 @@ public class RepeatedFutureStampedReadLoggingTests
         await breaker.ReadTrippedTopicsAsync();
 
         // Assert
-        Assert.Equal(1, afterSameStamp);
-        Assert.Equal(2, Warnings());
+        await Assert.That(afterSameStamp).IsEqualTo(1);
+        await Assert.That(Warnings()).IsEqualTo(2);
     }
 
     private static int Warnings() => TestCorrelator.GetLogEventsFromCurrentContext()

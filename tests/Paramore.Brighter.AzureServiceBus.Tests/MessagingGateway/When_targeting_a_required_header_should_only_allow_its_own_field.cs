@@ -24,16 +24,15 @@ THE SOFTWARE. */
 #endregion
 
 using Paramore.Brighter.MessagingGateway.AzureServiceBus;
-using Xunit;
 
 namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway;
 
 public partial class AzureServiceBusWireMappingTests
 {
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void When_targeting_a_required_header_should_only_allow_its_own_field(bool bag)
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task When_targeting_a_required_header_should_only_allow_its_own_field(bool bag)
     {
         //Arrange
         var target = bag ? WireTarget.Bag("cloudEvents:type") : WireTarget.Attribute("cloudEvents:type");
@@ -41,11 +40,11 @@ public partial class AzureServiceBusWireMappingTests
         var valid = new WireMessageMapping().Map(WireField.Type, target);
 
         //Act
-        var invalidError = Record.Exception(() => new AzureServiceBusPublication { WireMapping = invalid });
+        var invalidError = TestExceptionRecorder.Capture(() => new AzureServiceBusPublication { WireMapping = invalid });
         var publication = new AzureServiceBusPublication { WireMapping = valid };
 
         //Assert
-        Assert.IsType<ConfigurationException>(invalidError);
-        Assert.Same(valid, publication.WireMapping);
+        await Assert.That(invalidError).IsTypeOf<ConfigurationException>();
+        await Assert.That(publication.WireMapping).IsSameReferenceAs(valid);
     }
 }

@@ -30,26 +30,28 @@ THE SOFTWARE. */
 using System;
 using System.Threading.Tasks;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Sqlite.Tests.CircuitBreaker.TrippedTopics;
 
-[Trait("Category", "Sqlite")]
-[Collection("SqliteTrippedTopicStore")]
-public class TrippedTopicStoreRecreatedTests : IAsyncLifetime
+[Property("Category", "Sqlite")]
+[NotInParallel("SqliteTrippedTopicStore")]
+public class TrippedTopicStoreRecreatedTests
 {
     private static readonly DateTimeOffset s_stamp = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan s_tripLength = TimeSpan.FromSeconds(50);
 
     private readonly Paramore.Brighter.Sqlite.Tests.CircuitBreaker.SqliteTrippedTopicStoreProvider _provider = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public async Task DisposeAsync() => await _provider.DeleteStoreAsync();
 
     public static IAmATrippedTopicStore AsTrippedTopicStore(Paramore.Brighter.Outbox.Sqlite.SqliteTrippedTopicStore store) => store;
 
-    [Fact]
+    [Test]
     public async Task When_the_store_is_recreated_over_the_same_table_should_keep_its_trips()
     {
         // Arrange
@@ -62,8 +64,8 @@ public class TrippedTopicStoreRecreatedTests : IAsyncLifetime
         var live = await secondStore.ReadLiveAsync(new TripWindow(s_stamp.AddSeconds(1), s_tripLength));
 
         // Assert
-        Assert.IsType<Paramore.Brighter.Outbox.Sqlite.SqliteTrippedTopicStore>(firstStore);
-        Assert.IsType<Paramore.Brighter.Outbox.Sqlite.SqliteTrippedTopicStore>(secondStore);
-        Assert.Equal([new TopicTrip(topic, s_stamp)], live);
+        await Assert.That(firstStore).IsTypeOf<Paramore.Brighter.Outbox.Sqlite.SqliteTrippedTopicStore>();
+        await Assert.That(secondStore).IsTypeOf<Paramore.Brighter.Outbox.Sqlite.SqliteTrippedTopicStore>();
+        await Assert.That(live).IsEquivalentTo([new TopicTrip(topic, s_stamp)], CollectionOrdering.Matching);
     }
 }

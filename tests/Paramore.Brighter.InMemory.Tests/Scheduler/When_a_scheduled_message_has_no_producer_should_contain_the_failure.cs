@@ -32,12 +32,11 @@ using Paramore.Brighter.Observability;
 using Paramore.Brighter.Scheduler.Events;
 using Paramore.Brighter.Scheduler.Handlers;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.InMemory.Tests.Scheduler;
 
-[Trait("Category", "InMemory")]
-[Collection("CommandProcess")]
+[Property("Category", "InMemory")]
+[NotInParallel("CommandProcess")]
 public class InMemorySchedulerFailedMessageFireTests
 {
     private readonly InMemorySchedulerFactory _schedulerFactory;
@@ -87,8 +86,8 @@ public class InMemorySchedulerFailedMessageFireTests
             _schedulerFactory);
     }
 
-    [Fact]
-    public void When_a_scheduled_message_has_no_producer_should_contain_the_failure()
+    [Test]
+    public async Task When_a_scheduled_message_has_no_producer_should_contain_the_failure()
     {
         //Arrange
         var message = new Message(
@@ -98,9 +97,9 @@ public class InMemorySchedulerFailedMessageFireTests
         scheduler.Schedule(message, TimeSpan.FromSeconds(1));
 
         //Act
-        var fireException = Record.Exception(() => _timeProvider.Advance(TimeSpan.FromSeconds(2)));
+        var fireException = TestExceptionRecorder.Capture(() => _timeProvider.Advance(TimeSpan.FromSeconds(2)));
 
         //Assert
-        Assert.Null(fireException);
+        await Assert.That(fireException).IsNull();
     }
 }

@@ -26,23 +26,24 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.Gcp.Tests.Firestore.CircuitBreaker;
 
-[Trait("Category", "Firestore")]
-public class FirestoreTopicWithSlashTests : IAsyncLifetime
+[Property("Category", "Firestore")]
+public class FirestoreTopicWithSlashTests
 {
     private static readonly DateTimeOffset s_now = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan s_tripTime = TimeSpan.FromMinutes(10);
 
     private readonly FirestoreTrippedTopicStoreProvider _provider = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_a_firestore_topic_contains_a_slash_should_encode_it_as_the_document_id()
     {
         // Arrange
@@ -57,12 +58,12 @@ public class FirestoreTopicWithSlashTests : IAsyncLifetime
 
         // Assert
         var names = await _provider.ListDocumentNamesAsync();
-        Assert.Single(names);
-        Assert.Equal(expectedId, names.Single().Split('/').Last());
+        await Assert.That(names).HasSingleItem();
+        await Assert.That(names.Single().Split('/').Last()).IsEqualTo(expectedId);
         var live = await store.ReadLiveAsync(window);
-        Assert.Equal(topic, Assert.Single(live).Topic.Value);
+        await Assert.That((await Assert.That(live).HasSingleItem()).Topic.Value).IsEqualTo(topic);
 
         var ended = await store.EndExpiredAsync(new TripWindow(s_now + TimeSpan.FromHours(1), s_tripTime));
-        Assert.Equal(topic, Assert.Single(ended).Topic.Value);
+        await Assert.That((await Assert.That(ended).HasSingleItem()).Topic.Value).IsEqualTo(topic);
     }
 }

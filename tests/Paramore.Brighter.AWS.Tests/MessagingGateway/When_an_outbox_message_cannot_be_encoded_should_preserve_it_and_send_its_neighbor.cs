@@ -38,14 +38,13 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.MessagingGateway.AWSSQS;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.AWS.Tests.MessagingGateway;
 
-[Trait("Category", "AWS")]
+[Property("Category", "AWS")]
 public class UnencodableOutboxMessageTests
 {
-    [Fact]
+    [Test]
     public async Task When_an_outbox_message_cannot_be_encoded_should_preserve_it_and_send_its_neighbor()
     {
         //Arrange
@@ -84,14 +83,14 @@ public class UnencodableOutboxMessageTests
             await mediator.ClearOutstandingFromOutboxAsync(2, TimeSpan.Zero, false, context, cancellationToken: timeout.Token);
 
             //Assert
-            var outstanding = Assert.Single(outbox.OutstandingMessages(TimeSpan.Zero, context));
-            Assert.Equal(invalid.Id, outstanding.Id);
-            Assert.Equal("not JSON", outstanding.Body.Value);
-            Assert.DoesNotContain(topic, breaker.TrippedTopics);
+            var outstanding = await Assert.That(outbox.OutstandingMessages(TimeSpan.Zero, context)).HasSingleItem();
+            await Assert.That(outstanding.Id).IsEqualTo(invalid.Id);
+            await Assert.That(outstanding.Body.Value).IsEqualTo("not JSON");
+            await Assert.That(breaker.TrippedTopics).DoesNotContain(topic);
             var response = await sqs.ReceiveMessageAsync(new ReceiveMessageRequest { QueueUrl = queue.QueueUrl, WaitTimeSeconds = 5 }, timeout.Token);
-            var packet = Assert.Single(response.Messages);
+            var packet = await Assert.That(response.Messages).HasSingleItem();
             using var payload = JsonDocument.Parse(packet.Body);
-            Assert.Equal(valid.Id.Value, payload.RootElement.GetProperty("id").GetString());
+            await Assert.That(payload.RootElement.GetProperty("id").GetString()).IsEqualTo(valid.Id.Value);
         }
         finally
         {

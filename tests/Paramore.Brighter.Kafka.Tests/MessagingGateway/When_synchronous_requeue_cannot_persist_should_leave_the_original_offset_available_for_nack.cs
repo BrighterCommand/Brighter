@@ -29,16 +29,15 @@ using System;
 using System.Threading;
 using Confluent.Kafka;
 using Paramore.Brighter.MessagingGateway.Kafka;
-using Xunit;
 
 namespace Paramore.Brighter.Kafka.Tests.MessagingGateway;
 
-[Trait("Category", "Kafka")]
-[Collection("Kafka")]
+[Property("Category", "Kafka")]
+[NotInParallel("Kafka")]
 public class KafkaSyncRetryPersistenceTests
 {
-    [Fact]
-    public void When_synchronous_requeue_cannot_persist_should_leave_the_original_offset_available_for_nack()
+    [Test]
+    public async Task When_synchronous_requeue_cannot_persist_should_leave_the_original_offset_available_for_nack()
     {
         var provider = new KafkaClassicMessageGatewayProvider();
         var topic = provider.GetOrCreateRoutingKey();
@@ -58,15 +57,15 @@ public class KafkaSyncRetryPersistenceTests
             var source = new Message(new MessageHeader(Id.Random(), topic, MessageType.MT_EVENT), new MessageBody("order"));
             producer.Send(source);
             var received = channel.Receive(TimeSpan.FromSeconds(20));
-            var offset = Assert.IsType<TopicPartitionOffset>(received.Header.Bag[HeaderNames.PARTITION_OFFSET]);
+            var offset = await Assert.That(received.Header.Bag[HeaderNames.PARTITION_OFFSET]).IsTypeOf<TopicPartitionOffset>();
 
-            Assert.Throws<ChannelFailureException>(() => channel.Requeue(received));
-            Assert.Same(callingContext, writerContext);
-            Assert.Equal(offset, received.Header.Bag[HeaderNames.PARTITION_OFFSET]);
+            await Assert.That(() => channel.Requeue(received)).ThrowsExactly<ChannelFailureException>();
+            await Assert.That(writerContext).IsSameReferenceAs(callingContext);
+            await Assert.That(received.Header.Bag[HeaderNames.PARTITION_OFFSET]).IsEqualTo(offset);
             channel.Nack(received);
             var redelivered = channel.Receive(TimeSpan.FromSeconds(20));
-            Assert.Equal(offset, redelivered.Header.Bag[HeaderNames.PARTITION_OFFSET]);
-            Assert.Equal(source.Id, redelivered.Id);
+            await Assert.That(redelivered.Header.Bag[HeaderNames.PARTITION_OFFSET]).IsEqualTo(offset);
+            await Assert.That(redelivered.Id).IsEqualTo(source.Id);
             channel.Acknowledge(redelivered);
         }
         finally

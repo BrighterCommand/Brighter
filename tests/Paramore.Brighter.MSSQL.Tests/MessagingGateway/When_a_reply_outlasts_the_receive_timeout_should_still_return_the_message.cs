@@ -32,11 +32,10 @@ using Paramore.Brighter.MessagingGateway.MsSql;
 using Paramore.Brighter.MessagingGateway.MsSql.SqlQueues;
 using Paramore.Brighter.MsSql;
 using Paramore.Brighter.MSSQL.Tests.MessagingGateway.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.MSSQL.Tests.MessagingGateway;
 
-[Trait("Category", "MSSQL")]
+[Property("Category", "MSSQL")]
 public class MsSqlReceiveFaultTests : IDisposable
 {
     private static readonly TimeSpan s_receiveTimeout = TimeSpan.FromMilliseconds(100);
@@ -61,7 +60,7 @@ public class MsSqlReceiveFaultTests : IDisposable
             new MessageHeader(Guid.NewGuid().ToString(), _topic, MessageType.MT_COMMAND), new MessageBody("test content"));
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_reply_outlasts_the_receive_timeout_should_still_return_the_message()
     {
         //Arrange
@@ -77,10 +76,10 @@ public class MsSqlReceiveFaultTests : IDisposable
         var received = await receive;
 
         //Assert
-        Assert.Equal(_message.Id, Assert.Single(received).Id);
+        await Assert.That((await Assert.That(received).HasSingleItem()).Id).IsEqualTo(_message.Id);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_caller_cancels_after_the_message_is_deleted_should_still_return_it()
     {
         //Arrange
@@ -97,10 +96,10 @@ public class MsSqlReceiveFaultTests : IDisposable
         var received = await receive;
 
         //Assert
-        Assert.Equal(_message.Id, Assert.Single(received).Id);
+        await Assert.That((await Assert.That(received).HasSingleItem()).Id).IsEqualTo(_message.Id);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_caller_cancels_while_connecting_should_throw_the_cancellation()
     {
         //Arrange
@@ -108,15 +107,15 @@ public class MsSqlReceiveFaultTests : IDisposable
         using var cancellation = new CancellationTokenSource(s_receiveTimeout);
 
         //Act
-        var exception = await Record.ExceptionAsync(() => _consumer.ReceiveAsync(TimeSpan.FromMinutes(1), cancellation.Token));
+        var exception = await TestExceptionRecorder.CaptureAsync(() => _consumer.ReceiveAsync(TimeSpan.FromMinutes(1), cancellation.Token));
 
         //Assert
-        Assert.IsAssignableFrom<OperationCanceledException>(exception);
+        await Assert.That(exception).IsAssignableTo<OperationCanceledException>();
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     public async Task When_the_database_is_unavailable_should_report_a_channel_failure_and_then_recover(bool useAsync)
     {
         //Arrange
@@ -125,14 +124,14 @@ public class MsSqlReceiveFaultTests : IDisposable
         _proxy.GoDown();
 
         //Act
-        var exception = await Record.ExceptionAsync(() => ReceiveAsync(useAsync));
+        var exception = await TestExceptionRecorder.CaptureAsync(() => ReceiveAsync(useAsync));
         _proxy.ComeBack();
         var received = await ReceiveAsync(useAsync);
 
         //Assert
-        var channelFailure = Assert.IsType<ChannelFailureException>(exception);
-        Assert.IsType<SqlException>(channelFailure.InnerException);
-        Assert.Equal(_message.Id, Assert.Single(received).Id);
+        var channelFailure = await Assert.That(exception).IsTypeOf<ChannelFailureException>();
+        await Assert.That(channelFailure.InnerException).IsTypeOf<SqlException>();
+        await Assert.That((await Assert.That(received).HasSingleItem()).Id).IsEqualTo(_message.Id);
     }
 
     public void Dispose()

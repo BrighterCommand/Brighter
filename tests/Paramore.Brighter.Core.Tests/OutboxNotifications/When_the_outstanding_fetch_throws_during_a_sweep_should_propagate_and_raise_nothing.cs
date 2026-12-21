@@ -6,13 +6,12 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class OutstandingFetchFailureNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_the_outstanding_fetch_throws_during_a_sweep_should_propagate_and_raise_nothing()
     {
         //Arrange
@@ -45,12 +44,12 @@ public class OutstandingFetchFailureNotificationTests
             context);
 
         //Act
-        var exception = await Record.ExceptionAsync(
+        var exception = await TestExceptionRecorder.CaptureAsync(
             () => mediator.ClearOutstandingFromOutboxAsync(1, TimeSpan.Zero, false, context));
         notifications.Dispose();
 
         //Assert
-        Assert.Same(readFailure, exception);
-        Assert.Empty(await subscriber.ReceivedWhenClosedAsync());
+        await Assert.That(exception).IsSameReferenceAs(readFailure);
+        await Assert.That(await subscriber.ReceivedWhenClosedAsync()).IsEmpty();
     }
 }

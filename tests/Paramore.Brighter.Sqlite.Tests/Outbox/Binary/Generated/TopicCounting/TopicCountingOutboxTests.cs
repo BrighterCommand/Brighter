@@ -30,12 +30,11 @@ THE SOFTWARE. */
 using System;
 using System.Threading.Tasks;
 using Paramore.Brighter.Base.Test.Outbox;
-using Xunit;
 
 namespace Paramore.Brighter.Sqlite.Tests.Outbox.Binary.TopicCounting;
 
-[Trait("Category", "Sqlite")]
-[Collection("SqliteBinaryOutbox")]
+[Property("Category", "Sqlite")]
+[NotInParallel("SqliteBinaryOutbox")]
 public class TopicCountingOutboxTests : TopicCountingOutboxBaseTests<System.Data.Common.DbTransaction>
 {
     private readonly SqliteBinaryOutboxProvider _outboxProvider = new();

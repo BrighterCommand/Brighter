@@ -30,14 +30,13 @@ using System.Threading.Tasks;
 using MQTTnet;
 using Paramore.Brighter.MessagingGateway.MQTT;
 using Paramore.Brighter.MQTT.Tests.MessagingGateway.Helpers.Server;
-using Xunit;
 
 namespace Paramore.Brighter.MQTT.Tests.MessagingGateway;
 
-[Trait("Category", "MQTT")]
+[Property("Category", "MQTT")]
 public class MqttWireMappingTests
 {
-    [Fact]
+    [Test]
     public async Task When_using_mqtt_wire_mappers_should_exchange_a_foreign_payload()
     {
         //Arrange
@@ -71,14 +70,14 @@ public class MqttWireMappingTests
 
         //Act
         await producer.SendAsync(order, timeout.Token);
-        var received = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5), timeout.Token));
+        var received = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5), timeout.Token)).HasSingleItem();
 
-        Assert.True(await consumer.RequeueAsync(received, TimeSpan.Zero, timeout.Token));
-        var redelivery = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5), timeout.Token));
+        await Assert.That(await consumer.RequeueAsync(received, TimeSpan.Zero, timeout.Token)).IsTrue();
+        var redelivery = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5), timeout.Token)).HasSingleItem();
 
         //Assert
-        Assert.Equal("external:order-42", received.Body.Value);
-        Assert.Equal("placed", received.Header.Topic.Value);
-        Assert.Equal("retry:external:order-42", redelivery.Body.Value);
+        await Assert.That(received.Body.Value).IsEqualTo("external:order-42");
+        await Assert.That(received.Header.Topic.Value).IsEqualTo("placed");
+        await Assert.That(redelivery.Body.Value).IsEqualTo("retry:external:order-42");
     }
 }

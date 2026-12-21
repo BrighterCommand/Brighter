@@ -23,15 +23,14 @@ THE SOFTWARE. */
 
 #nullable enable
 using Paramore.Brighter.MongoDb;
-using Xunit;
 
 namespace Paramore.Brighter.MongoDb.Tests.CircuitBreaker;
 
-[Trait("Category", "MongoDB")]
+[Property("Category", "MongoDB")]
 public class MongoDbTrippedTopicsConfigurationTests
 {
-    [Fact]
-    public void When_a_mongodb_configuration_names_a_trip_collection_should_hold_it_beside_the_outbox()
+    [Test]
+    public async Task When_a_mongodb_configuration_names_a_trip_collection_should_hold_it_beside_the_outbox()
     {
         //Arrange
         var configuration = new MongoDbConfiguration(Const.Client, Const.DatabaseName);
@@ -49,10 +48,10 @@ public class MongoDbTrippedTopicsConfigurationTests
         IAmAMongoDbConfiguration readBack = configuration;
 
         //Assert
-        Assert.Null(unsetByDefault);
-        Assert.Same(tripped, readBack.TrippedTopics);
-        Assert.Same(outbox, readBack.Outbox);
-        Assert.Same(inbox, readBack.Inbox);
-        Assert.Same(locking, readBack.Locking);
+        await Assert.That(unsetByDefault).IsNull();
+        await Assert.That(readBack.TrippedTopics).IsSameReferenceAs(tripped);
+        await Assert.That(readBack.Outbox).IsSameReferenceAs(outbox);
+        await Assert.That(readBack.Inbox).IsSameReferenceAs(inbox);
+        await Assert.That(readBack.Locking).IsSameReferenceAs(locking);
     }
 }

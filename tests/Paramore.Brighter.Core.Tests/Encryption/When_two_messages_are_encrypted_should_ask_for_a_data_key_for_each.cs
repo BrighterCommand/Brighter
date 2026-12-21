@@ -27,14 +27,14 @@ using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
 
 public class FreshDataKeyTests
 {
-    [Fact]
-    public void When_two_messages_are_encrypted_should_ask_for_a_data_key_for_each()
+    [Test]
+    public async Task When_two_messages_are_encrypted_should_ask_for_a_data_key_for_each()
     {
         //Arrange
         var keyStore = new CountingKeyStore(new InMemoryKeyStore());
@@ -48,8 +48,8 @@ public class FreshDataKeyTests
         var second = transformer.Wrap(CreateMessage(), new Publication());
 
         //Assert
-        Assert.Equal(new[] { 32, 32 }, keyStore.GeneratedKeySizes);
-        Assert.NotEqual(first.Header.Bag["encryption_wrapped_key"], second.Header.Bag["encryption_wrapped_key"]);
+        await Assert.That(keyStore.GeneratedKeySizes).IsEquivalentTo(new[] { 32, 32 }, CollectionOrdering.Matching);
+        await Assert.That(second.Header.Bag["encryption_wrapped_key"]).IsNotEqualTo(first.Header.Bag["encryption_wrapped_key"]);
     }
 
     private static Message CreateMessage() => new(

@@ -31,7 +31,7 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -60,7 +60,7 @@ public class ClearOutboxBatchTests
             timeProvider: clock,
             outboxCircuitBreaker: breaker);
 
-    [Fact]
+    [Test]
     public async Task When_clear_outbox_async_dispatches_many_failing_messages_should_make_one_store_write_before_returning()
     {
         // Arrange
@@ -83,7 +83,7 @@ public class ClearOutboxBatchTests
         var writesWhenCallReturned = store.Writes.ToArray();
 
         // Assert
-        var write = Assert.Single(writesWhenCallReturned);
-        Assert.Equal([_orders], write.Select(trip => trip.Topic).ToArray());
+        var write = await Assert.That(writesWhenCallReturned).HasSingleItem();
+        await Assert.That(write.Select(trip => trip.Topic).ToArray()).IsEquivalentTo([_orders], CollectionOrdering.Matching);
     }
 }

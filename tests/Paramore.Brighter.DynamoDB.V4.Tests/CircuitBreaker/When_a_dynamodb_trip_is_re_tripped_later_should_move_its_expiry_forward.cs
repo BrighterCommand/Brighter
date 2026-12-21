@@ -25,20 +25,21 @@ THE SOFTWARE. */
 using System;
 using System.Threading.Tasks;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.DynamoDB.V4.Tests.CircuitBreaker;
 
-[Trait("Category", "DynamoDB")]
-public class DynamoDbTripReTrippedLaterExpiryTests : IAsyncLifetime
+[Property("Category", "DynamoDB")]
+public class DynamoDbTripReTrippedLaterExpiryTests
 {
     private readonly DynamoDbTrippedTopicStoreProvider _provider = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_a_dynamodb_trip_is_re_tripped_later_should_move_its_expiry_forward()
     {
         // Arrange
@@ -52,6 +53,6 @@ public class DynamoDbTripReTrippedLaterExpiryTests : IAsyncLifetime
         await store.WriteAsync([new TopicTrip(new RoutingKey("orders"), t2)]);
 
         // Assert
-        Assert.Equal(t2.AddDays(7).ToUnixTimeSeconds(), await _provider.ReadExpiresAtAsync("orders"));
+        await Assert.That(await _provider.ReadExpiresAtAsync("orders")).IsEqualTo(t2.AddDays(7).ToUnixTimeSeconds());
     }
 }

@@ -27,14 +27,13 @@ using System;
 using System.Text.Json;
 using Microsoft.Data.SqlClient;
 using Paramore.Brighter.MessagingGateway.MsSql;
-using Xunit;
 
 namespace Paramore.Brighter.MSSQL.Tests.MessagingGateway;
 
 public class DefaultSqlServerWireFormatTests
 {
-    [Fact]
-    public void When_publishing_with_defaults_should_preserve_the_sql_server_wire_format()
+    [Test]
+    public async Task When_publishing_with_defaults_should_preserve_the_sql_server_wire_format()
     {
         var message = new Message(new MessageHeader(new Id("order-42"), new RoutingKey("orders"), MessageType.MT_EVENT,
             correlationId: "batch-7", subject: "invoice"), new MessageBody("order placed"));
@@ -51,14 +50,14 @@ public class DefaultSqlServerWireFormatTests
         {
             producer.Send(message);
             query.CommandText = $"SELECT Payload FROM [{config.QueueStoreTable}]";
-            using var json = JsonDocument.Parse(Assert.IsType<string>(query.ExecuteScalar()));
+            using var json = JsonDocument.Parse(await Assert.That(query.ExecuteScalar()).IsTypeOf<string>());
             var root = json.RootElement;
-            Assert.Equal("order placed", root.GetProperty("body").GetProperty("value").GetString());
+            await Assert.That(root.GetProperty("body").GetProperty("value").GetString()).IsEqualTo("order placed");
             var header = root.GetProperty("header");
-            Assert.Equal("order-42", header.GetProperty("messageId").GetString());
-            Assert.Equal("batch-7", header.GetProperty("correlationId").GetString());
-            Assert.Equal("north", header.GetProperty("bag").GetProperty("tenant").GetString());
-            Assert.False(root.TryGetProperty("$brighter", out _));
+            await Assert.That(header.GetProperty("messageId").GetString()).IsEqualTo("order-42");
+            await Assert.That(header.GetProperty("correlationId").GetString()).IsEqualTo("batch-7");
+            await Assert.That(header.GetProperty("bag").GetProperty("tenant").GetString()).IsEqualTo("north");
+            await Assert.That(root.TryGetProperty("$brighter", out _)).IsFalse();
         }
         finally
         {

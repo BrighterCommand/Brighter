@@ -29,14 +29,13 @@ using System.Threading.Tasks;
 using Google.Api.Gax;
 using Google.Cloud.PubSub.V1;
 using Paramore.Brighter.Gcp.Tests.Helper;
-using Xunit;
 
 namespace Paramore.Brighter.Gcp.Tests.MessagingGateway.Pull;
 
-[Trait("Category", "GcpPubSubPull")]
+[Property("Category", "GcpPubSubPull")]
 public class DefaultPubSubWireFormatTests
 {
-    [Fact]
+    [Test]
     public async Task When_publishing_with_defaults_should_preserve_the_pubsub_wire_format()
     {
         var message = new Message(new MessageHeader(new Id("order-42"), new RoutingKey("orders"), MessageType.MT_EVENT,
@@ -57,13 +56,13 @@ public class DefaultPubSubWireFormatTests
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
             await producer.SendAsync(message, timeout.Token);
             var response = await observer.PullAsync(new PullRequest { SubscriptionAsSubscriptionName = sub, MaxMessages = 1 }, timeout.Token);
-            var delivery = Assert.Single(response.ReceivedMessages);
+            var delivery = await Assert.That(response.ReceivedMessages).HasSingleItem();
             var packet = delivery.Message;
 
-            Assert.Equal("order placed", packet.Data.ToStringUtf8());
-            Assert.Equal("order-42", packet.Attributes["ce-id"]);
-            Assert.Equal("batch-7", packet.Attributes["CorrelationId"]);
-            Assert.Equal("north", packet.Attributes["tenant"]);
+            await Assert.That(packet.Data.ToStringUtf8()).IsEqualTo("order placed");
+            await Assert.That(packet.Attributes["ce-id"]).IsEqualTo("order-42");
+            await Assert.That(packet.Attributes["CorrelationId"]).IsEqualTo("batch-7");
+            await Assert.That(packet.Attributes["tenant"]).IsEqualTo("north");
             await observer.AcknowledgeAsync(sub, [delivery.AckId], timeout.Token);
         }
         finally

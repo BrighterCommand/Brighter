@@ -7,11 +7,11 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
 using Paramore.Brighter.Core.Tests.Observability.StaleMessages;
 using Paramore.Brighter.Core.Tests.Observability.StaleMessages.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
-[Collection(StaleMessageLoggingCollection.Name)]
+[NotInParallel]
+[ClassDataSource<StaleMessageLoggingFixture>(Shared = SharedType.PerTestSession)]
 public class ArchiverRejectedMessageLoggingTests
 {
     //the logger of a generic type is named without its type parameters
@@ -23,8 +23,8 @@ public class ArchiverRejectedMessageLoggingTests
         _logs = fixture.Logs;
     }
 
-    [Fact]
-    public void When_the_archive_provider_rejects_a_message_should_log_it()
+    [Test]
+    public async Task When_the_archive_provider_rejects_a_message_should_log_it()
     {
         //Arrange
         _logs.Reset();
@@ -53,12 +53,12 @@ public class ArchiverRejectedMessageLoggingTests
         }
 
         //Act
-        Assert.Throws<InvalidOperationException>(() => archiver.Archive(TimeSpan.FromMinutes(15), context));
+        await Assert.That(() => archiver.Archive(TimeSpan.FromMinutes(15), context)).ThrowsExactly<InvalidOperationException>();
 
         //Assert
         var errors = _logs.Entries
             .Where(entry => entry.Category == ArchiverCategory && entry.LogLevel == LogLevel.Error)
             .Select(entry => entry.Message);
-        Assert.Single(errors, message => message.Contains("m2"));
+        await Assert.That(errors.Where(message => message.Contains("m2"))).HasSingleItem();
     }
 }

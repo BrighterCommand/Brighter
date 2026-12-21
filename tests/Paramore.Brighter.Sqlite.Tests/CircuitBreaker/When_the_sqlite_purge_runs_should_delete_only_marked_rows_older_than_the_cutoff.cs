@@ -32,12 +32,11 @@ using Microsoft.Data.Sqlite;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Outbox.Sqlite;
 using Paramore.Brighter.Sqlite;
-using Xunit;
 
 namespace Paramore.Brighter.Sqlite.Tests.CircuitBreaker;
 
-[Trait("Category", "Sqlite")]
-public class SqliteTrippedTopicStorePurgeTests : IAsyncLifetime
+[Property("Category", "Sqlite")]
+public class SqliteTrippedTopicStorePurgeTests
 {
     private static readonly DateTimeOffset s_midday = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan s_tripLength = TimeSpan.FromSeconds(50);
@@ -52,6 +51,7 @@ public class SqliteTrippedTopicStorePurgeTests : IAsyncLifetime
             new RelationalDatabaseConfiguration($"Data Source={_databasePath};Pooling=False"));
     }
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync()
     {
         await using var connection = await _connectionProvider.GetConnectionAsync(CancellationToken.None);
@@ -59,6 +59,7 @@ public class SqliteTrippedTopicStorePurgeTests : IAsyncLifetime
         await ExecuteAsync(connection, SqliteTrippedTopicStore.GetDDL(_tableName));
     }
 
+    [After(HookType.Test)]
     public Task DisposeAsync()
     {
         SqliteConnection.ClearAllPools();
@@ -66,7 +67,7 @@ public class SqliteTrippedTopicStorePurgeTests : IAsyncLifetime
         return Task.CompletedTask;
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_sqlite_purge_runs_should_delete_only_marked_rows_older_than_the_cutoff()
     {
         // Arrange
@@ -91,11 +92,11 @@ public class SqliteTrippedTopicStorePurgeTests : IAsyncLifetime
         var remaining = await TopicsInTableAsync();
 
         // Assert
-        Assert.Contains("@EndedBefore", SqliteTrippedTopicStore.GetPurgeSql(_tableName));
-        Assert.DoesNotContain(endedLongAgo.Value, remaining);
-        Assert.Contains(endedRecently.Value, remaining);
-        Assert.Contains(neverEnded.Value, remaining);
-        Assert.Contains(revived.Value, remaining);
+        await Assert.That(SqliteTrippedTopicStore.GetPurgeSql(_tableName)).Contains("@EndedBefore");
+        await Assert.That(remaining).DoesNotContain(endedLongAgo.Value);
+        await Assert.That(remaining).Contains(endedRecently.Value);
+        await Assert.That(remaining).Contains(neverEnded.Value);
+        await Assert.That(remaining).Contains(revived.Value);
     }
 
     private async Task PurgeEndedBeforeAsync(DateTimeOffset endedBefore)

@@ -24,6 +24,7 @@ THE SOFTWARE. */
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
@@ -33,7 +34,6 @@ using Paramore.Brighter.Observability;
 using Polly.Registry;
 using Serilog.Events;
 using Serilog.Sinks.TestCorrelator;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Sweeping;
 
@@ -53,9 +53,9 @@ public class SweepWithNoMatchingProducerTests
         _outbox = new InMemoryOutbox(_timeProvider) { Tracer = new BrighterTracer(_timeProvider) };
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
     public async Task When_sweeping_a_message_with_no_matching_producer_should_dispatch_the_rest(bool useBulk)
     {
         //Arrange
@@ -67,16 +67,16 @@ public class SweepWithNoMatchingProducerTests
         await sweeper.SweepAsync();
 
         //Assert
-        Assert.Equal(routable.Id, Assert.Single(_bus.Stream(_routableTopic)).Id);
-        Assert.Equal(_unroutableTopic, Assert.Single(_circuitBreaker.TrippedTopics));
+        await Assert.That(_bus.Stream(_routableTopic).Single().Id).IsEqualTo(routable.Id);
+        await Assert.That(_circuitBreaker.TrippedTopics.Single()).IsEqualTo(_unroutableTopic);
 
         var outstanding = await _outbox.OutstandingMessagesAsync(TimeSpan.Zero, new RequestContext());
-        Assert.Equal(unroutable.Id, Assert.Single(outstanding).Id);
+        await Assert.That(outstanding.Single().Id).IsEqualTo(unroutable.Id);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
     public async Task When_sweeping_a_message_with_no_matching_producer_should_log_an_error_naming_the_topic(bool useBulk)
     {
         //Arrange
@@ -88,15 +88,14 @@ public class SweepWithNoMatchingProducerTests
         await sweeper.SweepAsync();
 
         //Assert
-        var error = Assert.Single(
-            TestCorrelator.GetLogEventsFromCurrentContext(), e => e.Level == LogEventLevel.Error);
-        Assert.Contains(_unroutableTopic.Value, error.RenderMessage());
-        Assert.IsType<ConfigurationException>(error.Exception);
+        var error = TestCorrelator.GetLogEventsFromCurrentContext().Single(e => e.Level == LogEventLevel.Error);
+        await Assert.That(error.RenderMessage()).Contains(_unroutableTopic.Value);
+        await Assert.That(error.Exception).IsTypeOf<ConfigurationException>();
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
     public async Task When_sweeping_with_an_empty_producer_registry_should_still_throw(bool useBulk)
     {
         //Arrange
@@ -104,27 +103,21 @@ public class SweepWithNoMatchingProducerTests
         var emptyRegistry = new ProducerRegistry(new Dictionary<RoutingKey, IAmAMessageProducer>());
         var sweeper = CreateSweeper(CreateMediator(emptyRegistry), useBulk);
 
-        //Act
-        var exception = await Record.ExceptionAsync(() => sweeper.SweepAsync());
-
-        //Assert
-        Assert.IsType<ConfigurationException>(exception);
+        //Act & Assert
+        await Assert.That(() => sweeper.SweepAsync()).ThrowsExactly<ConfigurationException>();
     }
 
-    [Fact]
+    [Test]
     public async Task When_explicitly_clearing_a_message_with_no_matching_producer_should_still_throw()
     {
         //Arrange
         var unroutable = await AddOutstandingMessage(_unroutableTopic);
         var mediator = CreateMediator(RegistryWithRoutableTopic());
 
-        //Act
-        var exception = await Record.ExceptionAsync(
-            () => mediator.ClearOutboxAsync([unroutable.Id], new RequestContext()));
-
-        //Assert
-        Assert.IsType<ConfigurationException>(exception);
-        Assert.Empty(_circuitBreaker.TrippedTopics);
+        //Act & Assert
+        await Assert.That(
+            () => mediator.ClearOutboxAsync([unroutable.Id], new RequestContext())).ThrowsExactly<ConfigurationException>();
+        await Assert.That(_circuitBreaker.TrippedTopics).IsEmpty();
     }
 
     private async Task<Message> AddOutstandingMessage(RoutingKey topic)

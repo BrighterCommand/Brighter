@@ -29,16 +29,15 @@ using System.Threading.Tasks;
 using Paramore.Brighter.AWS.V4.Tests.Helpers;
 using Paramore.Brighter.MessagingGateway.AWSSQS.V4;
 using Paramore.Brighter.Observability;
-using Xunit;
 
 namespace Paramore.Brighter.AWS.V4.Tests.MessagingGateway;
 
-[Trait("Category", "AWS")]
+[Property("Category", "AWS")]
 public class SnsDeclarativeMappingTests
 {
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
     public async Task When_declaring_an_order_reference_once_should_exchange_it_with_a_partner(bool raw)
     {
         //Arrange
@@ -60,15 +59,18 @@ public class SnsDeclarativeMappingTests
         try
         {
             await using var channel = await new ChannelFactory(connection).CreateAsyncChannelAsync(subscription, timeout.Token);
+            string? mappedReference = null;
+            string? mappedTrace = null;
+            bool? mappedCorrelationId = null;
             using var producer = new SnsMessageProducer(connection, new SnsPublication
             {
                 Topic = new RoutingKey(topicName), WireMapping = mapping,
                 MapToWire = (brighter, request) =>
                 {
-                    Assert.Equal("order-23", request.MessageAttributes["order-reference"].StringValue);
-                    Assert.False(request.MessageAttributes.ContainsKey("correlation-id"));
+                    mappedReference = request.MessageAttributes["order-reference"].StringValue;
+                    mappedCorrelationId = request.MessageAttributes.ContainsKey("correlation-id");
                     using var json = System.Text.Json.JsonDocument.Parse(request.Message);
-                    Assert.Equal("orders=west", json.RootElement.GetProperty("metadata").GetProperty("trace").GetString());
+                    mappedTrace = json.RootElement.GetProperty("metadata").GetProperty("trace").GetString();
                     return request;
                 }
             });
@@ -81,9 +83,12 @@ public class SnsDeclarativeMappingTests
             var result = await channel.ReceiveAsync(TimeSpan.FromSeconds(10), timeout.Token);
 
             //Assert
-            Assert.Equal("order-23", result.Header.CorrelationId.Value);
-            Assert.Equal("orders=west", result.Header.TraceState?.Value);
-            Assert.Equal("A26925DB-A5E2-4353-92B9-158DCF64868F", result.Header.Subject);
+            await Assert.That(mappedReference).IsEqualTo("order-23");
+            await Assert.That(mappedCorrelationId).IsEqualTo(false);
+            await Assert.That(mappedTrace).IsEqualTo("orders=west");
+            await Assert.That(result.Header.CorrelationId.Value).IsEqualTo("order-23");
+            await Assert.That(result.Header.TraceState?.Value).IsEqualTo("orders=west");
+            await Assert.That(result.Header.Subject).IsEqualTo("A26925DB-A5E2-4353-92B9-158DCF64868F");
             await channel.AcknowledgeAsync(result, timeout.Token);
         }
         finally
@@ -92,11 +97,11 @@ public class SnsDeclarativeMappingTests
         }
     }
 
-    [Theory]
-    [InlineData(true, true)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(false, false)]
+    [Test]
+    [Arguments(true, true)]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    [Arguments(false, false)]
     public async Task When_a_decoder_handles_a_foreign_packet_should_deliver_its_message_and_settle_the_original(bool raw, bool hasAlias)
     {
         //Arrange
@@ -134,16 +139,16 @@ public class SnsDeclarativeMappingTests
             await using var consumer = new SqsMessageConsumerFactory(connection).CreateAsync(subscription);
 
             //Act
-            var message = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5), timeout.Token));
+            var message = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5), timeout.Token)).HasSingleItem();
 
             //Assert
-            Assert.Equal(hasAlias ? "logical-group" : "broker-group", message.Header.PartitionKey.Value);
-            Assert.Equal("42", message.Id.Value);
+            await Assert.That(message.Header.PartitionKey.Value).IsEqualTo(hasAlias ? "logical-group" : "broker-group");
+            await Assert.That(message.Id.Value).IsEqualTo("42");
 #pragma warning disable CS0618 // The legacy message type identifies application messages and pump control signals.
-            Assert.Equal(MessageType.MT_COMMAND, message.Header.MessageType);
+            await Assert.That(message.Header.MessageType).IsEqualTo(MessageType.MT_COMMAND);
 #pragma warning restore CS0618
-            Assert.Equal("foreign|42", message.Body.Value);
-            Assert.NotEqual("wrong-handle", Assert.IsType<string>(message.Header.Bag["ReceiptHandle"]));
+            await Assert.That(message.Body.Value).IsEqualTo("foreign|42");
+            await Assert.That(await Assert.That(message.Header.Bag["ReceiptHandle"]).IsTypeOf<string>()).IsNotEqualTo("wrong-handle");
             await consumer.AcknowledgeAsync(message, timeout.Token);
         }
         finally

@@ -24,7 +24,6 @@ THE SOFTWARE. */
 using System.Collections.Generic;
 using System.Text.Json;
 using Paramore.Brighter.JsonConverters;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessageSerialisation;
 
@@ -33,8 +32,8 @@ namespace Paramore.Brighter.Core.Tests.MessageSerialisation;
 // the whole bag, and so the outbox row, cannot be read (#4877).
 public class BagNumberPastDecimalRangeTests
 {
-    [Fact]
-    public void When_Round_Tripping_A_Bag_Number_Past_Decimal_Range_It_Reads_Back_As_A_Double()
+    [Test]
+    public async Task When_Round_Tripping_A_Bag_Number_Past_Decimal_Range_It_Reads_Back_As_A_Double()
     {
         //Arrange
         var bag = new Dictionary<string, object>
@@ -48,14 +47,14 @@ public class BagNumberPastDecimalRangeTests
         var roundTripped = JsonSerializer.Deserialize<Dictionary<string, object>>(json, JsonSerialisationOptions.Options);
 
         //Assert
-        Assert.NotNull(roundTripped);
-        var score = Assert.IsType<double>(roundTripped!["score"]);
-        Assert.Equal(1e30, score);
-        Assert.Equal(7, roundTripped["count"]);
+        await Assert.That(roundTripped).IsNotNull();
+        var score = await Assert.That(roundTripped!["score"]).IsTypeOf<double>();
+        await Assert.That(score).IsEqualTo(1e30);
+        await Assert.That(roundTripped["count"]).IsEqualTo(7);
     }
 
-    [Fact]
-    public void When_Round_Tripping_A_Bag_Number_Within_Decimal_Range_It_Still_Reads_Back_As_A_Decimal()
+    [Test]
+    public async Task When_Round_Tripping_A_Bag_Number_Within_Decimal_Range_It_Still_Reads_Back_As_A_Decimal()
     {
         //Arrange
         var bag = new Dictionary<string, object> { ["price"] = 1.5 };
@@ -65,7 +64,7 @@ public class BagNumberPastDecimalRangeTests
         var roundTripped = JsonSerializer.Deserialize<Dictionary<string, object>>(json, JsonSerialisationOptions.Options);
 
         //Assert
-        Assert.NotNull(roundTripped);
-        Assert.Equal(1.5m, Assert.IsType<decimal>(roundTripped!["price"]));
+        await Assert.That(roundTripped).IsNotNull();
+        await Assert.That(await Assert.That(roundTripped!["price"]).IsTypeOf<decimal>()).IsEqualTo(1.5m);
     }
 }

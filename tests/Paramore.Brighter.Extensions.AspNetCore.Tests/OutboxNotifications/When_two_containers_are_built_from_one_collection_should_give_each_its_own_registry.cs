@@ -25,14 +25,13 @@ THE SOFTWARE. */
 using System.Collections.Generic;
 using Microsoft.Extensions.DependencyInjection;
 using Paramore.Brighter.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Paramore.Brighter.Extensions.AspNetCore.Tests.OutboxNotifications;
 
 public class TwoContainersRegistryTests
 {
-    [Fact]
-    public void When_two_containers_are_built_from_one_collection_should_give_each_its_own_registry()
+    [Test]
+    public async Task When_two_containers_are_built_from_one_collection_should_give_each_its_own_registry()
     {
         //Arrange
         var orders = new RoutingKey("orders");
@@ -52,10 +51,8 @@ public class TwoContainersRegistryTests
         var secondMediator = second.GetRequiredService<IAmAnOutboxProducerMediator>();
 
         //Assert
-        Assert.NotNull(firstMediator);
-        Assert.NotNull(secondMediator);
-        Assert.NotSame(
-            first.GetRequiredService<IAmAnOutboxNotificationRegistry>(),
-            second.GetRequiredService<IAmAnOutboxNotificationRegistry>());
+        await Assert.That(firstMediator).IsNotNull();
+        await Assert.That(secondMediator).IsNotNull();
+        await Assert.That(second.GetRequiredService<IAmAnOutboxNotificationRegistry>()).IsNotSameReferenceAs(first.GetRequiredService<IAmAnOutboxNotificationRegistry>());
     }
 }

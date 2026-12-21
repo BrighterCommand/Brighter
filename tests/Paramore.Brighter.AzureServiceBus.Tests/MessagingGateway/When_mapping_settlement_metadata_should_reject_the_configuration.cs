@@ -25,28 +25,27 @@ THE SOFTWARE. */
 
 using Paramore.Brighter.AzureServiceBus.Tests.TestDoubles;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus;
-using Xunit;
 
 namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway;
 
 public partial class AzureServiceBusWireMappingTests
 {
-    [Theory]
-    [InlineData("LockToken")]
-    [InlineData("SequenceNumber")]
-    public void When_mapping_settlement_metadata_should_reject_the_configuration(string key)
+    [Test]
+    [Arguments("LockToken")]
+    [Arguments("SequenceNumber")]
+    public async Task When_mapping_settlement_metadata_should_reject_the_configuration(string key)
     {
         //Arrange
         var attribute = new WireMessageMapping().Map(WireField.Subject, WireTarget.Attribute(key));
         var bag = new WireMessageMapping().Map(WireField.Bag(key), WireTarget.Body("token"));
 
         //Act
-        var attributeError = Record.Exception(() => new AzureServiceBusPublication { WireMapping = attribute });
-        var bagError = Record.Exception(() => new AzureServiceBusSubscription<ASBTestCommand>(
+        var attributeError = TestExceptionRecorder.Capture(() => new AzureServiceBusPublication { WireMapping = attribute });
+        var bagError = TestExceptionRecorder.Capture(() => new AzureServiceBusSubscription<ASBTestCommand>(
             new SubscriptionName("reader"), new ChannelName("orders"), new RoutingKey("orders")) { WireMapping = bag });
 
         //Assert
-        Assert.IsType<ConfigurationException>(attributeError);
-        Assert.IsType<ConfigurationException>(bagError);
+        await Assert.That(attributeError).IsTypeOf<ConfigurationException>();
+        await Assert.That(bagError).IsTypeOf<ConfigurationException>();
     }
 }

@@ -30,7 +30,7 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Serilog.Events;
 using Serilog.Sinks.TestCorrelator;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -39,7 +39,7 @@ public class StoreReadTimeoutTests
     private static readonly TimeSpan s_storeTimeout = TimeSpan.FromSeconds(2);
     private readonly RoutingKey _orders = new("orders");
 
-    [Fact]
+    [Test]
     public async Task When_a_store_read_times_out_should_log_a_warning_and_use_the_fallback_view()
     {
         // Arrange
@@ -57,10 +57,9 @@ public class StoreReadTimeoutTests
         var topics = await read;
 
         // Assert
-        Assert.Equal([_orders], topics.ToArray());
-        Assert.True(breaker.StoreStatus.IsUsingFallback);
-        Assert.Equal("timeout", breaker.StoreStatus.LastFailure);
-        Assert.Contains(TestCorrelator.GetLogEventsFromCurrentContext(),
-            e => e.Level == LogEventLevel.Warning && e.RenderMessage().Contains("timeout"));
+        await Assert.That(topics.ToArray()).IsEquivalentTo([_orders], CollectionOrdering.Matching);
+        await Assert.That(breaker.StoreStatus.IsUsingFallback).IsTrue();
+        await Assert.That(breaker.StoreStatus.LastFailure).IsEqualTo("timeout");
+        await Assert.That(TestCorrelator.GetLogEventsFromCurrentContext()).Contains(e => e.Level == LogEventLevel.Warning && e.RenderMessage().Contains("timeout"));
     }
 }

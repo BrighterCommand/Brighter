@@ -27,7 +27,6 @@ using System.Text;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
 
@@ -49,36 +48,36 @@ public class MalformedEncryptionHeadersTests
         _encrypted = encryptor.Wrap(message, new Publication());
     }
 
-    [Theory]
-    [InlineData("encryption_key_id")]
-    [InlineData("encryption_key_version")]
-    [InlineData("encryption_wrapped_key")]
-    [InlineData("encryption_original_content_type")]
-    public void When_an_encryption_header_is_missing_or_malformed_should_fail_to_decrypt(string missingHeader)
+    [Test]
+    [Arguments("encryption_key_id")]
+    [Arguments("encryption_key_version")]
+    [Arguments("encryption_wrapped_key")]
+    [Arguments("encryption_original_content_type")]
+    public async Task When_an_encryption_header_is_missing_or_malformed_should_fail_to_decrypt(string missingHeader)
     {
         //Arrange
         _encrypted.Header.Bag.Remove(missingHeader);
         using var decryptor = new EncryptPayloadTransformer(_keyStore, _keyStore, _registry);
 
         //Act
-        var exception = Record.Exception(() => decryptor.Unwrap(_encrypted));
+        var exception = TestExceptionRecorder.Capture(() => decryptor.Unwrap(_encrypted));
 
         //Assert
-        var invalidOperation = Assert.IsType<InvalidOperationException>(exception);
-        Assert.Contains(missingHeader, invalidOperation.Message);
+        var invalidOperation = await Assert.That(exception).IsTypeOf<InvalidOperationException>();
+        await Assert.That(invalidOperation.Message).Contains(missingHeader);
     }
 
-    [Fact]
-    public void When_the_wrapped_key_is_not_base64_should_fail_to_decrypt()
+    [Test]
+    public async Task When_the_wrapped_key_is_not_base64_should_fail_to_decrypt()
     {
         //Arrange
         _encrypted.Header.Bag["encryption_wrapped_key"] = "not base64!";
         using var decryptor = new EncryptPayloadTransformer(_keyStore, _keyStore, _registry);
 
         //Act
-        var exception = Record.Exception(() => decryptor.Unwrap(_encrypted));
+        var exception = TestExceptionRecorder.Capture(() => decryptor.Unwrap(_encrypted));
 
         //Assert
-        Assert.IsType<FormatException>(exception);
+        await Assert.That(exception).IsTypeOf<FormatException>();
     }
 }

@@ -5,13 +5,13 @@ using System.Threading.Tasks;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverWithExpiredNotNotifiedTests
 {
-    [Fact]
+    [Test]
     public async Task When_expired_is_not_chosen_should_still_move_expired_messages_and_raise_nothing()
     {
         //Arrange
@@ -51,9 +51,9 @@ public class ArchiverWithExpiredNotNotifiedTests
         notifications.Dispose();
 
         //Assert
-        Assert.Equal(0, outbox.EntryCount);
-        Assert.Equal(["m1", "m2"], archiveProvider.ArchivedMessages.Keys.Order(StringComparer.Ordinal));
-        Assert.Empty(await subscriber.ReceivedWhenClosedAsync());
-        Assert.Equal(0, channel.DroppedCount);
+        await Assert.That(outbox.EntryCount).IsEqualTo(0);
+        await Assert.That(archiveProvider.ArchivedMessages.Keys.Order(StringComparer.Ordinal)).IsEquivalentTo(["m1", "m2"], CollectionOrdering.Matching);
+        await Assert.That(await subscriber.ReceivedWhenClosedAsync()).IsEmpty();
+        await Assert.That(channel.DroppedCount).IsEqualTo(0);
     }
 }

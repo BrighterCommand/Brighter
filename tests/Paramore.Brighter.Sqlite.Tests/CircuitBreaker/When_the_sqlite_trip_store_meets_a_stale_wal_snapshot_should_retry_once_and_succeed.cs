@@ -29,12 +29,11 @@ using Microsoft.Data.Sqlite;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Outbox.Sqlite;
 using Paramore.Brighter.Sqlite;
-using Xunit;
 
 namespace Paramore.Brighter.Sqlite.Tests.CircuitBreaker;
 
-[Trait("Category", "Sqlite")]
-public class SqliteTrippedTopicStoreBusyRetryTests : IAsyncLifetime
+[Property("Category", "Sqlite")]
+public class SqliteTrippedTopicStoreBusyRetryTests
 {
     private const int SQLITE_BUSY = 5;
     private const int SQLITE_BUSY_SNAPSHOT = 517;
@@ -51,6 +50,7 @@ public class SqliteTrippedTopicStoreBusyRetryTests : IAsyncLifetime
             new RelationalDatabaseConfiguration($"Data Source={_databasePath};Pooling=False"));
     }
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync()
     {
         await using var connection = await _connectionProvider.GetConnectionAsync(CancellationToken.None);
@@ -59,6 +59,7 @@ public class SqliteTrippedTopicStoreBusyRetryTests : IAsyncLifetime
         await command.ExecuteNonQueryAsync();
     }
 
+    [After(HookType.Test)]
     public Task DisposeAsync()
     {
         SqliteConnection.ClearAllPools();
@@ -66,7 +67,7 @@ public class SqliteTrippedTopicStoreBusyRetryTests : IAsyncLifetime
         return Task.CompletedTask;
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_sqlite_trip_store_meets_a_stale_wal_snapshot_should_retry_once_and_succeed()
     {
         // Arrange
@@ -76,15 +77,15 @@ public class SqliteTrippedTopicStoreBusyRetryTests : IAsyncLifetime
         var topic = new RoutingKey($"orders-{Uuid.NewAsString()}");
 
         // Act
-        var result = Assert.Single(await store.WriteAsync([new TopicTrip(topic, s_stamp)]));
+        var result = await Assert.That(await store.WriteAsync([new TopicTrip(topic, s_stamp)])).HasSingleItem();
 
         // Assert
-        Assert.Equal(topic, result.Topic);
-        Assert.Equal(s_stamp, result.StoredTripTime);
-        Assert.Equal(2, provider.Attempts);
+        await Assert.That(result.Topic).IsEqualTo(topic);
+        await Assert.That(result.StoredTripTime).IsEqualTo(s_stamp);
+        await Assert.That(provider.Attempts).IsEqualTo(2);
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_sqlite_trip_store_meets_a_plain_busy_should_throw_without_retrying()
     {
         // Arrange
@@ -93,11 +94,10 @@ public class SqliteTrippedTopicStoreBusyRetryTests : IAsyncLifetime
         var store = new SqliteTrippedTopicStore(provider, _tableName);
 
         // Act
-        var thrown = await Assert.ThrowsAsync<SqliteException>(
-            () => store.WriteAsync([new TopicTrip(new RoutingKey($"orders-{Uuid.NewAsString()}"), s_stamp)]));
+        var thrown = await Assert.That(() => store.WriteAsync([new TopicTrip(new RoutingKey($"orders-{Uuid.NewAsString()}"), s_stamp)])).ThrowsExactly<SqliteException>();
 
         // Assert
-        Assert.Same(failure, thrown);
-        Assert.Equal(1, provider.Attempts);
+        await Assert.That(thrown).IsSameReferenceAs(failure);
+        await Assert.That(provider.Attempts).IsEqualTo(1);
     }
 }

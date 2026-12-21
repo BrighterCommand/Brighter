@@ -6,13 +6,13 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverRejectedMessageNotificationAsyncTests
 {
-    [Fact]
+    [Test]
     public async Task When_the_archive_provider_rejects_a_message_async_should_raise_expired_once_for_each()
     {
         //Arrange
@@ -44,7 +44,7 @@ public class ArchiverRejectedMessageNotificationAsyncTests
         }
 
         //Act
-        await Assert.ThrowsAsync<InvalidOperationException>(() => archiver.ArchiveAsync(TimeSpan.FromMinutes(15), context));
+        await Assert.That(() => archiver.ArchiveAsync(TimeSpan.FromMinutes(15), context)).ThrowsExactly<InvalidOperationException>();
         var leftByTheFirstRun = (await outbox.OutstandingMessagesAsync(TimeSpan.Zero, context))
             .Select(message => message.Id)
             .ToArray();
@@ -53,17 +53,15 @@ public class ArchiverRejectedMessageNotificationAsyncTests
         notifications.Dispose();
 
         //Assert
-        Assert.Equal(new[] { new Id("m2") }, leftByTheFirstRun);
+        await Assert.That(leftByTheFirstRun).IsEquivalentTo(new[] { new Id("m2") }, CollectionOrdering.Matching);
         var expiredIds = (await subscriber.ReceivedWhenClosedAsync())
             .Where(notification => notification.Kind == OutboxNotificationKind.Expired)
             .Select(notification => notification.MessageId)
             .ToArray();
-        Assert.Equal(1, expiredIds.Count(id => id == new Id("m1")));
-        Assert.Equal(1, expiredIds.Count(id => id == new Id("m2")));
-        Assert.Equal(1, expiredIds.Count(id => id == new Id("m3")));
-        Assert.Empty(await outbox.OutstandingMessagesAsync(TimeSpan.Zero, context));
-        Assert.Equal(
-            new[] { new Id("m1"), new Id("m2"), new Id("m3") },
-            archiveProvider.Accepted.Select(message => message.Id).OrderBy(id => id.Value));
+        await Assert.That(expiredIds.Count(id => id == new Id("m1"))).IsEqualTo(1);
+        await Assert.That(expiredIds.Count(id => id == new Id("m2"))).IsEqualTo(1);
+        await Assert.That(expiredIds.Count(id => id == new Id("m3"))).IsEqualTo(1);
+        await Assert.That(await outbox.OutstandingMessagesAsync(TimeSpan.Zero, context)).IsEmpty();
+        await Assert.That(archiveProvider.Accepted.Select(message => message.Id).OrderBy(id => id.Value)).IsEquivalentTo(new[] { new Id("m1"), new Id("m2"), new Id("m3") }, CollectionOrdering.Matching);
     }
 }

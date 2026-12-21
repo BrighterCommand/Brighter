@@ -5,7 +5,8 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
-using Xunit;
+using TUnit.Assertions;
+using TUnit.Core;
 
 namespace Paramore.Brighter.RMQ.Sync.Tests.MessagingGateway.Classic.Proactor;
 
@@ -13,9 +14,9 @@ namespace Paramore.Brighter.RMQ.Sync.Tests.MessagingGateway.Classic.Proactor;
 /// A message sent with a delay is not delivered before the delay and is after it. The before-delay
 /// receive is shorter than the delay but long enough to catch an immediate delivery.
 /// </summary>
-[Trait("Category", "RMQ")]
-[Collection("RMQ")]
-public class WhenSendingADelayedMessageShouldDeliverAfterDelayAsync : IAsyncLifetime
+[Property("Category", "RMQ")]
+[NotInParallel("RMQ")]
+public class WhenSendingADelayedMessageShouldDeliverAfterDelayAsync
 {
     private readonly IAmAMessageGatewayProactorProvider _messageGatewayProvider;
     private readonly IAmAMessageBuilder _messageBuilder;
@@ -36,17 +37,20 @@ public class WhenSendingADelayedMessageShouldDeliverAfterDelayAsync : IAsyncLife
         _messageAssertion = new RmqMessageAssertion();
     }
 
+    [Before(HookType.Test)]
     public Task InitializeAsync()
     {
         return Task.CompletedTask;
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         await _messageGatewayProvider.CleanUpAsync(_producer, _channel, _sentMessages);
     }
 
-    [Fact]
+    [Test]
+
     public async Task When_sending_a_delayed_message_should_deliver_after_delay_async()
     {
         // Arrange
@@ -65,7 +69,7 @@ public class WhenSendingADelayedMessageShouldDeliverAfterDelayAsync : IAsyncLife
 
         // Assert
         var beforeDelay = await _channel.ReceiveAsync(TimeSpan.FromMilliseconds(2000));
-        Assert.Equal(MessageType.MT_NONE, beforeDelay.Header.MessageType);
+        await Assert.That(beforeDelay.Header.MessageType).IsEqualTo(MessageType.MT_NONE);
 
         // Assert
         var received = await ConformancePolling.ReceiveUntilArrivedAsync(
@@ -73,7 +77,7 @@ public class WhenSendingADelayedMessageShouldDeliverAfterDelayAsync : IAsyncLife
             ceiling: TimeSpan.FromSeconds(30),
             pauseAfterMiss: TimeSpan.Zero);
 
-        Assert.NotEqual(MessageType.MT_NONE, received.Header.MessageType);
-        _messageAssertion.Assert(message, received);
+        await Assert.That(received.Header.MessageType).IsNotEqualTo(MessageType.MT_NONE);
+        await _messageAssertion.AssertAsync(message, received);
     }
 }

@@ -30,15 +30,14 @@ using System.Threading.Tasks;
 using Paramore.Brighter.MessagingGateway.RMQ.Async;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Exceptions;
-using Xunit;
 
 namespace Paramore.Brighter.RMQ.Async.Tests.MessagingGateway;
 
-[Trait("Category", "RMQ")]
-[Collection("RMQ")]
+[Property("Category", "RMQ")]
+[NotInParallel("RMQ")]
 public class DefaultAmqpRetryPacketTests
 {
-    [Fact]
+    [Test]
     public async Task When_requeueing_with_defaults_should_preserve_the_amqp_retry_packet()
     {
         var queue = $"retry-{Guid.NewGuid():N}";
@@ -67,22 +66,22 @@ public class DefaultAmqpRetryPacketTests
                 props.Headers = new Dictionary<string, object?>() { ["tenant"] = "north", ["MessageType"] = "MT_EVENT", ["HandledCount"] = 0 };
                 await admin.BasicPublishAsync(connection.Exchange.Name, topic.Value, false, props, "order placed"u8.ToArray());
                 var received = await channel.ReceiveAsync(TimeSpan.FromSeconds(5));
-                Assert.Equal("order-42", received.Id.Value);
+                await Assert.That(received.Id.Value).IsEqualTo("order-42");
                 received.Header.UpdateHandledCount();
-                Assert.True(await channel.RequeueAsync(received));
+                await Assert.That(await channel.RequeueAsync(received)).IsTrue();
             }
             await admin.WaitForReadyMessagesAsync(queue);
             var packet = await admin.BasicGetAsync(queue, true);
-            Assert.NotNull(packet);
-            Assert.Equal(queue, packet.RoutingKey);
-            Assert.Equal("order placed", Encoding.UTF8.GetString(packet.Body.Span));
-            Assert.Equal("partner", packet.BasicProperties.AppId);
-            Assert.Equal("utf-8", packet.BasicProperties.ContentEncoding);
-            Assert.Equal(3, packet.BasicProperties.Priority);
+            await Assert.That(packet).IsNotNull();
+            await Assert.That(packet.RoutingKey).IsEqualTo(queue);
+            await Assert.That(Encoding.UTF8.GetString(packet.Body.Span)).IsEqualTo("order placed");
+            await Assert.That(packet.BasicProperties.AppId).IsEqualTo("partner");
+            await Assert.That(packet.BasicProperties.ContentEncoding).IsEqualTo("utf-8");
+            await Assert.That(packet.BasicProperties.Priority).IsEqualTo((byte)3);
             var headers = packet.BasicProperties.Headers!;
-            Assert.Equal("north", Encoding.UTF8.GetString((byte[])headers["tenant"]!));
-            Assert.Equal(1, headers["HandledCount"]);
-            Assert.Equal("order-42", Encoding.UTF8.GetString((byte[])headers["cloudEvents:id"]!));
+            await Assert.That(Encoding.UTF8.GetString((byte[])headers["tenant"]!)).IsEqualTo("north");
+            await Assert.That(headers["HandledCount"]).IsEqualTo(1);
+            await Assert.That(Encoding.UTF8.GetString((byte[])headers["cloudEvents:id"]!)).IsEqualTo("order-42");
         }
         finally
         {

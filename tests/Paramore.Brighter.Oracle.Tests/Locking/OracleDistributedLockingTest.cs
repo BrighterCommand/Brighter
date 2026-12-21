@@ -3,6 +3,7 @@ using Paramore.Brighter.Locking.Oracle;
 
 namespace Paramore.Brighter.Oracle.Tests.Locking;
 
+[InheritsTests]
 public class OracleDistributedLockingTest : RelationalDatabaseDistributedLockingAsyncTest
 {
     protected override string DefaultConnectingString => Const.DefaultConnectingString;

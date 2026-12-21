@@ -22,12 +22,10 @@ THE SOFTWARE. */
 
 #endregion
 
-using Xunit;
 
 namespace Paramore.Brighter.MongoDb.Tests.CircuitBreaker;
 
 // Log capture tests replace the process-wide factory and must not overlap other tests.
-[CollectionDefinition(NAME, DisableParallelization = true)]
 public class LoggerCaptureCollection
 {
     public const string NAME = "MongoDB logger capture";

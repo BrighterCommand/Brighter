@@ -28,15 +28,15 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Sweeping.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Sweeping;
 
+[NotInParallel]
 public class SweeperNoBreakerOverrunTimerTests
 {
     private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(10);
 
-    [Fact]
+    [Test]
     public async Task When_the_sweeper_has_no_breaker_should_create_no_overrun_timer()
     {
         // Arrange
@@ -55,7 +55,7 @@ public class SweeperNoBreakerOverrunTimerTests
         sweeper.Dispose();
 
         // Assert
-        Assert.True(swept && waiting, "The sweeper did not sweep and wait for its next sweep");
-        Assert.Equal(1, clock.TimersCreated);
+        await Assert.That(swept && waiting).IsTrue().Because("The sweeper did not sweep and wait for its next sweep");
+        await Assert.That(clock.TimersCreated).IsEqualTo(1);
     }
 }

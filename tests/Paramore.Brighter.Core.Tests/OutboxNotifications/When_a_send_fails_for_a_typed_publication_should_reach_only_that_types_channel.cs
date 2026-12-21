@@ -6,13 +6,12 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class TypedPublicationSendFailureRoutingTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_send_fails_for_a_typed_publication_should_reach_only_that_types_channel()
     {
         //Arrange
@@ -54,8 +53,8 @@ public class TypedPublicationSendFailureRoutingTests
         notifications.Dispose();
 
         //Assert
-        var notification = Assert.Single(await subscriberA.ReceivedWhenClosedAsync());
-        Assert.Equal(OutboxNotificationKind.SendFailed, notification.Kind);
-        Assert.Empty(await subscriberB.ReceivedWhenClosedAsync());
+        var notification = await Assert.That(await subscriberA.ReceivedWhenClosedAsync()).HasSingleItem();
+        await Assert.That(notification.Kind).IsEqualTo(OutboxNotificationKind.SendFailed);
+        await Assert.That(await subscriberB.ReceivedWhenClosedAsync()).IsEmpty();
     }
 }

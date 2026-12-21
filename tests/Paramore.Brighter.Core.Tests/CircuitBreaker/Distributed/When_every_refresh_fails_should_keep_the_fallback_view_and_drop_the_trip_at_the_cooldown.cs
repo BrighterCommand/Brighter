@@ -31,7 +31,7 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Serilog.Events;
 using Serilog.Sinks.TestCorrelator;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -64,7 +64,7 @@ public class EveryRefreshFailsTests
     private static int WarningCount()
         => TestCorrelator.GetLogEventsFromCurrentContext().Count(e => e.Level == LogEventLevel.Warning);
 
-    [Fact]
+    [Test]
     public async Task When_every_refresh_fails_should_list_the_trip_until_the_cooldown_and_log_the_failure_once_per_refresh()
     {
         // Arrange
@@ -88,9 +88,9 @@ public class EveryRefreshFailsTests
             refreshes++;
             await BecomesTrueAsync(() => RefreshFailureLogCount() > warningsBefore);
             await StaysFalseAsync(() => RefreshFailureLogCount() > warningsBefore + 1);
-            Assert.Equal(refreshes, store.ReadCount);
-            Assert.Equal(warningsBefore + 1, RefreshFailureLogCount());
-            Assert.Equal([_orders], breaker.TrippedTopics.ToArray());
+            await Assert.That(store.ReadCount).IsEqualTo(refreshes);
+            await Assert.That(RefreshFailureLogCount()).IsEqualTo(warningsBefore + 1);
+            await Assert.That(breaker.TrippedTopics.ToArray()).IsEquivalentTo([_orders], CollectionOrdering.Matching);
         }
 
         clock.Advance(s_cooldown - elapsed - TimeSpan.FromMilliseconds(100));
@@ -98,12 +98,12 @@ public class EveryRefreshFailsTests
         clock.Advance(TimeSpan.FromMilliseconds(100));
 
         // Assert
-        Assert.Equal([_orders], listedJustBeforeCooldown);
-        Assert.Empty(breaker.TrippedTopics);
-        Assert.True(breaker.StoreStatus.IsUsingFallback);
+        await Assert.That(listedJustBeforeCooldown).IsEquivalentTo([_orders], CollectionOrdering.Matching);
+        await Assert.That(breaker.TrippedTopics).IsEmpty();
+        await Assert.That(breaker.StoreStatus.IsUsingFallback).IsTrue();
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_store_never_completes_should_not_block_the_caller_of_start_refresh()
     {
         // Arrange
@@ -115,12 +115,12 @@ public class EveryRefreshFailsTests
         var returned = await Task.WhenAny(call, Task.Delay(TimeSpan.FromSeconds(10))) == call;
 
         // Assert
-        Assert.True(returned);
+        await Assert.That(returned).IsTrue();
         await call;
-        Assert.True(await BecomesTrueAsync(() => store.ReadCount == 1));
+        await Assert.That(await BecomesTrueAsync(() => store.ReadCount == 1)).IsTrue();
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_refresh_is_abandoned_should_start_no_store_call_until_four_store_timeouts()
     {
         // Arrange
@@ -142,8 +142,8 @@ public class EveryRefreshFailsTests
         var reachedStore = await BecomesTrueAsync(() => store.ReadCount == 2);
 
         // Assert
-        Assert.True(heldBack);
-        Assert.True(released);
-        Assert.True(reachedStore);
+        await Assert.That(heldBack).IsTrue();
+        await Assert.That(released).IsTrue();
+        await Assert.That(reachedStore).IsTrue();
     }
 }

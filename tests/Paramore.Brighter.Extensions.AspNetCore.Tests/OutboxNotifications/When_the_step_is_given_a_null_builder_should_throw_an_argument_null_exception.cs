@@ -24,22 +24,21 @@ THE SOFTWARE. */
 
 using System;
 using Paramore.Brighter.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Paramore.Brighter.Extensions.AspNetCore.Tests.OutboxNotifications;
 
 public class OutboxNotificationsNullBuilderTests
 {
-    [Fact]
-    public void When_the_step_is_given_a_null_builder_should_throw_an_argument_null_exception()
+    [Test]
+    public async Task When_the_step_is_given_a_null_builder_should_throw_an_argument_null_exception()
     {
         //Arrange
         IBrighterBuilder brighterBuilder = null;
 
         //Act
-        var exception = Assert.Throws<ArgumentNullException>(() => brighterBuilder.UseOutboxNotifications());
+        var exception = await Assert.That(() => brighterBuilder.UseOutboxNotifications()).ThrowsExactly<ArgumentNullException>();
 
         //Assert
-        Assert.Equal("brighterBuilder", exception.ParamName);
+        await Assert.That(exception.ParamName).IsEqualTo("brighterBuilder");
     }
 }

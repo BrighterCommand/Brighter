@@ -6,13 +6,12 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class SeparateMediatorsNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_two_mediators_have_their_own_registries_should_notify_only_the_failing_mediators_subscriber()
     {
         //Arrange
@@ -45,9 +44,9 @@ public class SeparateMediatorsNotificationTests
         secondNotifications.Dispose();
 
         //Assert
-        Assert.Single(await firstSubscriber.ReceivedWhenClosedAsync());
-        Assert.Empty(await secondSubscriber.ReceivedWhenClosedAsync());
-        Assert.Equal(0, secondChannel.DroppedCount);
+        await Assert.That(await firstSubscriber.ReceivedWhenClosedAsync()).HasSingleItem();
+        await Assert.That(await secondSubscriber.ReceivedWhenClosedAsync()).IsEmpty();
+        await Assert.That(secondChannel.DroppedCount).IsEqualTo(0);
     }
 
     private static OutboxProducerMediator<Message, CommittableTransaction> NewMediator(

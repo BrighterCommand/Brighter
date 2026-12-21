@@ -29,7 +29,6 @@ using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Test.Generator.Configuration;
-using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.InboxGenerator;
 
@@ -47,7 +46,7 @@ public class WhenMultipleInboxesMissingPrefixShouldUseKeyAsPrefix : IDisposable
         _logger = factory.CreateLogger<Generators.InboxGenerator>();
     }
 
-    [Fact]
+    [Test]
     public async Task When_multiple_inboxes_missing_prefix_should_use_key_as_prefix()
     {
         // Arrange
@@ -77,11 +76,11 @@ public class WhenMultipleInboxesMissingPrefixShouldUseKeyAsPrefix : IDisposable
         // configuration. The file is named rather than picked out of an enumeration, whose order
         // the filesystem chooses.
         var syncFolder = Path.Combine(_testDirectory, "Inbox", "SqlServer", "Generated", "Sync");
-        Assert.True(Directory.Exists(syncFolder), $"Expected the key to name the folder: {syncFolder}");
+        await Assert.That(Directory.Exists(syncFolder)).IsTrue().Because($"Expected the key to name the folder: {syncFolder}");
 
         var generated = File.ReadAllText(Path.Combine(syncFolder,
             "When_Adding_A_Command_To_The_Inbox_It_Can_Be_Retrieved.cs"));
-        Assert.Contains(".SqlServer.Sync;", generated);
+        await Assert.That(generated).Contains(".SqlServer.Sync;");
     }
 
     public void Dispose()

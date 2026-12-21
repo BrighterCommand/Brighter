@@ -28,7 +28,7 @@ using Paramore.Brighter.Base.Test.CircuitBreaker;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.MySQL.Tests.TestDoubles;
 using Paramore.Brighter.Outbox.MySql;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.MySQL.Tests.CircuitBreaker;
 
@@ -36,7 +36,7 @@ public class MySqlTrippedTopicStoreEndExpiredDeadlockTests : MySqlTrippedTopicSt
 {
     private static readonly DateTimeOffset s_firstStamp = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
 
-    [Fact]
+    [Test]
     public async Task When_the_mysql_trip_store_end_expired_is_chosen_as_a_deadlock_victim_should_retry_once_and_succeed()
     {
         // Arrange
@@ -57,7 +57,7 @@ public class MySqlTrippedTopicStoreEndExpiredDeadlockTests : MySqlTrippedTopicSt
         var ended = await endExpired;
 
         // Assert
-        Assert.Equal(2, recordingProvider.ExecutedCommands.Count(command => command.CommandText.StartsWith("SELECT") && !command.CommandText.EndsWith("FOR UPDATE")));
-        Assert.Equal([first, last], ended.Select(trip => trip.Topic).OrderBy(topic => topic.Value));
+        await Assert.That(recordingProvider.ExecutedCommands.Count(command => command.CommandText.StartsWith("SELECT") && !command.CommandText.EndsWith("FOR UPDATE"))).IsEqualTo(2);
+        await Assert.That(ended.Select(trip => trip.Topic).OrderBy(topic => topic.Value)).IsEquivalentTo([first, last], CollectionOrdering.Matching);
     }
 }

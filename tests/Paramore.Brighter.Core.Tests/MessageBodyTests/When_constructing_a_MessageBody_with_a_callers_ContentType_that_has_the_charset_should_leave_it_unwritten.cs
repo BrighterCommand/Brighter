@@ -24,7 +24,6 @@ THE SOFTWARE. */
 using System;
 using System.Net.Mime;
 using System.Text;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessageBodyTests;
 
@@ -32,14 +31,14 @@ public class MessageBodyCallersCharSetTests
 {
     private const string PAYLOAD = "{\"key\":\"value\"}";
 
-    [Theory]
-    [InlineData("string", "utf-8")]
-    [InlineData("bytes", "utf-8")]
-    [InlineData("memory", "utf-8")]
-    [InlineData("string", "UTF-8")]
-    [InlineData("bytes", "UTF-8")]
-    [InlineData("memory", "UTF-8")]
-    public void When_constructing_a_MessageBody_with_a_callers_ContentType_that_has_the_charset_should_leave_it_unwritten(string constructor, string charSet)
+    [Test]
+    [Arguments("string", "utf-8")]
+    [Arguments("bytes", "utf-8")]
+    [Arguments("memory", "utf-8")]
+    [Arguments("string", "UTF-8")]
+    [Arguments("bytes", "UTF-8")]
+    [Arguments("memory", "UTF-8")]
+    public async Task When_constructing_a_MessageBody_with_a_callers_ContentType_that_has_the_charset_should_leave_it_unwritten(string constructor, string charSet)
     {
         // Arrange
         var callersContentType = new ContentType($"application/json; charset={charSet}");
@@ -49,8 +48,8 @@ public class MessageBodyCallersCharSetTests
         var body = Construct(constructor, callersContentType);
 
         // Assert
-        Assert.Null(Record.Exception(() => parameters.MoveNext()));
-        Assert.Equal($"application/json; charset={charSet}", body.ContentType?.ToString());
+        await Assert.That(TestExceptionRecorder.Capture(() => parameters.MoveNext())).IsNull();
+        await Assert.That(body.ContentType?.ToString()).IsEqualTo($"application/json; charset={charSet}");
     }
 
     private static MessageBody Construct(string constructor, ContentType contentType) => constructor switch

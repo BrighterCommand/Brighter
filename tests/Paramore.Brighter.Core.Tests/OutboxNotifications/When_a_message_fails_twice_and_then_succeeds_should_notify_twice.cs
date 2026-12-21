@@ -6,13 +6,13 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class RepeatedSweepFailureNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_message_fails_twice_and_then_succeeds_should_notify_twice()
     {
         //Arrange
@@ -59,8 +59,8 @@ public class RepeatedSweepFailureNotificationTests
 
         //Assert
         var received = await subscriber.ReceivedWhenClosedAsync();
-        Assert.Equal(["m1", "m1"], received.Select(n => n.MessageId.Value));
-        Assert.Equal(sweepTimes.Take(2), received.Select(n => n.OccurredAt));
-        Assert.Equal(3, producer.SendCount);
+        await Assert.That(received.Select(n => n.MessageId.Value)).IsEquivalentTo(["m1", "m1"], CollectionOrdering.Matching);
+        await Assert.That(received.Select(n => n.OccurredAt)).IsEquivalentTo(sweepTimes.Take(2), CollectionOrdering.Matching);
+        await Assert.That(producer.SendCount).IsEqualTo(3);
     }
 }

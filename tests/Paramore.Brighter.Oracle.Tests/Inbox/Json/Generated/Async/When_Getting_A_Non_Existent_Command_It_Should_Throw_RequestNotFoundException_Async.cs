@@ -5,13 +5,12 @@
 using System.Threading.Tasks;
 using Paramore.Brighter.Base.Test.Requests;
 using Paramore.Brighter.Inbox.Exceptions;
-using Xunit;
 
 namespace Paramore.Brighter.Oracle.Tests.Inbox.Json.Async;
 
-[Trait("Category", "Oracle")]
-[Collection("OracleJsonInbox")]
-public class WhenGettingANonExistentCommandItShouldThrowRequestNotFoundException : IAsyncLifetime
+[Property("Category", "Oracle")]
+[NotInParallel("OracleJsonInbox")]
+public class WhenGettingANonExistentCommandItShouldThrowRequestNotFoundException
 {
     private readonly IAmAnInboxProviderAsync _inboxProvider;
 
@@ -20,7 +19,7 @@ public class WhenGettingANonExistentCommandItShouldThrowRequestNotFoundException
         _inboxProvider = new OracleJsonInboxProvider();
     }
 
-    [Fact]
+    [Test]
     public async Task When_Getting_A_Non_Existent_Command_It_Should_Throw_RequestNotFoundException_Async()
     {
         // Arrange
@@ -29,14 +28,16 @@ public class WhenGettingANonExistentCommandItShouldThrowRequestNotFoundException
         var inbox = _inboxProvider.CreateInboxAsync();
 
         // Act & Assert
-        await Assert.ThrowsAsync<RequestNotFoundException<MyCommand>>(async () => await inbox.GetAsync<MyCommand>(commandId, contextKey, null));
+        await Assert.That(async () => await inbox.GetAsync<MyCommand>(commandId, contextKey, null)).ThrowsExactly<RequestNotFoundException<MyCommand>>();
     }
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync()
     {
         await _inboxProvider.CreateStoreAsync();
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         await _inboxProvider.DeleteStoreAsync();

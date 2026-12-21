@@ -29,16 +29,14 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Amazon.DynamoDBv2.Model;
-using Record = Xunit.Record;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Logging;
 using Paramore.Brighter.Outbox.DynamoDB;
-using Xunit;
 
 namespace Paramore.Brighter.DynamoDB.Tests.CircuitBreaker;
 
-[Trait("Category", "DynamoDB")]
+[Property("Category", "DynamoDB")]
 public class DynamoDbMissingTripTableTests : IDisposable
 {
     private static readonly TimeSpan s_bound = TimeSpan.FromSeconds(5);
@@ -53,7 +51,7 @@ public class DynamoDbMissingTripTableTests : IDisposable
         ApplicationLogging.LoggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Debug).AddProvider(_logs));
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_dynamodb_trip_table_is_missing_should_fall_back_and_name_the_table()
     {
         // Arrange
@@ -62,7 +60,7 @@ public class DynamoDbMissingTripTableTests : IDisposable
         var breaker = new DistributedOutboxCircuitBreaker(store);
 
         // Act
-        var firstThrown = await Record.ExceptionAsync(() => breaker.ReadTrippedTopicsAsync());
+        var firstThrown = await TestExceptionRecorder.CaptureAsync(() => breaker.ReadTrippedTopicsAsync());
         var firstReadFailures = _logs.Entries.Where(IsReadFailure).ToList();
 
         breaker.TripTopic(orders);
@@ -71,7 +69,7 @@ public class DynamoDbMissingTripTableTests : IDisposable
         var deadline = DateTime.UtcNow + s_bound;
         while (!_logs.Entries.Any(e => e.Message.Contains(READ_STILL_FAILING)) && DateTime.UtcNow < deadline)
         {
-            secondThrown = await Record.ExceptionAsync(async () => secondRead = await breaker.ReadTrippedTopicsAsync());
+            secondThrown = await TestExceptionRecorder.CaptureAsync(async () => secondRead = await breaker.ReadTrippedTopicsAsync());
             await Task.Delay(5);
         }
 
@@ -79,23 +77,23 @@ public class DynamoDbMissingTripTableTests : IDisposable
             () => _logs.Entries.Any(e => e.Level == LogLevel.Warning && e.Message.Contains("Writing trips to the store failed")), s_bound);
 
         // Assert
-        Assert.Null(firstThrown);
-        var firstFailure = Assert.Single(firstReadFailures);
-        Assert.Equal(LogLevel.Warning, firstFailure.Level);
-        Assert.IsType<ConfigurationException>(firstFailure.Exception);
-        Assert.Contains(_tableName, firstFailure.Exception!.Message);
-        Assert.IsType<ResourceNotFoundException>(firstFailure.Exception.InnerException);
+        await Assert.That(firstThrown).IsNull();
+        var firstFailure = await Assert.That(firstReadFailures).HasSingleItem();
+        await Assert.That(firstFailure.Level).IsEqualTo(LogLevel.Warning);
+        await Assert.That(firstFailure.Exception).IsTypeOf<ConfigurationException>();
+        await Assert.That(firstFailure.Exception!.Message).Contains(_tableName);
+        await Assert.That(firstFailure.Exception.InnerException).IsTypeOf<ResourceNotFoundException>();
 
-        Assert.Null(secondThrown);
-        Assert.NotNull(secondRead);
-        Assert.Contains(orders, secondRead!);
+        await Assert.That(secondThrown).IsNull();
+        await Assert.That(secondRead).IsNotNull();
+        await Assert.That(secondRead!).Contains(orders);
         var stillFailing = _logs.Entries.First(e => e.Message.Contains(READ_STILL_FAILING));
-        Assert.Equal(LogLevel.Debug, stillFailing.Level);
-        Assert.Contains(nameof(ConfigurationException), stillFailing.Message);
-        Assert.Single(_logs.Entries, IsReadFailure);
-        Assert.True(writeLogged, "The failed trip write was not logged");
-        Assert.True(breaker.StoreStatus.IsUsingFallback);
-        Assert.Equal(nameof(ConfigurationException), breaker.StoreStatus.LastFailure);
+        await Assert.That(stillFailing.Level).IsEqualTo(LogLevel.Debug);
+        await Assert.That(stillFailing.Message).Contains(nameof(ConfigurationException));
+        await Assert.That(_logs.Entries.Where(IsReadFailure)).HasSingleItem();
+        await Assert.That(writeLogged).IsTrue().Because("The failed trip write was not logged");
+        await Assert.That(breaker.StoreStatus.IsUsingFallback).IsTrue();
+        await Assert.That(breaker.StoreStatus.LastFailure).IsEqualTo(nameof(ConfigurationException));
     }
 
     private static bool IsReadFailure(CapturedEntry entry) => entry.Message.Contains(READ_FAILED);

@@ -30,26 +30,28 @@ THE SOFTWARE. */
 using System;
 using System.Threading.Tasks;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.MSSQL.Tests.CircuitBreaker.TrippedTopics;
 
-[Trait("Category", "MSSQL")]
-[Collection("MSSQLTrippedTopicStore")]
-public class TrippedTopicStoreRecreatedTests : IAsyncLifetime
+[Property("Category", "MSSQL")]
+[NotInParallel("MSSQLTrippedTopicStore")]
+public class TrippedTopicStoreRecreatedTests
 {
     private static readonly DateTimeOffset s_stamp = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan s_tripLength = TimeSpan.FromSeconds(50);
 
     private readonly Paramore.Brighter.MSSQL.Tests.CircuitBreaker.MsSqlTrippedTopicStoreProvider _provider = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public async Task DisposeAsync() => await _provider.DeleteStoreAsync();
 
     public static IAmATrippedTopicStore AsTrippedTopicStore(Paramore.Brighter.Outbox.MsSql.MsSqlTrippedTopicStore store) => store;
 
-    [Fact]
+    [Test]
     public async Task When_the_store_is_recreated_over_the_same_table_should_keep_its_trips()
     {
         // Arrange
@@ -62,8 +64,8 @@ public class TrippedTopicStoreRecreatedTests : IAsyncLifetime
         var live = await secondStore.ReadLiveAsync(new TripWindow(s_stamp.AddSeconds(1), s_tripLength));
 
         // Assert
-        Assert.IsType<Paramore.Brighter.Outbox.MsSql.MsSqlTrippedTopicStore>(firstStore);
-        Assert.IsType<Paramore.Brighter.Outbox.MsSql.MsSqlTrippedTopicStore>(secondStore);
-        Assert.Equal([new TopicTrip(topic, s_stamp)], live);
+        await Assert.That(firstStore).IsTypeOf<Paramore.Brighter.Outbox.MsSql.MsSqlTrippedTopicStore>();
+        await Assert.That(secondStore).IsTypeOf<Paramore.Brighter.Outbox.MsSql.MsSqlTrippedTopicStore>();
+        await Assert.That(live).IsEquivalentTo([new TopicTrip(topic, s_stamp)], CollectionOrdering.Matching);
     }
 }

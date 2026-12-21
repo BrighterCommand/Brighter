@@ -31,17 +31,17 @@ using MySqlConnector;
 using Paramore.Brighter.BoxProvisioning;
 using Paramore.Brighter.BoxProvisioning.MySql;
 using Paramore.Brighter.Outbox.MySql;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.MySQL.Tests.BoxProvisioning;
 
-public class MySqlTrippedTopicsProvisionerTests : IAsyncLifetime
+public class MySqlTrippedTopicsProvisionerTests
 {
     private const int TRIP_TABLE_VERSION = 1;
     private readonly string _connectionString = Const.DefaultConnectingString;
     private readonly string _tableName = $"test_trips_{Guid.NewGuid():N}";
 
-    [Fact]
+    [Test]
     public async Task When_mysql_tripped_topics_provisioner_runs_on_fresh_database_it_should_create_the_trip_table()
     {
         //Arrange
@@ -51,15 +51,14 @@ public class MySqlTrippedTopicsProvisionerTests : IAsyncLifetime
         await provisioner.ProvisionAsync();
 
         //Assert
-        Assert.Equal(BoxType.TrippedTopics, provisioner.BoxType);
-        Assert.Equal(_tableName, provisioner.BoxTableName.Value);
-        Assert.Equal(1, await ScalarAsync($"SELECT COUNT(1) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = '{_tableName}'"));
-        Assert.Equal(["EndedAt", "PriorTripTime", "Topic", "TripTime"],
-            (await ColumnsOfAsync()).OrderBy(c => c, StringComparer.Ordinal));
-        Assert.Equal(1, await HistoryRowCountAsync());
+        await Assert.That(provisioner.BoxType).IsEqualTo(BoxType.TrippedTopics);
+        await Assert.That(provisioner.BoxTableName.Value).IsEqualTo(_tableName);
+        await Assert.That(await ScalarAsync($"SELECT COUNT(1) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = '{_tableName}'")).IsEqualTo(1);
+        await Assert.That((await ColumnsOfAsync()).OrderBy(c => c, StringComparer.Ordinal)).IsEquivalentTo(["EndedAt", "PriorTripTime", "Topic", "TripTime"], CollectionOrdering.Matching);
+        await Assert.That(await HistoryRowCountAsync()).IsEqualTo(1);
     }
 
-    [Fact]
+    [Test]
     public async Task When_mysql_tripped_topics_provisioner_runs_twice_it_should_be_idempotent()
     {
         //Arrange
@@ -67,14 +66,14 @@ public class MySqlTrippedTopicsProvisionerTests : IAsyncLifetime
         await provisioner.ProvisionAsync();
 
         //Act
-        var exception = await Record.ExceptionAsync(() => provisioner.ProvisionAsync());
+        var exception = await TestExceptionRecorder.CaptureAsync(() => provisioner.ProvisionAsync());
 
         //Assert
-        Assert.Null(exception);
-        Assert.Equal(1, await HistoryRowCountAsync());
+        await Assert.That(exception).IsNull();
+        await Assert.That(await HistoryRowCountAsync()).IsEqualTo(1);
     }
 
-    [Fact]
+    [Test]
     public async Task When_mysql_tripped_topics_provisioner_finds_a_hand_created_table_it_should_bootstrap()
     {
         //Arrange
@@ -85,7 +84,7 @@ public class MySqlTrippedTopicsProvisionerTests : IAsyncLifetime
         await provisioner.ProvisionAsync();
 
         //Assert
-        Assert.Equal(1, await HistoryRowCountAsync());
+        await Assert.That(await HistoryRowCountAsync()).IsEqualTo(1);
     }
 
     private IAmABoxProvisioner ProvisionerFor()
@@ -134,8 +133,10 @@ WHERE `BoxTableName` = '{_tableName}' AND `MigrationVersion` = {TRIP_TABLE_VERSI
         await command.ExecuteNonQueryAsync();
     }
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         try

@@ -24,23 +24,22 @@ THE SOFTWARE. */
 #endregion
 
 using Paramore.Brighter.MessagingGateway.AzureServiceBus;
-using Xunit;
 
 namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway;
 
 public partial class AzureServiceBusWireMappingTests
 {
-    [Fact]
-    public void When_mapping_a_bag_and_attribute_to_the_same_native_header_should_reject_the_configuration()
+    [Test]
+    public async Task When_mapping_a_bag_and_attribute_to_the_same_native_header_should_reject_the_configuration()
     {
         //Arrange
         var mapping = new WireMessageMapping().Map(WireField.Subject, WireTarget.Bag("alias"))
             .Map(WireField.CorrelationId, WireTarget.Attribute("alias"));
 
         //Act
-        var error = Record.Exception(() => new AzureServiceBusPublication { WireMapping = mapping });
+        var error = TestExceptionRecorder.Capture(() => new AzureServiceBusPublication { WireMapping = mapping });
 
         //Assert
-        Assert.IsType<ConfigurationException>(error);
+        await Assert.That(error).IsTypeOf<ConfigurationException>();
     }
 }

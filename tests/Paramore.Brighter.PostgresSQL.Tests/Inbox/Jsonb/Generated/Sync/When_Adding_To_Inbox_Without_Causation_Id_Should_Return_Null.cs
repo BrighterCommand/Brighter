@@ -4,12 +4,11 @@
 
 using System;
 using Paramore.Brighter.Base.Test.Requests;
-using Xunit;
 
 namespace Paramore.Brighter.PostgresSQL.Tests.Inbox.Jsonb.Sync;
 
-[Trait("Category", "PostgresSql")]
-[Collection("PostgresJsonbInbox")]
+[Property("Category", "PostgresSql")]
+[NotInParallel("PostgresJsonbInbox")]
 public class WhenAddingToInboxWithoutCausationIdShouldReturnNull : IDisposable
 {
     private readonly PostgresJsonbInboxProvider _inboxProvider;
@@ -20,14 +19,14 @@ public class WhenAddingToInboxWithoutCausationIdShouldReturnNull : IDisposable
         _inboxProvider.CreateStore();
     }
 
-    [Fact]
-    public void When_Adding_To_Inbox_Without_Causation_Id_Should_Return_Null()
+    [Test]
+    public async Task When_Adding_To_Inbox_Without_Causation_Id_Should_Return_Null()
     {
         // Arrange
         var contextKey = Uuid.NewAsString();
         var command = new MyCommand { Value = Uuid.NewAsString() };
         var inbox = _inboxProvider.CreateInbox();
-        var trackingInbox = Assert.IsAssignableFrom<IAmACausationTrackingInbox>(inbox);
+        var trackingInbox = (IAmACausationTrackingInbox)(await Assert.That(inbox).IsAssignableTo<IAmACausationTrackingInbox>())!;
         var context = new RequestContext();
 
         // Act
@@ -35,7 +34,7 @@ public class WhenAddingToInboxWithoutCausationIdShouldReturnNull : IDisposable
         var storedCausationId = trackingInbox.GetCausationId(command.Id, contextKey, context);
 
         // Assert
-        Assert.Null(storedCausationId);
+        await Assert.That(storedCausationId).IsNull();
     }
 
     public void Dispose()

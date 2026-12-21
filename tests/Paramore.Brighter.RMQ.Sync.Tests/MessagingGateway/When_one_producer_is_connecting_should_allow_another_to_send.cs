@@ -27,15 +27,14 @@ using System.Threading;
 using System.Threading.Tasks;
 using Paramore.Brighter.MessagingGateway.RMQ.Sync;
 using Paramore.Brighter.RMQ.Sync.Tests.MessagingGateway.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.RMQ.Sync.Tests.MessagingGateway;
 
-[Trait("Category", "RMQ")]
-[Collection("RMQ")]
+[Property("Category", "RMQ")]
+[NotInParallel("RMQ")]
 public class IndependentProducerTests
 {
-    [Fact]
+    [Test]
     public async Task When_one_producer_is_connecting_should_allow_another_to_send()
     {
         // Arrange
@@ -60,7 +59,7 @@ public class IndependentProducerTests
 
             // Assert
             await independent.WaitAsync(TimeSpan.FromSeconds(10));
-            Assert.False(blocked.IsCompleted);
+            await Assert.That(blocked.IsCompleted).IsFalse();
         }
         finally
         {

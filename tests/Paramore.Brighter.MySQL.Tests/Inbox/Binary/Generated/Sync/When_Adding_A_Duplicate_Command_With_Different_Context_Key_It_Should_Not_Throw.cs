@@ -4,12 +4,11 @@
 
 using System;
 using Paramore.Brighter.Base.Test.Requests;
-using Xunit;
 
 namespace Paramore.Brighter.MySQL.Tests.Inbox.Binary.Sync;
 
-[Trait("Category", "MySQL")]
-[Collection("MySqlBinaryInbox")]
+[Property("Category", "MySQL")]
+[NotInParallel("MySqlBinaryInbox")]
 public class WhenAddingADuplicateCommandWithDifferentContextKeyItShouldNotThrow : IDisposable
 {
     private readonly IAmAnInboxProviderSync _inboxProvider;
@@ -20,8 +19,8 @@ public class WhenAddingADuplicateCommandWithDifferentContextKeyItShouldNotThrow 
         _inboxProvider.CreateStore();
     }
 
-    [Fact]
-    public void When_Adding_A_Duplicate_Command_With_Different_Context_Key_It_Should_Not_Throw()
+    [Test]
+    public async Task When_Adding_A_Duplicate_Command_With_Different_Context_Key_It_Should_Not_Throw()
     {
         // Arrange
         var contextKey = Uuid.NewAsString();
@@ -34,7 +33,7 @@ public class WhenAddingADuplicateCommandWithDifferentContextKeyItShouldNotThrow 
 
         // Assert
         var exists = inbox.Exists<MyCommand>(command.Id, contextKey, null);
-        Assert.True(exists, $"A command with '{command.Id.Value}' Id should exist");
+        await Assert.That(exists).IsTrue().Because($"A command with '{command.Id.Value}' Id should exist");
     }
 
     public void Dispose()

@@ -27,11 +27,10 @@ using Amazon.DynamoDBv2;
 using Amazon.Runtime;
 using Paramore.Brighter.Base.Test.CircuitBreaker;
 using Paramore.Brighter.Outbox.DynamoDB;
-using Xunit;
 
 namespace Paramore.Brighter.DynamoDB.Tests.CircuitBreaker;
 
-[Trait("Category", "DynamoDB")]
+[Property("Category", "DynamoDB")]
 public class DynamoDbTrippedTopicStoreTimeToLiveGuardTests
 {
     private static readonly TimeSpan s_sevenDays = TimeSpan.FromDays(7);
@@ -47,46 +46,46 @@ public class DynamoDbTrippedTopicStoreTimeToLiveGuardTests
         return client;
     }
 
-    [Fact]
-    public void When_the_dynamodb_trip_store_ttl_is_under_seven_days_should_throw()
+    [Test]
+    public async Task When_the_dynamodb_trip_store_ttl_is_under_seven_days_should_throw()
     {
         // Arrange
         var client = UnreachableClient();
         var timeToLive = s_sevenDays - TimeSpan.FromSeconds(1);
 
         // Act
-        var thrown = Record.Exception(() => new DynamoDbTrippedTopicStore(client, timeToLive: timeToLive));
+        var thrown = TestExceptionRecorder.Capture(() => new DynamoDbTrippedTopicStore(client, timeToLive: timeToLive));
 
         // Assert
-        Assert.IsType<ConfigurationException>(thrown);
-        Assert.Equal(0, _requests.Count);
+        await Assert.That(thrown).IsTypeOf<ConfigurationException>();
+        await Assert.That(_requests.Count).IsEqualTo(0);
     }
 
-    [Fact]
-    public void When_the_dynamodb_trip_store_ttl_is_exactly_seven_days_should_accept_it()
+    [Test]
+    public async Task When_the_dynamodb_trip_store_ttl_is_exactly_seven_days_should_accept_it()
     {
         // Arrange
         var client = UnreachableClient();
 
         // Act
-        var thrown = Record.Exception(() => new DynamoDbTrippedTopicStore(client, timeToLive: s_sevenDays));
+        var thrown = TestExceptionRecorder.Capture(() => new DynamoDbTrippedTopicStore(client, timeToLive: s_sevenDays));
 
         // Assert
-        Assert.Null(thrown);
-        Assert.Equal(0, _requests.Count);
+        await Assert.That(thrown).IsNull();
+        await Assert.That(_requests.Count).IsEqualTo(0);
     }
 
-    [Fact]
-    public void When_the_dynamodb_trip_store_has_no_ttl_should_accept_it()
+    [Test]
+    public async Task When_the_dynamodb_trip_store_has_no_ttl_should_accept_it()
     {
         // Arrange
         var client = UnreachableClient();
 
         // Act
-        var thrown = Record.Exception(() => new DynamoDbTrippedTopicStore(client, timeToLive: null));
+        var thrown = TestExceptionRecorder.Capture(() => new DynamoDbTrippedTopicStore(client, timeToLive: null));
 
         // Assert
-        Assert.Null(thrown);
-        Assert.Equal(0, _requests.Count);
+        await Assert.That(thrown).IsNull();
+        await Assert.That(_requests.Count).IsEqualTo(0);
     }
 }

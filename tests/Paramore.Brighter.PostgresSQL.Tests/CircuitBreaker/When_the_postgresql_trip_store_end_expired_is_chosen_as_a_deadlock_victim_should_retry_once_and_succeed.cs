@@ -29,7 +29,7 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.PostgresSQL.Tests.TestDoubles;
 using Paramore.Brighter.Outbox.PostgreSql;
 using Paramore.Brighter.PostgreSql;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.PostgresSQL.Tests.CircuitBreaker;
 
@@ -37,7 +37,7 @@ public class PostgreSqlTrippedTopicStoreEndExpiredDeadlockTests : PostgreSqlTrip
 {
     private static readonly DateTimeOffset s_firstStamp = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
 
-    [Fact]
+    [Test]
     public async Task When_the_postgresql_trip_store_end_expired_is_chosen_as_a_deadlock_victim_should_retry_once_and_succeed()
     {
         // Arrange
@@ -58,7 +58,7 @@ public class PostgreSqlTrippedTopicStoreEndExpiredDeadlockTests : PostgreSqlTrip
         var ended = await endExpired;
 
         // Assert
-        Assert.Equal(2, recordingProvider.ExecutedCommands.Count);
-        Assert.Equal([first, last], ended.Select(trip => trip.Topic).OrderBy(topic => topic.Value));
+        await Assert.That(recordingProvider.ExecutedCommands.Count).IsEqualTo(2);
+        await Assert.That(ended.Select(trip => trip.Topic).OrderBy(topic => topic.Value)).IsEquivalentTo([first, last], CollectionOrdering.Matching);
     }
 }

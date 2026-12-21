@@ -26,11 +26,10 @@ using System;
 using MongoDB.Driver;
 using Paramore.Brighter.MongoDb;
 using Paramore.Brighter.Outbox.MongoDb;
-using Xunit;
 
 namespace Paramore.Brighter.MongoDb.Tests.CircuitBreaker;
 
-[Trait("Category", "MongoDB")]
+[Property("Category", "MongoDB")]
 public class MongoDbTrippedTopicStoreConfigurationGuardTests
 {
     private const string UNSAFE_NAME = "trips; DROP TABLE x";
@@ -41,55 +40,55 @@ public class MongoDbTrippedTopicStoreConfigurationGuardTests
             TrippedTopics = trippedTopics
         };
 
-    [Fact]
-    public void When_the_mongodb_trip_store_has_no_trip_collection_should_throw_from_the_provider_constructor()
+    [Test]
+    public async Task When_the_mongodb_trip_store_has_no_trip_collection_should_throw_from_the_provider_constructor()
     {
         // Arrange
         var configuration = UnreachableConfiguration(null);
 
         // Act
-        var thrown = Record.Exception(() => new MongoDbTrippedTopicStore(new MongoDbConnectionProvider(configuration), configuration));
+        var thrown = TestExceptionRecorder.Capture(() => new MongoDbTrippedTopicStore(new MongoDbConnectionProvider(configuration), configuration));
 
         // Assert
-        Assert.IsType<ArgumentException>(thrown);
+        await Assert.That(thrown).IsTypeOf<ArgumentException>();
     }
 
-    [Fact]
-    public void When_the_mongodb_trip_store_has_no_trip_collection_should_throw_from_the_configuration_constructor()
+    [Test]
+    public async Task When_the_mongodb_trip_store_has_no_trip_collection_should_throw_from_the_configuration_constructor()
     {
         // Arrange
         var configuration = UnreachableConfiguration(null);
 
         // Act
-        var thrown = Record.Exception(() => new MongoDbTrippedTopicStore(configuration));
+        var thrown = TestExceptionRecorder.Capture(() => new MongoDbTrippedTopicStore(configuration));
 
         // Assert
-        Assert.IsType<ArgumentException>(thrown);
+        await Assert.That(thrown).IsTypeOf<ArgumentException>();
     }
 
-    [Fact]
-    public void When_the_mongodb_trip_store_is_given_an_unsafe_name_should_throw_from_the_provider_constructor()
+    [Test]
+    public async Task When_the_mongodb_trip_store_is_given_an_unsafe_name_should_throw_from_the_provider_constructor()
     {
         // Arrange
         var configuration = UnreachableConfiguration(new MongoDbCollectionConfiguration { Name = UNSAFE_NAME });
 
         // Act
-        var thrown = Record.Exception(() => new MongoDbTrippedTopicStore(new MongoDbConnectionProvider(configuration), configuration));
+        var thrown = TestExceptionRecorder.Capture(() => new MongoDbTrippedTopicStore(new MongoDbConnectionProvider(configuration), configuration));
 
         // Assert
-        Assert.IsType<ConfigurationException>(thrown);
+        await Assert.That(thrown).IsTypeOf<ConfigurationException>();
     }
 
-    [Fact]
-    public void When_the_mongodb_trip_store_is_given_an_unsafe_name_should_throw_from_the_configuration_constructor()
+    [Test]
+    public async Task When_the_mongodb_trip_store_is_given_an_unsafe_name_should_throw_from_the_configuration_constructor()
     {
         // Arrange
         var configuration = UnreachableConfiguration(new MongoDbCollectionConfiguration { Name = UNSAFE_NAME });
 
         // Act
-        var thrown = Record.Exception(() => new MongoDbTrippedTopicStore(configuration));
+        var thrown = TestExceptionRecorder.Capture(() => new MongoDbTrippedTopicStore(configuration));
 
         // Assert
-        Assert.IsType<ConfigurationException>(thrown);
+        await Assert.That(thrown).IsTypeOf<ConfigurationException>();
     }
 }

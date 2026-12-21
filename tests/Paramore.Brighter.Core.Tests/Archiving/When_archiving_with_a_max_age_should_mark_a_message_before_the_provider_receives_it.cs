@@ -3,14 +3,13 @@ using System.Collections.Generic;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverMarkBeforeProviderTests
 {
-    [Fact]
-    public void When_archiving_with_a_max_age_should_mark_a_message_before_the_provider_receives_it()
+    [Test]
+    public async Task When_archiving_with_a_max_age_should_mark_a_message_before_the_provider_receives_it()
     {
         //Arrange
         var runAt = new DateTimeOffset(2026, 12, 4, 12, 30, 0, TimeSpan.Zero);
@@ -37,7 +36,8 @@ public class ArchiverMarkBeforeProviderTests
         archiver.Archive(TimeSpan.FromMinutes(30), context);
 
         //Assert
-        var marker = Assert.Contains(Message.ExpiredAtHeaderName, archiveProvider.BagsAtArchive["m1"]);
-        Assert.Equal(runAt.ToString("O"), Assert.IsType<string>(marker));
+        await Assert.That(archiveProvider.BagsAtArchive["m1"]).ContainsKey(Message.ExpiredAtHeaderName);
+        var marker = archiveProvider.BagsAtArchive["m1"][Message.ExpiredAtHeaderName];
+        await Assert.That(await Assert.That(marker).IsTypeOf<string>()).IsEqualTo(runAt.ToString("O"));
     }
 }

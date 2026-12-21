@@ -7,13 +7,12 @@ using Paramore.Brighter.Core.Tests.Observability.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class SucceedingSendsAndCallNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_sends_and_a_call_succeed_should_raise_nothing()
     {
         //Arrange
@@ -60,8 +59,8 @@ public class SucceedingSendsAndCallNotificationTests
         notifications.Dispose();
 
         //Assert
-        Assert.Empty(await ordersSubscriber.ReceivedWhenClosedAsync());
-        Assert.Empty(await invoicesSubscriber.ReceivedWhenClosedAsync());
-        Assert.Empty(outbox.OutstandingMessages(TimeSpan.Zero, context));
+        await Assert.That(await ordersSubscriber.ReceivedWhenClosedAsync()).IsEmpty();
+        await Assert.That(await invoicesSubscriber.ReceivedWhenClosedAsync()).IsEmpty();
+        await Assert.That(outbox.OutstandingMessages(TimeSpan.Zero, context)).IsEmpty();
     }
 }

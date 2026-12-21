@@ -5,7 +5,8 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
-using Xunit;
+using TUnit.Core;
+using TUnit.Assertions;
 
 namespace Paramore.Brighter.Kafka.Tests.MessagingGateway.Consumer.Proactor;
 
@@ -13,9 +14,9 @@ namespace Paramore.Brighter.Kafka.Tests.MessagingGateway.Consumer.Proactor;
 /// An unacceptable message goes to the invalid-message channel and not the dead-letter queue; the
 /// absence is checked with one bounded receive, since a poll could only wait out its ceiling.
 /// </summary>
-[Trait("Category", "Kafka")]
-[Collection("Kafka")]
-public class WhenRejectingMessageWithUnacceptableReasonShouldSendToInvalidChannelAsync : IAsyncLifetime
+[Property("Category", "Kafka")]
+[NotInParallel("Kafka")]
+public class WhenRejectingMessageWithUnacceptableReasonShouldSendToInvalidChannelAsync
 {
     private readonly IAmAMessageGatewayProactorProvider _messageGatewayProvider;
     private readonly IAmAMessageBuilder _messageBuilder;
@@ -34,17 +35,20 @@ public class WhenRejectingMessageWithUnacceptableReasonShouldSendToInvalidChanne
         _messageBuilder = new DefaultMessageBuilder();
     }
 
+    [Before(HookType.Test)]
     public Task InitializeAsync()
     {
         return Task.CompletedTask;
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         await _messageGatewayProvider.CleanUpAsync(_producer, _channel, _sentMessages);
     }
 
-    [Fact]
+    [Test]
+
     public async Task When_rejecting_message_with_unacceptable_reason_should_send_to_invalid_channel_async()
     {
         // Arrange
@@ -65,12 +69,12 @@ public class WhenRejectingMessageWithUnacceptableReasonShouldSendToInvalidChanne
 
         // Act
         var received = await _channel.ReceiveAsync(TimeSpan.FromMilliseconds(15000));
-        Assert.NotEqual(MessageType.MT_NONE, received.Header.MessageType);
+        await Assert.That(received.Header.MessageType).IsNotEqualTo(MessageType.MT_NONE);
 
         var rejected = await _channel.RejectAsync(received, new MessageRejectionReason(RejectionReason.Unacceptable, "Test unacceptable message"));
 
         // Assert
-        Assert.True(rejected, "RejectAsync should return true when the message was routed");
+        await Assert.That(rejected).IsTrue().Because("RejectAsync should return true when the message was routed");
 
         // Assert
         var invalidMessage = await ConformancePolling.ReceiveUntilArrivedAsync(
@@ -78,20 +82,19 @@ public class WhenRejectingMessageWithUnacceptableReasonShouldSendToInvalidChanne
             ceiling: TimeSpan.FromSeconds(60),
             pauseAfterMiss: TimeSpan.FromMilliseconds(500));
 
-        Assert.NotEqual(MessageType.MT_NONE, invalidMessage.Header.MessageType);
-        Assert.Equal(message.Body.Value, invalidMessage.Body.Value);
+        await Assert.That(invalidMessage.Header.MessageType).IsNotEqualTo(MessageType.MT_NONE);
+        await Assert.That(invalidMessage.Body.Value).IsEqualTo(message.Body.Value);
 
         var keys = _messageGatewayProvider.RejectionMetadataKeys;
         if (keys.StampsRejectionMetadata)
         {
-            Assert.True(invalidMessage.Header.Bag.ContainsKey(keys.OriginalTopic));
-            Assert.Equal(_publication.Topic!.Value, invalidMessage.Header.Bag[keys.OriginalTopic].ToString());
-            Assert.True(invalidMessage.Header.Bag.ContainsKey(keys.RejectionReason));
-            Assert.Equal(RejectionReason.Unacceptable.ToString(), invalidMessage.Header.Bag[keys.RejectionReason].ToString());
+            await Assert.That(invalidMessage.Header.Bag.ContainsKey(keys.OriginalTopic)).IsTrue();
+            await Assert.That(invalidMessage.Header.Bag[keys.OriginalTopic].ToString()).IsEqualTo(_publication.Topic!.Value);
+            await Assert.That(invalidMessage.Header.Bag.ContainsKey(keys.RejectionReason)).IsTrue();
+            await Assert.That(invalidMessage.Header.Bag[keys.RejectionReason].ToString()).IsEqualTo(RejectionReason.Unacceptable.ToString());
         }
 
         // Assert
         var dlqMessage = await _messageGatewayProvider.GetMessageFromDeadLetterQueueAsync(_subscription);
-        Assert.Equal(MessageType.MT_NONE, dlqMessage.Header.MessageType);
-    }
-}
+        await Assert.That(dlqMessage.Header.MessageType).IsEqualTo(MessageType.MT_NONE);
+    }}

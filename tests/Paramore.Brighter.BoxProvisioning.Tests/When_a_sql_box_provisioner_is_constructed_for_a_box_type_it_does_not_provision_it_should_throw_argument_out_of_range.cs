@@ -27,7 +27,6 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Paramore.Brighter.BoxProvisioning.Tests.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.BoxProvisioning.Tests;
 
@@ -37,17 +36,17 @@ namespace Paramore.Brighter.BoxProvisioning.Tests;
 /// </summary>
 public class SqlBoxProvisionerUnsupportedBoxTypeTests
 {
-    [Fact]
-    public void When_a_sql_box_provisioner_is_constructed_for_a_box_type_it_does_not_provision_it_should_throw_argument_out_of_range()
+    [Test]
+    public async Task When_a_sql_box_provisioner_is_constructed_for_a_box_type_it_does_not_provision_it_should_throw_argument_out_of_range()
     {
         //Arrange
         const BoxType unsupportedBoxType = BoxType.TrippedTopics;
 
         //Act
-        var ex = Assert.Throws<ArgumentOutOfRangeException>(() => new ProbeProvisioner(unsupportedBoxType));
+        var ex = await Assert.That(() => new ProbeProvisioner(unsupportedBoxType)).ThrowsExactly<ArgumentOutOfRangeException>();
 
         //Assert
-        Assert.Contains(nameof(BoxType.TrippedTopics), ex.Message, StringComparison.Ordinal);
+        await Assert.That(ex.Message).Contains(nameof(BoxType.TrippedTopics), StringComparison.Ordinal);
     }
 
     private sealed class ProbeProvisioner : SqlBoxProvisioner<FakeDbConnection, FakeDbTransaction>

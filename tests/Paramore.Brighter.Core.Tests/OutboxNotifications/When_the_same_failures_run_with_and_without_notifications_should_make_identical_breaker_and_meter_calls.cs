@@ -12,14 +12,14 @@ using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Observability;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
-[Collection(StaleMessageLoggingCollection.Name)]
+[NotInParallel]
 public class BreakerAndMeterParityNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_the_same_failures_run_with_and_without_notifications_should_make_identical_breaker_and_meter_calls()
     {
         //Arrange
@@ -31,20 +31,16 @@ public class BreakerAndMeterParityNotificationTests
         await RunTheScriptedFailuresAsync(withNotifications);
 
         //Assert
-        Assert.Equal(
-            [
+        await Assert.That(withoutNotifications.Breaker.Calls).IsEquivalentTo([
                 "TripTopic(async-send)", "CoolDown", "TripTopic(batch)",
                 "TripTopic(sync-confirmation)", "TripTopic(async-confirmation)"
-            ],
-            withoutNotifications.Breaker.Calls);
-        Assert.Equal(withoutNotifications.Breaker.Calls, withNotifications.Breaker.Calls);
-        Assert.Equal([(new RoutingKey("success"), OutboxClearSource.Explicit)], withoutNotifications.Meter.Cleared);
-        Assert.Equal(
-            [(TimeSpan.FromSeconds(1), new RoutingKey("success"), OutboxClearSource.Explicit)],
-            withoutNotifications.Meter.Durations);
-        Assert.Equal(withoutNotifications.Meter.Added, withNotifications.Meter.Added);
-        Assert.Equal(withoutNotifications.Meter.Cleared, withNotifications.Meter.Cleared);
-        Assert.Equal(withoutNotifications.Meter.Durations, withNotifications.Meter.Durations);
+            ], CollectionOrdering.Matching);
+        await Assert.That(withNotifications.Breaker.Calls).IsEquivalentTo(withoutNotifications.Breaker.Calls, CollectionOrdering.Matching);
+        await Assert.That(withoutNotifications.Meter.Cleared).IsEquivalentTo([(new RoutingKey("success"), OutboxClearSource.Explicit)], CollectionOrdering.Matching);
+        await Assert.That(withoutNotifications.Meter.Durations).IsEquivalentTo([(TimeSpan.FromSeconds(1), new RoutingKey("success"), OutboxClearSource.Explicit)], CollectionOrdering.Matching);
+        await Assert.That(withNotifications.Meter.Added).IsEquivalentTo(withoutNotifications.Meter.Added, CollectionOrdering.Matching);
+        await Assert.That(withNotifications.Meter.Cleared).IsEquivalentTo(withoutNotifications.Meter.Cleared, CollectionOrdering.Matching);
+        await Assert.That(withNotifications.Meter.Durations).IsEquivalentTo(withoutNotifications.Meter.Durations, CollectionOrdering.Matching);
     }
 
     private static async Task RunTheScriptedFailuresAsync(Probes probes)

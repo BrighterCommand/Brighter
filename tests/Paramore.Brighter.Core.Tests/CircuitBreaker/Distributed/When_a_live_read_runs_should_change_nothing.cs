@@ -25,7 +25,7 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -36,7 +36,7 @@ public class InMemoryTrippedTopicStoreLiveReadTests
     private static readonly DateTimeOffset s_now = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan s_tripLength = TimeSpan.FromSeconds(50);
 
-    [Fact]
+    [Test]
     public async Task When_a_live_read_runs_should_change_nothing()
     {
         // Arrange
@@ -51,8 +51,8 @@ public class InMemoryTrippedTopicStoreLiveReadTests
         var ended = await Store.EndExpiredAsync(new TripWindow(s_now, s_tripLength));
 
         // Assert
-        Assert.Equal([new TopicTrip(liveTopic, liveStamp)], firstRead);
-        Assert.Equal(firstRead, secondRead);
-        Assert.Equal(expiredTopic, Assert.Single(ended).Topic);
+        await Assert.That(firstRead).IsEquivalentTo([new TopicTrip(liveTopic, liveStamp)], CollectionOrdering.Matching);
+        await Assert.That(secondRead).IsEquivalentTo(firstRead, CollectionOrdering.Matching);
+        await Assert.That((await Assert.That(ended).HasSingleItem()).Topic).IsEqualTo(expiredTopic);
     }
 }

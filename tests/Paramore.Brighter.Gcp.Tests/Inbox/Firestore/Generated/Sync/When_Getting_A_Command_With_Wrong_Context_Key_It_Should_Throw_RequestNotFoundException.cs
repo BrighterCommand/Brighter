@@ -5,12 +5,11 @@
 using System;
 using Paramore.Brighter.Base.Test.Requests;
 using Paramore.Brighter.Inbox.Exceptions;
-using Xunit;
 
 namespace Paramore.Brighter.Gcp.Tests.Inbox.Firestore.Sync;
 
-[Trait("Category", "Firestore")]
-[Collection("FirestoreInbox")]
+[Property("Category", "Firestore")]
+[NotInParallel("FirestoreInbox")]
 public class WhenGettingACommandWithWrongContextKeyItShouldThrowRequestNotFoundException : IDisposable
 {
     private readonly IAmAnInboxProviderSync _inboxProvider;
@@ -21,8 +20,8 @@ public class WhenGettingACommandWithWrongContextKeyItShouldThrowRequestNotFoundE
         _inboxProvider.CreateStore();
     }
 
-    [Fact]
-    public void When_Getting_A_Command_With_Wrong_Context_Key_It_Should_Throw_RequestNotFoundException()
+    [Test]
+    public async Task When_Getting_A_Command_With_Wrong_Context_Key_It_Should_Throw_RequestNotFoundException()
     {
         // Arrange
         var command = new MyCommand { Value = Uuid.NewAsString() };
@@ -30,7 +29,7 @@ public class WhenGettingACommandWithWrongContextKeyItShouldThrowRequestNotFoundE
         inbox.Add(command, Uuid.NewAsString(), null);
 
         // Act & Assert
-        Assert.Throws<RequestNotFoundException<MyCommand>>(() => inbox.Get<MyCommand>(command.Id, Uuid.NewAsString(), null));
+        await Assert.That(() => inbox.Get<MyCommand>(command.Id, Uuid.NewAsString(), null)).ThrowsExactly<RequestNotFoundException<MyCommand>>();
     }
 
     public void Dispose()

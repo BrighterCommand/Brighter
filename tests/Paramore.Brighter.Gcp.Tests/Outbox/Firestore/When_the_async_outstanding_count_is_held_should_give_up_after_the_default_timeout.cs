@@ -30,11 +30,10 @@ using Grpc.Core;
 using Paramore.Brighter.Gcp.Tests.Firestore;
 using Paramore.Brighter.Gcp.Tests.TestDoubles;
 using Paramore.Brighter.Outbox.Firestore;
-using Xunit;
 
 namespace Paramore.Brighter.Gcp.Tests.Outbox.Firestore;
 
-[Trait("Category", "Firestore")]
+[Property("Category", "Firestore")]
 public class OutstandingCountHeldReplyAsyncTests : IDisposable
 {
     private readonly HeldReplyConnections _connections = new();
@@ -52,7 +51,7 @@ public class OutstandingCountHeldReplyAsyncTests : IDisposable
         _outbox = new FirestoreOutbox(configuration);
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_async_outstanding_count_is_held_should_give_up_after_the_default_timeout()
     {
         //Arrange
@@ -61,14 +60,14 @@ public class OutstandingCountHeldReplyAsyncTests : IDisposable
         var stopwatch = Stopwatch.StartNew();
 
         //Act
-        var exception = await Record.ExceptionAsync(() =>
+        var exception = await TestExceptionRecorder.CaptureAsync(() =>
             _outbox.GetOutstandingMessageCountAsync(TimeSpan.FromMinutes(5), new RequestContext(), 100, null));
         stopwatch.Stop();
 
         //Assert
-        Assert.InRange(stopwatch.Elapsed, TimeSpan.FromSeconds(14), TimeSpan.FromSeconds(18));
-        var rpcException = Assert.IsType<RpcException>(exception);
-        Assert.Equal(StatusCode.DeadlineExceeded, rpcException.StatusCode);
+        await Assert.That(stopwatch.Elapsed).IsBetween(TimeSpan.FromSeconds(14), TimeSpan.FromSeconds(18));
+        var rpcException = await Assert.That(exception).IsTypeOf<RpcException>();
+        await Assert.That(rpcException.StatusCode).IsEqualTo(StatusCode.DeadlineExceeded);
     }
 
     public void Dispose()

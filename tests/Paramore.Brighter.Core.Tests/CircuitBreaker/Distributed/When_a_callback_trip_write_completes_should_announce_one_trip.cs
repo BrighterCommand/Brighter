@@ -38,13 +38,14 @@ using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Observability;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
+[NotInParallel]
 public class ConfirmationCallbackTripWriteCompletionTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_confirmation_callback_trip_write_completes_should_announce_one_trip()
     {
         // Arrange
@@ -98,7 +99,7 @@ public class ConfirmationCallbackTripWriteCompletionTests
         }
 
         // Assert
-        Assert.Empty(beforeCompletion);
-        Assert.Equal([$"{topic} {CircuitBreakerSpanOperation.Trip.ToSpanName()}"], activities.Select(a => a.DisplayName).ToArray());
+        await Assert.That(beforeCompletion).IsEmpty();
+        await Assert.That(activities.Select(a => a.DisplayName).ToArray()).IsEquivalentTo([$"{topic} {CircuitBreakerSpanOperation.Trip.ToSpanName()}"], CollectionOrdering.Matching);
     }
 }

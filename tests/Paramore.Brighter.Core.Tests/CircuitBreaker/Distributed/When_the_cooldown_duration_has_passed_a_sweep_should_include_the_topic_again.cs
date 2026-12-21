@@ -32,7 +32,7 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -59,7 +59,7 @@ public class CooldownPassedSweepTests
             timeProvider: clock,
             outboxCircuitBreaker: breaker);
 
-    [Fact]
+    [Test]
     public async Task When_the_cooldown_duration_has_passed_a_sweep_should_include_the_topic_again()
     {
         // Arrange
@@ -86,7 +86,7 @@ public class CooldownPassedSweepTests
         var dispatchedAfterCooldown = outboxB.DispatchedMessages(TimeSpan.Zero, context).Select(m => m.Id).ToArray();
 
         // Assert
-        Assert.Equal([ordersAtB.Id], outstandingBeforeCooldown);
-        Assert.Equal([ordersAtB.Id], dispatchedAfterCooldown);
+        await Assert.That(outstandingBeforeCooldown).IsEquivalentTo([ordersAtB.Id], CollectionOrdering.Matching);
+        await Assert.That(dispatchedAfterCooldown).IsEquivalentTo([ordersAtB.Id], CollectionOrdering.Matching);
     }
 }

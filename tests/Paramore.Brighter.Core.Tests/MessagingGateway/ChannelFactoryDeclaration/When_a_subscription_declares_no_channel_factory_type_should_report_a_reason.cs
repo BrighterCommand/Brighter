@@ -23,14 +23,13 @@ THE SOFTWARE. */
 #endregion
 
 using Paramore.Brighter.Core.Tests.MessagingGateway.ChannelFactoryDeclaration.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessagingGateway.ChannelFactoryDeclaration;
 
 public class ChannelFactoryDeclarationNullTests
 {
-    [Fact]
-    public void When_a_subscription_declares_no_channel_factory_type_should_report_a_reason()
+    [Test]
+    public async System.Threading.Tasks.Task When_a_subscription_declares_no_channel_factory_type_should_report_a_reason()
     {
         // Arrange
         // Evident Data: declaredFactoryType is literally null — the reading path's own value when
@@ -41,8 +40,8 @@ public class ChannelFactoryDeclarationNullTests
         var reason = Paramore.Brighter.SubscriptionChannelFactoryDeclaration.Check(subscriptionType, null);
 
         // Assert
-        Assert.NotNull(reason);
-        Assert.Contains("returned null", reason);
-        Assert.DoesNotContain("does not implement", reason);
+        await Assert.That(reason).IsNotNull();
+        await Assert.That(reason).Contains("returned null");
+        await Assert.That(reason).DoesNotContain("does not implement");
     }
 }

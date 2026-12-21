@@ -8,13 +8,12 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class BoundedChannelNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_thousand_notifications_reach_a_channel_of_ten_should_hold_ten_and_drop_the_rest()
     {
         //Arrange
@@ -53,13 +52,13 @@ public class BoundedChannelNotificationTests
         {
             received.Add(stream.Current);
         }
-        Assert.Equal(10, received.Count);
-        Assert.Equal(990, channel.DroppedCount);
+        await Assert.That(received.Count).IsEqualTo(10);
+        await Assert.That(channel.DroppedCount).IsEqualTo(990);
         const BindingFlags everyMember = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
         var memberTypes = typeof(OutboxNotification).GetProperties(everyMember).Select(property => property.PropertyType)
             .Concat(typeof(OutboxNotification).GetFields(everyMember).Select(field => field.FieldType))
             .ToList();
-        Assert.DoesNotContain(typeof(Message), memberTypes);
-        Assert.DoesNotContain(typeof(MessageBody), memberTypes);
+        await Assert.That(memberTypes).DoesNotContain(typeof(Message));
+        await Assert.That(memberTypes).DoesNotContain(typeof(MessageBody));
     }
 }

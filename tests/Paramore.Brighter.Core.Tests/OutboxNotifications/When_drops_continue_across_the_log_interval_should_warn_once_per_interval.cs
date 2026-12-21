@@ -10,11 +10,12 @@ using Paramore.Brighter.Core.Tests.Observability.StaleMessages.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
-[Collection(StaleMessageLoggingCollection.Name)]
+[NotInParallel]
+[ClassDataSource<StaleMessageLoggingFixture>(Shared = SharedType.PerTestSession)]
 public class DropWarningIntervalNotificationTests
 {
     private static readonly string ChannelCategory = typeof(OutboxNotificationChannel).FullName!;
@@ -25,7 +26,7 @@ public class DropWarningIntervalNotificationTests
         _logs = fixture.Logs;
     }
 
-    [Fact]
+    [Test]
     public async Task When_drops_continue_across_the_log_interval_should_warn_once_per_interval()
     {
         //Arrange
@@ -64,12 +65,10 @@ public class DropWarningIntervalNotificationTests
         var warnings = _logs.Entries
             .Where(entry => entry.Category == ChannelCategory && entry.LogLevel == LogLevel.Warning)
             .Select(entry => entry.Message);
-        Assert.Equal(
-            [
+        await Assert.That(warnings).IsEquivalentTo([
                 "Outbox notification channel for topic 'orders' and type '' is full; notifications dropped so far: 1",
                 "Outbox notification channel for topic 'orders' and type '' is full; notifications dropped so far: 6"
-            ],
-            warnings);
+            ], CollectionOrdering.Matching);
     }
 
     private static async Task ClearFailingMessageAsync(

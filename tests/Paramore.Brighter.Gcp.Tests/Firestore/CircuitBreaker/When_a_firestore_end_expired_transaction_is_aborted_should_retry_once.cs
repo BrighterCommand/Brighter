@@ -28,23 +28,24 @@ using System.Threading.Tasks;
 using Grpc.Core;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Gcp.Tests.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Gcp.Tests.Firestore.CircuitBreaker;
 
-[Trait("Category", "Firestore")]
-public class FirestoreEndExpiredAbortRetryTests : IAsyncLifetime
+[Property("Category", "Firestore")]
+public class FirestoreEndExpiredAbortRetryTests
 {
     private static readonly DateTimeOffset s_now = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan s_tripTime = TimeSpan.FromMinutes(1);
 
     private readonly FirestoreTrippedTopicStoreProvider _provider = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_a_firestore_end_expired_transaction_is_aborted_should_retry_it_once()
     {
         // Arrange
@@ -59,14 +60,14 @@ public class FirestoreEndExpiredAbortRetryTests : IAsyncLifetime
         var ended = await store.EndExpiredAsync(window);
 
         // Assert
-        var trip = Assert.Single(ended);
-        Assert.Equal(topic, trip.Topic);
-        Assert.Equal(stamp, trip.TripTime);
-        Assert.Equal(2, handler.Commits);
-        Assert.Empty(await (await _provider.CreateStoreAsync()).EndExpiredAsync(window));
+        var trip = await Assert.That(ended).HasSingleItem();
+        await Assert.That(trip.Topic).IsEqualTo(topic);
+        await Assert.That(trip.TripTime).IsEqualTo(stamp);
+        await Assert.That(handler.Commits).IsEqualTo(2);
+        await Assert.That(await (await _provider.CreateStoreAsync()).EndExpiredAsync(window)).IsEmpty();
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_firestore_end_expired_transaction_is_aborted_twice_should_fail_and_leave_the_row_unmarked()
     {
         // Arrange
@@ -78,12 +79,12 @@ public class FirestoreEndExpiredAbortRetryTests : IAsyncLifetime
         var store = _provider.CreateStoreOver(handler);
 
         // Act
-        var thrown = await Assert.ThrowsAsync<RpcException>(() => store.EndExpiredAsync(window));
+        var thrown = await Assert.That(() => store.EndExpiredAsync(window)).ThrowsExactly<RpcException>();
 
         // Assert
-        Assert.Equal(StatusCode.Aborted, thrown.StatusCode);
-        Assert.Equal(2, handler.Commits);
-        var stillRunOut = Assert.Single(await (await _provider.CreateStoreAsync()).EndExpiredAsync(window));
-        Assert.Equal(topic, stillRunOut.Topic);
+        await Assert.That(thrown.StatusCode).IsEqualTo(StatusCode.Aborted);
+        await Assert.That(handler.Commits).IsEqualTo(2);
+        var stillRunOut = await Assert.That(await (await _provider.CreateStoreAsync()).EndExpiredAsync(window)).HasSingleItem();
+        await Assert.That(stillRunOut.Topic).IsEqualTo(topic);
     }
 }

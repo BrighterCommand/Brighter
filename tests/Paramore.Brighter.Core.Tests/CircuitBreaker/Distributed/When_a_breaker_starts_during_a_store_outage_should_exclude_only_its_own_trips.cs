@@ -31,7 +31,7 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Serilog.Events;
 using Serilog.Sinks.TestCorrelator;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -42,7 +42,7 @@ public class BreakerStartsDuringStoreOutageTests
     private readonly InMemoryTrippedTopicStore _shared = new();
     private readonly OutboxCircuitBreakerOptions _options = new() { CooldownDuration = TimeSpan.FromSeconds(50), ClockSkewLeeway = TimeSpan.Zero };
 
-    [Fact]
+    [Test]
     public async Task When_a_breaker_starts_while_the_store_cannot_be_read_should_exclude_no_topic_and_log_a_warning()
     {
         // Arrange
@@ -54,13 +54,12 @@ public class BreakerStartsDuringStoreOutageTests
         var topics = await breaker.ReadTrippedTopicsAsync();
 
         // Assert
-        Assert.Empty(topics);
-        Assert.True(breaker.StoreStatus.IsUsingFallback);
-        Assert.Contains(TestCorrelator.GetLogEventsFromCurrentContext(),
-            e => e.Level == LogEventLevel.Warning && e.RenderMessage().Contains("InvalidOperationException"));
+        await Assert.That(topics).IsEmpty();
+        await Assert.That(breaker.StoreStatus.IsUsingFallback).IsTrue();
+        await Assert.That(TestCorrelator.GetLogEventsFromCurrentContext()).Contains(e => e.Level == LogEventLevel.Warning && e.RenderMessage().Contains("InvalidOperationException"));
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_store_can_be_read_again_should_use_the_stores_trips()
     {
         // Arrange
@@ -68,7 +67,7 @@ public class BreakerStartsDuringStoreOutageTests
         var breaker = new DistributedOutboxCircuitBreaker(store, _options, timeProvider: _clock);
         var other = new DistributedOutboxCircuitBreaker(_shared, _options, timeProvider: _clock);
         other.TripTopic(_orders);
-        await WaitForWritesAsync(other);
+        await WaitForWriteToReachTheStoreAsync(_orders);
         await breaker.ReadTrippedTopicsAsync();
 
         // Act
@@ -76,18 +75,20 @@ public class BreakerStartsDuringStoreOutageTests
         var topics = await breaker.ReadTrippedTopicsAsync();
 
         // Assert
-        Assert.Equal([_orders], topics.ToArray());
-        Assert.False(breaker.StoreStatus.IsUsingFallback);
+        await Assert.That(topics.ToArray()).IsEquivalentTo([_orders], CollectionOrdering.Matching);
+        await Assert.That(breaker.StoreStatus.IsUsingFallback).IsFalse();
     }
 
-    private static async Task WaitForWritesAsync(DistributedOutboxCircuitBreaker breaker)
+    private async Task WaitForWriteToReachTheStoreAsync(RoutingKey topic)
     {
         var deadline = DateTime.UtcNow.AddSeconds(5);
         while (DateTime.UtcNow < deadline)
         {
-            await Task.Delay(10);
-            if (!breaker.StoreStatus.IsUsingFallback && breaker.TrippedTopics.Any())
+            var live = await _shared.ReadLiveAsync(new TripWindow(_clock.GetUtcNow(), _options.CooldownDuration));
+            if (live.Any(trip => trip.Topic == topic))
                 return;
+
+            await Task.Delay(10);
         }
     }
 }

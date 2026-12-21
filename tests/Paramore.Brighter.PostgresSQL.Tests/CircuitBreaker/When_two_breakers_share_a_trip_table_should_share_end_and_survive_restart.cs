@@ -32,7 +32,6 @@ using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Observability;
-using Xunit;
 
 namespace Paramore.Brighter.PostgresSQL.Tests.CircuitBreaker;
 
@@ -43,7 +42,7 @@ public class PostgreSqlSharedTripTableTests : PostgreSqlProvisionedTripTableTest
 
     private readonly List<Activity> _activities = [];
 
-    [Fact]
+    [Test]
     public async Task When_two_breakers_share_a_trip_table_should_share_end_and_survive_restart()
     {
         // Arrange
@@ -74,12 +73,12 @@ public class PostgreSqlSharedTripTableTests : PostgreSqlProvisionedTripTableTest
         provider.ForceFlush();
 
         // Assert
-        Assert.Contains(s_orders, seenByB);
-        Assert.Contains(s_orders, seenByRecreated);
-        Assert.DoesNotContain(s_orders, afterCooldownByB);
-        Assert.DoesNotContain(s_orders, afterCooldownByA);
-        Assert.DoesNotContain(s_orders, afterCooldownByRecreated);
-        Assert.Equal(1, SpanCount("orders reset"));
+        await Assert.That(seenByB).Contains(s_orders);
+        await Assert.That(seenByRecreated).Contains(s_orders);
+        await Assert.That(afterCooldownByB).DoesNotContain(s_orders);
+        await Assert.That(afterCooldownByA).DoesNotContain(s_orders);
+        await Assert.That(afterCooldownByRecreated).DoesNotContain(s_orders);
+        await Assert.That(SpanCount("orders reset")).IsEqualTo(1);
     }
 
     private DistributedOutboxCircuitBreaker NewBreaker(TimeProvider clock) =>

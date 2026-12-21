@@ -5,13 +5,12 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxMaxAge;
 
 public class SweepCallerArgsTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_sweep_is_given_caller_args_should_leave_the_callers_dictionary_unchanged()
     {
         //Arrange
@@ -38,6 +37,6 @@ public class SweepCallerArgsTests
         await mediator.ClearOutstandingFromOutboxAsync(1, TimeSpan.Zero, useBulk: false, new RequestContext(), callerArgs);
 
         //Assert
-        Assert.Equal(new Dictionary<string, object> { ["tenant"] = "eu" }, callerArgs);
+        await Assert.That(callerArgs).IsEquivalentTo(new Dictionary<string, object> { ["tenant"] = "eu" });
     }
 }

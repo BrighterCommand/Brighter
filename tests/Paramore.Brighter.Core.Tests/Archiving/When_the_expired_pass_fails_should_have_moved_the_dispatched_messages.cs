@@ -4,14 +4,14 @@ using System.Linq;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverPassOrderTests
 {
-    [Fact]
-    public void When_the_expired_pass_fails_should_have_moved_the_dispatched_messages()
+    [Test]
+    public async Task When_the_expired_pass_fails_should_have_moved_the_dispatched_messages()
     {
         //Arrange
         var timeProvider = new FakeTimeProvider(At(12, 30));
@@ -33,12 +33,12 @@ public class ArchiverPassOrderTests
         outbox.Add(NewMessage("e1", orders, At(10, 30)), context);
 
         //Act
-        Assert.Throws<InvalidOperationException>(() => archiver.Archive(TimeSpan.FromMinutes(15), context));
+        await Assert.That(() => archiver.Archive(TimeSpan.FromMinutes(15), context)).ThrowsExactly<InvalidOperationException>();
 
         //Assert
-        Assert.Equal(["m1"], archiveProvider.Accepted.Select(message => message.Id.Value));
-        Assert.Equal(["e1"], outbox.OutstandingMessages(TimeSpan.Zero, context).Select(message => message.Id.Value));
-        Assert.Equal(1, outbox.EntryCount);
+        await Assert.That(archiveProvider.Accepted.Select(message => message.Id.Value)).IsEquivalentTo(["m1"], CollectionOrdering.Matching);
+        await Assert.That(outbox.OutstandingMessages(TimeSpan.Zero, context).Select(message => message.Id.Value)).IsEquivalentTo(["e1"], CollectionOrdering.Matching);
+        await Assert.That(outbox.EntryCount).IsEqualTo(1);
     }
 
     private static DateTimeOffset At(int hour, int minute) => new(2026, 12, 4, hour, minute, 0, TimeSpan.Zero);

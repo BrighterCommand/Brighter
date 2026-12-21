@@ -32,7 +32,7 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Extensions.DependencyInjection;
 using Paramore.Brighter.Extensions.Tests.TestDoubles;
 using Paramore.Brighter.Observability;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Extensions.Tests;
 
@@ -40,7 +40,7 @@ public class OutboxCircuitBreakerOptInTests
 {
     private readonly RoutingKey _topic = new("opt-in.event");
 
-    [Fact]
+    [Test]
     public async Task When_no_circuit_breaker_is_registered_and_a_publish_fails_should_exclude_no_topic()
     {
         // Arrange
@@ -50,16 +50,16 @@ public class OutboxCircuitBreakerOptInTests
         var mediator = provider.GetRequiredService<IAmAnOutboxProducerMediator>();
 
         // Act
-        await Record.ExceptionAsync(() => processor.PostAsync(new DefaultMapperEvent()));
+        await TestExceptionRecorder.CaptureAsync(() => processor.PostAsync(new DefaultMapperEvent()));
         publishFails.Value = false;
         await mediator.ClearOutstandingFromOutboxAsync(10, TimeSpan.Zero, false, new RequestContext());
 
         // Assert
-        Assert.Null(provider.GetService<IAmAnOutboxCircuitBreaker>());
-        Assert.Single(bus.Stream(_topic));
+        await Assert.That(provider.GetService<IAmAnOutboxCircuitBreaker>()).IsNull();
+        await Assert.That(bus.Stream(_topic)).HasSingleItem();
     }
 
-    [Fact]
+    [Test]
     public async Task When_an_in_memory_circuit_breaker_is_registered_and_a_publish_fails_should_exclude_only_that_instances_trip()
     {
         // Arrange
@@ -70,14 +70,14 @@ public class OutboxCircuitBreakerOptInTests
         var breaker = provider.GetRequiredService<IAmAnOutboxCircuitBreaker>();
 
         // Act
-        await Record.ExceptionAsync(() => processor.PostAsync(new DefaultMapperEvent()));
+        await TestExceptionRecorder.CaptureAsync(() => processor.PostAsync(new DefaultMapperEvent()));
         publishFails.Value = false;
         await mediator.ClearOutstandingFromOutboxAsync(10, TimeSpan.Zero, false, new RequestContext());
 
         // Assert
-        Assert.IsType<InMemoryOutboxCircuitBreaker>(breaker);
-        Assert.Equal([_topic], breaker.TrippedTopics.ToArray());
-        Assert.Empty(bus.Stream(_topic));
+        await Assert.That(breaker).IsTypeOf<InMemoryOutboxCircuitBreaker>();
+        await Assert.That(breaker.TrippedTopics.ToArray()).IsEquivalentTo([_topic], CollectionOrdering.Matching);
+        await Assert.That(bus.Stream(_topic)).IsEmpty();
     }
 
     private (ServiceProvider Provider, InternalBus Bus, FailureSwitch PublishFails) BuildBrighter(bool registerBreaker)

@@ -6,13 +6,13 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.OutboxMaxAge;
 
 public class SweepWithoutRegistryAfterMaxAgeTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_sweep_runs_without_a_registry_after_a_messages_max_age_should_not_send_it()
     {
         //Arrange
@@ -49,7 +49,7 @@ public class SweepWithoutRegistryAfterMaxAgeTests
         await mediator.ClearOutstandingFromOutboxAsync(1, TimeSpan.Zero, useBulk: false, context);
 
         //Assert
-        Assert.Empty(bus.Stream(orders));
-        Assert.Equal(["m1"], outbox.OutstandingMessages(TimeSpan.Zero, context).Select(message => message.Id.Value));
+        await Assert.That(bus.Stream(orders)).IsEmpty();
+        await Assert.That(outbox.OutstandingMessages(TimeSpan.Zero, context).Select(message => message.Id.Value)).IsEquivalentTo(["m1"], CollectionOrdering.Matching);
     }
 }

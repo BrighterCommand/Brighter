@@ -27,7 +27,6 @@ using System.Data;
 using System.Threading.Tasks;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Outbox.MsSql;
-using Xunit;
 
 namespace Paramore.Brighter.MSSQL.Tests.CircuitBreaker;
 
@@ -36,7 +35,7 @@ public class MsSqlTrippedTopicStorePurgeTests : MsSqlTrippedTopicStoreTestBase
     private static readonly DateTimeOffset s_midday = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan s_tripLength = TimeSpan.FromSeconds(50);
 
-    [Fact]
+    [Test]
     public async Task When_the_mssql_purge_runs_should_delete_only_marked_rows_older_than_the_cutoff()
     {
         // Arrange
@@ -58,10 +57,10 @@ public class MsSqlTrippedTopicStorePurgeTests : MsSqlTrippedTopicStoreTestBase
         var remaining = await TopicsInTableAsync();
 
         // Assert
-        Assert.Contains("@EndedBefore", MsSqlTrippedTopicStore.GetPurgeSql(TableName));
-        Assert.DoesNotContain(endedLongAgo.Value, remaining);
-        Assert.Contains(endedRecently.Value, remaining);
-        Assert.Contains(neverEnded.Value, remaining);
+        await Assert.That(MsSqlTrippedTopicStore.GetPurgeSql(TableName)).Contains("@EndedBefore");
+        await Assert.That(remaining).DoesNotContain(endedLongAgo.Value);
+        await Assert.That(remaining).Contains(endedRecently.Value);
+        await Assert.That(remaining).Contains(neverEnded.Value);
     }
 
     private async Task PurgeEndedBeforeAsync(DateTimeOffset endedBefore)

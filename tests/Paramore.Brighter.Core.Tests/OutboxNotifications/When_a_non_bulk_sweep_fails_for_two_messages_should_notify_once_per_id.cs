@@ -7,13 +7,13 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class NonBulkSweepFailureNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_non_bulk_sweep_fails_for_two_messages_should_notify_once_per_id()
     {
         //Arrange
@@ -55,7 +55,10 @@ public class NonBulkSweepFailureNotificationTests
 
         //Assert
         var received = await subscriber.ReceivedWhenClosedAsync();
-        Assert.Equal(["m1", "m2"], received.Select(n => n.MessageId.Value).Order());
-        Assert.All(received, n => Assert.Equal(OutboxNotificationKind.SendFailed, n.Kind));
+        await Assert.That(received.Select(n => n.MessageId.Value).Order()).IsEquivalentTo(["m1", "m2"], CollectionOrdering.Matching);
+        foreach (var n in received)
+        {
+            await Assert.That(n.Kind).IsEqualTo(OutboxNotificationKind.SendFailed);
+        }
     }
 }

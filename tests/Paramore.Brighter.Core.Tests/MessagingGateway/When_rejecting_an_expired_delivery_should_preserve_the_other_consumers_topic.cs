@@ -24,14 +24,13 @@ THE SOFTWARE. */
 
 using System;
 using Microsoft.Extensions.Time.Testing;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessagingGateway;
 
 public class InMemoryExpiredDeliveryTests
 {
-    [Fact]
-    public void When_rejecting_an_expired_delivery_should_preserve_the_other_consumers_topic()
+    [Test]
+    public async Task When_rejecting_an_expired_delivery_should_preserve_the_other_consumers_topic()
     {
         // Arrange
         var clock = new FakeTimeProvider();
@@ -42,19 +41,19 @@ public class InMemoryExpiredDeliveryTests
             ackTimeout: TimeSpan.FromSeconds(1));
         bus.Enqueue(new Message(new MessageHeader(Guid.NewGuid().ToString(), source, MessageType.MT_EVENT),
             new MessageBody("order")));
-        var original = Assert.Single(consumer.Receive());
+        var original = await Assert.That(consumer.Receive()).HasSingleItem();
         using var other = new InMemoryMessageConsumer(source, bus, clock);
         clock.Advance(TimeSpan.FromSeconds(2));
-        var redelivered = Assert.Single(other.Receive());
+        var redelivered = await Assert.That(other.Receive()).HasSingleItem();
 
         // Act
         consumer.Reject(original);
         other.Requeue(redelivered);
 
         // Assert
-        Assert.Equal(source, redelivered.Header.Topic);
-        Assert.Equal(original.Id, redelivered.Id);
-        Assert.Equal(source, Assert.Single(bus.Stream(source)).Header.Topic);
-        Assert.Empty(bus.Stream(deadLetter));
+        await Assert.That(redelivered.Header.Topic).IsEqualTo(source);
+        await Assert.That(redelivered.Id).IsEqualTo(original.Id);
+        await Assert.That((await Assert.That(bus.Stream(source)).HasSingleItem()).Header.Topic).IsEqualTo(source);
+        await Assert.That(bus.Stream(deadLetter)).IsEmpty();
     }
 }

@@ -31,7 +31,6 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Paramore.Brighter.Core.Tests.Sweeping.TestDoubles;
 using Paramore.Brighter.Outbox.Hosting;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Sweeping;
 
@@ -40,7 +39,7 @@ public class SweepTripWriteTests
     private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(10);
     private static readonly OutboxCircuitBreakerOptions s_options = new() { CooldownDuration = TimeSpan.FromSeconds(50), ClockSkewLeeway = TimeSpan.Zero };
 
-    [Fact]
+    [Test]
     public async Task When_a_sweep_trips_a_topic_should_write_it_before_the_lock_is_released()
     {
         // Arrange
@@ -59,11 +58,11 @@ public class SweepTripWriteTests
         sweeper.Dispose();
 
         // Assert
-        Assert.True(released, "The sweeper never released the lock");
-        Assert.True(sweepLock.ObservationHeldAtRelease, "The store did not hold orders before ReleaseLockAsync");
+        await Assert.That(released).IsTrue().Because("The sweeper never released the lock");
+        await Assert.That(sweepLock.ObservationHeldAtRelease).IsTrue().Because("The store did not hold orders before ReleaseLockAsync");
     }
 
-    [Fact]
+    [Test]
     public async Task When_dispatch_throws_after_tripping_a_topic_should_write_the_trip_and_propagate_the_dispatch_exception()
     {
         // Arrange
@@ -75,15 +74,15 @@ public class SweepTripWriteTests
         outbox.AddUndispatched(outbox.Unrouted);
 
         // Act
-        var thrown = await Record.ExceptionAsync(() =>
+        var thrown = await TestExceptionRecorder.CaptureAsync(() =>
             outbox.Mediator.ClearOutstandingFromOutboxAsync(10, TimeSpan.Zero, false, new RequestContext()));
 
         // Assert
-        Assert.IsType<InvalidOperationException>(thrown);
-        Assert.True(await StoreHoldsAsync(shared, clock), "The store did not hold orders when dispatch threw");
+        await Assert.That(thrown).IsTypeOf<InvalidOperationException>();
+        await Assert.That(await StoreHoldsAsync(shared, clock)).IsTrue().Because("The store did not hold orders when dispatch threw");
     }
 
-    [Fact]
+    [Test]
     public async Task When_dispatch_throws_after_tripping_a_topic_and_the_store_cannot_be_written_should_propagate_the_dispatch_exception()
     {
         // Arrange
@@ -95,12 +94,12 @@ public class SweepTripWriteTests
         outbox.AddUndispatched(outbox.Unrouted);
 
         // Act
-        var thrown = await Record.ExceptionAsync(() =>
+        var thrown = await TestExceptionRecorder.CaptureAsync(() =>
             outbox.Mediator.ClearOutstandingFromOutboxAsync(10, TimeSpan.Zero, false, new RequestContext()));
 
         // Assert
-        Assert.Equal(1, store.WriteCount);
-        Assert.IsType<InvalidOperationException>(thrown);
+        await Assert.That(store.WriteCount).IsEqualTo(1);
+        await Assert.That(thrown).IsTypeOf<InvalidOperationException>();
     }
 
     private static async Task<bool> StoreHoldsAsync(InMemoryTrippedTopicStore store, FakeTimeProvider clock)

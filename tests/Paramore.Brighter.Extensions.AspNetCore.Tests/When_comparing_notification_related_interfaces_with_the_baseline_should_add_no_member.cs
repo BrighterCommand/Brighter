@@ -28,7 +28,6 @@ using System.Linq;
 using System.Reflection;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Observability;
-using Xunit;
 
 namespace Paramore.Brighter.Extensions.AspNetCore.Tests;
 
@@ -200,8 +199,8 @@ public class NotificationRelatedInterfacesBaselineTests
         "RoutingKey Topic { get; set; }",
     ];
 
-    [Fact]
-    public void When_comparing_notification_related_interfaces_with_the_baseline_should_add_no_member()
+    [Test]
+    public async Task When_comparing_notification_related_interfaces_with_the_baseline_should_add_no_member()
     {
         //Arrange
         var differences = new List<string>();
@@ -215,7 +214,7 @@ public class NotificationRelatedInterfacesBaselineTests
             s_recordedPublishConfirmationResultProperties));
 
         //Assert
-        Assert.True(differences.Count == 0, string.Join(Environment.NewLine, differences));
+        await Assert.That(differences.Count == 0).IsTrue().Because(string.Join(Environment.NewLine, differences));
     }
 
     private const BindingFlags DECLARED_PUBLIC = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;

@@ -28,13 +28,13 @@ using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
 
 public class PlaintextPassThroughTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_message_without_encryption_headers_is_decrypted_should_return_it_unchanged()
     {
         //Arrange
@@ -51,12 +51,12 @@ public class PlaintextPassThroughTests
         var unwrappedAsync = await transformer.UnwrapAsync(CreatePlaintextMessage(plaintext, contentType));
 
         //Assert
-        Assert.Equal(plaintext, unwrapped.Body.Memory.ToArray());
-        Assert.Equal(contentType, unwrapped.Header.ContentType);
-        Assert.Equal(plaintext, unwrappedAsync.Body.Memory.ToArray());
-        Assert.Equal(contentType, unwrappedAsync.Header.ContentType);
-        Assert.Empty(keyStore.GeneratedKeySizes);
-        Assert.Equal(0, keyStore.UnwrapDataKeyCalls);
+        await Assert.That(unwrapped.Body.Memory.ToArray()).IsEquivalentTo(plaintext, CollectionOrdering.Matching);
+        await Assert.That(unwrapped.Header.ContentType).IsEqualTo(contentType);
+        await Assert.That(unwrappedAsync.Body.Memory.ToArray()).IsEquivalentTo(plaintext, CollectionOrdering.Matching);
+        await Assert.That(unwrappedAsync.Header.ContentType).IsEqualTo(contentType);
+        await Assert.That(keyStore.GeneratedKeySizes).IsEmpty();
+        await Assert.That(keyStore.UnwrapDataKeyCalls).IsEqualTo(0);
     }
 
     private static Message CreatePlaintextMessage(byte[] plaintext, ContentType contentType) => new(

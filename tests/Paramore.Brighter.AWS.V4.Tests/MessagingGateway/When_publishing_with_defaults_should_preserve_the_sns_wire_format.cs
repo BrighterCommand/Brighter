@@ -29,14 +29,13 @@ using System.Threading.Tasks;
 using Paramore.Brighter.AWS.V4.Tests.Helpers;
 using Paramore.Brighter.MessagingGateway.AWSSQS.V4;
 using Paramore.Brighter.Observability;
-using Xunit;
 
 namespace Paramore.Brighter.AWS.V4.Tests.MessagingGateway;
 
-[Trait("Category", "AWS")]
+[Property("Category", "AWS")]
 public class DefaultSnsWireFormatTests
 {
-    [Fact]
+    [Test]
     public async Task When_publishing_with_defaults_should_preserve_the_sns_wire_format()
     {
         //Arrange
@@ -67,13 +66,13 @@ public class DefaultSnsWireFormatTests
             {
                 QueueUrl = queue.QueueUrl, MessageAttributeNames = ["All"], WaitTimeSeconds = 10
             }, timeout.Token);
-            var raw = Assert.Single(result.Messages);
+            var raw = await Assert.That(result.Messages).HasSingleItem();
 
-            Assert.Equal("order-42", raw.Body);
-            Assert.Equal(message.Id.Value, raw.MessageAttributes["id"].StringValue);
+            await Assert.That(raw.Body).IsEqualTo("order-42");
+            await Assert.That(raw.MessageAttributes["id"].StringValue).IsEqualTo(message.Id.Value);
             using var headers = System.Text.Json.JsonDocument.Parse(raw.MessageAttributes["cloudeventheaders"].StringValue);
-            Assert.Equal("orders=west", headers.RootElement.GetProperty("tracestate").GetString());
-            Assert.Equal("tenant=demo", headers.RootElement.GetProperty("baggage").GetString());
+            await Assert.That(headers.RootElement.GetProperty("tracestate").GetString()).IsEqualTo("orders=west");
+            await Assert.That(headers.RootElement.GetProperty("baggage").GetString()).IsEqualTo("tenant=demo");
         }
         finally
         {

@@ -23,24 +23,23 @@ THE SOFTWARE. */
 
 using System;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker;
 
 public class OutboxCircuitBreakerOptionsDistributedDefaultsTests
 {
-    [Fact]
-    public void When_outbox_circuit_breaker_options_are_created_should_default_the_distributed_durations()
+    [Test]
+    public async Task When_outbox_circuit_breaker_options_are_created_should_default_the_distributed_durations()
     {
         // Arrange & Act
         var options = new OutboxCircuitBreakerOptions();
 
         // Assert
-        Assert.Equal(TimeSpan.FromSeconds(50), options.CooldownDuration);
-        Assert.Equal(TimeSpan.Zero, options.ClockSkewLeeway);
-        Assert.Equal(TimeSpan.FromSeconds(2), options.StoreTimeout);
+        await Assert.That(options.CooldownDuration).IsEqualTo(TimeSpan.FromSeconds(50));
+        await Assert.That(options.ClockSkewLeeway).IsEqualTo(TimeSpan.Zero);
+        await Assert.That(options.StoreTimeout).IsEqualTo(TimeSpan.FromSeconds(2));
 
-        Assert.Equal(10, options.CooldownCount);
-        Assert.Equal(TimeSpan.FromMinutes(5), options.MaximumTripDuration);
+        await Assert.That(options.CooldownCount).IsEqualTo(10);
+        await Assert.That(options.MaximumTripDuration).IsEqualTo(TimeSpan.FromMinutes(5));
     }
 }

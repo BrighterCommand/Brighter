@@ -25,16 +25,15 @@ THE SOFTWARE. */
 using System;
 using Paramore.Brighter.MessagingGateway.RMQ.Sync;
 using Paramore.Brighter.RMQ.Sync.Tests.MessagingGateway.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.RMQ.Sync.Tests.MessagingGateway;
 
-[Trait("Category", "RMQ")]
-[Collection("RMQ")]
+[Property("Category", "RMQ")]
+[NotInParallel("RMQ")]
 public class GatewayResetIsolationTests
 {
-    [Fact]
-    public void When_resetting_a_gateway_should_preserve_other_channels()
+    [Test]
+    public async Task When_resetting_a_gateway_should_preserve_other_channels()
     {
         // Arrange
         var connection = new RmqMessagingGatewayConnection
@@ -51,9 +50,9 @@ public class GatewayResetIsolationTests
         first.Reset();
 
         // Assert
-        Assert.True(second.IsOpen);
-        Assert.False(first.IsOpen);
+        await Assert.That(second.IsOpen).IsTrue();
+        await Assert.That(first.IsOpen).IsFalse();
         first.Open();
-        Assert.True(first.IsOpen);
+        await Assert.That(first.IsOpen).IsTrue();
     }
 }

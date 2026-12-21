@@ -1,4 +1,4 @@
-﻿#region Licence
+#region Licence
 /* The MIT License (MIT)
 Copyright © 2014 Ian Cooper <ian_hammond_cooper@yahoo.co.uk>
 
@@ -19,9 +19,7 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE. */
-
 #endregion
-
 using System;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -30,7 +28,6 @@ using Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
 using Paramore.Brighter.Core.Tests.MessageDispatch.TestDoubles;
 using Paramore.Brighter.Testing;
 using Paramore.Brighter.ServiceActivator;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
 {
@@ -76,10 +73,10 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
 
     }
 
-    [Fact]
+    [Test]
     public async Task When_An_Unacceptable_Message_Is_Recieved()
     {
-        var task = Task.Factory.StartNew(() => _messagePump.Run(), TaskCreationOptions.LongRunning);
+        var task = Task.Factory.StartNew(() => _messagePump.Run(), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         await _drain.WhenDrainedAsync(_routingKey, task);
 
         _timeProvider.Advance(TimeSpan.FromSeconds(2)); //This will trigger requeue of not acked/rejected messages
@@ -93,8 +90,8 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
         await Task.WhenAll(new[] { task });
 
         //should_acknowledge_the_message
-        Assert.Empty(_bus.Stream(_routingKey));
-        Assert.NotEmpty(_bus.Stream(_deadLetterKey));
+        await Assert.That(_bus.Stream(_routingKey)).IsEmpty();
+        await Assert.That(_bus.Stream(_deadLetterKey)).IsNotEmpty();
     }
     }
 }

@@ -30,16 +30,16 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.Sweeping.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Sweeping;
 
+[NotInParallel]
 public class SweeperRefreshOnLockUnavailableTests
 {
     private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(10);
     private static readonly OutboxCircuitBreakerOptions s_options = new() { CooldownDuration = TimeSpan.FromSeconds(50), ClockSkewLeeway = TimeSpan.Zero };
 
-    [Fact]
+    [Test]
     public async Task When_every_sweep_is_lock_unavailable_should_still_refresh_the_shared_breakers_view()
     {
         // Arrange
@@ -62,9 +62,9 @@ public class SweeperRefreshOnLockUnavailableTests
         sweeper.Dispose();
 
         // Assert
-        Assert.True(written, "Instance A did not share its trip");
-        Assert.True(swept, "The sweeper recorded no sweep");
-        Assert.Equal("lock_unavailable", measurements.Of(RecordedSweeperMeasurements.Sweeps).Single().Outcome);
-        Assert.True(listed, "Instance B did not list the topic instance A tripped");
+        await Assert.That(written).IsTrue().Because("Instance A did not share its trip");
+        await Assert.That(swept).IsTrue().Because("The sweeper recorded no sweep");
+        await Assert.That(measurements.Of(RecordedSweeperMeasurements.Sweeps).Single().Outcome).IsEqualTo("lock_unavailable");
+        await Assert.That(listed).IsTrue().Because("Instance B did not list the topic instance A tripped");
     }
 }

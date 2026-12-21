@@ -7,13 +7,12 @@ using Paramore.Brighter.Core.Tests.Observability.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class SyncMarkDispatchedFailureNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_marking_dispatched_fails_after_a_sync_send_should_notify_mark_dispatched_failed()
     {
         //Arrange
@@ -50,11 +49,9 @@ public class SyncMarkDispatchedFailureNotificationTests
         notifications.Dispose();
 
         //Assert
-        var notification = Assert.Single(await subscriber.ReceivedWhenClosedAsync());
-        Assert.Equal(
-            new OutboxNotification(
-                new Id("m1"), orders, OutboxNotificationKind.MarkDispatchedFailed, failure, timeProvider.GetUtcNow()),
-            notification);
-        Assert.Equal(new Id("m1"), Assert.Single(store.OutstandingMessages(TimeSpan.Zero, context)).Id);
+        var notification = await Assert.That(await subscriber.ReceivedWhenClosedAsync()).HasSingleItem();
+        await Assert.That(notification).IsEqualTo(new OutboxNotification(
+                new Id("m1"), orders, OutboxNotificationKind.MarkDispatchedFailed, failure, timeProvider.GetUtcNow()));
+        await Assert.That((await Assert.That(store.OutstandingMessages(TimeSpan.Zero, context)).HasSingleItem()).Id).IsEqualTo(new Id("m1"));
     }
 }

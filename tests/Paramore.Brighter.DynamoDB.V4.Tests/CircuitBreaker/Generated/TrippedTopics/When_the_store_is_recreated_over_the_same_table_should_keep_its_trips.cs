@@ -30,26 +30,28 @@ THE SOFTWARE. */
 using System;
 using System.Threading.Tasks;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.DynamoDB.V4.Tests.CircuitBreaker.TrippedTopics;
 
-[Trait("Category", "DynamoDB")]
-[Collection("DynamoDB")]
-public class TrippedTopicStoreRecreatedTests : IAsyncLifetime
+[Property("Category", "DynamoDB")]
+[NotInParallel("DynamoDB")]
+public class TrippedTopicStoreRecreatedTests
 {
     private static readonly DateTimeOffset s_stamp = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan s_tripLength = TimeSpan.FromSeconds(50);
 
     private readonly Paramore.Brighter.DynamoDB.V4.Tests.CircuitBreaker.DynamoDbTrippedTopicStoreProvider _provider = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public async Task DisposeAsync() => await _provider.DeleteStoreAsync();
 
     public static IAmATrippedTopicStore AsTrippedTopicStore(Paramore.Brighter.Outbox.DynamoDB.V4.DynamoDbTrippedTopicStore store) => store;
 
-    [Fact]
+    [Test]
     public async Task When_the_store_is_recreated_over_the_same_table_should_keep_its_trips()
     {
         // Arrange
@@ -62,8 +64,8 @@ public class TrippedTopicStoreRecreatedTests : IAsyncLifetime
         var live = await secondStore.ReadLiveAsync(new TripWindow(s_stamp.AddSeconds(1), s_tripLength));
 
         // Assert
-        Assert.IsType<Paramore.Brighter.Outbox.DynamoDB.V4.DynamoDbTrippedTopicStore>(firstStore);
-        Assert.IsType<Paramore.Brighter.Outbox.DynamoDB.V4.DynamoDbTrippedTopicStore>(secondStore);
-        Assert.Equal([new TopicTrip(topic, s_stamp)], live);
+        await Assert.That(firstStore).IsTypeOf<Paramore.Brighter.Outbox.DynamoDB.V4.DynamoDbTrippedTopicStore>();
+        await Assert.That(secondStore).IsTypeOf<Paramore.Brighter.Outbox.DynamoDB.V4.DynamoDbTrippedTopicStore>();
+        await Assert.That(live).IsEquivalentTo([new TopicTrip(topic, s_stamp)], CollectionOrdering.Matching);
     }
 }

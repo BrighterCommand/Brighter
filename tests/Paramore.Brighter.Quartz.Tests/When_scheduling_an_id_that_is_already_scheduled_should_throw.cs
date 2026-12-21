@@ -28,12 +28,11 @@ using Paramore.Brighter;
 using Paramore.Brighter.Scheduler;
 using Paramore.Brighter.MessageScheduler.Quartz;
 using ParamoreBrighter.Quartz.Tests.TestDoubles;
-using Assert = Xunit.Assert;
 
 namespace ParamoreBrighter.Quartz.Tests;
 
-[Xunit.Collection("Scheduler")]
-public class QuartzSchedulerDuplicateIdTests : Xunit.IAsyncLifetime
+[NotInParallel("Scheduler")]
+public class QuartzSchedulerDuplicateIdTests
 {
     private readonly Message _message = new(
         new MessageHeader(Id.Random(), new RoutingKey("duplicate"), MessageType.MT_DOCUMENT),
@@ -42,6 +41,7 @@ public class QuartzSchedulerDuplicateIdTests : Xunit.IAsyncLifetime
     private IScheduler _backend = null!;
     private QuartzScheduler _scheduler = null!;
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync()
     {
         _backend = await QuartzTestScheduler.CreateAsync(
@@ -49,23 +49,24 @@ public class QuartzSchedulerDuplicateIdTests : Xunit.IAsyncLifetime
         _scheduler = new QuartzScheduler(_backend, null, TimeProvider.System, _ => "duplicate-id", _ => "duplicate-id");
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync() => await _backend.Shutdown();
 
-    [Xunit.Theory]
-    [Xunit.InlineData("message", false)]
-    [Xunit.InlineData("message", true)]
-    [Xunit.InlineData("request", false)]
-    [Xunit.InlineData("request", true)]
+    [Test]
+    [Arguments("message", false)]
+    [Arguments("message", true)]
+    [Arguments("request", false)]
+    [Arguments("request", true)]
     public async Task When_scheduling_an_id_that_is_already_scheduled_should_throw(string operation, bool isAsync)
     {
         //Arrange
         await InvokeAsync(operation, isAsync);
 
         //Act
-        var exception = await Xunit.Record.ExceptionAsync(() => InvokeAsync(operation, isAsync));
+        var exception = await TestExceptionRecorder.CaptureAsync(() => InvokeAsync(operation, isAsync));
 
         //Assert
-        Assert.IsType<ObjectAlreadyExistsException>(exception);
+        await Assert.That(exception).IsTypeOf<ObjectAlreadyExistsException>();
     }
 
     private async Task<string> InvokeAsync(string operation, bool isAsync)

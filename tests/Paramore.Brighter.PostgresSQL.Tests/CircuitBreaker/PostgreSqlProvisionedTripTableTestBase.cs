@@ -32,11 +32,10 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.PostgreSql;
 using Paramore.Brighter.PostgresSQL.Tests.BoxProvisioning;
 using Paramore.Brighter.Outbox.PostgreSql;
-using Xunit;
 
 namespace Paramore.Brighter.PostgresSQL.Tests.CircuitBreaker;
 
-public abstract class PostgreSqlProvisionedTripTableTestBase : IAsyncLifetime
+public abstract class PostgreSqlProvisionedTripTableTestBase
 {
     protected string ConnectionString { get; } = PostgreSqlSettings.TestsBrighterConnectionString;
     protected string TableName { get; } = $"test_trips_{Guid.NewGuid():N}";
@@ -56,8 +55,10 @@ public abstract class PostgreSqlProvisionedTripTableTestBase : IAsyncLifetime
         await services.BuildServiceProvider().GetServices<IAmABoxProvisioner>().Single().ProvisionAsync();
     }
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         await using var connection = new NpgsqlConnection(ConnectionString);

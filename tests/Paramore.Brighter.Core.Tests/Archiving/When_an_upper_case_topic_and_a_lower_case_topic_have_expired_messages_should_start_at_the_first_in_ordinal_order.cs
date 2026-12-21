@@ -3,14 +3,14 @@ using System.Collections.Generic;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverTopicOrderTests
 {
-    [Fact]
-    public void When_an_upper_case_topic_and_a_lower_case_topic_have_expired_messages_should_start_at_the_first_in_ordinal_order()
+    [Test]
+    public async Task When_an_upper_case_topic_and_a_lower_case_topic_have_expired_messages_should_start_at_the_first_in_ordinal_order()
     {
         //Arrange
         var timeProvider = new FakeTimeProvider(At(12, 30));
@@ -38,7 +38,7 @@ public class ArchiverTopicOrderTests
         archiver.Archive(TimeSpan.FromMinutes(15), context);
 
         //Assert
-        Assert.Equal(["o1"], archiveProvider.ArchivedMessages.Keys);
+        await Assert.That(archiveProvider.ArchivedMessages.Keys).IsEquivalentTo(["o1"], CollectionOrdering.Matching);
     }
 
     private static DateTimeOffset At(int hour, int minute) => new(2026, 12, 4, hour, minute, 0, TimeSpan.Zero);

@@ -32,13 +32,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.MySQL.Tests.CircuitBreaker.TrippedTopics;
 
-[Trait("Category", "MySQL")]
-[Collection("MySqlTrippedTopicStore")]
-public class TrippedTopicStoreLiveReadTests : IAsyncLifetime
+[Property("Category", "MySQL")]
+[NotInParallel("MySqlTrippedTopicStore")]
+public class TrippedTopicStoreLiveReadTests
 {
     private static readonly DateTimeOffset s_now = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan s_tripLength = TimeSpan.FromSeconds(50);
@@ -46,11 +46,13 @@ public class TrippedTopicStoreLiveReadTests : IAsyncLifetime
     private readonly Paramore.Brighter.MySQL.Tests.CircuitBreaker.MySqlTrippedTopicStoreProvider _provider = new();
     private IAmATrippedTopicStore? _store;
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync() => _store = await _provider.CreateStoreAsync();
 
+    [After(HookType.Test)]
     public async Task DisposeAsync() => await _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_a_live_read_runs_should_change_nothing_and_delete_no_row()
     {
         // Arrange
@@ -76,10 +78,10 @@ public class TrippedTopicStoreLiveReadTests : IAsyncLifetime
         rowCounts.Add(await _provider.CountRowsAsync());
 
         // Assert
-        Assert.Equal([new TopicTrip(liveTopic, liveStamp)], firstRead);
-        Assert.Equal(firstRead, secondRead);
-        Assert.Equal(runOutTopic, Assert.Single(ended).Topic);
-        Assert.Equal(rowCounts.Order(), rowCounts);
-        Assert.Equal(3, rowCounts[^1]);
+        await Assert.That(firstRead).IsEquivalentTo([new TopicTrip(liveTopic, liveStamp)], CollectionOrdering.Matching);
+        await Assert.That(secondRead).IsEquivalentTo(firstRead, CollectionOrdering.Matching);
+        await Assert.That((await Assert.That(ended).HasSingleItem()).Topic).IsEqualTo(runOutTopic);
+        await Assert.That(rowCounts).IsEquivalentTo(rowCounts.Order(), CollectionOrdering.Matching);
+        await Assert.That(rowCounts[^1]).IsEqualTo(3);
     }
 }

@@ -3,13 +3,12 @@
 // </auto-generated>
 
 using System.Threading.Tasks;
-using Xunit;
 
 namespace Paramore.Brighter.PostgresSQL.Tests.Inbox.Json.Async;
 
-[Trait("Category", "PostgresSql")]
-[Collection("PostgresJsonInbox")]
-public class WhenAskingInboxIfItSupportsCausationTrackingShouldBeTrueAsync : IAsyncLifetime
+[Property("Category", "PostgresSql")]
+[NotInParallel("PostgresJsonInbox")]
+public class WhenAskingInboxIfItSupportsCausationTrackingShouldBeTrueAsync
 {
     private readonly PostgresJsonInboxProvider _inboxProvider;
 
@@ -18,24 +17,26 @@ public class WhenAskingInboxIfItSupportsCausationTrackingShouldBeTrueAsync : IAs
         _inboxProvider = new PostgresJsonInboxProvider();
     }
 
-    [Fact]
+    [Test]
     public async Task When_Asking_Inbox_If_It_Supports_Causation_Tracking_Should_Be_True_Async()
     {
         // Arrange
-        var trackingInbox = Assert.IsAssignableFrom<IAmACausationTrackingInbox>(_inboxProvider.CreateInboxAsync());
+        var trackingInbox = (IAmACausationTrackingInbox)(await Assert.That(_inboxProvider.CreateInboxAsync()).IsAssignableTo<IAmACausationTrackingInbox>())!;
 
         // Act
         var supportsCausationTracking = await trackingInbox.SupportsCausationTrackingAsync();
 
         // Assert
-        Assert.True(supportsCausationTracking);
+        await Assert.That(supportsCausationTracking).IsTrue();
     }
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync()
     {
         await _inboxProvider.CreateStoreAsync();
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         await _inboxProvider.DeleteStoreAsync();

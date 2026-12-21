@@ -28,7 +28,6 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -37,7 +36,7 @@ public class StaleReadTimeoutTests
     private static readonly TimeSpan s_storeTimeout = TimeSpan.FromSeconds(2);
     private readonly RoutingKey _orders = new("orders");
 
-    [Fact]
+    [Test]
     public async Task When_a_stale_read_times_out_should_keep_the_failure_that_holds_the_fallback()
     {
         // Arrange
@@ -59,7 +58,7 @@ public class StaleReadTimeoutTests
         await Task.Delay(200);
 
         // Assert
-        Assert.True(breaker.StoreStatus.IsUsingFallback);
-        Assert.Equal("InvalidOperationException", breaker.StoreStatus.LastFailure);
+        await Assert.That(breaker.StoreStatus.IsUsingFallback).IsTrue();
+        await Assert.That(breaker.StoreStatus.LastFailure).IsEqualTo("InvalidOperationException");
     }
 }

@@ -3,7 +3,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.ConformanceAudit;
 
@@ -31,8 +30,8 @@ public class DeadLetterPollContractAuditTests : IDisposable
         Directory.CreateDirectory(_testDirectory);
     }
 
-    [Fact]
-    public void When_a_provider_helper_retries_internally_should_fail_audit()
+    [Test]
+    public async Task When_a_provider_helper_retries_internally_should_fail_audit()
     {
         // Arrange
         WriteProvider("Pollster", """
@@ -60,14 +59,15 @@ public class DeadLetterPollContractAuditTests : IDisposable
         var result = DeadLetterPollContractAudit.Audit(_testDirectory);
 
         // Assert
-        Assert.Equal(1, result.HelpersScanned);
-        Assert.Contains(result.Violations, v => v.Kind == "InternalRetryLoop");
-        Assert.Contains(result.Violations, v => v.Kind == "InternalPollBackoff");
-        Assert.All(result.Violations, v => Assert.Equal("GetMessageFromDeadLetterQueue", v.Helper));
+        await Assert.That(result.HelpersScanned).IsEqualTo(1);
+        await Assert.That(System.Linq.Enumerable.Any(result.Violations, v => v.Kind == "InternalRetryLoop")).IsTrue();
+        await Assert.That(System.Linq.Enumerable.Any(result.Violations, v => v.Kind == "InternalPollBackoff")).IsTrue();
+        foreach (var v in result.Violations)
+            await Assert.That(v.Helper).IsEqualTo("GetMessageFromDeadLetterQueue");
     }
 
-    [Fact]
-    public void When_a_provider_helper_makes_a_single_bounded_receive_should_pass_audit()
+    [Test]
+    public async Task When_a_provider_helper_makes_a_single_bounded_receive_should_pass_audit()
     {
         // Arrange
         WriteProvider("SingleShot", """
@@ -93,9 +93,8 @@ public class DeadLetterPollContractAuditTests : IDisposable
         var result = DeadLetterPollContractAudit.Audit(_testDirectory);
 
         // Assert
-        Assert.Equal(1, result.HelpersScanned);
-        Assert.True(result.Violations.Count == 0,
-            "a single bounded receive is the shape the contract asks for, but the audit reported: "
+        await Assert.That(result.HelpersScanned).IsEqualTo(1);
+        await Assert.That(result.Violations.Count == 0).IsTrue().Because("a single bounded receive is the shape the contract asks for, but the audit reported: "
             + string.Join("; ", result.Violations.Select(v => $"{v.Kind} — {v.Detail}")));
     }
 

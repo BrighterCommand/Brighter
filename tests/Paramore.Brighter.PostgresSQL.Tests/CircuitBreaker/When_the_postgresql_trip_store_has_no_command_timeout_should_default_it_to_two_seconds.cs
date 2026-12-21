@@ -26,7 +26,6 @@ using System.Threading.Tasks;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Outbox.PostgreSql;
 using Paramore.Brighter.Base.Test.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.PostgresSQL.Tests.CircuitBreaker;
 
@@ -35,7 +34,7 @@ public class PostgreSqlTrippedTopicStoreDefaultCommandTimeoutTests : PostgreSqlT
     private static readonly DateTimeOffset s_now = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan s_tripLength = TimeSpan.FromSeconds(50);
 
-    [Fact]
+    [Test]
     public async Task When_the_postgresql_trip_store_has_no_command_timeout_should_default_it_to_two_seconds()
     {
         // Arrange
@@ -48,7 +47,10 @@ public class PostgreSqlTrippedTopicStoreDefaultCommandTimeoutTests : PostgreSqlT
         await store.ReadLiveAsync(new TripWindow(s_now, s_tripLength));
 
         // Assert
-        Assert.NotEmpty(recordingProvider.ExecutedCommands);
-        Assert.All(recordingProvider.ExecutedCommands, command => Assert.Equal(2, command.CommandTimeout));
+        await Assert.That(recordingProvider.ExecutedCommands).IsNotEmpty();
+        foreach (var command in recordingProvider.ExecutedCommands)
+        {
+            await Assert.That(command.CommandTimeout).IsEqualTo(2);
+        }
     }
 }

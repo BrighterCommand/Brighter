@@ -27,7 +27,6 @@ using System.Text;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
 
@@ -38,8 +37,8 @@ public class EmptyBodyAndMissingContentTypeTests
     private readonly InMemoryKeyStore _keyStore = new();
     private readonly ResiliencePipelineRegistry<string> _registry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
 
-    [Fact]
-    public void When_a_message_with_an_empty_body_or_no_content_type_is_encrypted_should_round_trip()
+    [Test]
+    public async Task When_a_message_with_an_empty_body_or_no_content_type_is_encrypted_should_round_trip()
     {
         //Arrange
         var emptyBodyMessage = CreateMessage(Array.Empty<byte>());
@@ -54,12 +53,12 @@ public class EmptyBodyAndMissingContentTypeTests
         var noContentTypeDecrypted = decryptor.Unwrap(encryptor.Wrap(noContentTypeMessage, new Publication()));
 
         //Assert
-        Assert.Empty(emptyBodyDecrypted.Body.Memory.ToArray());
-        Assert.Equal(new ContentType(TEXT_PLAIN_UTF8), noContentTypeDecrypted.Header.ContentType);
+        await Assert.That(emptyBodyDecrypted.Body.Memory.ToArray()).IsEmpty();
+        await Assert.That(noContentTypeDecrypted.Header.ContentType).IsEqualTo(new ContentType(TEXT_PLAIN_UTF8));
     }
 
-    [Fact]
-    public void When_a_message_with_no_content_type_is_encrypted_should_record_text_plain()
+    [Test]
+    public async Task When_a_message_with_no_content_type_is_encrypted_should_record_text_plain()
     {
         //Arrange
         var noContentTypeMessage = CreateMessage(Encoding.UTF8.GetBytes("Ada"));
@@ -71,7 +70,7 @@ public class EmptyBodyAndMissingContentTypeTests
         var encrypted = encryptor.Wrap(noContentTypeMessage, new Publication());
 
         //Assert
-        Assert.Equal(TEXT_PLAIN_UTF8, encrypted.Header.Bag["encryption_original_content_type"]);
+        await Assert.That(encrypted.Header.Bag["encryption_original_content_type"]).IsEqualTo(TEXT_PLAIN_UTF8);
     }
 
     private EncryptPayloadTransformer CreateEncryptor()

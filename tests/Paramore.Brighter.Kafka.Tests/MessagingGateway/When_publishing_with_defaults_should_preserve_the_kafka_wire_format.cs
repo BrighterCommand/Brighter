@@ -28,15 +28,14 @@ using System.Text;
 using System.Threading.Tasks;
 using Confluent.Kafka;
 using Paramore.Brighter.MessagingGateway.Kafka;
-using Xunit;
 
 namespace Paramore.Brighter.Kafka.Tests.MessagingGateway;
 
-[Collection("Kafka")]
-[Trait("Category", "Kafka")]
+[NotInParallel("Kafka")]
+[Property("Category", "Kafka")]
 public class DefaultKafkaWireFormatTests
 {
-    [Fact]
+    [Test]
     public async Task When_publishing_with_defaults_should_preserve_the_kafka_wire_format()
     {
         var message = new Message(new MessageHeader(new Id("order-42"), new RoutingKey("orders"), MessageType.MT_EVENT,
@@ -59,11 +58,11 @@ public class DefaultKafkaWireFormatTests
             await producer.SendAsync(message);
             var packet = observer.Consume(TimeSpan.FromSeconds(15)).Message;
 
-            Assert.Equal("order placed", Encoding.UTF8.GetString(packet.Value));
-            Assert.Equal("order-42", Encoding.UTF8.GetString(packet.Headers.GetLastBytes("MessageId")));
-            Assert.Equal("batch-7", Encoding.UTF8.GetString(packet.Headers.GetLastBytes("CorrelationId")));
-            Assert.Equal("invoice", Encoding.UTF8.GetString(packet.Headers.GetLastBytes("ce_subject")));
-            Assert.Equal("north", Encoding.UTF8.GetString(packet.Headers.GetLastBytes("tenant")));
+            await Assert.That(Encoding.UTF8.GetString(packet.Value)).IsEqualTo("order placed");
+            await Assert.That(Encoding.UTF8.GetString(packet.Headers.GetLastBytes("MessageId"))).IsEqualTo("order-42");
+            await Assert.That(Encoding.UTF8.GetString(packet.Headers.GetLastBytes("CorrelationId"))).IsEqualTo("batch-7");
+            await Assert.That(Encoding.UTF8.GetString(packet.Headers.GetLastBytes("ce_subject"))).IsEqualTo("invoice");
+            await Assert.That(Encoding.UTF8.GetString(packet.Headers.GetLastBytes("tenant"))).IsEqualTo("north");
         }
         finally
         {

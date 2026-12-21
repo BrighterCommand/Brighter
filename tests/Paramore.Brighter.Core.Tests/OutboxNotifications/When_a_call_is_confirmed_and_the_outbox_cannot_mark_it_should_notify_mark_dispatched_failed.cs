@@ -6,13 +6,12 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class ConfirmedCallMarkDispatchedFailureNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_call_is_confirmed_and_the_outbox_cannot_mark_it_should_notify_mark_dispatched_failed()
     {
         //Arrange
@@ -47,8 +46,8 @@ public class ConfirmedCallMarkDispatchedFailureNotificationTests
         notifications.Dispose();
 
         //Assert
-        var notification = Assert.Single(await subscriber.ReceivedWhenClosedAsync());
-        Assert.Equal(OutboxNotificationKind.MarkDispatchedFailed, notification.Kind);
-        Assert.Same(failure, notification.Exception);
+        var notification = await Assert.That(await subscriber.ReceivedWhenClosedAsync()).HasSingleItem();
+        await Assert.That(notification.Kind).IsEqualTo(OutboxNotificationKind.MarkDispatchedFailed);
+        await Assert.That(notification.Exception).IsSameReferenceAs(failure);
     }
 }

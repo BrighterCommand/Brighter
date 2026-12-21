@@ -12,14 +12,14 @@ using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Observability;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.OutboxMaxAge;
 
-[Collection(StaleMessageLoggingCollection.Name)]
+[NotInParallel]
 public class ZeroMaxAgeBreakerAndMeterParityTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_max_age_of_zero_is_set_should_make_identical_breaker_and_meter_calls()
     {
         //Arrange
@@ -31,18 +31,16 @@ public class ZeroMaxAgeBreakerAndMeterParityTests
         await RunTheScriptedFailuresAsync(withZeroMaxAge);
 
         //Assert
-        Assert.Equal(
-            [
+        await Assert.That(withoutMaxAge.Breaker.Calls).IsEquivalentTo([
                 "CoolDown", "TripTopic(async-send)", "CoolDown", "TripTopic(batch)",
                 "TripTopic(sync-confirmation)", "TripTopic(async-confirmation)", "CoolDown", "CoolDown"
-            ],
-            withoutMaxAge.Breaker.Calls);
-        Assert.Equal(withoutMaxAge.Breaker.Calls, withZeroMaxAge.Breaker.Calls);
-        Assert.Equal([(new RoutingKey("success"), OutboxClearSource.Sweeper)], withoutMaxAge.Meter.Cleared);
-        Assert.Equal(withoutMaxAge.Meter.Added, withZeroMaxAge.Meter.Added);
-        Assert.Equal(withoutMaxAge.Meter.Cleared, withZeroMaxAge.Meter.Cleared);
-        Assert.Equal([(TimeSpan.FromSeconds(2), new RoutingKey("success"), OutboxClearSource.Sweeper)], withoutMaxAge.Meter.Durations);
-        Assert.Equal(withoutMaxAge.Meter.Durations, withZeroMaxAge.Meter.Durations);
+            ], CollectionOrdering.Matching);
+        await Assert.That(withZeroMaxAge.Breaker.Calls).IsEquivalentTo(withoutMaxAge.Breaker.Calls, CollectionOrdering.Matching);
+        await Assert.That(withoutMaxAge.Meter.Cleared).IsEquivalentTo([(new RoutingKey("success"), OutboxClearSource.Sweeper)], CollectionOrdering.Matching);
+        await Assert.That(withZeroMaxAge.Meter.Added).IsEquivalentTo(withoutMaxAge.Meter.Added, CollectionOrdering.Matching);
+        await Assert.That(withZeroMaxAge.Meter.Cleared).IsEquivalentTo(withoutMaxAge.Meter.Cleared, CollectionOrdering.Matching);
+        await Assert.That(withoutMaxAge.Meter.Durations).IsEquivalentTo([(TimeSpan.FromSeconds(2), new RoutingKey("success"), OutboxClearSource.Sweeper)], CollectionOrdering.Matching);
+        await Assert.That(withZeroMaxAge.Meter.Durations).IsEquivalentTo(withoutMaxAge.Meter.Durations, CollectionOrdering.Matching);
     }
 
     private static async Task RunTheScriptedFailuresAsync(Probes probes)

@@ -28,7 +28,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -36,7 +36,7 @@ public class DistributedBreakerCoalescedWriteTests
 {
     private readonly RoutingKey _orders = new("orders");
 
-    [Fact]
+    [Test]
     public async Task When_many_callbacks_trip_a_topic_during_an_in_flight_write_should_keep_one_pending_write()
     {
         // Arrange
@@ -58,7 +58,7 @@ public class DistributedBreakerCoalescedWriteTests
         await store.SecondWriteStarted.WaitAsync(TimeSpan.FromSeconds(5));
 
         // Assert
-        Assert.Equal(1, writesWhileBlocked);
-        Assert.Equal([new TopicTrip(_orders, firstStamp), new TopicTrip(_orders, latestStamp)], store.WrittenTrips);
+        await Assert.That(writesWhileBlocked).IsEqualTo(1);
+        await Assert.That(store.WrittenTrips).IsEquivalentTo([new TopicTrip(_orders, firstStamp), new TopicTrip(_orders, latestStamp)], CollectionOrdering.Matching);
     }
 }

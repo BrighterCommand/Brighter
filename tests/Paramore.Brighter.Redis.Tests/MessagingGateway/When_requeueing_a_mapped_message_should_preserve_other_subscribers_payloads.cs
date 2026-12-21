@@ -25,15 +25,14 @@ THE SOFTWARE. */
 using System;
 using System.Text.Json;
 using Paramore.Brighter.MessagingGateway.Redis;
-using Xunit;
 
 namespace Paramore.Brighter.Redis.Tests.MessagingGateway;
 
-[Collection("Redis Shared Pool")]
+[NotInParallel("Redis Shared Pool")]
 public class RedisWireRetryIsolationTests
 {
-    [Fact]
-    public void When_requeueing_a_mapped_message_should_preserve_other_subscribers_payloads()
+    [Test]
+    public async Task When_requeueing_a_mapped_message_should_preserve_other_subscribers_payloads()
     {
         //Arrange
         var gateway = new RedisMessageGatewayProvider();
@@ -59,13 +58,13 @@ public class RedisWireRetryIsolationTests
 
             //Act
             var first = retryChannel.Receive(TimeSpan.FromSeconds(3));
-            Assert.True(retryChannel.Requeue(first, TimeSpan.Zero));
+            await Assert.That(retryChannel.Requeue(first, TimeSpan.Zero)).IsTrue();
             var peerMessage = peerChannel.Receive(TimeSpan.FromSeconds(3));
             var retry = retryChannel.Receive(TimeSpan.FromSeconds(3));
 
             //Assert
-            Assert.Equal(message.Id, peerMessage.Id);
-            Assert.Equal(message.Id, retry.Id);
+            await Assert.That(peerMessage.Id).IsEqualTo(message.Id);
+            await Assert.That(retry.Id).IsEqualTo(message.Id);
             peerChannel.Acknowledge(peerMessage);
             retryChannel.Acknowledge(retry);
         }

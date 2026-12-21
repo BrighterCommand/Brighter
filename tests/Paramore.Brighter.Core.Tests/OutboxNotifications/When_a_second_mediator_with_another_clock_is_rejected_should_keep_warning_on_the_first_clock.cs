@@ -10,11 +10,12 @@ using Paramore.Brighter.Core.Tests.Observability.StaleMessages.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
-[Collection(StaleMessageLoggingCollection.Name)]
+[NotInParallel]
+[ClassDataSource<StaleMessageLoggingFixture>(Shared = SharedType.PerTestSession)]
 public class RejectedMediatorClockNotificationTests
 {
     private static readonly string ChannelCategory = typeof(OutboxNotificationChannel).FullName!;
@@ -25,7 +26,7 @@ public class RejectedMediatorClockNotificationTests
         _logs = fixture.Logs;
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_second_mediator_with_another_clock_is_rejected_should_keep_warning_on_the_first_clock()
     {
         //Arrange
@@ -45,7 +46,7 @@ public class RejectedMediatorClockNotificationTests
         await ClearFailingMessageAsync(first, "n2", orders, firstClock);
 
         //Act
-        Assert.Throws<ConfigurationException>(() => MediatorOver(producerRegistry, notifications, secondClock));
+        await Assert.That(() => MediatorOver(producerRegistry, notifications, secondClock)).ThrowsExactly<ConfigurationException>();
         secondClock.Advance(TimeSpan.FromSeconds(60));
         await ClearFailingMessageAsync(first, "n3", orders, firstClock);
         firstClock.Advance(TimeSpan.FromSeconds(60));
@@ -55,12 +56,10 @@ public class RejectedMediatorClockNotificationTests
         var warnings = _logs.Entries
             .Where(entry => entry.Category == ChannelCategory && entry.LogLevel == LogLevel.Warning)
             .Select(entry => entry.Message);
-        Assert.Equal(
-            [
+        await Assert.That(warnings).IsEquivalentTo([
                 "Outbox notification channel for topic 'orders' and type '' is full; notifications dropped so far: 1",
                 "Outbox notification channel for topic 'orders' and type '' is full; notifications dropped so far: 3"
-            ],
-            warnings);
+            ], CollectionOrdering.Matching);
     }
 
     private static OutboxProducerMediator<Message, CommittableTransaction> MediatorOver(
