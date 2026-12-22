@@ -366,6 +366,10 @@ namespace Paramore.Brighter
         /// <param name="args">Additional parameters required for search, if any</param>
         /// <param name="cancellationToken">The Cancellation Token</param>
         /// <returns>A list of dispatched messages</returns>
+        /// <remarks>
+        /// A row that cannot be read is logged and skipped, and the page is filled from the rows after it. The next page
+        /// can then repeat some of the messages in this one.
+        /// </remarks>
         public async Task<IEnumerable<Message>> DispatchedMessagesAsync(
             TimeSpan dispatchedSince,
             RequestContext? requestContext,
@@ -388,10 +392,10 @@ namespace Paramore.Brighter
 
             try
             {
-                var result = await ReadFromStoreAsync(
-                    connection =>
-                        CreatePagedDispatchedCommand(connection, dispatchedSince, pageSize, pageNumber, outboxTimeout),
-                    dr => MapListFunctionAsync(dr, cancellationToken), cancellationToken);
+                var result = await ReadReadablePageAsync(
+                    (connection, page) =>
+                        CreatePagedDispatchedCommand(connection, dispatchedSince, pageSize, page, outboxTimeout),
+                    pageSize, pageNumber, cancellationToken);
 
                 span?.AddTag("db.response.returned_rows", result.Count());
                 return result;
@@ -434,6 +438,10 @@ namespace Paramore.Brighter
         /// <param name="outBoxTimeout"></param>
         /// <param name="args">Additional parameters required for search, if any</param>
         /// <returns>A list of dispatched messages</returns>
+        /// <remarks>
+        /// A row that cannot be read is logged and skipped, and the page is filled from the rows after it. The next page
+        /// can then repeat some of the messages in this one.
+        /// </remarks>
         public IEnumerable<Message> DispatchedMessages(
             TimeSpan dispatchedSince,
             RequestContext? requestContext,
@@ -455,10 +463,10 @@ namespace Paramore.Brighter
 
             try
             {
-                var result = ReadFromStore(
-                    connection =>
-                        CreatePagedDispatchedCommand(connection, dispatchedSince, pageSize, pageNumber, outBoxTimeout),
-                    MapListFunction);
+                var result = ReadReadablePage(
+                    (connection, page) =>
+                        CreatePagedDispatchedCommand(connection, dispatchedSince, pageSize, page, outBoxTimeout),
+                    pageSize, pageNumber);
 
                 span?.AddTag("db.response.returned_rows", result.Count());
                 return result;
@@ -479,6 +487,10 @@ namespace Paramore.Brighter
         /// <param name="outBoxTimeout">How long to wait for the message before timing out</param>
         /// <param name="args">Additional parameters required for search, if any</param>
         /// <returns>A list of dispatched messages</returns>
+        /// <remarks>
+        /// A row that cannot be read is logged and skipped, and the page is filled from the rows after it. The next page
+        /// can then repeat some of the messages in this one.
+        /// </remarks>
         public IEnumerable<Message> DispatchedMessages(
             int hoursDispatchedSince,
             RequestContext? requestContext,
@@ -500,11 +512,11 @@ namespace Paramore.Brighter
 
             try
             {
-                var result = ReadFromStore(
-                    connection =>
+                var result = ReadReadablePage(
+                    (connection, page) =>
                         CreatePagedDispatchedCommand(connection, TimeSpan.FromHours(hoursDispatchedSince), pageSize,
-                            pageNumber, outBoxTimeout),
-                    MapListFunction);
+                            page, outBoxTimeout),
+                    pageSize, pageNumber);
 
                 span?.AddTag("db.response.returned_rows", result.Count());
                 return result;
@@ -937,6 +949,10 @@ namespace Paramore.Brighter
         /// <param name="trippedTopics">Collection of tripped topics</param>
         /// <param name="args">Additional parameters required for search, if any</param>
         /// <returns>Outstanding Messages</returns>
+        /// <remarks>
+        /// A row that cannot be read is logged and skipped, and the page is filled from the rows after it. The next page
+        /// can then repeat some of the messages in this one.
+        /// </remarks>
         /// <exception cref="NotSupportedException">
         /// <paramref name="args"/> carries <see cref="OutboxMaxAges.ExcludeExpiredArgsKey"/> or
         /// <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/>, and the outbox queries do not implement
@@ -976,9 +992,9 @@ namespace Paramore.Brighter
 
             try
             {
-                var result = ReadFromStore(
-                    connection => CreatePagedOutstandingCommand(connection, dispatchedSince, pageSize, pageNumber, trippedTopics ?? [], commandTimeout, expiryBounds),
-                    MapListFunction);
+                var result = ReadReadablePage(
+                    (connection, page) => CreatePagedOutstandingCommand(connection, dispatchedSince, pageSize, page, trippedTopics ?? [], commandTimeout, expiryBounds),
+                    pageSize, pageNumber);
 
                 span?.AddTag("db.response.returned_rows", result.Count());
                 return result;
@@ -1000,6 +1016,10 @@ namespace Paramore.Brighter
         /// <param name="args">Additional parameters required for search, if any</param>
         /// <param name="cancellationToken">Async Cancellation Token</param>
         /// <returns>Outstanding Messages</returns>
+        /// <remarks>
+        /// A row that cannot be read is logged and skipped, and the page is filled from the rows after it. The next page
+        /// can then repeat some of the messages in this one.
+        /// </remarks>
         /// <exception cref="NotSupportedException">
         /// <paramref name="args"/> carries <see cref="OutboxMaxAges.ExcludeExpiredArgsKey"/> or
         /// <see cref="OutboxMaxAges.OnlyExpiredArgsKey"/>, and the outbox queries do not implement
@@ -1040,9 +1060,9 @@ namespace Paramore.Brighter
 
             try
             {
-                var result = await ReadFromStoreAsync(
-                    connection => CreatePagedOutstandingCommand(connection, dispatchedSince, pageSize, pageNumber, trippedTopics ?? [], commandTimeout, expiryBounds),
-                    dr => MapListFunctionAsync(dr, cancellationToken), cancellationToken);
+                var result = await ReadReadablePageAsync(
+                    (connection, page) => CreatePagedOutstandingCommand(connection, dispatchedSince, pageSize, page, trippedTopics ?? [], commandTimeout, expiryBounds),
+                    pageSize, pageNumber, cancellationToken);
 
                 span?.AddTag("db.response.returned_rows", result.Count());
                 return result;
@@ -1789,9 +1809,56 @@ namespace Paramore.Brighter
 
             return new Message();}
 
+        // Unreadable rows take up places in a page, so a page that has any is filled from the rows after it. Otherwise
+        // enough of them would hide every readable message behind them.
+        private IEnumerable<Message> ReadReadablePage(
+            Func<DbConnection, int, DbCommand> createPageCommand, int pageSize, int pageNumber)
+        {
+            var rows = ReadRows(pageNumber);
+            var messages = rows.ToList();
+            while (HasRoomForMoreRows(messages, rows, pageSize))
+            {
+                rows = ReadRows(++pageNumber);
+                FillPage(messages, rows, pageSize);
+            }
+
+            return messages;
+
+            IEnumerable<Message> ReadRows(int page) =>
+                ReadFromStore(connection => createPageCommand(connection, page), MapListFunction);
+        }
+
+        private async Task<IEnumerable<Message>> ReadReadablePageAsync(
+            Func<DbConnection, int, DbCommand> createPageCommand, int pageSize, int pageNumber, CancellationToken cancellationToken)
+        {
+            var rows = await ReadRowsAsync(pageNumber).ConfigureAwait(ContinueOnCapturedContext);
+            var messages = rows.ToList();
+            while (HasRoomForMoreRows(messages, rows, pageSize))
+            {
+                rows = await ReadRowsAsync(++pageNumber).ConfigureAwait(ContinueOnCapturedContext);
+                FillPage(messages, rows, pageSize);
+            }
+
+            return messages;
+
+            Task<IEnumerable<Message>> ReadRowsAsync(int page) =>
+                ReadFromStoreAsync(connection => createPageCommand(connection, page),
+                    dr => MapListFunctionAsync(dr, cancellationToken), cancellationToken);
+        }
+
+        private static bool HasRoomForMoreRows(List<Message> messages, IEnumerable<Message> lastRows, int pageSize) =>
+            messages.Count < pageSize && lastRows is MappedRows rows && rows.Count + rows.UnreadableCount == pageSize;
+
+        // A message that arrives between two reads moves the rows along, so a row can be read twice.
+        private static void FillPage(List<Message> messages, IEnumerable<Message> rows, int pageSize)
+        {
+            var alreadyInPage = new HashSet<Id>(messages.Select(message => message.Id));
+            messages.AddRange(rows.Where(row => !alreadyInPage.Contains(row.Id)).Take(pageSize - messages.Count));
+        }
+
         protected virtual IEnumerable<Message> MapListFunction(DbDataReader dr)
         {
-            var messages = new List<Message>();
+            var messages = new MappedRows();
             try
             {
                 while (dr.Read())
@@ -1803,6 +1870,7 @@ namespace Paramore.Brighter
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
                         Log.FailedToMapOutboxMessage(logger, ex, TryGetMessageIdForLogging(dr), DatabaseConfiguration.OutBoxTableName);
+                        messages.UnreadableCount++;
                     }
                 }
             }
@@ -1817,7 +1885,7 @@ namespace Paramore.Brighter
         protected virtual async Task<IEnumerable<Message>> MapListFunctionAsync(DbDataReader dr,
             CancellationToken cancellationToken)
         {
-            var messages = new List<Message>();
+            var messages = new MappedRows();
             try
             {
                 while (await dr.ReadAsync(cancellationToken).ConfigureAwait(ContinueOnCapturedContext))
@@ -1829,6 +1897,7 @@ namespace Paramore.Brighter
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
                         Log.FailedToMapOutboxMessage(logger, ex, TryGetMessageIdForLogging(dr), DatabaseConfiguration.OutBoxTableName);
+                        messages.UnreadableCount++;
                     }
                 }
             }
@@ -2339,6 +2408,11 @@ namespace Paramore.Brighter
             
             var workflowId = dr.GetString(ordinal);
             return string.IsNullOrEmpty(workflowId) ? null : new Id(workflowId);
+        }
+
+        private sealed class MappedRows : List<Message>
+        {
+            public int UnreadableCount { get; set; }
         }
 
         private static partial class Log
