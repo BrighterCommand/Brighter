@@ -187,7 +187,11 @@ public partial class InMemoryOutboxCircuitBreaker : IAmAnOutboxCircuitBreaker
         var entry = new TripEntry(cooldownCount, _timeProvider.GetTimestamp());
 
         _trippedTopics.AddOrUpdate(topic,
-            addValueFactory: _ => entry,
+            addValueFactory: _ =>
+            {
+                isReTrip = false;
+                return entry;
+            },
             updateValueFactory: (_, _) =>
             {
                 isReTrip = true;
