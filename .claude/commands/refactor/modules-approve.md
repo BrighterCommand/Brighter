@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/:*), Bash(git rev-parse:*), Bash(test:*), Bash(shasum:*), Bash(sha256sum:*), Bash(tail:*), Bash(echo:*), Bash(date:*), Bash(grep:*), Read, Write, Grep, Glob, Agent, AskUserQuestion, Skill
+allowed-tools: Bash(dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/:*), Bash(git rev-parse:*), Bash(git status:*), Bash(git add:*), Bash(git commit:*), Bash(test:*), Bash(shasum:*), Bash(sha256sum:*), Bash(tail:*), Bash(echo:*), Bash(date:*), Bash(grep:*), Read, Write, Grep, Glob, Agent, AskUserQuestion, Skill
 description: Approve a modules evaluation and write the requirements it gates
 ---
 
@@ -76,7 +76,7 @@ The sub-flow instructions:
 4. Questions pass. For each command in table order, run it through the Skill tool (its name without the leading `/`), with arguments `questions`, the common arguments, and `--answer {key}={value}` for every answer kept from the commands before it. Keep every `answer:` line it prints, in order.
 5. Actions pass. For each command in table order, run it with `actions`, the common arguments, and `--answer {key}={value}` for every kept answer.
 6. After each run in steps 4 and 5, the command has completed only when the last protocol line it printed is `sub-flow-done: {command} {pass}`. Otherwise print the sub-flow-failed message for that pass and stop. Write no marker.
-7. Append the provenance line to `steps[{step}].marker`, and print the step-approved message.
+7. Commit what is approved, then append the provenance line to `steps[{step}].marker`, and print the step-approved message. The approved files are the paths in `{approved}` (see the provenance line); a name with no `/` is in `{spec}`. Skip the commit when `git rev-parse --verify --quiet HEAD` fails. Otherwise run `git status --porcelain --untracked-files=all -- {approved files}`. When it lists nothing, the files are committed. When it lists any, show `git status --porcelain --untracked-files=all` in full with the approved files marked, and ask the user with `AskUserQuestion`: commit the approved files; commit them and the other changes listed; or cancel. To commit, `git add` each file by name, never a directory, and run `git commit -m "docs: approve {step} of {spec}"`. On cancel, or if the commit fails, print `Not approved: {step}'s files are not committed.` (with the commit's error, if any) and stop. Write no marker. Hand-written files are committed the same way: what matters is that the commit the provenance line names holds them.
 <!-- routing-text:sub-flow-instructions:end -->
 
 The provenance commands:
