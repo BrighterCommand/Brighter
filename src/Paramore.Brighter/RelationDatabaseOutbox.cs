@@ -1792,12 +1792,24 @@ namespace Paramore.Brighter
         protected virtual IEnumerable<Message> MapListFunction(DbDataReader dr)
         {
             var messages = new List<Message>();
-            while (dr.Read())
+            try
             {
-                messages.Add(MapAMessage(dr));
+                while (dr.Read())
+                {
+                    try
+                    {
+                        messages.Add(MapAMessage(dr));
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        Log.FailedToMapOutboxMessage(logger, ex, TryGetMessageIdForLogging(dr), DatabaseConfiguration.OutBoxTableName);
+                    }
+                }
             }
-
-            dr.Close();
+            finally
+            {
+                dr.Close();
+            }
 
             return messages;
         }
@@ -1805,20 +1817,46 @@ namespace Paramore.Brighter
         protected virtual async Task<IEnumerable<Message>> MapListFunctionAsync(DbDataReader dr,
             CancellationToken cancellationToken)
         {
-            
             var messages = new List<Message>();
-            while (await dr.ReadAsync(cancellationToken).ConfigureAwait(ContinueOnCapturedContext))
+            try
             {
-                messages.Add(MapAMessage(dr));
+                while (await dr.ReadAsync(cancellationToken).ConfigureAwait(ContinueOnCapturedContext))
+                {
+                    try
+                    {
+                        messages.Add(MapAMessage(dr));
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        Log.FailedToMapOutboxMessage(logger, ex, TryGetMessageIdForLogging(dr), DatabaseConfiguration.OutBoxTableName);
+                    }
+                }
             }
-            
+            finally
+            {
 #if NETSTANDARD2_0
-            dr.Close();
+                dr.Close();
 #else
-            await dr.CloseAsync().ConfigureAwait(ContinueOnCapturedContext);
+                await dr.CloseAsync().ConfigureAwait(ContinueOnCapturedContext);
 #endif
+            }
 
             return messages;
+        }
+
+        private string TryGetMessageIdForLogging(DbDataReader dr)
+        {
+            try
+            {
+                if (TryGetOrdinal(dr, MessageIdColumnName, out var ordinal) && !dr.IsDBNull(ordinal))
+                    return dr.GetString(ordinal);
+            }
+            catch
+            {
+                // Ignore secondary failures while extracting diagnostic context from an unreadable row.
+            }
+
+            return "<unknown>";
         }
 
         protected virtual int MapOutstandingCount(DbDataReader dr)
@@ -2307,6 +2345,9 @@ namespace Paramore.Brighter
         {
             [LoggerMessage(LogLevel.Warning, "A duplicate was detected in the batch")]
             public static partial void DuplicateDetectedInBatch(ILogger logger);
+
+            [LoggerMessage(LogLevel.Error, "Failed to map outbox message {MessageId} from table {OutboxTableName}; skipping unreadable row")]
+            public static partial void FailedToMapOutboxMessage(ILogger logger, Exception exception, string messageId, string outboxTableName);
         }
     }
 }
