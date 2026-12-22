@@ -79,7 +79,7 @@ public class SqliteUnreadableOutboxRowTests : IAsyncLifetime
         await outbox.AddAsync([bad, good1, good2], _context);
         await ExecuteUpdateAsync($"UPDATE {_configuration.OutBoxTableName} SET MessageType = 'MT_FUTURE' WHERE MessageId = $id", bad.Id.Value);
 
-        var expectedIds = new[] { good1.Id, good2.Id };
+        var expectedIds = new[] { good1.Id, good2.Id }.OrderBy(id => id.Value).ToArray();
 
         // Act
         var outstandingSync = outbox.OutstandingMessages(TimeSpan.Zero, _context, pageSize: 10).Select(m => m.Id).ToArray();
