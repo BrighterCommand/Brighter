@@ -71,8 +71,8 @@
     <PackageVersion Include="Hangfire.NetCore" Version="1.8.25" />
     <PackageVersion Include="JustSaying" Version="8.1.1" />
     <PackageVersion Include="JustSaying.Extensions.DependencyInjection.Microsoft" Version="8.1.1" />
-    <PackageVersion Include="MassTransit" Version="9.3.0" />
-    <PackageVersion Include="MassTransit.AmazonSQS" Version="9.3.0" />
+    <PackageVersion Include="MassTransit" Version="9.3.1" />
+    <PackageVersion Include="MassTransit.AmazonSQS" Version="9.3.1" />
     <PackageVersion Include="MassTransit.Extensions.DependencyInjection" Version="7.3.1" />
     <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
