@@ -11,7 +11,7 @@ Issue (the active bug's number is read in Step 1): !`ls -1 bugfixes/*/.issue-num
 
 ## Your Task
 
-**Workflow**: Issue → Triage → Confirm (✋ gate) → Test-first (✋ gate) → Fix → **Verify**
+**Workflow**: Issue → Triage → Confirm (✋ gate) → Test-first and fix (✋ gate) → **Verify**
 
 Final step: prove the fix holds and broke nothing, then capture the confirmed root cause in the
 commit/PR.
@@ -79,8 +79,14 @@ commit — keep them distinct.
 Suggested PR body should include: the symptom, the **confirmed root cause** and its evidence, the
 scope (including any additional defects), and `Fixes #{issue-number}`.
 
-Ask the user (via `AskUserQuestion`) whether to commit / open the PR now, or review first. Do not
-push or open a PR without the user's go-ahead.
+**What the commit holds.** The fix, its regression test(s), and the bug's record:
+`bugfixes/{current-bug}/` (`bugfix.md`, `.issue-number`, `.confirm-approved`). The record is
+tracked, so the diagnosis and its evidence travel with the fix. `bugfixes/.current-bug` is local
+and never committed.
+
+Ask the user (via `AskUserQuestion`) whether to commit / open the PR now, or review first. In the
+question, list what the commit will hold, naming `bugfixes/{current-bug}/`, so the user can leave
+the record out. Include it unless they do. Do not push or open a PR without the user's go-ahead.
 
 ### Step 5: Done
 

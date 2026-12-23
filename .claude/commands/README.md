@@ -115,7 +115,7 @@ Skills are invoked using slash commands in Claude Code:
 
 ### 4. Bugfix - Diagnosis-First Bug Workflow
 
-**Commands**: `/bugfix:triage`, `/bugfix:confirm`, `/bugfix:test`, `/bugfix:fix`, `/bugfix:verify` (plus `/bugfix:status`, `/bugfix:switch`)
+**Commands**: `/bugfix:triage`, `/bugfix:confirm`, `/bugfix:test`, `/bugfix:verify` (plus `/bugfix:status`, `/bugfix:switch`)
 
 **Purpose**: A lightweight, diagnosis-first workflow for fixing bugs. It is `/tdd:test-first` wrapped with an explicit **Confirm** gate up front — because a bug's root cause is a hypothesis until proven.
 
@@ -127,16 +127,14 @@ Skills are invoked using slash commands in Claude Code:
 **Workflow**:
 1. **Triage** (`/bugfix:triage [issue|description]`) - Restate the symptom, locate the code, form a root-cause hypothesis (any suggested fix is UNVERIFIED)
 2. ✋ **Confirm** (`/bugfix:confirm`) - Prove the hypothesis by code-trace and/or red repro before any fix; surfaces scope changes / extra defects
-3. ✋ **Test-first** (`/bugfix:test`) - Delegates to `/tdd:test-first` for the failing regression test
-4. **Fix** (`/bugfix:fix`) - Minimal change to green, scoped to the confirmed cause
-5. **Verify** (`/bugfix:verify`) - Run the suite; capture the root cause and `Fixes #N` in the commit/PR
+3. ✋ **Test-first and fix** (`/bugfix:test`) - Delegates to `/tdd:test-first` for the failing regression test, then the minimal change to green, scoped to the confirmed cause
+4. **Verify** (`/bugfix:verify`) - Run the suite; capture the root cause and `Fixes #N` in the commit/PR
 
 **Example**:
 ```bash
 /bugfix:triage 4054     # ASB SessionId case-sensitivity
 /bugfix:confirm         # proves CamelCase round-trip cause; finds a 2nd defect
-/bugfix:test            # red regression test (via /tdd:test-first)
-/bugfix:fix             # minimal fix scoped to the confirmed cause
+/bugfix:test            # red regression test (via /tdd:test-first), approved, then the minimal fix
 /bugfix:verify          # suite green; fix: commit with Fixes #4054
 ```
 
@@ -171,7 +169,7 @@ Skills are invoked using slash commands in Claude Code:
 - **`/refactor:tidy-first`** - Safe refactoring workflow
 - **`/refactor:smells`** - Opt-in code smell review of completed work; schedules refactorings
 - **`/refactor:tidy-comments`** - Brings comments into line with the comment rules; schedules refactorings a comment side-stepped
-- **`/bugfix:*`** - Diagnosis-first bug workflow (Triage → Confirm → Test-first → Fix → Verify)
+- **`/bugfix:*`** - Diagnosis-first bug workflow (Triage → Confirm → Test-first and fix → Verify)
 - **`/refactor:modules-*`** - Measured module-boundary refactoring flow (Survey → Suggest → Evaluate → Approve → Design → Tasks → Check)
 
 ### Documentation Skills
@@ -185,6 +183,7 @@ Skills are invoked using slash commands in Claude Code:
 - **`/spec:status`** - Show spec status
 - **`/spec:approve`** - Approve phases
 - **`/spec:review`** - Review phases
+- **`/spec:revise`** - Work a review's findings, then check the edit for contradictions
 - **`/spec:route`** - Change or repair the current spec's route
 
 📖 **Documentation**: [.claude/commands/spec/README.md](spec/README.md)
@@ -203,7 +202,7 @@ Do you need to document an architectural decision?
 Are you fixing a bug?
 ├─ Yes ↓
 │   └─ Is the root cause already proven/obvious?
-│       ├─ No  → /bugfix:triage  (Triage → Confirm gate → Test-first → Fix → Verify)
+│       ├─ No  → /bugfix:triage  (Triage → Confirm gate → Test-first and fix → Verify)
 │       └─ Yes → /tdd:test-first <behavior>  (cause is clear; just need the test)
 └─ No ↓
 
