@@ -260,7 +260,7 @@ public void TripTopic(RoutingKey topic)
     var cooldownCount = _outboxCircuitBreakerOptions.CooldownCount;
 
     _trippedTopics.AddOrUpdate(topic,
-        addValueFactory: _ => cooldownCount,
+        addValueFactory: _ => { isReTrip = false; return cooldownCount; },
         updateValueFactory: (_, _) => { isReTrip = true; return cooldownCount; });
 
     var operation = isReTrip ? CircuitBreakerSpanOperation.ReTrip : CircuitBreakerSpanOperation.Trip;
