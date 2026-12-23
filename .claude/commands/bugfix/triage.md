@@ -11,7 +11,7 @@ Current branch: !`git branch --show-current`
 
 ## Your Task
 
-**Workflow**: Issue → **Triage** → Confirm (✋ gate) → Test-first (✋ gate) → Fix → Verify
+**Workflow**: Issue → **Triage** → Confirm (✋ gate) → Test-first and fix (✋ gate) → Verify
 
 This is the **first** step of the lightweight `/bugfix` workflow. Its job is to record the
 *symptom*, *locate the suspect code*, and *form a root-cause hypothesis* — **without** fixing
@@ -24,6 +24,13 @@ read-only by nature — it returns text. `Plan` has no file-editing tool and no 
 so it cannot write `bugfix.md` or prompt the user. The sub-agent RETURNS the triage body as text;
 the **main agent** owns all user interaction and bookkeeping (directory setup, `gh`, branch,
 writing the file). See `.claude/commands/bugfix/README.md` → "Sub-agents & model policy".
+
+**The hand-off is required, however small the bug looks.** The user asked for it: the hypothesis comes
+from a reader with no view of the cause yet, which cannot edit code while it looks. So do not read
+the suspect code, trace it or form your own hypothesis before the sub-agent returns; that is the
+work being handed off. A general preference for doing small tasks yourself does not apply here.
+If the `Agent` tool or the `Plan` type is unavailable, say so and ask the user whether to go on
+without it. Never skip it silently.
 
 ### Step 1: Setup Bug Directory
 
@@ -103,7 +110,7 @@ _(left blank — filled by /bugfix:confirm)_
 _(left blank — filled by /bugfix:test)_
 
 ## Fix
-_(left blank — filled by /bugfix:fix)_
+_(left blank — filled by /bugfix:test)_
 ```
 
 ### Step 4: Validate and Write
