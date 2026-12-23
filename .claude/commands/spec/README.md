@@ -311,10 +311,25 @@ Shows requirements.md with checklist.
 ```
 Shows only ADR 0043 with detailed checklist.
 
-**Working the findings:** fix *issues*, not lines. Name the concept each finding is about, edit
-every place the document (or the ADR set) states it, re-sweep the old wording, and run a quick
-contradiction-only sub-agent check of the diff before committing. See Step 8 of
-[`review.md`](review.md).
+**Working the findings:** see `/spec:revise` below.
+
+---
+
+### `/spec:revise [phase] [finding numbers]`
+
+Works the findings of a `requirements`, `design` or `tasks` review: it fixes *issues*, not lines.
+It names the concept each finding is about, edits every place the document (or the ADR set)
+states it, re-sweeps the old wording, and runs a contradiction-only sub-agent check of the diff,
+fixing anything scored 50 or more, before committing. Then run `/spec:review {phase}` again, or
+`/spec:approve {phase}` when the findings are settled.
+
+It is a tool, not a route step: no marker records it. You may edit by hand instead, and run
+`/spec:revise` afterwards to sweep and check those edits. See [`revise.md`](revise.md).
+
+```bash
+/spec:revise requirements        # every finding at or above the review's threshold
+/spec:revise design 2 5          # findings 2 and 5 of the design review
+```
 
 ---
 
@@ -830,7 +845,7 @@ The `bugfix` flow exists only as a test fixture, to exercise a flow-specific kin
 
 - **Location.** Today a bug's state lives in `bugfixes/{NNNN-slug}/` with `bugfixes/.current-bug`. The fixture places it in a spec directory under the resolver's one root.
 - **Gating.** Today `/bugfix:test` is always gated and never reads the gear. Through `/spec:implement`, a bug fix's TEST tasks would follow the gear, so they could run in `review-after`.
-- **Commands.** `/bugfix:test` and `/bugfix:fix` would be replaced by `/spec:implement` running the TEST and FIX tasks, and `/bugfix:verify` by the VERIFY task.
+- **Commands.** `/bugfix:test` would be replaced by `/spec:implement` running the TEST and FIX tasks, and `/bugfix:verify` by the VERIFY task.
 - **Gate output.** Today `/bugfix:confirm` writes no `tasks.md`; the fixture's slip assumes a confirm that does. A migrated confirm would write one TEST task per confirmed defect (including any extra defects in the diagnosis's scope notes), a FIX task, and a VERIFY task that runs the suite and records the root cause and `Fixes #N` for the commit and PR. Verify becomes a task because the slip ends at the hand-off.
 
 ### The route model
@@ -1035,7 +1050,7 @@ Every approver (`/spec:approve`, a gate, or a flow's own marker-writing command)
 4. Questions pass. For each command in table order, run it through the Skill tool (its name without the leading `/`), with arguments `questions`, the common arguments, and `--answer {key}={value}` for every answer kept from the commands before it. Keep every `answer:` line it prints, in order.
 5. Actions pass. For each command in table order, run it with `actions`, the common arguments, and `--answer {key}={value}` for every kept answer.
 6. After each run in steps 4 and 5, the command has completed only when the last protocol line it printed is `sub-flow-done: {command} {pass}`. Otherwise print the sub-flow-failed message for that pass and stop. Write no marker.
-7. Append the provenance line to `steps[{step}].marker`, and print the step-approved message.
+7. Commit what is approved, then append the provenance line to `steps[{step}].marker`, and print the step-approved message. The approved files are the paths in `{approved}` (see the provenance line); a name with no `/` is in `{spec}`. Skip the commit when `git rev-parse --verify --quiet HEAD` fails. Otherwise run `git status --porcelain --untracked-files=all -- {approved files}`. When it lists nothing, the files are committed. When it lists any, show `git status --porcelain --untracked-files=all` in full with the approved files marked, and ask the user with `AskUserQuestion`: commit the approved files; commit them and the other changes listed; or cancel. To commit, `git add` each file by name, never a directory, and run `git commit -m "docs: approve {step} of {spec}"`. On cancel, or if the commit fails, print `Not approved: {step}'s files are not committed.` (with the commit's error, if any) and stop. Write no marker. Hand-written files are committed the same way: what matters is that the commit the provenance line names holds them.
 <!-- routing-text:sub-flow-instructions:end -->
 
 Then `/spec:approve` runs the closing instructions, and a gate runs them at the last step of its ladder. With an empty sub-flow, any selector words are ignored.

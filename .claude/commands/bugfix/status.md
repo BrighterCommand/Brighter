@@ -8,7 +8,7 @@ argument-hint: (no arguments)
 
 Bug tracking directory: bugfixes/
 
-**Workflow**: Issue → Triage → Confirm (✋ gate) → Test-first (✋ gate) → Fix → Verify
+**Workflow**: Issue → Triage → Confirm (✋ gate) → Test-first and fix (✋ gate) → Verify
 
 ## Your Task
 
@@ -59,6 +59,7 @@ Active bug: bugfixes/{current-bug}/ (marked with *)
 ```
 Phases:  Triaged → Confirmed → Tested → Fixed → Verified
 Gate:    ✋ Confirm gate (.confirm-approved) must pass before Test-first
+Next:    Confirmed or Tested → /bugfix:test (Tested resumes at GREEN); Fixed → /bugfix:verify
 * Active bug
 ```
 
