@@ -37,6 +37,12 @@ internal sealed class InMemoryScheduledTimer : ITimer
     private Action? _pendingCallback;
     private int _fired;
 
+    /// <summary>
+    /// Creates a timer that does not fire until <see cref="Start"/> or <see cref="Change"/> gives it a due time.
+    /// </summary>
+    /// <param name="timeProvider">Creates the underlying timer, so tests can control time.</param>
+    /// <param name="callback">The callback to run when the timer fires. It never runs while the timer is being changed.</param>
+    /// <param name="state">The value passed to <paramref name="callback"/>.</param>
     public InMemoryScheduledTimer(TimeProvider timeProvider, TimerCallback callback, object state)
     {
         _callback = callback;
@@ -65,6 +71,9 @@ internal sealed class InMemoryScheduledTimer : ITimer
     /// lands while a non-zero due time is being applied: the callback for that fire still runs at the
     /// original time, so the caller must not be told the job was moved.
     /// </summary>
+    /// <param name="dueTime">How long to wait before the timer fires. <see cref="TimeSpan.Zero"/> fires it now.</param>
+    /// <param name="period">The time between later fires, or <see cref="Timeout.InfiniteTimeSpan"/> to fire only once.</param>
+    /// <returns><c>true</c> if the timer will fire at the new time; <c>false</c> if it has already fired or been disposed.</returns>
     public bool Change(TimeSpan dueTime, TimeSpan period)
     {
         try
