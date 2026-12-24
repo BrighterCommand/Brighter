@@ -73,6 +73,18 @@ public class AzureServiceBusPublication : Publication
     /// </summary>
     /// <value><see langword="true"/> to use a queue; otherwise, <see langword="false"/>. Defaults to <see langword="false"/>.</value>
     public bool UseServiceBusQueue { get; set; } = false;
+
+    /// <summary>
+    /// Gets or sets whether a binary message body, such as a compressed or encrypted payload, is sent as its original bytes.
+    /// </summary>
+    /// <value><see langword="true"/> to send the original bytes; <see langword="false"/> to send them as base64 text. Defaults to <see langword="false"/>.</value>
+    /// <remarks>
+    /// A body is binary when its <see cref="MessageBody.CharacterEncoding"/> is <see cref="CharacterEncoding.Raw"/> or
+    /// <see cref="CharacterEncoding.Base64"/>. Brighter consumers do not decode base64 text, so set this to
+    /// <see langword="true"/> when publishing payloads that a Brighter consumer decompresses or decrypts.
+    /// Leave it <see langword="false"/> while any consumer decodes the base64 text itself.
+    /// </remarks>
+    public bool SendBinaryBodyAsBytes { get; set; } = false;
 }
 
 /// <summary>

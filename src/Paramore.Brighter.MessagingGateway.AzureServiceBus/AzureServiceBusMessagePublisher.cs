@@ -65,9 +65,8 @@ public class AzureServiceBusMessagePublisher
         Dictionary<string, string>? attributes = null;
         var mapping = publication?.WireMapping;
         var message = mapping?.Write(source, out attributes) ?? source;
-        var wire = requeue
-            ? new ServiceBusMessage(new BinaryData(message.Body.Memory))
-            : new ServiceBusMessage(message.Body.Value);
+        var sendBinaryAsBytes = requeue || publication?.SendBinaryBodyAsBytes == true;
+        var wire = new ServiceBusMessage(ToWireBody(message.Body, sendBinaryAsBytes));
         if (!requeue && publication?.TimeToLive is { } timeToLive)
             wire.TimeToLive = timeToLive;
 
@@ -82,6 +81,14 @@ public class AzureServiceBusMessagePublisher
         return publication?.MapToWire is { } map
             ? map(source, wire) ?? throw new WireMappingException("MapToWire returned a null Service Bus message.")
             : wire;
+    }
+
+    private static BinaryData ToWireBody(MessageBody body, bool sendBinaryAsBytes)
+    {
+        var isBinary = body.CharacterEncoding is CharacterEncoding.Raw or CharacterEncoding.Base64;
+        return isBinary && !sendBinaryAsBytes
+            ? new BinaryData(body.Value)
+            : new BinaryData(body.Memory);
     }
 
     private static void AddBrighterHeaders(Message message, ServiceBusMessage azureServiceBusMessage)

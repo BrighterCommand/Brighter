@@ -254,7 +254,7 @@ public abstract partial class AzureServiceBusMessageProducer : IAmAMessageProduc
 
         try
         {
-            Log.PublishingMessage(Logger, message.Header.Topic, delay, message.Body.Value, message.Id.Value);
+            LogPublishing(message, delay);
 
             BrighterTracer.WriteProducerEvent(Span, "azure_service_bus", message, _options);
             var azureServiceBusMessage = AzureServiceBusMessagePublisher.ConvertToServiceBusMessage(message, _publication);
@@ -268,13 +268,26 @@ public abstract partial class AzureServiceBusMessageProducer : IAmAMessageProduc
                 await serviceBusSenderWrapper.ScheduleMessageAsync(azureServiceBusMessage, dateTimeOffset, cancellationToken);
             }
 
-            Log.PublishedMessage(Logger, message.Header.Topic, delay, message.Body.Value, message.Id.Value);
+            LogPublished(message, delay);
         }
         catch (Exception e) when (e is not WireMappingException)
         {
             Log.FailedToPublishMessage(Logger, e, message.Header.Topic, message.Id.Value);
             throw new ChannelFailureException("Error talking to the broker, see inner exception for details", e);
         }
+    }
+
+    //Body.Value decodes the whole body to a string, so only ask for it when the entry will be written
+    private void LogPublishing(Message message, TimeSpan? delay)
+    {
+        if (Logger.IsEnabled(LogLevel.Debug))
+            Log.PublishingMessage(Logger, message.Header.Topic, delay, message.Body.Value, message.Id.Value);
+    }
+
+    private void LogPublished(Message message, TimeSpan? delay)
+    {
+        if (Logger.IsEnabled(LogLevel.Debug))
+            Log.PublishedMessage(Logger, message.Header.Topic, delay, message.Body.Value, message.Id.Value);
     }
 
     private async Task<IServiceBusSenderWrapper> GetSenderAsync(string topic)
