@@ -928,6 +928,17 @@ namespace Paramore.Brighter
             if (Interlocked.CompareExchange(ref _outstandingCheckInFlight, 1, 0) != 0)
                 return;
 
+            //Another caller can have queued and finished a whole check between our read of the time of the last check
+            //and our claim. Read it again now that we hold the claim (only the holder writes it): if the check is no
+            //longer due, give the claim back, so we neither queue a second check within the interval nor move the
+            //time of the last check backwards
+            if (now - _lastOutStandingMessageCheckAt < _maxOutStandingCheckInterval)
+            {
+                Interlocked.Exchange(ref _outstandingCheckInFlight, 0);
+                Log.CheckNotReadyToRunYet(s_logger);
+                return;
+            }
+
             //Record the time now, not when the queued check starts, so a burst of posts within the interval
             //queues one check
             _lastOutStandingMessageCheckAt = now;
