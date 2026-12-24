@@ -86,23 +86,36 @@ public abstract partial class AzureServiceBusConsumer : IAmAMessageConsumerSync,
     /// </summary>
     public void Dispose()
     {
-        ServiceBusReceiver?.Close();
-        if (_ownsRequeueScheduler) (_requeueScheduler as IDisposable)?.Dispose();
-        GC.SuppressFinalize(this);
+        try
+        {
+            ServiceBusReceiver?.Close();
+        }
+        finally
+        {
+            if (_ownsRequeueScheduler) (_requeueScheduler as IDisposable)?.Dispose();
+            GC.SuppressFinalize(this);
+        }
     }
         
     public async ValueTask DisposeAsync()
     {
-        if (ServiceBusReceiver is not null) await ServiceBusReceiver.CloseAsync();
-        if (_ownsRequeueScheduler)
+        try
         {
-            //the consumer owns only the scheduler it created, so its disposal is the scheduler's last use
-            if (_requeueScheduler is IAsyncDisposable asyncScheduler)
-                await asyncScheduler.DisposeAsync();
-            else
-                (_requeueScheduler as IDisposable)?.Dispose();
+            if (ServiceBusReceiver is not null) await ServiceBusReceiver.CloseAsync();
         }
-        GC.SuppressFinalize(this);
+        finally
+        {
+            if (_ownsRequeueScheduler) await DisposeRequeueSchedulerAsync();
+            GC.SuppressFinalize(this);
+        }
+    }
+
+    private async ValueTask DisposeRequeueSchedulerAsync()
+    {
+        if (_requeueScheduler is IAsyncDisposable asyncScheduler)
+            await asyncScheduler.DisposeAsync();
+        else
+            (_requeueScheduler as IDisposable)?.Dispose();
     }
 
     /// <summary>

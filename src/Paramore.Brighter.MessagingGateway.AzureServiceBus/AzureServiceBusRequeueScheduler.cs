@@ -24,6 +24,7 @@ THE SOFTWARE. */
 
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
@@ -72,6 +73,7 @@ public sealed partial class AzureServiceBusRequeueScheduler : IAmAMessageRequeue
     /// <param name="timeProvider">The clock used to calculate delivery times; defaults to the system clock.</param>
     /// <param name="senderOptions">Options used when creating queue senders.</param>
     /// <param name="instrumentationOptions">The verbosity of retry telemetry.</param>
+    /// <remarks>The creator owns the scheduler and must dispose it to close the senders it holds.</remarks>
     public AzureServiceBusRequeueScheduler(IServiceBusClientProvider clientProvider,
         TimeProvider? timeProvider = null, ServiceBusSenderOptions? senderOptions = null,
         InstrumentationOptions instrumentationOptions = InstrumentationOptions.All)
@@ -83,6 +85,7 @@ public sealed partial class AzureServiceBusRequeueScheduler : IAmAMessageRequeue
     /// <param name="senderProvider">The provider that creates the queue senders the scheduler reuses.</param>
     /// <param name="timeProvider">The clock used to calculate delivery times.</param>
     /// <param name="instrumentationOptions">The verbosity of retry telemetry.</param>
+    /// <remarks>The creator owns the scheduler and must dispose it to close the senders it holds.</remarks>
     public AzureServiceBusRequeueScheduler(IServiceBusSenderProvider senderProvider, TimeProvider timeProvider,
         InstrumentationOptions instrumentationOptions)
     {
@@ -152,7 +155,11 @@ public sealed partial class AzureServiceBusRequeueScheduler : IAmAMessageRequeue
     /// </summary>
     private async Task<IServiceBusSenderWrapper> GetSenderAsync(string destination)
     {
-        if (_senders.TryGetValue(destination, out var cachedSender)) return cachedSender;
+        if (_senders.TryGetValue(destination, out var cachedSender))
+        {
+            if (!cachedSender.IsClosed) return cachedSender;
+            EvictSender(destination, cachedSender);
+        }
 
         if (Volatile.Read(ref _disposed) != 0)
             throw new ObjectDisposedException(nameof(AzureServiceBusRequeueScheduler));
@@ -176,6 +183,12 @@ public sealed partial class AzureServiceBusRequeueScheduler : IAmAMessageRequeue
 
         return sender;
     }
+
+    // Removes the entry only while it still holds this sender: TryRemove by key could drop, and so
+    // strand, the open replacement that a concurrent retry has just cached.
+    private void EvictSender(string destination, IServiceBusSenderWrapper closedSender)
+        => ((ICollection<KeyValuePair<string, IServiceBusSenderWrapper>>)_senders)
+            .Remove(new KeyValuePair<string, IServiceBusSenderWrapper>(destination, closedSender));
 
     /// <summary>
     /// Create the sender for the destination, reporting a provider failure the same way a failed

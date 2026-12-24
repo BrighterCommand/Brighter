@@ -37,7 +37,8 @@ internal sealed class AzureServiceBusRequeueScheduler(
     ServiceBusSenderOptions? senderOptions,
     InstrumentationOptions instrumentationOptions)
     : AzureServiceBusScheduler(sender, schedulerTopic, timeProvider),
-        IAmAMessageRequeueSchedulerAsync, IAmAMessageRequeueSchedulerSync, IAmAnAzureServiceBusRequeueSchedulerFactory
+        IAmAMessageRequeueSchedulerAsync, IAmAMessageRequeueSchedulerSync, IAmAnAzureServiceBusRequeueSchedulerFactory,
+        IDisposable, IAsyncDisposable
 {
     private readonly MessagingGateway.AzureServiceBus.AzureServiceBusRequeueScheduler _requeueScheduler =
         new(clientProvider, timeProvider, senderOptions, instrumentationOptions);
@@ -51,4 +52,8 @@ internal sealed class AzureServiceBusRequeueScheduler(
 
     public void Requeue(Message message, ChannelName destination, TimeSpan delay)
         => _requeueScheduler.Requeue(message, destination, delay);
+
+    public void Dispose() => _requeueScheduler.Dispose();
+
+    public ValueTask DisposeAsync() => _requeueScheduler.DisposeAsync();
 }

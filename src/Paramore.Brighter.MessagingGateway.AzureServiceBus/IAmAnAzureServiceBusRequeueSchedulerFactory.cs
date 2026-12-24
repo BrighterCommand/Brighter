@@ -29,6 +29,10 @@ public interface IAmAnAzureServiceBusRequeueSchedulerFactory
 {
     /// <summary>Creates a scheduler using the supplied publication's wire mapper for its retries.</summary>
     /// <param name="publication">The publication configured for the consumer.</param>
-    /// <returns>A queue retry scheduler bound to this publication.</returns>
+    /// <returns>A new queue retry scheduler bound to this publication.</returns>
+    /// <remarks>
+    /// The caller owns the returned scheduler and disposes it when it is disposable. Return a new
+    /// instance from each call, because a consumer disposes the scheduler created for it.
+    /// </remarks>
     IAmAMessageScheduler CreateRequeueScheduler(AzureServiceBusPublication publication);
 }
