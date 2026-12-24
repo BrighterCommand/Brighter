@@ -39,7 +39,7 @@ The text of the report. Its canonical text lives in [README.md](README.md).
 <!-- routing-text:templates:begin -->
 | Template | Text |
 | --- | --- |
-| Report | ``ADRs approved: {selected stems joined with ", "}.`` then ``ADRs superseded: {old} by {new}, ….`` or ``ADRs superseded: none.``, then ``ADRs deprecated: {old}, ….`` or ``ADRs deprecated: none.``, then ``Commit the approved ADRs and the regenerated docs/adr/index.md to git.`` |
+| Report | ``ADRs approved: {selected stems joined with ", "}.`` then ``ADRs superseded: {old} by {new}, ….`` or ``ADRs superseded: none.``, then ``ADRs deprecated: {old}, ….`` or ``ADRs deprecated: none.``, then ``The approver commits the approved ADRs before writing the marker; include the regenerated docs/adr/index.md when it asks.`` |
 <!-- routing-text:templates:end -->
 
 ## Questions
@@ -57,7 +57,7 @@ Print the `Report` template, one line at a time, each alone on a line:
 1. `ADRs approved:` followed by the stem of every selected ADR, joined with `, `, and a full stop.
 2. `ADRs superseded:` followed by `{old} by {new}` for each `supersede:{old}` target in the `--answer` values, where `{new}` is the stem in the answer's key, joined with `, `, and a full stop. When there are none, print `ADRs superseded: none.`
 3. `ADRs deprecated:` followed by `{old}` for each `deprecate:{old}` target, joined with `, `, and a full stop. When there are none, print `ADRs deprecated: none.`
-4. `Commit the approved ADRs and the regenerated docs/adr/index.md to git.`
+4. `The approver commits the approved ADRs before writing the marker; include the regenerated docs/adr/index.md when it asks.`
 
 Then print `sub-flow-done: /adr:report-approval actions` as the last line.
 
