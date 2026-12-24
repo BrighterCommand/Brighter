@@ -14,7 +14,7 @@ namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 public class CancelledSendNotificationTests
 {
     [Fact]
-    public async Task When_a_send_is_cancelled_should_notify_send_failed_with_the_cancellation()
+    public async Task When_a_send_is_cancelled_should_raise_no_notification()
     {
         //Arrange
         var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 12, 2, 12, 0, 0, TimeSpan.Zero));
@@ -52,8 +52,6 @@ public class CancelledSendNotificationTests
         notifications.Dispose();
 
         //Assert
-        var notification = Assert.Single(await subscriber.ReceivedWhenClosedAsync());
-        Assert.Equal(OutboxNotificationKind.SendFailed, notification.Kind);
-        Assert.IsAssignableFrom<OperationCanceledException>(notification.Exception);
+        Assert.Empty(await subscriber.ReceivedWhenClosedAsync());
     }
 }
