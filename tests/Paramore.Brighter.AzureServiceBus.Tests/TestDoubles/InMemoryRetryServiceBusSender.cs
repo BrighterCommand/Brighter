@@ -37,6 +37,8 @@ public class InMemoryRetryServiceBusSender(InMemoryRetryServiceBusClient client,
 
     public int CloseCount { get; private set; }
 
+    public override bool IsClosed => Disposed;
+
     public override Task<long> ScheduleMessageAsync(ServiceBusMessage message, DateTimeOffset scheduledEnqueueTime,
         CancellationToken cancellationToken = default)
     {

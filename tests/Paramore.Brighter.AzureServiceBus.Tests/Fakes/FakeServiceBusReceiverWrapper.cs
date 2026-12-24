@@ -13,6 +13,7 @@ public class FakeServiceBusReceiverWrapper : IServiceBusReceiverWrapper
     public Exception DeadLetterException = null;
     public Exception CompleteException = null;
     public Exception ReceiveException = null;
+    public Exception CloseException = null;
 
     public bool DeadLettered { get; private set; }
     public string? DeadLetterReason { get; private set; }
@@ -71,7 +72,12 @@ public class FakeServiceBusReceiverWrapper : IServiceBusReceiverWrapper
     }
 
     public void Close()
-        => IsClosedOrClosing = true;
+    {
+        if (CloseException != null)
+            throw CloseException;
+
+        IsClosedOrClosing = true;
+    }
 
     public Task CloseAsync()
     {
