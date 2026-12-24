@@ -2,6 +2,173 @@
 
 ## Master
 
+### .NET 11 support, and .NET 8 and .NET 9 are no longer targeted (#4888)
+
+Brighter now ships `net11.0` assemblies. On `net11.0` the Entity Framework Core packages for MSSQL, PostgreSQL and
+SQLite use EF Core 11. `Paramore.Brighter.MongoDb.EntityFramework` stays on EF Core 10, because
+MongoDB.EntityFrameworkCore 10 is built against it.
+
+Brighter no longer ships `net8.0` or `net9.0` assemblies, as both are out of support. Move your application
+to `net10.0` or later before you upgrade. There are no source changes to make for Brighter itself.
+
+If an application stays on .NET 8 or .NET 9, the effect depends on the package:
+
+- Packages that also target `netstandard2.0`, including `Paramore.Brighter` itself, still restore, but the
+  application now gets the `netstandard2.0` assembly. We no longer test on those runtimes.
+- Packages that target only `net10.0` and `net11.0`, or those and .NET Framework, fail to restore. These include the
+  MSSQL, MySQL, PostgreSQL, MongoDB and Spanner packages, the Entity Framework Core packages and
+  `Paramore.Brighter.BoxProvisioning.Sqlite`.
+
+`Paramore.Brighter.MySql.EntityFrameworkCore` now targets `net10.0` and `net11.0`, and still depends on EF Core 9, because
+Pomelo.EntityFrameworkCore.MySql 9.0.0 is built against it.
+
+### FirestoreOutbox counts stale messages by topic (#4689)
+
+`FirestoreOutbox` now implements `IAmATopicCountingOutbox`, so the outbox stale-message monitor reports a series per topic for it too. It counts each topic with an aggregation query on the server, so no document is returned. The query needs a composite index on the outbox collection, with `IsDispatched` ascending, `Topic` ascending and `TimeStamp` descending. Each query is bounded by `FirestoreConfiguration.OutstandingCountTimeout`, so a call with several topics can take longer than that timeout.
+
+If you run the outbox stale-message monitor on Firestore and a publication has a topic, the monitor starts counting per topic after the upgrade, so create the index before you upgrade. Without it, each count per topic fails, and the monitor logs it and records it as `StaleMeasurementOutcome.Failed`, while the overall count goes on as before.
+
+### Quartz 4 on net10.0 (#4830)
+
+`Paramore.Brighter.MessageScheduler.Quartz` now uses Quartz 4.10.0 on net10.0 and later. netstandard2.0 stays
+on Quartz 3.22.14, because Quartz 4 targets net10.0 and later. On net10.0, `QuartzBrighterJob`
+implements Quartz 4's `IJob.Execute(IJobExecutionContext, CancellationToken)`. When no `Group` is set, jobs and
+triggers now go in Quartz's default group, `DEFAULT`, on every target: Quartz 3 did that for a null group, and
+Quartz 4 rejects a null group.
+
+This is a breaking change for net10.0 applications only: code that configures Quartz itself (`AddQuartz`, job
+factories, listeners, `SchedulerBuilder`) must move to the Quartz 4 API. Other targets are unaffected.
+### Subscribe to outbox failures, and expire messages after a max age (spec 0041, #4489)
+<!-- spec: 0041-outbox-failure-channel -->
+
+Brighter only logged it when a send from the outbox failed, when the broker reported a message as not delivered, or when a sent message could not be marked as dispatched. An application found out from the log, or from the age of the message. An application can now subscribe to these failures, per publication. It can also give a publication a max age, after which sweeps stop sending its undispatched messages and the archiver moves them out of the outbox. Both are opt-in. With neither notifications nor a max age, Brighter behaves as before.
+
+#### Outbox notifications
+
+`UseOutboxNotifications` on `IBrighterBuilder` registers an `IAmAnOutboxNotificationRegistry` built over the producers that `AddProducers` registers. Its `LookupBy` returns a publication's `IAmAnOutboxNotificationChannel`, and the channel's `ReadAllAsync` yields each `OutboxNotification`, with the message id, the topic, the kind, the exception and the time. The kinds are `SendFailed`, `ConfirmationFailed`, `MarkDispatchedFailed` and `Expired`. A notification is raised whether the message was cleared by `Post`, by an explicit `ClearOutbox` or by the sweeper. `OutboxNotificationOptions` chooses the kinds, all by default, and each channel's capacity, 1024 by default. A full channel drops its oldest notification, counts it in `DroppedCount` and logs a warning, at most once a minute. A failure is not final: a sweeper may still send the message later.
+
+Without the dependency injection extensions, build an `OutboxNotificationRegistry` from the mediator's producer registry and pass it to the `OutboxProducerMediator` constructor. To raise `Expired`, pass it to the `OutboxArchiver` constructor too, with the same producer registry.
+
+For now, a send that the caller cancels raises `SendFailed`, with the `OperationCanceledException`, and a cancelled clear can raise one for each message it had not sent yet. The messages stay in the outbox, so don't compensate for a send that your own code cancelled. Issue #4885 is to make a cancelled send raise nothing.
+
+With a confirming producer, the confirmation of a `Call` is handled like any other, although its message is never in the outbox. A failed one raises `ConfirmationFailed`, for a message you can't read by id. `DynamoDbOutbox` and `FirestoreOutbox` throw when asked to mark a missing message as dispatched, so on those two a `Call` that the broker confirms raises `MarkDispatchedFailed` although nothing failed. Issue #4884 is to stop marking a `Call`'s message as dispatched.
+
+#### Max age
+
+`Publication.MaxAge` sets how old an undispatched message can get and still be sent. A topic with several publications uses the smallest. This changes what Brighter sends: once a max age is set, sweeps leave out messages older than it, measured from `TimeStamp`. `OutboxArchiver`, which `UseOutboxArchiver` runs, moves them to the archive provider after the dispatched messages, up to its batch size. It marks each one with the `Message.ExpiredAtHeaderName` bag entry before the archive provider receives it, and raises `Expired` for it, at least once, when notifications are on. An archiver built without a producer registry moves no expired message. An explicit `ClearOutbox` still sends an expired message. Every outbox that ships with Brighter supports a max age.
+
+When you set a max age, run the archiver as well as the sweeper. Keep the max age above the sweeper's `MinimumMessageAge`: at or below it, a send that failed is never tried again. When it starts, `TimedOutboxSweeper` logs a warning for each topic where the max age is that low. Also keep it well above the time a sweep takes to send its page, retries included: a send that outlives the max age can reach the broker after the archiver has moved the message. Without an archiver, expired messages stay in the outbox and still count toward `MaxOutStandingMessages`, so where that limit is set a `Post` can throw `OutboxLimitReachedException`. When the mediator is built from the container and no archiver is registered in it, a warning is logged for each topic with a max age.
+
+When a topic has more expired messages than a run can move, the archiver takes the oldest first on MsSql, PostgreSql, MySql, Sqlite, Spanner, MongoDb and `InMemoryOutbox`. On `FirestoreOutbox` it takes the newest first, and on `DynamoDbOutbox` the oldest first within a shard, one shard after another.
+
+If the archive provider rejects an expired message, the archiver logs it, leaves it in the outbox and carries on with the other messages and topics, and the run then ends with the first exception. A later run tries the message again. It keeps its place in the order above, so a topic where messages that are always rejected fill a whole batch stops draining. On `FirestoreOutbox`, messages that expire later still move, and only the ones behind that batch stay.
+
+A RabbitMQ retry that `UseRequeueOutbox` keeps in the outbox has the topic and `TimeStamp` of the message it retries. The max age of that topic applies to it, counted from that `TimeStamp`, not from the retry. A max age on the replay publication, the one for the topic passed to `UseRequeueOutbox`, applies to it only when that topic is the same topic. Its notifications, `Expired` included, arrive on the replay publication's channel.
+
+With a max age set, the archiver's query on `FirestoreOutbox` needs a composite index on the application's own outbox collection, with the Collection query scope, and `IsDispatched` ascending, `Topic` ascending and `TimeStamp` descending. Without it, each archiver run fails in its expired pass, after the dispatched pass, and logs the error. The sweep is unaffected.
+
+#### Breaking changes
+
+- `OutboxProducerMediator`'s constructor gains a trailing optional `notifications` parameter. *(binary)* Code compiled against the old constructor must be recompiled; source is unchanged.
+- `OutboxArchiver`'s constructor gains three trailing optional parameters, `producerRegistry`, `notifications` and `timeProvider`. *(binary)* Code compiled against the old constructor must be recompiled; source is unchanged.
+- Once a max age is set, a third-party relational dialect without `IRelationalDatabaseOutboxExpiryQueries` makes every sweep throw `NotSupportedException`, and every archiver run fail after its dispatched pass. *(behavioural)* Implement it before setting a max age.
+- A third-party outbox that ignores `OutboxMaxAges.ExcludeExpiredArgsKey` in its outstanding-messages query keeps sending expired messages from sweeps. *(behavioural)* Leave out each message older than its topic's max age in the `OutboxMaxAges` the key holds.
+- `ReplayCausation` keeps a message's `TimeStamp`, so a replayed message older than its max age is left out of sweeps and archived as expired. *(behavioural)* Set the max age above the age of any message you may replay.
+
+### Encrypt the message body (#4649)
+
+New `[Encrypt]` and `[Decrypt]` attributes add a transform that encrypts the body of a message
+before it is sent and decrypts it when it is received. It uses envelope encryption: each message
+gets a new data key from an `IAmAKeyStore` (or `IAmAKeyStoreAsync`), and the key store wraps that
+key under a key id you name. The algorithms are A256GCM (not available on netstandard2.0) and
+A256CBC-HS512. `InMemoryKeyStore` keeps keys in process memory and is for tests and samples only.
+
+Key store calls run through the `EncryptPayloadTransformer.KeyStorePipeline` resilience pipeline,
+which `AddBrighterDefault` registers: 3 retries with an exponential, jittered delay from 500 ms,
+and a 5 second timeout on each attempt. The timeout cancels an asynchronous key store through its
+`CancellationToken`; a synchronous key store has to enforce its own timeout. Register a pipeline
+of the same name before `AddBrighterDefault` to replace it; see
+[Key store resilience for message encryption](docs/guides/encryption-key-store-resilience.md).
+
+### A failed acknowledge, reject or nack no longer stops the consumer (#4553)
+
+When a broker refused to acknowledge, reject or negatively acknowledge a message, the exception ended the message pump and that
+performer read nothing more. Since 10.8.0 this happened on Azure Service Bus whenever the message lock was lost before its handler finished.
+Both pumps now log the failure at `Error`, release the message for redelivery, pause briefly and carry on.
+
+- A message whose acknowledge failed is delivered again although its handler succeeded, as it was before 10.8.0. Make handlers
+  idempotent, or raise `MaxAutoLockRenewalDuration` on Azure Service Bus above your longest handler.
+- A reject that keeps failing is now retried instead of stopping the consumer. Set `UnacceptableMessageLimit` if you want the
+  consumer to stop after repeated failures.
+- A configuration error still stops the pump.
+
+### The SQL Server consumer no longer loses a message on a slow reply, or stops after a database error (#4914)
+
+Receiving from the SQL Server queue deletes the message. The async consumer cancelled a receive that took longer than the
+subscription's `TimeOut`, 300 ms by default. If SQL Server had already deleted the message, it was lost, and the consumer
+stopped. This has been so since 10.0.0.
+
+- Once a receive has been sent to SQL Server, the async consumer waits for the reply. Neither `TimeOut` nor a cancellation token
+  interrupts it. The SQL command timeout still applies, 30 seconds by default, as it does for the sync consumer.
+- When SQL Server reports an error during a receive, both consumers now log it at `Error` and try again, instead of stopping.
+  A permanent fault, such as a missing queue table, is retried until you fix it, so watch the log or the consumer health checks.
+
+### Outbox sweep skips messages with no matching producer (#4823)
+
+One outstanding message whose topic had no producer used to end every sweep with a
+`ConfigurationException`, blocking the messages after it. The sweeper now logs an Error naming the
+topic, trips the topic if an outbox circuit breaker is registered, and dispatches the rest. The
+message stays in the outbox until you register a producer for it or remove it.
+
+Such a sweep now counts as completed, so it no longer raises the consecutive failed sweeps health
+condition. Without a circuit breaker, the Error log and the trace are the only signals, and the
+Error repeats on each sweep that reads the message. A sweep with no producers registered at all
+still fails, and `ClearOutbox`, `ClearOutboxAsync` and `Post` still throw to their caller.
+
+### User-defined wire mapping (#4170)
+
+Use `Publication.WireMapping` and `Subscription.WireMapping` to send and read Brighter header values in broker headers, bag entries or JSON properties.
+On SQL Server, PostgreSQL, Redis and MQTT, deploy consumers that understand `$brighter` before producers start writing header values into JSON bodies.
+If a producer cannot encode a message, Brighter logs its ID and topic. The outbox keeps the row outstanding and continues with other messages.
+See the [wire mapping guide](docs/guides/wire-message-mapping.md).
+
+These delivery fixes also apply without mapping rules.
+
+- Kafka waits for broker confirmation before acknowledging the original delivery on immediate retry. The synchronous producer calls `Flush` and checks the delivery report. If confirmation fails, Brighter leaves the original offset uncommitted.
+- SQS SDK v3 and v4 keep the receipt handle and available message ID when a consumer cannot read the body. The consumer can still reject the delivery.
+- MQTT retries immediately on the original broker topic, including nested prefixes, even if the body contains another topic.
+- Redis stores the retry body before adding its ID to the queue. An immediate consumer can read the updated body.
+- Both RabbitMQ gateways preserve AMQP properties, application headers and the body when retrying on the original queue.
+
+### Quartz scheduler jobs no longer fail after a successful send (#4828)
+
+`QuartzBrighterJob.Execute` now returns after it sends a `FireSchedulerMessage` or
+`FireSchedulerRequest`. It used to fall through to its "No message or request found in the job"
+`InvalidOperationException` every time, so Quartz recorded each scheduled job as failed even
+though the message or request had been sent. The exception is now thrown only when the job holds
+neither.
+
+### SNS FIFO topic with an SQS Standard queue (#4637)
+
+A PubSub `SqsSubscription` in the AWS SDK V3 and V4 gateways can now subscribe a Standard queue
+to a FIFO topic, which SNS has supported since 2023. Previously the subscription threw
+`InvalidOperationException` unless the queue and topic types matched. The Standard queue gives
+best-effort ordering and at-least-once delivery, not the strict ordering and exactly-once delivery
+of a FIFO queue. A Standard topic with a FIFO queue is still rejected, because SNS cannot deliver
+from a Standard topic to a FIFO queue. `ChannelFactory` now names the topic from the topic's type
+rather than the queue's, so a FIFO topic is found by name, convention or ARN whichever queue type
+subscribes to it.
+
+### RabbitMQ queue-targeted retries (#4594)
+
+RMQ.Sync and RMQ.Async now default to native RabbitMQ retries with durable quorum waiting queues, fixed TTLs and dead-letter routing. The consumer acknowledges the original **after RabbitMQ confirms the retry was routed**. For delayed retries, this confirms acceptance by the first waiting queue. On a retry scheduling failure, the pump holds the original on its open delivery channel and retries the transfer after `DontAckDelay`. This preserves a quorum queue’s delivery budget during routing outages. Shutdown releases the original for redelivery. An invalid RabbitMQ requeue configuration or out-of-range delay stops the message pump for operator correction. Retries preserve AMQP priority, application ID, content encoding and fractional CloudEvents timestamps. Acknowledgement failure after a successful publish can produce duplicates.
+
+Configure `RmqMessagingGatewayConnection.UseRequeueOutbox` with the application's outbox to retain failed retry publishes for replay on the same queue. Outbox-backed retries require a publisher-supplied AMQP message ID or CloudEvents ID so redeliveries reuse the same record. If two publishers race, both use the stored retry and its delay. To delegate retries, select `RequeueSchedulerMode.Global` and provide a scheduler implementing the matching queue-targeted requeue interface.
+
+Both DynamoDB outbox adapters now use a conditional `PutItem` for single-message, nontransactional adds, the write used by native retries. A duplicate ID on this path preserves the first payload and its dispatch state. The outbox writer needs `dynamodb:PutItem` on its table.
+
+The RabbitMQ delayed-message plugin path has been removed. Migrate existing delayed exchanges before switching the application. Ordinary delayed sends now require an external scheduler. Native requeue accepts zero through 65,535 seconds and rounds positive fractional seconds up. [Configuration, topology and migration guide](docker/RabbitMQ/README.md)
+
 ### SQS requeue delay validation and FIFO ordering (#4691)
 
 The AWS SDK V3 and V4 SQS consumers now throw `ArgumentOutOfRangeException` for requeue
@@ -167,13 +334,157 @@ partial purge. Ambient transactions retain locks until completion.
 ### Circuit-broken topics no longer stay tripped for ever (spec 0039, #4628)
 <!-- spec: 0039-circuit-breaker-stale-tripped-topics -->
 
-An outbox sweeper instance that stopped obtaining the distributed lock kept its circuit-broken topics for ever, and held back their messages when it next swept. `InMemoryOutboxCircuitBreaker` now also ends a trip after `MaximumTripDuration` (default 5 minutes) whatever the sweeper does, so a stale trip no longer holds back messages once the sweeper obtains the lock again. The reset log names whether a trip ended by cooldown or by maximum trip duration. `InMemoryOutboxCircuitBreaker` takes an optional `TimeProvider` as its last constructor parameter. Brighter still registers no breaker by default, and `IAmAnOutboxCircuitBreaker` is unchanged.
+An outbox sweeper instance that stopped obtaining the distributed lock kept its circuit-broken topics for ever, and held back their messages when it next swept. Two changes end that. `InMemoryOutboxCircuitBreaker` now also ends a trip after `MaximumTripDuration` (default 5 minutes) whatever the sweeper does, its reset log names whether a trip ended by cooldown or by maximum trip duration, and it takes an optional `TimeProvider` as its last constructor parameter. The new opt-in `DistributedOutboxCircuitBreaker` shares trips between instances through the outbox database, so a topic is found failing once per deployment and every instance excludes it until `CooldownDuration` (default 50 seconds) plus `ClockSkewLeeway` (default zero) has passed. It implements the new `IAmAnOutboxCircuitBreakerAsync`, `IAmATripBatch` and `IAmASharedOutboxCircuitBreaker` roles beside the unchanged `IAmAnOutboxCircuitBreaker`, and bounds every store call by `StoreTimeout` (default 2 seconds). If the store fails, an instance falls back to its own trips, which still end after the cooldown, and sweeping and publishing continue. The stores are `MsSqlTrippedTopicStore`, `PostgreSqlTrippedTopicStore` and `MySqlTrippedTopicStore`, each with `GetDDL` and `GetPurgeSql`, provisioned by `AddMsSqlTrippedTopics`, `AddPostgreSqlTrippedTopics` and `AddMySqlTrippedTopics`; `InMemoryTrippedTopicStore` is for tests. `MySqlTrippedTopicStore` retries a deadlock once, and also retries MariaDB error 1020 (`ER_CHECKREAD`) once: with `innodb_snapshot_isolation` on, a `REPEATABLE READ` end of a trip hits that error when another instance has committed a change to the row since the snapshot, and MariaDB rolls the transaction back. Brighter still registers no breaker by default: register either breaker as a singleton shared with the mediator. With a shared breaker, the `tripped_topics` gauge and check report on every running sweeper through the new `OutboxSweeperSnapshot.ReadsTrippedTopicsFrom`, and a new investigate condition, `tripped_topics_store_unavailable`, reports a failing store.
+
+The same breaker now works over every outbox backend, not only the three relational ones. Each outbox has a trip store of its own kind, created over the same database as the outbox:
+
+- `SqliteTrippedTopicStore` takes an `IAmARelationalDbConnectionProvider` or an `IAmARelationalDatabaseConfiguration`, then an optional table name and command timeout. `AddSqliteTrippedTopics` provisions the table; `GetDDL(tableName)` gives its DDL and `GetPurgeSql(tableName)` the purge.
+- `SpannerTrippedTopicStore` takes the same arguments. `AddSpannerTrippedTopics` provisions the table; `GetDDL(tableName)`, `GetIndexDDL(tableName)` and `GetPurgeSql(tableName)` give the table DDL, the index DDL (a separate statement) and the purge.
+- `MongoDbTrippedTopicStore` takes an `IAmAMongoDbConfiguration`, which names its collection in the new `TrippedTopics` property, a `MongoDbCollectionConfiguration`. Its `MakeCollection` and `TimeToLive` work as they do for the outbox collection.
+- `DynamoDbTrippedTopicStore`, in both the V3 and V4 packages, takes an `IAmazonDynamoDB`, then an optional table name (default `brighter_tripped_topics`) and an optional `timeToLive`. The public `TrippedTopicItem` describes the table: pass it to `DynamoDbTableFactory.GenerateCreateTableRequest` and `DynamoDbTableBuilder.Build`, as you do for `MessageItem`.
+- `FirestoreTrippedTopicStore` takes a `FirestoreConfiguration`, which names its collection in the new `TrippedTopics` property, a `FirestoreCollection` with an optional `Ttl`. Firestore needs no composite index.
+
+A trip store costs a bounded number of calls however many messages are outstanding. On DynamoDB, a read is P scan pages and ending expired trips is P pages plus k updates, where k is the number of trips that ran out since the last read. P is the number of 1 MB pages in the trip table, about one page for ten thousand rows. A scan reads rows marked ended too, so P grows with them until DynamoDB's TTL or a purge deletes them. On Firestore, a read is one RPC, and ending expired trips is one RPC, or one plus three for each batch of 500 trips that ran out.
+
+Brighter never deletes a trip row when it reads or writes one. On a document store a row leaves the table in one of two ways. The first is a TTL, which you set on the trip store's own configuration, apart from the outbox's, because how long to keep trip rows has nothing to do with how long to keep messages:
+
+- The TTL must be at least 7 days, or the store's constructor throws a `ConfigurationException`. A 7-day floor leaves at least 5 days between a trip running out and its row expiring, so the database never deletes a live trip. A row that has run out but was never marked ended can be deleted without any instance announcing its Reset; a later trip of that topic inserts a fresh row.
+- Brighter switches TTL on only for MongoDb, where resolving the collection creates the index `brighter_ttl_{name}`. On DynamoDB you enable TTL on the table's `ExpiresAt` attribute, and on Firestore you create a TTL policy on the collection group's `Ttl` field. The store cannot do this or detect it. Until you do, the store writes the expiry field and the database removes nothing, so the rows behave as with no TTL.
+- To change or remove a MongoDb TTL, first drop the index `brighter_ttl_{name}`. Until you do, resolving the collection throws, every store call fails, and the breaker falls back to its own trips. Brighter never drops the index, so a removed TTL leaves the old index deleting rows until you drop it. On DynamoDB and Firestore, a store with no TTL clears the expiry on every write, and you switch TTL off in the database when you no longer want it.
+- A Firestore `Ttl` of `TimeSpan.Zero` is rejected as under 7 days. The Firestore outbox reads a zero `Ttl` as no TTL, so leave `Ttl` null for none.
+- Deletion lags expiry: about a minute on MongoDb, typically within a day on Firestore, and within a few days on DynamoDB.
+
+The second way is a purge you run when there is no TTL. Sqlite and Spanner publish `GetPurgeSql`, which deletes rows whose `EndedAt` is before `@EndedBefore`: bind UTC ticks on Sqlite and a timestamp on Spanner. For the document stores, each purge deletes only rows marked ended before the cutoff and checks `EndedAt` again as it deletes, so a row revived meanwhile stays. On MongoDb the cutoff must be at least a day old, so a purge cannot delete a row that an end of trips has marked but not yet read back. The cutoff is UTC ticks on MongoDb and DynamoDB, and a `Timestamp` on Firestore.
+
+MongoDb:
+
+```csharp
+static Task PurgeEndedTripsAsync(IMongoCollection<BsonDocument> collection, DateTimeOffset cutoff) =>
+    collection.DeleteManyAsync(Builders<BsonDocument>.Filter.Lt("EndedAt", cutoff.UtcTicks));
+```
+
+DynamoDB, V3 and V4. A failed condition means the row was revived since the scan, so the purge goes on to the next row:
+
+```csharp
+static async Task PurgeEndedTripsAsync(IAmazonDynamoDB client, string tableName, DateTimeOffset cutoff)
+{
+    var cutoffValue = new AttributeValue { N = cutoff.UtcTicks.ToString() };
+    Dictionary<string, AttributeValue>? startKey = null;
+    do
+    {
+        var page = await client.ScanAsync(new ScanRequest
+        {
+            TableName = tableName,
+            ConsistentRead = true,
+            FilterExpression = "attribute_exists(EndedAt) AND EndedAt < :cutoff",
+            ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":cutoff"] = cutoffValue },
+            ExclusiveStartKey = startKey
+        });
+
+        foreach (var item in page.Items)
+        {
+            try
+            {
+                await client.DeleteItemAsync(new DeleteItemRequest
+                {
+                    TableName = tableName,
+                    Key = new Dictionary<string, AttributeValue> { ["Topic"] = item["Topic"] },
+                    ConditionExpression = "EndedAt < :cutoff",
+                    ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":cutoff"] = cutoffValue }
+                });
+            }
+            catch (ConditionalCheckFailedException)
+            {
+            }
+        }
+
+        startKey = page.LastEvaluatedKey is { Count: > 0 } ? page.LastEvaluatedKey : null;
+    } while (startKey is not null);
+}
+```
+
+Firestore, over the V1 `FirestoreClient`, deleting each row in a transaction that reads it again:
+
+```csharp
+static async Task PurgeEndedBeforeAsync(
+    FirestoreClient client, string databasePath, string collection, DateTimeOffset cutoff)
+{
+    var endedBefore = Timestamp.FromDateTimeOffset(cutoff);
+    var query = new RunQueryRequest
+    {
+        Parent = $"{databasePath}/documents",
+        StructuredQuery = new StructuredQuery
+        {
+            From = { new StructuredQuery.Types.CollectionSelector { CollectionId = collection } },
+            Where = new StructuredQuery.Types.Filter
+            {
+                FieldFilter = new StructuredQuery.Types.FieldFilter
+                {
+                    Field = new StructuredQuery.Types.FieldReference { FieldPath = "EndedAt" },
+                    Op = StructuredQuery.Types.FieldFilter.Types.Operator.LessThan,
+                    Value = new Value { TimestampValue = endedBefore }
+                }
+            }
+        }
+    };
+
+    var names = new List<string>();
+    using (var rows = client.RunQuery(query))
+    {
+        await foreach (var row in rows.GetResponseStream())
+            if (row.Document != null)
+                names.Add(row.Document.Name);
+    }
+
+    foreach (var name in names)
+    {
+        var transaction = (await client.BeginTransactionAsync(new BeginTransactionRequest { Database = databasePath })).Transaction;
+        var read = new BatchGetDocumentsRequest { Database = databasePath, Transaction = transaction, Documents = { name } };
+        var stillEnded = false;
+        using (var reread = client.BatchGetDocuments(read))
+        {
+            await foreach (var item in reread.GetResponseStream())
+                stillEnded |= item.Found != null
+                    && item.Found.Fields.TryGetValue("EndedAt", out var endedAt)
+                    && endedAt.ValueTypeCase == Value.ValueTypeOneofCase.TimestampValue
+                    && endedAt.TimestampValue.CompareTo(endedBefore) < 0;
+        }
+
+        if (stillEnded)
+        {
+            var commit = new CommitRequest { Database = databasePath, Transaction = transaction, Writes = { new Write { Delete = name } } };
+            await client.CommitAsync(commit);
+        }
+        else
+        {
+            await client.RollbackAsync(new RollbackRequest { Database = databasePath, Transaction = transaction });
+        }
+    }
+}
+```
+
+In the Firestore snippet, `Value` is `Google.Cloud.Firestore.V1.Value` and `Timestamp` is `Google.Protobuf.WellKnownTypes.Timestamp`.
+
+If you write your own trip store, the contract and its helpers are public in `Paramore.Brighter.CircuitBreaker`:
+
+- `IAmATrippedTopicStore` has three calls. `EndExpiredAsync` marks each trip that has run out as ended and returns it to exactly one caller, however many callers race for it. `ReadLiveAsync` returns the trips that are not ended and have not run out, and changes nothing. `WriteAsync` takes trips with distinct topics, keeps the later of the stored and the written stamp for each, and returns one `TripWriteResult` per trip. The breaker starts a sweep's read and a dispatch call's write on the caller's thread, so an implementation must not block before its first `await`.
+- `EndExpiredAsync` and `ReadLiveAsync` take a `TripWindow(Now, TripLength)`, the caller's clock and how long a trip lasts. Its `Cutoff` is `Now - TripLength`: a trip stamped at or before it has run out.
+- `TripTimeToLive` holds the 7-day floor for a store that lets the database delete old rows. `TripTimeToLive.Minimum` is the floor, and `TripTimeToLive.AssertAtLeastTheMinimum(timeToLive, storeKind)` throws a `ConfigurationException` for a shorter time to live, as the built-in stores do. A null time to live passes.
+- `RelationDatabaseTrippedTopicStore` is the base of `MsSqlTrippedTopicStore`, `PostgreSqlTrippedTopicStore`, `MySqlTrippedTopicStore`, `SqliteTrippedTopicStore` and `SpannerTrippedTopicStore`. Derive from it to add another relational database. Its constructor takes an `IAmARelationalDbConnectionProvider` that creates a new connection for each call (one that shares a connection with a transaction is rejected with a `ConfigurationException`), the quoted and qualified table name, and an optional command timeout (default 2 seconds). You supply `EndExpiredOnceAsync`, `ReadLiveOnceAsync` and `WriteOnceAsync`, and may override `IsDeadlock` to have the base retry a deadlock once. The base offers `InOrdinalTopicOrder` to apply topics in ordinal order, and `RequireSafeNames` to reject an unsafe table or schema name.
 
 #### Breaking changes
 
+- `IAmAMongoDbConfiguration` gains the property `TrippedTopics`. *(source)* An implementation outside Brighter must add it: `public MongoDbCollectionConfiguration? TrippedTopics { get; set; }`. It may stay null unless you use `MongoDbTrippedTopicStore`.
+- The `Validate` failure in `BaseMongoDb`, thrown when a collection is missing and the configuration only validates, now names the collection. *(behavioural)* Update anything that matches the old message.
 - `InMemoryOutboxCircuitBreaker` now ends a trip after `MaximumTripDuration` even if its cooldown count has not run out. *(behavioural)* The 5-minute default exceeds the default cooldown of about 50 seconds. Raise it only if `CooldownCount` times `TimerInterval` is longer.
 - The reset log message names its cause, so its text changes. *(behavioural)* Update any alert or query that matches the old message.
 - The `InMemoryOutboxCircuitBreaker` constructor gains a trailing optional `TimeProvider` parameter. *(binary)* Callers compiled against the old signature must be recompiled; source is unchanged.
+- The `TimedOutboxSweeper` constructor gains a trailing optional `IAmAnOutboxCircuitBreaker?` parameter. *(binary)* Callers compiled against the old signature must be recompiled; source is unchanged.
+- With a `DistributedOutboxCircuitBreaker`, a failed publish on `PostAsync` or `ClearOutboxAsync` waits for a trip write of up to `StoreTimeout`: one batched write per call covers every distinct topic tripped in it. *(behavioural)* Keep `StoreTimeout` at or under half of `TimerInterval`.
+- The protected constructor of `SqlBoxProvisioner` throws `ArgumentOutOfRangeException` for a `BoxType` other than `Outbox` or `Inbox`. *(behavioural)* A provisioner derived from it that passed another box type failed to provision the right table before; now it fails at construction. Trip tables use `TrippedTopicsProvisioner`.
+- A `DistributedOutboxCircuitBreaker` ignores a stored trip stamped later than its own clock plus `ClockSkewLeeway`, whether it reads the stamp or gets it back from its own write, and logs a Warning naming the topic once for each stamp, so one host with a fast clock cannot hold a topic on every instance. *(behavioural)* Set `ClockSkewLeeway` to at least the largest clock difference between your hosts, such as 1 second for hosts that run NTP, because with the default of zero a peer a few milliseconds ahead has its fresh trip ignored until your clock catches up; a trip from a host further ahead is honoured only once your clock reaches its stamp less the leeway.
+- `BoxType` gains the value `TrippedTopics`. *(behavioural)* Code outside Brighter that switches on `BoxType` without a default arm must handle it.
+- With a shared breaker, the `tripped_topics` gauge and check report on every running sweeper, not only the active one. *(behavioural)* Alert on the `max` across instances, not the `sum`.
 
 ### RMQ.Sync connection recovery and pool cleanup (#4596)
 

@@ -28,9 +28,10 @@ public sealed record RequiredPumpBehaviour(
 /// A pump behaviour the ledger depends on that the tree no longer covers as claimed.
 /// </summary>
 /// <param name="Kind">
-/// The violation category. <c>PumpBehaviourNotCovered</c> when no pump variant covers the behaviour
-/// at all; <c>PumpBehaviourVariantNotCovered</c> when one variant covers it and another does not,
-/// which is the parity failure this audit exists to catch.
+/// The violation category. <c>PumpBehaviourNotCovered</c> when no pump variant names the behaviour
+/// at all (a deletion); <c>PumpBehaviourVariantNotCovered</c> when one variant covers it and another
+/// does not (a parity break); <c>PumpBehaviourCoverageHollowedOut</c> when a file still bears the
+/// name but no longer asserts (go and read that file).
 /// </param>
 /// <param name="Behaviour">The <see cref="RequiredPumpBehaviour.Description"/> left uncovered.</param>
 /// <param name="Detail">What the audit looked for, and where.</param>
@@ -47,29 +48,19 @@ public sealed record PumpCoverageResult(IReadOnlyList<PumpCoverageViolation> Vio
 /// </summary>
 /// <remarks>
 /// <para>
-/// The conformance ledger is valid compositionally. Its gateway suite proves that a transport
-/// honours a requeue or a reject, and deliberately does not drive a pump; the pump's half — deciding
-/// *when* to requeue or reject — is proven against in-memory channels in
-/// <c>tests/Paramore.Brighter.Core.Tests/MessageDispatch</c>.
+/// The ledger is valid compositionally: its gateway suite proves a transport honours a requeue or a
+/// reject, while the pump's half — deciding <em>when</em> to — is proven against in-memory channels in
+/// <c>Paramore.Brighter.Core.Tests/MessageDispatch</c>. Nothing else links the two halves, so deleting
+/// those pump tests would leave every ledger cell green while the claim stops being true.
 /// </para>
 /// <para>
-/// Nothing else links the two halves. Delete those pump tests and every ledger cell stays green
-/// while the composite claim stops being true, because the gateway suite never asserted the pump's
-/// half in the first place. This audit supplies the link, and fails loudly when a behaviour the
-/// ledger leans on loses its coverage.
+/// Coverage is required in both the <c>Reactor</c> and <c>Proactor</c> trees, since Reactor/Proactor
+/// parity is the standard the ledger's cells are read against (ADR 0067).
 /// </para>
 /// <para>
-/// Coverage is required in <em>both</em> pump variants: Reactor/Proactor parity is the
-/// standard the ledger's cells are read against, and the <c>MessageDispatch</c> tree carries a
-/// <c>Reactor</c> and a <c>Proactor</c> directory for exactly that reason. A behaviour surviving in
-/// one of them proves half of what the ledger claims, so it is reported rather than accepted.
-/// </para>
-/// <para>
-/// A behaviour is located by file name and then confirmed by content. The name catches a test
-/// deleted or moved out of the tree; the content catches the same loss wearing the name of the test
-/// it replaced, because a covering test stripped of its assertions keeps passing while proving
-/// nothing. The content bar is only that an assertion survives — whether it is a <em>good</em>
-/// assertion remains a code-review concern rather than an audit one.
+/// A behaviour is located by file name, which catches a deleted or moved test, and confirmed by
+/// content, which catches a covering test stripped of its assertions. The content bar is only that an
+/// assertion survives; whether it is a good one stays a code-review concern.
 /// </para>
 /// </remarks>
 public static class PumpCoverageAudit
@@ -102,16 +93,9 @@ public static class PumpCoverageAudit
             "When_no_imq_configured_reject_falls_back_to_dlq")
     ];
 
-    /// <summary>
-    /// The tree the pump half lives in, relative to the repository root.
-    /// </summary>
     private static readonly string[] s_dispatchPathSegments =
         ["tests", "Paramore.Brighter.Core.Tests", "MessageDispatch"];
 
-    /// <summary>
-    /// The pump variants parity is required across, named as their directories under
-    /// <see cref="s_dispatchPathSegments"/>.
-    /// </summary>
     private static readonly string[] s_pumpVariants = ["Reactor", "Proactor"];
 
     /// <summary>
@@ -135,13 +119,6 @@ public static class PumpCoverageAudit
         return new PumpCoverageResult(violations);
     }
 
-    /// <summary>
-    /// Reports what <paramref name="behaviour"/> has lost, in the terms whoever reads the failure
-    /// needs to act: <c>PumpBehaviourNotCovered</c> when no variant names it at all (a deletion),
-    /// <c>PumpBehaviourVariantNotCovered</c> when one pump kept it and another dropped it (a
-    /// parity break), and <c>PumpBehaviourCoverageHollowedOut</c> when a file still bears the name
-    /// but no longer asserts (go and read that file).
-    /// </summary>
     private static IEnumerable<PumpCoverageViolation> ViolationsFor(
         RequiredPumpBehaviour behaviour,
         IReadOnlyDictionary<string, IReadOnlyList<string>> filesByVariant)
@@ -192,30 +169,15 @@ public static class PumpCoverageAudit
         return parityBreaks.Concat(hollowed);
     }
 
-    /// <summary>
-    /// True when every fragment the behaviour requires appears in <paramref name="testFileName"/>.
-    /// </summary>
     private static bool Covers(string testFileName, RequiredPumpBehaviour behaviour) =>
         behaviour.FileNameFragments.All(fragment =>
             testFileName.Contains(fragment, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>
-    /// True when <paramref name="testFile"/> still makes at least one assertion.
-    /// </summary>
-    /// <remarks>
-    /// The lowest bar that separates a test from an empty method, and deliberately so: the audit
-    /// cannot judge whether an assertion is a <em>good</em> one, which stays a code-review concern.
-    /// What it can do is refuse to count a body with nothing in it. xUnit's <c>Assert</c> is the
-    /// only assertion form this repository uses.
-    /// </remarks>
+    // xUnit's Assert is the only assertion form this repository uses.
     private static bool Asserts(string testFile) =>
         File.ReadAllText(testFile).Contains("Assert.", StringComparison.Ordinal);
 
-    /// <summary>
-    /// Every <c>.cs</c> file beneath <paramref name="variantDir"/>, or empty when the tree is
-    /// absent — a missing tree is itself total loss of coverage, and is reported as such rather than
-    /// throwing.
-    /// </summary>
+    // A missing tree is total loss of coverage, so it reads as empty rather than throwing.
     private static IReadOnlyList<string> EnumerateTestFiles(string variantDir) =>
         Directory.Exists(variantDir)
             ? Directory.EnumerateFiles(variantDir, "*.cs", SearchOption.AllDirectories).ToList()

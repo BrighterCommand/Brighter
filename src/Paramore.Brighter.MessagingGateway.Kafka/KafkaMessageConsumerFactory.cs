@@ -105,7 +105,12 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
                 invalidMessageRoutingKey: invalidMessageRoutingKey,
                 timeProvider: kafkaSubscription.TimeProvider,
                 scheduler: _scheduler,
-                groupProtocol: kafkaSubscription.GroupProtocol);
+                groupProtocol: kafkaSubscription.GroupProtocol)
+            {
+                WireMapping = kafkaSubscription.WireMapping,
+                MapFromWire = kafkaSubscription.MapFromWire,
+                MapToWire = kafkaSubscription.MapToWire
+            };
 #pragma warning restore CS0618
         }
 

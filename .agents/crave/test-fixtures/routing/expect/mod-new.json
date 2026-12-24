@@ -1,0 +1,38 @@
+{
+  "run": [
+    "--spec",
+    "mod-new"
+  ],
+  "exit": 0,
+  "report": {
+    "flow": {
+      "name": "refactor-modules",
+      "source": "slip",
+      "definition_present": true
+    },
+    "valid": true,
+    "tampered": {
+      "value": false
+    },
+    "steps": [
+      {
+        "name": "evaluation",
+        "artefacts_present": false
+      },
+      {
+        "name": "requirements"
+      },
+      {
+        "name": "design"
+      },
+      {
+        "name": "tasks"
+      }
+    ],
+    "next": {
+      "commands": [
+        "/refactor:modules-evaluate"
+      ]
+    }
+  }
+}

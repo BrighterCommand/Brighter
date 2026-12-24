@@ -5,6 +5,37 @@ namespace Paramore.Brighter.MessagingGateway.RocketMQ;
 /// </summary>
 public static class HeaderNames
 {
+    internal static readonly (WireField Field, string Name)[] OptionalWireHeaders =
+    [
+        (WireField.CorrelationId, CorrelationId),
+        (WireField.ReplyTo, ReplyTo),
+        (WireField.Subject, Subject),
+        (WireField.DataSchema, DataSchema),
+        (WireField.DataRef, DataRef),
+        (WireField.TraceParent, TraceParent),
+        (WireField.TraceState, TraceState),
+        (WireField.Baggage, Baggage),
+    ];
+
+    internal static void ValidateWireMapping(WireMessageMapping? mapping)
+    {
+        mapping?.Gateway.ValidateHeaders("RocketMQ", key => key is "ReceiptHandle" or HandledCount or Keys or Tag, RequiredField);
+    }
+
+    private static WireField? RequiredField(string key) => key switch
+    {
+        MessageType => WireField.MessageType,
+        MessageId => WireField.MessageId,
+        Topic => WireField.Topic,
+        ContentType => WireField.ContentType,
+        Source => WireField.Source,
+        TimeStamp => WireField.TimeStamp,
+        Type => WireField.Type,
+        SpecVersion => WireField.SpecVersion,
+        DataContentType => WireField.ContentType,
+        _ => null
+    };
+
     /// <summary>
     /// The message key
     /// </summary>

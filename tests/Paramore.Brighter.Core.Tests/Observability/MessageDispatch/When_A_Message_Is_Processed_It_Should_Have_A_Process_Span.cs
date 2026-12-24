@@ -101,7 +101,7 @@ public class MessagePumpProcessSpanObservabilityTests
         _messagePump = new Reactor(commandProcessor, _ => typeof(MyEvent),
             messageMapperRegistry, new EmptyMessageTransformerFactory(), new InMemoryRequestContextFactory(), channel, tracer, instrumentationOptions)
         {
-            Channel = channel, TimeOut = TimeSpan.FromMilliseconds(5000)
+            Channel = channel, TimeOut = TimeSpan.FromMilliseconds(5000), EmptyChannelDelay = TimeSpan.FromMilliseconds(10)
         };
 
         var producerActivity = new ActivitySource("Paramore.Brighter.Tests").StartActivity("Producer");

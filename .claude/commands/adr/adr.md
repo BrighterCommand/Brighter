@@ -1,12 +1,12 @@
 ---
 allowed-tools: Read, Write, Edit, Glob, Bash, AskUserQuestion, Skill
-description: Create Architecture Decision Record following Brighter's template
+description: Create Architecture Decision Record following the project's template
 argument-hint: <title-of-decision>
 ---
 
 # Architecture Decision Record (ADR) Creation
 
-You are helping the user create an Architecture Decision Record following Brighter's ADR template and conventions.
+You are helping the user create an Architecture Decision Record following the project's ADR template and conventions.
 
 ## Decision Title
 
@@ -30,7 +30,7 @@ The next ADR number is the highest number + 1, formatted as a 4-digit number wit
 **The number is a non-unique ordering hint, not the ADR's identity.** Numbers were historically
 allocated `max+1` per branch without locking, so parallel branches collided — several numbers are
 shared by more than one ADR, and we do **not** renumber. The **identity is the `id`/slug = the
-filename stem** (`0037-kafka-message-serialization`), which is unique; all tooling keys off that.
+filename stem** (`0037-dlq-message-serialization`), which is unique; all tooling keys off that.
 So: take `max+1`, but if a concurrent branch later lands the same number, that collision is
 **acceptable and not a defect** — do not renumber to "fix" it. See *Identity and numbering* in
 [`.agent_instructions/adr_frontmatter.md`](../../../.agent_instructions/adr_frontmatter.md).
@@ -42,7 +42,7 @@ Resolve the route to find any current specification this ADR should be linked to
 This command overrides the last sentence of the route instructions: when `stop.reason` is `current-spec-missing`, `current-spec-empty` or `current-spec-stale`, proceed with no linked spec instead of stopping, write a standalone ADR and skip the closing instructions.
 
 <!-- routing-text:route-instructions:begin -->
-Run `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --current`. If the exit status is not `0`, or standard output has no line beginning `route-report: `, or the JSON after that prefix on the last such line does not parse, stop. Print `{command} could not run the route resolver (.claude/commands/spec/resolve_route.cs): {state}. This is a tooling fault, not a fault in the spec — re-run after restoring the script.` Create or modify no file. Otherwise hold that JSON object as the route report. If `stop` is not `null`, print `stop.message` and stop, creating or modifying no file.
+Run `dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/ --current`. If the exit status is not `0`, or standard output has no line beginning `route-report: `, or the JSON after that prefix on the last such line does not parse, stop. Print `{command} could not run the route resolver (.agents/crave/scripts/spec/resolve_route.cs): {state}. This is a tooling fault, not a fault in the spec — re-run after restoring the script.` Create or modify no file. Otherwise hold that JSON object as the route report. If `stop` is not `null`, print `stop.message` and stop, creating or modifying no file.
 <!-- routing-text:route-instructions:end -->
 
 The linked spec is the report's `spec`. Never read the approval marker files yourself.
@@ -113,7 +113,7 @@ Create the file at: `docs/adr/[NNNN]-[title].md`
 **File naming**:
 - Use 4-digit sequence number with leading zeros
 - Use dash-case (kebab-case) for the title
-- Example: `0037-kafka-message-serialization.md`
+- Example: `0037-dlq-message-serialization.md`
 
 **File structure**:
 
@@ -349,7 +349,7 @@ Ask the user for the next step:
 With a linked spec, finish with the closing instructions. With no linked spec, skip them.
 
 <!-- routing-text:closing-instructions:begin -->
-After your last write, run `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --current` again, and apply the same test for a tooling fault as above. If it passes, print the next-step line, built from `next` in this second report. If it fails, print the tooling-fault message in place of the next-step line. Undo no write.
+After your last write, run `dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/ --current` again, and apply the same test for a tooling fault as above. If it passes, print the next-step line, built from `next` in this second report. If it fails, print the tooling-fault message in place of the next-step line. Undo no write.
 <!-- routing-text:closing-instructions:end -->
 
 The templates this command prints:
@@ -404,18 +404,18 @@ Two that are worth naming because they are the easiest to lose under time pressu
 ## Example Interaction
 
 ```
-User: /adr kafka message serialization strategy
+User: /adr dlq message serialization strategy
 
 [Claude scans docs/adr/ and finds highest is 0036]
 Next ADR number: 0037
 
-[Claude checks for current spec and finds specs/0001-kafka-dead-letter-queue/]
-Found current spec: specs/0001-kafka-dead-letter-queue/
+[Claude checks for current spec and finds specs/0001-order-dead-letter-queue/]
+Found current spec: specs/0001-order-dead-letter-queue/
 This ADR will be linked to that specification.
 
 [Claude uses AskUserQuestion]
 What is the architectural problem or decision to be made?
-> We need to decide how to serialize messages when sending them to the Kafka dead letter queue...
+> We need to decide how to serialize messages when sending them to the order dead letter queue...
 
 What is your proposed solution?
 > Use JSON serialization with UTF-8 encoding...
@@ -426,18 +426,18 @@ What alternatives did you consider?
 What are the key consequences?
 > Positive: Human readable, easy debugging. Negative: Larger message size...
 
-[Claude creates docs/adr/0037-kafka-message-serialization-strategy.md]
-Created: docs/adr/0037-kafka-message-serialization-strategy.md
+[Claude creates docs/adr/0037-dlq-message-serialization-strategy.md]
+Created: docs/adr/0037-dlq-message-serialization-strategy.md
 
 Status: Proposed
 
 Next steps:
 1. Review and edit the ADR as needed
-2. Commit: git commit -m "docs: add ADR for kafka message serialization strategy"
+2. Commit: git commit -m "docs: add ADR for dlq message serialization strategy"
 3. Create more ADRs if needed, or review the design
 4. Status will change to "Accepted" when approved
 
-The ADR has been added to specs/0001-kafka-dead-letter-queue/.adr-list
+The ADR has been added to specs/0001-order-dead-letter-queue/.adr-list
 ```
 
 ## Notes

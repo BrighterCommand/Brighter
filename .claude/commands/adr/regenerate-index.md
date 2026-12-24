@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(awk:*)
+allowed-tools: Bash(awk:*), Bash(dotnet run .agents/crave/scripts/adr/adr_tags.cs:*)
 description: Regenerate the derived ADR index docs/adr/index.md (a sub-flow command of the design approval)
 argument-hint: [questions|actions] ["{spec}" {step} {artefacts} [--select {word}]... [--answer {key}={value}]...]
 ---
@@ -31,6 +31,17 @@ awk -f .claude/commands/adr/generate_adr_index.awk docs/adr/[0-9]*.md > docs/adr
 ```
 
 If awk exits with a non-zero code, print `sub-flow-failed: /adr:regenerate-index actions: awk exited {code}` and stop.
+
+Then check every ADR's tags against the controlled vocabulary in
+`.agent_instructions/adr_frontmatter.md`:
+
+```bash
+dotnet run .agents/crave/scripts/adr/adr_tags.cs
+```
+
+If it exits 1, show its `!` lines as a warning: those ADRs use a tag outside the vocabulary, or the
+wrong number of tags. The index is still correct, so do not fail; suggest adding the tag to the
+project's list or retagging the ADR. If it exits 2, show its message as a warning.
 
 Otherwise print `sub-flow-done: /adr:regenerate-index actions` as the last line.
 

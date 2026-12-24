@@ -68,6 +68,13 @@ public class RmqPurgeBufferedMessagesTests
             Exchange = new Exchange("paramore.brighter.exchange")
         };
         var factory = new ConnectionFactory { Uri = connection.AmpqUri.Uri };
+        if (recoverConnection)
+        {
+            // The pool key excludes the name used to force-close this connection through the management API.
+            var pool = new RmqMessageGatewayConnectionPool(connection.Name, connection.Heartbeat);
+            await pool.RemoveConnectionAsync(factory);
+        }
+
         await using var adminConnection = await factory.CreateConnectionAsync();
         await using var adminChannel = await adminConnection.CreateChannelAsync();
         string? failure = null;

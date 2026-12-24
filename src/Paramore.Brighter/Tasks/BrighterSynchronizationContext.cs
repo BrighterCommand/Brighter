@@ -16,6 +16,7 @@
 using System;
 using System.Diagnostics;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Paramore.Brighter.Tasks;
 
@@ -137,7 +138,8 @@ public sealed class BrighterSynchronizationContext : SynchronizationContext
     /// <inheritdoc />
     /// <remarks>
     /// Throws <see cref="ObjectDisposedException"/> instead of blocking when the pump has
-    /// shut down. A caller may also observe a spurious <see cref="ObjectDisposedException"/>
+    /// shut down, whether by disposal, by draining, or by a posted callback that threw and
+    /// stopped the pump. A caller may also observe a spurious <see cref="ObjectDisposedException"/>
     /// when another thread closes the pump between this call's successful enqueue and its
     /// completion wait: the callback was delivered and will be processed, but this caller
     /// sees the shutdown signal and aborts. Callers racing shutdown must be prepared for
@@ -167,17 +169,19 @@ public sealed class BrighterSynchronizationContext : SynchronizationContext
 
         var task = AsyncContext.Factory.Run(() => callback(state));
 
-        // Factory.Run calls Enqueue synchronously on this thread. If the queue has shut
-        // down (either before this call, or during it because Enqueue's TryAdd failed),
-        // the task will never be pulled from the queue and WaitAndUnwrapException would
-        // block forever. Throw so the caller can react to the shutdown race.
-        if (AsyncContext.IsShutDown && !task.IsCompleted)
+        WaitForCompletionOrShutdown(task);
+        task.WaitAndUnwrapException();
+    }
+
+    private void WaitForCompletionOrShutdown(Task task)
+    {
+        Task.WaitAny(task, AsyncContext.ShutdownSignal);
+
+        if (!task.IsCompleted)
         {
             throw new ObjectDisposedException(
                 nameof(BrighterAsyncContext),
                 "BrighterAsyncContext has shut down; Send cannot deliver the callback to its pump.");
         }
-
-        task.WaitAndUnwrapException();
     }
 }

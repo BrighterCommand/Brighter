@@ -39,17 +39,18 @@ namespace Paramore.Brighter.Core.Tests.Sweeping;
 
 public class ReadCostAfterManySweepsTests
 {
-    private const int FewSweeps = 10;
-    private const int ManySweeps = 10_000;
-    private const int Reads = 10_000;
-    private const int WarmUpReads = 1_000;
+    private const int FEW_SWEEPS = 10;
+    private const int MANY_SWEEPS = 10_000;
+    private const int READS = 10_000;
+    private const int WARM_UP_READS = 1_000;
+    private const int SAMPLES = 5;
 
     [Fact]
     public void When_the_sweeper_state_is_read_after_many_sweeps_should_allocate_the_same_per_read()
     {
         //Arrange
-        var afterFew = StateAfter(FewSweeps);
-        var afterMany = StateAfter(ManySweeps);
+        var afterFew = StateAfter(FEW_SWEEPS);
+        var afterMany = StateAfter(MANY_SWEEPS);
         var breaker = new InMemoryOutboxCircuitBreaker();
         using var gaugeAfterFew = new GaugeReader(afterFew, breaker);
         using var gaugeAfterMany = new GaugeReader(afterMany, breaker);
@@ -57,15 +58,13 @@ public class ReadCostAfterManySweepsTests
         var checkAfterMany = new OutboxSweeperInvestigateHealthCheck(afterMany, new TimedOutboxSweeperOptions(), () => breaker, 3);
 
         //Act
-        var gaugeBytesAfterFew = BytesPerRead(gaugeAfterFew.Observe);
-        var gaugeBytesAfterMany = BytesPerRead(gaugeAfterMany.Observe);
-        var checkBytesAfterFew = BytesPerRead(() => RunCheck(checkAfterFew));
-        var checkBytesAfterMany = BytesPerRead(() => RunCheck(checkAfterMany));
+        var gauge = MeasureReadCosts(gaugeAfterFew.Observe, gaugeAfterMany.Observe);
+        var check = MeasureReadCosts(() => RunCheck(checkAfterFew), () => RunCheck(checkAfterMany));
 
         //Assert
         Assert.True(gaugeAfterFew.Observed > 0 && gaugeAfterMany.Observed > 0, "The gauges reported nothing");
-        Assert.Equal(gaugeBytesAfterFew, gaugeBytesAfterMany);
-        Assert.Equal(checkBytesAfterFew, checkBytesAfterMany);
+        Assert.Equal(gauge.AfterFew, gauge.AfterMany);
+        Assert.Equal(check.AfterFew, check.AfterMany);
     }
 
     private static OutboxSweeperState StateAfter(int sweeps)
@@ -84,15 +83,34 @@ public class ReadCostAfterManySweepsTests
     private static void RunCheck(OutboxSweeperInvestigateHealthCheck check) =>
         check.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None).GetAwaiter().GetResult();
 
-    private static long BytesPerRead(Action read)
+    private static (long AfterFew, long AfterMany) MeasureReadCosts(Action afterFew, Action afterMany)
     {
-        for (var i = 0; i < WarmUpReads; i++) read();
+        for (var i = 0; i < WARM_UP_READS; i++)
+        {
+            afterFew();
+            afterMany();
+        }
 
+        // The thread counter includes occasional allocations unrelated to sweep history.
+        // Alternate the two states and compare median totals for equal batches of 10,000 reads.
+        var few = new long[SAMPLES];
+        var many = new long[SAMPLES];
+        for (var i = 0; i < SAMPLES; i++)
+        {
+            few[i] = BytesForReads(afterFew);
+            many[i] = BytesForReads(afterMany);
+        }
+
+        Array.Sort(few);
+        Array.Sort(many);
+        return (few[SAMPLES / 2], many[SAMPLES / 2]);
+    }
+
+    private static long BytesForReads(Action read)
+    {
         var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < Reads; i++) read();
-        var after = GC.GetAllocatedBytesForCurrentThread();
-
-        return after - before;
+        for (var i = 0; i < READS; i++) read();
+        return GC.GetAllocatedBytesForCurrentThread() - before;
     }
 
     private sealed class GaugeReader : IDisposable

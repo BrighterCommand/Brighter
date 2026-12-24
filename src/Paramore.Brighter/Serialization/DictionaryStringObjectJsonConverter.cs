@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Paramore.Brighter.Transforms.Transformers;
 
 namespace Paramore.Brighter.Serialization
 {
@@ -41,7 +42,11 @@ namespace Paramore.Brighter.Serialization
 
                 reader.Read();
 
-                dictionary.Add(propertyName!, ReadJsonElement(ref reader, options));
+                var value = reader.TokenType == JsonTokenType.String &&
+                    (propertyName is Message.ProducerTopicHeaderName or Message.PRODUCER_TYPE_HEADER_NAME
+                     || EncryptPayloadTransformer.IsEncryptionHeader(propertyName!))
+                    ? reader.GetString() : ReadJsonElement(ref reader, options);
+                dictionary.Add(propertyName!, value);
             }
 
             return dictionary;
@@ -100,7 +105,13 @@ namespace Paramore.Brighter.Serialization
                     {
                         return result;
                     }
-                    return reader.GetDecimal();
+                    if (reader.TryGetDecimal(out var number))
+                    {
+                        return number;
+                    }
+                    // Past decimal's range (about ±7.9e28), e.g. a double such as 1e30: read it as
+                    // a double, so a bag Brighter wrote can always be read back (#4877).
+                    return reader.GetDouble();
                 case JsonTokenType.StartObject:
                     return Read(ref reader, null, options);
                 case JsonTokenType.StartArray:

@@ -1,0 +1,8 @@
+{
+  "schema": "refactor-modules-record",
+  "schema_version": 1,
+  "types": [
+    {"identity":"Acme.Pairer","module":"Acme","namespace":"Acme","name":"Pairer","arity":0,"kind":"delegate","visibility":"public","marked":false,"abstract":false,"sealed":false,"static":false,"base_list":[],"declarations":[{"path":"src/Acme/Pairer.cs","line":3}]},
+    {"identity":"Acme.Probe","module":"Acme","namespace":"Acme","name":"Probe","arity":0,"kind":"delegate","visibility":"public","marked":false,"abstract":false,"sealed":false,"static":false,"base_list":[],"declarations":[{"path":"src/Acme/Probe.cs","line":3}]}
+  ]
+}

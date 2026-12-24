@@ -90,14 +90,12 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
 
             // Configure SSL/TLS for mutual authentication if certificate is provided
             RmqTlsConfigurator.ConfigureIfEnabled(_connectionFactory, connection);
-
-            DelaySupported = Connection.Exchange.SupportDelay;
         }
 
         /// <summary>
-        ///     Gets if the current provider configuration is able to support delayed delivery of messages.
+        ///     Indicates whether ordinary publishing supports a broker-native delay. Queue-targeted retries are configured separately.
         /// </summary>
-        public bool DelaySupported { get; }
+        public bool DelaySupported => false;
 
         /// <summary>
         ///     Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.
@@ -182,7 +180,18 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
             if (Connection.Name is null)
                 throw new InvalidOperationException("RMQMessagingGateway: Connection must have a name");
 
-            new RmqMessageGatewayConnectionPool(Connection.Name, Connection.Heartbeat).ResetConnection(_connectionFactory);
+            lock (_connectionLock)
+            {
+                try
+                {
+                    Channel?.Dispose();
+                }
+                finally
+                {
+                    Channel = null;
+                    ReleaseConnection();
+                }
+            }
         }
 
         ~RmqMessageGateway()

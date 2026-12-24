@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(dotnet run .claude/commands/spec/resolve_route.cs -- specs/:*), Bash(cat:*), Bash(test:*), Bash(touch:*), Bash(ls:*), Bash(echo:*), Bash(grep:*), Bash(mkdir:*), Bash(npx:*), Bash(python3:*), Bash(git diff:*), Bash(git log:*), Bash(git status:*), Bash(git rev-parse:*), Bash(git merge-base:*), Bash(git show:*), Read, Write, Glob, Grep, Agent, AskUserQuestion
+allowed-tools: Bash(dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/:*), Bash(cat:*), Bash(test:*), Bash(touch:*), Bash(ls:*), Bash(echo:*), Bash(grep:*), Bash(mkdir:*), Bash(npx:*), Bash(python3:*), Bash(git diff:*), Bash(git log:*), Bash(git status:*), Bash(git rev-parse:*), Bash(git merge-base:*), Bash(git show:*), Read, Write, Glob, Grep, Agent, AskUserQuestion
 description: Review current specification phase (requirements, design, tasks, or code)
 argument-hint: [requirements|design [adr-number]|tasks|code [base-ref]] [threshold]
 ---
@@ -21,7 +21,7 @@ Current spec directory: specs/
 Resolve the route first. `{command}` is `/spec:review`.
 
 <!-- routing-text:route-instructions:begin -->
-Run `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --current`. If the exit status is not `0`, or standard output has no line beginning `route-report: `, or the JSON after that prefix on the last such line does not parse, stop. Print `{command} could not run the route resolver (.claude/commands/spec/resolve_route.cs): {state}. This is a tooling fault, not a fault in the spec — re-run after restoring the script.` Create or modify no file. Otherwise hold that JSON object as the route report. If `stop` is not `null`, print `stop.message` and stop, creating or modifying no file.
+Run `dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/ --current`. If the exit status is not `0`, or standard output has no line beginning `route-report: `, or the JSON after that prefix on the last such line does not parse, stop. Print `{command} could not run the route resolver (.agents/crave/scripts/spec/resolve_route.cs): {state}. This is a tooling fault, not a fault in the spec — re-run after restoring the script.` Create or modify no file. Otherwise hold that JSON object as the route report. If `stop` is not `null`, print `stop.message` and stop, creating or modifying no file.
 <!-- routing-text:route-instructions:end -->
 
 The active specification directory is the report's `spec`. Never read the approval marker files yourself, and never fall back to them: the route report is the only source of the spec's flow, steps and next step.
@@ -330,11 +330,12 @@ Every finding MUST cite concrete evidence: a file path, a line range, a diff hun
 - Flag scope creep: changed files or new abstractions that don't trace back to any FR, AC, or ADR decision.
 - Flag scope holes: tasks in `tasks.md` marked done but with no visible code.
 
-**TDD Compliance (Brighter-specific):**
+**TDD Compliance (read `.agent_instructions/testing.md` yourself to verify):**
 - For each behavioral change, confirm a test exists. Prefer finding the test commit BEFORE the implementation commit in `git log {base}..HEAD` — that's the TDD signature. Absence isn't proof of violation, but combined with tests committed *after* implementation, it's a finding.
-- Test naming: `When_X_should_Y.cs` (Given/When/Then). Class name: `[Behavior]Tests`. Violations are Low–Medium unless pervasive.
-- **Critical Brighter rule**: integration tests that touch a database MUST hit a real database, not a mock. Mocked DB tests masking real migration behavior is a High/Critical finding (see feedback memory — prior incident).
-- Check for `[Skip]`, `[Fact(Skip=...)]`, commented-out `Assert`, or empty test bodies — any of these in the diff is at least Medium.
+- Test naming and layout follow `testing.md` § *TDD Style*. Violations are Low–Medium unless pervasive.
+- A test double for a type in the module under test is a finding (`testing.md` § *Test Doubles*: double only another module's types).
+- **Integration tests use the real dependency, not a double** (`testing.md` § *Test Doubles*). An integration test that doubles the database, broker or other dependency it exists to prove, masking its real behaviour (a migration, a dialect, a delivery guarantee), is a High/Critical finding.
+- Check for skipped tests (`[Fact(Skip=...)]` or the project's framework equivalent), commented-out asserts, or empty test bodies — any of these in the diff is at least Medium.
 
 **Correctness:**
 - Walk the logic of non-trivial new methods. Look for: off-by-one, null derefs on parameters without `[NotNull]`, resource leaks (connections/streams not disposed), async methods that swallow exceptions or skip `ConfigureAwait` where the codebase uses it, race conditions in shared state.
@@ -349,18 +350,18 @@ Every finding MUST cite concrete evidence: a file path, a line range, a diff hun
 - Weak crypto or `Random` used for security-sensitive values
 - Missing authorization checks on new endpoints
 
-**Project Conventions (read `.agent_instructions/code_style.md` yourself to verify):**
-- Primary constructors for new classes (project default)
+**Project Conventions (read `.agent_instructions/code_style.md` and `documentation.md` yourself to verify):**
+- New code follows `code_style.md` (naming, layout, preferred language features); a deviation is a finding. Cite the rule.
 - `Async` suffix on async methods; `ValueTask` vs `Task` consistency with surrounding code
 - Nullability annotations consistent with the file's existing style
-- XML doc comments on public APIs (project requires them), and not on internal/private members
+- API documentation as `documentation.md` § *API Documentation* requires
 - Comments follow `.agent_instructions/documentation.md` § *Comments in Code*: no comments inside method bodies (beyond `//Arrange` `//Act` `//Assert` and suppression reasons), no issue/PR/spec references, no change history or reviewer notes. A violation is a finding; suggest `/refactor:tidy-comments`
 - No dead code, speculative abstractions, or commented-out blocks
 - No mixing of structural and behavioral changes in the same commit (tidy-first rule)
 
-**Cross-backend consistency (Brighter-specific):**
-- When a feature touches multiple backends (MSSQL, PostgreSQL, MySQL, SQLite, Spanner, Dynamo), check parity. If MSSQL got a new safety check and PostgreSQL didn't, that's a finding.
-- Check case sensitivity for identifiers — PostgreSQL folds to lowercase, Spanner is strict, others vary. Flag any V1Columns-style comparisons with wrong `StringComparer`.
+**Cross-backend consistency (`testing.md` § *Integration Tests*):**
+- When a feature touches one of the backends or providers that `testing.md` says must behave the same, check the others got the same change and the same test. If one backend got a new safety check and another didn't, that's a finding.
+- Apply any per-backend rules it gives (identifier case, quoting, dialect differences).
 
 **Hygiene:**
 - `git status --porcelain` non-empty → Medium finding ("uncommitted work on branch at time of review").
@@ -470,7 +471,7 @@ After the sub-agent returns:
    - Count of findings by severity
    - List just the title and score of each finding at or above threshold
    - Path to the findings file for full details
-   - For `requirements`/`design`/`tasks`: print the next-step line, built from `next` in the route report, and remind the user they can work the findings (Step 8) and re-run `/spec:review {phase}`.
+   - For `requirements`/`design`/`tasks`: print the next-step line, built from `next` in the route report, and suggest `/spec:revise {phase}` to work the findings (it runs the contradiction check), then `/spec:review {phase}` again.
    - For `code`: remind the user that `code` has no approval marker — fix findings, commit, and re-run `/spec:review code` until clean. When clean, the next step is commit/push/PR.
 
 ### Step 7: Spec Status
@@ -480,44 +481,12 @@ Display overall spec status:
 - One line per entry of the route report's `steps`: the step's `name`, its `kind`, and `approved` or `not approved`. For a step of kind `design`, add the ADR count ({X} ADRs, {Y} approved, {Z} proposed)
 - Code: Reviewed at {commit sha} / Not reviewed (code is "reviewed" if `review-code.md` exists; include its verdict and the commit sha at the top of HEAD when the review was run)
 
-### Step 8: Working the Findings — Fix Issues, Not Lines
+### Step 8: Working the Findings
 
-This step is not part of the review. It applies whenever the findings of a `requirements`, `design`
-or `tasks` review are worked, in this session or a later one, and it runs only when the user asks
-for them to be addressed.
-
-**Why it exists.** A finding quotes one sentence, but the concept that sentence states is usually
-stated in several places: a definition, an FR, an NFR, a constraint, Out of Scope, one or more ACs,
-a worked example, and, for a design, sibling ADRs. Editing only the quoted sentence leaves the other
-places saying the old thing, so the fix becomes a new contradiction. The next pass then finds it,
-often scored *higher* than the original finding, because a contradiction outranks a vagueness.
-Fixing lines instead of issues is how a review loop stops converging.
-
-1. **Name the issue, not the sentence.** For each finding being worked, write down in a few words
-   the concept it is about: "who may add a release-notes marker", not "line 121". Findings that
-   turn out to be about the same concept are worked together.
-2. **Find every statement of the concept.** Grep the whole document with several search terms, not
-   only the words the finding quoted. For a design, grep every ADR in `.adr-list` and
-   `requirements.md` too. Check Definitions, FRs, NFRs, Constraints, Out of Scope, the ACs and any
-   worked examples. List the sites before editing any of them.
-3. **Edit every site together**, so the concept is stated one way everywhere. When a fix needs a
-   choice, prefer the option that does not contradict a rule stated elsewhere. If every option
-   does, or the choice is the owner's, ask the user before editing.
-4. **Re-sweep the old phrasings.** Grep for the wording you replaced and read every hit. Fix any
-   survivor that is now false.
-5. **Run a quick contradiction check before committing.** Launch a sub-agent
-   (`general-purpose`, `model: "opus"`, forbidden to ask the user anything or to write files). Give
-   it the diff of the edit, the findings file and the list of concepts touched. Its job is narrow
-   and is not a re-review of the document. For each concept it:
-   - greps every statement of the concept;
-   - reports any sentence, edited or untouched, that now disagrees with another;
-   - confirms which findings are resolved;
-   - flags new wording that two implementers would read differently.
-
-   Fix anything it scores **≥ 50** before committing, repeating steps 2–4 for that concept. You may
-   fix lower items in the same edit when they sit in a concept already touched.
-6. **Commit, then re-run `/spec:review {phase}`** as the next pass. The commit message names the
-   issues worked, not only the finding numbers.
+This step is not part of the review. To work the findings of a `requirements`, `design` or `tasks`
+review, suggest `/spec:revise {phase}`: it fixes each issue everywhere the document states it, then
+runs a contradiction check on the edit before committing. It is a tool, not a route step; the user
+may edit by hand instead, and can run `/spec:revise` afterwards to check those edits.
 
 The templates this command prints:
 

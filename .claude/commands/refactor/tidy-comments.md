@@ -1,12 +1,12 @@
 ---
 allowed-tools: Read, Edit, Glob, Grep, Bash, AskUserQuestion, TodoWrite
-description: Bring comments into line with Brighter's comment rules, and surface refactorings a comment side-stepped
+description: Bring comments into line with the project's comment rules, and surface refactorings a comment side-stepped
 argument-hint: [base-ref | base..head] [path...]
 ---
 
 # Tidy Comments - Replace Comments With Intent
 
-You are bringing the comments in a unit of work into line with Brighter's rules, and finding the
+You are bringing the comments in a unit of work into line with the project's rules, and finding the
 places where a comment was written **instead of** a refactoring.
 
 This is a structural change. Nothing you do here may change behaviour.
@@ -17,8 +17,9 @@ $ARGUMENTS
 
 ## The Rules
 
-The source of truth is [documentation.md § Comments in Code](../../../.agent_instructions/documentation.md#comments-in-code).
-Read it before you start. In short:
+The source of truth is [documentation.md § Comments in Code](../../../.agent_instructions/documentation.md#comments-in-code),
+where Crave's `comments-in-code` section holds the org's rules and the project may add its own.
+Read it before you start. In short, under the org's rules:
 
 | Where | What is allowed |
 |-------|-----------------|
@@ -39,16 +40,17 @@ Resolve the scope from the arguments:
 | a git ref (e.g. `HEAD~3`) | `git diff <ref>` |
 | a range `<base>..<head>` | `git diff <base>..<head>` — work already committed or merged |
 | one or more paths | The changes to those paths on the current branch; if they have no changes, **every** comment in those files |
-| a ref or range, then paths (e.g. `abc123^1..abc123 src/Paramore.Brighter.Foo`) | The ref or range, limited to those paths. This is how a slice is named (see step 3 below) |
+| a ref or range, then paths (e.g. `abc123^1..abc123 src/Acme.Shop.Foo`) | The ref or range, limited to those paths. This is how a slice is named (see step 3 below) |
 
 Then:
 
 1. List the changed `*.cs` files with `git diff --stat` and show them to the user.
-2. **Exclude** generated tests (see `.agent_instructions/generated_tests.md`) — fix the template
-   instead, if the template is in scope — and `*.Designer.cs`, migrations, and non-code files.
+2. **Exclude** generated files (`.agent_instructions/project_structure.md` says which they are) —
+   fix the template instead, if the template is in scope — and `*.Designer.cs`, migrations, and
+   non-code files.
 3. **Size the scope before reading it.** Count the comment lines the scope added, split into `//`
    or `/* */` lines and `///` lines, per project:
-   `dotnet run .claude/commands/refactor/comment_census.cs -- <range> [path...] [--liquid]`.
+   `dotnet run .agents/crave/scripts/refactor/comment_census.cs -- <range> [path...] [--liquid]`.
    It prints one row per project (`//` lines excluding bare AAA markers, `///` lines, files, and lines
    carrying a spec, PR, issue or `File.cs:N` reference), skipping licence regions, `Generated/` and
    `*.Designer.cs`; `--liquid` adds the generator's templates.
@@ -79,7 +81,8 @@ Then:
    need the surrounding method to decide whether a comment can become an extraction.
 6. Check the build is green and the relevant tests pass, **before you edit anything**, and note the
    test count. If the work is still moving or the tests fail, say so and stop: the extractions below
-   need a green baseline. For tests that need a container, bring it up first (`/test-infra:run-tests`);
+   need a green baseline. For tests that need a container, bring it up first, as
+   `.agent_instructions/build_and_development.md` describes;
    check the run actually executed tests, since a framework filter the project does not target runs
    nothing and still reports success.
 
@@ -117,7 +120,7 @@ and wrote it down instead of fixing it:
 | "same as in Foo", "keep in sync with…" | Duplicated Code or Shotgun Surgery. Extract Function, Move Function |
 | "step 1 / step 2 / step 3" across a long method | Long Function. Split Phase, Extract Function |
 | "hack", "workaround", "TODO", "for now" | Unfinished work. Ask whether it is still true; if it is, it is a task, not a comment |
-| "this is public so tests can reach it" | Insider Trading — Brighter's visibility rule (`testing.md`, `design_principles.md`) |
+| "this is public so tests can reach it" | Insider Trading — `testing.md` § *Narrow and deep*: widen honestly and record why, or test through an existing export |
 
 Name the refactoring from Fowler's catalogue, as `/refactor:smells` does. If the refactoring would
 change behaviour (a new guard that throws, a changed type a caller depends on) or change a `public` or
@@ -209,7 +212,7 @@ Show the plan grouped by file, then a count by action:
 ```
 ## Comment tidy for <scope>
 
-### src/Paramore.Brighter/Foo.cs
+### src/Acme.Shop/Foo.cs
 - L42-46 **Delete** — narrates the history of the fix (substance is in ADR 0057)
 - L71    **Strip reference** — "(Spec 0027, #2541)"
 - L88-90 **Extract** — "validate the header" labels L91-104 → `private bool HasValidHeader(Message)`
@@ -231,13 +234,13 @@ Two passes, so a reviewer can read each one quickly:
 
 1. **Comment-only pass** — Delete, Strip reference, Trim, Move to signature, Convert XML.
    - Check that the pass changed only comments:
-     `dotnet run .claude/commands/refactor/comment_only_check.cs -- [git diff arguments]` (with none,
+     `dotnet run .agents/crave/scripts/refactor/comment_only_check.cs -- [git diff arguments]` (with none,
      the working tree against `HEAD`). It exits 0 when every changed line in a `.cs` or `.liquid` file
      is a comment or blank, allowing a changed trailing comment whose code is identical, and exits 2,
      printing each offending line, otherwise. Fix or explain every line it prints before committing.
    - Grep the changed files for references that survived (`Spec 0`, `PR #`, `#NNNN`, `Item X`,
      `File.cs:N`, `Phase N`).
-   - Build (`dotnet build` on the affected projects). A comment-only change cannot change behaviour,
+   - Build the affected projects (`.agent_instructions/build_and_development.md` § *Building the Solution*). A comment-only change cannot change behaviour,
      but a broken `/* */` or a malformed `///` can break the build or add warnings.
    - Commit, if the user chose to: `refactor: tidy comments in <area>`
    - **For 30 or more files**, two agents doing this pass on disjoint file sets work well. Neither

@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(dotnet run .claude/commands/spec/resolve_route.cs -- specs/:*), Bash(cat:*), Bash(grep:*), Bash(test:*), Bash(find:*), Bash(touch:*), Bash(ls:*),  Bash(echo:*), Read, Write, Glob, Agent, AskUserQuestion
+allowed-tools: Bash(dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/:*), Bash(cat:*), Bash(grep:*), Bash(test:*), Bash(find:*), Bash(touch:*), Bash(ls:*),  Bash(echo:*), Read, Write, Glob, Agent, AskUserQuestion
 description: Create implementation task list
 ---
 
@@ -23,7 +23,7 @@ RETURNS the task list as text. The main agent validates coverage and writes `tas
 Resolve the route first, before reading inputs or launching any sub-agent. `{command}` is `/spec:tasks`.
 
 <!-- routing-text:route-instructions:begin -->
-Run `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --current`. If the exit status is not `0`, or standard output has no line beginning `route-report: `, or the JSON after that prefix on the last such line does not parse, stop. Print `{command} could not run the route resolver (.claude/commands/spec/resolve_route.cs): {state}. This is a tooling fault, not a fault in the spec — re-run after restoring the script.` Create or modify no file. Otherwise hold that JSON object as the route report. If `stop` is not `null`, print `stop.message` and stop, creating or modifying no file.
+Run `dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/ --current`. If the exit status is not `0`, or standard output has no line beginning `route-report: `, or the JSON after that prefix on the last such line does not parse, stop. Print `{command} could not run the route resolver (.agents/crave/scripts/spec/resolve_route.cs): {state}. This is a tooling fault, not a fault in the spec — re-run after restoring the script.` Create or modify no file. Otherwise hold that JSON object as the route report. If `stop` is not `null`, print `stop.message` and stop, creating or modifying no file.
 <!-- routing-text:route-instructions:end -->
 
 The active specification directory is the report's `spec`. Never read the approval marker files
@@ -99,7 +99,7 @@ prompt MUST include:
 ```markdown
 - [ ] **TEST + IMPLEMENT: Rejection with no channels configured acknowledges message**
   - **USE COMMAND**: `/tdd:test-first when rejecting message with no channels configured should acknowledge and log`
-  - Test location: "tests/Paramore.Brighter.Kafka.Tests/MessagingGateway/Reactor"
+  - Test location: "tests/Acme.Shop.Orders.Tests/MessagingGateway/Reactor"
   - Test file: `When_rejecting_message_with_no_channels_configured_should_acknowledge_and_log.cs`
   - Test should verify:
     - Consumer created without DLQ or invalid message routing keys
@@ -108,7 +108,7 @@ prompt MUST include:
     - Warning logged
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
-    - In KafkaMessageConsumer.Reject() check if both producers are null
+    - In OrderMessageConsumer.Reject() check if both producers are null
     - Log warning via NoChannelsConfiguredForRejection
     - Acknowledge message anyway to prevent reprocessing
     - Return true
@@ -215,7 +215,7 @@ After the sub-agent returns:
 Tell the user to review `tasks.md`.
 
 <!-- routing-text:closing-instructions:begin -->
-After your last write, run `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --current` again, and apply the same test for a tooling fault as above. If it passes, print the next-step line, built from `next` in this second report. If it fails, print the tooling-fault message in place of the next-step line. Undo no write.
+After your last write, run `dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/ --current` again, and apply the same test for a tooling fault as above. If it passes, print the next-step line, built from `next` in this second report. If it fails, print the tooling-fault message in place of the next-step line. Undo no write.
 <!-- routing-text:closing-instructions:end -->
 
 The templates this command prints:

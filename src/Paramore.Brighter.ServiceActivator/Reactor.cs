@@ -121,6 +121,11 @@ namespace Paramore.Brighter.ServiceActivator
                         {
                             receiveSpan = Tracer?.CreateReceiveSpan(Channel.RoutingKey, messagingSystem, InstrumentationOptions);
                             message = Channel.Receive(TimeOut);
+                            if (TryTakeRequeue(message, out var pendingDelay))
+                            {
+                                PublishRequeue(message, pendingDelay);
+                                continue;
+                            }
                             headerJson = Tracer?.EnrichReceiveSpan(receiveSpan, message, InstrumentationOptions);
                             // only propagate consumer context when we have a receive span: baggage propagation was
                             // historically gated on the span existing (sampled in, instrumentation enabled), so keep it so
@@ -290,7 +295,7 @@ namespace Paramore.Brighter.ServiceActivator
                                 if (dontAck.InnerException != null)
                                     Log.DontAckActionInnerException(s_logger, dontAck.InnerException, message.Id.Value, Channel.Name, Channel.RoutingKey.Value, Environment.CurrentManagedThreadId);
                                 processSpan?.SetStatus(ActivityStatusCode.Error, $"Don't Ack Thrown. Not acknowledging message {message.Id}");
-                                Channel.Nack(message);
+                                NackMessage(message);
                                 IncrementUnacceptableMessageCount();
                                 Thread.Sleep(DontAckDelay);
                                 continue;
@@ -349,7 +354,7 @@ namespace Paramore.Brighter.ServiceActivator
                             if (dontAckAction.InnerException != null)
                                 Log.DontAckActionInnerException(s_logger, dontAckAction.InnerException, message.Id.Value, Channel.Name, Channel.RoutingKey.Value, Environment.CurrentManagedThreadId);
                             processSpan?.SetStatus(ActivityStatusCode.Error, $"Don't Ack Thrown. Not acknowledging message {message.Id}");
-                            Channel.Nack(message);
+                            NackMessage(message);
                             IncrementUnacceptableMessageCount();
                             Thread.Sleep(DontAckDelay);
                             continue;
@@ -388,8 +393,7 @@ namespace Paramore.Brighter.ServiceActivator
                             Tracer?.EndSpan(processSpan);
                         }
 
-                        AcknowledgeMessage(message);
-                        if (dispatchSucceeded)
+                        if (TryAcknowledgeMessage(message) && dispatchSucceeded)
                             delivery!.Complete();
                     }
                     finally
@@ -409,11 +413,21 @@ namespace Paramore.Brighter.ServiceActivator
 
         }
 
-        private void AcknowledgeMessage(Message message)
+        private bool TryAcknowledgeMessage(Message message)
         {
             Log.AcknowledgeMessage(s_logger, message.Id.Value, Channel.Name, Channel.RoutingKey.Value, Environment.CurrentManagedThreadId);
 
-            Channel.Acknowledge(message);
+            try
+            {
+                Channel.Acknowledge(message);
+                return true;
+            }
+            catch (Exception exception)
+            {
+                Log.FailedToAcknowledgeMessage(s_logger, exception, message.Id.Value, Channel.Name, Channel.RoutingKey.Value, Environment.CurrentManagedThreadId);
+                ReleaseUnsettledMessage(message);
+                return false;
+            }
         }
         
         private void DispatchRequest<TRequest>(TRequest request, RequestContext requestContext) where TRequest : class, IRequest
@@ -449,13 +463,23 @@ namespace Paramore.Brighter.ServiceActivator
             return context;
         }
 
+        // Returns true after a failed reject too: false would make a requeue caller acknowledge, and so lose, the message.
         private bool RejectMessage(Message message, MessageRejectionReason reason)
         {
             Log.RejectingMessage(s_logger, message.Id.Value, Channel.Name, Channel.RoutingKey.Value, Environment.CurrentManagedThreadId);
 
             message.Header.Bag[Message.RejectionReasonHeaderName] = $"Message rejected reason: {reason.RejectionReason} Description: {reason.Description}";
 
-            return Channel.Reject(message, reason);
+            try
+            {
+                return Channel.Reject(message, reason);
+            }
+            catch (Exception exception)
+            {
+                Log.FailedToRejectMessage(s_logger, exception, message.Id.Value, Channel.Name, Channel.RoutingKey.Value, Environment.CurrentManagedThreadId);
+                ReleaseUnsettledMessage(message);
+                return true;
+            }
         }
         
         private void InvokeDispatchRequest(IRequest request, RequestContext context)
@@ -541,20 +565,43 @@ namespace Paramore.Brighter.ServiceActivator
 
             Log.RequeueingMessage(s_logger, message.Id.Value, Thread.CurrentThread.ManagedThreadId, Channel.Name, Channel.RoutingKey.Value);
 
+            return PublishRequeue(message, delay ?? RequeueDelay);
+        }
+
+        private bool PublishRequeue(Message message, TimeSpan delay)
+        {
             try
             {
-                return Channel.Requeue(message, delay ?? RequeueDelay);
+                return Channel.Requeue(message, delay);
             }
             catch (Exception exception)
             {
                 Log.FailedToRequeueMessage(s_logger, exception, message.Id.Value, Channel.Name, Channel.RoutingKey.Value, Environment.CurrentManagedThreadId);
-                NackAfterRequeueFailure(message);
+                if (exception is ChannelFailureException { RetryOnSameDelivery: true })
+                {
+                    ScheduleRequeue(Channel, message, delay);
+                    Thread.Sleep(DontAckDelay);
+                    return true;
+                }
+                if (exception.Data[ChannelFailureException.StopPumpOnRequeueFailureKey] is true)
+                {
+                    Log.StoppingReceivingMessages(s_logger, exception, Channel.Name, Channel.RoutingKey.Value, Environment.CurrentManagedThreadId);
+                    Channel.Stop(Channel.RoutingKey);
+                    return true;
+                }
+                ReleaseUnsettledMessage(message);
                 // Skip acknowledgment: the broker may still hold the original delivery.
                 return true;
             }
         }
 
-        private void NackAfterRequeueFailure(Message message)
+        private void ReleaseUnsettledMessage(Message message)
+        {
+            NackMessage(message);
+            Thread.Sleep(DontAckDelay);
+        }
+
+        private void NackMessage(Message message)
         {
             try
             {
@@ -562,10 +609,8 @@ namespace Paramore.Brighter.ServiceActivator
             }
             catch (Exception exception)
             {
-                Log.FailedToNackAfterRequeue(s_logger, exception, message.Id.Value, Channel.Name, Channel.RoutingKey.Value, Environment.CurrentManagedThreadId);
+                Log.FailedToNackMessage(s_logger, exception, message.Id.Value, Channel.Name, Channel.RoutingKey.Value, Environment.CurrentManagedThreadId);
             }
-
-            Thread.Sleep(DontAckDelay);
         }
         
         private IRequest TranslateMessage(Message message, RequestContext requestContext, Action<object> onPipelineCreated)
@@ -700,11 +745,17 @@ namespace Paramore.Brighter.ServiceActivator
             [LoggerMessage(LogLevel.Debug, "MessagePump: Re-queueing message {Id} from {ManagementThreadId} on thread # {ChannelName} with {RoutingKey}")]
             internal static partial void RequeueingMessage(ILogger logger, string id, int managementThreadId, string? channelName, string routingKey);
 
-            [LoggerMessage(LogLevel.Error, "MessagePump: Failed to requeue message {Id} from {ChannelName} with {RoutingKey} on thread # {ManagementThreadId}; requesting redelivery")]
+            [LoggerMessage(LogLevel.Error, "MessagePump: Failed to requeue message {Id} from {ChannelName} with {RoutingKey} on thread # {ManagementThreadId}")]
             internal static partial void FailedToRequeueMessage(ILogger logger, Exception exception, string id, string? channelName, string routingKey, int managementThreadId);
 
-            [LoggerMessage(LogLevel.Error, "MessagePump: Failed to negatively acknowledge message {Id} from {ChannelName} with {RoutingKey} on thread # {ManagementThreadId} after requeue failure; leaving it unacknowledged")]
-            internal static partial void FailedToNackAfterRequeue(ILogger logger, Exception exception, string id, string? channelName, string routingKey, int managementThreadId);
+            [LoggerMessage(LogLevel.Error, "MessagePump: Failed to acknowledge message {Id} from {ChannelName} with {RoutingKey} on thread # {ManagementThreadId}; releasing it for redelivery")]
+            internal static partial void FailedToAcknowledgeMessage(ILogger logger, Exception exception, string id, string? channelName, string routingKey, int managementThreadId);
+
+            [LoggerMessage(LogLevel.Error, "MessagePump: Failed to reject message {Id} from {ChannelName} with {RoutingKey} on thread # {ManagementThreadId}; releasing it for redelivery")]
+            internal static partial void FailedToRejectMessage(ILogger logger, Exception exception, string id, string? channelName, string routingKey, int managementThreadId);
+
+            [LoggerMessage(LogLevel.Error, "MessagePump: Failed to negatively acknowledge message {Id} from {ChannelName} with {RoutingKey} on thread # {ManagementThreadId}; leaving it unacknowledged")]
+            internal static partial void FailedToNackMessage(ILogger logger, Exception exception, string id, string? channelName, string routingKey, int managementThreadId);
             
             [LoggerMessage(LogLevel.Debug, "MessagePump: Translate message {Id} on thread # {ManagementThreadId}")]
             internal static partial void TranslateMessage(ILogger logger, string id, int managementThreadId);

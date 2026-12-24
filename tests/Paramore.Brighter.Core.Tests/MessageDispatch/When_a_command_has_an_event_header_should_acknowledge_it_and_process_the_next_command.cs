@@ -83,9 +83,9 @@ public class MessageTypeMismatchContinuationTests
         var channelName = new ChannelName("message-type-mismatch-continuation");
         IAmAMessagePump pump = pumpType == MessagePumpType.Reactor
             ? new ServiceActivator.Reactor(processor, _ => typeof(RoutingCommand), mappers,
-                new EmptyMessageTransformerFactory(), contextFactory, new Channel(channelName, topic, consumer))
+                new EmptyMessageTransformerFactory(), contextFactory, new Channel(channelName, topic, consumer)) { EmptyChannelDelay = TimeSpan.FromMilliseconds(10) }
             : new ServiceActivator.Proactor(processor, _ => typeof(RoutingCommand), mappers,
-                new EmptyMessageTransformerFactoryAsync(), contextFactory, new ChannelAsync(channelName, topic, consumer));
+                new EmptyMessageTransformerFactoryAsync(), contextFactory, new ChannelAsync(channelName, topic, consumer)) { EmptyChannelDelay = TimeSpan.FromMilliseconds(10) };
 
         //Act
         Exception? exception = Record.Exception(pump.Run);

@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(dotnet run .claude/commands/spec/resolve_route.cs -- specs/:*), Bash(cat:*), Bash(grep:*), Bash(test:*), Bash(find:*), Bash(touch:*), Bash(ls:*),  Bash(echo:*), Read, Write, Glob
+allowed-tools: Bash(dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/:*), Bash(cat:*), Bash(grep:*), Bash(test:*), Bash(find:*), Bash(touch:*), Bash(ls:*),  Bash(echo:*), Read, Write, Glob
 description: Switch to a different specification
 argument-hint: <spec-id>
 ---
@@ -34,7 +34,7 @@ exactly one match:
 
 ### Step 2: Run the resolver before writing anything
 
-Run `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --spec "{dir}"`. Never read the
+Run `dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/ --spec "{dir}"`. Never read the
 approval marker files yourself, and never fall back to them: the resolver is the only source of the
 spec's flow, steps and next step.
 
@@ -43,7 +43,7 @@ Print the message below, with `{state}` as `exited {code}`, `no route-report lin
 `route-report line does not parse`, and print nothing else. Leave `specs/.current-spec` exactly as it
 was, and create or modify no file. `{command}` is `/spec:switch`.
 
-`{command} could not run the route resolver (.claude/commands/spec/resolve_route.cs): {state}. This is a tooling fault, not a fault in the spec — re-run after restoring the script.`
+`{command} could not run the route resolver (.agents/crave/scripts/spec/resolve_route.cs): {state}. This is a tooling fault, not a fault in the spec — re-run after restoring the script.`
 
 ### Step 3: Switch
 

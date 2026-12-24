@@ -13,6 +13,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
     public class MessageDispatcherShutConnectionTests : IDisposable
     {
         private const string Topic = "fakekey";
+        private readonly DrainSignal _drain = new();
         private const string ChannelName = "fakeChannel";
         private readonly Dispatcher _dispatcher;
         private readonly Subscription _subscription;
@@ -33,8 +34,9 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
             _subscription = new Subscription<MyEvent>(
                 new SubscriptionName("test"), 
                 noOfPerformers: 3, 
-                timeOut: TimeSpan.FromMilliseconds(1000), 
-                channelFactory: new InMemoryChannelFactory(bus, _timeProvider), 
+                timeOut: TimeSpan.FromMilliseconds(1000),
+                emptyChannelDelay: TimeSpan.FromMilliseconds(10),
+                channelFactory: _drain.ChannelFactory(bus, _timeProvider), 
                 channelName: new ChannelName(ChannelName), 
                 messagePumpType: MessagePumpType.Reactor,
                 routingKey: _routingKey
@@ -54,7 +56,7 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
         [Fact]
         public async Task When_A_Message_Dispatcher_Shuts_A_Connection()
         {
-            await Task.Delay(1000);
+            await _drain.WhenDrainedAsync(_routingKey);
             _dispatcher.Shut(_subscription);
             await _dispatcher.End();
 

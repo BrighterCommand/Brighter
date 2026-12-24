@@ -5,7 +5,7 @@ status: Accepted
 author:
   - "Ian Cooper"
 created: 2026-11-04
-summary: "Two framework-free .NET file-based test scripts guard spec 0040. resolve_route_tests.cs runs the route resolver (and show_me_facts.cs's route probe) against a tracked fixture tree under .claude/test-fixtures/routing/ (a primary flows directory with light, bugfix and a feature copy, extra flows directories for conflicting tables, rule fixtures, and spec case directories whose expectations are JSON data files) plus edge cases it generates in a temp directory (CRLF, BOM, trailing whitespace, unreadable records, logs, .current-spec states), and checks every existing spec, --all size limits and NFR-4 timing. spec_text_tests.cs compares every canonical README text with its marked copies in command files, pins the gate ladder and provenance pattern, and runs the git ignore check. No fixture gate or sub-flow command is shipped."
+summary: "Two framework-free .NET file-based test scripts guard spec 0040. resolve_route_tests.cs runs the route resolver (and show_me_facts.cs's route probe) against a tracked fixture tree under .agents/crave/test-fixtures/routing/ (a primary flows directory with light, bugfix and a feature copy, extra flows directories for conflicting tables, rule fixtures, and spec case directories whose expectations are JSON data files) plus edge cases it generates in a temp directory (CRLF, BOM, trailing whitespace, unreadable records, logs, .current-spec states), and checks every existing spec, --all size limits and NFR-4 timing. spec_text_tests.cs compares every canonical README text with its marked copies in command files, pins the gate ladder and provenance pattern, and runs the git ignore check. No fixture gate or sub-flow command is shipped."
 tags:
   - "meta"
   - "workflow"
@@ -30,7 +30,7 @@ Implements part of [issue #4661](https://github.com/BrighterCommand/Brighter/iss
 
 These words have the meanings given in [requirements § Definitions](../../specs/0040-routing-slips/requirements.md#definitions): **flow**, **flow definition**, **slip**, **gate**, **approval table**, **intent marker**, **stray marker**, **ignored marker**, **legacy spec** and **primary fixture directory** (FR-6). These are defined in [0089 § Terms](0089-slips-resolver-and-routing.md#terms): **route report**, **record line**, **route instructions** and **closing instructions**. **Message template** is the term of 0089 *How each command consults the resolver*. **Creation record** is a requirements term. 0090 defines **sub-flow instructions** and **provenance commands**. 0091 defines **installation steps** and **route-change log**. This ADR introduces these words:
 
-- **Fixture root**: `.claude/test-fixtures/routing/`.
+- **Fixture root**: `.agents/crave/test-fixtures/routing/`.
 - **Case**: a tracked spec directory under `{fixture root}/specs/`.
 - **Expectation**: one JSON file under `{fixture root}/expect/` that names one resolver or show-me run and the parts of its output to assert (*Expectations*).
 - **Generated case**: a spec directory that `resolve_route_tests.cs` writes into a temporary directory at run time and deletes afterwards.
@@ -44,7 +44,7 @@ These words have the meanings given in [requirements § Definitions](../../specs
 
 - FR-24 and AC-47: the resolver test script, the fixture layout, every fixture class, and the existing-specs check (AC-4).
 - FR-25 and FR-28, test side: the `light` and `bugfix` fixture definitions and their cases (AC-8, AC-12, AC-15, AC-21, AC-54 to AC-62, AC-73, AC-78, AC-84, AC-89). AC-1 is checked by *Repository checks*. AC-63 is proved by the `bugfix` fixture commit's empty diff (step 5). AC-48 is proved by the `light` commit's empty diff and, for the ACs that cite FR-25, by the resolver rows and the hand items in step 10.
-- FR-23, test side: show-me's route probe on finished `light` and `bugfix` cases (AC-45, AC-62, ledger side). AC-46 and NFR-6: `show_me_facts_tests.cs` and `.claude/test-fixtures/show-me/` are not edited.
+- FR-23, test side: show-me's route probe on finished `light` and `bugfix` cases (AC-45, AC-62, ledger side). AC-46 and NFR-6: `show_me_facts_tests.cs` and `.agents/crave/test-fixtures/show-me/` are not edited.
 - FR-26, the parts 0089 hands here: how to run the tests, and FR-28's four migration differences (AC-64).
 - NFR-4 (AC-51), 0089's `--all` size assertions, NFR-1 and NFR-3 (AC-7).
 - The text comparisons that 0089, 0090 and 0091 hand forward, the gate ladder's five rows, the provenance pattern, and 0091's ignore check.
@@ -89,7 +89,7 @@ The resolver decides every route, but a command is prose. Eight commands carry t
 flowchart LR
     FT["fixture tree<br/>flows, specs, expect"]
     GC["generated cases<br/>temp directory"]
-    RS["the repository's own specs/<br/>and .claude/flows"]
+    RS["the repository's own specs/<br/>and .agents/crave/flows"]
     RT["resolve_route_tests.cs"]
     ST["spec_text_tests.cs"]
     RR["resolve_route.cs"]
@@ -123,11 +123,11 @@ flowchart TB
         SMF["show_me_facts.cs"]
         SMT["show_me_facts_tests.cs<br/>unchanged"]
     end
-    subgraph FIX[".claude/test-fixtures/routing/"]
+    subgraph FIX[".agents/crave/test-fixtures/routing/"]
         FT["flows, specs, expect<br/>new"]
     end
     subgraph DATA["read, not changed"]
-        FLOWS[".claude/flows"]
+        FLOWS[".agents/crave/flows"]
         SPECS["specs/"]
         CMD["command files<br/>marked copies"]
         ADRREADME["adr/README.md<br/>canonical blocks"]
@@ -154,7 +154,7 @@ Dependencies point from a test to what it reads. Nothing reads a test script, an
 | Resolver harness | `resolve_route_tests.cs` | Runs each expectation and generated case against the resolver, prints the FAIL lines and the exit status | doing | resolver, `show_me_facts.cs` |
 | Expectation matcher | in `resolve_route_tests.cs` | Decides whether a report holds the parts an expectation names, and proves it can fail | deciding | expectation files |
 | Feature oracle | in `resolve_route_tests.cs` | Computes the next step a legacy spec should have | deciding | `--all` output |
-| Fixture tree | `.claude/test-fixtures/routing/` | Holds the flows, cases and expectations that a flow adds | knowing | harness |
+| Fixture tree | `.agents/crave/test-fixtures/routing/` | Holds the flows, cases and expectations that a flow adds | knowing | harness |
 | Text comparer | `spec_text_tests.cs` | Compares each marked copy with its canonical block | doing | registry, READMEs, command files |
 | Registry | in `spec_text_tests.cs` | Knows which files must carry which block | knowing | text comparer |
 
@@ -163,8 +163,8 @@ Dependencies point from a test to what it reads. Nothing reads a test script, an
 Both are .NET file-based apps in `.claude/commands/spec/`, run from the repository root with no arguments:
 
 ```bash
-dotnet run .claude/commands/spec/resolve_route_tests.cs
-dotnet run .claude/commands/spec/spec_text_tests.cs
+dotnet run .agents/crave/scripts/spec/resolve_route_tests.cs
+dotnet run .agents/crave/scripts/spec/spec_text_tests.cs
 ```
 
 Each prints one `FAIL {check}: {message}` line per failed assertion and ends with `{n} check(s) passed.` or `{f} failed assertion(s) across {n} check(s).`. Each exits `0` only when nothing failed, otherwise `1` (AC-47). Neither runs in CI, as with `show_me_facts_tests.cs` (`README.md:750`).
@@ -185,21 +185,21 @@ Each prints one `FAIL {check}: {message}` line per failed assertion and ends wit
 #### The fixture tree
 
 ```
-.claude/test-fixtures/routing/
+.agents/crave/test-fixtures/routing/
   flows/                  primary: feature.flow (copy), light.flow, bugfix.flow, approvals.md
   flows-edited/           feature.flow with a hand-off detour added; approvals.md as primary
   flows-invalid/          feature.flow naming /spec:designx (R4); approvals.md with a duplicate
                           tasks row (R12 b) and a missing command (R12 c)
   flows-duplicate-entry/  feature.flow (copy); approvals.md with two tasks rows (R12 b)
   flows-spike-entry/      approvals.md: primary's rows plus `| spike | (empty) |`
-  flows-rules/            one definition per rule (r00-malformed.flow … r16-name-mismatch.flow,
+  flows-rules/            one definition per rule (r00-malformed.flow … r16-name-mismatch.flow, r17-tasks-without-inputs.flow, r14-r17-order.flow,
                           r15-detour-command.flow, r15-detour-return.flow); approvals.md
   specs/                  cases (below); each holds a README.md naming its purpose
   expect/                 {name}.json, one per expectation
 ```
 
 - **Primary `approvals.md`** has entries for `requirements` and `tasks` (`(empty)`), `design` (the shipped row), `diagnosis` and `evaluation` (`(empty)`). It has no `spike` entry, so it is the missing-entry table of AC-74, and `flows-spike-entry/` is the identical table that has one.
-- **`light.flow`** is FR-2's slip with `detour: /refactor:smells @ hand-off -> hand-off`. **`bugfix.flow`** is FR-28's table. Neither is in `.claude/flows/`.
+- **`light.flow`** is FR-2's slip with `detour: /refactor:smells @ hand-off -> hand-off`. **`bugfix.flow`** is FR-28's table. Neither is in `.agents/crave/flows/`.
 - **Rule fixtures run in flow form** (`--definition {stem} --flows-dir …/flows-rules`), because 0089 step 4 builds `--definition` before `--spec` exists. Each file declares its own stem except `r16-name-mismatch.flow`. No spec case resolves against `flows-rules/`, so its markers never affect any case's intent-marker set.
 - **No fixture gate or sub-flow command is shipped.** Every command a fixture names already exists: `/spec:*`, `/bugfix:triage`, `/bugfix:confirm`, `/refactor:smells` and 0090's `/adr:*`. The misspelt `/spec:designx` is the deliberately missing one. Gate and sub-flow contracts are covered by resolver states and text blocks.
 
@@ -227,8 +227,8 @@ An expectation is one file, `expect/{name}.json`:
 ```
 
 - `run` holds the mode arguments. The specs root is always `{fixture root}/specs`.
-- Because `dotnet run` exits `1` on a missing script or a compile error, the harness first runs `--definition feature` against `.claude/flows` and requires a `route-report:` line. If that fails it prints one FAIL, `the resolver did not run`, and skips every expectation. The same run also requires standard output to hold only record lines, and an extra line prints its own FAIL, `the resolver printed lines other than record lines`, without skipping the expectations. This is the first run, so if the script needs compiling it compiles here, and a warning printed only on a recompile shows as an extra line (0089). An expectation that expects exit `1` also requires empty standard output and no `route-report:` line, which a missing script does not distinguish on its own; the pre-check is what shows the script runs.
-- `flows` names a directory under the fixture root. If it is absent, the shipped `.claude/flows` is used, which is how a shipped flow's own cases name it (0091 checklist C3, C9).
+- Because `dotnet run` exits `1` on a missing script or a compile error, the harness first runs `--definition feature` against `.agents/crave/flows` and requires a `route-report:` line. If that fails it prints one FAIL, `the resolver did not run`, and skips every expectation. The same run also requires standard output to hold only record lines, and an extra line prints its own FAIL, `the resolver printed lines other than record lines`, without skipping the expectations. This is the first run, so if the script needs compiling it compiles here, and a warning printed only on a recompile shows as an extra line (0089). An expectation that expects exit `1` also requires empty standard output and no `route-report:` line, which a missing script does not distinguish on its own; the pre-check is what shows the script runs.
+- `flows` names a directory under the fixture root. If it is absent, the shipped `.agents/crave/flows` is used, which is how a shipped flow's own cases name it (0091 checklist C3, C9).
 - `report` is **partial**: an object matches when every expected key is present and matches; an array matches when it has the same length and matches element by element; a scalar matches when it is equal. When the run exits non-zero there is no `report`.
 - A show-me expectation uses `"show_me": "{case}"` and a partial `"ledger"`. The harness runs `show_me_facts.cs` with `--flows-dir`, then deletes or restores the ledger, as `show_me_facts_tests.cs` does.
 - A top-level key other than `run`, `flows`, `exit`, `report`, `show_me` and `ledger`, or unreadable JSON, is a FAIL for that file. Keys inside `report` and `ledger` are matched partially.
@@ -261,7 +261,7 @@ CRLF, the BOM and trailing whitespace are generated because a tracked file would
 - **NFR-4 (AC-51).** That run happens after the pre-check has built the script, because NFR-4 counts from "once the resolver has been built". It should take under 10 seconds. A slower run prints a `WARN` line with the duration and does not fail the script, because wall-clock time varies with the machine. The size limits below do fail.
 - **Size (0089).** In the same output, every `route-report:` summary line, prefix included and newline excluded, is at most 650 characters (the `route-current:` line is not a summary line, as 0089 words the limit), and the whole standard output is under 24,000. Both are asserted again over `specs/` with `--flows-dir {fixture root}/flows-invalid`. The line limit alone is asserted over `{fixture root}/specs` with `--flows-dir {fixture root}/flows`, which holds `tamper-a-route-changed`; that root is relative to the repository, as `specs/` is. The generated roots are in the system temporary directory, so their absolute paths are not real spec paths, and no size limit applies to them. The FAIL message gives the measured size and says the remedy (paging, retiring finished specs) is undecided (0089).
 - **Read-only (NFR-3).** The harness hashes every file under the fixture root, `specs/`, and each generated root before and after the runs against it (show-me ledgers excluded) and requires them to be equal.
-- **AC-1.** `.claude/flows/` holds `feature.flow` and `approvals.md`, and holds no `light.flow` or `bugfix.flow`. Other shipped flows are allowed, so a flow's own starter adds no edit here.
+- **AC-1.** `.agents/crave/flows/` holds `feature.flow` and `approvals.md`, and holds no `light.flow` or `bugfix.flow`. Other shipped flows are allowed, so a flow's own starter adds no edit here.
 - **Matcher self-test.** Before any expectation runs, the partial matcher is given a known mismatch. If it reports none, the run fails, so the matcher is shown able to fail.
 
 #### Text blocks
@@ -332,7 +332,7 @@ Each script is one file with its registry (for `spec_text_tests.cs`) at the top 
 | FR-24: `feature` with `.flow` and record | R `feature-slip` |
 | FR-24: `light` cases; `bugfix` cases; another flow-specific kind | rows FR-25 and FR-28 below; R `evaluation-ready` (AC-54) |
 | FR-24: unknown flow name; nonexistent command | R `unknown-flow` (AC-44); `r04-unknown-command`, `copy-invalid` (AC-3, AC-70) |
-| FR-24: zero steps; duplicate steps; last step not `tasks` | R `r01-no-steps`, `r02-duplicate-step`, `r13-last-not-tasks` (AC-3); also `r03`, `r05`, `r14`, `r16` (AC-3), `r06`, `r07`, `r08`, `r09` (AC-53), `r00-malformed` |
+| FR-24: zero steps; duplicate steps; last step not `tasks` | R `r01-no-steps`, `r02-duplicate-step`, `r13-last-not-tasks` (AC-3); also `r03`, `r05`, `r14`, `r16` (AC-3), `r17-tasks-without-inputs` (AC-96), `r14-r17-order` (violation order, ADR 0089), `r06`, `r07`, `r08`, `r09` (AC-53), `r00-malformed` |
 | FR-24: stray marker; ignored `.code-approved` | R `legacy-stray-ignored` (added with `bugfix`, step 5), `route-changed-light`; existing 0028 |
 | FR-24: self-approval; step after hand-off | R `r10-self-approval` (AC-72), `r11-step-after-hand-off` |
 | FR-24: kind with no entry; two entries for one kind | R `spike-step` on `flows` and on `flows-spike-entry` (AC-74); `legacy-nothing` on `flows-duplicate-entry`; R12 (c) on `flows-invalid` |
@@ -364,16 +364,16 @@ Each script is one file with its registry (for `spec_text_tests.cs`) at the top 
 | Assembly | Type | Change |
 | --- | --- | --- |
 | `.claude/commands/spec/` | `resolve_route_tests.cs`, `spec_text_tests.cs` | **new** |
-| `.claude/test-fixtures/routing/` | flows, cases, expectations | **new** |
+| `.agents/crave/test-fixtures/routing/` | flows, cases, expectations | **new** |
 | `.claude/commands/spec/` | `README.md` | the notes on running the tests and the `/bugfix:*` migration section; the siblings write the canonical blocks and their markers |
 | `.claude/commands/adr/` | `README.md` | the ADR selection rule and `/adr:*` templates, written by 0090 step 1 |
 | `.claude/commands/` | command files | marker comments around their copies, added by the sibling steps that write the copies |
 
 These are deliberately **unchanged**:
 
-- `show_me_facts_tests.cs` and `.claude/test-fixtures/show-me/` (NFR-6)
+- `show_me_facts_tests.cs` and `.agents/crave/test-fixtures/show-me/` (NFR-6)
 - `.gitattributes`
-- `.claude/flows/` (AC-1)
+- `.agents/crave/flows/` (AC-1)
 
 ### Technology Choices
 
@@ -404,10 +404,10 @@ Numbered in commit order. Each resolver behaviour gets its expectation first. Th
 9. **Behavioural, the remaining text registry, before each copy.** Each registry row, and each file's expected template set, is added in the commit just before that file's copy lands. A row fails until its copy lands, and for a file that is new, until the file exists; that is the red-first state. 0089 step 9 writes the canonical route instructions, closing instructions and message templates before 9.1, and the rows for 0089's copies land just before 0089 steps 9.1 to 9.9. The approver templates land just before 0090 steps 3 and 4, and `route.md`'s and `new.md`'s templates just before 0091 steps 3 and 4. The expected template sets for `approve.md` and `new.md` are therefore registered in stages, each just before the commit that adds those copies (`approve.md`: 0089 step 9.6, then the sub-flow failure and no-entry templates before 0090 step 3, then Step approved before 0090 step 4, which adds the provenance line it describes; `new.md`: 0089 step 9.9, then 0091 step 4). The `sub-flow-instructions` row precedes 0090 step 3, and the `provenance-commands` row precedes 0090 step 4. Both are canonical after 0090 step 2. The first commit that writes templates into a README creates that README's `templates` block, and later commits add tables inside it. The installation steps and write order are canonical after 0091 step 2, so their entries precede 0091 steps 3 and 4. The tooling-fault message check for each file lands just before that file's copy (0089 steps 9.1 to 9.9, 0091 steps 3 and 4). The gate ladder check and the provenance-pattern check land with 0090 step 2. The provenance check first requires the `provenance-commands` block to exist, so that it cannot pass over zero lines.
 10. **Documentation, then verification.** In `.claude/commands/spec/README.md` *Supporting scripts*, describe both scripts, how to run them, the fixture tree, and how a flow adds cases and expectations. Add a section recording FR-28's four migration differences as decisions for a later migration (AC-64). Then, by hand:
     1. Change one value in an expectation. The script prints a FAIL line and exits `1`. Revert (AC-47).
-    2. `dotnet run .claude/commands/spec/show_me_facts_tests.cs` passes, and `git diff --exit-code {merge-base} -- .claude/commands/spec/show_me_facts_tests.cs .claude/test-fixtures/show-me/` is clean (AC-46).
+    2. `dotnet run .agents/crave/scripts/spec/show_me_facts_tests.cs` passes, and `git diff --exit-code {merge-base} -- .agents/crave/scripts/spec/show_me_facts_tests.cs .agents/crave/test-fixtures/show-me/` is clean (AC-46).
     3. Both scripts pass on a CRLF checkout (`core.autocrlf=true`).
-    4. Run `dotnet run .claude/commands/spec/show_me_facts.cs -- .claude/test-fixtures/routing/specs/light-done --flows-dir .claude/test-fixtures/routing/flows`, apply `show-me.md`'s row 8 and Inputs-used row 1 to that ledger by hand, and then delete the ledger. Row 8 prints the route line within FR-23's constraints, and row 1 reads `not available: not on this spec's route` (AC-45, command side). `/spec:show-me` itself cannot be pointed at a fixture directory, since only `show_me_facts.cs` takes `--flows-dir`.
-    5. On a scratch branch, copy `light.flow` and `bugfix.flow` into `.claude/flows/`, add the `diagnosis` entry to its `approvals.md`, and copy `light-nothing`, `light-adr-list`, `light-design-approved` and `bugfix-diagnosed` into `specs/`, with their records. The `.adr-list` of `light-adr-list` and `light-design-approved` names an ADR that exists, for example `0092-routing-fixtures-and-test-scripts.md`. Select each case with `/spec:switch {case}` before running its command. Then check: `/spec:requirements` on `light-nothing` stops, says it is not on flow `light`'s route and names `/spec:design` (AC-12, command side); `/spec:tasks` on `light-design-approved` does not stop for a missing `requirements.md`, and its coverage cross-reference covers ADR decisions with no FR section (AC-16); `/spec:review` with no phase on `light-adr-list` reviews `design`, does not require `requirements.md`, leaves out *Connection to Requirements* and says the route has no requirements step (AC-18); `/spec:review` with no phase on `bugfix-diagnosed` names `diagnosis` and `/bugfix:confirm` (AC-59). Delete the scratch branch and the copies.
+    4. Run `dotnet run .agents/crave/scripts/spec/show_me_facts.cs -- .agents/crave/test-fixtures/routing/specs/light-done --flows-dir .agents/crave/test-fixtures/routing/flows`, apply `show-me.md`'s row 8 and Inputs-used row 1 to that ledger by hand, and then delete the ledger. Row 8 prints the route line within FR-23's constraints, and row 1 reads `not available: not on this spec's route` (AC-45, command side). `/spec:show-me` itself cannot be pointed at a fixture directory, since only `show_me_facts.cs` takes `--flows-dir`.
+    5. On a scratch branch, copy `light.flow` and `bugfix.flow` into `.agents/crave/flows/`, add the `diagnosis` entry to its `approvals.md`, and copy `light-nothing`, `light-adr-list`, `light-design-approved` and `bugfix-diagnosed` into `specs/`, with their records. The `.adr-list` of `light-adr-list` and `light-design-approved` names an ADR that exists, for example `0092-routing-fixtures-and-test-scripts.md`. Select each case with `/spec:switch {case}` before running its command. Then check: `/spec:requirements` on `light-nothing` stops, says it is not on flow `light`'s route and names `/spec:design` (AC-12, command side); `/spec:tasks` on `light-design-approved` does not stop for a missing `requirements.md`, and its coverage cross-reference covers ADR decisions with no FR section (AC-16); `/spec:review` with no phase on `light-adr-list` reviews `design`, does not require `requirements.md`, leaves out *Connection to Requirements* and says the route has no requirements step (AC-18); `/spec:review` with no phase on `bugfix-diagnosed` names `diagnosis` and `/bugfix:confirm` (AC-59). Delete the scratch branch and the copies.
 
 ## Consequences
 
@@ -461,8 +461,8 @@ Rows in the script, in the style of `show_me_facts_tests.cs`, give type checking
 
 - Parent requirement: [specs/0040-routing-slips/requirements.md](../../specs/0040-routing-slips/requirements.md)
 - Issue: [#4661](https://github.com/BrighterCommand/Brighter/issues/4661)
-- [ADR 0089](0089-slips-resolver-and-routing.md): the report, rules R0–R16, modes and `--flows-dir`, the `--all` size rule, the texts to compare, and steps 3 to 11
+- [ADR 0089](0089-slips-resolver-and-routing.md): the report, rules R0–R17, modes and `--flows-dir`, the `--all` size rule, the texts to compare, and steps 3 to 11
 - [ADR 0090](0090-approval-sub-flows.md): *What 0092 needs from this ADR*, the gate run contract, the provenance pattern and the template tables
 - [ADR 0091](0091-slip-creation-tamper-detection-and-route-change.md): *What 0092 needs from this ADR*, the inspector table, the installation steps and write order, the checklist items C3, C6, C7 and C9
 - [ADR 0072](0072-show-me-command-resolution-and-output.md): the file-based app and test-script conventions
-- `.claude/commands/spec/show_me_facts_tests.cs`, `.claude/test-fixtures/show-me/`, `.claude/commands/spec/README.md:704-750`, `.gitattributes:2`
+- `.agents/crave/scripts/spec/show_me_facts_tests.cs`, `.agents/crave/test-fixtures/show-me/`, `.claude/commands/spec/README.md:704-750`, `.gitattributes:2`

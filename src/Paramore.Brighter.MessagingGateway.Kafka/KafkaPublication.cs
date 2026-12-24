@@ -23,6 +23,8 @@ THE SOFTWARE. */
 
 using System;
 
+using KafkaRecord = Confluent.Kafka.Message<string, byte[]>;
+
 namespace Paramore.Brighter.MessagingGateway.Kafka
 {
     //These enums map to Confluent's ProducerConfig values, we just don't want a dependency on that in our interface
@@ -51,6 +53,23 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
     
     public class KafkaPublication: Publication
     {
+        /// <inheritdoc />
+        public override WireMessageMapping? WireMapping
+        {
+            get => base.WireMapping;
+            set
+            {
+                HeaderNames.ValidateWireMapping(value);
+                base.WireMapping = value;
+            }
+        }
+
+        /// <summary>
+        /// Customizes the <see cref="KafkaRecord"/> after Brighter applies the publication rules.
+        /// </summary>
+        /// <value>A delegate returning the <see cref="KafkaRecord"/> to send, or <see langword="null"/> to send the message the gateway built.</value>
+        public Func<Message, KafkaRecord, KafkaRecord>? MapToWire { get; set; }
+
         /// <summary>
         /// The acks parameter controls how many ISR nodes must receive the 
         /// record before the producer can consider the write successful.

@@ -25,38 +25,26 @@ public sealed record ScanResult(
     IReadOnlyList<SkipViolation> Violations);
 
 /// <summary>
-/// Read-only, network-free audit of the greppable linked-issue Skip convention (ADR 0067).
-///
-/// Rule: any Skip attribute present in a messaging-gateway in-tree artifact must start with
-/// "Deferred: #" followed by one or more decimal digits — e.g. "Deferred: #4240 — …".
-/// A bare reason ("flaky"), an empty value, or the NNNN placeholder used before issue
-/// reconciliation are all violations.
-///
-/// Scanned paths (in-tree only — no network, no subprocess):
-///   tools/Paramore.Brighter.Test.Generator/Templates/MessagingGateway/**/*.cs.liquid
-///   tests/Paramore.Brighter.*.Tests/**/MessagingGateway/**/Generated/**/*.cs
-///
-/// The generated outbox suites sit outside that scope: they defer through marks of their own,
-/// which the outbox generator renders.
+/// Read-only, network-free audit of the greppable linked-issue Skip convention (ADR 0067,
+/// <em>Implementation Approach</em> step 7): every Skip in a messaging-gateway artifact starts with
+/// "Deferred: #" and an issue number. A bare reason ("flaky"), an empty value, or the NNNN
+/// placeholder is a violation.
 /// </summary>
+/// <remarks>
+/// The artifacts are those <see cref="EnumerateGatewayArtifacts"/> yields. The generated outbox
+/// suites defer through marks of their own, and a Skip on a hand-written gateway test is a
+/// maintainer's explicit choice rather than something the ledger emitted, so both are out of scope.
+/// </remarks>
 public static class GatewaySkipConventionAudit
 {
-    // Must start with "Deferred: #" followed by at least one decimal digit.
     private static readonly Regex DEFERRED_PATTERN =
         new(@"^Deferred: #\d+", RegexOptions.Compiled);
 
-    // Captures the string literal after Skip = "…". Whitespace around '=' is optional, since
-    // Skip="flaky" is as valid C# as Skip = "flaky", and the capture is [^"]* so that a reasonless
-    // Skip = "" is surfaced as a violation rather than slipping past the extractor — a silent
-    // skip is forbidden, and the empty value is the most silent of all.
-    //
-    // Scope note: this audit walks the templates and the Generated/ trees only (see the class
-    // remarks). Hand-written gateway tests are out of scope by design - they are not generated, so
-    // a Skip on one is a maintainer's explicit choice rather than something the ledger emitted.
+    // Whitespace around '=' is optional, as Skip="flaky" is valid C#; [^"]* lets an empty Skip = ""
+    // surface as a violation rather than slip past the extractor.
     private static readonly Regex SKIP_EXTRACTOR =
         new(@"Skip\s*=\s*""([^""]*)""", RegexOptions.Compiled);
 
-    // Liquid template placeholder — this is template syntax, not a real Skip value.
     private const string LIQUID_SKIP_PLACEHOLDER = "{{ Skip }}";
 
     /// <summary>
@@ -98,20 +86,24 @@ public static class GatewaySkipConventionAudit
     /// to the artifact layout cannot silently desync the two audits.
     /// </summary>
     public static IEnumerable<string> EnumerateGatewayArtifacts(string repoRoot)
+        => EnumerateGatewayTemplates(repoRoot).Concat(EnumerateGeneratedGatewayCopies(repoRoot));
+
+    private static IEnumerable<string> EnumerateGatewayTemplates(string repoRoot)
     {
-        // ── Templates ─────────────────────────────────────────────────────────
         var templateRoot = Path.Combine(
             repoRoot, "tools", "Paramore.Brighter.Test.Generator",
             "Templates", "MessagingGateway");
 
-        if (Directory.Exists(templateRoot))
-        {
-            foreach (var file in Directory.EnumerateFiles(
-                         templateRoot, "*.cs.liquid", SearchOption.AllDirectories))
-                yield return file;
-        }
+        if (!Directory.Exists(templateRoot))
+            yield break;
 
-        // ── Generated copies ──────────────────────────────────────────────────
+        foreach (var file in Directory.EnumerateFiles(
+                     templateRoot, "*.cs.liquid", SearchOption.AllDirectories))
+            yield return file;
+    }
+
+    private static IEnumerable<string> EnumerateGeneratedGatewayCopies(string repoRoot)
+    {
         var testsRoot = Path.Combine(repoRoot, "tests");
         if (!Directory.Exists(testsRoot))
             yield break;

@@ -3,7 +3,7 @@
 This directory contains Claude Code commands that implement a **lightweight, diagnosis-first
 workflow for fixing bugs**. It is the bug-shaped counterpart to the heavyweight `/spec:*`
 workflow: where `/spec` runs Requirements → ADR → adversarial review → tasks → implement (right
-for *features*), `/bugfix` runs **Triage → Confirm → Test-first → Fix → Verify** and deliberately
+for *features*), `/bugfix` runs **Triage → Confirm → Test-first and fix → Verify** and deliberately
 omits the ADR/requirements/review rounds.
 
 ## Why a separate workflow?
@@ -44,12 +44,10 @@ what the Confirm gate exists to catch.
       │                    and/or red repro) before any fix; .confirm-approved
       │   (refuted → back to triage)
       ▼
- Test-first ──────────► /bugfix:test
-      │                 ✋ delegates to /tdd:test-first (approve test in IDE)
-      ▼
- Fix ─────────────────► /bugfix:fix
-      │                 (minimal change to green, scoped to confirmed cause;
-      │                  /refactor:tidy-first if structural cleanup needed first)
+ Test-first and fix ──► /bugfix:test
+      │                 ✋ delegates to /tdd:test-first (approve test in IDE),
+      │                    then GREEN: minimal change scoped to the confirmed cause;
+      │                    /refactor:tidy-first first if structural cleanup is needed
       ▼
  Verify ──────────────► /bugfix:verify
       │                 (run suite; regression test stays; capture root cause,
@@ -63,7 +61,7 @@ what the Confirm gate exists to catch.
 | Gate | Where | What it guarantees |
 |------|-------|--------------------|
 | ✋ **Confirm** | `/bugfix:confirm` | The root-cause diagnosis is **proven**, not assumed, and the fix's scope (including any extra defects) is agreed before code is written. The one on-disk marker: `.confirm-approved`. |
-| ✋ **Test approval** | `/bugfix:test` → `/tdd:test-first` | The failing regression test is reviewed in the IDE before any implementation (inherited from `/tdd:test-first`). |
+| ✋ **Test approval** | `/bugfix:test` → `/tdd:test-first` | The failing regression test is reviewed in the IDE before any implementation (inherited from `/tdd:test-first`). Approving it approves the fix, which follows in the same step. |
 
 ### Confirm evidence standard — red repro preferred, code-trace allowed
 
@@ -83,17 +81,21 @@ reasoning-heavy, read-only steps delegate to a **`Plan`** sub-agent (no file-edi
 `AskUserQuestion`) which RETURNS its findings as text; the **main agent** owns all user
 interaction (the Confirm gate) and all bookkeeping (writing `bugfix.md`, markers, `gh`, git).
 
+The hand-off is required, not an optimisation: the diagnosis must come from a reader that has not
+already settled on a cause and cannot change code while it looks. The main agent does not trace
+the code itself first, however small the bug, and if the sub-agent cannot be launched it asks the
+user rather than skipping it.
+
 | Command | Sub-agent (type) | Model | Rationale |
 |---------|------------------|-------|-----------|
 | `/bugfix:triage`  | Yes — `Plan` (read-only) | **opus** | Diagnostic analysis / locating code |
 | `/bugfix:confirm` | Yes — `Plan` (read-only) | **opus** | Adversarial root-cause proof |
-| `/bugfix:test`    | No — delegates to `/tdd:test-first` | **sonnet** | Implementation (interactive approval gate) |
-| `/bugfix:fix`     | No (main agent) | **sonnet** | Implementation work |
+| `/bugfix:test`    | No — delegates to `/tdd:test-first` | **sonnet** | Implementation (interactive approval gate, then the fix) |
 | `/bugfix:verify`  | No (main agent) | — | Mechanical: run suite, prepare commit/PR |
 | `/bugfix:status`, `/bugfix:switch` | No | — | Bookkeeping |
 
 `triage` and `confirm` use `Plan` so the "return as text, don't write the file" rule is hard to
-violate accidentally (no `Write`/`Edit`). `test`/`fix` run in the **main agent** because the
+violate accidentally (no `Write`/`Edit`). `test` runs in the **main agent** because the
 test-approval gate is interactive and the fix writes source — set the session model to **sonnet**
 for those, matching the implementation policy.
 
@@ -121,8 +123,7 @@ The per-bug `bugfix.md`, `.issue-number`, and `.confirm-approved` files remain t
 |---------|-----------|
 | Symptom, Suspected Location, Root-Cause Hypothesis | `/bugfix:triage` |
 | Confirmed Root Cause, Evidence, Scope Notes | `/bugfix:confirm` |
-| Regression Test | `/bugfix:test` |
-| Fix | `/bugfix:fix` |
+| Regression Test, Fix | `/bugfix:test` |
 | Status (Triaged → Confirmed → Tested → Fixed → Verified) | each step |
 
 ## Commands
@@ -142,12 +143,13 @@ to triage.
 ### `/bugfix:test`
 Requires `.confirm-approved`. Delegates to `/tdd:test-first` to write the failing regression test for
 the confirmed behaviour (and one per additional defect in the Scope Notes). The `/tdd:test-first`
-IDE-approval gate applies.
+IDE-approval gate applies. Approval goes on through `/tdd:test-first`'s GREEN and REFACTOR to make
+the test pass with the **minimal** change scoped to the confirmed cause — no speculative edits, no
+default changes. If structural cleanup is needed first, defers to `/refactor:tidy-first` (separate
+`refactor:` commit, then the `fix:` commit). Run again on a bug whose Status is `Tested`, it
+resumes at GREEN.
 
-### `/bugfix:fix`
-Requires `.confirm-approved` + a red test. Makes the test green with the **minimal** change scoped
-to the confirmed cause — no speculative edits, no default changes. If structural cleanup is needed
-first, defers to `/refactor:tidy-first` (separate `refactor:` commit, then the `fix:` commit).
+`/bugfix:fix` is retired: it points to `/bugfix:test`.
 
 ### `/bugfix:verify`
 Runs the regression test(s) and the broader suite; the regression test stays. Sizes the comments the
@@ -169,10 +171,10 @@ Switches the active bug (updates `bugfixes/.current-bug`).
 - **`/tdd:test-first`** — a small change whose behaviour/cause is already obvious; you just need the
   test-first discipline.
 - **`/refactor:tidy-first`** — the change is (or includes) structural cleanup; keep refactor and behaviour
-  in separate commits. `/bugfix:fix` calls this when a fix needs cleanup first.
+  in separate commits. `/bugfix:test` calls this when a fix needs cleanup first.
 - **`/spec:*`** — a *feature* or capability needing requirements + ADR design, not a bug fix.
 
 ## Related Commands
 - **`/tdd:test-first`** — `.claude/commands/tdd/test-first.md` (the test step delegates here)
-- **`/refactor:tidy-first`** — `.claude/commands/refactor/tidy-first.md` (the fix step defers here when needed)
+- **`/refactor:tidy-first`** — `.claude/commands/refactor/tidy-first.md` (the test step defers here when a fix needs cleanup first)
 - **`/spec:*`** — `.claude/commands/spec/README.md` (the heavyweight feature workflow this mirrors)

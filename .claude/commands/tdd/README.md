@@ -1,6 +1,6 @@
 # Test-Driven Development (TDD) Commands
 
-This directory contains Claude Code commands that enforce Test-Driven Development workflows for the Brighter project.
+This directory contains Claude Code commands that enforce Test-Driven Development workflows in a project.
 
 ## Commands
 
@@ -18,7 +18,7 @@ that is armed by default**.
 
 **Workflow:**
 
-1. **🔴 RED Phase**: Claude writes a failing test following Brighter's testing conventions
+1. **🔴 RED Phase**: Claude writes a failing test following the project's testing conventions
    - Uses BDD-style naming: `When_[condition]_should_[expected_behavior]`
    - One test per file
    - Arrange/Act/Assert structure
@@ -34,7 +34,7 @@ that is armed by default**.
 3. **🟢 GREEN Phase**: Claude implements minimum code to pass the test
    - Only writes what's needed for this specific test
    - No speculative code
-   - Follows Brighter's code style and documentation standards
+   - Follows the project's code style and documentation standards
 
 4. **🔵 REFACTOR Phase**: Claude suggests design improvements (optional)
    - Structural changes only (no behavior changes)
@@ -78,12 +78,11 @@ reason for the shift.
 
 - **RED first** — the test is observed failing *for the right reason* before any production code.
   Ungated is not test-after.
-- **The full regression suite**, not just the new test's own `--filter`.
+- **The full regression suite**, not just the new test's own filtered run.
 - **The two-commit shape** — `feat:`/`test:` for the behaviour, then a separate `docs:` for any
   task-list tick.
-- **Every test-authoring convention** — naming, one test per file, TestDoubles one class per file,
-  a distinct request type per new test double, new closed generics registered with the test
-  project's logging `Initializer.cs`, no mocks for isolation, `InMemory*` for I/O.
+- **Every test-authoring convention** in `.agent_instructions/testing.md` — naming, one test per
+  file, test doubles, and the conventions the project says hold in both gears.
 
 **Related Guidelines:**
 - [Testing Guidelines](../../../.agent_instructions/testing.md)
@@ -153,6 +152,6 @@ Planned TDD commands:
   private member rather than the public interface) is a sign of speculative code or a design
   problem, not a gap to plug with a test. It runs once the task is GREEN and after any
   `/refactor:tidy-first` refactoring, so it checks the code as it will be committed. The command would
-  collect coverage (`dotnet test --collect:"XPlat Code Coverage"`) for the task's diff and report
+  collect coverage (with the coverage command `.agent_instructions/build_and_development.md` names) for the task's diff and report
   uncovered added lines as findings to remove or redesign, rather than suggesting tests to cover
   them.

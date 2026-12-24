@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
@@ -126,7 +127,8 @@ public class AsyncMessageDispatchPropogateContextTests
         
         await _commandProcessor.ClearOutboxAsync([messageId], context);
 
-        await Task.Delay(3000);     //allow bulk clear to run -- can make test fragile
+        //wait for the clear to reach the bus
+        SpinWait.SpinUntil(() => _internalBus.Stream(_routingKey).Any(m => m.Id == messageId), TimeSpan.FromSeconds(5));
         
         parentActivity?.Stop();
         

@@ -25,7 +25,6 @@ THE SOFTWARE. */
 
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using Paramore.Brighter.Test.Generator.Configuration;
 
@@ -55,7 +54,8 @@ public sealed record GatewayConfigurationEntry(
 
 /// <summary>
 /// Finds the gateways a set of <c>GatewayConformance</c> configurations names zero times, or more
-/// than once - the thirteenth-gateway audit (ADR 0073 step 5). A gateway named zero times ships with
+/// than once - the thirteenth-gateway audit (ADR 0073, <em>A thirteenth gateway cannot be
+/// forgotten</em>). A gateway named zero times ships with
 /// no conformance sweep at all; one named twice has two configurations disagreeing about which type
 /// declares it.
 /// </summary>
@@ -106,23 +106,13 @@ public sealed class GatewayConformanceAudit
     public static GatewayConformanceAudit Of(
         IEnumerable<string> gatewayNamespaces, IEnumerable<GatewayConfigurationEntry> configuredSubjects)
     {
-        var namingCount = gatewayNamespaces
-            .Distinct(StringComparer.Ordinal)
-            .ToDictionary(gateway => gateway, _ => 0, StringComparer.Ordinal);
+        var namingCount = AuditSupport.ExactNamespaceNamingCount(
+            gatewayNamespaces, configuredSubjects.Select(entry => entry.SubscriptionType));
 
-        foreach (var entry in configuredSubjects)
-        {
-            var namedGateway = ContainingNamespace(entry.SubscriptionType);
-            if (namingCount.ContainsKey(namedGateway))
-            {
-                namingCount[namedGateway]++;
-            }
-        }
-
-        var auditedGateways = Sorted(namingCount.Keys);
-        var unconfigured = Sorted(namingCount.Where(count => count.Value == 0).Select(count => count.Key));
+        var auditedGateways = AuditSupport.Sorted(namingCount.Keys);
+        var unconfigured = AuditSupport.Sorted(namingCount.Where(count => count.Value == 0).Select(count => count.Key));
         var configuredMoreThanOnce =
-            Sorted(namingCount.Where(count => count.Value > 1).Select(count => count.Key));
+            AuditSupport.Sorted(namingCount.Where(count => count.Value > 1).Select(count => count.Key));
 
         return new GatewayConformanceAudit(auditedGateways, unconfigured, configuredMoreThanOnce);
     }
@@ -132,9 +122,8 @@ public sealed class GatewayConformanceAudit
     /// <c>test-configuration.json</c> under <paramref name="testsRoot"/>.
     /// </summary>
     /// <remarks>
-    /// The thin loader: it only turns the repository tree into the names <see cref="Of"/> takes, by
-    /// the same <see cref="TestConfigurationLoader"/> the generator and <see cref="GeneratedTreeAudit"/>
-    /// already read a configuration by, and states nothing of its own about what "named" means.
+    /// Only turns the repository tree into the names <see cref="Of"/> takes, reading each
+    /// configuration through the generator's <see cref="TestConfigurationLoader"/>.
     /// </remarks>
     /// <param name="testsRoot">
     /// The repository's <c>tests</c> folder - see <see cref="GeneratedTreeAudit.LocateTestsRoot"/>.
@@ -142,37 +131,14 @@ public sealed class GatewayConformanceAudit
     /// <returns>The audit of the real repository tree.</returns>
     public static GatewayConformanceAudit OfRepository(string testsRoot)
     {
-        var repositoryRoot = Path.GetDirectoryName(testsRoot)
-            ?? throw new InvalidOperationException(
-                $"Could not determine the repository root from tests folder {testsRoot}.");
-        var srcRoot = Path.Combine(repositoryRoot, "src");
+        var gatewayNamespaces = AuditSupport.SourceDirectoryNames(testsRoot, "Paramore.Brighter.MessagingGateway.*");
 
-        var gatewayNamespaces = Directory
-            .EnumerateDirectories(srcRoot, "Paramore.Brighter.MessagingGateway.*")
-            .Select(Path.GetFileName)!;
-
-        var configuredSubjects = Directory.EnumerateDirectories(testsRoot)
-            .Select(projectFolder => (
-                projectFolder,
-                configurationFile: Path.Combine(
-                    projectFolder, TestConfigurationLoader.ConfigurationFileName)))
-            .Where(project => File.Exists(project.configurationFile))
-            .Select(project => TestConfigurationLoader.Load(
-                project.configurationFile, defaultDestinationFolder: project.projectFolder))
-            .Select(configuration => configuration?.GatewayConformance)
+        var configuredSubjects = AuditSupport.LoadEveryTestConfiguration(testsRoot)
+            .Select(configuration => configuration.GatewayConformance)
             .Where(gatewayConformance => gatewayConformance != null)
             .Select(gatewayConformance => new GatewayConfigurationEntry(
                 gatewayConformance!.SubscriptionType, gatewayConformance.AdditionalExpectedSubjects));
 
-        return Of(gatewayNamespaces!, configuredSubjects);
+        return Of(gatewayNamespaces, configuredSubjects);
     }
-
-    private static string ContainingNamespace(string fullyQualifiedTypeName)
-    {
-        var lastDot = fullyQualifiedTypeName.LastIndexOf('.');
-        return lastDot < 0 ? string.Empty : fullyQualifiedTypeName[..lastDot];
-    }
-
-    private static IReadOnlyList<string> Sorted(IEnumerable<string> values) =>
-        values.OrderBy(value => value, StringComparer.Ordinal).ToList();
 }

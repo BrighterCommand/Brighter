@@ -32,30 +32,17 @@ public sealed record PollContractResult(
     IReadOnlyList<HelperPollViolation> Violations);
 
 /// <summary>
-/// Read-only, network-free audit of the rejection-destination poll contract.
-///
-/// <para>Every assertion that a message *arrives* sits inside one bounded retry loop, with a
-/// stated poll interval and a stated ceiling. The assertions that a message is *absent* are
-/// exempt — those are a single bounded receive. Both rules are written in the generated test, and
-/// both assume the same thing of the provider: that
-/// <c>GetMessageFromDeadLetterQueue</c> / <c>GetMessageFromInvalidChannel</c> attempt **one**
-/// bounded receive and return, leaving the retrying to the caller.</para>
-///
-/// <para>A helper that retries internally breaks both rules at once, and silently. It overruns the
-/// caller's ceiling, so the caller's loop re-tests an already-expired stopwatch and never runs a
-/// second iteration — the bounded loop becomes decorative, and the real bound is
-/// whatever the helper's own loop happens to be. Worse, it turns the absence checks into the
-/// most expensive tests in the suite: the message is asserted never to arrive, so an internal retry
-/// loop is guaranteed to burn its entire ceiling on every single run.</para>
-///
-/// <para>So the contract this audit enforces is narrow and mechanical: inside a helper body there is
-/// no loop and no sleep. The ceiling and the poll interval live in the generated test, where
-/// they belong and where they can be read.</para>
-///
-/// <para>Reads provider source as text rather than reflecting over it: the audit lives in the
-/// generator's test project, which does not reference the transport test projects, and a text scan
-/// keeps it that way.</para>
+/// Read-only, network-free audit that a provider's rejection-destination helpers neither loop nor
+/// sleep: each attempts one bounded receive and returns, leaving the retrying to the caller.
 /// </summary>
+/// <remarks>
+/// <para>The generated test polls for an arrival and makes a single bounded receive for an absence
+/// (ADR 0066, <em>Conventions the canonical templates follow</em>); both assume a helper that returns.
+/// A helper that retries internally overruns the caller's ceiling, so the caller's loop never runs a
+/// second iteration, and it makes every absence check burn its whole ceiling.</para>
+/// <para>Reads provider source as text rather than reflecting over it: the generator's test project
+/// does not reference the transport test projects.</para>
+/// </remarks>
 public static class DeadLetterPollContractAudit
 {
     /// <summary>The helper methods the contract governs.</summary>
@@ -108,9 +95,6 @@ public static class DeadLetterPollContractAudit
         return new PollContractResult(scanned, violations);
     }
 
-    /// <summary>
-    /// Reports the contract violations in a single helper body.
-    /// </summary>
     private static IEnumerable<HelperPollViolation> Inspect(string provider, string helper, string body)
     {
         var loop = RETRY_LOOP.Match(body);
@@ -134,10 +118,7 @@ public static class DeadLetterPollContractAudit
         }
     }
 
-    /// <summary>
-    /// Every hand-written gateway provider in the tree. Generated output and build artefacts are
-    /// skipped: the contract binds the providers a maintainer edits.
-    /// </summary>
+    // Skips generated output and build artefacts: the contract binds the providers a maintainer edits.
     private static IEnumerable<string> EnumerateProviderFiles(string repoRoot)
     {
         var testsRoot = Path.Combine(repoRoot, "tests");
@@ -166,10 +147,6 @@ public static class DeadLetterPollContractAudit
             || string.Equals(p, "Generated", StringComparison.Ordinal));
     }
 
-    /// <summary>
-    /// Yields each governed helper's name and body, the body located by brace-matching from the
-    /// opening brace that follows the signature.
-    /// </summary>
     private static IEnumerable<(string Helper, string Body)> EnumerateHelperBodies(string source)
     {
         foreach (Match signature in HELPER_SIGNATURE.Matches(source))
@@ -192,7 +169,7 @@ public static class DeadLetterPollContractAudit
         }
     }
 
-    /// <summary>Index of the brace closing the one at <paramref name="open"/>, or -1.</summary>
+    // -1 when the brace is never closed.
     private static int MatchingBrace(string source, int open)
     {
         var depth = 0;
@@ -215,15 +192,8 @@ public static class DeadLetterPollContractAudit
         return -1;
     }
 
-    /// <summary>
-    /// Blanks comments and string literals, preserving length and line structure.
-    /// </summary>
-    /// <remarks>
-    /// Brace-matching and keyword searches both have to ignore text that only looks like code. An
-    /// interpolated message such as <c>$"...{count}..."</c> would otherwise unbalance the matcher,
-    /// and the word "while" in a doc comment would otherwise read as a loop. Characters are
-    /// replaced with spaces rather than removed so reported offsets stay meaningful.
-    /// </remarks>
+    // Blanks rather than removes, so offsets and lines survive. Without it an interpolated $"{count}"
+    // unbalances the brace matcher, and "while" in a doc comment reads as a loop.
     private static string StripCommentsAndStrings(string source)
     {
         var result = new StringBuilder(source);
@@ -231,113 +201,121 @@ public static class DeadLetterPollContractAudit
 
         while (i < source.Length)
         {
-            // line comment
             if (Matches(source, i, "//"))
-            {
-                while (i < source.Length && source[i] != '\n')
-                {
-                    result[i] = ' ';
-                    i++;
-                }
-
-                continue;
-            }
-
-            // block comment
-            if (Matches(source, i, "/*"))
-            {
-                while (i < source.Length && !Matches(source, i, "*/"))
-                {
-                    if (source[i] != '\n')
-                    {
-                        result[i] = ' ';
-                    }
-
-                    i++;
-                }
-
-                for (var k = 0; k < 2 && i < source.Length; k++, i++)
-                {
-                    result[i] = ' ';
-                }
-
-                continue;
-            }
-
-            // verbatim string, interpolated or not
-            if (Matches(source, i, "@\"") || Matches(source, i, "$@\"") || Matches(source, i, "@$\""))
-            {
-                var quote = source.IndexOf('"', i);
-                result[quote] = ' ';
-                i = quote + 1;
-
-                while (i < source.Length)
-                {
-                    if (source[i] == '"' && Matches(source, i, "\"\""))
-                    {
-                        result[i] = ' ';
-                        result[i + 1] = ' ';
-                        i += 2;
-                        continue;
-                    }
-
-                    if (source[i] == '"')
-                    {
-                        result[i] = ' ';
-                        i++;
-                        break;
-                    }
-
-                    if (source[i] != '\n')
-                    {
-                        result[i] = ' ';
-                    }
-
-                    i++;
-                }
-
-                continue;
-            }
-
-            // regular string or char literal
-            if (source[i] == '"' || source[i] == '\'')
-            {
-                var terminator = source[i];
-                result[i] = ' ';
+                i = BlankLineComment(source, result, i);
+            else if (Matches(source, i, "/*"))
+                i = BlankBlockComment(source, result, i);
+            else if (IsVerbatimStringStart(source, i))
+                i = BlankVerbatimString(source, result, i);
+            else if (source[i] == '"' || source[i] == '\'')
+                i = BlankQuotedLiteral(source, result, i);
+            else
                 i++;
+        }
 
-                while (i < source.Length && source[i] != terminator)
-                {
-                    if (source[i] == '\\' && i + 1 < source.Length)
-                    {
-                        result[i] = ' ';
-                        result[i + 1] = ' ';
-                        i += 2;
-                        continue;
-                    }
+        return result.ToString();
+    }
 
-                    if (source[i] == '\n')
-                    {
-                        break;
-                    }
+    private static int BlankLineComment(string source, StringBuilder result, int i)
+    {
+        while (i < source.Length && source[i] != '\n')
+        {
+            result[i] = ' ';
+            i++;
+        }
 
-                    result[i] = ' ';
-                    i++;
-                }
+        return i;
+    }
 
-                if (i < source.Length && source[i] == terminator)
-                {
-                    result[i] = ' ';
-                    i++;
-                }
-
-                continue;
+    private static int BlankBlockComment(string source, StringBuilder result, int i)
+    {
+        while (i < source.Length && !Matches(source, i, "*/"))
+        {
+            if (source[i] != '\n')
+            {
+                result[i] = ' ';
             }
 
             i++;
         }
 
-        return result.ToString();
+        for (var k = 0; k < 2 && i < source.Length; k++, i++)
+        {
+            result[i] = ' ';
+        }
+
+        return i;
+    }
+
+    private static bool IsVerbatimStringStart(string source, int i) =>
+        Matches(source, i, "@\"") || Matches(source, i, "$@\"") || Matches(source, i, "@$\"");
+
+    private static int BlankVerbatimString(string source, StringBuilder result, int i)
+    {
+        var quote = source.IndexOf('"', i);
+        result[quote] = ' ';
+        i = quote + 1;
+
+        while (i < source.Length)
+        {
+            if (source[i] == '"' && Matches(source, i, "\"\""))
+            {
+                result[i] = ' ';
+                result[i + 1] = ' ';
+                i += 2;
+                continue;
+            }
+
+            if (source[i] == '"')
+            {
+                result[i] = ' ';
+                i++;
+                break;
+            }
+
+            if (source[i] != '\n')
+            {
+                result[i] = ' ';
+            }
+
+            i++;
+        }
+
+        return i;
+    }
+
+    private static int BlankQuotedLiteral(string source, StringBuilder result, int i)
+    {
+        var terminator = source[i];
+        result[i] = ' ';
+        i++;
+
+        while (i < source.Length && source[i] != terminator)
+        {
+            if (source[i] == '\\' && i + 1 < source.Length)
+            {
+                result[i] = ' ';
+                result[i + 1] = ' ';
+                i += 2;
+                continue;
+            }
+
+            if (source[i] == '\n')
+            {
+                break;
+            }
+
+            result[i] = ' ';
+            i++;
+        }
+
+        if (i < source.Length && source[i] == terminator)
+        {
+            result[i] = ' ';
+            i++;
+        }
+
+        return i;
     }
 
     private static bool Matches(string source, int index, string token) =>
