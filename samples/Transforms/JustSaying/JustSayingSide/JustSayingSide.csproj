@@ -10,6 +10,7 @@
       <PackageReference Include="JustSaying" />
       <PackageReference Include="JustSaying.Extensions.DependencyInjection.Microsoft" />
       <PackageReference Include="Microsoft.Extensions.Hosting" />
+      <PackageReference Include="Microsoft.Extensions.Logging.Console" />
     </ItemGroup>
 
 </Project>
