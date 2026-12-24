@@ -815,7 +815,10 @@ jobs:
 
   azure-ci:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The AzureServiceBus collection runs its broker tests serially. Run 51650707414 had logged
+    # 1,294 test results after 13m41s of test execution with five broker classes still to run, so
+    # the suite needs about 18 minutes plus restore. 30 leaves headroom for a slow broker.
+    timeout-minutes: 30
     if: |
       (contains(fromJSON(needs.build.outputs.test-projects), 'Paramore.Brighter.AzureServiceBus.Tests')) && (
         (github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'master')) ||
