@@ -139,13 +139,17 @@ public sealed class InMemoryMessageConsumer : IAmAMessageConsumerSync, IAmAMessa
     /// Nacks the specified message, removing it from the locked messages and re-enqueuing it to the bus
     /// so it is immediately available for redelivery.
     /// </summary>
+    /// <remarks>
+    /// When a bounded bus is full the delivery is locked again instead of blocking; the ack timeout
+    /// puts it back on the bus once space exists.
+    /// </remarks>
     /// <param name="message">The <see cref="Message"/> to nack</param>
     public void Nack(Message message)
     {
         if (!Claim(message))
             return;
 
-        _bus.Enqueue(message);
+        TryRequeueForRedelivery(message);
     }
 
     /// <summary>
@@ -246,9 +250,8 @@ public sealed class InMemoryMessageConsumer : IAmAMessageConsumerSync, IAmAMessa
         // Route a copy: the message is shared with whatever delivery of it is still in flight.
         var rejected = message.CopyForDelivery();
         rejected.Header.Topic = destination;
-        _bus.Enqueue(rejected);
 
-        return true;
+        return TryRequeueForRedelivery(rejected);
     }
 
     /// <summary>
@@ -403,8 +406,33 @@ public sealed class InMemoryMessageConsumer : IAmAMessageConsumerSync, IAmAMessa
         if (!Claim(message))
             return false;
 
-        _bus.Enqueue(message);
-        return true;
+        return TryRequeueForRedelivery(message);
+    }
+
+    /// <summary>
+    /// The wait a requeue gives a full bounded bus before giving up. Only the consumer's own
+    /// pipeline reliably frees the slots it holds, so a longer wait would just stall the pump or
+    /// the lock timer; when the wait runs out the delivery keeps its lock and the ack timeout
+    /// requeues it once space exists.
+    /// </summary>
+    private static readonly TimeSpan RequeueBusWait = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// Puts a message the consumer already holds back on the bus without waiting on capacity
+    /// indefinitely. A requeue that waits for space waits for this very pipeline to drain the bus,
+    /// which on a full bounded bus is the caller itself — blocking the pump or lock timer forever
+    /// (see issue #4845). When the bus does not take the message the delivery is locked again, so
+    /// the ack timeout (or a later requeue attempt) can put it back.
+    /// </summary>
+    /// <param name="message">The message to place back on the bus</param>
+    /// <returns>True when the message is on the bus, false when the bus stayed full</returns>
+    private bool TryRequeueForRedelivery(Message message)
+    {
+        if (_bus.TryEnqueue(message, RequeueBusWait))
+            return true;
+
+        Lock(message);
+        return false;
     }
 
     private void Lock(Message message)
@@ -438,7 +466,13 @@ public sealed class InMemoryMessageConsumer : IAmAMessageConsumerSync, IAmAMessa
             return;
         }
 
-        _bus.Enqueue(delivery.Value.Message);
+        if (_bus.TryEnqueue(delivery.Value.Message, RequeueBusWait))
+            return;
+
+        // The bus is still full: hand the delivery its lock back so the next timer tick retries,
+        // and clear the expired marker so a late settle can still claim it.
+        _expiredDeliveries.TryRemove(delivery.Key, out _);
+        _lockedMessages.TryAdd(delivery.Key, delivery.Value);
     }
 
     private bool TryRemoveLock(KeyValuePair<string, LockedMessage> delivery)
