@@ -89,18 +89,26 @@ public class MsSqlDetectionHelperNullSchemaTests : IAsyncLifetime
         using var connection = new SqlConnection(_connectionString);
         connection.Open();
         using var command = connection.CreateCommand();
+        // The existence check is scoped to dbo: a history table in another schema must not stop the
+        // shared dbo table being created. The 2714 swallow covers two test processes racing to create it.
         command.CommandText = @"
-IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = '__BrighterMigrationHistory')
+SET XACT_ABORT OFF;
+IF OBJECT_ID(N'[dbo].[__BrighterMigrationHistory]', N'U') IS NULL
 BEGIN
-    CREATE TABLE [__BrighterMigrationHistory] (
-        [MigrationVersion] INT NOT NULL,
-        [SchemaName] VARCHAR(256) NOT NULL DEFAULT 'dbo',
-        [BoxTableName] VARCHAR(256) NOT NULL,
-        [Description] NVARCHAR(512) NOT NULL,
-        [AppliedAt] DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
-        CONSTRAINT PK_BrighterMigrationHistory
-            PRIMARY KEY ([SchemaName], [BoxTableName], [MigrationVersion])
-    );
+    BEGIN TRY
+        CREATE TABLE [dbo].[__BrighterMigrationHistory] (
+            [MigrationVersion] INT NOT NULL,
+            [SchemaName] VARCHAR(256) NOT NULL DEFAULT 'dbo',
+            [BoxTableName] VARCHAR(256) NOT NULL,
+            [Description] NVARCHAR(512) NOT NULL,
+            [AppliedAt] DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+            CONSTRAINT PK_BrighterMigrationHistory
+                PRIMARY KEY ([SchemaName], [BoxTableName], [MigrationVersion])
+        );
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 2714 THROW;
+    END CATCH
 END";
         command.ExecuteNonQuery();
     }
@@ -111,7 +119,7 @@ END";
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = @"
-INSERT INTO [__BrighterMigrationHistory] ([MigrationVersion], [SchemaName], [BoxTableName], [Description])
+INSERT INTO [dbo].[__BrighterMigrationHistory] ([MigrationVersion], [SchemaName], [BoxTableName], [Description])
 VALUES (@MigrationVersion, @SchemaName, @BoxTableName, @Description)";
         command.Parameters.AddWithValue("@MigrationVersion", migrationVersion);
         command.Parameters.AddWithValue("@SchemaName", schemaName);
@@ -132,15 +140,18 @@ VALUES (@MigrationVersion, @SchemaName, @BoxTableName, @Description)";
             foreach (var tableName in _tablesToCleanup)
             {
                 using var dropTable = connection.CreateCommand();
-                dropTable.CommandText = $"DROP TABLE IF EXISTS [{tableName}]";
+                dropTable.CommandText = $"DROP TABLE IF EXISTS [dbo].[{tableName}]";
                 dropTable.ExecuteNonQuery();
-            }
 
-            using var deleteHistory = connection.CreateCommand();
-            deleteHistory.CommandText = @"
-IF OBJECT_ID(N'[__BrighterMigrationHistory]', N'U') IS NOT NULL
-    DELETE FROM [__BrighterMigrationHistory] WHERE [BoxTableName] LIKE 'nullschema_%'";
-            deleteHistory.ExecuteNonQuery();
+                // Delete only the rows this test seeded: another test process may be using the
+                // shared dbo history table for its own nullschema_ table at the same time.
+                using var deleteHistory = connection.CreateCommand();
+                deleteHistory.CommandText = @"
+IF OBJECT_ID(N'[dbo].[__BrighterMigrationHistory]', N'U') IS NOT NULL
+    DELETE FROM [dbo].[__BrighterMigrationHistory] WHERE [BoxTableName] = @BoxTableName";
+                deleteHistory.Parameters.AddWithValue("@BoxTableName", tableName);
+                deleteHistory.ExecuteNonQuery();
+            }
         }
         catch
         {

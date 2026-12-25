@@ -98,17 +98,23 @@ public class MsSqlSpec0023EraHistoryTransitionTests : IAsyncLifetime
     private void EnsureHistoryTable()
     {
         ExecuteDdl(@"
-IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = '__BrighterMigrationHistory')
+SET XACT_ABORT OFF;
+IF OBJECT_ID(N'[dbo].[__BrighterMigrationHistory]', N'U') IS NULL
 BEGIN
-    CREATE TABLE [__BrighterMigrationHistory] (
-        [MigrationVersion] INT NOT NULL,
-        [SchemaName] VARCHAR(256) NOT NULL DEFAULT 'dbo',
-        [BoxTableName] VARCHAR(256) NOT NULL,
-        [Description] NVARCHAR(512) NOT NULL,
-        [AppliedAt] DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
-        CONSTRAINT PK_BrighterMigrationHistory
-            PRIMARY KEY ([SchemaName], [BoxTableName], [MigrationVersion])
-    );
+    BEGIN TRY
+        CREATE TABLE [dbo].[__BrighterMigrationHistory] (
+            [MigrationVersion] INT NOT NULL,
+            [SchemaName] VARCHAR(256) NOT NULL DEFAULT 'dbo',
+            [BoxTableName] VARCHAR(256) NOT NULL,
+            [Description] NVARCHAR(512) NOT NULL,
+            [AppliedAt] DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+            CONSTRAINT PK_BrighterMigrationHistory
+                PRIMARY KEY ([SchemaName], [BoxTableName], [MigrationVersion])
+        );
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 2714 THROW;
+    END CATCH
 END");
     }
 
@@ -118,7 +124,7 @@ END");
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = @"
-INSERT INTO [__BrighterMigrationHistory] ([MigrationVersion], [SchemaName], [BoxTableName], [Description])
+INSERT INTO [dbo].[__BrighterMigrationHistory] ([MigrationVersion], [SchemaName], [BoxTableName], [Description])
 VALUES (1, 'dbo', @BoxTableName, @Description)";
         command.Parameters.AddWithValue("@BoxTableName", _tableName);
         command.Parameters.AddWithValue("@Description", Spec0023EraDescription);
@@ -150,7 +156,7 @@ WHERE TABLE_NAME = @TableName AND TABLE_SCHEMA = 'dbo'";
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = @"
-SELECT [MigrationVersion], [Description] FROM [__BrighterMigrationHistory]
+SELECT [MigrationVersion], [Description] FROM [dbo].[__BrighterMigrationHistory]
 WHERE [BoxTableName] = @BoxTableName AND [SchemaName] = 'dbo'
 ORDER BY [MigrationVersion]";
         command.Parameters.AddWithValue("@BoxTableName", _tableName);
@@ -179,8 +185,8 @@ ORDER BY [MigrationVersion]";
 
             using var deleteHistory = connection.CreateCommand();
             deleteHistory.CommandText = @"
-IF OBJECT_ID(N'[__BrighterMigrationHistory]', N'U') IS NOT NULL
-    DELETE FROM [__BrighterMigrationHistory] WHERE [BoxTableName] = @BoxTableName";
+IF OBJECT_ID(N'[dbo].[__BrighterMigrationHistory]', N'U') IS NOT NULL
+    DELETE FROM [dbo].[__BrighterMigrationHistory] WHERE [BoxTableName] = @BoxTableName";
             deleteHistory.Parameters.AddWithValue("@BoxTableName", _tableName);
             deleteHistory.ExecuteNonQuery();
         }
