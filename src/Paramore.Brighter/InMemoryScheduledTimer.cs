@@ -35,7 +35,14 @@ internal sealed class InMemoryScheduledTimer : ITimer
     private readonly TimerCallback _callback;
     private readonly object _state;
     private Action? _pendingCallback;
+    private int _fired;
 
+    /// <summary>
+    /// Creates a timer that does not fire until <see cref="Start"/> or <see cref="Change"/> gives it a due time.
+    /// </summary>
+    /// <param name="timeProvider">Creates the underlying timer, so tests can control time.</param>
+    /// <param name="callback">The callback to run when the timer fires. It never runs while the timer is being changed.</param>
+    /// <param name="state">The value passed to <paramref name="callback"/>.</param>
     public InMemoryScheduledTimer(TimeProvider timeProvider, TimerCallback callback, object state)
     {
         _callback = callback;
@@ -59,13 +66,27 @@ internal sealed class InMemoryScheduledTimer : ITimer
         }
     }
 
+    /// <summary>
+    /// Changes when the timer fires. Returns <c>false</c> once the timer has fired, including a fire that
+    /// lands while a non-zero due time is being applied: the callback for that fire still runs at the
+    /// original time, so the caller must not be told the job was moved.
+    /// </summary>
+    /// <param name="dueTime">How long to wait before the timer fires. <see cref="TimeSpan.Zero"/> fires it now.</param>
+    /// <param name="period">The time between later fires, or <see cref="Timeout.InfiniteTimeSpan"/> to fire only once.</param>
+    /// <returns><c>true</c> if the timer will fire at the new time; <c>false</c> if it has already fired or been disposed.</returns>
     public bool Change(TimeSpan dueTime, TimeSpan period)
     {
         try
         {
             lock (_gate)
             {
-                return TryChange(dueTime, period);
+                if (Volatile.Read(ref _fired) != 0)
+                {
+                    return false;
+                }
+
+                // A fire during a change to "now" is on time, whichever arm it came from.
+                return TryChange(dueTime, period) && (dueTime == TimeSpan.Zero || Volatile.Read(ref _fired) == 0);
             }
         }
         finally
@@ -96,6 +117,7 @@ internal sealed class InMemoryScheduledTimer : ITimer
         Action callback = context == null
             ? () => _callback(_state)
             : () => ExecutionContext.Run(context, _ => _callback(_state), null);
+        Volatile.Write(ref _fired, 1);
         Interlocked.Exchange(ref _pendingCallback, callback);
         if (!Monitor.IsEntered(_gate))
         {
