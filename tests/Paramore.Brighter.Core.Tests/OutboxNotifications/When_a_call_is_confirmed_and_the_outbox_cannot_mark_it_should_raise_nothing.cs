@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Transactions;
@@ -10,10 +10,10 @@ using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
-public class ConfirmedCallMarkDispatchedFailureNotificationTests
+public class ConfirmedCallCannotBeMarkedNotificationTests
 {
     [Fact]
-    public async Task When_a_call_is_confirmed_and_the_outbox_cannot_mark_it_should_notify_mark_dispatched_failed()
+    public async Task When_a_call_is_confirmed_and_the_outbox_cannot_mark_it_should_raise_nothing()
     {
         //Arrange
         var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 12, 2, 12, 0, 0, TimeSpan.Zero));
@@ -26,6 +26,9 @@ public class ConfirmedCallMarkDispatchedFailureNotificationTests
         });
         using var notifications = new OutboxNotificationRegistry(producerRegistry);
         var subscriber = new RecordingSubscriber(notifications.LookupBy(orders));
+        var calls = new List<string>();
+        var outbox = new CallRecordingOutbox<FailingOutbox>(
+            new FailingOutbox(new InMemoryOutbox(timeProvider)) { MarkDispatchedFailure = failure }, calls);
         using var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
             new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
@@ -34,7 +37,7 @@ public class ConfirmedCallMarkDispatchedFailureNotificationTests
             new EmptyMessageTransformerFactoryAsync(),
             tracer: null,
             new FindPublicationByPublicationTopicOrRequestType(),
-            outbox: new FailingOutbox(new InMemoryOutbox(timeProvider)) { MarkDispatchedFailure = failure },
+            outbox: outbox,
             timeProvider: timeProvider,
             notifications: notifications);
         var call = new Message(
@@ -47,8 +50,10 @@ public class ConfirmedCallMarkDispatchedFailureNotificationTests
         notifications.Dispose();
 
         //Assert
-        var notification = Assert.Single(await subscriber.ReceivedWhenClosedAsync());
-        Assert.Equal(OutboxNotificationKind.MarkDispatchedFailed, notification.Kind);
-        Assert.Same(failure, notification.Exception);
+        // A Call has no outbox row, so the mediator must not attempt the mark at all: an outbox that
+        // throws on the missing write (DynamoDB, Firestore) used to turn every confirmed Call into a
+        // false MarkDispatchedFailed notification.
+        Assert.Empty(await subscriber.ReceivedWhenClosedAsync());
+        Assert.DoesNotContain(calls, c => c.StartsWith("MarkDispatched"));
     }
 }
