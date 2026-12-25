@@ -63,12 +63,9 @@ public class ClaimCheckUnsettledDeliveryTests
         var error = Record.Exception(scenario.Run);
 
         //Assert
-        if (scenario.Channel.FailAcknowledge)
-            Assert.NotNull(error);
-        else
-            Assert.Null(error);
+        Assert.Null(error);
         Assert.Equal(0, scenario.Channel.AcknowledgeCount);
-        if (outcome is "nack" or "requeue-failure")
+        if (outcome is "nack" or "requeue-failure" or "acknowledgement-failure")
             Assert.Single(scenario.Channel.Nacked);
         if (outcome is "reject" or "mapping-failure")
             Assert.Single(scenario.Channel.Rejected);

@@ -1,18 +1,18 @@
 # Architecture Decision Record (ADR) Commands
 
-This directory contains Claude Code commands for creating and managing Architecture Decision Records in the Brighter project.
+This directory contains Claude Code commands for creating and managing Architecture Decision Records in a project.
 
 ## Commands
 
 ### `/adr <title>`
 
-Creates a new Architecture Decision Record following Brighter's template and conventions.
+Creates a new Architecture Decision Record following the project's template and conventions.
 
 **Purpose**: Streamlines the process of creating properly formatted and numbered ADRs, ensuring consistency and completeness.
 
 **Usage:**
 ```bash
-/adr kafka message serialization strategy
+/adr dlq message serialization strategy
 ```
 
 **What it does:**
@@ -28,7 +28,7 @@ Creates a new Architecture Decision Record following Brighter's template and con
 - Format: `[NNNN]-[title].md`
 - 4-digit sequence number with leading zeros (e.g., `0037`)
 - Dash-case (kebab-case) title
-- Example: `0037-kafka-message-serialization-strategy.md`
+- Example: `0037-dlq-message-serialization-strategy.md`
 
 **ADR Structure:**
 
@@ -125,7 +125,7 @@ Architecture Decision Records capture important design decisions that provide co
 A single feature might need several ADRs:
 
 ```bash
-# Feature: Kafka Dead Letter Queue
+# Feature: Order Dead Letter Queue
 /adr message serialization strategy       # ADR 0037
 /adr error classification approach        # ADR 0038
 /adr dlq persistence mechanism            # ADR 0039
@@ -141,17 +141,17 @@ Each ADR is:
 ## Example Session
 
 ```bash
-$ /adr kafka message serialization strategy
+$ /adr dlq message serialization strategy
 
 Scanning docs/adr/ for next sequence number...
 Next ADR: 0037
 
-Found current spec: specs/0001-kafka-dead-letter-queue/
+Found current spec: specs/0001-order-dead-letter-queue/
 This ADR will link to that specification.
 
 What is the architectural problem or decision to be made?
 > We need to decide how to serialize messages when sending them to
-> the Kafka dead letter queue. The messages need to be readable for
+> the order dead letter queue. The messages need to be readable for
 > debugging but also preserve all original data.
 
 What is your proposed solution?
@@ -167,14 +167,14 @@ What are the key consequences?
 > Positive: Human readable, easy debugging, no additional dependencies
 > Negative: Larger message size, potential encoding issues
 
-✓ Created: docs/adr/0037-kafka-message-serialization-strategy.md
-✓ Added to: specs/0001-kafka-dead-letter-queue/.adr-list
+✓ Created: docs/adr/0037-dlq-message-serialization-strategy.md
+✓ Added to: specs/0001-order-dead-letter-queue/.adr-list
 
 Status: Proposed
 
 Next steps:
 1. Review the ADR and edit as needed
-2. Commit: git commit -m "docs: add ADR for kafka message serialization strategy"
+2. Commit: git commit -m "docs: add ADR for dlq message serialization strategy"
 3. Create more ADRs for other decisions in this feature
 4. Approve with: /spec:approve design 0037
 ```
@@ -195,7 +195,7 @@ This runs the `design` approval sub-flow, whose `/adr:accept` updates the Status
 
 ## Approval sub-flow commands
 
-The `design` row of `.claude/flows/approvals.md` names four commands, which `/spec:approve` runs in order when it approves a `design` step. Each takes the spec directory, the step's kind and the step's artefacts, and has `## Arguments`, `## Questions` and `## Actions` sections.
+The `design` row of `.agents/crave/flows/approvals.md` names four commands, which `/spec:approve` runs in order when it approves a `design` step. Each takes the spec directory, the step's kind and the step's artefacts, and has `## Arguments`, `## Questions` and `## Actions` sections.
 
 - **`/adr:accept`** — checks each selected ADR's frontmatter in its Questions pass, then sets its status to `Accepted` through `write_adr_metadata` in its Actions pass and prints `approved-artefacts:`.
 - **`/adr:retire-superseded`** — asks, only when the answer is not obvious, whether an approved ADR supersedes or deprecates an earlier one, then retires the targets through `write_adr_metadata`.
@@ -220,21 +220,21 @@ Each `/adr:*` command that prints one of these carries an identical copy of its 
 | Template | Printed by | Text |
 | --- | --- | --- |
 | Supersession question | `/adr:retire-superseded` | ``Does `{adr}` supersede or retire an earlier ADR?`` Options `No`, then `Supersedes {stem}` for each of the first three ADRs its text names that exist, are not `{adr}` and are not already `Superseded` by a different ADR. The tool's free-text answer is read as one or more of `supersede {stem}` or `deprecate {stem}`, separated by commas |
-| Report | `/adr:report-approval` | ``ADRs approved: {selected stems joined with ", "}.`` then ``ADRs superseded: {old} by {new}, ….`` or ``ADRs superseded: none.``, then ``ADRs deprecated: {old}, ….`` or ``ADRs deprecated: none.``, then ``Commit the approved ADRs and the regenerated docs/adr/index.md to git.`` |
+| Report | `/adr:report-approval` | ``ADRs approved: {selected stems joined with ", "}.`` then ``ADRs superseded: {old} by {new}, ….`` or ``ADRs superseded: none.``, then ``ADRs deprecated: {old}, ….`` or ``ADRs deprecated: none.``, then ``The approver commits the approved ADRs before writing the marker; include the regenerated docs/adr/index.md when it asks.`` |
 <!-- routing-text:templates:end -->
 
 ## File Locations
 
 ```
-Brighter/
+your-repo/
 ├── docs/
 │   └── adr/
 │       ├── index.md                                # Derived index (generated; do not hand-edit)
 │       ├── 0001-record-architecture-decisions.md  # Template
 │       ├── 0047-message-rejection-routing-strategy.md
-│       └── 0037-kafka-message-serialization-strategy.md
+│       └── 0037-dlq-message-serialization-strategy.md
 └── specs/
-    └── 0001-kafka-dead-letter-queue/
+    └── 0001-order-dead-letter-queue/
         └── .adr-list  # Tracks ADRs for this spec
 ```
 

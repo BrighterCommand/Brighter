@@ -22,6 +22,7 @@ THE SOFTWARE. */
 
 #endregion
 
+using System;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Paramore.Brighter.Extensions.AspNetCore.Tests.TestDoubles;
@@ -51,7 +52,13 @@ public class BorrowedRequestScopeNotDisposedTests
         response.EnsureSuccessStatusCode();
         var recorder = factory.Services.GetRequiredService<OrderDbContextRecorder>();
         Assert.NotNull(recorder.ControllerInstance);
-        // ASP.NET disposes the request scope once, after the whole HTTP request - including the controller action - has completed
+        // ASP.NET disposes the request scope once, after the whole HTTP request - including the controller action - has
+        // completed. The client can observe the response a hair before the server pipeline's post-response cleanup lands
+        // on a loaded CI runner, so wait briefly for the single disposal instead of asserting it is already there; the
+        // count still must settle at exactly one (never zero, never more).
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (recorder.ControllerInstance!.DisposeCount == 0 && DateTime.UtcNow < deadline)
+            await Task.Delay(TimeSpan.FromMilliseconds(50));
         Assert.Equal(1, recorder.ControllerInstance!.DisposeCount);
     }
 }

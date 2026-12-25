@@ -1,0 +1,10 @@
+{
+  "schema": "refactor-modules-record",
+  "schema_version": 1,
+  "types": [
+    {"identity":"Acme.Parted","module":"Acme","namespace":"Acme","name":"Parted","arity":0,"kind":"class","visibility":"public","marked":false,"abstract":false,"sealed":true,"static":false,"base_list":[],"declarations":[{"path":"src/Acme/Parted.Core.cs","line":3},{"path":"src/Acme/Parted.cs","line":3}]},
+    {"identity":"Acme.Sealer","module":"Acme","namespace":"Acme","name":"Sealer","arity":0,"kind":"class","visibility":"public","marked":false,"abstract":false,"sealed":false,"static":false,"base_list":[],"declarations":[{"path":"src/Acme/Sealer.cs","line":3}]},
+    {"identity":"Acme.Shaper","module":"Acme","namespace":"Acme","name":"Shaper","arity":0,"kind":"class","visibility":"public","marked":false,"abstract":false,"sealed":false,"static":false,"base_list":[],"declarations":[{"path":"src/Acme/Shaper.cs","line":3}]},
+    {"identity":"Acme.Stater","module":"Acme","namespace":"Acme","name":"Stater","arity":0,"kind":"class","visibility":"public","marked":false,"abstract":false,"sealed":false,"static":false,"base_list":[],"declarations":[{"path":"src/Acme/Stater.cs","line":3}]}
+  ]
+}

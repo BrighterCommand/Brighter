@@ -24,6 +24,7 @@ THE SOFTWARE. */
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -207,6 +208,7 @@ public class ConcurrentSchedulerReplacementTests : IDisposable
         await Schedule(scheduler, 1, TimeSpan.Zero, asyncSchedule, requestSchedule);
 
         //Assert
+        WaitForDelivery();
         Assert.Equal("event-1", Assert.Single(_internalBus.Stream(_routingKey)).Id.Value);
         Assert.False(scheduler.ReScheduler(FIXED_SCHEDULER_ID, TimeSpan.FromMinutes(1)));
         Assert.Equal(0, _timeProvider.ActiveTimerCount);
@@ -293,6 +295,7 @@ public class ConcurrentSchedulerReplacementTests : IDisposable
         await Schedule(scheduler, 1, TimeSpan.Zero, asyncSchedule, requestSchedule);
 
         //Assert
+        WaitForDelivery("timer-callback-context");
         Assert.Equal("event-1", Assert.Single(_internalBus.Stream(_routingKey)).Id.Value);
         Assert.Equal("timer-callback-context", _observedCallbackContext);
         Assert.Equal("scheduling-context", s_callbackContext.Value);
@@ -418,6 +421,17 @@ public class ConcurrentSchedulerReplacementTests : IDisposable
         _timeProvider.Advance(TimeSpan.FromMinutes(11));
         Assert.Empty(_internalBus.Stream(_routingKey));
         Assert.Equal(0, _timeProvider.ActiveTimerCount);
+    }
+
+    private void WaitForDelivery(string? expectedCallbackContext = null)
+    {
+        Assert.True(
+            SpinWait.SpinUntil(
+                () => _internalBus.Stream(_routingKey).Any()
+                    && (expectedCallbackContext == null
+                        || Volatile.Read(ref _observedCallbackContext) == expectedCallbackContext),
+                TimeSpan.FromSeconds(5)),
+            "Expected scheduled callback to be delivered.");
     }
 
     private Task<string> Schedule(InMemoryScheduler scheduler, int index, TimeSpan delay,

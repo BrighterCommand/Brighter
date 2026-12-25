@@ -71,8 +71,8 @@
     <PackageVersion Include="Hangfire.NetCore" Version="1.8.25" />
     <PackageVersion Include="JustSaying" Version="8.1.1" />
     <PackageVersion Include="JustSaying.Extensions.DependencyInjection.Microsoft" Version="8.1.1" />
-    <PackageVersion Include="MassTransit" Version="9.3.0" />
-    <PackageVersion Include="MassTransit.AmazonSQS" Version="9.3.0" />
+    <PackageVersion Include="MassTransit" Version="9.3.1" />
+    <PackageVersion Include="MassTransit.AmazonSQS" Version="9.3.1" />
     <PackageVersion Include="MassTransit.Extensions.DependencyInjection" Version="7.3.1" />
     <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
@@ -81,8 +81,8 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageVersion>
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.12.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.13.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Analyzer.Testing" Version="1.1.4" />
     <PackageVersion Include="Microsoft.Bcl.TimeProvider" Version="10.0.12" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.16" />
@@ -131,10 +131,11 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.20.1" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.20.1" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.20.1" />
-    <PackageVersion Include="Paramore.Darker" Version="4.1.1" />
-    <PackageVersion Include="Paramore.Darker.AspNetCore" Version="4.1.1" />
-    <PackageVersion Include="Paramore.Darker.Policies" Version="4.1.1" />
-    <PackageVersion Include="Paramore.Darker.QueryLogging" Version="4.1.1" />
+    <PackageVersion Include="Oracle.ManagedDataAccess" Version="23.26.200" />
+    <PackageVersion Include="Oracle.ManagedDataAccess.Core" Version="23.26.200" />
+    <PackageVersion Include="Paramore.Darker" Version="5.0.0" />
+    <PackageVersion Include="Paramore.Darker.Extensions.AspNetCore" Version="5.0.0" />
+    <PackageVersion Include="Paramore.Darker.Extensions.DependencyInjection" Version="5.0.0" />
     <PackageVersion Include="Polly" Version="8.9.1" />
     <PackageVersion Include="Polly.Contrib.WaitAndRetry" Version="1.1.1" />
     <PackageVersion Include="Polly.Extensions.Http" Version="3.0.0" />
@@ -163,7 +164,7 @@
     <PackageVersion Include="System.Threading.Channels" Version="10.0.16" />
     <PackageVersion Include="System.Threading.Tasks.Extensions" Version="4.6.3" />
     <PackageVersion Include="TUnit" Version="0.67.10" />
-    <PackageVersion Include="YamlDotNet" Version="18.1.0" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.0">
       <PrivateAssets>all</PrivateAssets>
@@ -172,48 +173,6 @@
     <PackageVersion Include="FakeItEasy" Version="9.0.1" />
     <PackageVersion Include="xunit.v3" Version="3.1.0" />
     <PackageVersion Include="xunit.v3.runner.msbuild" Version="3.1.0" />
-  </ItemGroup>
-  <ItemGroup Condition=" '$(TargetFramework)' == 'net8.0' ">
-    <!-- SqlClient 8 only ships a real implementation for net10.0/net462; net8.0/net9.0 resolve to a PlatformNotSupported netstandard2.0 stub, so stay on 7.x there. -->
-    <PackageVersion Include="Microsoft.Data.SqlClient" Version="7.0.2" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="8.0.34" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.34" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="8.0.34" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.34" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Tools" Version="8.0.34" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite.Core" Version="8.0.34" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.34" />
-    <PackageVersion Include="MongoDB.EntityFrameworkCore" Version="8.5.0" />
-    <PackageVersion Include="Pomelo.EntityFrameworkCore.MySql" Version="8.0.3" />
-    <PackageVersion Include="Npgsql" Version="8.0.9" />
-    <PackageVersion Include="Quartz" Version="3.22.14" />
-    <PackageVersion Include="Quartz.Extensions.DependencyInjection" Version="3.22.14"/>
-    <PackageVersion Include="Quartz.Extensions.Hosting" Version="3.22.14" />
-    <PackageVersion Include="TickerQ" Version="8.3.0" />
-    <PackageVersion Include="TickerQ.Dashboard" Version="8.3.0" />
-    <PackageVersion Include="TickerQ.EntityFrameworkCore" Version="8.3.0" />
-    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
-  </ItemGroup>
-  <ItemGroup Condition=" '$(TargetFramework)' == 'net9.0' ">
-    <PackageVersion Include="Microsoft.Data.SqlClient" Version="7.0.2" />
-    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="9.0.23" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="9.0.23" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="9.0.23" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.23" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="9.0.23" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Tools" Version="9.0.23" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite.Core" Version="9.0.23" />
-    <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="9.0.23" />
-    <PackageVersion Include="MongoDB.EntityFrameworkCore" Version="9.2.0" />
-    <PackageVersion Include="Pomelo.EntityFrameworkCore.MySql" Version="9.0.0" />
-    <PackageVersion Include="Npgsql" Version="10.0.4" />
-    <PackageVersion Include="Quartz" Version="3.22.14" />
-    <PackageVersion Include="Quartz.Extensions.DependencyInjection" Version="3.22.14"/>
-    <PackageVersion Include="Quartz.Extensions.Hosting" Version="3.22.14" />
-    <PackageVersion Include="TickerQ" Version="9.3.0" />
-    <PackageVersion Include="TickerQ.Dashboard" Version="9.3.0" />
-    <PackageVersion Include="TickerQ.EntityFrameworkCore" Version="9.3.0" />
-    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup Condition=" '$(TargetFramework)' == 'net10.0' ">
     <PackageVersion Include="Microsoft.Data.SqlClient" Version="8.0.0" />
@@ -224,12 +183,37 @@
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite.Core" Version="10.0.16" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.16" />
     <PackageVersion Include="MongoDB.EntityFrameworkCore" Version="10.0.6" />
     <PackageVersion Include="Npgsql" Version="10.0.4" />
-    <PackageVersion Include="Quartz" Version="3.22.14" />
-    <PackageVersion Include="Quartz.Extensions.DependencyInjection" Version="3.22.14"/>
-    <PackageVersion Include="Quartz.Extensions.Hosting" Version="3.22.14" />
+    <PackageVersion Include="Pomelo.EntityFrameworkCore.MySql" Version="9.0.0" />
+    <PackageVersion Include="Quartz" Version="4.10.0" />
+    <PackageVersion Include="Quartz.Extensions.DependencyInjection" Version="4.10.0"/>
+    <PackageVersion Include="Quartz.Extensions.Hosting" Version="4.10.0" />
     <PackageVersion Include="TickerQ" Version="10.4.0" />
+    <PackageVersion Include="TickerQ.Dashboard" Version="10.4.0" />
+    <PackageVersion Include="TickerQ.EntityFrameworkCore" Version="10.4.0" />
+    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
+  </ItemGroup>
+  <ItemGroup Condition=" '$(TargetFramework)' == 'net11.0' ">
+    <PackageVersion Include="Microsoft.Data.SqlClient" Version="8.0.0" />
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite.Core" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Tools" Version="11.0.1" />
+    <PackageVersion Include="MongoDB.EntityFrameworkCore" Version="10.0.6" />
+    <PackageVersion Include="Npgsql" Version="10.0.4" />
+    <PackageVersion Include="Pomelo.EntityFrameworkCore.MySql" Version="9.0.0" />
+    <PackageVersion Include="Quartz" Version="4.10.0" />
+    <PackageVersion Include="Quartz.Extensions.DependencyInjection" Version="4.10.0"/>
+    <PackageVersion Include="Quartz.Extensions.Hosting" Version="4.10.0" />
+    <PackageVersion Include="TickerQ" Version="10.4.0" />
+    <PackageVersion Include="TickerQ.Dashboard" Version="10.4.0" />
+    <PackageVersion Include="TickerQ.EntityFrameworkCore" Version="10.4.0" />
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup Condition=" '$(TargetFramework)' == 'netstandard2.0' ">
@@ -247,7 +231,7 @@
     <PackageVersion Include="Quartz.Extensions.Hosting" Version="3.22.14" />
   </ItemGroup>
   <ItemGroup>
-    <GlobalPackageReference Include="MinVer" Version="7.0.0" Condition="'$(IsPackable)' != 'false' And '$(ContinuousIntegrationBuild)' == 'true'" />
+    <GlobalPackageReference Include="MinVer" Version="8.0.0" Condition="'$(IsPackable)' != 'false' And '$(ContinuousIntegrationBuild)' == 'true'" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net462' Or '$(TargetFramework)' == 'net472'">
     <GlobalPackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3">

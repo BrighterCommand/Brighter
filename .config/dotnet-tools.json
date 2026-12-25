@@ -3,7 +3,7 @@
   "isRoot": true,
   "tools": {
     "dotnet-ef": {
-      "version": "10.0.11",
+      "version": "11.0.1",
       "commands": [
         "dotnet-ef"
       ],
@@ -17,7 +17,7 @@
       "rollForward": false
     },
     "csharpier": {
-      "version": "1.3.0",
+      "version": "1.4.3",
       "commands": [
         "csharpier"
       ],

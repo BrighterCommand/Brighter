@@ -1,6 +1,6 @@
-# Claude Code Skills for Brighter Development
+# Crave's Claude Code Skills
 
-This directory contains Claude Code skills (slash commands) that enforce Brighter's engineering practices and streamline common development workflows.
+This directory contains Claude Code skills (slash commands) that enforce the project's engineering practices and streamline common development workflows.
 
 ## Quick Start
 
@@ -28,7 +28,7 @@ Skills are invoked using slash commands in Claude Code:
 - Want to ensure tests are correct before writing implementation
 
 **Workflow**:
-1. 🔴 **RED**: Claude writes a failing test following Brighter conventions
+1. 🔴 **RED**: Claude writes a failing test following the project's conventions
 2. ✅ **APPROVAL**: You must approve the test before implementation
 3. 🟢 **GREEN**: Claude implements minimum code to pass the test
 4. 🔵 **REFACTOR**: Claude suggests design improvements (optional)
@@ -65,10 +65,10 @@ Skills are invoked using slash commands in Claude Code:
 
 **Example**:
 ```bash
-/adr kafka message serialization strategy
+/adr dlq message serialization strategy
 ```
 
-**Output**: Creates `docs/adr/0037-kafka-message-serialization-strategy.md` with proper structure, Status: Proposed.
+**Output**: Creates `docs/adr/0037-dlq-message-serialization-strategy.md` with proper structure, Status: Proposed.
 
 **Why it matters**: ADRs capture the WHY behind decisions, not just the WHAT. This skill ensures they're created consistently and tracked properly.
 
@@ -100,11 +100,11 @@ Skills are invoked using slash commands in Claude Code:
 
 **Example**:
 ```bash
-/refactor:tidy-first optimize the message processing in KafkaConsumer
+/refactor:tidy-first optimize the message processing in OrderConsumer
 ```
 
 **Output**: Two separate commits:
-1. `refactor: simplify message processing structure in KafkaConsumer`
+1. `refactor: simplify message processing structure in OrderConsumer`
 2. `feat: add caching and exponential backoff to message processing`
 
 **Why it matters**: Separating structural from behavioral changes makes code reviews easier, git history clearer, and reduces bugs. Required per code_style.md.
@@ -115,7 +115,7 @@ Skills are invoked using slash commands in Claude Code:
 
 ### 4. Bugfix - Diagnosis-First Bug Workflow
 
-**Commands**: `/bugfix:triage`, `/bugfix:confirm`, `/bugfix:test`, `/bugfix:fix`, `/bugfix:verify` (plus `/bugfix:status`, `/bugfix:switch`)
+**Commands**: `/bugfix:triage`, `/bugfix:confirm`, `/bugfix:test`, `/bugfix:verify` (plus `/bugfix:status`, `/bugfix:switch`)
 
 **Purpose**: A lightweight, diagnosis-first workflow for fixing bugs. It is `/tdd:test-first` wrapped with an explicit **Confirm** gate up front — because a bug's root cause is a hypothesis until proven.
 
@@ -127,22 +127,38 @@ Skills are invoked using slash commands in Claude Code:
 **Workflow**:
 1. **Triage** (`/bugfix:triage [issue|description]`) - Restate the symptom, locate the code, form a root-cause hypothesis (any suggested fix is UNVERIFIED)
 2. ✋ **Confirm** (`/bugfix:confirm`) - Prove the hypothesis by code-trace and/or red repro before any fix; surfaces scope changes / extra defects
-3. ✋ **Test-first** (`/bugfix:test`) - Delegates to `/tdd:test-first` for the failing regression test
-4. **Fix** (`/bugfix:fix`) - Minimal change to green, scoped to the confirmed cause
-5. **Verify** (`/bugfix:verify`) - Run the suite; capture the root cause and `Fixes #N` in the commit/PR
+3. ✋ **Test-first and fix** (`/bugfix:test`) - Delegates to `/tdd:test-first` for the failing regression test, then the minimal change to green, scoped to the confirmed cause
+4. **Verify** (`/bugfix:verify`) - Run the suite; capture the root cause and `Fixes #N` in the commit/PR
 
 **Example**:
 ```bash
 /bugfix:triage 4054     # ASB SessionId case-sensitivity
 /bugfix:confirm         # proves CamelCase round-trip cause; finds a 2nd defect
-/bugfix:test            # red regression test (via /tdd:test-first)
-/bugfix:fix             # minimal fix scoped to the confirmed cause
+/bugfix:test            # red regression test (via /tdd:test-first), approved, then the minimal fix
 /bugfix:verify          # suite green; fix: commit with Fixes #4054
 ```
 
 **Why it matters**: The Confirm gate stops you fixing a symptom or trusting a wrong suggested fix — and frequently changes the scope of the fix. It deliberately omits the ADR/requirements/review rounds that `/spec` mandates.
 
 📖 **Documentation**: [.claude/commands/bugfix/README.md](bugfix/README.md)
+
+---
+
+### 5. Modules refactoring
+
+**Commands**: `/refactor:modules-survey`, `/refactor:modules-suggest`, `/refactor:modules-evaluate`, `/refactor:modules-approve`, `/refactor:modules-design`, `/refactor:modules-tasks`, `/refactor:modules-check`
+
+**Purpose**: A flow for changing a project's module boundaries. It measures the tree, evaluates a suggested move against the measurement record, gates the move, then rejoins the ordinary design, tasks and implementation steps, and finally checks the result against the baseline. Every number the flow states comes from the measurement record; the commands judge, the script counts.
+
+**Workflow** (the `refactor-modules` flow):
+1. **Survey** (`/refactor:modules-survey`) - Measure the tree and list candidate moves
+2. **Suggest** (`/refactor:modules-suggest <candidate-id | issue-number | description>`) - Start a spec on the `refactor-modules` slip
+3. **Evaluate** (`/refactor:modules-evaluate`) - Record a baseline and write `evaluation.md`, with its verdict
+4. ✋ **Approve** (`/refactor:modules-approve`) - Approve the evaluation and write the requirements it gates
+5. **Design** (`/refactor:modules-design`) and **Tasks** (`/refactor:modules-tasks`) - Write the ADRs and `tasks.md`, then implement with `/spec:implement`
+6. **Check** (`/refactor:modules-check`) - Re-measure, compare with the baseline and targets, flag module smells and schedule follow-ups
+
+📖 **Documentation**: [.claude/commands/refactor/README.md](refactor/README.md), section *The modules flow*
 
 ---
 
@@ -153,7 +169,8 @@ Skills are invoked using slash commands in Claude Code:
 - **`/refactor:tidy-first`** - Safe refactoring workflow
 - **`/refactor:smells`** - Opt-in code smell review of completed work; schedules refactorings
 - **`/refactor:tidy-comments`** - Brings comments into line with the comment rules; schedules refactorings a comment side-stepped
-- **`/bugfix:*`** - Diagnosis-first bug workflow (Triage → Confirm → Test-first → Fix → Verify)
+- **`/bugfix:*`** - Diagnosis-first bug workflow (Triage → Confirm → Test-first and fix → Verify)
+- **`/refactor:modules-*`** - Measured module-boundary refactoring flow (Survey → Suggest → Evaluate → Approve → Design → Tasks → Check)
 
 ### Documentation Skills
 - **`/adr`** - Architecture Decision Records
@@ -166,6 +183,7 @@ Skills are invoked using slash commands in Claude Code:
 - **`/spec:status`** - Show spec status
 - **`/spec:approve`** - Approve phases
 - **`/spec:review`** - Review phases
+- **`/spec:revise`** - Work a review's findings, then check the edit for contradictions
 - **`/spec:route`** - Change or repair the current spec's route
 
 📖 **Documentation**: [.claude/commands/spec/README.md](spec/README.md)
@@ -184,7 +202,7 @@ Do you need to document an architectural decision?
 Are you fixing a bug?
 ├─ Yes ↓
 │   └─ Is the root cause already proven/obvious?
-│       ├─ No  → /bugfix:triage  (Triage → Confirm gate → Test-first → Fix → Verify)
+│       ├─ No  → /bugfix:triage  (Triage → Confirm gate → Test-first and fix → Verify)
 │       └─ Yes → /tdd:test-first <behavior>  (cause is clear; just need the test)
 └─ No ↓
 
@@ -223,7 +241,7 @@ Are you just refactoring with no behavior changes?
 **Scenario 3: Making architectural decision**
 ```bash
 # Standalone or part of spec
-/adr error-handling-strategy-for-kafka-consumer
+/adr error-handling-strategy-for-order-consumer
 ```
 
 **Scenario 4: Optimizing existing code**
@@ -234,7 +252,7 @@ Are you just refactoring with no behavior changes?
 
 ---
 
-## Integration with Brighter Practices
+## Integration with the Project's Practices
 
 These skills enforce practices documented in `.agent_instructions/`:
 
@@ -243,7 +261,7 @@ These skills enforce practices documented in `.agent_instructions/`:
 | `/tdd:test-first` | TDD approval workflow (gate armed by default) | [testing.md](../../.agent_instructions/testing.md) → "TDD Style" / "The review gear" |
 | `/adr` | ADR creation standards | [documentation.md](../../.agent_instructions/documentation.md) lines 49-62 |
 | `/refactor:tidy-first` | Structural/behavioral separation | [code_style.md](../../.agent_instructions/code_style.md) lines 74-83 |
-| `/refactor:smells` | Fowler's code smells, calibrated to Brighter's design principles | [design_principles.md](../../.agent_instructions/design_principles.md) |
+| `/refactor:smells` | Fowler's code smells, calibrated to the project's design principles | [design_principles.md](../../.agent_instructions/design_principles.md) |
 | `/refactor:tidy-comments` | Where comments may go, and Extract Method over comments | [documentation.md](../../.agent_instructions/documentation.md) → "Comments in Code" |
 
 The first three make **mandatory workflows enforceable** rather than just documented. `/refactor:smells` is opt-in.
@@ -327,14 +345,14 @@ Suggested commit: feat: send rejected messages to dead letter queue
 ### Example 2: Architecture Decision Record
 
 ```
-Developer: /adr kafka consumer error handling strategy
+Developer: /adr order consumer error handling strategy
 
 Claude:
 Next ADR number: 0037
-Found current spec: specs/0001-kafka-dead-letter-queue/
+Found current spec: specs/0001-order-dead-letter-queue/
 
 What is the architectural problem or decision to be made?
-Developer: We need to decide how to handle different types of errors in the Kafka consumer...
+Developer: We need to decide how to handle different types of errors in the order consumer...
 
 What is your proposed solution?
 Developer: Use different exception types to route to DLQ vs invalid message topics...
@@ -342,21 +360,21 @@ Developer: Use different exception types to route to DLQ vs invalid message topi
 What alternatives did you consider?
 Developer: Single error topic - rejected because can't differentiate error types...
 
-✓ Created: docs/adr/0037-kafka-consumer-error-handling-strategy.md
-✓ Added to: specs/0001-kafka-dead-letter-queue/.adr-list
+✓ Created: docs/adr/0037-order-consumer-error-handling-strategy.md
+✓ Added to: specs/0001-order-dead-letter-queue/.adr-list
 
 Status: Proposed
 
-Next: Review and commit: git commit -m "docs: add ADR for kafka consumer error handling"
+Next: Review and commit: git commit -m "docs: add ADR for order consumer error handling"
 ```
 
 ### Example 3: Tidy First Refactoring
 
 ```
-Developer: /refactor:tidy-first optimize KafkaConsumer message processing
+Developer: /refactor:tidy-first optimize OrderConsumer message processing
 
 Claude:
-Analyzing KafkaConsumer.cs...
+Analyzing OrderConsumer.cs...
 
 STRUCTURAL changes (refactoring):
 - Extract IsValidMessage() method
@@ -434,7 +452,7 @@ Complete! Two commits created for easier review.
 ## Getting Help
 
 - **Skill documentation**: Each skill has a README.md in its directory
-- **Brighter guidelines**: See `.agent_instructions/` for full practices
+- **Project guidelines**: See `.agent_instructions/` for full practices
 - **Issues**: Report skill issues at https://github.com/anthropics/claude-code/issues
 - **Contributing guidelines**: See [CONTRIBUTING.md](../CONTRIBUTING.md)
 
@@ -442,7 +460,7 @@ Complete! Two commits created for easier review.
 
 ## Summary
 
-Three new skills enforce Brighter's mandatory engineering practices:
+Three new skills enforce the project's mandatory engineering practices:
 
 | Skill | Enforces | Creates |
 |-------|----------|---------|

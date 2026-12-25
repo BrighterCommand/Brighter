@@ -1,4 +1,5 @@
-﻿using Paramore.Brighter.Observability;
+﻿using System;
+using Paramore.Brighter.Observability;
 
 namespace Paramore.Brighter.MessagingGateway.RocketMQ;
 
@@ -37,6 +38,23 @@ public enum TopicType
 /// </summary>
 public class RocketMqPublication : Publication
 {
+    /// <inheritdoc />
+    public override WireMessageMapping? WireMapping
+    {
+        get => base.WireMapping;
+        set
+        {
+            HeaderNames.ValidateWireMapping(value);
+            base.WireMapping = value;
+        }
+    }
+
+    /// <summary>
+    /// Customizes the <see cref="Org.Apache.Rocketmq.Message"/> after Brighter applies the publication rules.
+    /// </summary>
+    /// <value>A delegate returning the <see cref="Org.Apache.Rocketmq.Message"/> to send, or <see langword="null"/> to send the message the gateway built.</value>
+    public Func<Message, Org.Apache.Rocketmq.Message, Org.Apache.Rocketmq.Message>? MapToWire { get; set; }
+
     /// <summary>
     /// Gets or sets the message tag for filtering in RocketMQ topics.
     /// Tags help categorize messages within the same topic for selective consumption.

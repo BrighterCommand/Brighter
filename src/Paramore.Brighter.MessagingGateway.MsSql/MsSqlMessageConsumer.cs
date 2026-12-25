@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Logging;
 using Paramore.Brighter.MessagingGateway.MsSql.SqlQueues;
@@ -27,6 +28,33 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
         private bool _requeueProducerInitialized;
         private object? _requeueProducerLock;
         private readonly bool _isIndependentSubscriber;
+        private Func<Message, string, string>? _mapToWire;
+        private WireMessageMapping? _wireMapping;
+
+        internal void ConfigureWireMapping(Subscription subscription)
+        {
+            var native = subscription as MsSqlSubscription;
+            _mapToWire = native?.MapToWire;
+            _wireMapping = JsonWireMessage.Validate(subscription.WireMapping);
+            if (_wireMapping != null || native?.MapFromWire != null)
+                _sqlMessageQueue.Decode = (wire, id) => Decode(wire, id, subscription.RoutingKey, native?.MapFromWire);
+        }
+
+        private Message Decode(string wire, long id, RoutingKey topic, Func<string, string>? normalize)
+        {
+            var deliveryId = new Id($"{_topic}/{id.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+            try
+            {
+                var envelope = normalize == null ? wire : normalize(wire)
+                    ?? throw new InvalidOperationException("MapFromWire must return a SQL Server message envelope.");
+                return JsonWireMessage.Read(envelope, topic, _wireMapping, null, deliveryId);
+            }
+            catch (Exception exception)
+            {
+                Log.CouldNotMapWireMessage(s_logger, exception, _topic);
+                return JsonWireMessage.Failure(topic, new MessageBody(wire), deliveryId);
+            }
+        }
 
         public MsSqlMessageConsumer(
             RelationalDatabaseConfiguration msSqlConfiguration,
@@ -150,13 +178,21 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
         /// </summary>
         /// <param name="timeOut">How long to wait on a recieve. Default is 300ms</param>
         /// <returns>Message</returns>
+        /// <exception cref="ChannelFailureException">SQL Server reported an error; the receive can be retried</exception>
         public Message[] Receive(TimeSpan? timeOut = null)
         {
             timeOut ??= TimeSpan.FromMilliseconds(300);
 
-            var rc = _sqlMessageQueue.TryReceive(_topic, timeOut.Value);
-            var message = !rc.IsDataValid ? new Message() : rc.Message;
-            return [message!];
+            try
+            {
+                var rc = _sqlMessageQueue.TryReceive(_topic, timeOut.Value);
+                var message = !rc.IsDataValid ? new Message() : rc.Message;
+                return [message!];
+            }
+            catch (SqlException sqlException)
+            {
+                throw ReceiveFailure(sqlException);
+            }
         }
 
         /// <summary>
@@ -164,19 +200,34 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
         /// An abstraction over a third-party messaging library. Used to read messages from the broker and to acknowledge the processing of those messages or requeue them.
         /// Used by a <see cref="Channel"/> to provide access to a third-party message queue.
         /// </summary>
-        /// <param name="timeOut">How long to wait on a recieve. Default is 300ms</param>
-        /// <param name="cancellationToken">The <see cref="CancellationToken"/> for the operation</param>
+        /// <remarks>
+        /// Makes one attempt and returns straight away when the queue is empty. Receiving a message deletes it from
+        /// the queue, so a receive that has been sent to the server is neither timed out nor cancelled, as that would lose the message.
+        /// </remarks>
+        /// <param name="timeOut">Not used, because interrupting a receive would lose the message</param>
+        /// <param name="cancellationToken">Cancels the receive before it is sent to the server</param>
         /// <returns>Message</returns>
+        /// <exception cref="ChannelFailureException">SQL Server reported an error; the receive can be retried</exception>
         public async Task<Message[]> ReceiveAsync(TimeSpan? timeOut = null, CancellationToken cancellationToken = default(CancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            using var ct = new CancellationTokenSource(timeOut ?? TimeSpan.FromMilliseconds(300));
-            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, ct.Token);
+            try
+            {
+                var rc = await _sqlMessageQueue.TryReceiveAsync(_topic, cancellationToken);
+                var message = !rc.IsDataValid ? new Message() : rc.Message;
+                return [message!];
+            }
+            catch (SqlException sqlException)
+            {
+                throw ReceiveFailure(sqlException);
+            }
+        }
 
-            var rc = await _sqlMessageQueue.TryReceiveAsync(_topic, linked.Token);
-            var message = !rc.IsDataValid ? new Message() : rc.Message;
-            return [message!];
+        private ChannelFailureException ReceiveFailure(SqlException sqlException)
+        {
+            Log.ErrorReceivingMessage(s_logger, sqlException, _topic);
+            return new ChannelFailureException("Error receiving from SQL Server, see inner exception for details", sqlException);
         }
 
         /// <summary>
@@ -345,7 +396,7 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
                 Log.SubscriberRetryDelayIgnored(s_logger, message.Id.Value, _topic, delay.Value);
             }
 
-            _sqlMessageQueue.Send(message, new RoutingKey(_topic));
+            _sqlMessageQueue.SendPayload(MsSqlQueuePublication.Encode(message, _wireMapping, _mapToWire, isRequeue: true), new RoutingKey(_topic));
             return true;
         }
 
@@ -391,7 +442,7 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
                 Log.SubscriberRetryDelayIgnored(s_logger, message.Id.Value, _topic, delay.Value);
             }
 
-            await _sqlMessageQueue.SendAsync(message, _topic, null, cancellationToken: cancellationToken);
+            await _sqlMessageQueue.SendPayloadAsync(MsSqlQueuePublication.Encode(message, _wireMapping, _mapToWire, isRequeue: true), _topic, null, cancellationToken: cancellationToken);
             return true;
         }
 
@@ -413,7 +464,7 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
         private void EnsureRequeueProducer()
         {
             LazyInitializer.EnsureInitialized(ref _requeueProducer, ref _requeueProducerInitialized,
-                ref _requeueProducerLock, () => new MsSqlMessageProducer(_msSqlConfiguration)
+                ref _requeueProducerLock, () => new MsSqlMessageProducer(_msSqlConfiguration, new MsSqlQueuePublication { WireMapping = _wireMapping, MapToWire = _mapToWire })
                 {
                     Scheduler = _scheduler
                 });
@@ -491,6 +542,12 @@ namespace Paramore.Brighter.MessagingGateway.MsSql
 
         private static partial class Log
         {
+            [LoggerMessage(LogLevel.Warning, "Could not map the incoming SQL Server payload from queue {Queue}")]
+            public static partial void CouldNotMapWireMessage(ILogger logger, Exception exception, string queue);
+
+            [LoggerMessage(LogLevel.Error, "MsSqlMessagingConsumer: Error receiving a message from queue {Queue}")]
+            public static partial void ErrorReceivingMessage(ILogger logger, Exception exception, string queue);
+
             [LoggerMessage(LogLevel.Debug, "MsSqlMessagingConsumer: purging queue")]
             public static partial void PurgingQueue(ILogger logger);
 

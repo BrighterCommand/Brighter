@@ -73,7 +73,7 @@ public class KafkaHeaderToBrighterTests
         Assert.Equal(bag["myguid"].ToString(), readMessage.Header.Bag["myguid"]);
         Assert.Equal(bag["mystring"].ToString(), readMessage.Header.Bag["mystring"]);
         Assert.Equal(bag["myint"].ToString(), readMessage.Header.Bag["myint"]);
-        Assert.Equal(bag["mydouble"].ToString(), readMessage.Header.Bag["mydouble"]);
+        Assert.Equal(((double)bag["mydouble"]).ToString(CultureInfo.InvariantCulture), readMessage.Header.Bag["mydouble"]);
         Assert.Equal(((DateTime)bag["mydatetime"]).ToString(CultureInfo.InvariantCulture), readMessage.Header.Bag["mydatetime"]);
     }
 }

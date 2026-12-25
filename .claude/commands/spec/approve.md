@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(dotnet run .claude/commands/spec/resolve_route.cs -- specs/:*), Bash(cat:*), Bash(test:*), Bash(git rev-parse:*), Bash(tail:*), Bash(ls:*), Bash(echo:*), Bash(grep:*), Bash(awk:*), Read, Write, Edit, Glob, AskUserQuestion, Skill
+allowed-tools: Bash(dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/:*), Bash(cat:*), Bash(test:*), Bash(git rev-parse:*), Bash(git status:*), Bash(git add:*), Bash(git commit:*), Bash(tail:*), Bash(ls:*), Bash(echo:*), Bash(grep:*), Bash(awk:*), Read, Write, Edit, Glob, AskUserQuestion, Skill
 description: Approve a specification phase
 argument-hint: <step> [selector]
 ---
@@ -17,7 +17,7 @@ Current spec directory: specs/
 Resolve the route first, before reading any artefact. `{command}` is `/spec:approve`.
 
 <!-- routing-text:route-instructions:begin -->
-Run `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --current`. If the exit status is not `0`, or standard output has no line beginning `route-report: `, or the JSON after that prefix on the last such line does not parse, stop. Print `{command} could not run the route resolver (.claude/commands/spec/resolve_route.cs): {state}. This is a tooling fault, not a fault in the spec — re-run after restoring the script.` Create or modify no file. Otherwise hold that JSON object as the route report. If `stop` is not `null`, print `stop.message` and stop, creating or modifying no file.
+Run `dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/ --current`. If the exit status is not `0`, or standard output has no line beginning `route-report: `, or the JSON after that prefix on the last such line does not parse, stop. Print `{command} could not run the route resolver (.agents/crave/scripts/spec/resolve_route.cs): {state}. This is a tooling fault, not a fault in the spec — re-run after restoring the script.` Create or modify no file. Otherwise hold that JSON object as the route report. If `stop` is not `null`, print `stop.message` and stop, creating or modifying no file.
 <!-- routing-text:route-instructions:end -->
 
 The active specification directory is the report's `spec`. Never read the approval marker files
@@ -41,14 +41,40 @@ approval.
 4. Questions pass. For each command in table order, run it through the Skill tool (its name without the leading `/`), with arguments `questions`, the common arguments, and `--answer {key}={value}` for every answer kept from the commands before it. Keep every `answer:` line it prints, in order.
 5. Actions pass. For each command in table order, run it with `actions`, the common arguments, and `--answer {key}={value}` for every kept answer.
 6. After each run in steps 4 and 5, the command has completed only when the last protocol line it printed is `sub-flow-done: {command} {pass}`. Otherwise print the sub-flow-failed message for that pass and stop. Write no marker.
-7. Append the provenance line to `steps[{step}].marker`, and print the step-approved message.
+7. Commit what is approved, then append the provenance line to `steps[{step}].marker`, and print the step-approved message. The approved files are the paths in `{approved}` (see the provenance line); a name with no `/` is in `{spec}`. Skip the commit when `git rev-parse --verify --quiet HEAD` fails. Otherwise run `git status --porcelain --untracked-files=all -- {approved files}`. When it lists nothing, the files are committed. When it lists any, show `git status --porcelain --untracked-files=all` in full with the approved files marked, and ask the user with `AskUserQuestion`: commit the approved files; commit them and the other changes listed; or cancel. To commit, `git add` each file by name, never a directory, and run `git commit -m "docs: approve {step} of {spec}"`. On cancel, or if the commit fails, print `Not approved: {step}'s files are not committed.` (with the commit's error, if any) and stop. Write no marker. Hand-written files are committed the same way: what matters is that the commit the provenance line names holds them.
 <!-- routing-text:sub-flow-instructions:end -->
 
 ### Step 3: Close
 
 <!-- routing-text:closing-instructions:begin -->
-After your last write, run `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --current` again, and apply the same test for a tooling fault as above. If it passes, print the next-step line, built from `next` in this second report. If it fails, print the tooling-fault message in place of the next-step line. Undo no write.
+After your last write, run `dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/ --current` again, and apply the same test for a tooling fault as above. If it passes, print the next-step line, built from `next` in this second report. If it fails, print the tooling-fault message in place of the next-step line. Undo no write.
 <!-- routing-text:closing-instructions:end -->
+
+Then print the advice that does not depend on the route, for the step just approved. It is printed
+after the next-step line and never replaces it. Do **not** run any command named in it yourself.
+
+- **`steps[{step}].kind` is `design`**:
+  - If more ADRs are still needed, they run `{known_kinds.design.producer} [another-focus-area]` first.
+  - There is **one** task list (`tasks.md`) and **one** route to it. What used to be a fork in
+    the artifacts is now a **gear** selected at implementation time, and changeable as they go
+    ([ADR 0071](../../../docs/adr/0071-tdd-review-gear.md)), so there is nothing to choose here.
+    Mention both drivers so the user knows what is coming, but do not ask them to commit to one:
+    - `/spec:implement` — one task at a time, on **sonnet**. Red → **user approval** → Green →
+      Refactor. The approval gate is armed by default (`review-before`).
+    - `/spec:ralph-implement` — a self-driving unattended loop over the **same** `tasks.md`, on
+      **opus** with auto mode, delegating each task to a **sonnet** sub-agent. Always
+      `review-after`.
+  - Shift gear with `/spec:gear` at any point, in either direction, without regenerating or
+    abandoning anything.
+- **`steps[{step}].kind` is `tasks`**:
+  - Follow TDD: write tests first, then code.
+  - The gate is armed by default; `/spec:gear` shifts it, scoped to this spec and optionally to
+    one section of `tasks.md`.
+  - Approving `tasks.md` freezes its **content**. Checkbox state (`[ ]` → `[x]`/`[!]`) is progress
+    bookkeeping and both drivers write it; rewording, adding, removing or reordering tasks after
+    this point needs a fresh review.
+
+A step of any other kind has no route-independent advice. The report of what was approved comes from the `design` sub-flow, not from this command. The commit is made by step 7 of the sub-flow instructions, before the marker.
 
 The provenance line is appended with these commands.
 
@@ -81,6 +107,10 @@ The templates this command prints:
 | Step approved | every approver | ``Approved step `{step}` on flow `{flow}`: {steps[step].marker} gained a provenance line.`` |
 
 <!-- routing-text:templates:end -->
+
+## Amending an approved tasks.md
+
+`.tasks-approved` freezes the **content** of `tasks.md` against unreviewed change. Checkbox state (`[ ]` → `[x]`/`[!]`) is progress bookkeeping and both drivers write it. Rewording, adding, removing or reordering tasks after approval needs the owner's approval of that specific amendment, expected when implementation, a refactoring or a review shows the list is wrong. Draft the amendment, get approval, and say in the amending commit that the owner approved it; `.tasks-approved` stays. A large rework still warrants a fresh `/spec:review tasks`. An unattended `/spec:ralph-implement` run never amends the list: it marks a wrong task `[!]`.
 
 ## Examples
 

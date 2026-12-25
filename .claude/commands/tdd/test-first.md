@@ -43,13 +43,12 @@ both gears:
 
 - **RED first.** Write the test and observe it fail *for the right reason* before any production
   code exists — or, for a characterisation test, under its named mutation (see the RED phase). Ungated is not test-after.
-- **The full regression suite**, not just the new test's own `--filter`.
+- **The full regression suite**, not just the new test's own filtered run.
 - **The two-commit shape**: a `feat:`/`test:` commit for the behaviour, then a separate `docs:`
   commit for any task-list checkbox.
 - **Every test-authoring convention below**, plus the standing ones in
-  [.agent_instructions/testing.md](../../../.agent_instructions/testing.md): TestDoubles one class
-  per file; a distinct request type per new test double so assembly scans do not collide; new closed
-  generics registered with each test project's logging `Initializer.cs`.
+  [.agent_instructions/testing.md](../../../.agent_instructions/testing.md): its Crave sections, and
+  the conventions the project says hold in both gears.
 
 ## Workflow Phases
 
@@ -231,10 +230,10 @@ User: /tdd:test-first when an invalid message is received it should be sent to t
 🔴 RED: Writing test When_message_is_invalid_should_send_to_dead_letter_queue
 
 [Shows test code]
-Test file: tests/Paramore.Brighter.Kafka.Tests/When_message_is_invalid_should_send_to_dead_letter_queue.cs
+Test file: tests/Acme.Shop.Orders.Tests/When_message_is_invalid_should_send_to_dead_letter_queue.cs
 
 Running test...
-Test fails: ✓ "Method SendToDeadLetterQueue not found on KafkaMessageConsumer"
+Test fails: ✓ "Method SendToDeadLetterQueue not found on OrderMessageConsumer"
 
 ✅ APPROVAL REQUIRED
 Should I proceed to implement the code to make this test pass?
@@ -247,7 +246,7 @@ User: Yes
 
 Running tests...
 ✓ When_message_is_invalid_should_send_to_dead_letter_queue PASSED
-✓ All 47 tests in Paramore.Brighter.Kafka.Tests PASSED
+✓ All 47 tests in Acme.Shop.Orders.Tests PASSED
 
 🔵 REFACTOR: Extracting validation logic into IsValidMessage method
 

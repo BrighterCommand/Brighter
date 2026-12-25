@@ -1,6 +1,6 @@
 ---
-allowed-tools: Bash(cat:*), Bash(test:*), Bash(ls:*), Bash(echo:*), Bash(dotnet:*), Read, Write, Edit, Glob, Grep, AskUserQuestion
-description: Write the failing regression test for a confirmed bug (delegates to /tdd:test-first)
+allowed-tools: Bash(cat:*), Bash(test:*), Bash(ls:*), Bash(echo:*), Bash(dotnet:*), Bash(git:*), Read, Write, Edit, Glob, Grep, AskUserQuestion
+description: Write the failing regression test for a confirmed bug and fix it (delegates to /tdd:test-first)
 argument-hint: (no arguments — operates on the active bug)
 ---
 
@@ -11,11 +11,12 @@ Confirm gate (the active bug above must appear in this list): !`ls -1 bugfixes/*
 
 ## Your Task
 
-**Workflow**: Issue → Triage → Confirm (✋ gate) → **Test-first (✋ gate)** → Fix → Verify
+**Workflow**: Issue → Triage → Confirm (✋ gate) → **Test-first and fix (✋ gate)** → Verify
 
-Write the **failing regression test** that pins the confirmed bug. This step is a thin wrapper
-around `/tdd:test-first` — it carries the confirmed diagnosis in, and `/tdd:test-first`'s own
-IDE-approval gate governs the test before any implementation.
+Write the **failing regression test** that pins the confirmed bug, then make it pass. This step
+runs `/tdd:test-first` from RED to REFACTOR: it carries the confirmed diagnosis and the fix's scope
+in, `/tdd:test-first`'s own IDE-approval gate governs the test before any implementation, and
+approving the test approves the fix.
 
 > **Always gated.** The TDD review gear ([ADR 0071](../../../docs/adr/0071-tdd-review-gear.md)) is a
 > spec-workflow mechanism: `/spec:gear` disarms the approval pause for one *spec*, and bugfixes are
@@ -36,6 +37,9 @@ IDE-approval gate governs the test before any implementation.
    assumed one.
 3. Read `bugfixes/{current-bug}/bugfix.md` for the Confirmed Root Cause, Evidence, and **Scope
    Notes** (the test set must also cover any additional defects surfaced at Confirm).
+4. **Resuming:** if the Status is already `Tested`, the regression test was approved in an earlier
+   run. Run it to confirm it is still red, then continue `/tdd:test-first` from GREEN with the
+   scope in Step 2.
 
 ### Step 2: Delegate to /tdd:test-first
 
@@ -50,20 +54,39 @@ Follow `/tdd:test-first` exactly:
   (`When_[condition]_should_[behavior]`, one test per file, Arrange/Act/Assert, Evident Data,
   InMemory* for I/O, public exports only) and run it to confirm it fails for the right reason.
 - ✋ **APPROVAL GATE**: `/tdd:test-first` requires explicit user approval of the test before any
-  implementation. Honour it — do not write the fix here. This gate is unconditional in the bugfix
-  workflow; there is no gear to shift.
+  implementation. Honour it. This gate is unconditional in the bugfix workflow; there is no gear
+  to shift. On approval, record the test (Step 3) before going on.
+- 🟢 GREEN and 🔵 REFACTOR, scoped by the diagnosis. Alongside `/tdd:test-first`'s rules:
+  - **Scope**: the minimum change the Confirmed Root Cause and Scope Notes require. No speculative
+    edits, no unrequested improvements, no default changes.
+  - **Tidy first**: if the code needs structural cleanup *before* the fix is safe (a large method
+    to break up, duplicated logic to consolidate), do it first through `/refactor:tidy-first`, as
+    its own `refactor:` commit, then make the `fix:` change. Never mix the two in one commit
+    (`.agent_instructions/code_style.md`).
+  - **Parity**: if the cause touches one of the backends that `.agent_instructions/testing.md`
+    § *Integration Tests* says must behave the same, and the Scope Notes flagged parity, apply the
+    equivalent fix to the others.
+  - **No explanatory comment**: the root cause and why this fix was chosen go in `bugfix.md`, the
+    commit and the PR, not the code (`.agent_instructions/documentation.md` § *Comments in Code*).
+    No issue or bugfix numbers in the source.
 
 If the Scope Notes listed additional defects, write a failing test for each (run `/tdd:test-first`
-once per behaviour) so the fix can't leave a known defect uncovered.
+once per behaviour) so the fix can't leave a known defect uncovered. Get every test approved
+before writing any fix code.
 
 ### Step 3: Record the Test
 
-Use `Edit` to fill the **Regression Test** section of `bugfixes/{current-bug}/bugfix.md` with the
-test file path(s), and set Status to `Tested`.
+When the user approves the test, use `Edit` to fill the **Regression Test** section of
+`bugfixes/{current-bug}/bugfix.md` with the test file path(s), and set Status to `Tested`. If the
+user stops here, a later `/bugfix:test` resumes from GREEN (Step 1).
 
-### Step 4: Next Steps
+### Step 4: Record the Fix
 
-Remind the user:
-- The regression test is red and approved. Run `/bugfix:fix` to make it green with the **minimal**
-  change scoped to the confirmed cause.
-- Do **not** broaden the change beyond what the confirmed cause (and Scope Notes) require.
+Run the regression test(s) with the command `.agent_instructions/build_and_development.md`
+§ *Running Tests* gives for running one test. Once they pass, use `Edit` to fill the **Fix**
+section of `bugfix.md` with the files changed and a one-line summary, and set Status to `Fixed`. Report the
+result faithfully: if a test is still red, keep going; do not declare success.
+
+### Step 5: Next Steps
+
+Remind the user to run `/bugfix:verify` to run the broader suite before committing and opening a PR.

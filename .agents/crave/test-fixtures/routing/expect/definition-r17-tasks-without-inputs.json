@@ -1,0 +1,19 @@
+{
+  "run": ["--definition", "r17-tasks-without-inputs"],
+  "flows": "flows-rules",
+  "exit": 0,
+  "report": {
+    "schema_version": 1,
+    "mode": "definition",
+    "flow": { "name": "r17-tasks-without-inputs", "source": "definition", "definition_present": true },
+    "valid": false,
+    "violations": [
+      {
+        "rule": "R17",
+        "code": "tasks-without-inputs",
+        "step": "tasks",
+        "message": "/spec:tasks produces the tasks step, tasks, but the slip has no requirements or design step for it to break down."
+      }
+    ]
+  }
+}
