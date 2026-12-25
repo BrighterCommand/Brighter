@@ -87,12 +87,31 @@ public class AwsSchedulerFactoryValidationTests
     }
 
     [Fact]
-    public void When_use_message_topic_as_target_is_true_and_scheduler_topic_is_empty_should_be_valid()
+    public void When_use_message_topic_as_target_is_true_and_scheduler_topic_is_empty_should_return_warning_and_remain_valid()
     {
         var factory = new AwsSchedulerFactory(CreateConnection(), "scheduler-role")
         {
             UseMessageTopicAsTarget = true,
             SchedulerTopicOrQueue = RoutingKey.Empty
+        };
+
+        var result = factory.Validate();
+
+        Assert.True(result.IsValid);
+        Assert.Empty(result.Errors);
+        var warning = Assert.Single(result.Warnings);
+        Assert.Equal(ValidationSeverity.Warning, warning.Severity);
+        Assert.Equal(nameof(AwsSchedulerFactory), warning.Source);
+        Assert.Contains("SchedulerTopicOrQueue", warning.Message);
+    }
+
+    [Fact]
+    public void When_use_message_topic_as_target_is_true_and_scheduler_topic_is_set_should_have_no_errors_or_warnings()
+    {
+        var factory = new AwsSchedulerFactory(CreateConnection(), "scheduler-role")
+        {
+            UseMessageTopicAsTarget = true,
+            SchedulerTopicOrQueue = new RoutingKey("my-scheduler-topic")
         };
 
         var result = factory.Validate();

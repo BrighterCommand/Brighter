@@ -198,8 +198,13 @@ public class AwsSchedulerFactory(AWSMessagingGatewayConnection connection, strin
     /// <inheritdoc />
     public PipelineValidationResult Validate()
     {
-        if (!UseMessageTopicAsTarget
-            && (RoutingKey.IsNullOrEmpty(SchedulerTopicOrQueue) || string.IsNullOrWhiteSpace(SchedulerTopicOrQueue.Value)))
+        var missingSchedulerTopic = RoutingKey.IsNullOrEmpty(SchedulerTopicOrQueue)
+            || string.IsNullOrWhiteSpace(SchedulerTopicOrQueue.Value);
+
+        if (!missingSchedulerTopic)
+            return new PipelineValidationResult([], []);
+
+        if (!UseMessageTopicAsTarget)
         {
             return new PipelineValidationResult(
                 [
@@ -208,11 +213,20 @@ public class AwsSchedulerFactory(AWSMessagingGatewayConnection connection, strin
                         nameof(AwsSchedulerFactory),
                         "UseMessageTopicAsTarget is false, but SchedulerTopicOrQueue is not set. " +
                         "Scheduled messages and requests routed through FireAwsScheduler will throw ConfigurationException at runtime. " +
-                        "Set SchedulerTopicOrQueue or set UseMessageTopicAsTarget to true.")
+                        "Set SchedulerTopicOrQueue (or, for message-only scheduling where every message has a resolvable AWS topic/queue, set UseMessageTopicAsTarget to true).")
                 ],
                 []);
         }
 
-        return new PipelineValidationResult([], []);
+        return new PipelineValidationResult(
+            [],
+            [
+                new ValidationError(
+                    ValidationSeverity.Warning,
+                    nameof(AwsSchedulerFactory),
+                    "SchedulerTopicOrQueue is not set. Scheduled requests (and any scheduled message whose topic cannot be resolved directly) " +
+                    "are routed through FireAwsScheduler and will throw ConfigurationException at runtime. " +
+                    "Set SchedulerTopicOrQueue if you schedule requests or messages without a direct AWS topic/queue.")
+            ]);
     }
 }

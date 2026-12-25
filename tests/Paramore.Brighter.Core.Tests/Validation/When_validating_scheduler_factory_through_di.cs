@@ -23,11 +23,13 @@ THE SOFTWARE. */
 #endregion
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Extensions.DependencyInjection;
 using Paramore.Brighter.Validation;
 using Xunit;
@@ -144,10 +146,16 @@ public class WhenValidatingSchedulerFactoryThroughDi
     }
 
     [Fact]
-    public async Task When_throw_on_error_is_false_should_not_throw_for_invalid_scheduler_factory()
+    public async Task When_throw_on_error_is_false_should_log_error_and_not_throw_for_invalid_scheduler_factory()
     {
+        var logEntries = new List<(LogLevel Level, string Message)>();
         var services = new ServiceCollection();
-        CreateBuilder(services)
+        services.AddLogging(b => b.AddProvider(new CapturingLoggerProvider(logEntries)));
+        var subscriberRegistry = new ServiceCollectionSubscriberRegistry(services);
+        var mapperRegistry = new ServiceCollectionMessageMapperRegistryBuilder(services);
+        services.AddSingleton(subscriberRegistry);
+        services.AddSingleton(mapperRegistry);
+        new ServiceCollectionBrighterBuilder(services, subscriberRegistry, mapperRegistry)
             .UseScheduler(new InvalidSchedulerFactory())
             .ValidatePipelines(throwOnError: false);
 
@@ -160,6 +168,21 @@ public class WhenValidatingSchedulerFactoryThroughDi
             () => hostedService.StartAsync(CancellationToken.None));
 
         Assert.Null(exception);
+        Assert.Contains(logEntries, e => e.Level == LogLevel.Error && e.Message.Contains("SchedulerTopicOrQueue"));
+    }
+
+    private sealed class CapturingLoggerProvider(List<(LogLevel Level, string Message)> entries) : ILoggerProvider
+    {
+        public ILogger CreateLogger(string categoryName) => new CapturingLogger(entries);
+        public void Dispose() { }
+    }
+
+    private sealed class CapturingLogger(List<(LogLevel Level, string Message)> entries) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => entries.Add((logLevel, formatter(state, exception)));
     }
 
     private sealed class InvalidSchedulerFactory
