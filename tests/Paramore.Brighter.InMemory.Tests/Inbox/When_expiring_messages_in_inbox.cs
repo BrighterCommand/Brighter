@@ -1,8 +1,9 @@
 ﻿using System;
+using System.Diagnostics;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
-using Paramore.Brighter.Inbox.Exceptions;
 using Paramore.Brighter.InMemory.Tests.Data;
+using Paramore.Brighter.InMemory.Tests.TestDoubles;
 using Xunit;
 
 namespace Paramore.Brighter.InMemory.Tests.Inbox
@@ -15,39 +16,48 @@ namespace Paramore.Brighter.InMemory.Tests.Inbox
         {
             //Arrange
             const string contextKey = "Inbox_Cache_Expiry_Tests";
-            
+
             var timeProvider = new FakeTimeProvider();
-            var inbox = new InMemoryInbox(timeProvider)
+            var inbox = new BlockingExpiryInMemoryInbox(timeProvider)
             {
                 //set some aggressive outbox reclamation times for the test
                 EntryTimeToLive = TimeSpan.FromSeconds(1),
                 ExpirationScanInterval = TimeSpan.FromMilliseconds(100)
             };
 
-            var command = new SimpleCommand();            
-            
-            //Act
+            var command = new SimpleCommand();
+
             await inbox.AddAsync(command, contextKey, null);
-            
+
+            //Pause the expiry scan once it starts, so the read below races nothing
+            inbox.ArmExpiryBlock();
             timeProvider.Advance(TimeSpan.FromSeconds(1));
-            
-            //Trigger a cache clean
-            SimpleCommand foundCommand = null;
+
             try
             {
-                foundCommand = inbox.Get<SimpleCommand>(command.Id, contextKey, null);
+                inbox.ClearExpiredMessages();
+                Assert.True(inbox.ExpiryEntered.Wait(TimeSpan.FromSeconds(5)), "Expiry scan should have started");
+
+                //Act - the entry is read before the background sweep removes it
+
+                var foundCommand = inbox.Get<SimpleCommand>(command.Id, contextKey, null);
+
+                //Assert - the entry is still present until the sweep completes
+                Assert.NotNull(foundCommand);
             }
-            catch (Exception e) when (e is RequestNotFoundException<SimpleCommand> || e is TypeLoadException)
+            finally
             {
-                //early sweeper run means it doesn't exist already
+                inbox.ReleaseExpiry.Set();
             }
 
-            await Task.Delay(500); //Give the sweep time to run
-            
+            //Wait for the background sweep to remove the expired entry
+            var stopwatch = Stopwatch.StartNew();
+            while (inbox.EntryCount > 0 && stopwatch.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                await Task.Delay(50);
+            }
+
             var afterExpiryExists = await inbox.ExistsAsync<SimpleCommand>(command.Id, contextKey, null);
-            
-            //Assert
-            Assert.NotNull(foundCommand);
             Assert.False(afterExpiryExists);
         }
 
