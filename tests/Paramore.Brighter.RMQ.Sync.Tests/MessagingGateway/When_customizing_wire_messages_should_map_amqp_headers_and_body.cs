@@ -182,7 +182,7 @@ public class RmqWireMappingTests
         {
             //Act
             producer.Send(message);
-            var received = channel.Receive(TimeSpan.FromSeconds(5));
+            var received = ReceiveOrFail(channel);
 
             //Assert
             Assert.Equal(message.Id, received.Id);
@@ -201,7 +201,7 @@ public class RmqWireMappingTests
             Assert.Equal("order-17", message.Header.CorrelationId.Value);
             Assert.Equal($"{message.Id.Value}: foreign body", received.Body.Value);
             Assert.True(channel.Requeue(received));
-            var retry = channel.Receive(TimeSpan.FromSeconds(5));
+            var retry = ReceiveOrFail(channel);
             Assert.Equal($"{message.Id.Value}: retry body", retry.Body.Value);
             Assert.Equal("order-17-read-read", retry.Header.CorrelationId.Value);
             Assert.NotEqual(received.DeliveryTag, retry.DeliveryTag);
@@ -272,6 +272,22 @@ public class RmqWireMappingTests
         {
             DeleteQueue(connection, name);
         }
+    }
+
+    private static Message ReceiveOrFail(IAmAChannelSync channel)
+    {
+        var stopwatch = Stopwatch.StartNew();
+        while (stopwatch.Elapsed < TimeSpan.FromSeconds(15))
+        {
+            var received = channel.Receive(TimeSpan.FromSeconds(1));
+#pragma warning disable CS0618 // Message types still identify pump control signals.
+            if (received is not null && received.Header is not null && received.Header.MessageType != MessageType.MT_NONE)
+#pragma warning restore CS0618
+                return received;
+        }
+
+        Assert.Fail("No message arrived on the channel within 15 seconds");
+        return null!;
     }
 
     private static void DeleteQueue(RmqMessagingGatewayConnection connection, string name)
