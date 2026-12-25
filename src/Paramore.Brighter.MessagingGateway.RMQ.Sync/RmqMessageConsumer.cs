@@ -496,7 +496,7 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
             {
                 if (consumer.IsRunning && Channel != null)
                 {
-                    Channel.BasicCancel(_consumerTag);
+                    consumer.stopForDispose(_consumerTag);
                 }
             }
         }

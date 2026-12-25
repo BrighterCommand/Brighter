@@ -70,6 +70,18 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
             }
         }
 
+        // OnCancel nacks the buffer on another thread. A nack sent after the channel closes makes the broker close the
+        // connection, which other gateways share.
+        internal void stopForDispose(string consumerTag)
+        {
+            Task<bool> cancelled = _cancelled.Task;
+            Model.BasicCancel(consumerTag);
+            if (!cancelled.Wait(Model.ContinuationTimeout))
+            {
+                Log.ReturningBufferedMessagesTimedOut(s_logger);
+            }
+        }
+
         /// <inheritdoc />
         public override void HandleModelShutdown(object model, ShutdownEventArgs reason)
         {
@@ -167,6 +179,9 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
 
         private static partial class Log
         {
+            [LoggerMessage(LogLevel.Warning, "Timed out waiting for the cancelled consumer to return its buffered messages")]
+            public static partial void ReturningBufferedMessagesTimedOut(ILogger logger);
+
             [LoggerMessage(LogLevel.Warning, "Tried to nack unhandled messages on shutdown but failed for {ErrorMessage}")]
             public static partial void NackUnhandledMessagesOnShutdownFailed(ILogger logger, string errorMessage);
         }
