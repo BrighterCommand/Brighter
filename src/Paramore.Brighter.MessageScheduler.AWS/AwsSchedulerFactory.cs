@@ -3,6 +3,7 @@ using Amazon;
 using Amazon.IdentityManagement.Model;
 using Paramore.Brighter.MessagingGateway.AWSSQS;
 using Paramore.Brighter.Tasks;
+using Paramore.Brighter.Validation;
 
 namespace Paramore.Brighter.MessageScheduler.AWS;
 
@@ -10,7 +11,7 @@ namespace Paramore.Brighter.MessageScheduler.AWS;
 /// The Aws message Scheduler factory
 /// </summary>
 public class AwsSchedulerFactory(AWSMessagingGatewayConnection connection, string role)
-    : IAmAMessageSchedulerFactory, IAmARequestSchedulerFactory
+    : IAmAMessageSchedulerFactory, IAmARequestSchedulerFactory, IAmAPipelineValidator
 {
     private readonly SemaphoreSlim _semaphore = new(1, 1);
     private string? _roleArn;
@@ -193,4 +194,25 @@ public class AwsSchedulerFactory(AWSMessagingGatewayConnection connection, strin
 
     /// <inheritdoc />
     public IAmARequestSchedulerAsync CreateAsync(IAmACommandProcessor processor) => CreateAwsScheduler();
+
+    /// <inheritdoc />
+    public PipelineValidationResult Validate()
+    {
+        if (!UseMessageTopicAsTarget
+            && (RoutingKey.IsNullOrEmpty(SchedulerTopicOrQueue) || string.IsNullOrWhiteSpace(SchedulerTopicOrQueue.Value)))
+        {
+            return new PipelineValidationResult(
+                [
+                    new ValidationError(
+                        ValidationSeverity.Error,
+                        nameof(AwsSchedulerFactory),
+                        "UseMessageTopicAsTarget is false, but SchedulerTopicOrQueue is not set. " +
+                        "Scheduled messages and requests routed through FireAwsScheduler will throw ConfigurationException at runtime. " +
+                        "Set SchedulerTopicOrQueue or set UseMessageTopicAsTarget to true.")
+                ],
+                []);
+        }
+
+        return new PipelineValidationResult([], []);
+    }
 }

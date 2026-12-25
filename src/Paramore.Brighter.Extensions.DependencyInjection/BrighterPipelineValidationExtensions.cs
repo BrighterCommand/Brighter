@@ -104,6 +104,9 @@ public static class BrighterPipelineValidationExtensions
         builder.Services.TryAddEnumerable(
             ServiceDescriptor.Singleton<IAmAPipelineValidator, InboxConfigurationValidator>());
 
+        builder.Services.TryAddEnumerable(
+            ServiceDescriptor.Singleton<IAmAPipelineValidator, SchedulerConfigurationValidator>());
+
         // ADR 0074's validator, registered beside the core one — AddSingleton, not TryAdd, because TryAdd
         // tests the service type and would never add a second implementation of it. The snapshot is
         // captured here, above the delegate, matching ValidationProviderRegistrations' and
