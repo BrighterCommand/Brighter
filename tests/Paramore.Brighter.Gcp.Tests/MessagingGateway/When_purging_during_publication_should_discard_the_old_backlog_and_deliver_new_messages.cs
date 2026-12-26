@@ -76,8 +76,12 @@ public class GcpPurgeConcurrentPublicationTests
             SubscriptionManagerConfiguration = builder => builder.EmulatorDetection = EmulatorDetection.EmulatorOrProduction,
             StreamConfiguration = builder => builder.EmulatorDetection = EmulatorDetection.EmulatorOrProduction
         };
+        // bufferSize drives the Pull consumer's MaxMessages (default 1). The concurrent publisher
+        // floods the subscription with far more messages than the default can drain one Pull at a
+        // time inside the assert window below, so every batch takes the largest allowed pull
+        // (max 10) — see #4856.
         var subscription = new GcpPubSubSubscription<MyCommand>(new SubscriptionName(id), new ChannelName(id),
-            new RoutingKey(id), makeChannels: OnMissingChannel.Assume, subscriptionMode: mode,
+            new RoutingKey(id), bufferSize: 10, makeChannels: OnMissingChannel.Assume, subscriptionMode: mode,
             messagePumpType: useAsync ? MessagePumpType.Proactor : MessagePumpType.Reactor,
             timeProvider: new LaggingTimeProvider(TimeSpan.FromMinutes(5)));
         var factory = new GcpPubSubChannelFactory(connection);
