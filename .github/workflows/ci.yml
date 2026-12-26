@@ -15,7 +15,11 @@ on:
       - '*.*.*'
   pull_request:
     branches: [ master, release/9X ]
-  
+  # The merge queue on master runs this workflow on its queue commit, and waits for the required
+  # build check to report on it before merging.
+  merge_group:
+    types: [ checks_requested ]
+
 env:
  # Stop wasting time caching packages
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
@@ -56,15 +60,20 @@ jobs:
           fetch-depth: 0
       - name: Restore .NET tools
         run: dotnet tool restore
-      # Only a pull request is narrowed. A push to master or a release tag runs every suite, so
-      # anything the narrowing misses is still caught before a package ships. actions/checkout
-      # puts a pull request on GitHub's merge commit, whose first parent is the base branch, so
-      # diffing against HEAD^1 sees exactly what the pull request changes.
+      # Only a pull request or a merge queue commit is narrowed. A push to master or a release tag
+      # runs every suite, so anything the narrowing misses is still caught before a package ships.
+      # actions/checkout puts a pull request on GitHub's merge commit, whose first parent is the
+      # base branch, so diffing against HEAD^1 sees exactly what the pull request changes. A queue
+      # commit can carry several pull requests queued ahead of this one, so it is diffed against
+      # the queue's base, which covers all of them.
       - name: Find affected test projects
         id: affected
+        env:
+          QUEUE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: |
           from=()
           if [[ "${{ github.event_name }}" == pull_request ]]; then from=(HEAD^1); fi
+          if [[ "${{ github.event_name }}" == merge_group ]]; then from=("$QUEUE_BASE_SHA"); fi
           projects=$(bash affected_test_projects.sh "${from[@]}" 2> "$RUNNER_TEMP/affected.log") ||
             { cat "$RUNNER_TEMP/affected.log"; exit 1; }
           cat "$RUNNER_TEMP/affected.log"
@@ -142,8 +151,9 @@ jobs:
         with:
           name: nuget packages
           path: "**/*.nupkg"
+      # A pushed master or tag commit only: a merge queue commit has not merged and may never do so.
       - name: Push to GitHub Feed
-        if: ${{ github.event_name != 'pull_request' }}
+        if: ${{ github.event_name == 'push' }}
         run: dotnet nuget push **/*.nupkg --source https://nuget.pkg.github.com/${REPOSITORY_OWNER}/index.json --api-key ${GITHUB_TOKEN} --skip-duplicate
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
