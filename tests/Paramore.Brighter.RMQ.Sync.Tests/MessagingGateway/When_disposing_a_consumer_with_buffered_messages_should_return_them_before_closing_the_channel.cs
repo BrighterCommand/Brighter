@@ -1,0 +1,97 @@
+#region Licence
+
+/* The MIT License (MIT)
+Copyright © 2026 Tom Longhurst
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE. */
+
+#endregion
+
+#nullable enable
+
+using System;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Threading.Tasks;
+using Paramore.Brighter.MessagingGateway.RMQ.Sync;
+using Paramore.Brighter.RMQ.Sync.Tests.TestDoubles;
+using RabbitMQ.Client;
+using Xunit;
+
+namespace Paramore.Brighter.RMQ.Sync.Tests.MessagingGateway;
+
+[Trait("Category", "RMQ")]
+[Collection("RMQ")]
+public class RmqDisposeBufferedConsumerTests
+{
+    [Fact]
+    public async Task When_disposing_a_consumer_with_buffered_messages_should_return_them_before_closing_the_channel()
+    {
+        //Arrange
+        var queueName = new ChannelName(Guid.NewGuid().ToString());
+        var routingKey = new RoutingKey(queueName.Value);
+        var connection = new RmqMessagingGatewayConnection
+        {
+            AmpqUri = new AmqpUriSpecification(new Uri("amqp://guest:guest@localhost:5672/%2f")),
+            Exchange = new Exchange("paramore.brighter.exchange")
+        };
+        var operations = new ConcurrentQueue<string>();
+        var factory = new ConnectionFactory { Uri = connection.AmpqUri.Uri };
+        using var adminConnection = factory.CreateConnection();
+        using var adminChannel = adminConnection.CreateModel();
+        using var producer = new RmqMessageProducer(connection);
+        var consumer = new SlowNackRmqConsumer(connection, queueName, routingKey, operations, batchSize: 3);
+
+        try
+        {
+            consumer.Receive(TimeSpan.Zero);
+            for (var i = 0; i < 3; i++)
+            {
+                producer.Send(CreateMessage(routingKey));
+            }
+
+            await WaitForReadyMessages(adminChannel, queueName, 0);
+
+            //Act
+            consumer.Dispose();
+
+            //Assert
+            Assert.Equal([nameof(IModel.BasicNack), nameof(IModel.BasicNack), nameof(IModel.BasicNack), nameof(IModel.Abort)], operations);
+            await WaitForReadyMessages(adminChannel, queueName, 3);
+        }
+        finally
+        {
+            adminChannel.QueueDelete(queueName.Value);
+        }
+    }
+
+    private static Message CreateMessage(RoutingKey routingKey)
+        => new(new MessageHeader(Id.Random(), routingKey, MessageType.MT_COMMAND), new MessageBody("buffered"));
+
+    private static async Task WaitForReadyMessages(IModel channel, ChannelName queueName, uint expected)
+    {
+        var elapsed = Stopwatch.StartNew();
+        while (channel.QueueDeclarePassive(queueName.Value).MessageCount != expected && elapsed.Elapsed < TimeSpan.FromSeconds(10))
+        {
+            await Task.Delay(50);
+        }
+
+        Assert.Equal(expected, channel.QueueDeclarePassive(queueName.Value).MessageCount);
+    }
+}
