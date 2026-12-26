@@ -69,7 +69,7 @@ sequenceDiagram
 ```
 
 - If the core tests fail, `publish` never starts and nobody is asked for approval.
-- The broker and database tests do not block a release. The approver checks them in the `ci.yml` run for the tag.
+- The broker and database tests do not block a release. The approver checks them in the `ci.yml` run for the tag. The live AWS, Azure and Google Cloud jobs do not run on tags, so the approver checks those in the latest run on master.
 - The `publish` job requests the key after the build, so a slow build cannot use up the key's hour.
 - The `core-tests` job reads the result from `ci.yml`, so the list of core tests stays in one place.
 - The `publish` job does not use the NuGet cache, so a cache entry written by another workflow cannot reach a release.

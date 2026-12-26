@@ -21,7 +21,7 @@ When you create a release in GitHub is also tags the code so we generally use th
 - Click "Create a discussion for this release"
 - Click "Publish release"
 - The "Release" workflow waits for the core tests, which run in the `build` job of the "CI" workflow. If that job fails, nothing is published. Re-run it, then re-run "Release".
-- Check the broker and database tests in the "CI" workflow for the tag. The "Release" workflow does not wait for them.
+- Check the broker and database tests in the "CI" workflow for the tag. The live AWS, Azure and Google Cloud jobs do not run on tags, so check those in the latest "CI" run on master. The "Release" workflow does not wait for any of these tests.
 - Approve the "Release" workflow for the `nuget` environment, and check that it goes green.
 - Check nuget https://www.nuget.org/profiles/BrighterCommand to see if the packages are there can take a while.
 - If all has worked, delete the current draft release, a new one will be created on the next pull request
