@@ -11,7 +11,33 @@ on:
 permissions: {}
 
 jobs:
+  core-tests:
+    runs-on: ubuntu-latest
+    # The CI build job may run for 60 minutes, and it may first wait in a queue.
+    timeout-minutes: 90
+    permissions:
+      actions: read
+    steps:
+      # The build job in ci.yml runs the core tests for the same tag.
+      - name: Wait for the CI build job
+        run: |
+          conclusion=""
+          until [[ -n "$conclusion" ]]; do
+            sleep 30
+            run_id=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+              -f event=push -f branch="$GITHUB_REF_NAME" -f head_sha="$GITHUB_SHA" \
+              --jq '.workflow_runs[0].id // empty') || continue
+            [[ -n "$run_id" ]] || continue
+            conclusion=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?per_page=100" \
+              --jq '.jobs[] | select(.name == "build") | .conclusion // empty') || conclusion=""
+          done
+          echo "The CI build job finished with: $conclusion"
+          [[ "$conclusion" == success ]]
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   publish:
+    needs: [core-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: nuget

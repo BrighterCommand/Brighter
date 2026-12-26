@@ -5,7 +5,7 @@ status: Proposed
 author:
   - "Toby Henderson"
 created: 2026-12-26
-summary: "Version tags publish to nuget.org from their own workflow, release.yml, which exchanges a GitHub OIDC token for a one-hour NuGet key instead of reading a stored NUGET_KEY. One job in the protected nuget environment builds, attests and pushes the packages. ci.yml no longer publishes to nuget.org, and its token is read-only except in the build job, which pushes to GitHub Packages."
+summary: "Version tags publish to nuget.org from their own workflow, release.yml, which exchanges a GitHub OIDC token for a one-hour NuGet key instead of reading a stored NUGET_KEY. A job waits for the core tests in ci.yml, then a second job in the protected nuget environment builds, attests and pushes the packages. ci.yml no longer publishes to nuget.org, and its token is read-only except in the build job, which pushes to GitHub Packages."
 tags:
   - "meta"
   - "security"
@@ -48,7 +48,7 @@ This ADR decides how a version tag publishes packages to nuget.org. It does not 
 
 **A version tag runs `.github/workflows/release.yml`, which publishes to nuget.org with a key that it requests for that run.**
 
-The workflow has one job, `publish`, in the `nuget` environment. No other workflow can publish to nuget.org.
+The workflow has two jobs. `core-tests` waits for the `build` job of `ci.yml` to pass for the same tag. `publish` then runs in the `nuget` environment. No other workflow can publish to nuget.org.
 
 ### The mechanism, end to end
 
@@ -58,8 +58,9 @@ sequenceDiagram
     participant G as GitHub Actions
     participant N as nuget.org
     M->>G: push a version tag
+    G->>G: wait for the core tests in ci.yml
     G->>M: ask for approval (nuget environment)
-    M->>G: approve, once CI is green for the tag
+    M->>G: approve
     G->>G: build the packages and attest them
     G->>N: send the OIDC token
     N->>N: match repository, file and environment
@@ -67,15 +68,18 @@ sequenceDiagram
     G->>N: push the packages
 ```
 
-- The job requests the key after the build, so a slow build cannot use up the key's hour.
-- The job does not run tests. `ci.yml` runs the test suites for the same tag, and the approver checks that run first.
-- The job does not use the NuGet cache, so a cache entry written by another workflow cannot reach a release.
+- If the core tests fail, `publish` never starts and nobody is asked for approval.
+- The broker and database tests do not block a release. The approver checks them in the `ci.yml` run for the tag.
+- The `publish` job requests the key after the build, so a slow build cannot use up the key's hour.
+- The `core-tests` job reads the result from `ci.yml`, so the list of core tests stays in one place.
+- The `publish` job does not use the NuGet cache, so a cache entry written by another workflow cannot reach a release.
 - A second run is safe, because the push skips versions that nuget.org already has.
 
 ### Permissions
 
 | Workflow | Job | Token permissions |
 | --- | --- | --- |
+| `release.yml` | `core-tests` | `actions: read` |
 | `release.yml` | `publish` | `contents: read`, `id-token: write`, `attestations: write` |
 | `ci.yml` | `build` | `contents: read`, `packages: write` |
 | `ci.yml` | every other job | `contents: read` |
@@ -100,13 +104,14 @@ Both jobs that hold a write permission pin their actions to commit SHAs. Dependa
 ### Negative
 
 - Releases depend on settings in GitHub and nuget.org that the repository cannot show or check.
-- Tests no longer block publishing automatically. The old `release` job waited for the core tests in the `build` job.
+- The `core-tests` job holds a runner while it waits for `ci.yml`.
 - `ci.yml` and `release.yml` each build a version tag. The copies on GitHub Packages and nuget.org are separate builds, so their hashes differ.
 - nuget.org adds its own signature to each package. The attestation matches the file that was pushed, not the file that nuget.org serves.
 
 ### Risks and Mitigations
 
 - **Someone renames `release.yml` or the environment.** nuget.org then refuses the key. A comment at the top of the workflow says so.
+- **Someone renames the `build` job in `ci.yml`.** `core-tests` then finds no result, times out and blocks the release.
 - **The first release fails because a setting is missing.** Keep `NUGET_KEY` until one release has succeeded.
 - **The environment does not exist when a tag is pushed.** GitHub then creates it with no reviewers, so an admin must create it first.
 - **A 9.x release is needed.** A tag runs the workflows in its own commit, so `release/9X` needs this change before `NUGET_KEY` is removed.
@@ -116,6 +121,8 @@ Both jobs that hold a write permission pin their actions to commit SHAs. Dependa
 - **Replace the key every 30 days.** This needs no code, but a missed rotation stops a release, and the key can still leak.
 - **Add Trusted Publishing to the `release` job in `ci.yml`.** nuget.org would then trust the file that also runs every pull request's tests. A separate file keeps the trusted workflow short enough to review.
 - **Download the packages that `ci.yml` built.** This would avoid the second build. It would also make the release depend on files from a job that runs third-party test code.
+- **Run the core tests in `release.yml`.** This would repeat the list of test projects in `ci.yml`, and the two lists could drift apart.
+- **Wait for every job in `ci.yml`.** The Azure and Google Cloud jobs fail often on master, so they would stop releases.
 - **Use a reusable workflow.** The OIDC token then names both the calling and the called workflow, which makes the policy harder to match and to understand.
 
 ## References
