@@ -229,10 +229,8 @@ The templates this command prints:
 
 <!-- routing-text:templates:end -->
 
-`tasks.md` is the **single** task list, and both drivers run it:
-- `/spec:implement` — one task at a time, approval gate armed by default.
-- `/spec:ralph-implement` — a self-driving unattended loop over the same list, in the
-  `review-after` gear.
+`tasks.md` is the **single** task list, and `/spec:implement` runs it: gated where the gear is
+`review-before` (the default), unattended where it is `review-after`.
 
-The choice between them is a gear change (`/spec:gear`), not a different task list — so do not
+Attended or unattended is a gear change (`/spec:gear`), not a different task list — so do not
 draft tasks "for unattended execution". Draft them once, well.

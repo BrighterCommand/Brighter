@@ -50,7 +50,7 @@ Whether the approval gate fires is a **gear**: `review-before` (armed, the defau
 `review-after` (RED is still proved first; the tests are reviewed as a batch afterwards).
 
 - The gear belongs to one spec, is recorded in `specs/{spec}/.current-gear` and is shifted only
-  with `/spec:gear`. `/spec:implement` honours it; `/spec:ralph-implement` is always `review-after`.
+  with `/spec:gear`. `/spec:implement` honours it, task by task.
 - A standalone `/tdd:test-first` or `/bugfix:test` is always gated.
 - A missing or unreadable gear, or a task outside the gear's scope, means `review-before`. If in
   doubt, the gate is armed.
