@@ -1,6 +1,6 @@
 name: Release
 # Publishes the packages for a version tag to nuget.org with Trusted Publishing. See ADR 0098.
-# nuget.org trusts this repository, this file name and the nuget-org environment. Renaming either
+# nuget.org trusts this repository, this file name and the nuget environment. Renaming either
 # one stops releases until a package owner updates the policy on nuget.org.
 
 on:
@@ -14,7 +14,7 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    environment: nuget-org
+    environment: nuget
     permissions:
       contents: read
       id-token: write

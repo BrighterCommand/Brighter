@@ -21,7 +21,7 @@ When you create a release in GitHub is also tags the code so we generally use th
 - Click "Create a discussion for this release"
 - Click "Publish release"
 - Wait for the "CI" workflow to go green for the tag. The "Release" workflow does not run the tests.
-- Approve the "Release" workflow for the `nuget-org` environment, and check that it goes green.
+- Approve the "Release" workflow for the `nuget` environment, and check that it goes green.
 - Check nuget https://www.nuget.org/profiles/BrighterCommand to see if the packages are there can take a while.
 - If all has worked, delete the current draft release, a new one will be created on the next pull request
 

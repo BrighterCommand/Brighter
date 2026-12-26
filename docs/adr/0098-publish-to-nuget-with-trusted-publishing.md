@@ -5,7 +5,7 @@ status: Proposed
 author:
   - "Toby Henderson"
 created: 2026-12-26
-summary: "Version tags publish to nuget.org from their own workflow, release.yml, which exchanges a GitHub OIDC token for a one-hour NuGet key instead of reading a stored NUGET_KEY. One job in the protected nuget-org environment builds, attests and pushes the packages. ci.yml no longer publishes to nuget.org, and its token is read-only except in the build job, which pushes to GitHub Packages."
+summary: "Version tags publish to nuget.org from their own workflow, release.yml, which exchanges a GitHub OIDC token for a one-hour NuGet key instead of reading a stored NUGET_KEY. One job in the protected nuget environment builds, attests and pushes the packages. ci.yml no longer publishes to nuget.org, and its token is read-only except in the build job, which pushes to GitHub Packages."
 tags:
   - "meta"
   - "security"
@@ -48,7 +48,7 @@ This ADR decides how a version tag publishes packages to nuget.org. It does not 
 
 **A version tag runs `.github/workflows/release.yml`, which publishes to nuget.org with a key that it requests for that run.**
 
-The workflow has one job, `publish`, in the `nuget-org` environment. No other workflow can publish to nuget.org.
+The workflow has one job, `publish`, in the `nuget` environment. No other workflow can publish to nuget.org.
 
 ### The mechanism, end to end
 
@@ -58,7 +58,7 @@ sequenceDiagram
     participant G as GitHub Actions
     participant N as nuget.org
     M->>G: push a version tag
-    G->>M: ask for approval (nuget-org environment)
+    G->>M: ask for approval (nuget environment)
     M->>G: approve, once CI is green for the tag
     G->>G: build the packages and attest them
     G->>N: send the OIDC token
@@ -86,8 +86,8 @@ Both jobs that hold a write permission pin their actions to commit SHAs. Dependa
 
 ### Settings outside the repository
 
-- A nuget.org owner of the packages creates the policy for `BrighterCommand/Brighter`, `release.yml` and `nuget-org`.
-- A repository admin creates the `nuget-org` environment with required reviewers, and sets the `NUGET_USER` variable to the nuget.org profile name of the person who created the policy.
+- A nuget.org owner of the packages creates the policy for `BrighterCommand/Brighter`, `release.yml` and `nuget`.
+- A repository admin creates the `nuget` environment with required reviewers, and sets the `NUGET_USER` variable to the nuget.org profile name of the person who created the policy.
 
 ## Consequences
 
