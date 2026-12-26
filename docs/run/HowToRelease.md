@@ -3,7 +3,7 @@ Current we are using  MinVer https://github.com/adamralph/minver for versioning 
 
 If you tag the version is "as is" for example `9.1.3` the next version is base off the last tag + alpha + the height of the commit `9.1.4-alpha.0.1`
 
-The Git Hub action is also triggered by a tag and if the build is successful the artifacts will be pushed to nuget.
+A tag also triggers the "Release" workflow (`release.yml`), which builds the packages and pushes them to nuget once a reviewer approves it. See [ADR 0098](../adr/0098-publish-to-nuget-with-trusted-publishing.md).
 
 When you create a release in GitHub is also tags the code so we generally use that to trigger a release.
 
@@ -20,7 +20,8 @@ When you create a release in GitHub is also tags the code so we generally use th
 - Don't click "This is a pre-release"
 - Click "Create a discussion for this release"
 - Click "Publish release"
-- Check the github action you should see the "release" step go green.
+- Wait for the "CI" workflow to go green for the tag. The "Release" workflow does not run the tests.
+- Approve the "Release" workflow for the `nuget-org` environment, and check that it goes green.
 - Check nuget https://www.nuget.org/profiles/BrighterCommand to see if the packages are there can take a while.
 - If all has worked, delete the current draft release, a new one will be created on the next pull request
 
