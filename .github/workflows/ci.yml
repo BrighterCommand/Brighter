@@ -34,7 +34,9 @@ env:
   # GitHub Packages Feed settings
   GITHUB_FEED: https://nuget.pkg.github.com/
   GITHUB_USER: iancooper
-  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -43,19 +45,22 @@ jobs:
     # cache on a slow runner.
     timeout-minutes: 60
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     outputs:
       # A JSON array of test project names. Each test job below runs only when its project is in
       # it, so a pull request runs the suites its changes can reach; see affected_test_projects.sh.
       test-projects: ${{ steps.affected.outputs.test-projects }}
     steps:
       - name: Setup dotnet
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: |
             10.0.x
             11.0.x
       - run: dotnet --info
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Restore .NET tools
@@ -85,7 +90,7 @@ jobs:
         run: bash check_solution_projects.sh
       - name: AWS Cleanup Offline Tests
         run: bash test_clean_failed_tests_aws_assets_offline.sh
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.nuget/packages
           key: Linux-nuget-${{ hashFiles('**/Directory.Packages.props') }}
@@ -147,7 +152,7 @@ jobs:
           dotnet test tests/Paramore.Brighter.Transforms.Adaptors.Tests/Paramore.Brighter.Transforms.Adaptors.Tests.csproj -c Release --no-restore --logger GitHubActions --no-build
 
       - name: Upload packages as artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nuget packages
           path: "**/*.nupkg"
@@ -158,18 +163,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY_OWNER: ${{ github.repository_owner }}
-
-  release:
-    if: startsWith(github.ref, 'refs/tags')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    needs: [build]
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: nuget packages
-      - name: Push generated package to NuGet
-        run: dotnet nuget push **/*.nupkg --source https://api.nuget.org/v3/index.json --api-key ${{ secrets.NUGET_KEY }} --skip-duplicate
 
   memory:
     runs-on: ubuntu-latest
@@ -570,7 +563,7 @@ jobs:
         run: dotnet restore
       - name: Verify MariaDB connection
         env:
-          PORT: ${{ job.services.mariadb.ports[3306] }}
+          PORT: ${{ job.services.mariadb.ports['3306'] }}
         run: |
           while ! mysqladmin ping -h"127.0.0.1" -P"$PORT" --silent; do
             sleep 1
