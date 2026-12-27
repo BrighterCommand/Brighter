@@ -116,7 +116,7 @@ public class CommandProcessorSingletonTests
         var tasks = new Task[100];
         for (int i = 0; i < 100; i++)
         {
-            tasks[i] = Task.Run(() =>
+            tasks[i] = DedicatedThread.Run(() =>
             {
                 barrier.SignalAndWait(); // Maximize contention
                 var processor = provider.GetRequiredService<IAmACommandProcessor>();
@@ -325,7 +325,7 @@ public class CommandProcessorSingletonTests
         var tasks = new Task[50];
         for (int i = 0; i < 50; i++)
         {
-            tasks[i] = Task.Run(() =>
+            tasks[i] = DedicatedThread.Run(() =>
             {
                 barrier.SignalAndWait();
                 var processor = provider.GetRequiredService<IAmACommandProcessor>();
@@ -358,7 +358,7 @@ public class CommandProcessorSingletonTests
         var tasks = new Task[50];
         for (int i = 0; i < 50; i++)
         {
-            tasks[i] = Task.Run(() =>
+            tasks[i] = DedicatedThread.Run(() =>
             {
                 barrier.SignalAndWait();
                 using var scope = provider.CreateScope();
@@ -402,7 +402,7 @@ public class CommandProcessorSingletonTests
         var tasks = new Task[100];
         for (int i = 0; i < 100; i++)
         {
-            tasks[i] = Task.Run(() =>
+            tasks[i] = DedicatedThread.Run(() =>
             {
                 barrier.SignalAndWait();
                 var processor = provider.GetRequiredService<IAmACommandProcessor>();

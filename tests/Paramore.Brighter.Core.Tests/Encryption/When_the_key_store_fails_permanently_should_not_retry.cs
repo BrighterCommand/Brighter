@@ -28,6 +28,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Threading;
 using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
@@ -37,7 +38,7 @@ namespace Paramore.Brighter.Core.Tests.Encryption;
 
 public class PermanentKeyStoreFailureTests
 {
-    private readonly ResiliencePipelineRegistry<string> _registry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
+    private readonly ResiliencePipelineRegistry<string> _registry = DefaultResiliencePipelines.SkippingRetryDelays();
 
     [Fact]
     public void When_the_key_store_fails_permanently_should_not_retry()

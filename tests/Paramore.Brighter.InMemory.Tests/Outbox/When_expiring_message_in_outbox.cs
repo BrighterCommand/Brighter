@@ -37,7 +37,12 @@ namespace Paramore.Brighter.InMemory.Tests.Outbox
             //Trigger a cache clean
             await outbox.GetAsync(messageId, new RequestContext());
 
-            await Task.Delay(500); //Give the sweep time to run
+            var retries = 0;
+            while (outbox.EntryCount > 0 && retries < 400)
+            {
+                await Task.Delay(5);
+                retries++;
+            }
             
             var message = await outbox.GetAsync(messageId, new RequestContext());
             

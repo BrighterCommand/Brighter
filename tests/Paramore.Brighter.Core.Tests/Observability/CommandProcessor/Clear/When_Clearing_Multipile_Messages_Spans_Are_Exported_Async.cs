@@ -15,6 +15,7 @@ using Paramore.Brighter.Observability;
 using Polly;
 using Polly.Registry;
 using Xunit;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.Observability.CommandProcessor.Clear;
 
@@ -80,7 +81,7 @@ public class AsyncCommandProcessorMultipleClearObservabilityTests
         
         IAmAnOutboxProducerMediator bus = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry, 
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(), 
+            DefaultResiliencePipelines.SkippingRetryDelays(), 
             messageMapperRegistry, 
             new EmptyMessageTransformerFactory(), 
             new EmptyMessageTransformerFactoryAsync(),

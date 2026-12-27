@@ -80,6 +80,8 @@ public class ConsumerPumpFlowSuppressionTests
                         new ChannelName("consumer-pipeline:in-memory"),
                         routingKey,
                         typeof(ConsumerPipelineCommand),
+                        timeOut: TimeSpan.FromMilliseconds(20),
+                        emptyChannelDelay: TimeSpan.FromMilliseconds(10),
                         messagePumpType: MessagePumpType.Reactor)
                 };
                 options.DefaultChannelFactory = channelFactory;

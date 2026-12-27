@@ -18,6 +18,7 @@ using Polly;
 using Polly.Registry;
 using Xunit;
 using MyEvent = Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles.MyEvent;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.Observability.CommandProcessor.Deposit;
 
@@ -72,7 +73,7 @@ public class AsyncCommandProcessorDepositObservabilityTests
         
         IAmAnOutboxProducerMediator bus = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry, 
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(), 
+            DefaultResiliencePipelines.SkippingRetryDelays(), 
             messageMapperRegistry, 
             new EmptyMessageTransformerFactory(), 
             new EmptyMessageTransformerFactoryAsync(),

@@ -10,6 +10,7 @@ using Paramore.Brighter.ServiceActivator;
 using Polly.Registry;
 using Polly.Retry;
 using Xunit;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.CommandProcessors.Call
 {
@@ -52,8 +53,7 @@ namespace Paramore.Brighter.Core.Tests.CommandProcessors.Call
                 new Subscription<MyResponse>()
             };
 
-            var resiliencePipelineRegistry = new ResiliencePipelineRegistry<string>()
-                .AddBrighterDefault();
+            var resiliencePipelineRegistry = DefaultResiliencePipelines.SkippingRetryDelays();
             
             var producerRegistry =
                 new ProducerRegistry(new Dictionary<RoutingKey, IAmAMessageProducer>

@@ -25,6 +25,7 @@ using System.Net.Mime;
 using System.Security.Cryptography;
 using System.Text;
 using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
@@ -39,7 +40,7 @@ public class SwappedKeyHeaderTests
     {
         //Arrange
         var keyStore = new SharedKeyKeyStore();
-        using var registry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
+        using var registry = DefaultResiliencePipelines.SkippingRetryDelays();
         using var transformer = new EncryptPayloadTransformer(keyStore, keyStore, registry);
         transformer.InitializeWrapFromAttributeParams("orders");
 

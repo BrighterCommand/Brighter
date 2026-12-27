@@ -93,18 +93,9 @@ namespace Paramore.Brighter.InMemory.Tests.Outbox
                 outbox.ReleaseExpiry.Set();
             }
 
-            //Poll for expiry and compaction to complete, then allow time for any over-trimming to show up
-            int retries = 0;
-            while (outbox.EntryCount > targetSize && retries < 50)
-            {
-                await Task.Delay(100);
-                retries++;
-            }
+            Assert.True(outbox.CompactionCompleted.Wait(TimeSpan.FromSeconds(5)));
 
-            await Task.Delay(500);
-
-            //Assert - expiry leaves 8 (7 live + the undispatched add), still over the limit, so compaction
-            //removes 8 - 2 = 6 rather than the 8 it was sized at, stopping at the target size
+            //Assert
             Assert.Equal(targetSize, outbox.EntryCount);
         }
     }

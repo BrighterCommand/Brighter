@@ -3,6 +3,7 @@ using System.Transactions;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
 using Xunit;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
@@ -35,7 +36,7 @@ public class ForeignRegistryAttachTests
         IAmAProducerRegistry producerRegistry, OutboxNotificationRegistry notifications)
         => new(
             producerRegistry,
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),

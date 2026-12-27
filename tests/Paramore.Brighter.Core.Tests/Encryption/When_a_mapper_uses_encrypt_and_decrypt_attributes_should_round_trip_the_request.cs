@@ -24,6 +24,7 @@ THE SOFTWARE. */
 using System.Net.Mime;
 using System.Threading.Tasks;
 using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Observability;
 using Paramore.Brighter.Transforms.Transformers;
@@ -35,7 +36,7 @@ namespace Paramore.Brighter.Core.Tests.Encryption;
 public class EncryptAttributeRoundTripTests
 {
     private readonly InMemoryKeyStore _keyStore = new();
-    private readonly ResiliencePipelineRegistry<string> _registry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
+    private readonly ResiliencePipelineRegistry<string> _registry = DefaultResiliencePipelines.SkippingRetryDelays();
     private readonly Publication _publication = new() { Topic = new RoutingKey("encryption-attributes"), RequestType = typeof(MyEncryptedCommand) };
 
     [Fact]

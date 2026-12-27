@@ -18,6 +18,8 @@ public class MediatorParallelSplitFlowTests
     private readonly Job<WorkflowTestData> _job;
     private bool _firstBranchFinished;
     private bool _secondBranchFinished;
+    private readonly TaskCompletionSource _firstBranchDone = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _secondBranchDone = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public MediatorParallelSplitFlowTests(ITestOutputHelper testOutputHelper)
     {
@@ -47,7 +49,7 @@ public class MediatorParallelSplitFlowTests
                     "Test of Job Two",
                     new FireAndForgetAsync<MyCommand, WorkflowTestData>((d) => 
                         new MyCommand { Value = (d.Bag["MyOtherValue"] as string)! }),
-                    () => { _secondBranchFinished = true; },
+                    () => { _secondBranchFinished = true; _secondBranchDone.TrySetResult(); },
                     null
                 );
         
@@ -55,7 +57,7 @@ public class MediatorParallelSplitFlowTests
                     "Test of Job One",
                     new FireAndForgetAsync<MyCommand, WorkflowTestData>((d) => 
                         new MyCommand { Value = (d.Bag["MyValue"] as string)! }),
-                    () => {  _firstBranchFinished = true;  }, 
+                    () => {  _firstBranchFinished = true; _firstBranchDone.TrySetResult();  }, 
                     null
                 );
                 
@@ -90,7 +92,8 @@ public class MediatorParallelSplitFlowTests
         try
         {
             runnerTask = _runner.RunAsync(ct.Token);
-            await Task.Delay(TimeSpan.FromMilliseconds(200), ct.Token);
+            await Task.WhenAll(_firstBranchDone.Task, _secondBranchDone.Task).WaitAsync(ct.Token);
+            SpinWait.SpinUntil(() => _job.State == JobState.Done, TimeSpan.FromSeconds(3));
         }
         catch (OperationCanceledException e)
         {

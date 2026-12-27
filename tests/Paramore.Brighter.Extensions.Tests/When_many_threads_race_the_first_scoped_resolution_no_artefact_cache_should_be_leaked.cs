@@ -80,7 +80,7 @@ public class ManyThreadsRaceFirstScopedResolutionTests
             var tasks = new Task[threadsPerTrial];
             for (var i = 0; i < threadsPerTrial; i++)
             {
-                tasks[i] = Task.Run(() =>
+                tasks[i] = DedicatedThread.Run(() =>
                 {
                     barrier.SignalAndWait();
                     ((IAmAHandlerFactorySync)factory).Create(typeof(RaceHandler), lifetime);

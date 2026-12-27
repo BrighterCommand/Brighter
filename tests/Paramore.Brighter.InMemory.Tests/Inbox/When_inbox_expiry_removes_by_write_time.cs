@@ -43,9 +43,9 @@ namespace Paramore.Brighter.InMemory.Tests.Inbox
 
             //Poll until the background expiry sweep completes
             var retries = 0;
-            while (await inbox.ExistsAsync<SimpleCommand>(oldCommand1.Id, contextKey, null) && retries < 20)
+            while (await inbox.ExistsAsync<SimpleCommand>(oldCommand1.Id, contextKey, null) && retries < 400)
             {
-                await Task.Delay(100);
+                await Task.Delay(5);
                 retries++;
             }
 

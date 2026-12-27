@@ -82,6 +82,6 @@ public class OutstandingCountWithoutLimitTests
             await _controlOutbox.WaitForOutstandingCountCallsAsync(1, TimeSpan.FromSeconds(5)),
             "The control mediator never counted, so the background work is not running");
 
-        await Task.Delay(250);
+        await Task.Delay(25);
     }
 }

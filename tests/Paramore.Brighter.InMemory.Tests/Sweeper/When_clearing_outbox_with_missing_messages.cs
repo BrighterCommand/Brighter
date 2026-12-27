@@ -44,7 +44,7 @@ namespace Paramore.Brighter.InMemory.Tests.Sweeper
 
             var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
                 producerRegistry,
-                new Polly.Registry.ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+                DefaultResiliencePipelines.SkippingRetryDelays(),
                 mapperRegistry,
                 new EmptyMessageTransformerFactory(),
                 new EmptyMessageTransformerFactoryAsync(),
@@ -112,7 +112,7 @@ namespace Paramore.Brighter.InMemory.Tests.Sweeper
 
             var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
                 producerRegistry,
-                new Polly.Registry.ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+                DefaultResiliencePipelines.SkippingRetryDelays(),
                 mapperRegistry,
                 new EmptyMessageTransformerFactory(),
                 new EmptyMessageTransformerFactoryAsync(),

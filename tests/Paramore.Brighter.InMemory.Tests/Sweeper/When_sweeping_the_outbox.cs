@@ -47,7 +47,7 @@ namespace Paramore.Brighter.InMemory.Tests.Sweeper
 
             var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
                 producerRegistry,
-                new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+                DefaultResiliencePipelines.SkippingRetryDelays(),
                 mapperRegistry,
                 new EmptyMessageTransformerFactory(),
                 new EmptyMessageTransformerFactoryAsync(),
@@ -80,8 +80,6 @@ namespace Paramore.Brighter.InMemory.Tests.Sweeper
             timeProvider.Advance(timeSinceSent); // -- let the messages expire
 
             await sweeper.SweepAsync();
-
-            await Task.Delay(1000); //Give the sweep time to run
 
             //Assert
             Assert.Equal(3, internalBus.Stream(routingKey).Count());
@@ -118,7 +116,7 @@ namespace Paramore.Brighter.InMemory.Tests.Sweeper
 
             var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
                 producerRegistry,
-                new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+                DefaultResiliencePipelines.SkippingRetryDelays(),
                 mapperRegistry,
                 new EmptyMessageTransformerFactory(),
                 new EmptyMessageTransformerFactoryAsync(),
@@ -151,8 +149,6 @@ namespace Paramore.Brighter.InMemory.Tests.Sweeper
             timeProvider.Advance(timeSinceSent); // -- let the messages expire
 
             await sweeper.SweepAsync();
-
-            await Task.Delay(1000); //Give the sweep time to run
 
             //Assert
             Assert.Equal(3, internalBus.Stream(routingKey).Count());
@@ -188,7 +184,7 @@ namespace Paramore.Brighter.InMemory.Tests.Sweeper
 
             var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
                 producerRegistry,
-                new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+                DefaultResiliencePipelines.SkippingRetryDelays(),
                 mapperRegistry,
                 new EmptyMessageTransformerFactory(),
                 new EmptyMessageTransformerFactoryAsync(),
@@ -230,8 +226,6 @@ namespace Paramore.Brighter.InMemory.Tests.Sweeper
 
             await sweeper.SweepAsync();
 
-            await Task.Delay(1000); //Give the sweep time to run
-
             //Assert
             Assert.Single(internalBus.Stream(routingKey));
             Assert.Equal(3, outbox.OutstandingMessages(TimeSpan.Zero, new RequestContext()).Count());
@@ -267,7 +261,7 @@ namespace Paramore.Brighter.InMemory.Tests.Sweeper
 
             var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
                 producerRegistry,
-                new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+                DefaultResiliencePipelines.SkippingRetryDelays(),
                 mapperRegistry,
                 new EmptyMessageTransformerFactory(),
                 new EmptyMessageTransformerFactoryAsync(),
@@ -304,8 +298,6 @@ namespace Paramore.Brighter.InMemory.Tests.Sweeper
 
             //Act
             await sweeper.SweepAsync();
-
-            await Task.Delay(1000); //Give the sweep time to run
 
             //Assert
             Assert.Single(internalBus.Stream(routingKey));

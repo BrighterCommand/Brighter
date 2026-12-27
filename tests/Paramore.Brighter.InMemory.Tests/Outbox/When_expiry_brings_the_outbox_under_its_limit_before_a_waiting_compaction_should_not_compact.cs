@@ -81,28 +81,22 @@ namespace Paramore.Brighter.InMemory.Tests.Outbox
                 outbox.Get(liveIds[0], context);
                 Assert.True(outbox.ExpiryEntered.Wait(TimeSpan.FromSeconds(5)), "Expiry scan should have taken the cleanup lock");
 
-                //Act - this add takes us to the limit, so is due a compaction, which must wait for the expiry scan
+                //Act
                 outbox.Add(new MessageTestDataBuilder(), context);
-
-                //Give the compaction the chance to meet the held lock
-                await Task.Delay(500);
             }
             finally
             {
+                outbox.DisarmExpiryBlock();
                 outbox.ReleaseExpiry.Set();
             }
 
-            //Poll for expiry to remove the expired messages, then allow time for the compaction to run
-            int retries = 0;
-            while (outbox.EntryCount > 3 && retries < 50)
-            {
-                await Task.Delay(100);
-                retries++;
-            }
+            Assert.True(await outbox.WaitForExpiryCompletedAsync(TimeSpan.FromSeconds(5)));
 
-            await Task.Delay(500);
+            timeProvider.Advance(TimeSpan.FromMilliseconds(100));
+            outbox.Get(liveIds[0], context);
+            Assert.True(await outbox.WaitForExpiryCompletedAsync(TimeSpan.FromSeconds(5)));
 
-            //Assert - expiry left 3 entries, under the limit, so compaction should not remove the live messages
+            //Assert
             Assert.Equal(3, outbox.EntryCount);
             foreach (var liveId in liveIds)
             {

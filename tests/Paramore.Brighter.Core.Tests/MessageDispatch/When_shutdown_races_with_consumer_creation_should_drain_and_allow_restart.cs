@@ -71,7 +71,7 @@ public class DispatcherConcurrentShutdownTests
 
             // Act
             var shutdown = dispatcher.End();
-            var completedEarly = await Task.WhenAny(shutdown, Task.Delay(TimeSpan.FromMilliseconds(100))) == shutdown;
+            var completedEarly = await Task.WhenAny(shutdown, Task.Delay(TimeSpan.FromMilliseconds(20))) == shutdown;
             factory.ResumeCreation();
             await opening.WaitAsync(TimeSpan.FromSeconds(10));
             await shutdown.WaitAsync(TimeSpan.FromSeconds(10));

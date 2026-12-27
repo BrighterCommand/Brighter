@@ -54,7 +54,7 @@ namespace Paramore.Brighter.InMemory.Tests.Inbox
             var stopwatch = Stopwatch.StartNew();
             while (inbox.EntryCount > 0 && stopwatch.Elapsed < TimeSpan.FromSeconds(5))
             {
-                await Task.Delay(50);
+                await Task.Delay(5);
             }
 
             var afterExpiryExists = await inbox.ExistsAsync<SimpleCommand>(command.Id, contextKey, null);
@@ -92,7 +92,7 @@ namespace Paramore.Brighter.InMemory.Tests.Inbox
             var sw = System.Diagnostics.Stopwatch.StartNew();
             while (inbox.EntryCount > 0 && sw.Elapsed < timeout)
             {
-                await Task.Delay(50);
+                await Task.Delay(5);
             }
 
             //add live entries

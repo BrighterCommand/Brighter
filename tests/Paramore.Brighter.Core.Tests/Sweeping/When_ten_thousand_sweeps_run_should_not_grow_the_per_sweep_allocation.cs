@@ -21,7 +21,7 @@ public class SweeperAllocationTests
         //Arrange
         var timeProvider = new FakeTimeProvider();
         using var outbox = new SweepableOutbox();
-        var meter = new AllocationReadingSweeperMeter(SweepsToRun);
+        using var meter = new AllocationReadingSweeperMeter(SweepsToRun);
         var sweeper = new TimedOutboxSweeper(
             outbox.ScopeFactory,
             new InMemoryLock(),
@@ -36,7 +36,7 @@ public class SweeperAllocationTests
         {
             if (sweep > 1)
                 timeProvider.Advance(TimeSpan.FromSeconds(TimerIntervalSeconds));
-            allSwept = SpinWait.SpinUntil(() => meter.Sweeps >= sweep, TimeSpan.FromSeconds(10));
+            allSwept = meter.WaitForSweep(sweep, TimeSpan.FromSeconds(10));
         }
         await sweeper.StopAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
         sweeper.Dispose();

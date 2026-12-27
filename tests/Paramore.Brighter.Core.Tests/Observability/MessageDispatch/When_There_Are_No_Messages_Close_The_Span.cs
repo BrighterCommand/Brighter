@@ -70,7 +70,7 @@ public class MessagePumpEmptyQueueOberservabilityTests
             _messagePump = new Reactor(commandProcessor, (message) => typeof(MyEvent), 
                 messageMapperRegistry, new EmptyMessageTransformerFactory(), new InMemoryRequestContextFactory(), channel, tracer, instrumentationOptions)
             {
-                Channel = channel, TimeOut = TimeSpan.FromMilliseconds(5000), EmptyChannelDelay = TimeSpan.FromMilliseconds(1000)
+                Channel = channel, TimeOut = TimeSpan.FromMilliseconds(5000), EmptyChannelDelay = TimeSpan.FromMilliseconds(1)
             };
             
             //in theory the message pump should see this from the consumer when the queue is empty

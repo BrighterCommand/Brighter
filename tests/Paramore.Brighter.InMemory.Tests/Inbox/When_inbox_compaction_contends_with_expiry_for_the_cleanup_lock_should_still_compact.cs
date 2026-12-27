@@ -68,26 +68,17 @@ namespace Paramore.Brighter.InMemory.Tests.Inbox
                 inbox.Exists<SimpleCommand>(firstCommand.Id, contextKey, null);
                 Assert.True(inbox.ExpiryEntered.Wait(TimeSpan.FromSeconds(5)), "Expiry scan should have taken the cleanup lock");
 
-                //Act - this add takes us over the limit, so is due a compaction
+                //Act
                 inbox.Add(new SimpleCommand(), contextKey, null);
-
-                //Give the compaction the chance to meet the held lock
-                await Task.Delay(500);
             }
             finally
             {
                 inbox.ReleaseExpiry.Set();
             }
 
-            //Poll for compaction to complete
-            int retries = 0;
-            while (inbox.EntryCount > 3 && retries < 50)
-            {
-                await Task.Delay(100);
-                retries++;
-            }
+            Assert.True(inbox.CompactionCompleted.Wait(TimeSpan.FromSeconds(5)));
 
-            //Assert - 6 entries, compacted by 5 - (5 * 0.5) = 3 once the lock is free
+            //Assert
             Assert.Equal(3, inbox.EntryCount);
         }
     }

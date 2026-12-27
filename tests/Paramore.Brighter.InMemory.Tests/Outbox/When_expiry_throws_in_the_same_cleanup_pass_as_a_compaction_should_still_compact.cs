@@ -80,15 +80,9 @@ namespace Paramore.Brighter.InMemory.Tests.Outbox
                 outbox.ReleaseExpiry.Set();
             }
 
-            //Poll for compaction to complete
-            int retries = 0;
-            while (outbox.EntryCount > 3 && retries < 50)
-            {
-                await Task.Delay(100);
-                retries++;
-            }
+            Assert.True(outbox.CompactionCompleted.Wait(TimeSpan.FromSeconds(5)));
 
-            //Assert - 6 entries, compacted by 5 - (5 * 0.5) = 3 despite the failed expiry scan
+            //Assert
             Assert.Equal(3, outbox.EntryCount);
         }
     }

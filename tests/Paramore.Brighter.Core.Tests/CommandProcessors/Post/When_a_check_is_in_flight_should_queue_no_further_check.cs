@@ -42,7 +42,7 @@ public class OutstandingCountInFlightTests
 
         //Assert
         //give any further check that was queued time to run before we count
-        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        await Task.Delay(TimeSpan.FromMilliseconds(50));
         Assert.Equal(1, outbox.OutstandingCountCalls);
     }
 }

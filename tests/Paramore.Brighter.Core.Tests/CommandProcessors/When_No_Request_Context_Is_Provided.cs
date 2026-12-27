@@ -8,6 +8,7 @@ using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Observability;
 using Polly.Registry;
 using Xunit;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.CommandProcessors;
 
@@ -25,7 +26,7 @@ public class RequestContextFromFactoryTests : IDisposable
         MyContextAwareEventHandlerAsync.TestString = null;
 
         _policyRegistry = new DefaultPolicy();
-        _resiliencePipelineRegistry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
+        _resiliencePipelineRegistry = DefaultResiliencePipelines.SkippingRetryDelays();
         _requestContextFactory = new SpyContextFactory { Context = null, CreateWasCalled = false };
     }
 

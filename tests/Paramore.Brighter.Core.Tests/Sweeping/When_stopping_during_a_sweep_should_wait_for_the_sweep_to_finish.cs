@@ -10,12 +10,13 @@ using Paramore.Brighter.Observability;
 using Paramore.Brighter.Outbox.Hosting;
 using Polly.Registry;
 using Xunit;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.Sweeping;
 
 public class TimedOutboxSweeperStopTests
 {
-    private static readonly TimeSpan s_graceForStop = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan s_graceForStop = TimeSpan.FromMilliseconds(50);
 
     [Fact]
     public async Task When_stopping_during_a_sweep_should_wait_for_the_sweep_to_finish()
@@ -57,7 +58,7 @@ public class TimedOutboxSweeperStopTests
 
         return new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),

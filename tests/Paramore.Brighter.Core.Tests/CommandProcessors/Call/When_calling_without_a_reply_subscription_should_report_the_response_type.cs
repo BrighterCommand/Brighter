@@ -29,6 +29,7 @@ using Paramore.Brighter.Core.Tests.TestHelpers;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
 using Xunit;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.CommandProcessors.Call;
 
@@ -43,7 +44,7 @@ public class CommandProcessorMissingReplySubscriptionTests
             new SimpleHandlerFactorySync(_ => new MyResponseHandler()),
             new InMemoryRequestContextFactory(),
             new DefaultPolicy(),
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             new InMemorySchedulerFactory());
 
         //Act
