@@ -35,6 +35,7 @@ namespace Paramore.Brighter.MySQL.Tests.Outbox.Binary.Causation;
 
 [Property("Category", "MySQL")]
 [NotInParallel("MySQLBinaryOutbox")]
+[InheritsTests]
 public class CausationTrackingOutboxTests : CausationTrackingOutboxBaseTests<System.Data.Common.DbTransaction>
 {
     private readonly MySQLBinaryOutboxProvider _outboxProvider = new();

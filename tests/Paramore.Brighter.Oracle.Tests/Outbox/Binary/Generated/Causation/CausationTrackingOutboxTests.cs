@@ -35,6 +35,7 @@ namespace Paramore.Brighter.Oracle.Tests.Outbox.Binary.Causation;
 
 [Property("Category", "Oracle")]
 [NotInParallel("OracleBinaryOutbox")]
+[InheritsTests]
 public class CausationTrackingOutboxTests : CausationTrackingOutboxBaseTests<System.Data.Common.DbTransaction>
 {
     private readonly OracleBinaryOutboxProvider _outboxProvider = new();

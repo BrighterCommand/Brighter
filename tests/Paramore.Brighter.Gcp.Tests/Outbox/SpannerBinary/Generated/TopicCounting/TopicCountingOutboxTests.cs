@@ -35,6 +35,7 @@ namespace Paramore.Brighter.Gcp.Tests.Outbox.SpannerBinary.TopicCounting;
 
 [Property("Category", "Spanner")]
 [NotInParallel("Spanner")]
+[InheritsTests]
 public class TopicCountingOutboxTests : TopicCountingOutboxBaseTests<System.Data.Common.DbTransaction>
 {
     private readonly SpannerBinaryOutboxProvider _outboxProvider = new();

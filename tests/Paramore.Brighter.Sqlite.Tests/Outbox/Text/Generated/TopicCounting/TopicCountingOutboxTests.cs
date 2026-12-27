@@ -35,6 +35,7 @@ namespace Paramore.Brighter.Sqlite.Tests.Outbox.Text.TopicCounting;
 
 [Property("Category", "Sqlite")]
 [NotInParallel("SqliteTextOutbox")]
+[InheritsTests]
 public class TopicCountingOutboxTests : TopicCountingOutboxBaseTests<System.Data.Common.DbTransaction>
 {
     private readonly SqliteTextOutboxProvider _outboxProvider = new();

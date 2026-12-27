@@ -35,6 +35,7 @@ namespace Paramore.Brighter.PostgresSQL.Tests.Outbox.Binary.TopicCounting;
 
 [Property("Category", "PostgresSql")]
 [NotInParallel("PostgresBinaryOutbox")]
+[InheritsTests]
 public class TopicCountingOutboxTests : TopicCountingOutboxBaseTests<System.Data.Common.DbTransaction>
 {
     private readonly PostgresBinaryOutboxProvider _outboxProvider = new();

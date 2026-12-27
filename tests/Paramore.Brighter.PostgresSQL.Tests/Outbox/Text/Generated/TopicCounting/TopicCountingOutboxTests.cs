@@ -35,6 +35,7 @@ namespace Paramore.Brighter.PostgresSQL.Tests.Outbox.Text.TopicCounting;
 
 [Property("Category", "PostgresSql")]
 [NotInParallel("PostgresTextOutbox")]
+[InheritsTests]
 public class TopicCountingOutboxTests : TopicCountingOutboxBaseTests<System.Data.Common.DbTransaction>
 {
     private readonly PostgresTextOutboxProvider _outboxProvider = new();

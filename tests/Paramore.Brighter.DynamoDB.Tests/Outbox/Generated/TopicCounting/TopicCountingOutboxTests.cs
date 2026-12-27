@@ -35,6 +35,7 @@ namespace Paramore.Brighter.DynamoDB.Tests.Outbox.TopicCounting;
 
 [Property("Category", "DynamoDB")]
 [NotInParallel("DynamoDBOutbox")]
+[InheritsTests]
 public class TopicCountingOutboxTests : TopicCountingOutboxBaseTests<Amazon.DynamoDBv2.Model.TransactWriteItemsRequest>
 {
     private readonly Paramore.Brighter.DynamoDB.Tests.Outbox.DynamoDBOutboxProvider _outboxProvider = new();

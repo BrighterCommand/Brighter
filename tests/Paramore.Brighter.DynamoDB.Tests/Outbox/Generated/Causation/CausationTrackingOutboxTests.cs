@@ -35,6 +35,7 @@ namespace Paramore.Brighter.DynamoDB.Tests.Outbox.Causation;
 
 [Property("Category", "DynamoDB")]
 [NotInParallel("DynamoDBOutbox")]
+[InheritsTests]
 public class CausationTrackingOutboxTests : CausationTrackingOutboxBaseTests<Amazon.DynamoDBv2.Model.TransactWriteItemsRequest>
 {
     private readonly Paramore.Brighter.DynamoDB.Tests.Outbox.DynamoDBOutboxProvider _outboxProvider = new();

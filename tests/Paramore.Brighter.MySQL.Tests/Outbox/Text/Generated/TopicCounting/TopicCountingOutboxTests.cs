@@ -35,6 +35,7 @@ namespace Paramore.Brighter.MySQL.Tests.Outbox.Text.TopicCounting;
 
 [Property("Category", "MySQL")]
 [NotInParallel("MySQLTextOutbox")]
+[InheritsTests]
 public class TopicCountingOutboxTests : TopicCountingOutboxBaseTests<System.Data.Common.DbTransaction>
 {
     private readonly MySQLTextOutboxProvider _outboxProvider = new();

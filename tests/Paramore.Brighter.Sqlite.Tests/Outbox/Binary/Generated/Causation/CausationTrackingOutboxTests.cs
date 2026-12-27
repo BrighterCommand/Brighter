@@ -35,6 +35,7 @@ namespace Paramore.Brighter.Sqlite.Tests.Outbox.Binary.Causation;
 
 [Property("Category", "Sqlite")]
 [NotInParallel("SqliteBinaryOutbox")]
+[InheritsTests]
 public class CausationTrackingOutboxTests : CausationTrackingOutboxBaseTests<System.Data.Common.DbTransaction>
 {
     private readonly SqliteBinaryOutboxProvider _outboxProvider = new();

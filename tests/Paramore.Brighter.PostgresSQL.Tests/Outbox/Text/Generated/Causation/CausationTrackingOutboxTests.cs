@@ -35,6 +35,7 @@ namespace Paramore.Brighter.PostgresSQL.Tests.Outbox.Text.Causation;
 
 [Property("Category", "PostgresSql")]
 [NotInParallel("PostgresTextOutbox")]
+[InheritsTests]
 public class CausationTrackingOutboxTests : CausationTrackingOutboxBaseTests<System.Data.Common.DbTransaction>
 {
     private readonly PostgresTextOutboxProvider _outboxProvider = new();

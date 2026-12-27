@@ -35,6 +35,7 @@ namespace Paramore.Brighter.Gcp.Tests.Outbox.Firestore.Causation;
 
 [Property("Category", "Firestore")]
 [NotInParallel("FirestoreOutbox")]
+[InheritsTests]
 public class CausationTrackingOutboxTests : CausationTrackingOutboxBaseTests<Paramore.Brighter.Firestore.FirestoreTransaction>
 {
     private readonly FirestoreOutboxProvider _outboxProvider = new();

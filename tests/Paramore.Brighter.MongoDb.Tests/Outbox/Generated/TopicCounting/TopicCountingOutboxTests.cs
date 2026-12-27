@@ -35,6 +35,7 @@ namespace Paramore.Brighter.MongoDB.Tests.Outbox.TopicCounting;
 
 [Property("Category", "MongoDB")]
 [NotInParallel("MongoDbOutbox")]
+[InheritsTests]
 public class TopicCountingOutboxTests : TopicCountingOutboxBaseTests<global::MongoDB.Driver.IClientSessionHandle>
 {
     private readonly Paramore.Brighter.MongoDb.Tests.Outbox.MongoDbOutboxProvider _outboxProvider = new();

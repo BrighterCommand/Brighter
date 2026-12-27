@@ -35,6 +35,7 @@ namespace Paramore.Brighter.Oracle.Tests.Outbox.Text.Causation;
 
 [Property("Category", "Oracle")]
 [NotInParallel("OracleTextOutbox")]
+[InheritsTests]
 public class CausationTrackingOutboxTests : CausationTrackingOutboxBaseTests<System.Data.Common.DbTransaction>
 {
     private readonly OracleTextOutboxProvider _outboxProvider = new();

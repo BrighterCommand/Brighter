@@ -35,6 +35,7 @@ namespace Paramore.Brighter.MSSQL.Tests.Outbox.Text.TopicCounting;
 
 [Property("Category", "MSSQL")]
 [NotInParallel("MSSQLTextOutbox")]
+[InheritsTests]
 public class TopicCountingOutboxTests : TopicCountingOutboxBaseTests<System.Data.Common.DbTransaction>
 {
     private readonly MSSQLTextOutboxProvider _outboxProvider = new();

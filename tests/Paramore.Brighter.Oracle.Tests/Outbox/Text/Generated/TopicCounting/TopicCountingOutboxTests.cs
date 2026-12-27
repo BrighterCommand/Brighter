@@ -35,6 +35,7 @@ namespace Paramore.Brighter.Oracle.Tests.Outbox.Text.TopicCounting;
 
 [Property("Category", "Oracle")]
 [NotInParallel("OracleTextOutbox")]
+[InheritsTests]
 public class TopicCountingOutboxTests : TopicCountingOutboxBaseTests<System.Data.Common.DbTransaction>
 {
     private readonly OracleTextOutboxProvider _outboxProvider = new();

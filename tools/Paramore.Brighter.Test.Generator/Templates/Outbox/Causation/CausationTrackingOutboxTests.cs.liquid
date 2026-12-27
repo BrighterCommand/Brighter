@@ -35,6 +35,7 @@ namespace {{ Namespace }}.Outbox{{ Prefix }}.Causation;
 {% if Category != null %}
 [Property("Category", "{{Category}}")]{% endif %}
 {% if CollectionName != null %}[NotInParallel("{{CollectionName}}")]{% endif %}
+[InheritsTests]
 public class CausationTrackingOutboxTests : CausationTrackingOutboxBaseTests<{{ Transaction }}>
 {
     private readonly {{ OutboxProvider }} _outboxProvider = new();

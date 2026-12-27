@@ -35,6 +35,7 @@ namespace Paramore.Brighter.Gcp.Tests.Outbox.Firestore.TopicCounting;
 
 [Property("Category", "Firestore")]
 [NotInParallel("FirestoreOutbox")]
+[InheritsTests]
 public class TopicCountingOutboxTests : TopicCountingOutboxBaseTests<Paramore.Brighter.Firestore.FirestoreTransaction>
 {
     private readonly FirestoreOutboxProvider _outboxProvider = new();

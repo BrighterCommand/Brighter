@@ -35,6 +35,7 @@ namespace Paramore.Brighter.MSSQL.Tests.Outbox.Text.Causation;
 
 [Property("Category", "MSSQL")]
 [NotInParallel("MSSQLTextOutbox")]
+[InheritsTests]
 public class CausationTrackingOutboxTests : CausationTrackingOutboxBaseTests<System.Data.Common.DbTransaction>
 {
     private readonly MSSQLTextOutboxProvider _outboxProvider = new();
