@@ -29,13 +29,12 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Paramore.Brighter.Extensions.AspNetCore.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Paramore.Brighter.Extensions.AspNetCore.Tests.OutboxNotifications;
 
 public class ApplicationProducersConfigurationNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_an_application_registers_its_own_producers_configuration_should_receive_notifications()
     {
         //Arrange
@@ -72,8 +71,8 @@ public class ApplicationProducersConfigurationNotificationTests
         //Assert
         using var bounded = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         await using var reader = channel.ReadAllAsync(bounded.Token).GetAsyncEnumerator(bounded.Token);
-        Assert.True(await reader.MoveNextAsync());
-        Assert.Equal(new Id("m1"), reader.Current.MessageId);
-        Assert.Equal(OutboxNotificationKind.SendFailed, reader.Current.Kind);
+        await Assert.That(await reader.MoveNextAsync()).IsTrue();
+        await Assert.That(reader.Current.MessageId).IsEqualTo(new Id("m1"));
+        await Assert.That(reader.Current.Kind).IsEqualTo(OutboxNotificationKind.SendFailed);
     }
 }

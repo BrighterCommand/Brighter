@@ -6,14 +6,13 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class ConfirmedCallCannotBeMarkedNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_call_is_confirmed_and_the_outbox_cannot_mark_it_should_raise_nothing()
     {
         //Arrange
@@ -54,7 +53,7 @@ public class ConfirmedCallCannotBeMarkedNotificationTests
         // A Call has no outbox row, so the mediator must not attempt the mark at all: an outbox that
         // throws on the missing write (DynamoDB, Firestore) used to turn every confirmed Call into a
         // false MarkDispatchedFailed notification.
-        Assert.Empty(await subscriber.ReceivedWhenClosedAsync());
-        Assert.DoesNotContain(calls, c => c.StartsWith("MarkDispatched"));
+        await Assert.That(await subscriber.ReceivedWhenClosedAsync()).IsEmpty();
+        await Assert.That(calls).DoesNotContain(c => c.StartsWith("MarkDispatched"));
     }
 }

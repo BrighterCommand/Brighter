@@ -27,11 +27,10 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Paramore.Brighter.Outbox.Sqlite;
-using Xunit;
 
 namespace Paramore.Brighter.Sqlite.Tests.Outbox;
 
-[Trait("Category", "Sqlite")]
+[Property("Category", "Sqlite")]
 public class TopicCountValidationTests
 {
     private readonly CountingSqliteConnectionProvider _connectionProvider;
@@ -45,14 +44,14 @@ public class TopicCountValidationTests
         _outbox = new SqliteOutbox(configuration, _connectionProvider);
     }
 
-    [Theory]
-    [InlineData("null-map", typeof(ArgumentNullException), "dispatchedSinceByTopic")]
-    [InlineData("empty-topic", typeof(ArgumentException), "dispatchedSinceByTopic")]
-    [InlineData("zero-age", typeof(ArgumentException), "dispatchedSinceByTopic")]
-    [InlineData("negative-age", typeof(ArgumentException), "dispatchedSinceByTopic")]
-    [InlineData("too-old", typeof(ArgumentException), "dispatchedSinceByTopic")]
-    [InlineData("zero-ceiling", typeof(ArgumentOutOfRangeException), "maxCountPerTopic")]
-    [InlineData("negative-ceiling", typeof(ArgumentOutOfRangeException), "maxCountPerTopic")]
+    [Test]
+    [Arguments("null-map", typeof(ArgumentNullException), "dispatchedSinceByTopic")]
+    [Arguments("empty-topic", typeof(ArgumentException), "dispatchedSinceByTopic")]
+    [Arguments("zero-age", typeof(ArgumentException), "dispatchedSinceByTopic")]
+    [Arguments("negative-age", typeof(ArgumentException), "dispatchedSinceByTopic")]
+    [Arguments("too-old", typeof(ArgumentException), "dispatchedSinceByTopic")]
+    [Arguments("zero-ceiling", typeof(ArgumentOutOfRangeException), "maxCountPerTopic")]
+    [Arguments("negative-ceiling", typeof(ArgumentOutOfRangeException), "maxCountPerTopic")]
     public async Task When_topic_count_arguments_are_invalid_should_reject_before_reading_the_store(
         string invalidArgument, Type exceptionType, string parameterName)
     {
@@ -82,11 +81,13 @@ public class TopicCountValidationTests
         }
 
         //Act
-        var exception = await Assert.ThrowsAsync(exceptionType, () => _outbox.GetOutstandingMessageCountsByTopicAsync(
+        var exception = await TestExceptionRecorder.CaptureAsync(() => _outbox.GetOutstandingMessageCountsByTopicAsync(
             invalidArgument == "null-map" ? null! : ages, new RequestContext(), maxCountPerTopic));
+        await Assert.That(exception).IsNotNull();
+        await Assert.That(exception!.GetType()).IsEqualTo(exceptionType);
 
         //Assert
-        Assert.Equal(parameterName, ((ArgumentException)exception).ParamName);
-        Assert.Equal(0, _connectionProvider.AsyncConnections);
+        await Assert.That(((ArgumentException)exception).ParamName).IsEqualTo(parameterName);
+        await Assert.That(_connectionProvider.AsyncConnections).IsEqualTo(0);
     }
 }

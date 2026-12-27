@@ -38,6 +38,7 @@ namespace Paramore.Brighter.Sqlite.Tests.Outbox;
 /// <summary>
 /// Verifies DataRef round trips and legacy table compatibility using Sqlite.
 /// </summary>
+[InheritsTests]
 public class SqliteOutboxDataRefTests : RelationalOutboxDataRefTests
 {
     private readonly string _databasePath = Path.Combine(Path.GetTempPath(), $"brighter-dataref-{Uuid.New():N}.db");

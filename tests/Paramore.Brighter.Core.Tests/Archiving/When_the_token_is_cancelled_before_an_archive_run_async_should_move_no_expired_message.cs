@@ -6,13 +6,13 @@ using System.Threading.Tasks;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverExpiredCancellationTests
 {
-    [Fact]
+    [Test]
     public async Task When_the_token_is_cancelled_before_an_archive_run_async_should_move_no_expired_message()
     {
         //Arrange
@@ -35,12 +35,11 @@ public class ArchiverExpiredCancellationTests
         cancellation.Cancel();
 
         //Act
-        await Assert.ThrowsAsync<OperationCanceledException>(
-            () => archiver.ArchiveAsync(TimeSpan.FromMinutes(15), context, cancellation.Token));
+        await Assert.That(() => archiver.ArchiveAsync(TimeSpan.FromMinutes(15), context, cancellation.Token)).ThrowsExactly<OperationCanceledException>();
 
         //Assert
-        Assert.Empty(archiveProvider.Accepted);
-        Assert.Equal(["e1"], (await outbox.OutstandingMessagesAsync(TimeSpan.Zero, context)).Select(message => message.Id.Value));
+        await Assert.That(archiveProvider.Accepted).IsEmpty();
+        await Assert.That((await outbox.OutstandingMessagesAsync(TimeSpan.Zero, context)).Select(message => message.Id.Value)).IsEquivalentTo(["e1"], CollectionOrdering.Matching);
     }
 
     private static DateTimeOffset At(int hour, int minute) => new(2026, 12, 4, hour, minute, 0, TimeSpan.Zero);

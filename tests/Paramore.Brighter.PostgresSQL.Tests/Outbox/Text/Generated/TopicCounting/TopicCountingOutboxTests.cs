@@ -30,12 +30,11 @@ THE SOFTWARE. */
 using System;
 using System.Threading.Tasks;
 using Paramore.Brighter.Base.Test.Outbox;
-using Xunit;
 
 namespace Paramore.Brighter.PostgresSQL.Tests.Outbox.Text.TopicCounting;
 
-[Trait("Category", "PostgresSql")]
-[Collection("PostgresTextOutbox")]
+[Property("Category", "PostgresSql")]
+[NotInParallel("PostgresTextOutbox")]
 public class TopicCountingOutboxTests : TopicCountingOutboxBaseTests<System.Data.Common.DbTransaction>
 {
     private readonly PostgresTextOutboxProvider _outboxProvider = new();

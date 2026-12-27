@@ -30,12 +30,11 @@ THE SOFTWARE. */
 using System;
 using System.Threading.Tasks;
 using Paramore.Brighter.Base.Test.Outbox;
-using Xunit;
 
 namespace Paramore.Brighter.MySQL.Tests.Outbox.Binary.TopicCounting;
 
-[Trait("Category", "MySQL")]
-[Collection("MySQLBinaryOutbox")]
+[Property("Category", "MySQL")]
+[NotInParallel("MySQLBinaryOutbox")]
 public class TopicCountingOutboxTests : TopicCountingOutboxBaseTests<System.Data.Common.DbTransaction>
 {
     private readonly MySQLBinaryOutboxProvider _outboxProvider = new();

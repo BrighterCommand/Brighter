@@ -4,13 +4,12 @@ using System.Threading.Tasks;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverMarkBeforeProviderAsyncTests
 {
-    [Fact]
+    [Test]
     public async Task When_archiving_with_a_max_age_async_should_mark_a_message_before_the_provider_receives_it()
     {
         //Arrange
@@ -38,7 +37,8 @@ public class ArchiverMarkBeforeProviderAsyncTests
         await archiver.ArchiveAsync(TimeSpan.FromMinutes(30), context);
 
         //Assert
-        var marker = Assert.Contains(Message.ExpiredAtHeaderName, archiveProvider.BagsAtArchive["m1"]);
-        Assert.Equal(runAt.ToString("O"), Assert.IsType<string>(marker));
+        await Assert.That(archiveProvider.BagsAtArchive["m1"]).ContainsKey(Message.ExpiredAtHeaderName);
+        var marker = archiveProvider.BagsAtArchive["m1"][Message.ExpiredAtHeaderName];
+        await Assert.That(await Assert.That(marker).IsTypeOf<string>()).IsEqualTo(runAt.ToString("O"));
     }
 }

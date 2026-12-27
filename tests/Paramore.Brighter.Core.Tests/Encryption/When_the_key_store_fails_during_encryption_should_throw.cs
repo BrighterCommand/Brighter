@@ -26,15 +26,14 @@ using System.Net.Mime;
 using System.Text;
 using System.Threading.Tasks;
 using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
-using Paramore.Brighter.Core.Tests.TestDoubles;
 using Paramore.Brighter.Transforms.Transformers;
-using Xunit;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
 
 public class FailingKeyStoreWrapTests
 {
-    [Fact]
+    [Test]
     public async Task When_the_key_store_fails_during_encryption_should_throw()
     {
         //Arrange
@@ -44,12 +43,12 @@ public class FailingKeyStoreWrapTests
         transformer.InitializeWrapFromAttributeParams("orders");
 
         //Act
-        var exception = Record.Exception(() => transformer.Wrap(CreateMessage(), new Publication()));
-        var exceptionAsync = await Record.ExceptionAsync(() => transformer.WrapAsync(CreateMessage(), new Publication()));
+        var exception = TestExceptionRecorder.Capture(() => transformer.Wrap(CreateMessage(), new Publication()));
+        var exceptionAsync = await TestExceptionRecorder.CaptureAsync(() => transformer.WrapAsync(CreateMessage(), new Publication()));
 
         //Assert
-        Assert.IsType<InvalidOperationException>(exception);
-        Assert.IsType<InvalidOperationException>(exceptionAsync);
+        await Assert.That(exception).IsTypeOf<InvalidOperationException>();
+        await Assert.That(exceptionAsync).IsTypeOf<InvalidOperationException>();
     }
 
     private static Message CreateMessage() => new(

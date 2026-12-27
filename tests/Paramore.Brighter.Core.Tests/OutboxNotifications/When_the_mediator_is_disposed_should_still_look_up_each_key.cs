@@ -1,18 +1,17 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class LookupAfterMediatorDisposeTests
 {
-    [Fact]
-    public void When_the_mediator_is_disposed_should_still_look_up_each_key()
+    [Test]
+    public async Task When_the_mediator_is_disposed_should_still_look_up_each_key()
     {
         //Arrange
         var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 12, 2, 12, 0, 0, TimeSpan.Zero));
@@ -43,7 +42,7 @@ public class LookupAfterMediatorDisposeTests
         mediator.Dispose();
 
         //Assert
-        Assert.Same(ordersBefore, notifications.LookupBy(orders));
-        Assert.Same(invoicesBefore, notifications.LookupBy(invoices));
+        await Assert.That(notifications.LookupBy(orders)).IsSameReferenceAs(ordersBefore);
+        await Assert.That(notifications.LookupBy(invoices)).IsSameReferenceAs(invoicesBefore);
     }
 }

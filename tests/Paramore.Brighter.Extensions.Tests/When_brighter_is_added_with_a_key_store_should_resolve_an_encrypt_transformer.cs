@@ -26,14 +26,14 @@ using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Paramore.Brighter.Extensions.DependencyInjection;
 using Paramore.Brighter.Transforms.Transformers;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Extensions.Tests;
 
 public class EncryptTransformerResolutionTests
 {
-    [Fact]
-    public void When_brighter_is_added_with_a_key_store_should_resolve_an_encrypt_transformer()
+    [Test]
+    public async Task When_brighter_is_added_with_a_key_store_should_resolve_an_encrypt_transformer()
     {
         //Arrange
         var keyStore = new InMemoryKeyStore();
@@ -54,13 +54,13 @@ public class EncryptTransformerResolutionTests
 
         //Act
         (byte[] EncryptedBody, Message Decrypted) roundTrip = default;
-        var exception = Record.Exception(() => roundTrip = EncryptThenDecrypt(transformerFactory, message));
+        var exception = TestExceptionRecorder.Capture(() => roundTrip = EncryptThenDecrypt(transformerFactory, message));
 
         //Assert
-        Assert.Null(exception);
-        Assert.NotEqual(plaintext, roundTrip.EncryptedBody);
-        Assert.Equal(plaintext, roundTrip.Decrypted.Body.Memory.ToArray());
-        Assert.Equal(originalContentType, roundTrip.Decrypted.Header.ContentType);
+        await Assert.That(exception).IsNull();
+        await Assert.That(roundTrip.EncryptedBody).IsNotEquivalentTo(plaintext, CollectionOrdering.Matching);
+        await Assert.That(roundTrip.Decrypted.Body.Memory.ToArray()).IsEquivalentTo(plaintext, CollectionOrdering.Matching);
+        await Assert.That(roundTrip.Decrypted.Header.ContentType).IsEqualTo(originalContentType);
     }
 
     private static (byte[] EncryptedBody, Message Decrypted) EncryptThenDecrypt(

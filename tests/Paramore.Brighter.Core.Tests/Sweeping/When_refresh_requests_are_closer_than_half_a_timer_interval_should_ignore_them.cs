@@ -30,15 +30,15 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Paramore.Brighter.Core.Tests.Sweeping.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Sweeping;
 
+[NotInParallel]
 public class SweeperRefreshRequestSpacingTests
 {
     private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(10);
 
-    [Fact]
+    [Test]
     public async Task When_refresh_requests_are_closer_than_half_a_timer_interval_should_ignore_them()
     {
         // Arrange
@@ -66,9 +66,9 @@ public class SweeperRefreshRequestSpacingTests
         sweeper.Dispose();
 
         // Assert
-        Assert.True(firstSwept && firstRead && firstWaiting, "The first sweep did not request a refresh");
-        Assert.True(lateSwept && lateRead && secondWaiting, "The late sweep did not request a refresh");
-        Assert.True(closeSwept, "The sweep one second later did not complete");
-        Assert.Equal(2, store.Reads);
+        await Assert.That(firstSwept && firstRead && firstWaiting).IsTrue().Because("The first sweep did not request a refresh");
+        await Assert.That(lateSwept && lateRead && secondWaiting).IsTrue().Because("The late sweep did not request a refresh");
+        await Assert.That(closeSwept).IsTrue().Because("The sweep one second later did not complete");
+        await Assert.That(store.Reads).IsEqualTo(2);
     }
 }

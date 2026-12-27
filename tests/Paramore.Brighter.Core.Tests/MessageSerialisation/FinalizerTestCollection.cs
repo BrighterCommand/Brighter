@@ -21,8 +21,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE. */
 #endregion
 
-using Xunit;
-
 namespace Paramore.Brighter.Core.Tests.MessageSerialisation;
 
 // The finalizer-release tests force a full GC (GC.Collect + WaitForPendingFinalizers)
@@ -30,9 +28,8 @@ namespace Paramore.Brighter.Core.Tests.MessageSerialisation;
 // operation: run in parallel with another class, a concurrently live object can make
 // the collection reach — or miss — the object under test, so the assertion flakes.
 // Serialising both classes through this collection removes the overlap. The collection
-// is Core.Tests-local because xUnit collections cannot span assemblies (the pump-deadlock
+// is Core.Tests-local because NotInParallel constraints cannot span assemblies (the pump-deadlock
 // collection with the same intent lives in Extensions.Tests).
-[CollectionDefinition(Name, DisableParallelization = true)]
 public class FinalizerTestCollection
 {
     public const string Name = "Finalizer";

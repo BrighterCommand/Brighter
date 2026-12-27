@@ -29,13 +29,12 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Paramore.Brighter.Extensions.AspNetCore.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Paramore.Brighter.Extensions.AspNetCore.Tests.OutboxNotifications;
 
 public class OutboxNotificationStepHostedSubscriberTests
 {
-    [Fact]
+    [Test]
     public async Task When_the_step_is_used_and_a_post_fails_should_notify_a_hosted_subscriber()
     {
         //Arrange
@@ -70,10 +69,10 @@ public class OutboxNotificationStepHostedSubscriberTests
 
         //Assert
         var notification = await subscriber.First.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal(command.Id, notification.MessageId);
-        Assert.Equal(orders, notification.Topic);
-        Assert.Equal(OutboxNotificationKind.SendFailed, notification.Kind);
-        Assert.Same(failure, notification.Exception);
+        await Assert.That(notification.MessageId).IsEqualTo(command.Id);
+        await Assert.That(notification.Topic).IsEqualTo(orders);
+        await Assert.That(notification.Kind).IsEqualTo(OutboxNotificationKind.SendFailed);
+        await Assert.That(notification.Exception).IsSameReferenceAs(failure);
 
         await host.StopAsync();
     }

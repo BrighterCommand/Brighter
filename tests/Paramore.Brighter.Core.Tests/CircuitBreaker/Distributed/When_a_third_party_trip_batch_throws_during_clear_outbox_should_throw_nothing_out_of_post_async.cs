@@ -32,7 +32,6 @@ using Paramore.Brighter.Extensions;
 using Polly.Registry;
 using Serilog.Events;
 using Serilog.Sinks.TestCorrelator;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -66,7 +65,7 @@ public class ThirdPartyTripBatchDuringClearOutboxTests
             timeProvider: clock,
             outboxCircuitBreaker: breaker);
 
-    [Fact]
+    [Test]
     public async Task When_a_third_party_breaker_throws_on_begin_during_clear_outbox_should_warn_trip_directly_and_throw_nothing()
     {
         using var logs = TestCorrelator.CreateContext();
@@ -79,15 +78,15 @@ public class ThirdPartyTripBatchDuringClearOutboxTests
         await mediator.AddToOutboxAsync(orders, context);
 
         // Act
-        var thrown = await Record.ExceptionAsync(() => mediator.ClearOutboxAsync([orders.Id], context));
+        var thrown = await TestExceptionRecorder.CaptureAsync(() => mediator.ClearOutboxAsync([orders.Id], context));
 
         // Assert
-        Assert.Null(thrown);
-        Assert.Equal(1, breaker.DirectTrips);
-        Assert.Contains(TestCorrelator.GetLogEventsFromCurrentContext(), IsTheBreakersFailureWarning);
+        await Assert.That(thrown).IsNull();
+        await Assert.That(breaker.DirectTrips).IsEqualTo(1);
+        await Assert.That(TestCorrelator.GetLogEventsFromCurrentContext()).Contains(IsTheBreakersFailureWarning);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_third_party_batch_throws_on_write_during_clear_outbox_should_warn_and_throw_nothing()
     {
         using var logs = TestCorrelator.CreateContext();
@@ -100,14 +99,14 @@ public class ThirdPartyTripBatchDuringClearOutboxTests
         await mediator.AddToOutboxAsync(orders, context);
 
         // Act
-        var thrown = await Record.ExceptionAsync(() => mediator.ClearOutboxAsync([orders.Id], context));
+        var thrown = await TestExceptionRecorder.CaptureAsync(() => mediator.ClearOutboxAsync([orders.Id], context));
 
         // Assert
-        Assert.Null(thrown);
-        Assert.Contains(TestCorrelator.GetLogEventsFromCurrentContext(), IsTheBreakersFailureWarning);
+        await Assert.That(thrown).IsNull();
+        await Assert.That(TestCorrelator.GetLogEventsFromCurrentContext()).Contains(IsTheBreakersFailureWarning);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_third_party_batch_throws_on_write_after_a_dispatch_exception_during_clear_outbox_should_keep_the_dispatch_exception()
     {
         using var logs = TestCorrelator.CreateContext();
@@ -120,11 +119,11 @@ public class ThirdPartyTripBatchDuringClearOutboxTests
         await mediator.AddToOutboxAsync(unregistered, context);
 
         // Act
-        var thrown = await Record.ExceptionAsync(() => mediator.ClearOutboxAsync([unregistered.Id], context));
+        var thrown = await TestExceptionRecorder.CaptureAsync(() => mediator.ClearOutboxAsync([unregistered.Id], context));
 
         // Assert
-        Assert.NotNull(thrown);
-        Assert.NotEqual(ThrowingBatchCircuitBreaker.FailureMessage, thrown.Message);
-        Assert.Contains(TestCorrelator.GetLogEventsFromCurrentContext(), IsTheBreakersFailureWarning);
+        await Assert.That(thrown).IsNotNull();
+        await Assert.That(thrown.Message).IsNotEqualTo(ThrowingBatchCircuitBreaker.FailureMessage);
+        await Assert.That(TestCorrelator.GetLogEventsFromCurrentContext()).Contains(IsTheBreakersFailureWarning);
     }
 }

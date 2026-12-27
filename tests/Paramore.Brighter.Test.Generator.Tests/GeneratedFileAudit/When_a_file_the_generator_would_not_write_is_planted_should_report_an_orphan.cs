@@ -29,7 +29,6 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using Paramore.Brighter.Test.Generator.Configuration;
-using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.GeneratedFileAudit;
 
@@ -102,15 +101,15 @@ public class AuditCanaryTests : IDisposable
         Directory.CreateDirectory(_projectFolder);
     }
 
-    [Theory]
-    [InlineData(PLURAL_CONFIGURATION, "Sample")]
-    [InlineData(SINGULAR_CONFIGURATION, "")]
+    [Test]
+    [Arguments(PLURAL_CONFIGURATION, "Sample")]
+    [Arguments(SINGULAR_CONFIGURATION, "")]
     public async Task When_a_file_the_generator_would_not_write_is_planted_should_report_an_orphan(
         string configuration, string gatewayFolder)
     {
         // Arrange
         await GenerateAsync(configuration);
-        Assert.Empty(GeneratedTreeAudit.Of(_testsRoot).Orphans);
+        await Assert.That(GeneratedTreeAudit.Of(_testsRoot).Orphans).IsEmpty();
 
         // Act
         var planted = Path.Combine(_projectFolder, "MessagingGateway", gatewayFolder, "Generated",
@@ -119,18 +118,18 @@ public class AuditCanaryTests : IDisposable
         var audit = GeneratedTreeAudit.Of(_testsRoot);
 
         // Assert
-        Assert.Equal([planted], audit.Orphans);
-        Assert.Empty(audit.Missing);
+        await Assert.That(audit.Orphans).IsEquivalentTo([planted], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(audit.Missing).IsEmpty();
     }
 
-    [Theory]
-    [InlineData(PLURAL_CONFIGURATION, "Sample")]
-    [InlineData(SINGULAR_CONFIGURATION, "")]
+    [Test]
+    [Arguments(PLURAL_CONFIGURATION, "Sample")]
+    [Arguments(SINGULAR_CONFIGURATION, "")]
     public async Task When_a_file_the_generator_would_write_is_deleted_should_report_it_missing(
         string configuration, string outboxFolder)
     {
         await GenerateAsync(configuration);
-        Assert.Empty(GeneratedTreeAudit.Of(_testsRoot).Missing);
+        await Assert.That(GeneratedTreeAudit.Of(_testsRoot).Missing).IsEmpty();
 
         var deleted = Directory
             .EnumerateFiles(Path.Combine(_projectFolder, "Outbox", outboxFolder, "Generated", "Sync"), "*.cs")
@@ -139,62 +138,62 @@ public class AuditCanaryTests : IDisposable
         File.Delete(deleted);
         var audit = GeneratedTreeAudit.Of(_testsRoot);
 
-        Assert.Equal([deleted], audit.Missing);
-        Assert.Empty(audit.Orphans);
+        await Assert.That(audit.Missing).IsEquivalentTo([deleted], TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(audit.Orphans).IsEmpty();
     }
 
-    [Theory]
-    [InlineData(PLURAL_CONFIGURATION)]
-    [InlineData(SINGULAR_CONFIGURATION)]
+    [Test]
+    [Arguments(PLURAL_CONFIGURATION)]
+    [Arguments(SINGULAR_CONFIGURATION)]
     public async Task When_a_capability_flag_is_turned_off_should_report_the_skipped_files_as_orphans(
         string configuration)
     {
         await GenerateAsync(configuration);
-        Assert.Empty(GeneratedTreeAudit.Of(_testsRoot).Orphans);
+        await Assert.That(GeneratedTreeAudit.Of(_testsRoot).Orphans).IsEmpty();
 
         WriteConfiguration(WithoutTransactionSupport(configuration));
         var audit = GeneratedTreeAudit.Of(_testsRoot);
 
-        Assert.NotEmpty(audit.Orphans);
-        Assert.All(audit.Orphans, orphan =>
-            Assert.Contains("Transaction", Path.GetFileName(orphan), StringComparison.InvariantCultureIgnoreCase));
-        Assert.Empty(audit.Missing);
+        await Assert.That(audit.Orphans).IsNotEmpty();
+        foreach (var orphan in audit.Orphans)
+            await Assert.That(Path.GetFileName(orphan)).Contains("Transaction");
+        await Assert.That(audit.Missing).IsEmpty();
     }
 
-    [Theory]
-    [InlineData(PLURAL_CONFIGURATION)]
-    [InlineData(SINGULAR_CONFIGURATION)]
+    [Test]
+    [Arguments(PLURAL_CONFIGURATION)]
+    [Arguments(SINGULAR_CONFIGURATION)]
     public async Task When_a_capability_flag_is_turned_on_should_report_the_new_files_as_missing(
         string configuration)
     {
         await GenerateAsync(configuration);
-        Assert.Empty(GeneratedTreeAudit.Of(_testsRoot).Missing);
+        await Assert.That(GeneratedTreeAudit.Of(_testsRoot).Missing).IsEmpty();
 
         WriteConfiguration(WithPublishConfirmationSupport(configuration));
         var audit = GeneratedTreeAudit.Of(_testsRoot);
 
-        Assert.NotEmpty(audit.Missing);
-        Assert.All(audit.Missing, file =>
-            Assert.Contains("confirming_posting", Path.GetFileName(file), StringComparison.Ordinal));
-        Assert.Empty(audit.Orphans);
+        await Assert.That(audit.Missing).IsNotEmpty();
+        foreach (var file in audit.Missing)
+            await Assert.That(Path.GetFileName(file)).Contains("confirming_posting");
+        await Assert.That(audit.Orphans).IsEmpty();
     }
 
-    [Theory]
-    [InlineData(PLURAL_CONFIGURATION)]
-    [InlineData(SINGULAR_CONFIGURATION)]
+    [Test]
+    [Arguments(PLURAL_CONFIGURATION)]
+    [Arguments(SINGULAR_CONFIGURATION)]
     public async Task When_a_configuration_is_deleted_should_report_its_whole_tree_as_orphans(
         string configuration)
     {
         await GenerateAsync(configuration);
         var generated = GeneratedTreeAudit.Of(_testsRoot).OnDisk;
-        Assert.NotEmpty(generated);
+        await Assert.That(generated).IsNotEmpty();
 
         File.Delete(Path.Combine(_projectFolder, TestConfigurationLoader.ConfigurationFileName));
         var audit = GeneratedTreeAudit.Of(_testsRoot);
 
-        Assert.Empty(audit.Expected);
-        Assert.Equal(generated.OrderBy(file => file, StringComparer.Ordinal), audit.Orphans);
-        Assert.Empty(audit.Missing);
+        await Assert.That(audit.Expected).IsEmpty();
+        await Assert.That(audit.Orphans).IsEquivalentTo(generated.OrderBy(file => file, StringComparer.Ordinal), TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(audit.Missing).IsEmpty();
     }
 
     // The outbox's own flag, which gates every template whose name carries "Transaction".

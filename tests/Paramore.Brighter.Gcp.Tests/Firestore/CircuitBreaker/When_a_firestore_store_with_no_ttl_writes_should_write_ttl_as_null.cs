@@ -26,23 +26,24 @@ using System;
 using System.Threading.Tasks;
 using Google.Cloud.Firestore.V1;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.Gcp.Tests.Firestore.CircuitBreaker;
 
-[Trait("Category", "Firestore")]
-public class FirestoreNoTtlWriteTests : IAsyncLifetime
+[Property("Category", "Firestore")]
+public class FirestoreNoTtlWriteTests
 {
     private const string Topic = "orders";
     private const string DocumentId = "b3JkZXJz";
 
     private readonly FirestoreTrippedTopicStoreProvider _provider = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_a_firestore_store_with_no_ttl_writes_should_write_ttl_as_null()
     {
         // Arrange
@@ -54,11 +55,11 @@ public class FirestoreNoTtlWriteTests : IAsyncLifetime
 
         // Assert
         var document = await _provider.ReadDocumentAsync(DocumentId);
-        Assert.True(document.Fields.TryGetValue("Ttl", out var ttl));
-        Assert.Equal(Value.ValueTypeOneofCase.NullValue, ttl!.ValueTypeCase);
+        await Assert.That(document.Fields.TryGetValue("Ttl", out var ttl)).IsTrue();
+        await Assert.That(ttl!.ValueTypeCase).IsEqualTo(Value.ValueTypeOneofCase.NullValue);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_firestore_store_with_no_ttl_revives_a_row_written_under_a_ttl_should_write_ttl_as_null()
     {
         // Arrange
@@ -68,7 +69,7 @@ public class FirestoreNoTtlWriteTests : IAsyncLifetime
         var withTtl = _provider.CreateStoreWithTtl(TimeSpan.FromDays(7));
         await withTtl.WriteAsync([new TopicTrip(new RoutingKey(Topic), t1)]);
         var ended = await withTtl.EndExpiredAsync(new TripWindow(now + TimeSpan.FromHours(1), TimeSpan.FromMinutes(10)));
-        Assert.Equal(Topic, Assert.Single(ended).Topic.Value);
+        await Assert.That((await Assert.That(ended).HasSingleItem()).Topic.Value).IsEqualTo(Topic);
         var withoutTtl = _provider.CreateStoreOverTheSameTable();
 
         // Act
@@ -76,7 +77,7 @@ public class FirestoreNoTtlWriteTests : IAsyncLifetime
 
         // Assert
         var document = await _provider.ReadDocumentAsync(DocumentId);
-        Assert.True(document.Fields.TryGetValue("Ttl", out var ttl));
-        Assert.Equal(Value.ValueTypeOneofCase.NullValue, ttl!.ValueTypeCase);
+        await Assert.That(document.Fields.TryGetValue("Ttl", out var ttl)).IsTrue();
+        await Assert.That(ttl!.ValueTypeCase).IsEqualTo(Value.ValueTypeOneofCase.NullValue);
     }
 }

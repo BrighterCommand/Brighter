@@ -36,10 +36,11 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Paramore.Brighter.Observability;
 using Serilog.Sinks.TestCorrelator;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
+[NotInParallel]
 public class SynchronousTripWriteCompletionTests
 {
     private static readonly DateTimeOffset s_start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
@@ -84,7 +85,7 @@ public class SynchronousTripWriteCompletionTests
 
     private string Span(CircuitBreakerSpanOperation operation) => $"{_orders} {operation.ToSpanName()}";
 
-    [Fact]
+    [Test]
     public async Task When_a_synchronous_trip_write_completes_should_announce_and_reconcile_like_a_batch_write()
     {
         // Arrange
@@ -100,12 +101,12 @@ public class SynchronousTripWriteCompletionTests
         await WaitForSpansAsync(recorder, 1);
 
         // Assert
-        Assert.Empty(beforeCompletion);
-        Assert.Equal([Span(CircuitBreakerSpanOperation.Trip)], recorder.SpanNames());
-        Assert.Equal([_orders], breaker.TrippedTopics);
+        await Assert.That(beforeCompletion).IsEmpty();
+        await Assert.That(recorder.SpanNames()).IsEquivalentTo([Span(CircuitBreakerSpanOperation.Trip)], CollectionOrdering.Matching);
+        await Assert.That(breaker.TrippedTopics).IsEquivalentTo([_orders], CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_synchronous_trips_earlier_stamp_lands_after_a_later_stamp_should_announce_a_re_trip_and_take_the_stored_stamp()
     {
         // Arrange
@@ -121,14 +122,14 @@ public class SynchronousTripWriteCompletionTests
         await WaitForSpansAsync(recorder, 1);
 
         // Assert
-        Assert.Equal([Span(CircuitBreakerSpanOperation.ReTrip)], recorder.SpanNames());
+        await Assert.That(recorder.SpanNames()).IsEquivalentTo([Span(CircuitBreakerSpanOperation.ReTrip)], CollectionOrdering.Matching);
         clock.SetUtcNow(s_start + TimeSpan.FromSeconds(99.9));
-        Assert.Equal([_orders], breaker.TrippedTopics);
+        await Assert.That(breaker.TrippedTopics).IsEquivalentTo([_orders], CollectionOrdering.Matching);
         clock.SetUtcNow(s_start + TimeSpan.FromSeconds(100));
-        Assert.Empty(breaker.TrippedTopics);
+        await Assert.That(breaker.TrippedTopics).IsEmpty();
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_pending_synchronous_write_has_run_out_before_it_is_issued_should_not_write_and_announce_nothing()
     {
         // Arrange
@@ -147,13 +148,13 @@ public class SynchronousTripWriteCompletionTests
         var secondWriteIssued = await Task.WhenAny(store.SecondWriteStarted, Task.Delay(s_settle)) == store.SecondWriteStarted;
 
         // Assert
-        Assert.False(secondWriteIssued);
-        Assert.Single(store.WrittenTrips);
-        Assert.Empty(recorder.SpanNames());
-        Assert.Empty(breaker.TrippedTopics);
+        await Assert.That(secondWriteIssued).IsFalse();
+        await Assert.That(store.WrittenTrips).HasSingleItem();
+        await Assert.That(recorder.SpanNames()).IsEmpty();
+        await Assert.That(breaker.TrippedTopics).IsEmpty();
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_synchronous_write_lands_over_an_ended_unmarked_row_should_announce_reset_then_trip()
     {
         using (TestCorrelator.CreateContext())
@@ -171,16 +172,16 @@ public class SynchronousTripWriteCompletionTests
             await WaitForSpansAsync(recorder, 2);
 
             // Assert
-            Assert.Equal([Span(CircuitBreakerSpanOperation.Reset), Span(CircuitBreakerSpanOperation.Trip)], recorder.SpanNames());
+            await Assert.That(recorder.SpanNames()).IsEquivalentTo([Span(CircuitBreakerSpanOperation.Reset), Span(CircuitBreakerSpanOperation.Trip)], CollectionOrdering.Matching);
             var messages = TestCorrelator.GetLogEventsFromCurrentContext().Select(e => e.MessageTemplate.Text).ToList();
-            Assert.Equal(2, messages.Count);
-            Assert.StartsWith("Circuit breaker reset for topic {Topic}", messages[0]);
-            Assert.StartsWith("Circuit breaker tripped for topic {Topic}", messages[1]);
-            Assert.Equal([_orders], breaker.TrippedTopics);
+            await Assert.That(messages.Count).IsEqualTo(2);
+            await Assert.That(messages[0]).StartsWith("Circuit breaker reset for topic {Topic}");
+            await Assert.That(messages[1]).StartsWith("Circuit breaker tripped for topic {Topic}");
+            await Assert.That(breaker.TrippedTopics).IsEquivalentTo([_orders], CollectionOrdering.Matching);
         }
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_synchronous_write_leaves_the_row_ended_should_announce_nothing_and_drop_the_topic_from_the_view()
     {
         using (TestCorrelator.CreateContext())
@@ -200,9 +201,9 @@ public class SynchronousTripWriteCompletionTests
             await Task.Delay(s_settle);
 
             // Assert
-            Assert.Empty(recorder.SpanNames());
-            Assert.Empty(TestCorrelator.GetLogEventsFromCurrentContext());
-            Assert.Empty(breaker.TrippedTopics);
+            await Assert.That(recorder.SpanNames()).IsEmpty();
+            await Assert.That(TestCorrelator.GetLogEventsFromCurrentContext()).IsEmpty();
+            await Assert.That(breaker.TrippedTopics).IsEmpty();
         }
     }
 }

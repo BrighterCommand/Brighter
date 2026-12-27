@@ -6,7 +6,6 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
@@ -14,7 +13,7 @@ public class WaitingSubscriberClearTests : IDisposable
 {
     private readonly ManualResetEventSlim _releaseSubscriber = new();
 
-    [Fact]
+    [Test]
     public async Task When_a_waiting_subscriber_blocks_after_its_read_should_let_the_clear_return()
     {
         //Arrange
@@ -51,12 +50,12 @@ public class WaitingSubscriberClearTests : IDisposable
 
         //Act
         var clear = Task.Run(() => mediator.ClearOutboxAsync([m1], context));
-        var timeout = await Record.ExceptionAsync(() => clear.WaitAsync(TimeSpan.FromSeconds(5)));
+        var timeout = await TestExceptionRecorder.CaptureAsync(() => clear.WaitAsync(TimeSpan.FromSeconds(5)));
 
         //Assert
-        Assert.Null(timeout);
-        Assert.True(subscriberRead.Wait(TimeSpan.FromSeconds(5)));
-        Assert.False(subscriber.IsCompleted);
+        await Assert.That(timeout).IsNull();
+        await Assert.That(subscriberRead.Wait(TimeSpan.FromSeconds(5))).IsTrue();
+        await Assert.That(subscriber.IsCompleted).IsFalse();
     }
 
     public void Dispose()

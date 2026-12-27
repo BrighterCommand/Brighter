@@ -1,6 +1,6 @@
 using System;
 using System.IO;
-using Xunit;
+
 
 namespace Paramore.Brighter.Test.Generator.Tests.ConformanceAudit;
 
@@ -14,8 +14,8 @@ namespace Paramore.Brighter.Test.Generator.Tests.ConformanceAudit;
 /// </remarks>
 public class LedgerCrossCheckUnreadableLedgerTests
 {
-    [Fact]
-    public void When_the_ledger_matrix_cannot_be_found_should_fail_the_cross_check_loudly()
+    [Test]
+    public async System.Threading.Tasks.Task When_the_ledger_matrix_cannot_be_found_should_fail_the_cross_check_loudly()
     {
         // Arrange
         var repoRoot = BuildRepoWithLedger("# Conformance status\n\nNo matrix here.\n");
@@ -23,10 +23,9 @@ public class LedgerCrossCheckUnreadableLedgerTests
         try
         {
             // Act / Assert
-            var exception = Assert.Throws<InvalidOperationException>(
-                () => LedgerSkipCrossCheckAudit.CrossCheck(repoRoot, LedgerPath(repoRoot)));
+            var exception = await Assert.That(() => LedgerSkipCrossCheckAudit.CrossCheck(repoRoot, LedgerPath(repoRoot))).ThrowsExactly<InvalidOperationException>();
 
-            Assert.Contains("Could not find the conformance matrix", exception.Message);
+            await Assert.That(exception.Message).Contains("Could not find the conformance matrix");
         }
         finally
         {
@@ -34,8 +33,8 @@ public class LedgerCrossCheckUnreadableLedgerTests
         }
     }
 
-    [Fact]
-    public void When_the_ledger_matrix_has_no_data_rows_should_fail_the_cross_check_loudly()
+    [Test]
+    public async System.Threading.Tasks.Task When_the_ledger_matrix_has_no_data_rows_should_fail_the_cross_check_loudly()
     {
         // Arrange
         var repoRoot = BuildRepoWithLedger(
@@ -44,10 +43,9 @@ public class LedgerCrossCheckUnreadableLedgerTests
         try
         {
             // Act / Assert
-            var exception = Assert.Throws<InvalidOperationException>(
-                () => LedgerSkipCrossCheckAudit.CrossCheck(repoRoot, LedgerPath(repoRoot)));
+            var exception = await Assert.That(() => LedgerSkipCrossCheckAudit.CrossCheck(repoRoot, LedgerPath(repoRoot))).ThrowsExactly<InvalidOperationException>();
 
-            Assert.Contains("holds no data rows", exception.Message);
+            await Assert.That(exception.Message).Contains("holds no data rows");
         }
         finally
         {

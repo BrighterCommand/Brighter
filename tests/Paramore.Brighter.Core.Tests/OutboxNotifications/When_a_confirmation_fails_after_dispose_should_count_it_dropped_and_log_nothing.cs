@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
@@ -7,12 +7,12 @@ using Paramore.Brighter.Core.Tests.Observability.StaleMessages.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
-[Collection(StaleMessageLoggingCollection.Name)]
+[NotInParallel]
+[ClassDataSource<StaleMessageLoggingFixture>(Shared = SharedType.PerTestSession)]
 public class ConfirmationAfterDisposeNotificationTests
 {
     private const string MediatorCategory = "Paramore.Brighter.CommandProcessor";
@@ -25,8 +25,8 @@ public class ConfirmationAfterDisposeNotificationTests
         _logs = fixture.Logs;
     }
 
-    [Fact]
-    public void When_a_confirmation_fails_after_dispose_should_count_it_dropped_and_log_nothing()
+    [Test]
+    public async Task When_a_confirmation_fails_after_dispose_should_count_it_dropped_and_log_nothing()
     {
         //Arrange
         _logs.Reset();
@@ -57,15 +57,15 @@ public class ConfirmationAfterDisposeNotificationTests
         var droppedBefore = channel.DroppedCount;
 
         //Act
-        var exception = Record.Exception(
+        var exception = TestExceptionRecorder.Capture(
             () => producer.Confirm(new PublishConfirmationResult(false, new Id("late-confirmation"), orders, null)));
 
         //Assert
-        Assert.Null(exception);
-        Assert.Equal(droppedBefore + 1, channel.DroppedCount);
-        Assert.DoesNotContain(_logs.Entries, entry => entry.Category == ChannelCategory || entry.Category == RegistryCategory);
-        Assert.DoesNotContain(_logs.Entries, entry => entry.Message.StartsWith("Error handling publish confirmation"));
-        Assert.Contains(_logs.Entries, entry =>
+        await Assert.That(exception).IsNull();
+        await Assert.That(channel.DroppedCount).IsEqualTo(droppedBefore + 1);
+        await Assert.That(_logs.Entries).DoesNotContain(entry => entry.Category == ChannelCategory || entry.Category == RegistryCategory);
+        await Assert.That(_logs.Entries).DoesNotContain(entry => entry.Message.StartsWith("Error handling publish confirmation"));
+        await Assert.That(_logs.Entries).Contains(entry =>
             entry.Category == MediatorCategory
             && entry.Message == "Publish confirmation failed for message Id:late-confirmation on topic orders");
     }

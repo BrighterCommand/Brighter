@@ -28,7 +28,6 @@ using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Test.Generator.Configuration;
-using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.InboxGenerator;
 
@@ -46,7 +45,7 @@ public class WhenInboxConfigurationMissingNamespaceShouldUseParentNamespace : ID
         _logger = factory.CreateLogger<Generators.InboxGenerator>();
     }
 
-    [Fact]
+    [Test]
     public async Task When_inbox_configuration_missing_namespace_should_use_parent_namespace()
     {
         // Arrange
@@ -72,7 +71,7 @@ public class WhenInboxConfigurationMissingNamespaceShouldUseParentNamespace : ID
         var generated = File.ReadAllText(Path.Combine(
             _testDirectory, "Inbox", "DynamoDB", "Generated", "Sync",
             "When_Adding_A_Command_To_The_Inbox_It_Can_Be_Retrieved.cs"));
-        Assert.Contains("namespace MyApp.Tests.Inbox.DynamoDB.Sync;", generated);
+        await Assert.That(generated).Contains("namespace MyApp.Tests.Inbox.DynamoDB.Sync;");
     }
 
     public void Dispose()

@@ -29,11 +29,10 @@ using MongoDB.Driver;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.MongoDb;
 using Paramore.Brighter.Outbox.MongoDb;
-using Xunit;
 
 namespace Paramore.Brighter.MongoDb.Tests.CircuitBreaker;
 
-[Trait("Category", "MongoDB")]
+[Property("Category", "MongoDB")]
 public class When_mongodb_expired_trips_are_ended_should_leave_their_expiry : IDisposable
 {
     private readonly string _databaseName = $"brighter_trip_end_{Guid.NewGuid():N}";
@@ -45,13 +44,13 @@ public class When_mongodb_expired_trips_are_ended_should_leave_their_expiry : ID
         _database = Const.Client.GetDatabase(_databaseName);
     }
 
-    [Fact]
+    [Test]
     public async Task When_expired_trips_are_ended_with_a_ttl_should_leave_time_stamp_at_the_stored_stamp()
     {
         await AssertEndingLeavesTimeStampAsync(TimeSpan.FromDays(7));
     }
 
-    [Fact]
+    [Test]
     public async Task When_expired_trips_are_ended_with_no_ttl_should_leave_time_stamp_at_the_stored_stamp()
     {
         await AssertEndingLeavesTimeStampAsync(null);
@@ -68,7 +67,7 @@ public class When_mongodb_expired_trips_are_ended_should_leave_their_expiry : ID
         var ended = await store.EndExpiredAsync(new TripWindow(t2.AddHours(1), TimeSpan.FromMinutes(1)));
 
         // Assert
-        Assert.Single(ended);
+        await Assert.That(ended).HasSingleItem();
         await AssertTimeStampAsync("orders", t2);
     }
 
@@ -89,8 +88,8 @@ public class When_mongodb_expired_trips_are_ended_should_leave_their_expiry : ID
             .Find(new BsonDocument("_id", topic)).SingleAsync();
 
         var timeStamp = raw["TimeStamp"];
-        Assert.Equal(BsonType.DateTime, timeStamp.BsonType);
-        Assert.Equal(stamp.ToUnixTimeMilliseconds(), timeStamp.AsBsonDateTime.MillisecondsSinceEpoch);
+        await Assert.That(timeStamp.BsonType).IsEqualTo(BsonType.DateTime);
+        await Assert.That(timeStamp.AsBsonDateTime.MillisecondsSinceEpoch).IsEqualTo(stamp.ToUnixTimeMilliseconds());
     }
 
     public void Dispose() => Const.Client.DropDatabase(_databaseName);

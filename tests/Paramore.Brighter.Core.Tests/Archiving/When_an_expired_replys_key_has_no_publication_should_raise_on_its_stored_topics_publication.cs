@@ -5,13 +5,12 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverExpiredReplyStoredTopicFallbackNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_an_expired_replys_key_has_no_publication_should_raise_on_its_stored_topics_publication()
     {
         //Arrange
@@ -45,9 +44,7 @@ public class ArchiverExpiredReplyStoredTopicFallbackNotificationTests
         notifications.Dispose();
 
         //Assert
-        Assert.Equal(
-            new OutboxNotification(new Id("m1"), replies, OutboxNotificationKind.Expired, null, runAt),
-            Assert.Single(await repliesSubscriber.ReceivedWhenClosedAsync()));
-        Assert.Empty(await ordersSubscriber.ReceivedWhenClosedAsync());
+        await Assert.That(await Assert.That(await repliesSubscriber.ReceivedWhenClosedAsync()).HasSingleItem()).IsEqualTo(new OutboxNotification(new Id("m1"), replies, OutboxNotificationKind.Expired, null, runAt));
+        await Assert.That(await ordersSubscriber.ReceivedWhenClosedAsync()).IsEmpty();
     }
 }

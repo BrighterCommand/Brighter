@@ -5,13 +5,13 @@ using System.Threading.Tasks;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverRejectedMessageBatchAsyncTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_rejected_message_async_should_not_count_against_the_batch()
     {
         //Arrange
@@ -44,12 +44,10 @@ public class ArchiverRejectedMessageBatchAsyncTests
         }
 
         //Act
-        await Assert.ThrowsAsync<InvalidOperationException>(() => archiver.ArchiveAsync(TimeSpan.FromMinutes(15), context));
+        await Assert.That(() => archiver.ArchiveAsync(TimeSpan.FromMinutes(15), context)).ThrowsExactly<InvalidOperationException>();
 
         //Assert
-        Assert.Equal(new[] { new Id("p1") }, archiveProvider.Accepted.Select(message => message.Id));
-        Assert.Equal(
-            new[] { new Id("o1") },
-            (await outbox.OutstandingMessagesAsync(TimeSpan.Zero, context)).Select(message => message.Id));
+        await Assert.That(archiveProvider.Accepted.Select(message => message.Id)).IsEquivalentTo(new[] { new Id("p1") }, CollectionOrdering.Matching);
+        await Assert.That((await outbox.OutstandingMessagesAsync(TimeSpan.Zero, context)).Select(message => message.Id)).IsEquivalentTo(new[] { new Id("o1") }, CollectionOrdering.Matching);
     }
 }

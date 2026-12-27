@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Transactions;
@@ -7,14 +7,13 @@ using Paramore.Brighter.Core.Tests.Sweeping.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class TrippedTopicSweepNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_sweep_skips_a_tripped_topic_should_raise_nothing()
     {
         //Arrange
@@ -51,7 +50,7 @@ public class TrippedTopicSweepNotificationTests
         notifications.Dispose();
 
         //Assert
-        Assert.Equal(0, producer.SendCount);
-        Assert.Empty(await subscriber.ReceivedWhenClosedAsync());
+        await Assert.That(producer.SendCount).IsEqualTo(0);
+        await Assert.That(await subscriber.ReceivedWhenClosedAsync()).IsEmpty();
     }
 }

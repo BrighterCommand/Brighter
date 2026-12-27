@@ -1,4 +1,4 @@
-﻿#region Licence
+#region Licence
 /* The MIT License (MIT)
 Copyright © 2014 Ian Cooper <ian_hammond_cooper@yahoo.co.uk>
 
@@ -19,9 +19,7 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE. */
-
 #endregion
-
 using System;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -30,10 +28,8 @@ using Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
 using Paramore.Brighter.Core.Tests.MessageDispatch.TestDoubles;
 using Paramore.Brighter.Testing;
 using Paramore.Brighter.ServiceActivator;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor;
-
 public class AsyncMessagePumpUnacceptableMessageTests
 {
     private const string Channel = "MyChannel";
@@ -43,11 +39,9 @@ public class AsyncMessagePumpUnacceptableMessageTests
     private readonly InternalBus _bus;
     private readonly RoutingKey _routingKey = new("MyTopic");
     private readonly FakeTimeProvider _timeProvider = new FakeTimeProvider();
-
     public AsyncMessagePumpUnacceptableMessageTests()
     {
         SpyRequeueCommandProcessor commandProcessor = new();
-            
         _bus = new InternalBus();
             
         _channel = new ChannelAsync(
@@ -59,37 +53,26 @@ public class AsyncMessagePumpUnacceptableMessageTests
             null,
             new SimpleMessageMapperFactoryAsync(_ => new MyEventMessageMapperAsync()));
         messageMapperRegistry.RegisterAsync<MyEvent, MyEventMessageMapperAsync>();
-            
-        _messagePump = new ServiceActivator.Proactor(commandProcessor, (message) => typeof(MyEvent), 
-            messageMapperRegistry, null, new InMemoryRequestContextFactory(), _channel)
+        _messagePump = new ServiceActivator.Proactor(commandProcessor, (message) => typeof(MyEvent), messageMapperRegistry, null, new InMemoryRequestContextFactory(), _channel)
         {
             Channel = _channel, TimeOut = TimeSpan.FromMilliseconds(5000), EmptyChannelDelay = TimeSpan.FromMilliseconds(10), RequeueCount = 3
         };
-
         var myMessage = JsonSerializer.Serialize(new MyEvent());
         var unacceptableMessage = new Message(new MessageHeader(Guid.NewGuid().ToString(), _routingKey, MessageType.MT_UNACCEPTABLE), new MessageBody(myMessage));
-
         _bus.Enqueue(unacceptableMessage);
-            
     }
 
-    [Fact]
+    [Test]
     public async Task When_An_Unacceptable_Message_Is_Recieved()
     {
-        var task = Task.Factory.StartNew(() => _messagePump.Run(), TaskCreationOptions.LongRunning);
+        var task = Task.Factory.StartNew(() => _messagePump.Run(), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         await _drain.WhenDrainedAsync(_routingKey, task);
             
         _timeProvider.Advance(TimeSpan.FromSeconds(2)); //This will trigger requeue of not acked/rejected messages
-
-        var quitMessage = new Message(
-            new MessageHeader(string.Empty, RoutingKey.Empty, MessageType.MT_QUIT), 
-            new MessageBody("")
-        );
+        var quitMessage = new Message(new MessageHeader(string.Empty, RoutingKey.Empty, MessageType.MT_QUIT), new MessageBody(""));
         _channel.Enqueue(quitMessage);
-
         await Task.WhenAll(new[] { task });
-
         //should_acknowledge_the_message
-        Assert.Empty(_bus.Stream(_routingKey));
+        await Assert.That(_bus.Stream(_routingKey)).IsEmpty();
     }
 }

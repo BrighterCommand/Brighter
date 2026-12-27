@@ -10,7 +10,6 @@ using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Observability;
 using Paramore.Brighter.Outbox.Hosting;
 using Polly.Registry;
-using Xunit;
 using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.Sweeping;
@@ -19,7 +18,7 @@ public class TimedOutboxSweeperFailedSweepTests
 {
     private static readonly TimeSpan s_waitForSweep = TimeSpan.FromSeconds(3);
 
-    [Fact]
+    [Test]
     public async Task When_a_sweep_throws_should_sweep_again_on_the_next_tick()
     {
         //Arrange
@@ -57,14 +56,14 @@ public class TimedOutboxSweeperFailedSweepTests
 
         //Act
         await sweeper.StartAsync(CancellationToken.None);
-        Assert.True(firstAttemptFailed.Wait(s_waitForSweep), "The first sweep attempt did not run");
+        await Assert.That(firstAttemptFailed.Wait(s_waitForSweep)).IsTrue().Because("The first sweep attempt did not run");
         timeProvider.Advance(TimeSpan.FromSeconds(1));
         var swept = SpinWait.SpinUntil(() => bus.Stream(routingKey).Any(), s_waitForSweep);
         await sweeper.StopAsync(CancellationToken.None);
         sweeper.Dispose();
 
         //Assert
-        Assert.True(swept, $"The sweeper did not recover from a failed sweep within {s_waitForSweep}");
+        await Assert.That(swept).IsTrue().Because($"The sweeper did not recover from a failed sweep within {s_waitForSweep}");
     }
 
     private static OutboxProducerMediator<Message, CommittableTransaction> CreateMediator(

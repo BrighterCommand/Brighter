@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Transactions;
+using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
 using Paramore.Brighter.Extensions;
@@ -9,7 +10,6 @@ using Paramore.Brighter.Observability;
 using Paramore.Brighter.Scheduler.Events;
 using Paramore.Brighter.Scheduler.Handlers;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CommandProcessors.Scheduler;
 
@@ -71,15 +71,15 @@ public class InMemoryScheduledTimerZeroDelayTests
         PipelineBuilder<FireSchedulerRequest>.ClearPipelineCache();
     }
 
-    [Fact]
-    public void When_scheduling_with_zero_delay_callback_should_not_run_inline_on_caller_thread()
+    [Test]
+    public async Task When_scheduling_with_zero_delay_callback_should_not_run_inline_on_caller_thread()
     {
         var callerThreadId = Environment.CurrentManagedThreadId;
 
         _commandProcessor.Send(TimeSpan.Zero, new MyCommand { Value = "zero-delay" });
 
-        Assert.True(_ran.Wait(TimeSpan.FromSeconds(5)), "Expected scheduled command to run.");
-        Assert.NotEqual(callerThreadId, _handlerThreadId);
+        await Assert.That(_ran.Wait(TimeSpan.FromSeconds(5))).IsTrue().Because("Expected scheduled command to run.");
+        await Assert.That(_handlerThreadId).IsNotEqualTo(callerThreadId);
     }
 
     private sealed class ThreadCapturingCommandHandler(Action<int> onHandle) : RequestHandler<MyCommand>

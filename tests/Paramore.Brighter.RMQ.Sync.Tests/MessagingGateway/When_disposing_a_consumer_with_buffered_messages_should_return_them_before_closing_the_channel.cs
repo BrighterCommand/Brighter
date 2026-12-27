@@ -32,15 +32,15 @@ using System.Threading.Tasks;
 using Paramore.Brighter.MessagingGateway.RMQ.Sync;
 using Paramore.Brighter.RMQ.Sync.Tests.TestDoubles;
 using RabbitMQ.Client;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.RMQ.Sync.Tests.MessagingGateway;
 
-[Trait("Category", "RMQ")]
-[Collection("RMQ")]
+[Property("Category", "RMQ")]
+[NotInParallel("RMQ")]
 public class RmqDisposeBufferedConsumerTests
 {
-    [Fact]
+    [Test]
     public async Task When_disposing_a_consumer_with_buffered_messages_should_return_them_before_closing_the_channel()
     {
         //Arrange
@@ -72,7 +72,7 @@ public class RmqDisposeBufferedConsumerTests
             consumer.Dispose();
 
             //Assert
-            Assert.Equal([nameof(IModel.BasicNack), nameof(IModel.BasicNack), nameof(IModel.BasicNack), nameof(IModel.Abort)], operations);
+            await Assert.That(operations).IsEquivalentTo([nameof(IModel.BasicNack), nameof(IModel.BasicNack), nameof(IModel.BasicNack), nameof(IModel.Abort)], CollectionOrdering.Matching);
             await WaitForReadyMessages(adminChannel, queueName, 3);
         }
         finally
@@ -92,6 +92,6 @@ public class RmqDisposeBufferedConsumerTests
             await Task.Delay(50);
         }
 
-        Assert.Equal(expected, channel.QueueDeclarePassive(queueName.Value).MessageCount);
+        await Assert.That(channel.QueueDeclarePassive(queueName.Value).MessageCount).IsEqualTo(expected);
     }
 }

@@ -8,11 +8,12 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
 using Paramore.Brighter.Core.Tests.Observability.StaleMessages;
 using Paramore.Brighter.Core.Tests.Observability.StaleMessages.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
-[Collection(StaleMessageLoggingCollection.Name)]
+[NotInParallel]
+[ClassDataSource<StaleMessageLoggingFixture>(Shared = SharedType.PerTestSession)]
 public class ArchiverUnattachedRegistryDropWarningTests
 {
     private static readonly string ChannelCategory = typeof(OutboxNotificationChannel).FullName!;
@@ -23,7 +24,7 @@ public class ArchiverUnattachedRegistryDropWarningTests
         _logs = fixture.Logs;
     }
 
-    [Fact]
+    [Test]
     public async Task When_an_unattached_registry_drops_expired_notifications_should_still_warn()
     {
         //Arrange
@@ -61,8 +62,6 @@ public class ArchiverUnattachedRegistryDropWarningTests
         var warnings = _logs.Entries
             .Where(entry => entry.Category == ChannelCategory && entry.LogLevel == LogLevel.Warning)
             .Select(entry => entry.Message);
-        Assert.Equal(
-            ["Outbox notification channel for topic 'orders' and type '' is full; notifications dropped so far: 1"],
-            warnings);
+        await Assert.That(warnings).IsEquivalentTo(["Outbox notification channel for topic 'orders' and type '' is full; notifications dropped so far: 1"], CollectionOrdering.Matching);
     }
 }

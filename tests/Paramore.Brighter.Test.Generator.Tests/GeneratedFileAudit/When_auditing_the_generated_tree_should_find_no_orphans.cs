@@ -24,7 +24,6 @@ THE SOFTWARE. */
 #endregion
 
 using System.Linq;
-using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.GeneratedFileAudit;
 
@@ -32,11 +31,11 @@ namespace Paramore.Brighter.Test.Generator.Tests.GeneratedFileAudit;
 /// Every file under a <c>Generated/</c> directory is one the configuration asks for; the generator
 /// never removes a file, so stale output still compiles and runs. See <see cref="GeneratedTreeAudit.Orphans"/>.
 /// </summary>
-[Collection(RepositoryTreeAuditCollection.NAME)]
+[ClassDataSource<RepositoryTreeAudit>(Shared = SharedType.PerAssembly)]
 public class GeneratedTreeOrphanAuditTests(RepositoryTreeAudit repository)
 {
-    [Fact]
-    public void When_auditing_the_generated_tree_should_find_no_orphans()
+    [Test]
+    public async Task When_auditing_the_generated_tree_should_find_no_orphans()
     {
         // Arrange
         var audit = repository.Audit;
@@ -45,10 +44,9 @@ public class GeneratedTreeOrphanAuditTests(RepositoryTreeAudit repository)
         var orphans = audit.Orphans;
 
         // Assert
-        Assert.NotEmpty(audit.Expected);
+        await Assert.That(audit.Expected).IsNotEmpty();
 
-        Assert.True(orphans.Count == 0,
-            "File(s) under a Generated/ directory that the current configuration would not " +
+        await Assert.That(orphans.Count == 0).IsTrue().Because("File(s) under a Generated/ directory that the current configuration would not " +
             "produce. The generator never deletes, so these have to go by hand - confirm the " +
             "configuration is right first, because an orphan says configuration and tree " +
             "disagree, not which of them is wrong:\n" +

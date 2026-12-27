@@ -27,7 +27,6 @@ using System.Text;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
-using Xunit;
 using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
@@ -36,8 +35,8 @@ public class A256GcmTamperedBodyTests
 {
     private const int NONCE_SIZE = 12;
 
-    [Fact]
-    public void When_an_A256GCM_body_has_been_tampered_with_should_fail_to_decrypt()
+    [Test]
+    public async Task When_an_A256GCM_body_has_been_tampered_with_should_fail_to_decrypt()
     {
         //Arrange
         var message = new Message(
@@ -56,9 +55,9 @@ public class A256GcmTamperedBodyTests
         encrypted.Body = new MessageBody(tamperedBody, encrypted.Body.ContentType, CharacterEncoding.Raw);
 
         //Act
-        var exception = Record.Exception(() => transformer.Unwrap(encrypted));
+        var exception = TestExceptionRecorder.Capture(() => transformer.Unwrap(encrypted));
 
         //Assert
-        Assert.IsAssignableFrom<CryptographicException>(exception);
+        await Assert.That(exception).IsAssignableTo<CryptographicException>();
     }
 }

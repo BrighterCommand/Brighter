@@ -1,11 +1,10 @@
 using System;
 using System.Threading;
-using Xunit;
-
+using System.Threading.Tasks;
 namespace Paramore.Brighter.Core.Tests.Sweeping.TestDoubles;
 
 /// <summary>
-/// Caps the thread pool at its minimum size and parks every worker on a gate, so that no pool thread
+/// Caps the thread pool at one worker per processor and parks every worker on a gate, so that no pool thread
 /// is free to run anything — not even a <see cref="Timer"/> callback — until <see cref="Dispose"/>.
 /// Process-wide: only use from a test in <see cref="ThreadPoolStarvationCollection"/>.
 /// </summary>
@@ -17,16 +16,21 @@ public sealed class StarvedThreadPool : IDisposable
 
     private readonly ManualResetEventSlim _gate = new(false);
     private readonly CountdownEvent _blockersFinished = new(1);
+    private readonly int _minWorkers;
+    private readonly int _minCompletionPorts;
     private readonly int _maxWorkers;
     private readonly int _maxCompletionPorts;
 
     public StarvedThreadPool()
     {
+        ThreadPool.GetMinThreads(out _minWorkers, out _minCompletionPorts);
         ThreadPool.GetMaxThreads(out _maxWorkers, out _maxCompletionPorts);
         try
         {
-            Assert.True(ThreadPool.SetMaxThreads(Environment.ProcessorCount, _maxCompletionPorts), "Could not cap the thread pool");
-            Assert.True(BlockEveryWorker(), "Could not block every thread-pool worker");
+            // The cap cannot be set below the minimum, so lower that first
+            if (!ThreadPool.SetMinThreads(Math.Min(_minWorkers, Environment.ProcessorCount), _minCompletionPorts)) throw new InvalidOperationException("Could not lower the thread pool's minimum");
+            if (!ThreadPool.SetMaxThreads(Environment.ProcessorCount, _maxCompletionPorts)) throw new InvalidOperationException("Could not cap the thread pool");
+            if (!BlockEveryWorker()) throw new InvalidOperationException("Could not block every thread-pool worker");
         }
         catch
         {
@@ -40,6 +44,7 @@ public sealed class StarvedThreadPool : IDisposable
     {
         _gate.Set();
         ThreadPool.SetMaxThreads(_maxWorkers, _maxCompletionPorts);
+        ThreadPool.SetMinThreads(_minWorkers, _minCompletionPorts);
         _blockersFinished.Signal();
         _blockersFinished.Wait(s_drainTimeout);
         _blockersFinished.Dispose();

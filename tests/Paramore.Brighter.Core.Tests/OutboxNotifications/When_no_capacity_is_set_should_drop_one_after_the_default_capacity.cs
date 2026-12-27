@@ -1,19 +1,18 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class DefaultCapacityNotificationTests
 {
-    [Fact]
-    public void When_no_capacity_is_set_should_drop_one_after_the_default_capacity()
+    [Test]
+    public async Task When_no_capacity_is_set_should_drop_one_after_the_default_capacity()
     {
         //Arrange
         var timeProvider = new FakeTimeProvider(new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero));
@@ -43,6 +42,6 @@ public class DefaultCapacityNotificationTests
         }
 
         //Assert
-        Assert.Equal(1, notifications.LookupBy(orders).DroppedCount);
+        await Assert.That(notifications.LookupBy(orders).DroppedCount).IsEqualTo(1);
     }
 }

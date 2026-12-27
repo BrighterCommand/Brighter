@@ -30,12 +30,11 @@ THE SOFTWARE. */
 using System;
 using System.Threading.Tasks;
 using Paramore.Brighter.Base.Test.Outbox;
-using Xunit;
 
 namespace Paramore.Brighter.Gcp.Tests.Outbox.Firestore.TopicCounting;
 
-[Trait("Category", "Firestore")]
-[Collection("FirestoreOutbox")]
+[Property("Category", "Firestore")]
+[NotInParallel("FirestoreOutbox")]
 public class TopicCountingOutboxTests : TopicCountingOutboxBaseTests<Paramore.Brighter.Firestore.FirestoreTransaction>
 {
     private readonly FirestoreOutboxProvider _outboxProvider = new();

@@ -25,14 +25,13 @@ THE SOFTWARE. */
 using Microsoft.Extensions.DependencyInjection;
 using Paramore.Brighter.Extensions.AspNetCore.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Paramore.Brighter.Extensions.AspNetCore.Tests.OutboxNotifications;
 
 public class OutboxNotificationsHelperOtherImplementationTests
 {
-    [Fact]
-    public void When_another_registry_implementation_is_registered_should_make_the_helper_throw()
+    [Test]
+    public async Task When_another_registry_implementation_is_registered_should_make_the_helper_throw()
     {
         //Arrange
         var services = new ServiceCollection();
@@ -40,10 +39,9 @@ public class OutboxNotificationsHelperOtherImplementationTests
         using var provider = services.BuildServiceProvider();
 
         //Act
-        var exception = Assert.Throws<ConfigurationException>(
-            () => ServiceCollectionExtensions.OutboxNotifications(provider));
+        var exception = await Assert.That(() => ServiceCollectionExtensions.OutboxNotifications(provider)).ThrowsExactly<ConfigurationException>();
 
         //Assert
-        Assert.Contains(nameof(ApplicationOutboxNotificationRegistry), exception.Message);
+        await Assert.That(exception.Message).Contains(nameof(ApplicationOutboxNotificationRegistry));
     }
 }

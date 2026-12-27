@@ -37,10 +37,11 @@ using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Paramore.Brighter.Observability;
 using Serilog.Events;
 using Serilog.Sinks.TestCorrelator;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
+[NotInParallel]
 public class WriteOverEndedRowTests
 {
     private static readonly DateTimeOffset s_start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
@@ -74,7 +75,7 @@ public class WriteOverEndedRowTests
         public void Dispose() => _provider.Dispose();
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_later_write_lands_over_an_ended_unmarked_row_should_announce_reset_then_trip()
     {
         using (TestCorrelator.CreateContext())
@@ -93,22 +94,20 @@ public class WriteOverEndedRowTests
             await batch.WriteAsync();
 
             // Assert
-            Assert.Equal(
-                [
+            await Assert.That(recorder.SpanNames()).IsEquivalentTo([
                     $"{_orders} {CircuitBreakerSpanOperation.Reset.ToSpanName()}",
                     $"{_orders} {CircuitBreakerSpanOperation.Trip.ToSpanName()}"
-                ],
-                recorder.SpanNames());
+                ], CollectionOrdering.Matching);
             var messages = TestCorrelator.GetLogEventsFromCurrentContext().Select(e => e.MessageTemplate.Text).ToList();
-            Assert.Equal(2, messages.Count);
-            Assert.StartsWith("Circuit breaker reset for topic {Topic}", messages[0]);
-            Assert.StartsWith("Circuit breaker tripped for topic {Topic}", messages[1]);
-            Assert.Equal([_orders], writer.TrippedTopics);
-            Assert.Empty(bystander.TrippedTopics);
+            await Assert.That(messages.Count).IsEqualTo(2);
+            await Assert.That(messages[0]).StartsWith("Circuit breaker reset for topic {Topic}");
+            await Assert.That(messages[1]).StartsWith("Circuit breaker tripped for topic {Topic}");
+            await Assert.That(writer.TrippedTopics).IsEquivalentTo([_orders], CollectionOrdering.Matching);
+            await Assert.That(bystander.TrippedTopics).IsEmpty();
         }
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_write_leaves_the_row_ended_should_announce_nothing_and_drop_the_topic_from_the_view()
     {
         using (TestCorrelator.CreateContext())
@@ -127,13 +126,13 @@ public class WriteOverEndedRowTests
             await batch.WriteAsync();
 
             // Assert
-            Assert.Empty(recorder.SpanNames());
-            Assert.Empty(TestCorrelator.GetLogEventsFromCurrentContext());
-            Assert.Empty(breaker.TrippedTopics);
+            await Assert.That(recorder.SpanNames()).IsEmpty();
+            await Assert.That(TestCorrelator.GetLogEventsFromCurrentContext()).IsEmpty();
+            await Assert.That(breaker.TrippedTopics).IsEmpty();
         }
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_stored_stamp_has_already_run_out_should_drop_the_topic_and_announce_nothing()
     {
         using (TestCorrelator.CreateContext())
@@ -152,9 +151,9 @@ public class WriteOverEndedRowTests
             await batch.WriteAsync();
 
             // Assert
-            Assert.Empty(recorder.SpanNames());
-            Assert.Empty(TestCorrelator.GetLogEventsFromCurrentContext());
-            Assert.Empty(breaker.TrippedTopics);
+            await Assert.That(recorder.SpanNames()).IsEmpty();
+            await Assert.That(TestCorrelator.GetLogEventsFromCurrentContext()).IsEmpty();
+            await Assert.That(breaker.TrippedTopics).IsEmpty();
         }
     }
 }

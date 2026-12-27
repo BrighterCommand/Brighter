@@ -1,17 +1,16 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.InMemory.Tests.Data;
 using Paramore.Brighter.InMemory.Tests.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.InMemory.Tests.Inbox
 {
-    [Trait("Category", "InMemory")]
+    [Category("InMemory")]
     public class InboxEntryTimeToLiveTests
     {
-        [Fact]
+        [Test]
         public async Task When_expiring_a_cache_entry_no_longer_there()
         {
             //Arrange
@@ -36,14 +35,14 @@ namespace Paramore.Brighter.InMemory.Tests.Inbox
             try
             {
                 inbox.ClearExpiredMessages();
-                Assert.True(inbox.ExpiryEntered.Wait(TimeSpan.FromSeconds(5)), "Expiry scan should have started");
+                await Assert.That(inbox.ExpiryEntered.Wait(TimeSpan.FromSeconds(5))).IsTrue().Because("Expiry scan should have started");
 
                 //Act - the entry is read before the background sweep removes it
 
                 var foundCommand = inbox.Get<SimpleCommand>(command.Id, contextKey, null);
 
                 //Assert - the entry is still present until the sweep completes
-                Assert.NotNull(foundCommand);
+                await Assert.That(foundCommand).IsNotNull();
             }
             finally
             {
@@ -58,15 +57,15 @@ namespace Paramore.Brighter.InMemory.Tests.Inbox
             }
 
             var afterExpiryExists = await inbox.ExistsAsync<SimpleCommand>(command.Id, contextKey, null);
-            Assert.False(afterExpiryExists);
+            await Assert.That(afterExpiryExists).IsFalse();
         }
 
-        [Fact]
+        [Test]
         public async Task When_expiring_some_but_not_all()
         {
             //Arrange
             const string contextKey = "Inbox_Cache_Expiry_Tests";
-            
+
             var timeProvider = new FakeTimeProvider();
             var inbox = new InMemoryInbox(timeProvider)
             {
@@ -76,12 +75,12 @@ namespace Paramore.Brighter.InMemory.Tests.Inbox
             };
 
             //Act
-            var earlyCommands = new[] {new SimpleCommand(), new SimpleCommand(), new SimpleCommand()};            
+            var earlyCommands = new[] {new SimpleCommand(), new SimpleCommand(), new SimpleCommand()};
             foreach (var command in earlyCommands)
             {
                 await inbox.AddAsync(command, contextKey, null);
             }
-            
+
             //expire these and allow another expiration to run
             timeProvider.Advance(TimeSpan.FromSeconds(5));
 
@@ -101,9 +100,9 @@ namespace Paramore.Brighter.InMemory.Tests.Inbox
             {
                 await inbox.AddAsync(command, contextKey, null);
             }
-            
+
             //Assert
-            Assert.Equal(3, inbox.EntryCount);
+            await Assert.That(inbox.EntryCount).IsEqualTo(3);
 
         }
     }

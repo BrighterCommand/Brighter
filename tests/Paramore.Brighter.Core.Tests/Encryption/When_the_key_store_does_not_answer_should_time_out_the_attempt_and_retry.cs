@@ -28,13 +28,13 @@ using System.Threading.Tasks;
 using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 using Paramore.Brighter.Core.Tests.TestDoubles;
 using Paramore.Brighter.Transforms.Transformers;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
 
 public class HungKeyStoreTests
 {
-    [Fact]
+    [Test]
     public async Task When_the_key_store_does_not_answer_should_time_out_the_attempt_and_retry()
     {
         //Arrange
@@ -53,8 +53,8 @@ public class HungKeyStoreTests
         var decrypted = await unwrapping.WaitAsync(TimeSpan.FromSeconds(5));
 
         //Assert
-        Assert.Equal(plaintext, decrypted.Body.Memory.ToArray());
-        Assert.Equal(2, keyStore.UnwrapDataKeyCalls);
+        await Assert.That(decrypted.Body.Memory.ToArray()).IsEquivalentTo(plaintext, CollectionOrdering.Matching);
+        await Assert.That(keyStore.UnwrapDataKeyCalls).IsEqualTo(2);
     }
 
     private static Message CreateMessage(byte[] plaintext) => new(

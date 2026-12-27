@@ -29,7 +29,6 @@ using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Observability;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
 
@@ -39,7 +38,7 @@ public class EncryptAttributeRoundTripTests
     private readonly ResiliencePipelineRegistry<string> _registry = DefaultResiliencePipelines.SkippingRetryDelays();
     private readonly Publication _publication = new() { Topic = new RoutingKey("encryption-attributes"), RequestType = typeof(MyEncryptedCommand) };
 
-    [Fact]
+    [Test]
     public async Task When_a_mapper_uses_encrypt_and_decrypt_attributes_should_round_trip_the_request()
     {
         //Arrange
@@ -75,12 +74,12 @@ public class EncryptAttributeRoundTripTests
         var requestAsync = await unwrapPipelineAsync.UnwrapAsync(messageAsync, new RequestContext());
 
         //Assert
-        Assert.Equal(new ContentType("application/octet-stream"), wrappedContentType);
-        Assert.Equal(command.Id, request.Id);
-        Assert.Equal(command.Name, request.Name);
+        await Assert.That(wrappedContentType).IsEqualTo(new ContentType("application/octet-stream"));
+        await Assert.That(request.Id).IsEqualTo(command.Id);
+        await Assert.That(request.Name).IsEqualTo(command.Name);
 
-        Assert.Equal(new ContentType("application/octet-stream"), wrappedContentTypeAsync);
-        Assert.Equal(command.Id, requestAsync.Id);
-        Assert.Equal(command.Name, requestAsync.Name);
+        await Assert.That(wrappedContentTypeAsync).IsEqualTo(new ContentType("application/octet-stream"));
+        await Assert.That(requestAsync.Id).IsEqualTo(command.Id);
+        await Assert.That(requestAsync.Name).IsEqualTo(command.Name);
     }
 }

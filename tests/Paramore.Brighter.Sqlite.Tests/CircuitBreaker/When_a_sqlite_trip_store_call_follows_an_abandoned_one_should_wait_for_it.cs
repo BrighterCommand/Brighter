@@ -30,12 +30,12 @@ using Microsoft.Data.Sqlite;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Outbox.Sqlite;
 using Paramore.Brighter.Sqlite;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Sqlite.Tests.CircuitBreaker;
 
-[Trait("Category", "Sqlite")]
-public class SqliteTrippedTopicStoreAbandonedCallTests : IAsyncLifetime
+[Property("Category", "Sqlite")]
+public class SqliteTrippedTopicStoreAbandonedCallTests
 {
     private static readonly TimeSpan s_cancelAfter = TimeSpan.FromMilliseconds(200);
     private static readonly TimeSpan s_settle = TimeSpan.FromMilliseconds(500);
@@ -54,12 +54,14 @@ public class SqliteTrippedTopicStoreAbandonedCallTests : IAsyncLifetime
             new RelationalDatabaseConfiguration($"Data Source={_databasePath};Pooling=False"));
     }
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync()
     {
         await using var connection = await _connectionProvider.GetConnectionAsync(CancellationToken.None);
         await ExecuteAsync(connection, SqliteTrippedTopicStore.GetDDL(_tableName));
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         if (_holder != null)
@@ -71,7 +73,7 @@ public class SqliteTrippedTopicStoreAbandonedCallTests : IAsyncLifetime
         File.Delete(_databasePath);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_sqlite_trip_store_call_follows_an_abandoned_one_should_wait_for_it()
     {
         // Arrange
@@ -81,7 +83,7 @@ public class SqliteTrippedTopicStoreAbandonedCallTests : IAsyncLifetime
         await ExecuteAsync(_holder, "BEGIN IMMEDIATE");
         using var cancelTheWrite = new CancellationTokenSource(s_cancelAfter);
         var abandonedWrite = store.WriteAsync([new TopicTrip(topic, s_stamp)], cancelTheWrite.Token);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => abandonedWrite);
+        await Assert.That(() => abandonedWrite).Throws<OperationCanceledException>();
         using var neverCancelled = new CancellationTokenSource();
 
         // Act
@@ -92,8 +94,8 @@ public class SqliteTrippedTopicStoreAbandonedCallTests : IAsyncLifetime
         var live = await read;
 
         // Assert
-        Assert.False(completedWhileTheLockWasHeld, "the read should wait for the abandoned write to finish");
-        Assert.Equal([new TopicTrip(topic, s_stamp)], live);
+        await Assert.That(completedWhileTheLockWasHeld).IsFalse().Because("the read should wait for the abandoned write to finish");
+        await Assert.That(live).IsEquivalentTo([new TopicTrip(topic, s_stamp)], CollectionOrdering.Matching);
     }
 
     private static async Task ExecuteAsync(DbConnection connection, string sql)

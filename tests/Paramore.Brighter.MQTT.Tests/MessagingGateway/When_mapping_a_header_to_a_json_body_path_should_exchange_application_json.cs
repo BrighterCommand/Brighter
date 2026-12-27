@@ -33,20 +33,19 @@ using System.Text;
 using MQTTnet;
 using Paramore.Brighter.MQTT.Tests.MessagingGateway.Helpers.Server;
 using Paramore.Brighter.MessagingGateway.MQTT;
-using Xunit;
 
 namespace Paramore.Brighter.MQTT.Tests.MessagingGateway;
 
-[Trait("Category", "MQTT")]
+[Property("Category", "MQTT")]
 public class MqttDeclarativeWireMappingTests
 {
-    [Theory]
-    [InlineData("mapped")]
-    [InlineData("foreign")]
-    [InlineData("legacy")]
-    [InlineData("legacy-text")]
-    [InlineData("bag")]
-    [InlineData("foreign-id")]
+    [Test]
+    [Arguments("mapped")]
+    [Arguments("foreign")]
+    [Arguments("legacy")]
+    [Arguments("legacy-text")]
+    [Arguments("bag")]
+    [Arguments("foreign-id")]
     public async Task When_mapping_a_header_to_a_json_body_path_should_exchange_application_json(string input)
     {
         //Arrange
@@ -88,31 +87,31 @@ public class MqttDeclarativeWireMappingTests
         {
             //Act
             await producer.SendAsync(message);
-            var received = Assert.Single(await channel.ReceiveAsync(TimeSpan.FromSeconds(4)));
+            var received = await Assert.That(await channel.ReceiveAsync(TimeSpan.FromSeconds(4))).HasSingleItem();
 
             //Assert
-            Assert.Equal(correlationId, received.Header.CorrelationId);
-            Assert.Equal(topic, received.Header.Topic);
+            await Assert.That(received.Header.CorrelationId).IsEqualTo(correlationId);
+            await Assert.That(received.Header.Topic).IsEqualTo(topic);
             if (input == "foreign-id")
-                Assert.Equal("partner-42", received.Id.Value);
+                await Assert.That(received.Id.Value).IsEqualTo("partner-42");
             else if (input == "foreign")
-                Assert.False(Id.IsNullOrEmpty(received.Id));
+                await Assert.That(Id.IsNullOrEmpty(received.Id)).IsFalse();
             else
-                Assert.Equal(id, received.Id);
+                await Assert.That(received.Id).IsEqualTo(id);
 
             if (input == "bag")
-                Assert.Contains("order-reference", emitted);
+                await Assert.That(emitted).Contains("order-reference");
             else if (!input.StartsWith("legacy", StringComparison.Ordinal))
             {
                 var payload = JsonNode.Parse(emitted!)!;
-                Assert.Equal(correlationId.Value, (string?)payload["metadata"]!["order"]);
-                Assert.Equal("A42", (string?)payload["sku"]);
+                await Assert.That((string?)payload["metadata"]!["order"]).IsEqualTo(correlationId.Value);
+                await Assert.That((string?)payload["sku"]).IsEqualTo("A42");
             }
 
-            Assert.True(await channel.RequeueAsync(received, TimeSpan.Zero));
-            var retried = Assert.Single(await channel.ReceiveAsync(TimeSpan.FromSeconds(4)));
-            Assert.Equal(received.Id, retried.Id);
-            Assert.Equal(correlationId, retried.Header.CorrelationId);
+            await Assert.That(await channel.RequeueAsync(received, TimeSpan.Zero)).IsTrue();
+            var retried = await Assert.That(await channel.ReceiveAsync(TimeSpan.FromSeconds(4))).HasSingleItem();
+            await Assert.That(retried.Id).IsEqualTo(received.Id);
+            await Assert.That(retried.Header.CorrelationId).IsEqualTo(correlationId);
             await channel.AcknowledgeAsync(retried);
         }
         finally

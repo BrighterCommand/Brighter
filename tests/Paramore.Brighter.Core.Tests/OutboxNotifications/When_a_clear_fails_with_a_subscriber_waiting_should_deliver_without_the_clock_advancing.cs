@@ -5,13 +5,12 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class UnadvancedClockNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_clear_fails_with_a_subscriber_waiting_should_deliver_without_the_clock_advancing()
     {
         //Arrange
@@ -47,11 +46,11 @@ public class UnadvancedClockNotificationTests
 
         //Act
         var clear = Task.Run(() => mediator.ClearOutboxAsync([m1], context));
-        var timeout = await Record.ExceptionAsync(() => Task.WhenAll(clear, waitingRead).WaitAsync(TimeSpan.FromSeconds(5)));
+        var timeout = await TestExceptionRecorder.CaptureAsync(() => Task.WhenAll(clear, waitingRead).WaitAsync(TimeSpan.FromSeconds(5)));
 
         //Assert
-        Assert.Null(timeout);
-        Assert.True(await waitingRead);
-        Assert.Equal(m1, stream.Current.MessageId);
+        await Assert.That(timeout).IsNull();
+        await Assert.That(await waitingRead).IsTrue();
+        await Assert.That(stream.Current.MessageId).IsEqualTo(m1);
     }
 }

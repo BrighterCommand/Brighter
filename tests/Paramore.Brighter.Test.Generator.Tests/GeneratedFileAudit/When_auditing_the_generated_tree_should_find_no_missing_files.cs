@@ -24,7 +24,6 @@ THE SOFTWARE. */
 #endregion
 
 using System.Linq;
-using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.GeneratedFileAudit;
 
@@ -32,11 +31,11 @@ namespace Paramore.Brighter.Test.Generator.Tests.GeneratedFileAudit;
 /// Every file the configuration asks for is in the tree; an absent test raises no alarm of its own.
 /// See <see cref="GeneratedTreeAudit.Missing"/>.
 /// </summary>
-[Collection(RepositoryTreeAuditCollection.NAME)]
+[ClassDataSource<RepositoryTreeAudit>(Shared = SharedType.PerAssembly)]
 public class GeneratedTreeMissingFileAuditTests(RepositoryTreeAudit repository)
 {
-    [Fact]
-    public void When_auditing_the_generated_tree_should_find_no_missing_files()
+    [Test]
+    public async Task When_auditing_the_generated_tree_should_find_no_missing_files()
     {
         // Arrange
         var audit = repository.Audit;
@@ -45,10 +44,9 @@ public class GeneratedTreeMissingFileAuditTests(RepositoryTreeAudit repository)
         var missing = audit.Missing;
 
         // Assert
-        Assert.NotEmpty(audit.OnDisk);
+        await Assert.That(audit.OnDisk).IsNotEmpty();
 
-        Assert.True(missing.Count == 0,
-            "File(s) the current configuration would produce that are absent from the tree. " +
+        await Assert.That(missing.Count == 0).IsTrue().Because("File(s) the current configuration would produce that are absent from the tree. " +
             "Run ./generate-test.sh and commit the result:\n" +
             string.Join("\n", missing.Select(file => $"  {file}")));
     }
