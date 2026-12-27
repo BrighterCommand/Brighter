@@ -49,17 +49,19 @@ public class TrippedTopicSignalsLockCollisionGapTests
 {
     private const string InvestigateCheck = "brighter-outbox-sweeper-investigate";
     private const string TrippedTopicsGauge = "paramore.brighter.outbox_sweeper.tripped_topics";
+    private static readonly TimeSpan Guard = TimeSpan.FromSeconds(10);
 
     [Fact]
     public async Task When_an_active_sweepers_next_sweep_collides_on_the_lock_should_drop_and_restore_tripped_topics()
     {
         //Arrange
         var timeProvider = new FakeTimeProvider();
+        var countingTimeProvider = new TimerCountingTimeProvider(timeProvider);
         var mediator = new SwitchableOutboxProducerMediator();
         var switchableLock = new SwitchableDistributedLock();
         var breaker = new InMemoryOutboxCircuitBreaker();
         breaker.TripTopic(new RoutingKey("orders"));
-        var services = SweeperContainer.Create(switchableLock, timeProvider, useOutboxSweeper: true,
+        var services = SweeperContainer.Create(switchableLock, countingTimeProvider, useOutboxSweeper: true,
             configureSweeper: options => options.TimerInterval = 10);
         services.AddSingleton<IAmAnOutboxProducerMediator>(mediator);
         services.AddSingleton<IAmAnOutboxCircuitBreaker>(breaker);
@@ -79,11 +81,13 @@ public class TrippedTopicSignalsLockCollisionGapTests
             //Act
             await sweeper.StartAsync(CancellationToken.None);
             var firstCompleted = WaitForSweep(state, mediator, 1, SweepOutcome.Completed);
+            var firstParked = countingTimeProvider.WaitForTimers(1, Guard);
             var beforeCollision = await Observe(healthChecks, trippedTopics, timeProvider);
 
             switchableLock.MakeUnavailable();
             timeProvider.Advance(TimeSpan.FromSeconds(5));
             var collided = WaitForSweep(state, mediator, 1, SweepOutcome.LockUnavailable);
+            var secondParked = countingTimeProvider.WaitForTimers(2, Guard);
             var duringCollision = await Observe(healthChecks, trippedTopics, timeProvider);
 
             switchableLock.Grant();
@@ -93,6 +97,7 @@ public class TrippedTopicSignalsLockCollisionGapTests
 
             //Assert
             Assert.True(firstCompleted && collided && thirdCompleted, "The sweeps did not all end");
+            Assert.True(firstParked && secondParked, "The sweeper did not park between sweeps");
             AssertTripped(beforeCollision);
             AssertTripped(afterCollision);
             Assert.Equal(HealthStatus.Healthy, duringCollision.Report.Status);

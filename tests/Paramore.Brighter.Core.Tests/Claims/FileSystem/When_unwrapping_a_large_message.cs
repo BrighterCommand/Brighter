@@ -27,8 +27,8 @@ public class LargeMessagePayloadUnwrapTests : IDisposable
 
         mapperRegistry.Register<MyLargeCommand, MyLargeCommandMessageMapper>();
 
-        _bucketName = $"brightertestbucket-{Guid.NewGuid()}";
-        _luggageStore = new FileSystemStorageProvider(new FileSystemOptions($"./{_bucketName}"));
+        _bucketName = Path.Combine(Path.GetTempPath(), $"brightertestbucket-{Guid.NewGuid()}");
+        _luggageStore = new FileSystemStorageProvider(new FileSystemOptions(_bucketName));
             
         _luggageStore.EnsureStoreExists();
 
@@ -83,6 +83,7 @@ public class LargeMessagePayloadUnwrapTests : IDisposable
     public void Dispose()
     {
         //The bucket should be empty, allowing us to delete it
-        Directory.Delete($"./{_bucketName}", true);
+        if (Directory.Exists(_bucketName))
+            Directory.Delete(_bucketName, true);
     }
 }
