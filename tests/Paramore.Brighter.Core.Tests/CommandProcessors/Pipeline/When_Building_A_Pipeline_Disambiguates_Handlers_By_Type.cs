@@ -1,4 +1,8 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
@@ -92,9 +96,11 @@ namespace Paramore.Brighter.Core.Tests.CommandProcessors.Pipeline
         }
 
         [Test]
-        public async Task When_a_single_handler_is_built_twice_should_produce_the_same_pipeline()
+        public async Task When_a_single_handler_is_built_twice_should_leave_one_cache_entry_keyed_by_its_runtime_type()
         {
-            // Arrange
+            // Arrange — the cache is per request type, and only this test uses this request type
+            PipelineBuilder<Reuse.ReuseCommand>.ClearPipelineCache();
+
             var registry = new SubscriberRegistry();
             registry.Register<Reuse.ReuseCommand, Reuse.ReuseHandler>();
 
@@ -114,6 +120,11 @@ namespace Paramore.Brighter.Core.Tests.CommandProcessors.Pipeline
                 TracePipeline(builder.Build(new Reuse.ReuseCommand(), new RequestContext()).First()).ToString();
 
             // Assert
+            IReadOnlyCollection<Type> preKeys = GetMementoKeys<Reuse.ReuseCommand>("s_preAttributesMemento");
+            IReadOnlyCollection<Type> postKeys = GetMementoKeys<Reuse.ReuseCommand>("s_postAttributesMemento");
+
+            await Assert.That(preKeys).IsEquivalentTo(new[] { typeof(Reuse.ReuseHandler) });
+            await Assert.That(postKeys).IsEquivalentTo(new[] { typeof(Reuse.ReuseHandler) });
             await Assert.That(secondTrace).IsEqualTo(firstTrace);
         }
 
@@ -186,6 +197,17 @@ namespace Paramore.Brighter.Core.Tests.CommandProcessors.Pipeline
             return pipelineTracer;
         }
 
+        private static IReadOnlyCollection<Type> GetMementoKeys<TRequest>(string fieldName)
+            where TRequest : class, IRequest
+        {
+            FieldInfo field = typeof(PipelineBuilder<TRequest>).GetField(
+                fieldName,
+                BindingFlags.Static | BindingFlags.NonPublic)
+                ?? throw new InvalidOperationException($"{fieldName} was not found");
+
+            var cache = (IDictionary)field.GetValue(null)!;
+            return cache.Keys.Cast<Type>().ToList();
+        }
     }
 }
 

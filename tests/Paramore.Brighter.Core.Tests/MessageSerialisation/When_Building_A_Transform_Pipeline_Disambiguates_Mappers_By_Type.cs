@@ -1,4 +1,8 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
 using A = Paramore.Brighter.Core.Tests.MessageSerialisation.TransformTypeKeyed.A;
 using B = Paramore.Brighter.Core.Tests.MessageSerialisation.TransformTypeKeyed.B;
 using Reuse = Paramore.Brighter.Core.Tests.MessageSerialisation.TransformTypeKeyed.Reuse;
@@ -78,9 +82,12 @@ namespace Paramore.Brighter.Core.Tests.MessageSerialisation
         }
 
         [Test]
-        public async Task When_a_single_mapper_is_built_twice_should_produce_the_same_transform_pipelines()
+        [NotInParallel]
+        public async Task When_a_single_mapper_is_built_twice_should_leave_one_entry_per_transform_cache_keyed_by_its_runtime_type()
         {
-            // Arrange
+            // Arrange — the caches are process-global and other tests fill and clear them, so this test runs alone
+            TransformPipelineBuilder.ClearPipelineCache();
+
             var registry = new MessageMapperRegistry(
                 new SimpleMessageMapperFactory(_ => new Reuse.ReuseMapper()),
                 null);
@@ -96,6 +103,11 @@ namespace Paramore.Brighter.Core.Tests.MessageSerialisation
             string secondUnwrap = Trace(builder.BuildUnwrapPipeline<Reuse.ReuseCommand>()).ToString();
 
             // Assert
+            IReadOnlyCollection<Type> wrapKeys = GetMementoKeys("s_wrapTransformsMemento");
+            IReadOnlyCollection<Type> unwrapKeys = GetMementoKeys("s_unWrapTransformsMemento");
+
+            await Assert.That(wrapKeys).IsEquivalentTo(new[] { typeof(Reuse.ReuseMapper) });
+            await Assert.That(unwrapKeys).IsEquivalentTo(new[] { typeof(Reuse.ReuseMapper) });
             await Assert.That(secondWrap).IsEqualTo(firstWrap);
             await Assert.That(secondUnwrap).IsEqualTo(firstUnwrap);
         }
@@ -135,6 +147,16 @@ namespace Paramore.Brighter.Core.Tests.MessageSerialisation
             return pipelineTracer;
         }
 
+        private static IReadOnlyCollection<Type> GetMementoKeys(string fieldName)
+        {
+            FieldInfo field = typeof(TransformPipelineBuilder).GetField(
+                fieldName,
+                BindingFlags.Static | BindingFlags.NonPublic)
+                ?? throw new InvalidOperationException($"{fieldName} was not found");
+
+            var cache = (IDictionary)field.GetValue(null)!;
+            return cache.Keys.Cast<Type>().ToList();
+        }
     }
 }
 
