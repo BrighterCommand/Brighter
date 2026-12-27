@@ -11,7 +11,6 @@ using Paramore.Brighter.Transforms.Storage;
 namespace Paramore.Brighter.AWS.Tests.Transformers;
 
 [Category("AWS")]
-[Property("Fragile", "CI")]
 public class S3LuggageStoreExistsTests
 {
     private readonly IHttpClientFactory _httpClientFactory;

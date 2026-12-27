@@ -11,7 +11,6 @@ using System.Collections.Generic;
 namespace Paramore.Brighter.AWS.Tests.MessagingGateway.Sqs.Standard.Reactor;
 
 [Category("AWS")]
-[Property("Fragile", "CI")]
 public class SqsMessageConsumerRejectTests
 {
     private readonly Message _message;

@@ -12,7 +12,6 @@ using Amazon.SimpleNotificationService.Model;
 namespace Paramore.Brighter.AWS.Tests.MessagingGateway.Sns.Standard.Proactor;
 
 [Category("AWS")]
-[Property("Fragile", "CI")]
 public class SqsMessageConsumerRejectTestsAsync : IAsyncDisposable
 {
     private readonly Message _message;

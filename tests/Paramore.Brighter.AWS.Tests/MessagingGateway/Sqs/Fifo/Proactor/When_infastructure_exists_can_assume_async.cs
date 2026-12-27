@@ -12,7 +12,6 @@ using System.Collections.Generic;
 namespace Paramore.Brighter.AWS.Tests.MessagingGateway.Sqs.Fifo.Proactor;
 
 [Category("AWS")]
-[Property("Fragile", "CI")]
 public class AwsAssumeInfrastructureTestsAsync : IAsyncDisposable
 {
     private readonly Message _message;

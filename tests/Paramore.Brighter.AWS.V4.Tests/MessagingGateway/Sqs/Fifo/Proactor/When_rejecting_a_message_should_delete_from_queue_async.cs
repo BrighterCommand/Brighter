@@ -11,7 +11,6 @@ using System.Collections.Generic;
 namespace Paramore.Brighter.AWS.V4.Tests.MessagingGateway.Sqs.Fifo.Proactor;
 
 [Category("AWS")]
-[Property("Fragile", "CI")]
 public class SqsMessageConsumerRejectTestsAsync : IAsyncDisposable
 {
     private readonly Message _message;

@@ -16,7 +16,6 @@ using Polly.Registry;
 namespace Paramore.Brighter.AWS.Tests.MessagingGateway.Sqs.Fifo.Reactor;
 
 [Category("AWS")]
-[Property("Fragile", "CI")]
 public class SnsReDrivePolicySDlqTests : IAsyncDisposable
 {
     private readonly IAmAMessagePump _messagePump;
@@ -125,7 +124,7 @@ public class SnsReDrivePolicySDlqTests : IAsyncDisposable
         return response.Messages.Count;
     }
 
-    [Test, Skip("This test is skipped because running tests of the DLQ is unreliable in the CI environment")]
+    [Test]
     public async Task When_throwing_defer_action_respect_redrive_async()
     {
         await _sender.SendAsync(_message);

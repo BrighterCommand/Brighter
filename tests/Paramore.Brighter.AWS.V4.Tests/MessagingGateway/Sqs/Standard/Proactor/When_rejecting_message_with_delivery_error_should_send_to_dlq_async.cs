@@ -34,7 +34,6 @@ using Paramore.Brighter.MessagingGateway.AWSSQS.V4;
 namespace Paramore.Brighter.AWS.V4.Tests.MessagingGateway.Sqs.Standard.Proactor;
 
 [Category("AWS")]
-[Property("Fragile", "CI")]
 public class SqsMessageConsumerDeliveryErrorDlqTestsAsync : IAsyncDisposable
 {
     private readonly Message _message;

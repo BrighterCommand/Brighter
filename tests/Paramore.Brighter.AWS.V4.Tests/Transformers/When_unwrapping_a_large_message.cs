@@ -15,7 +15,6 @@ using Paramore.Brighter.Transforms.Transformers;
 namespace Paramore.Brighter.AWS.V4.Tests.Transformers;
 
 [Category("AWS")]
-[Property("Fragile", "CI")]
 public class LargeMessagePaylodUnwrapTests
 {
     private readonly TransformPipelineBuilderAsync _pipelineBuilder;

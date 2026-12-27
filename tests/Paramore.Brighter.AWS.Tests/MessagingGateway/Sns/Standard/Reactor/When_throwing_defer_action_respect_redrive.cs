@@ -17,7 +17,6 @@ using Polly.Registry;
 namespace Paramore.Brighter.AWS.Tests.MessagingGateway.Sns.Standard.Reactor;
 
 [Category("AWS")]
-[Property("Fragile", "CI")]
 public class SnsReDrivePolicySDlqTests : IAsyncDisposable
 {
     private readonly IAmAMessagePump _messagePump;

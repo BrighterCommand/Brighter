@@ -13,7 +13,6 @@ using Amazon.SimpleNotificationService.Model;
 namespace Paramore.Brighter.AWS.Tests.MessagingGateway.Sns.Fifo.Reactor;
 
 [Category("AWS")]
-[Property("Fragile", "CI")]
 public class AwsValidateInfrastructureByArnTests : IAsyncDisposable
 {
     private Message _message;

@@ -12,7 +12,6 @@ using System.Collections.Generic;
 namespace Paramore.Brighter.AWS.V4.Tests.MessagingGateway.Sqs.Fifo.Reactor;
 
 [Category("AWS")]
-[Property("Fragile", "CI")]
 public class AwsValidateInfrastructureByUrlTests : IAsyncDisposable
 {
     private Message _message;

@@ -759,8 +759,8 @@ jobs:
       # tracking without an account, and are what a fork PR is checked against.
       - name: AWS Tests
         run: |
-          dotnet test --project ./tests/Paramore.Brighter.AWS.Tests/Paramore.Brighter.AWS.Tests.csproj --treenode-filter "/*/*/*/*[(Fragile!=CI)&(LiveAWS!=true)]" --configuration Release --hangdump --hangdump-timeout 15m --hangdump-type Mini
-          dotnet test --project ./tests/Paramore.Brighter.AWS.V4.Tests/Paramore.Brighter.AWS.V4.Tests.csproj --treenode-filter "/*/*/*/*[(Fragile!=CI)&(LiveAWS!=true)]" --configuration Release --hangdump --hangdump-timeout 15m --hangdump-type Mini
+          dotnet test --project ./tests/Paramore.Brighter.AWS.Tests/Paramore.Brighter.AWS.Tests.csproj --treenode-filter "/*/*/*/*[LiveAWS!=true]" --configuration Release --hangdump --hangdump-timeout 15m --hangdump-type Mini
+          dotnet test --project ./tests/Paramore.Brighter.AWS.V4.Tests/Paramore.Brighter.AWS.V4.Tests.csproj --treenode-filter "/*/*/*/*[LiveAWS!=true]" --configuration Release --hangdump --hangdump-timeout 15m --hangdump-type Mini
       - name: Upload hang dumps
         if: always()
         uses: actions/upload-artifact@v7

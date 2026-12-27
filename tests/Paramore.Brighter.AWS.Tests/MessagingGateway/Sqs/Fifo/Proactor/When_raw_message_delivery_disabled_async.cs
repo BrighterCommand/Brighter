@@ -9,7 +9,6 @@ using Paramore.Brighter.MessagingGateway.AWSSQS;
 namespace Paramore.Brighter.AWS.Tests.MessagingGateway.Sqs.Fifo.Proactor;
 
 [Category("AWS")]
-[Property("Fragile", "CI")]
 public class SqsRawMessageDeliveryTestsAsync : IAsyncDisposable
 {
     private readonly SqsMessageProducer _messageProducer;

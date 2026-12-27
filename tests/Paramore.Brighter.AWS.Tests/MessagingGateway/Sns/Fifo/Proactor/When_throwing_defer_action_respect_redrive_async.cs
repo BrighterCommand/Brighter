@@ -17,7 +17,6 @@ using Polly.Registry;
 namespace Paramore.Brighter.AWS.Tests.MessagingGateway.Sns.Fifo.Proactor;
 
 [Category("AWS")]
-[Property("Fragile", "CI")]
 public class SnsReDrivePolicySDlqTestsAsync : IAsyncDisposable
 {
     private readonly IAmAMessagePump _messagePump;
@@ -129,7 +128,7 @@ public class SnsReDrivePolicySDlqTestsAsync : IAsyncDisposable
         return response.Messages.Count;
     }
 
-    [Test, Skip("Failing async tests caused by task scheduler issues")]
+    [Test]
     public async Task When_throwing_defer_action_respect_redrive_async()
     {
         await _sender.SendAsync(_message);
