@@ -745,15 +745,20 @@ namespace Paramore.Brighter
 
         protected override void RemoveExpiredMessages(DateTimeOffset now)
         {
-            var expiredEntries =
-                Requests
-                    .Where(entry => HasExpired(entry.Value.TimeFlushed, now))
-                    .Select(entry => entry.Key);
-
-            foreach (var key in expiredEntries)
+            foreach (var entry in Requests)
             {
-                //if this fails ignore, killed by something else like compaction
-                Requests.TryRemove(key, out _);
+                RemoveIf(entry, timeFlushed => HasExpired(timeFlushed, now));
+            }
+        }
+
+        // Shares the entry's lock with ReplayCausation, so a replay lands either before the check, which keeps the
+        // entry, or after the removal. Matches on the entry as well as the key, so a re-added message is kept.
+        private void RemoveIf(KeyValuePair<string, OutboxEntry> entry, Func<DateTimeOffset, bool> canRemove)
+        {
+            lock (entry.Value)
+            {
+                if (canRemove(entry.Value.TimeFlushed))
+                    ((ICollection<KeyValuePair<string, OutboxEntry>>)Requests).Remove(entry);
             }
         }
 
@@ -767,16 +772,15 @@ namespace Paramore.Brighter
         {
             var removalList =
                 Requests
-                    .Select(entry => (entry.Key, entry.Value.TimeFlushed))
-                    .Where(entry => entry.TimeFlushed != DateTimeOffset.MinValue)
-                    .OrderBy(entry => entry.TimeFlushed)
+                    .Select(entry => (Entry: entry, entry.Value.TimeFlushed))
+                    .Where(candidate => candidate.TimeFlushed != DateTimeOffset.MinValue)
+                    .OrderBy(candidate => candidate.TimeFlushed)
                     .Take(entriesToRemove)
-                    .Select(entry => entry.Key);
+                    .Select(candidate => candidate.Entry);
 
-            foreach (var key in removalList)
+            foreach (var entry in removalList)
             {
-                //ignore errors, likely just something else has cleared it such as TTL eviction
-                Requests.TryRemove(key, out _);
+                RemoveIf(entry, timeFlushed => timeFlushed != DateTimeOffset.MinValue);
             }
         }
 
@@ -819,7 +823,10 @@ namespace Paramore.Brighter
             {
                 foreach (var entry in Requests.Values.Where(entry => entry.CausationId == causationId))
                 {
-                    entry.TimeFlushed = DateTimeOffset.MinValue;
+                    lock (entry)
+                    {
+                        entry.TimeFlushed = DateTimeOffset.MinValue;
+                    }
                 }
 
                 // The in-memory store always supports causation tracking, so the replay is always performed.
