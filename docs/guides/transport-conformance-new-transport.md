@@ -49,8 +49,8 @@ Create `tests/Paramore.Brighter.Nats.Tests/test-configuration.json`:
 }
 ```
 
-- **`Category`** becomes an xUnit trait, and is what the CI job filters on.
-- **`CollectionName`** becomes an xUnit collection, serialising the suite against one broker.
+- **`Category`** becomes a TUnit property, and is what the CI job filters on.
+- **`CollectionName`** becomes a TUnit `NotInParallel` key, serialising the suite against one broker.
 - **`LedgerKey`** must match your row heading in the conformance matrix **exactly**. A typo here
   does not fail loudly on its own — the ledger lookup fails *open*, meaning "run, no skip" — which
   is why `LedgerResolutionAuditTests` exists to catch an unresolvable key.
@@ -177,7 +177,7 @@ Add `docker-compose-nats.yaml` alongside the existing ones, then a job in
             10.0.x
       - run: dotnet restore
       - name: NATS Transport Tests
-        run: dotnet test ./tests/Paramore.Brighter.Nats.Tests/Paramore.Brighter.Nats.Tests.csproj --filter "Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
+        run: dotnet test --project ./tests/Paramore.Brighter.Nats.Tests/Paramore.Brighter.Nats.Tests.csproj --treenode-filter "/*/*/*/*[Fragile!=CI]" --configuration Release --hangdump --hangdump-timeout 15m --hangdump-type Mini
 ```
 
 ⚠️ **Give the job a generous `timeout-minutes`.** A full conformance suite is substantially slower
@@ -231,7 +231,7 @@ All of these run in the `build` job, broker-free, in seconds.
 - [ ] Every cell driven off `Unknown` to `Pass` / `Fixed (#PR)` / `Deferred -> #NNNN (sign-off: @handle)`.
 - [ ] Each `Pass` confirmed to have **run**, by name, not inferred from a green tick.
 - [ ] Every `Deferred` has a real filed issue, a real sign-off handle, and prose saying why.
-- [ ] `dotnet test tests/Paramore.Brighter.Test.Generator.Tests` green — every audit above.
+- [ ] `dotnet test --project tests/Paramore.Brighter.Test.Generator.Tests` green — every audit above.
 
 ## Reference
 

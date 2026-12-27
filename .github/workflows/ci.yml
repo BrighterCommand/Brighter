@@ -115,12 +115,9 @@ jobs:
         run: dotnet test --project tests/Paramore.Brighter.Test.Generator.Tests/Paramore.Brighter.Test.Generator.Tests.csproj -c Release --no-restore --no-build -f net10.0
 
       # Every shipped gateway's channel factory declaration sweep (ADR 0073). Construction-only and
-      # needs no broker, so it runs here rather than in a transport job - MQTT's job filters to
-      # Category=MQTT, Kafka's to Category=Kafka, and the RocketMQ job is commented out entirely, so
-      # an untagged test in those projects would never run there. This step's non-vacuity depends on
-      # the generated-tree audit above: a --filter that matches nothing does not fail the run, so a
-      # missing generated file would leave this step green while guarding eleven assemblies instead
-      # of twelve - do not remove or reorder that step.
+      # needs no broker, so it runs here on every build rather than waiting for a transport job. A
+      # filter that matches no tests fails the run with exit code 8, so a missing generated file
+      # fails this step as well as the generated-tree audit above.
       - name: Gateway Channel Factory Declaration Sweeps
         run: |
           dotnet test --project tests/Paramore.Brighter.AWS.Tests/Paramore.Brighter.AWS.Tests.csproj --treenode-filter "/*/*/GatewayChannelFactoryDeclarationTests/*" -c Release --no-restore --no-build
