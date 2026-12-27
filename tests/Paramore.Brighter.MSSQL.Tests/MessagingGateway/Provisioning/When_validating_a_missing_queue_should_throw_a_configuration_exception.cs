@@ -103,7 +103,7 @@ public class MsSqlQueueProvisioningValidateTests : IDisposable
         //would be 134 and SQL Server's limit is 128; Validate builds no identifier at all, so a
         //table of that name that already exists is one this gateway can legitimately be pointed at.
         //Applying the Create bound to both would reject a working configuration.
-        var longName = "Q" + new string('v', 124);
+        var longName = $"Q{Guid.NewGuid():N}".PadRight(125, 'v');
         CreateQueueTableDirectly(longName);
         var configuration = new RelationalDatabaseConfiguration(
             Configuration.DefaultConnectingString, queueStoreTable: longName);

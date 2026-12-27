@@ -308,7 +308,7 @@ public class MsSqlQueueProvisioningCreateTests : IDisposable
         //Arrange -- the control for the fact above, and the one that stops the bound from being
         //tightened arbitrarily: 119 characters yields an index name of exactly 128, which SQL
         //Server accepts. A guard that rejected this would be refusing a name the database takes.
-        var longest = "Q" + new string('q', 118);
+        var longest = $"Q{Guid.NewGuid():N}".PadRight(119, 'q');
         var configuration = new RelationalDatabaseConfiguration(
             Configuration.DefaultConnectingString, queueStoreTable: longest);
         var channelFactory = new ChannelFactory(new MsSqlMessageConsumerFactory(configuration));
