@@ -360,7 +360,7 @@ flowchart TD
     AP{{"/refactor:modules-approve<br/>the gate: approves evaluation, writes requirements"}} --> DS
     DS["/refactor:modules-design<br/>step: design"] --> TK
     TK["/refactor:modules-tasks<br/>step: tasks"] --> IM
-    IM["/spec:implement or /spec:ralph-implement<br/>the hand-off, unchanged"] --> CK
+    IM["/spec:implement<br/>the hand-off, unchanged"] --> CK
     CK["/refactor:modules-check<br/>optional detour: re-measures against the baseline"] -.-> IM
 ```
 
@@ -392,7 +392,7 @@ hand-off: /spec:implement
 detour: /refactor:modules-check @ hand-off -> hand-off
 ```
 
-`evaluation` is a flow-specific artefact kind, so `.agents/crave/flows/approvals.md` gains the row `| evaluation | (empty) |`: approving an evaluation runs no sub-flow. Past `tasks.md` the existing commands work unchanged: `/spec:approve`, `/spec:review`, `/spec:implement`, `/spec:ralph-implement`, `/spec:gear`, `/spec:status` and `/spec:show-me`.
+`evaluation` is a flow-specific artefact kind, so `.agents/crave/flows/approvals.md` gains the row `| evaluation | (empty) |`: approving an evaluation runs no sub-flow. Past `tasks.md` the existing commands work unchanged: `/spec:approve`, `/spec:review`, `/spec:implement`, `/spec:gear`, `/spec:status` and `/spec:show-me`.
 
 ### The flow check
 

@@ -7,7 +7,6 @@ argument-hint: (no arguments — operates on the active bug)
 ## Context
 
 Current bug: !`cat bugfixes/.current-bug 2>/dev/null || echo "No active bug"`
-Issue (the active bug's number is read in Step 1): !`ls -1 bugfixes/*/.issue-number 2>/dev/null || echo "none"`
 
 ## Your Task
 
@@ -21,6 +20,9 @@ commit/PR.
 1. Read `bugfixes/.current-bug`. If absent, tell the user to run `/bugfix:triage` and stop.
 2. Read `bugfixes/{current-bug}/bugfix.md` — note the **Regression Test** path(s) and the
    **Confirmed Root Cause** (for the commit/PR body).
+3. Read `bugfixes/{current-bug}/.issue-number` for `{issue-number}`. If it is absent, use
+   `bugfix.md`'s **Linked Issue**; if that names none either, the commit and PR have no
+   `Fixes #` line.
 
 ### Step 2: Run the Suite
 
