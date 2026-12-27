@@ -14,7 +14,7 @@ using Paramore.Brighter.Scheduler.Handlers;
 using Polly;
 using Polly.Registry;
 using Xunit;
-using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.CommandProcessors.Scheduler;
 
@@ -56,7 +56,7 @@ public class CommandProcessorSchedulerCommandAsyncTests
 
         var producer = new InMemoryMessageProducer (_internalBus) { Publication = { Topic = routingKey, RequestType = typeof(MyCommand) } };
         var producerRegistry = new ProducerRegistry(new Dictionary<RoutingKey, IAmAMessageProducer> { { routingKey, producer }, });
-        var resiliencePipelineRegistry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
+        var resiliencePipelineRegistry = DefaultResiliencePipelines.SkippingRetryDelays();
 
         var tracer = new BrighterTracer(_timeProvider);
         _outbox = new InMemoryOutbox(_timeProvider) { Tracer = tracer };

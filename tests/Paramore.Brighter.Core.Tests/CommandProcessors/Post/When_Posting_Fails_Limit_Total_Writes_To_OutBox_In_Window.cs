@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
-using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Observability;
 using Polly.Registry;
@@ -40,7 +40,7 @@ namespace Paramore.Brighter.Core.Tests.CommandProcessors.Post
             
             var externalBus = new OutboxProducerMediator<Message, CommittableTransaction>(
                 producerRegistry: producerRegistry,
-                resiliencePipelineRegistry: BrighterDefaultRegistry.On(new DelaySkippingTimeProvider()),
+                resiliencePipelineRegistry: DefaultResiliencePipelines.SkippingRetryDelays(),
                 mapperRegistry: messageMapperRegistry,
                 messageTransformerFactory: new EmptyMessageTransformerFactory(),
                 messageTransformerFactoryAsync: new EmptyMessageTransformerFactoryAsync(),     

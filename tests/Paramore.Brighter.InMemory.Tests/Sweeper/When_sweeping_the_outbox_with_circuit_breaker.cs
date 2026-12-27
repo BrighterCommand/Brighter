@@ -98,7 +98,7 @@ namespace Paramore.Brighter.InMemory.Tests.Sweeper
 
             _mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
                 producerRegistry,
-                BrighterDefaultRegistry.On(new DelaySkippingTimeProvider()),
+                DefaultResiliencePipelines.SkippingRetryDelays(),
                 messageMapperRegistry,
                 new EmptyMessageTransformerFactory(),
                 new EmptyMessageTransformerFactoryAsync(),

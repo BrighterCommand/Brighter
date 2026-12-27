@@ -31,7 +31,7 @@ using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Observability;
 using Polly.Registry;
 using Xunit;
-using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.CommandProcessors.Clear;
 
@@ -90,7 +90,7 @@ public class IndependentOutboxSweepTests
 
         return new OutboxProducerMediator<Message, IndependentOutboxSweepTransaction>(
             producerRegistry,
-            BrighterDefaultRegistry.On(new DelaySkippingTimeProvider()),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             mapperRegistry,
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),

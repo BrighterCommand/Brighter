@@ -24,6 +24,7 @@ THE SOFTWARE. */
 using System.Collections.Generic;
 using System.Text.Json;
 using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.JsonConverters;
 using Paramore.Brighter.Transforms.Transformers;
@@ -41,7 +42,7 @@ public class EncryptedStructuredCloudEventTests
         TransformPipelineBuilder.ClearPipelineCache();
 
         var keyStore = new InMemoryKeyStore();
-        using var registry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
+        using var registry = DefaultResiliencePipelines.SkippingRetryDelays();
         var mapperRegistry = new MessageMapperRegistry(
             new SimpleMessageMapperFactory(_ => new MyEncryptedCloudEventCommandMessageMapper()),
             null);

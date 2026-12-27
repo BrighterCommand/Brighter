@@ -16,7 +16,7 @@ using Paramore.Brighter.Observability;
 using Polly;
 using Polly.Registry;
 using Xunit;
-using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.Observability.CommandProcessor.Clear;
 
@@ -81,7 +81,7 @@ public class CommandProcessorClearOutstandingObservabilityTests
         
         _mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry, 
-            BrighterDefaultRegistry.On(new DelaySkippingTimeProvider()), 
+            DefaultResiliencePipelines.SkippingRetryDelays(), 
             messageMapperRegistry, 
             new EmptyMessageTransformerFactory(), 
             new EmptyMessageTransformerFactoryAsync(),

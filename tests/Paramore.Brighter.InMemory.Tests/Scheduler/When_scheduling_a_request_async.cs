@@ -76,7 +76,7 @@ public class InMemorySchedulerRequestAsyncTests
 
         var outboxBus = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
-            BrighterDefaultRegistry.On(new DelaySkippingTimeProvider()),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             messageMapperRegistry,
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),

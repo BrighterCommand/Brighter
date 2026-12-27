@@ -28,7 +28,7 @@ using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
 using Xunit;
-using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
 
@@ -37,7 +37,7 @@ public class EmptyBodyAndMissingContentTypeTests
     private const string TEXT_PLAIN_UTF8 = "text/plain; charset=utf-8";
 
     private readonly InMemoryKeyStore _keyStore = new();
-    private readonly ResiliencePipelineRegistry<string> _registry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
+    private readonly ResiliencePipelineRegistry<string> _registry = DefaultResiliencePipelines.SkippingRetryDelays();
 
     [Fact]
     public void When_a_message_with_an_empty_body_or_no_content_type_is_encrypted_should_round_trip()

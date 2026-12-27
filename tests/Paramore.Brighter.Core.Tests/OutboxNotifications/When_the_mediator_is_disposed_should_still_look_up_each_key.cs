@@ -5,7 +5,7 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
 using Xunit;
-using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
@@ -27,7 +27,7 @@ public class LookupAfterMediatorDisposeTests
         using var notifications = new OutboxNotificationRegistry(producerRegistry);
         var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
-            BrighterDefaultRegistry.On(new DelaySkippingTimeProvider()),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),

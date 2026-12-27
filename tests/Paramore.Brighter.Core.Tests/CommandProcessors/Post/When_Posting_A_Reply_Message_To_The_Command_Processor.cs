@@ -8,7 +8,7 @@ using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Observability;
 using Polly.Registry;
 using Xunit;
-using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.CommandProcessors.Post
 {
@@ -41,7 +41,7 @@ namespace Paramore.Brighter.Core.Tests.CommandProcessors.Post
                 null);
             messageMapperRegistry.Register<MyResponse, MyResponseMessageMapper>();
 
-            var resiliencePipelineRegistry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
+            var resiliencePipelineRegistry = DefaultResiliencePipelines.SkippingRetryDelays();
 
             var producerRegistry = new ProducerRegistry(
                 new Dictionary<RoutingKey, IAmAMessageProducer>

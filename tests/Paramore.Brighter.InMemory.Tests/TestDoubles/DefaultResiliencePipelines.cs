@@ -21,20 +21,29 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE. */
 #endregion
 
-using System;
 using Paramore.Brighter.Extensions;
 using Polly;
 using Polly.Registry;
 
-namespace Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+namespace Paramore.Brighter.InMemory.Tests.TestDoubles;
 
 /// <summary>
-/// Creates a <see cref="ResiliencePipelineRegistry{TKey}"/> holding Brighter's default pipelines, each built to run
-/// on a given clock
+/// Creates a <see cref="ResiliencePipelineRegistry{TKey}"/> holding Brighter's default resilience pipelines, built to
+/// run on a <see cref="DelaySkippingTimeProvider"/> so that their retry delays pass without the test waiting for them.
 /// </summary>
-public static class BrighterDefaultRegistry
+public static class DefaultResiliencePipelines
 {
-    public static ResiliencePipelineRegistry<string> On(TimeProvider clock) =>
+    /// <summary>
+    /// Brighter's default pipelines on a clock of their own that skips every retry delay.
+    /// </summary>
+    public static ResiliencePipelineRegistry<string> SkippingRetryDelays() =>
+        SkippingRetryDelays(new DelaySkippingTimeProvider());
+
+    /// <summary>
+    /// Brighter's default pipelines on the given clock, for a test that also moves the clock itself, such as past a
+    /// timeout.
+    /// </summary>
+    public static ResiliencePipelineRegistry<string> SkippingRetryDelays(DelaySkippingTimeProvider clock) =>
         new ResiliencePipelineRegistry<string>(new ResiliencePipelineRegistryOptions<string>
         {
             BuilderFactory = () => new ResiliencePipelineBuilder { TimeProvider = clock }

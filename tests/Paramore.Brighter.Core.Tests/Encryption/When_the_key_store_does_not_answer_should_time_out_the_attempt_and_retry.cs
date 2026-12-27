@@ -26,6 +26,7 @@ using System.Net.Mime;
 using System.Text;
 using System.Threading.Tasks;
 using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 using Paramore.Brighter.Transforms.Transformers;
 using Xunit;
 
@@ -40,7 +41,7 @@ public class HungKeyStoreTests
         var plaintext = Encoding.UTF8.GetBytes("{\"name\":\"Ada\"}");
         var keyStore = new HangingOnceKeyStore(new InMemoryKeyStore());
         var clock = new DelaySkippingTimeProvider();
-        using var registry = BrighterDefaultRegistry.On(clock);
+        using var registry = DefaultResiliencePipelines.SkippingRetryDelays(clock);
         using var transformer = new EncryptPayloadTransformer(keyStore, keyStore, registry);
         transformer.InitializeWrapFromAttributeParams("orders");
         var encrypted = await transformer.WrapAsync(CreateMessage(plaintext), new Publication());

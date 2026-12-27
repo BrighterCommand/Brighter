@@ -13,7 +13,7 @@ using Paramore.Brighter.Observability;
 using Polly;
 using Polly.Registry;
 using Xunit;
-using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.Observability.Archive;
 
@@ -68,7 +68,7 @@ public class ExternalServiceBusArchiveObservabilityTests
 
         _bus = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
-            BrighterDefaultRegistry.On(new DelaySkippingTimeProvider()),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             messageMapperRegistry,
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),

@@ -9,7 +9,7 @@ using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Observability;
 using Polly.Registry;
 using Xunit;
-using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.CommandProcessors.Post
 {
@@ -28,7 +28,7 @@ namespace Paramore.Brighter.Core.Tests.CommandProcessors.Post
             var syncTransformerFactory = new DisposeCountingTransformerFactory();
             var asyncTransformerFactory = new DisposeCountingTransformerFactoryAsync();
 
-            var resiliencePipelineRegistry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
+            var resiliencePipelineRegistry = DefaultResiliencePipelines.SkippingRetryDelays();
             var producerRegistry = new ProducerRegistry(new Dictionary<RoutingKey, IAmAMessageProducer>());
             var tracer = new BrighterTracer(timeProvider);
 
@@ -69,7 +69,7 @@ namespace Paramore.Brighter.Core.Tests.CommandProcessors.Post
             var syncTransformerFactory = new DisposeCountingTransformerFactory();
             var asyncTransformerFactory = new DisposeCountingTransformerFactoryAsync();
 
-            var resiliencePipelineRegistry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
+            var resiliencePipelineRegistry = DefaultResiliencePipelines.SkippingRetryDelays();
             var producerRegistry = new ThrowingProducerRegistry();
             var tracer = new BrighterTracer(timeProvider);
 
@@ -114,7 +114,7 @@ namespace Paramore.Brighter.Core.Tests.CommandProcessors.Post
             var syncTransformerFactory = new DisposeCountingTransformerFactory();
             var asyncTransformerFactory = new DisposeCountingTransformerFactoryAsync();
 
-            var resiliencePipelineRegistry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
+            var resiliencePipelineRegistry = DefaultResiliencePipelines.SkippingRetryDelays();
             var producerRegistry = new ProducerRegistry(new Dictionary<RoutingKey, IAmAMessageProducer>());
             var tracer = new BrighterTracer(timeProvider);
 

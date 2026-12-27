@@ -4,7 +4,7 @@ using System.Transactions;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Observability;
 using Polly.Registry;
-using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
 
@@ -36,7 +36,7 @@ internal static class CountingOutboxCommandProcessorBuilder
         var producerRegistry = new ProducerRegistry(
             new Dictionary<RoutingKey, IAmAMessageProducer> { { routingKey, producer } });
 
-        var resiliencePipelineRegistry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
+        var resiliencePipelineRegistry = DefaultResiliencePipelines.SkippingRetryDelays();
         var tracer = new BrighterTracer();
 
         var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(

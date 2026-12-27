@@ -26,6 +26,7 @@ using System.Net.Mime;
 using System.Text;
 using System.Threading.Tasks;
 using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 using Paramore.Brighter.Transforms.Transformers;
 using Xunit;
 
@@ -38,7 +39,7 @@ public class ExhaustedKeyStoreRetriesTests
     {
         //Arrange
         var keyStore = new ThrowingUnwrapKeyStore(new InMemoryKeyStore(), () => new TimeoutException("The key store timed out"));
-        using var registry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
+        using var registry = DefaultResiliencePipelines.SkippingRetryDelays();
         using var transformer = new EncryptPayloadTransformer(keyStore, keyStore, registry);
         transformer.InitializeWrapFromAttributeParams("orders");
         var encrypted = transformer.Wrap(CreateMessage(), new Publication());
@@ -56,7 +57,7 @@ public class ExhaustedKeyStoreRetriesTests
     {
         //Arrange - HttpClient reports a timeout as a TaskCanceledException, with no cancellation from the caller
         var keyStore = new ThrowingUnwrapKeyStore(new InMemoryKeyStore(), () => new TaskCanceledException("The request timed out"));
-        using var registry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
+        using var registry = DefaultResiliencePipelines.SkippingRetryDelays();
         using var transformer = new EncryptPayloadTransformer(keyStore, keyStore, registry);
         transformer.InitializeWrapFromAttributeParams("orders");
         var encrypted = transformer.Wrap(CreateMessage(), new Publication());

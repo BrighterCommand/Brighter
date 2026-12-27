@@ -28,7 +28,7 @@ using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
 using Xunit;
-using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
 
@@ -42,7 +42,7 @@ public class A256CbcHs512RoundTripTests
         var originalContentType = new ContentType("application/json");
 
         var keyStore = new InMemoryKeyStore();
-        using var registry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
+        using var registry = DefaultResiliencePipelines.SkippingRetryDelays();
         using var encryptor = new EncryptPayloadTransformer(keyStore, keyStore, registry);
         encryptor.InitializeWrapFromAttributeParams("orders", EncryptionAlgorithm.A256CBC_HS512);
         using var decryptor = new EncryptPayloadTransformer(keyStore, keyStore, registry);

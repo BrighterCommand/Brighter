@@ -33,7 +33,7 @@ using Paramore.Brighter.Core.Tests.Confirmation.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
 using Xunit;
-using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.Confirmation;
 
@@ -167,7 +167,7 @@ public class AsyncPublishConfirmationTests
 
         _ = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
-            BrighterDefaultRegistry.On(new DelaySkippingTimeProvider()),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             new MessageMapperRegistry(
                 new SimpleMessageMapperFactory(_ => throw new NotImplementedException()),
                 new SimpleMessageMapperFactoryAsync(_ => throw new NotImplementedException())),

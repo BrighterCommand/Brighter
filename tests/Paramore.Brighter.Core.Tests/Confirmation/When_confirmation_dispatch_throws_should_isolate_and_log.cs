@@ -33,7 +33,7 @@ using Polly.Registry;
 using Serilog.Events;
 using Serilog.Sinks.TestCorrelator;
 using Xunit;
-using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.Confirmation
 {
@@ -62,7 +62,7 @@ namespace Paramore.Brighter.Core.Tests.Confirmation
 
             _ = new OutboxProducerMediator<Message, CommittableTransaction>(
                 producerRegistry,
-                BrighterDefaultRegistry.On(new DelaySkippingTimeProvider()),
+                DefaultResiliencePipelines.SkippingRetryDelays(),
                 new MessageMapperRegistry(
                     new SimpleMessageMapperFactory(_ => throw new NotImplementedException()),
                     new SimpleMessageMapperFactoryAsync(_ => throw new NotImplementedException())),

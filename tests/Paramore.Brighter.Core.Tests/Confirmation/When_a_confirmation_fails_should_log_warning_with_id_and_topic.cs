@@ -32,7 +32,7 @@ using Polly.Registry;
 using Serilog.Events;
 using Serilog.Sinks.TestCorrelator;
 using Xunit;
-using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.Confirmation
 {
@@ -58,7 +58,7 @@ namespace Paramore.Brighter.Core.Tests.Confirmation
             // Constructing the mediator wires its OnMessagePublished callback onto the producer
             _ = new OutboxProducerMediator<Message, CommittableTransaction>(
                 producerRegistry,
-                BrighterDefaultRegistry.On(new DelaySkippingTimeProvider()),
+                DefaultResiliencePipelines.SkippingRetryDelays(),
                 // A mapper is required by the registry but never exercised: we trigger the
                 // producer confirmation directly rather than dispatching through a mapper.
                 new MessageMapperRegistry(

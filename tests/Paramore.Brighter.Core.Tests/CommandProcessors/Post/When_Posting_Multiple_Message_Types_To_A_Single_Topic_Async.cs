@@ -14,7 +14,7 @@ using Polly;
 using Polly.Registry;
 using Xunit;
 using MyCommand = Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles.MyCommand;
-using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.CommandProcessors.Post
 {
@@ -79,7 +79,7 @@ namespace Paramore.Brighter.Core.Tests.CommandProcessors.Post
             messageMapperRegistry.RegisterAsync<MyCommand, MyCommandMessageMapperAsync>();
             messageMapperRegistry.RegisterAsync<MyOtherCommand, MyOtherCommandMessageMapperAsync>();
 
-            var resiliencePipeline = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
+            var resiliencePipeline = DefaultResiliencePipelines.SkippingRetryDelays();
             var messageProducers = new Dictionary<ProducerKey, IAmAMessageProducer>
             {
                 { new ProducerKey(routingKey, cloudEventsType), messageProducer }, 

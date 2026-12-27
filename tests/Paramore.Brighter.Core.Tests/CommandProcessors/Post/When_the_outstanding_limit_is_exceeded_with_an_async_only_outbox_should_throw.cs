@@ -5,7 +5,7 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
 using Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
-using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Tasks;
 using Polly.Registry;
@@ -79,7 +79,7 @@ public class OutstandingLimitAnyOutboxTests
             new SimpleMessageMapperFactoryAsync(_ => new MyCommandMessageMapperAsync()));
         messageMapperRegistry.RegisterAsync<MyCommand, MyCommandMessageMapperAsync>();
 
-        var resiliencePipelineRegistry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
+        var resiliencePipelineRegistry = DefaultResiliencePipelines.SkippingRetryDelays();
         var producerRegistry = new ProducerRegistry(
             new Dictionary<RoutingKey, IAmAMessageProducer> { { _routingKey, producer } });
 

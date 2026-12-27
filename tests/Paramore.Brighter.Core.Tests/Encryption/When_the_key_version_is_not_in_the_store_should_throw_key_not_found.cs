@@ -27,7 +27,7 @@ using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
 using Xunit;
-using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
 
@@ -38,7 +38,7 @@ public class MissingKeyTests
     {
         //Arrange
         var keyStore = new InMemoryKeyStore();
-        using var registry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
+        using var registry = DefaultResiliencePipelines.SkippingRetryDelays();
         using var transformer = new EncryptPayloadTransformer(keyStore, keyStore, registry);
         transformer.InitializeWrapFromAttributeParams("orders");
 

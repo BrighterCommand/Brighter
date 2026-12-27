@@ -28,7 +28,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 
-namespace Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+namespace Paramore.Brighter.Core.Tests.TestDoubles;
 
 /// <summary>
 /// A <see cref="FakeTimeProvider"/> on which every delay elapses as soon as it is armed, so a resilience pipeline's

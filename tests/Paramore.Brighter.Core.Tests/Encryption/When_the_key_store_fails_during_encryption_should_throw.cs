@@ -26,6 +26,7 @@ using System.Net.Mime;
 using System.Text;
 using System.Threading.Tasks;
 using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 using Paramore.Brighter.Transforms.Transformers;
 using Xunit;
 
@@ -38,7 +39,7 @@ public class FailingKeyStoreWrapTests
     {
         //Arrange
         var keyStore = new FailingKeyStore();
-        using var registry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
+        using var registry = DefaultResiliencePipelines.SkippingRetryDelays();
         using var transformer = new EncryptPayloadTransformer(keyStore, keyStore, registry);
         transformer.InitializeWrapFromAttributeParams("orders");
 

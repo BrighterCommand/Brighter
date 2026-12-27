@@ -25,6 +25,7 @@ using System.Linq;
 using System.Net.Mime;
 using System.Text;
 using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
@@ -41,7 +42,7 @@ public class FreshNonceTests
         var dataKey = Enumerable.Range(1, 32).Select(i => (byte)i).ToArray();
         var keyStore = new FixedDataKeyStore(dataKey, Encoding.UTF8.GetBytes("wrapped-data-key"), "1");
 
-        using var registry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
+        using var registry = DefaultResiliencePipelines.SkippingRetryDelays();
         using var transformer = new EncryptPayloadTransformer(keyStore, keyStore, registry);
         transformer.InitializeWrapFromAttributeParams("orders");
 

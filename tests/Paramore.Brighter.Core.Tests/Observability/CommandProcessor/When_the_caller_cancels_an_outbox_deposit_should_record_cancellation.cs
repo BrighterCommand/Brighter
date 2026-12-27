@@ -35,7 +35,7 @@ using OpenTelemetry;
 using OpenTelemetry.Trace;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
-using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Observability;
 using Polly;
@@ -60,7 +60,7 @@ public class OutboxCancellationTracingTests : IDisposable
     private readonly InMemoryOutboxCircuitBreaker _breaker = new();
     private readonly OutboxProducerMediator<Message, CommittableTransaction> _mediator;
     private readonly Brighter.CommandProcessor _processor;
-    private readonly ResiliencePipelineRegistry<string> _pipelines = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
+    private readonly ResiliencePipelineRegistry<string> _pipelines = DefaultResiliencePipelines.SkippingRetryDelays();
     private readonly MessageMapperRegistry _mappers = new(null,
         new SimpleMessageMapperFactoryAsync(_ => new MyEventMessageMapperAsync()));
 

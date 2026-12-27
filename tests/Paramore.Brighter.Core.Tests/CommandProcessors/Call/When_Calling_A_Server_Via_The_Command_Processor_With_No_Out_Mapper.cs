@@ -10,7 +10,7 @@ using Paramore.Brighter.Observability;
 using Polly;
 using Polly.Registry;
 using Xunit;
-using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.CommandProcessors.Call
 {
@@ -36,7 +36,7 @@ namespace Paramore.Brighter.Core.Tests.CommandProcessors.Call
                 new Subscription<MyResponse>()
             };
 
-            var resiliencePipelineRegistry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
+            var resiliencePipelineRegistry = DefaultResiliencePipelines.SkippingRetryDelays();
 
             var timeProvider = new FakeTimeProvider();
             var routingKey = new RoutingKey("MyRequest");

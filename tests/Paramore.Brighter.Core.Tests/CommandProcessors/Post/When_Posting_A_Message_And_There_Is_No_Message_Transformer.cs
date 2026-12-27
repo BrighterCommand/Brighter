@@ -8,7 +8,7 @@ using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Observability;
 using Polly.Registry;
 using Xunit;
-using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.CommandProcessors.Post
 {
@@ -47,7 +47,7 @@ namespace Paramore.Brighter.Core.Tests.CommandProcessors.Post
         [Fact]
         public void When_Creating_A_Command_Processor_Without_Message_Transformer()
         {                                             
-            var resiliencePipelineRegistry = BrighterDefaultRegistry.On(new DelaySkippingTimeProvider());
+            var resiliencePipelineRegistry = DefaultResiliencePipelines.SkippingRetryDelays();
             
             var exception = Catch.Exception(() => new OutboxProducerMediator<Message, CommittableTransaction>(
                 _producerRegistry, 
