@@ -965,6 +965,9 @@ static JsonObject CountTasks(byte[] content)
         ["STRUCTURAL"] = 0,
         ["PROJECT"] = 0,
         ["DOC"] = 0,
+        ["CHARACTERISE"] = 0,
+        ["GENERATE + IMPLEMENT"] = 0,
+        ["GENERATE"] = 0,
         ["untagged"] = 0,
     };
 
@@ -1004,6 +1007,9 @@ static JsonObject CountTasks(byte[] content)
             ["STRUCTURAL"] = byTag["STRUCTURAL"],
             ["PROJECT"] = byTag["PROJECT"],
             ["DOC"] = byTag["DOC"],
+            ["CHARACTERISE"] = byTag["CHARACTERISE"],
+            ["GENERATE + IMPLEMENT"] = byTag["GENERATE + IMPLEMENT"],
+            ["GENERATE"] = byTag["GENERATE"],
             ["untagged"] = byTag["untagged"],
         },
         ["bytes"] = content.Length,
@@ -1542,8 +1548,8 @@ static class TaskPatterns
     public static readonly Regex Unchecked = new(@"^\s*-\s\[ \]");
 
     // POSIX (requirements.md, Task-type tag pattern):
-    // ^[[:space:]]*-[[:space:]]\[[ xX]\][[:space:]]*\*\*(TEST [+] IMPLEMENT|STRUCTURAL|PROJECT|DOC):
-    public static readonly Regex Tag = new(@"^\s*-\s\[[ xX]\]\s*\*\*(TEST \+ IMPLEMENT|STRUCTURAL|PROJECT|DOC):");
+    // ^[[:space:]]*-[[:space:]]\[[ xX]\][[:space:]]*\*\*(TEST [+] IMPLEMENT|STRUCTURAL|PROJECT|DOC|CHARACTERISE|GENERATE [+] IMPLEMENT|GENERATE):
+    public static readonly Regex Tag = new(@"^\s*-\s\[[ xX]\]\s*\*\*(TEST \+ IMPLEMENT|STRUCTURAL|PROJECT|DOC|CHARACTERISE|GENERATE \+ IMPLEMENT|GENERATE):");
 }
 
 internal sealed record RouteFacts(string? Flow, bool? HasRequirementsStep);
