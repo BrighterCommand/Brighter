@@ -30,10 +30,11 @@ using System.Threading.Tasks;
 using Amazon;
 using Amazon.Runtime;
 using Paramore.Brighter.MessagingGateway.AWSSQS.V4;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.AWS.V4.Tests.MessagingGateway;
 
+[Property("Category", "AWS")]
 public class BulkPostBatchingTests
 {
     private static AWSMessagingGatewayConnection Connection() =>
@@ -46,7 +47,7 @@ public class BulkPostBatchingTests
                 new MessageBody($"message {i}")))
             .ToArray();
 
-    [Fact]
+    [Test]
     public async Task When_bulk_posting_to_sqs_should_chunk_at_the_aws_limit_of_ten()
     {
         using var producer = new SqsMessageProducer(Connection(),
@@ -55,11 +56,13 @@ public class BulkPostBatchingTests
 
         var batches = (await producer.CreateBatchesAsync(Messages(25), CancellationToken.None)).ToList();
 
-        Assert.Equal(new[] { 10, 10, 5 }, batches.Select(b => b.Ids().Count()));
-        Assert.All(batches, b => Assert.Equal("orders", b.RoutingKey.Value));
+        await Assert.That(batches.Select(b => b.Ids().Count()))
+            .IsEquivalentTo(new[] { 10, 10, 5 }, CollectionOrdering.Matching);
+        foreach (var batch in batches)
+            await Assert.That(batch.RoutingKey.Value).IsEqualTo("orders");
     }
 
-    [Fact]
+    [Test]
     public async Task When_bulk_posting_to_sns_should_chunk_at_the_aws_limit_of_ten()
     {
         using var producer = new SnsMessageProducer(Connection(),
@@ -67,10 +70,11 @@ public class BulkPostBatchingTests
 
         var batches = (await producer.CreateBatchesAsync(Messages(11), CancellationToken.None)).ToList();
 
-        Assert.Equal(new[] { 10, 1 }, batches.Select(b => b.Ids().Count()));
+        await Assert.That(batches.Select(b => b.Ids().Count()))
+            .IsEquivalentTo(new[] { 10, 1 }, CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task When_bulk_posting_no_messages_should_create_no_batches()
     {
         using var producer = new SqsMessageProducer(Connection(),
@@ -79,17 +83,17 @@ public class BulkPostBatchingTests
 
         var batches = await producer.CreateBatchesAsync(Messages(0), CancellationToken.None);
 
-        Assert.Empty(batches);
+        await Assert.That(batches).IsEmpty();
     }
 
-    [Fact]
+    [Test]
     public async Task When_bulk_posting_multiple_topics_should_reject_the_batch()
     {
         using var producer = new SnsMessageProducer(Connection(),
             new SnsPublication(topicArn: "arn:aws:sns:us-east-1:123:orders"));
         var messages = Messages(1, "orders").Concat(Messages(1, "payments")).ToArray();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
-            async () => await producer.CreateBatchesAsync(messages, CancellationToken.None));
+        await Assert.That(async () => await producer.CreateBatchesAsync(messages, CancellationToken.None))
+            .ThrowsExactly<InvalidOperationException>();
     }
 }
