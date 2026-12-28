@@ -24,6 +24,7 @@ THE SOFTWARE. */
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -35,12 +36,11 @@ using Paramore.Brighter.Scheduler.Events;
 using Paramore.Brighter.Scheduler.Handlers;
 using Polly;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.InMemory.Tests.Scheduler;
 
-[Trait("Category", "InMemory")]
-[Collection(ThreadPoolSaturatingCollection.Name)]
+[Property("Category", "InMemory")]
+[NotInParallel]
 public class RescheduleAfterFireTests : IDisposable
 {
     private readonly InMemorySchedulerFactory _schedulerFactory;
@@ -102,7 +102,7 @@ public class RescheduleAfterFireTests : IDisposable
 
         var outboxBus = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             messageMapperRegistry,
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),
@@ -122,9 +122,9 @@ public class RescheduleAfterFireTests : IDisposable
         );
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     public async Task When_rescheduling_after_the_timer_fired_should_return_false(bool asyncReschedule)
     {
         //Arrange
@@ -143,7 +143,7 @@ public class RescheduleAfterFireTests : IDisposable
         {
             // The reschedule holds the timer's gate; the original due time passes and the timer fires
             // before the new due time is applied.
-            Assert.True(_timeProvider.WaitForActivation());
+            await Assert.That(_timeProvider.WaitForActivation()).IsTrue();
             _timeProvider.Advance(TimeSpan.FromMinutes(1));
         }
         finally
@@ -153,12 +153,17 @@ public class RescheduleAfterFireTests : IDisposable
         }
 
         //Assert
+        // The timer dispatches the deferred fire on the thread pool.
+        var delivered = SpinWait.SpinUntil(
+            () => _internalBus.Stream(_routingKey).Any() && _timeProvider.ActiveTimerCount == 0,
+            TimeSpan.FromSeconds(5));
+        await Assert.That(delivered).IsTrue().Because("Expected the original fire to be delivered.");
         // The job went out at its original time, so the caller must not be told it was postponed.
-        Assert.Equal("event-1", Assert.Single(_internalBus.Stream(_routingKey)).Id.Value);
-        Assert.False(await rescheduling);
+        await Assert.That((await Assert.That(_internalBus.Stream(_routingKey)).HasSingleItem()).Id.Value).IsEqualTo("event-1");
+        await Assert.That(await rescheduling).IsFalse();
         _timeProvider.Advance(TimeSpan.FromHours(2));
-        Assert.Single(_internalBus.Stream(_routingKey));
-        Assert.Equal(0, _timeProvider.ActiveTimerCount);
+        await Assert.That(_internalBus.Stream(_routingKey)).HasSingleItem();
+        await Assert.That(_timeProvider.ActiveTimerCount).IsEqualTo(0);
     }
 
     private Message CreateMessage(int index)
