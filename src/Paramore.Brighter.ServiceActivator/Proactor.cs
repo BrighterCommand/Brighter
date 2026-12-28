@@ -120,7 +120,6 @@ namespace Paramore.Brighter.ServiceActivator
         {
             Log.DispatchingMessage(s_logger, request.Id.Value, Thread.CurrentThread.ManagedThreadId, Channel.Name);
             requestContext.Span?.AddEvent(new ActivityEvent("Dispatch Message"));
-            requestContext.RequireHandlerForNextDispatch();
 
             switch (request)
             {
@@ -274,10 +273,12 @@ namespace Paramore.Brighter.ServiceActivator
                                 unwrapPipeline = null;
                             }
 
+                            delivery.BeginDispatch(request);
                             await InvokeDispatchRequest(request, context);
-                            dispatchSucceeded = true;
+                            dispatchSucceeded = !delivery.HasInFlightDuplicate;
 
-                            processSpan?.SetStatus(ActivityStatusCode.Ok);
+                            if (dispatchSucceeded)
+                                processSpan?.SetStatus(ActivityStatusCode.Ok);
                         }
                         catch (AggregateException aggregateException)
                         {
@@ -434,6 +435,13 @@ namespace Paramore.Brighter.ServiceActivator
                         finally
                         {
                             Tracer?.EndSpan(processSpan);
+                        }
+
+                        if (delivery?.HasInFlightDuplicate == true)
+                        {
+                            await Task.Delay(InFlightDuplicateDelay);
+                            await NackMessageAsync(message);
+                            continue;
                         }
 
                         if (await TryAcknowledgeMessageAsync(message) && dispatchSucceeded)

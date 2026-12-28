@@ -95,10 +95,17 @@ namespace Paramore.Brighter.ServiceActivator
 
         /// <summary>
         /// The delay to wait before the next pump iteration after a <see cref="Actions.DontAckAction"/>
-        /// or a failed requeue.
-        /// Prevents tight-loop CPU burn when a message is repeatedly not acknowledged.
+        /// or a failed requeue. Also delays negative acknowledgement of in-flight inbox duplicates.
         /// </summary>
+        /// <value>Defaults to one second.</value>
+        /// <remarks>
+        /// For in-flight duplicates, a delay below one millisecond or above <see cref="int.MaxValue"/>
+        /// milliseconds falls back to one second. Redelivery depends on the transport.
+        /// </remarks>
         public TimeSpan DontAckDelay { get; set; } = TimeSpan.FromSeconds(1);
+
+        private protected TimeSpan InFlightDuplicateDelay =>
+            DontAckDelay.TotalMilliseconds is >= 1 and <= int.MaxValue ? DontAckDelay : TimeSpan.FromSeconds(1);
 
         /// <summary>
         /// The delay to wait when the channel is empty

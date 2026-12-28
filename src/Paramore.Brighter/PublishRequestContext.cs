@@ -36,6 +36,8 @@ namespace Paramore.Brighter;
 
 internal sealed class PublishRequestContext(IRequestContext context) : IRequestContext
 {
+    internal bool TryMarkInFlight(IRequest request) => RequestContext.TryMarkInFlight(context, request);
+
     public ProducerKey? Destination
     {
         get => context.Destination;

@@ -96,57 +96,64 @@ namespace Paramore.Brighter.Inbox.Handlers
             if (!requestContext.Bag.ContainsKey(RequestContextBagNames.CausationId))
                 requestContext.Bag[RequestContextBagNames.CausationId] = command.Id.Value;
 
-            // Capture the span once, before the first await. RequestContext.Span is thread-affine (it keys on the
-            // current managed thread id), so with ContinueOnCapturedContext == false the continuation typically
-            // resumes on a different thread-pool thread where Context?.Span would return null and the telemetry
-            // events would be silently dropped. Reuse this captured value on every path (Throw/Warn/Replay/Add).
             var span = Context?.Span;
+            using var claim = _onceOnly
+                ? InboxClaim.TryAcquire(_inbox, command.Id, _contextKey, cancellationToken)
+                : null;
 
-            if (_onceOnly)
-            {
-                Log.CheckingIfCommandHasBeenSeen(s_logger, command.Id.Value);
-                //TODO: We should not use an infinite timeout here - how to configure
-                var exists =
-                    await _inbox.ExistsAsync<T>(command.Id.Value, _contextKey, requestContext, -1, cancellationToken)
-                    .ConfigureAwait(ContinueOnCapturedContext);
-
-                if (exists)
-                {
-                    // A duplicate always short-circuits (throw or return command); an unrecognised action
-                    // falls through to normal handling, preserving the pre-refactor sequence-of-ifs behaviour.
-                    switch (_onceOnlyAction)
-                    {
-                        case OnceOnlyAction.Throw:
-                            Log.CommandHasBeenSeen(s_logger, command.Id.Value);
-                            WriteInboxEvent(span, command, "UseInboxHandler Duplicate Throw");
-                            throw new OnceOnlyException($"A command with id {command.Id} has already been handled");
-
-                        case OnceOnlyAction.Warn:
-                            Log.CommandHasBeenSeenWarning(s_logger, command.Id.Value);
-                            WriteInboxEvent(span, command, "UseInboxHandler Duplicate Warn");
-                            return command;
-
-                        case OnceOnlyAction.Replay:
-                            Log.CommandHasBeenSeenReplayingOutbox(s_logger, command.Id.Value);
-                            var (causationId, replayed) = await ReplayCausationAsync(command, requestContext, cancellationToken)
-                                .ConfigureAwait(ContinueOnCapturedContext);
-                            WriteReplayEvent(span, command, causationId, replayed);
-                            return command;
-                    }
-                }
-            }
+            if (_onceOnly && await ShouldSkipHandlingAsync(command, requestContext, span, claim is null, cancellationToken)
+                    .ConfigureAwait(ContinueOnCapturedContext))
+                return command;
 
             Log.WritingCommandToInbox(s_logger, command.Id.Value);
-
-            T handledCommand = await base.HandleAsync(command, cancellationToken).ConfigureAwait(ContinueOnCapturedContext);
-
-            //TODO: We should not use an infinite timeout here - how to configure
+            var handledCommand = await base.HandleAsync(command, cancellationToken).ConfigureAwait(ContinueOnCapturedContext);
             await _inbox.AddAsync(command, _contextKey, requestContext, -1, cancellationToken)
                 .ConfigureAwait(ContinueOnCapturedContext);
 
             WriteInboxEvent(span, command, "UseInboxHandler Add");
-
             return handledCommand;
+        }
+
+        private async Task<bool> ShouldSkipHandlingAsync(T command, RequestContext requestContext, Activity? span,
+            bool inFlight, CancellationToken cancellationToken)
+        {
+            Log.CheckingIfCommandHasBeenSeen(s_logger, command.Id.Value);
+            if (inFlight)
+            {
+                WriteInboxEvent(span, command, "UseInboxHandler Duplicate In Flight");
+                if (_onceOnlyAction == OnceOnlyAction.Replay)
+                    WriteReplayEvent(span, command, null, false);
+
+                InboxClaim.HandleContention(Context, command, _onceOnlyAction, s_logger);
+                return true;
+            }
+
+            if (!await _inbox.ExistsAsync<T>(command.Id.Value, _contextKey!, requestContext, -1, cancellationToken)
+                    .ConfigureAwait(ContinueOnCapturedContext))
+                return false;
+
+            switch (_onceOnlyAction)
+            {
+                case OnceOnlyAction.Throw:
+                    Log.CommandHasBeenSeen(s_logger, command.Id.Value);
+                    WriteInboxEvent(span, command, "UseInboxHandler Duplicate Throw");
+                    throw new OnceOnlyException($"A command with id {command.Id} has already been handled");
+
+                case OnceOnlyAction.Warn:
+                    Log.CommandHasBeenSeenWarning(s_logger, command.Id.Value);
+                    WriteInboxEvent(span, command, "UseInboxHandler Duplicate Warn");
+                    return true;
+
+                case OnceOnlyAction.Replay:
+                    Log.CommandHasBeenSeenReplayingOutbox(s_logger, command.Id.Value);
+                    var (causationId, replayed) = await ReplayCausationAsync(command, requestContext, cancellationToken)
+                        .ConfigureAwait(ContinueOnCapturedContext);
+                    WriteReplayEvent(span, command, causationId, replayed);
+                    return true;
+
+                default:
+                    return false;
+            }
         }
 
         /// <summary>

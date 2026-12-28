@@ -80,6 +80,15 @@ namespace Paramore.Brighter
         public RequestContext() { }
 
         internal MessageDelivery? Delivery { get; set; }
+        internal MessageDelivery.InboxDispatch? InboxDispatch { get; set; }
+
+        internal static bool TryMarkInFlight(IRequestContext? context, IRequest request)
+            => context switch
+            {
+                RequestContext direct => direct.InboxDispatch?.TryMarkInFlight(request) == true,
+                PublishRequestContext published => published.TryMarkInFlight(request),
+                _ => false
+            };
 
         private RequestContext(ConcurrentDictionary<string, object> bag)
         {
@@ -202,6 +211,7 @@ namespace Paramore.Brighter
         public IRequestContext CreateCopy()
             => new RequestContext(Bag)
             {
+                InboxDispatch = InboxDispatch,
                 Span = Span,
 #pragma warning disable CS0618 // Type or member is obsolete
                 Policies = Policies,

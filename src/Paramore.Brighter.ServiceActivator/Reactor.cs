@@ -225,10 +225,12 @@ namespace Paramore.Brighter.ServiceActivator
                                 unwrapPipeline = null;
                             }
 
+                            delivery.BeginDispatch(request);
                             InvokeDispatchRequest(request, context);
-                            dispatchSucceeded = true;
+                            dispatchSucceeded = !delivery.HasInFlightDuplicate;
 
-                            processSpan?.SetStatus(ActivityStatusCode.Ok);
+                            if (dispatchSucceeded)
+                                processSpan?.SetStatus(ActivityStatusCode.Ok);
                         }
                         catch (AggregateException aggregateException)
                         {
@@ -393,6 +395,13 @@ namespace Paramore.Brighter.ServiceActivator
                             Tracer?.EndSpan(processSpan);
                         }
 
+                        if (delivery?.HasInFlightDuplicate == true)
+                        {
+                            Thread.Sleep(InFlightDuplicateDelay);
+                            NackMessage(message);
+                            continue;
+                        }
+
                         if (TryAcknowledgeMessage(message) && dispatchSucceeded)
                             delivery!.Complete();
                     }
@@ -434,7 +443,6 @@ namespace Paramore.Brighter.ServiceActivator
         {
             Log.DispatchingMessage(s_logger, request.Id.Value, Thread.CurrentThread.ManagedThreadId, Channel.Name);
             requestContext.Span?.AddEvent(new ActivityEvent("Dispatch Message"));
-            requestContext.RequireHandlerForNextDispatch();
 
             switch (request)
             {
