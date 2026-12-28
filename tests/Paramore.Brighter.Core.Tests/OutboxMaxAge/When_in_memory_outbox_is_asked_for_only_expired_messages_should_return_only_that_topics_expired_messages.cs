@@ -2,14 +2,14 @@
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Extensions.Time.Testing;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.OutboxMaxAge;
 
 public class InMemoryOutboxOnlyExpiredTests
 {
-    [Fact]
-    public void When_in_memory_outbox_is_asked_for_only_expired_messages_should_return_only_that_topics_expired_messages()
+    [Test]
+    public async Task When_in_memory_outbox_is_asked_for_only_expired_messages_should_return_only_that_topics_expired_messages()
     {
         //Arrange
         var start = new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero);
@@ -38,7 +38,7 @@ public class InMemoryOutboxOnlyExpiredTests
         var expired = outbox.OutstandingMessages(TimeSpan.Zero, context, args: onlyExpiredOrders);
 
         //Assert
-        Assert.Equal(["o1"], expired.Select(message => message.Id.Value));
+        await Assert.That(expired.Select(message => message.Id.Value)).IsEquivalentTo(["o1"], CollectionOrdering.Matching);
     }
 
     private static Message NewMessage(string id, RoutingKey topic, TimeProvider timeProvider) =>

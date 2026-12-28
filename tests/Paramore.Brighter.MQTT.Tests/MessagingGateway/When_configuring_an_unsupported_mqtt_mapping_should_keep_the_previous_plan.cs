@@ -24,17 +24,16 @@ THE SOFTWARE. */
 #endregion
 
 using Paramore.Brighter.MessagingGateway.MQTT;
-using Xunit;
 
 namespace Paramore.Brighter.MQTT.Tests.MessagingGateway;
 
-[Trait("Category", "MQTT")]
+[Property("Category", "MQTT")]
 public class MqttWireConfigurationTests
 {
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void When_configuring_an_unsupported_mqtt_mapping_should_keep_the_previous_plan(bool nativeAttribute)
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task When_configuring_an_unsupported_mqtt_mapping_should_keep_the_previous_plan(bool nativeAttribute)
     {
         //Arrange
         var valid = new WireMessageMapping().Map(WireField.Subject, WireTarget.Body("subject"));
@@ -44,13 +43,13 @@ public class MqttWireConfigurationTests
         var subscription = new MqttSubscription<Command> { WireMapping = valid };
 
         //Act
-        var writerError = Record.Exception(() => { publication.WireMapping = invalid; });
-        var readerError = Record.Exception(() => { subscription.WireMapping = invalid; });
+        var writerError = TestExceptionRecorder.Capture(() => { publication.WireMapping = invalid; });
+        var readerError = TestExceptionRecorder.Capture(() => { subscription.WireMapping = invalid; });
 
         //Assert
-        Assert.IsType<ConfigurationException>(writerError);
-        Assert.IsType<ConfigurationException>(readerError);
-        Assert.Same(valid, publication.WireMapping);
-        Assert.Same(valid, subscription.WireMapping);
+        await Assert.That(writerError).IsTypeOf<ConfigurationException>();
+        await Assert.That(readerError).IsTypeOf<ConfigurationException>();
+        await Assert.That(publication.WireMapping).IsSameReferenceAs(valid);
+        await Assert.That(subscription.WireMapping).IsSameReferenceAs(valid);
     }
 }

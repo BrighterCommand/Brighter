@@ -30,8 +30,8 @@ Which review mode applies is called the **gear** (see
   read `specs/*/.current-gear` yourself. A standalone run must never inherit a mode it did not ask
   for from whichever spec happens to be current.
 - Invoked by `/bugfix:test` → **`review-before`**, always. Bugfixes are outside this mechanism.
-- Invoked by `/spec:implement` or `/spec:ralph-implement` → those commands resolve the gear for the
-  spec and the specific task, and pass the result in explicitly. Honour what they pass.
+- Invoked by `/spec:implement` → it resolves the gear for the spec and the specific task, and
+  passes the result in explicitly. Honour what it passes.
 
 If you are ever unsure which gear applies, it is `review-before`. Fail safe, never fail open.
 The user can shift the gear for a spec with `/spec:gear`.

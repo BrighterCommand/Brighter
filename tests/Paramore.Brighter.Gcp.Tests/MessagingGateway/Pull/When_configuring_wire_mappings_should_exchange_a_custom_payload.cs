@@ -33,16 +33,15 @@ using OpenTelemetry.Trace;
 using Google.Protobuf;
 using Paramore.Brighter.Gcp.Tests.TestDoubles;
 using Paramore.Brighter.MessagingGateway.GcpPubSub;
-using Xunit;
 
 namespace Paramore.Brighter.Gcp.Tests.MessagingGateway.Pull;
 
-[Trait("Category", "GcpPubSubPull")]
+[Property("Category", "GcpPubSubPull")]
 public class GcpWireMappingTests
 {
-    [Theory]
-    [InlineData(SubscriptionMode.Pull)]
-    [InlineData(SubscriptionMode.Stream)]
+    [Test]
+    [Arguments(SubscriptionMode.Pull)]
+    [Arguments(SubscriptionMode.Stream)]
     public async Task When_configuring_wire_mappings_should_exchange_a_custom_payload(SubscriptionMode mode)
     {
         //Arrange
@@ -86,13 +85,13 @@ public class GcpWireMappingTests
             var received = await channel.ReceiveAsync(TimeSpan.FromSeconds(20));
 
             //Assert
-            Assert.Equal(sent.Id, received.Id);
-            Assert.Equal(activity.Id, received.Header.TraceParent?.Value);
-            Assert.Equal("decoded:order-17", received.Body.Value);
+            await Assert.That(received.Id).IsEqualTo(sent.Id);
+            await Assert.That(received.Header.TraceParent?.Value).IsEqualTo(activity.Id);
+            await Assert.That(received.Body.Value).IsEqualTo("decoded:order-17");
             if (mode == SubscriptionMode.Pull)
-                Assert.IsType<string>(received.Header.Bag["ReceiptHandle"]);
+                await Assert.That(received.Header.Bag["ReceiptHandle"]).IsTypeOf<string>();
             else
-                Assert.IsType<GcpStreamMessage>(received.Header.Bag["ReceiptHandle"]);
+                await Assert.That(received.Header.Bag["ReceiptHandle"]).IsTypeOf<GcpStreamMessage>();
             await channel.AcknowledgeAsync(received);
         }
         finally

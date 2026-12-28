@@ -31,15 +31,16 @@ using Microsoft.Data.Sqlite;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Outbox.Sqlite;
 using Paramore.Brighter.Sqlite;
-using Xunit;
 
 namespace Paramore.Brighter.Sqlite.Tests.CircuitBreaker;
 
-[Trait("Category", "Sqlite")]
-public class SqliteTrippedTopicStoreConfigurationTests : IAsyncLifetime
+[Property("Category", "Sqlite")]
+public class SqliteTrippedTopicStoreConfigurationTests
 {
     private const int WRITE_COUNT = 50;
 
+    // Every write waits for the same file lock, so the default timeout is too short when many of them run at once
+    private static readonly TimeSpan s_commandTimeout = TimeSpan.FromSeconds(30);
     private static readonly DateTimeOffset s_stamp = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
     private static readonly TripWindow s_window = new(s_stamp.AddMinutes(1), TimeSpan.FromHours(1));
 
@@ -47,6 +48,7 @@ public class SqliteTrippedTopicStoreConfigurationTests : IAsyncLifetime
     private readonly string _tableName = $"trips_{Guid.NewGuid():N}";
     private string ConnectionString => $"Data Source={_databasePath};Pooling=False";
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync()
     {
         var provider = new SqliteConnectionProvider(new RelationalDatabaseConfiguration(ConnectionString));
@@ -55,6 +57,7 @@ public class SqliteTrippedTopicStoreConfigurationTests : IAsyncLifetime
         await ExecuteAsync(connection, SqliteTrippedTopicStore.GetDDL(_tableName));
     }
 
+    [After(HookType.Test)]
     public Task DisposeAsync()
     {
         SqliteConnection.ClearAllPools();
@@ -62,12 +65,12 @@ public class SqliteTrippedTopicStoreConfigurationTests : IAsyncLifetime
         return Task.CompletedTask;
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_sqlite_trip_store_is_built_from_a_configuration_should_share_trips_with_another_store_over_the_file()
     {
         // Arrange
-        var first = new SqliteTrippedTopicStore(new RelationalDatabaseConfiguration(ConnectionString), _tableName);
-        var second = new SqliteTrippedTopicStore(new RelationalDatabaseConfiguration(ConnectionString), _tableName);
+        var first = new SqliteTrippedTopicStore(new RelationalDatabaseConfiguration(ConnectionString), _tableName, s_commandTimeout);
+        var second = new SqliteTrippedTopicStore(new RelationalDatabaseConfiguration(ConnectionString), _tableName, s_commandTimeout);
         var firstTopic = new RoutingKey($"orders-{Uuid.NewAsString()}");
         var secondTopic = new RoutingKey($"payments-{Uuid.NewAsString()}");
         var topics = Enumerable.Range(0, WRITE_COUNT).Select(i => new RoutingKey($"topic-{i}-{Uuid.NewAsString()}")).ToArray();
@@ -85,10 +88,13 @@ public class SqliteTrippedTopicStoreConfigurationTests : IAsyncLifetime
         var stored = (await first.ReadLiveAsync(s_window)).Where(trip => topics.Contains(trip.Topic)).ToArray();
 
         // Assert
-        Assert.Contains(readBySecond, trip => trip.Topic == firstTopic);
-        Assert.Contains(readByFirst, trip => trip.Topic == secondTopic);
-        Assert.Equal(WRITE_COUNT, stored.Length);
-        Assert.All(stored, trip => Assert.Equal(s_stamp.AddSeconds(2), trip.TripTime));
+        await Assert.That(readBySecond).Contains(trip => trip.Topic == firstTopic);
+        await Assert.That(readByFirst).Contains(trip => trip.Topic == secondTopic);
+        await Assert.That(stored.Length).IsEqualTo(WRITE_COUNT);
+        foreach (var trip in stored)
+        {
+            await Assert.That(trip.TripTime).IsEqualTo(s_stamp.AddSeconds(2));
+        }
     }
 
     private static async Task ExecuteAsync(DbConnection connection, string sql)

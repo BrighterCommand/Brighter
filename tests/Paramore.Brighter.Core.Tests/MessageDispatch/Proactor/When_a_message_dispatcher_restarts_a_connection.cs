@@ -6,11 +6,11 @@ using Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
 using Paramore.Brighter.Core.Tests.MessageDispatch.TestDoubles;
 using Paramore.Brighter.Testing;
 using Paramore.Brighter.ServiceActivator;
-using Xunit;
+
 
 namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
 {
-    public class MessageDispatcherResetConnectionAsync : IDisposable
+    public class MessageDispatcherResetConnectionAsync
     {
         private readonly Dispatcher _dispatcher;
         private readonly DrainSignal _drain = new();
@@ -44,23 +44,25 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
             
             _dispatcher = new Dispatcher(commandProcessor, new List<Subscription> { _subscription }, messageMapperRegistryAsync:messageMapperRegistry);
 
+        }
+
+        [Before(HookType.Test)]
+        public async Task Setup()
+        {
             var @event = new MyEvent();
-            var message = new MyEventMessageMapperAsync()
-                .MapToMessageAsync(@event, _publication)
-                .GetAwaiter()
-                .GetResult();
+            var message = await new MyEventMessageMapperAsync()
+                .MapToMessageAsync(@event, _publication);
             
             _bus.Enqueue(message);
 
-            Assert.Equal(DispatcherState.DS_AWAITING, _dispatcher.State);
+            await Assert.That(_dispatcher.State).IsEqualTo(DispatcherState.DS_AWAITING);
             _dispatcher.Receive();
-            _drain.WhenDrainedAsync(_routingKey).Wait();
+            await _drain.WhenDrainedAsync(_routingKey);
             _dispatcher.Shut(_subscription);
             
         }
         		 
-#pragma warning disable xUnit1031
-        [Fact]
+        [Test]
         public async Task When_A_Message_Dispatcher_Restarts_A_Connection()
         {
             _dispatcher.Open(_subscription);
@@ -75,15 +77,15 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
 
             await _dispatcher.End();
 
-            Assert.Empty(_bus.Stream(_routingKey));
-            Assert.Equal(DispatcherState.DS_STOPPED, _dispatcher.State);
+            await Assert.That(_bus.Stream(_routingKey)).IsEmpty();
+            await Assert.That(_dispatcher.State).IsEqualTo(DispatcherState.DS_STOPPED);
         }
-#pragma warning restore xUnit1031
         
-        public void Dispose()
+        [After(HookType.Test)]
+        public async Task Dispose()
         {
             if (_dispatcher?.State == DispatcherState.DS_RUNNING)
-                _dispatcher.End().Wait();
+                await _dispatcher.End();
         }
     }
 }

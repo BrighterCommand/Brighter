@@ -13,8 +13,16 @@ public sealed class FailsFirstSweepScopeFactory(IServiceScopeFactory inner) : IS
 {
     private int _calls;
 
-    public IServiceScope CreateScope() =>
-        Interlocked.Increment(ref _calls) == 2
-            ? throw new ObjectDisposedException(nameof(IServiceProvider))
-            : inner.CreateScope();
+    public ManualResetEventSlim FirstSweepFailed { get; } = new(false);
+
+    public IServiceScope CreateScope()
+    {
+        if (Interlocked.Increment(ref _calls) == 2)
+        {
+            FirstSweepFailed.Set();
+            throw new ObjectDisposedException(nameof(IServiceProvider));
+        }
+
+        return inner.CreateScope();
+    }
 }

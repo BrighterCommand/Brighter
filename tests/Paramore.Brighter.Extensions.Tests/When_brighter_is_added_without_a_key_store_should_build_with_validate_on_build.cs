@@ -27,14 +27,13 @@ using System.Linq;
 using Microsoft.Extensions.DependencyInjection;
 using Paramore.Brighter.Extensions.DependencyInjection;
 using Paramore.Brighter.Transforms.Transformers;
-using Xunit;
 
 namespace Paramore.Brighter.Extensions.Tests;
 
 public class EncryptTransformerWithoutKeyStoreTests
 {
-    [Fact]
-    public void When_brighter_is_added_without_a_key_store_should_build_with_validate_on_build()
+    [Test]
+    public async Task When_brighter_is_added_without_a_key_store_should_build_with_validate_on_build()
     {
         //Arrange
         var services = new ServiceCollection();
@@ -45,11 +44,11 @@ public class EncryptTransformerWithoutKeyStoreTests
 
         using var provider = services.BuildServiceProvider();
         using var transformerFactory = new ServiceProviderTransformerFactory(provider);
-        var creationException = Record.Exception(() => transformerFactory.Create(typeof(EncryptPayloadTransformer)));
+        var creationException = TestExceptionRecorder.Capture(() => transformerFactory.Create(typeof(EncryptPayloadTransformer)));
 
         //Assert
-        Assert.DoesNotContain(validationErrors, error => error.Contains(nameof(EncryptPayloadTransformer)));
-        Assert.IsType<InvalidOperationException>(creationException);
+        await Assert.That(validationErrors).DoesNotContain(error => error.Contains(nameof(EncryptPayloadTransformer)));
+        await Assert.That(creationException).IsTypeOf<InvalidOperationException>();
     }
 
     // Other scanned test types can fail validation for reasons of their own, so only the inner errors are inspected

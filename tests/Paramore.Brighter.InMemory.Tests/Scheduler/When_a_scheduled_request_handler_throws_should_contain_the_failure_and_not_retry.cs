@@ -29,12 +29,12 @@ using Paramore.Brighter.InMemory.Tests.TestDoubles;
 using Paramore.Brighter.Scheduler.Events;
 using Paramore.Brighter.Scheduler.Handlers;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.InMemory.Tests.Scheduler;
 
-[Trait("Category", "InMemory")]
-[Collection("CommandProcess")]
+[Property("Category", "InMemory")]
+[NotInParallel("CommandProcess")]
 public class InMemorySchedulerFailedRequestFireTests
 {
     private readonly InMemorySchedulerFactory _schedulerFactory;
@@ -66,8 +66,8 @@ public class InMemorySchedulerFailedRequestFireTests
             _schedulerFactory);
     }
 
-    [Fact]
-    public void When_a_scheduled_request_handler_throws_should_contain_the_failure_and_not_retry()
+    [Test]
+    public async Task When_a_scheduled_request_handler_throws_should_contain_the_failure_and_not_retry()
     {
         //Arrange
         var command = new MyFailingCommand();
@@ -75,11 +75,11 @@ public class InMemorySchedulerFailedRequestFireTests
         scheduler.Schedule(command, RequestSchedulerType.Send, TimeSpan.FromSeconds(1));
 
         //Act
-        var fireException = Record.Exception(() => _timeProvider.Advance(TimeSpan.FromSeconds(2)));
+        var fireException = TestExceptionRecorder.Capture(() => _timeProvider.Advance(TimeSpan.FromSeconds(2)));
         _timeProvider.Advance(TimeSpan.FromHours(1));
 
         //Assert
-        Assert.Null(fireException);
-        Assert.Equal([command.Id.Value], _handlerAttempts);
+        await Assert.That(fireException).IsNull();
+        await Assert.That(_handlerAttempts).IsEquivalentTo([command.Id.Value], CollectionOrdering.Matching);
     }
 }

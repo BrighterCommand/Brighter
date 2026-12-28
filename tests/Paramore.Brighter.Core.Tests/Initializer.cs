@@ -45,6 +45,9 @@ namespace Paramore.Brighter.Core.Tests
             RuntimeHelpers.RunClassConstructor(typeof(RequestHandler<RetainedClaimCheckDeliveryCommand>).TypeHandle);
             RuntimeHelpers.RunClassConstructor(typeof(RequestHandlerAsync<RetainedClaimCheckDeliveryCommand>).TypeHandle);
             RuntimeHelpers.RunClassConstructor(typeof(PipelineBuilder<RetainedClaimCheckDeliveryCommand>).TypeHandle);
+            RuntimeHelpers.RunClassConstructor(typeof(RequestHandler<BlockingProducerCommand>).TypeHandle);
+            RuntimeHelpers.RunClassConstructor(typeof(RequestHandlerAsync<BlockingProducerCommand>).TypeHandle);
+            RuntimeHelpers.RunClassConstructor(typeof(PipelineBuilder<BlockingProducerCommand>).TypeHandle);
         }
     }
 }

@@ -36,14 +36,18 @@ namespace Paramore.Brighter.RMQ.Async.Tests.TestDoubles;
 
 // Forward everything to the real channel, but hold each caller of GetNextPublishSequenceNumberAsync
 // after it has read its tag until a second caller has read one too (or the gate times out). Two
-// concurrent sends are then both holding a tag before either of them publishes.
+// concurrent sends are then both holding a tag before either of them publishes. The first
+// BasicPublishAsync is also held until the other send has entered publish, so both have recorded
+// their pending confirmation before the broker can acknowledge either publish.
 public class GatedTagReadRmqChannel : DispatchProxy
 {
     private static readonly TimeSpan s_gateTimeout = TimeSpan.FromSeconds(2);
 
     private IChannel _channel = null!;
     private readonly TaskCompletionSource _bothHaveReadATag = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _bothHaveEnteredPublish = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _tagReads;
+    private int _publishCalls;
 
     public static GatedTagReadRmqChannel Wrap(IChannel channel)
     {
@@ -56,6 +60,9 @@ public class GatedTagReadRmqChannel : DispatchProxy
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
         var method = targetMethod!;
+
+        if (method.Name == nameof(IChannel.BasicPublishAsync))
+            return HoldUntilBothHaveEnteredPublishAsync(method, args);
 
         try
         {
@@ -79,5 +86,21 @@ public class GatedTagReadRmqChannel : DispatchProxy
         await Task.WhenAny(_bothHaveReadATag.Task, Task.Delay(s_gateTimeout));
 
         return tag;
+    }
+
+    private async ValueTask HoldUntilBothHaveEnteredPublishAsync(MethodInfo method, object?[]? args)
+    {
+        if (Interlocked.Increment(ref _publishCalls) >= 2) _bothHaveEnteredPublish.TrySetResult();
+        await Task.WhenAny(_bothHaveEnteredPublish.Task, Task.Delay(s_gateTimeout));
+
+        try
+        {
+            var result = method.Invoke(_channel, args);
+            if (result is ValueTask publish) await publish;
+        }
+        catch (TargetInvocationException error) when (error.InnerException != null)
+        {
+            ExceptionDispatchInfo.Capture(error.InnerException).Throw();
+        }
     }
 }

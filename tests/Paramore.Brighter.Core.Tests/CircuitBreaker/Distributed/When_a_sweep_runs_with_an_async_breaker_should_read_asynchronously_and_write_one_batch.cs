@@ -32,7 +32,7 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -64,7 +64,7 @@ public class AsyncBreakerSweepTests
             timeProvider: clock,
             outboxCircuitBreaker: breaker);
 
-    [Fact]
+    [Test]
     public async Task When_a_sweep_runs_with_an_async_breaker_should_read_asynchronously_and_write_one_batch()
     {
         // Arrange
@@ -89,16 +89,16 @@ public class AsyncBreakerSweepTests
         await mediatorB.ClearOutstandingFromOutboxAsync(10, TimeSpan.Zero, false, context);
 
         // Assert
-        Assert.Equal([_orders], tripsInStoreWhenAReturned);
-        Assert.Equal([ordersAtB.Id], outboxB.OutstandingMessages(TimeSpan.Zero, context).Select(m => m.Id).ToArray());
-        Assert.Equal([invoiceAtB.Id], outboxB.DispatchedMessages(TimeSpan.Zero, context).Select(m => m.Id).ToArray());
-        Assert.Equal(1, breakerA.CoolDowns);
-        Assert.Equal(1, breakerB.CoolDowns);
-        Assert.Equal(1, breakerA.BatchesBegun);
-        Assert.Equal(0, breakerA.DirectTrips);
-        Assert.Equal(1, breakerA.AsyncReads);
-        Assert.Equal(1, breakerB.AsyncReads);
-        Assert.Equal(0, breakerA.SyncListings);
-        Assert.Equal(0, breakerB.SyncListings);
+        await Assert.That(tripsInStoreWhenAReturned).IsEquivalentTo([_orders], CollectionOrdering.Matching);
+        await Assert.That(outboxB.OutstandingMessages(TimeSpan.Zero, context).Select(m => m.Id).ToArray()).IsEquivalentTo([ordersAtB.Id], CollectionOrdering.Matching);
+        await Assert.That(outboxB.DispatchedMessages(TimeSpan.Zero, context).Select(m => m.Id).ToArray()).IsEquivalentTo([invoiceAtB.Id], CollectionOrdering.Matching);
+        await Assert.That(breakerA.CoolDowns).IsEqualTo(1);
+        await Assert.That(breakerB.CoolDowns).IsEqualTo(1);
+        await Assert.That(breakerA.BatchesBegun).IsEqualTo(1);
+        await Assert.That(breakerA.DirectTrips).IsEqualTo(0);
+        await Assert.That(breakerA.AsyncReads).IsEqualTo(1);
+        await Assert.That(breakerB.AsyncReads).IsEqualTo(1);
+        await Assert.That(breakerA.SyncListings).IsEqualTo(0);
+        await Assert.That(breakerB.SyncListings).IsEqualTo(0);
     }
 }

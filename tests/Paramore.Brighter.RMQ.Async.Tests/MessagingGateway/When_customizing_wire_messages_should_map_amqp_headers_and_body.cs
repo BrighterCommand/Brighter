@@ -24,6 +24,7 @@ THE SOFTWARE. */
 #endregion
 
 using System;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -33,18 +34,17 @@ using Paramore.Brighter.RMQ.Async.Tests.TestDoubles;
 using OpenTelemetry;
 using OpenTelemetry.Trace;
 using RabbitMQ.Client;
-using Xunit;
 
 namespace Paramore.Brighter.RMQ.Async.Tests.MessagingGateway;
 
-[Trait("Category", "RMQ")]
-[Collection("RMQ")]
+[Property("Category", "RMQ")]
+[NotInParallel("RMQ")]
 public class RmqWireMappingTests
 {
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void When_targeting_a_required_header_should_only_allow_its_own_field(bool bag)
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task When_targeting_a_required_header_should_only_allow_its_own_field(bool bag)
     {
         //Arrange
         var target = bag ? WireTarget.Bag(HeaderNames.CLOUD_EVENTS_TYPE) : WireTarget.Attribute(HeaderNames.CLOUD_EVENTS_TYPE);
@@ -52,42 +52,42 @@ public class RmqWireMappingTests
         var valid = new WireMessageMapping().Map(WireField.Type, target);
 
         //Act
-        var invalidError = Record.Exception(() => new RmqPublication { WireMapping = invalid });
+        var invalidError = TestExceptionRecorder.Capture(() => new RmqPublication { WireMapping = invalid });
         var publication = new RmqPublication { WireMapping = valid };
 
         //Assert
-        Assert.IsType<ConfigurationException>(invalidError);
-        Assert.Same(valid, publication.WireMapping);
+        await Assert.That(invalidError).IsTypeOf<ConfigurationException>();
+        await Assert.That(publication.WireMapping).IsSameReferenceAs(valid);
     }
 
-    [Fact]
-    public void When_mapping_a_bag_and_attribute_to_the_same_native_header_should_reject_the_configuration()
+    [Test]
+    public async Task When_mapping_a_bag_and_attribute_to_the_same_native_header_should_reject_the_configuration()
     {
         //Arrange
         var mapping = new WireMessageMapping().Map(WireField.Subject, WireTarget.Bag("alias"))
             .Map(WireField.CorrelationId, WireTarget.Attribute("alias"));
 
         //Act
-        var error = Record.Exception(() => new RmqPublication { WireMapping = mapping });
+        var error = TestExceptionRecorder.Capture(() => new RmqPublication { WireMapping = mapping });
 
         //Assert
-        Assert.IsType<ConfigurationException>(error);
+        await Assert.That(error).IsTypeOf<ConfigurationException>();
     }
 
-    [Fact]
-    public void When_mapping_to_a_delivery_tag_should_reject_the_configuration()
+    [Test]
+    public async Task When_mapping_to_a_delivery_tag_should_reject_the_configuration()
     {
         //Arrange
         var mapping = new WireMessageMapping().Map(WireField.Subject, WireTarget.Attribute(Message.DeliveryTagHeaderName));
 
         //Act
-        var error = Record.Exception(() => new RmqPublication { WireMapping = mapping });
+        var error = TestExceptionRecorder.Capture(() => new RmqPublication { WireMapping = mapping });
 
         //Assert
-        Assert.IsType<ConfigurationException>(error);
+        await Assert.That(error).IsTypeOf<ConfigurationException>();
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_writer_returns_an_empty_packet_should_fail_before_publishing()
     {
         //Arrange
@@ -102,10 +102,10 @@ public class RmqWireMappingTests
         var message = new Message(new MessageHeader(Id.Random(), topic, MessageType.MT_EVENT), new MessageBody("order"));
 
         //Act
-        var error = await Record.ExceptionAsync(() => producer.SendAsync(message));
+        var error = await TestExceptionRecorder.CaptureAsync(() => producer.SendAsync(message));
 
         //Assert
-        Assert.IsType<WireMappingException>(error);
+        await Assert.That(error).IsTypeOf<WireMappingException>();
     }
 
     public enum MappingFailure
@@ -115,10 +115,10 @@ public class RmqWireMappingTests
         InvalidContentType
     }
 
-    [Theory]
-    [InlineData(MappingFailure.None)]
-    [InlineData(MappingFailure.Exception)]
-    [InlineData(MappingFailure.InvalidContentType)]
+    [Test]
+    [Arguments(MappingFailure.None)]
+    [Arguments(MappingFailure.Exception)]
+    [Arguments(MappingFailure.InvalidContentType)]
     public async Task When_customizing_wire_messages_should_map_amqp_headers_and_body(MappingFailure failure)
     {
         //Arrange
@@ -130,6 +130,7 @@ public class RmqWireMappingTests
         var name = $"wire-{Guid.NewGuid():N}";
         var topic = new RoutingKey(name);
         var mapping = new WireMessageMapping().Map(WireField.CorrelationId, WireTarget.Attribute("partner-reference"));
+        var mapped = new ConcurrentQueue<(object? Reference, string ExpectedReference)>();
         var publication = new RmqPublication
         {
             Topic = topic,
@@ -137,7 +138,7 @@ public class RmqWireMappingTests
             MakeChannels = OnMissingChannel.Create,
             MapToWire = (brighter, wire) =>
             {
-                Assert.Equal(brighter.Header.CorrelationId.Value, wire.Properties.Headers!["partner-reference"]);
+                mapped.Enqueue((wire.Properties.Headers!["partner-reference"], brighter.Header.CorrelationId.Value));
                 if (failure == MappingFailure.Exception)
                     wire.Properties.MessageId = null;
                 wire.Properties.Headers!["external-id"] = brighter.Id.Value;
@@ -151,7 +152,7 @@ public class RmqWireMappingTests
             WireMapping = mapping,
             MapToWire = (brighter, wire) =>
             {
-                Assert.Equal(brighter.Header.CorrelationId.Value, wire.Properties.Headers!["partner-reference"]);
+                mapped.Enqueue((wire.Properties.Headers!["partner-reference"], brighter.Header.CorrelationId.Value));
                 wire.Properties.Headers!["external-id"] = brighter.Id.Value;
                 return new RmqWireMessage(wire.Properties, Encoding.UTF8.GetBytes("retry body"));
             },
@@ -186,26 +187,28 @@ public class RmqWireMappingTests
             var received = await channel.ReceiveAsync(TimeSpan.FromSeconds(5));
 
             //Assert
-            Assert.Equal(message.Id, received.Id);
-            Assert.True(received.DeliveryTag > 0);
+            await AssertMappedReferencesAsync(mapped, 1);
+            await Assert.That(received.Id).IsEqualTo(message.Id);
+            await Assert.That(received.DeliveryTag > 0).IsTrue();
             if (failure != MappingFailure.None)
             {
 #pragma warning disable CS0618 // The legacy message type identifies application messages and pump control signals.
-                Assert.Equal(MessageType.MT_UNACCEPTABLE, received.Header.MessageType);
+                await Assert.That(received.Header.MessageType).IsEqualTo(MessageType.MT_UNACCEPTABLE);
 #pragma warning restore CS0618
-                Assert.Equal("foreign body", received.Body.Value);
+                await Assert.That(received.Body.Value).IsEqualTo("foreign body");
                 await channel.AcknowledgeAsync(received);
                 return;
             }
 
-            Assert.Equal("order-17-read", received.Header.CorrelationId.Value);
-            Assert.Equal("order-17", message.Header.CorrelationId.Value);
-            Assert.Equal($"{message.Id.Value}: foreign body", received.Body.Value);
-            Assert.True(await channel.RequeueAsync(received));
+            await Assert.That(received.Header.CorrelationId.Value).IsEqualTo("order-17-read");
+            await Assert.That(message.Header.CorrelationId.Value).IsEqualTo("order-17");
+            await Assert.That(received.Body.Value).IsEqualTo($"{message.Id.Value}: foreign body");
+            await Assert.That(await channel.RequeueAsync(received)).IsTrue();
             var retry = await channel.ReceiveAsync(TimeSpan.FromSeconds(5));
-            Assert.Equal($"{message.Id.Value}: retry body", retry.Body.Value);
-            Assert.Equal("order-17-read-read", retry.Header.CorrelationId.Value);
-            Assert.NotEqual(received.DeliveryTag, retry.DeliveryTag);
+            await AssertMappedReferencesAsync(mapped, 2);
+            await Assert.That(retry.Body.Value).IsEqualTo($"{message.Id.Value}: retry body");
+            await Assert.That(retry.Header.CorrelationId.Value).IsEqualTo("order-17-read-read");
+            await Assert.That(retry.DeliveryTag).IsNotEqualTo(received.DeliveryTag);
             await channel.AcknowledgeAsync(retry);
         }
         finally
@@ -214,7 +217,17 @@ public class RmqWireMappingTests
         }
     }
 
-    [Fact]
+    private static async Task AssertMappedReferencesAsync(
+        IReadOnlyCollection<(object? Reference, string ExpectedReference)> mapped, int expectedCount)
+    {
+        await Assert.That(mapped.Count).IsEqualTo(expectedCount);
+        foreach (var (reference, expectedReference) in mapped)
+        {
+            await Assert.That(reference).IsEqualTo(expectedReference);
+        }
+    }
+
+    [Test]
     public async Task When_mapping_trace_and_subject_should_round_trip_json_and_headers_without_native_callbacks()
     {
         //Arrange
@@ -256,17 +269,17 @@ public class RmqWireMappingTests
             var received = await channel.ReceiveAsync(TimeSpan.FromSeconds(5));
 
             //Assert
-            Assert.Equal(span!.Id, received.Header.TraceParent?.Value);
-            Assert.Equal("order-event", received.Header.Bag[HeaderNames.CLOUD_EVENTS_TYPE]);
-            Assert.Equal("order", received.Header.Subject);
-            Assert.Equal("order", received.Header.Bag["order-subject"]);
-            Assert.False(received.Header.Bag.ContainsKey("partner-reference"));
-            Assert.False(received.Header.Bag.ContainsKey(HeaderNames.CLOUD_EVENTS_TRACE_PARENT));
-            Assert.False(received.Header.Bag.ContainsKey(HeaderNames.CLOUD_EVENTS_SUBJECT));
+            await Assert.That(received.Header.TraceParent?.Value).IsEqualTo(span!.Id);
+            await Assert.That(received.Header.Bag[HeaderNames.CLOUD_EVENTS_TYPE]).IsEqualTo("order-event");
+            await Assert.That(received.Header.Subject).IsEqualTo("order");
+            await Assert.That(received.Header.Bag["order-subject"]).IsEqualTo("order");
+            await Assert.That(received.Header.Bag.ContainsKey("partner-reference")).IsFalse();
+            await Assert.That(received.Header.Bag.ContainsKey(HeaderNames.CLOUD_EVENTS_TRACE_PARENT)).IsFalse();
+            await Assert.That(received.Header.Bag.ContainsKey(HeaderNames.CLOUD_EVENTS_SUBJECT)).IsFalse();
             using var body = JsonDocument.Parse(received.Body.Memory);
-            Assert.Equal(span.Id, body.RootElement.GetProperty("meta").GetProperty("trace").GetString());
-            Assert.Equal(17, body.RootElement.GetProperty("order").GetInt32());
-            Assert.Equal("""{"order":17}""", original.Body.Value);
+            await Assert.That(body.RootElement.GetProperty("meta").GetProperty("trace").GetString()).IsEqualTo(span.Id);
+            await Assert.That(body.RootElement.GetProperty("order").GetInt32()).IsEqualTo(17);
+            await Assert.That(original.Body.Value).IsEqualTo("""{"order":17}""");
             await channel.AcknowledgeAsync(received);
         }
         finally

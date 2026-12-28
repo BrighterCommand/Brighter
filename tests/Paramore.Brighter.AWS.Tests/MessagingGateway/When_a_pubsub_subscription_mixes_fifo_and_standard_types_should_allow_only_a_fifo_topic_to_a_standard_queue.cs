@@ -1,14 +1,13 @@
 using System;
 using Paramore.Brighter.AWS.Tests.TestDoubles;
 using Paramore.Brighter.MessagingGateway.AWSSQS;
-using Xunit;
 
 namespace Paramore.Brighter.AWS.Tests.MessagingGateway;
 
 public class SqsSubscriptionTopicAndQueueTypeTests
 {
-    [Fact]
-    public void When_a_fifo_topic_feeds_a_standard_queue_should_create_the_subscription()
+    [Test]
+    public async Task When_a_fifo_topic_feeds_a_standard_queue_should_create_the_subscription()
     {
         // Act
         var subscription = new SqsSubscription<MyCommand>(
@@ -20,15 +19,15 @@ public class SqsSubscriptionTopicAndQueueTypeTests
             topicAttributes: new SnsAttributes(type: SqsType.Fifo));
 
         // Assert
-        Assert.Equal(SqsType.Fifo, subscription.TopicAttributes.Type);
-        Assert.Equal(SqsType.Standard, subscription.QueueAttributes.Type);
+        await Assert.That(subscription.TopicAttributes.Type).IsEqualTo(SqsType.Fifo);
+        await Assert.That(subscription.QueueAttributes.Type).IsEqualTo(SqsType.Standard);
     }
 
-    [Fact]
-    public void When_a_standard_topic_feeds_a_fifo_queue_should_reject_the_subscription()
+    [Test]
+    public async Task When_a_standard_topic_feeds_a_fifo_queue_should_reject_the_subscription()
     {
         // Act
-        var exception = Record.Exception(() => new SqsSubscription<MyCommand>(
+        var exception = TestExceptionRecorder.Capture(() => new SqsSubscription<MyCommand>(
             subscriptionName: new SubscriptionName("standard-topic-fifo-queue"),
             channelName: new ChannelName("standard-topic-fifo-queue"),
             channelType: ChannelType.PubSub,
@@ -37,11 +36,11 @@ public class SqsSubscriptionTopicAndQueueTypeTests
             topicAttributes: new SnsAttributes(type: SqsType.Standard)));
 
         // Assert
-        Assert.IsType<InvalidOperationException>(exception);
+        await Assert.That(exception).IsTypeOf<InvalidOperationException>();
     }
 
-    [Fact]
-    public void When_a_point_to_point_fifo_queue_has_no_topic_should_create_the_subscription()
+    [Test]
+    public async Task When_a_point_to_point_fifo_queue_has_no_topic_should_create_the_subscription()
     {
         // Act
         var subscription = new SqsSubscription<MyCommand>(
@@ -52,6 +51,6 @@ public class SqsSubscriptionTopicAndQueueTypeTests
             queueAttributes: new SqsAttributes(type: SqsType.Fifo));
 
         // Assert
-        Assert.Equal(SqsType.Fifo, subscription.QueueAttributes.Type);
+        await Assert.That(subscription.QueueAttributes.Type).IsEqualTo(SqsType.Fifo);
     }
 }

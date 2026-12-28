@@ -25,7 +25,6 @@ using System.IO;
 using System.Threading.Tasks;
 using Paramore.Brighter.Test.Generator.Configuration;
 using Paramore.Brighter.Test.Generator.Tests.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.TrippedTopicStoreGenerator;
 
@@ -39,7 +38,7 @@ public class NoTripStoreGenerationTests : IDisposable
         Directory.CreateDirectory(_testDirectory);
     }
 
-    [Fact]
+    [Test]
     public async Task When_generating_without_a_trip_store_configuration_should_log_and_render_nothing()
     {
         // Arrange
@@ -56,8 +55,8 @@ public class NoTripStoreGenerationTests : IDisposable
         await generator.GenerateAsync(configuration);
 
         // Assert
-        Assert.False(Directory.Exists(Path.Combine(_testDirectory, "CircuitBreaker")));
-        Assert.Contains(logger.Messages, message => message.Contains("No trip store configured"));
+        await Assert.That(Directory.Exists(Path.Combine(_testDirectory, "CircuitBreaker"))).IsFalse();
+        await Assert.That(logger.Messages).Contains(message => message.Contains("No trip store configured"));
     }
 
     public void Dispose()

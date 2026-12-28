@@ -27,7 +27,6 @@ using System;
 using System.Collections.Generic;
 using Paramore.Brighter.AzureServiceBus.Tests.TestDoubles;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus;
-using Xunit;
 
 namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway;
 
@@ -40,11 +39,11 @@ public partial class AzureServiceBusWireMappingTests
         InvalidContentType
     }
 
-    [Theory]
-    [InlineData(MappingFailure.None)]
-    [InlineData(MappingFailure.Exception)]
-    [InlineData(MappingFailure.InvalidContentType)]
-    public void When_normalizing_a_foreign_message_should_preserve_broker_settlement_metadata(MappingFailure failure)
+    [Test]
+    [Arguments(MappingFailure.None)]
+    [Arguments(MappingFailure.Exception)]
+    [Arguments(MappingFailure.InvalidContentType)]
+    public async Task When_normalizing_a_foreign_message_should_preserve_broker_settlement_metadata(MappingFailure failure)
     {
         //Arrange
         var subscription = new AzureServiceBusSubscription(new SubscriptionName("reader"), new ChannelName("orders"),
@@ -77,15 +76,15 @@ public partial class AzureServiceBusWireMappingTests
         if (failure != MappingFailure.None)
         {
 #pragma warning disable CS0618 // The legacy message type identifies application messages and pump control signals.
-            Assert.Equal(MessageType.MT_UNACCEPTABLE, message.Header.MessageType);
+            await Assert.That(message.Header.MessageType).IsEqualTo(MessageType.MT_UNACCEPTABLE);
 #pragma warning restore CS0618
-            Assert.True(message.Body.Memory.Span.SequenceEqual(foreign.MessageBodyValue));
+            await Assert.That(message.Body.Memory.Span.SequenceEqual(foreign.MessageBodyValue)).IsTrue();
         }
         else
-            Assert.Equal("order", message.Body.Value);
-        Assert.Equal(foreign.Id, message.Id.Value);
-        Assert.Equal(foreign.LockToken, message.Header.Bag["LockToken"]);
-        Assert.Equal(foreign.SequenceNumber, message.Header.Bag["SequenceNumber"]);
-        Assert.False(message.Header.Bag.ContainsKey("SessionId"));
+            await Assert.That(message.Body.Value).IsEqualTo("order");
+        await Assert.That(message.Id.Value).IsEqualTo(foreign.Id);
+        await Assert.That(message.Header.Bag["LockToken"]).IsEqualTo(foreign.LockToken);
+        await Assert.That(message.Header.Bag["SequenceNumber"]).IsEqualTo(foreign.SequenceNumber);
+        await Assert.That(message.Header.Bag.ContainsKey("SessionId")).IsFalse();
     }
 }

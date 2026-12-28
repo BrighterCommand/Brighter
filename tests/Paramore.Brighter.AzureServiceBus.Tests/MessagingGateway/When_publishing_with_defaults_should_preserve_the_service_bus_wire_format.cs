@@ -25,14 +25,13 @@ THE SOFTWARE. */
 
 using System;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus;
-using Xunit;
 
 namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway;
 
 public class DefaultServiceBusWireFormatTests
 {
-    [Fact]
-    public void When_publishing_with_defaults_should_preserve_the_service_bus_wire_format()
+    [Test]
+    public async Task When_publishing_with_defaults_should_preserve_the_service_bus_wire_format()
     {
         var message = new Message(new MessageHeader(new Id("order-42"), new RoutingKey("orders"), MessageType.MT_EVENT,
             correlationId: "batch-7", subject: "invoice"), new MessageBody("order placed"));
@@ -40,11 +39,11 @@ public class DefaultServiceBusWireFormatTests
 
         var packet = AzureServiceBusMessagePublisher.ConvertToServiceBusMessage(message);
 
-        Assert.Equal("order placed", packet.Body.ToString());
-        Assert.Equal("order-42", packet.MessageId);
-        Assert.Equal("order-42", packet.ApplicationProperties["cloudEvents:id"]);
-        Assert.Equal("batch-7", packet.CorrelationId);
-        Assert.Equal("invoice", packet.Subject);
-        Assert.Equal("north", packet.ApplicationProperties["tenant"]);
+        await Assert.That(packet.Body.ToString()).IsEqualTo("order placed");
+        await Assert.That(packet.MessageId).IsEqualTo("order-42");
+        await Assert.That(packet.ApplicationProperties["cloudEvents:id"]).IsEqualTo("order-42");
+        await Assert.That(packet.CorrelationId).IsEqualTo("batch-7");
+        await Assert.That(packet.Subject).IsEqualTo("invoice");
+        await Assert.That(packet.ApplicationProperties["tenant"]).IsEqualTo("north");
     }
 }

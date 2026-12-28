@@ -5,13 +5,13 @@ using System.Threading.Tasks;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverExpiredWrapTests
 {
-    [Fact]
+    [Test]
     public async Task When_the_last_topic_has_fewer_expired_messages_than_the_batch_should_go_on_to_the_first_topic()
     {
         //Arrange
@@ -60,10 +60,10 @@ public class ArchiverExpiredWrapTests
         var fourthRun = await TopicsMovedByARun();
 
         //Assert
-        Assert.Equal([billing], firstRun);
-        Assert.Equal([orders], secondRun);
-        Assert.Equal([payments, billing], thirdRun);
-        Assert.Equal([billing, orders], fourthRun);
+        await Assert.That(firstRun).IsEquivalentTo([billing], CollectionOrdering.Matching);
+        await Assert.That(secondRun).IsEquivalentTo([orders], CollectionOrdering.Matching);
+        await Assert.That(thirdRun).IsEquivalentTo([payments, billing], CollectionOrdering.Matching);
+        await Assert.That(fourthRun).IsEquivalentTo([billing, orders], CollectionOrdering.Matching);
     }
 
     private static DateTimeOffset At(int hour, int minute) => new(2026, 12, 4, hour, minute, 0, TimeSpan.Zero);

@@ -25,16 +25,15 @@ THE SOFTWARE. */
 
 #nullable enable
 
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessagingGateway;
 
 public class NumericWireAliasTests
 {
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void When_an_alias_contains_a_number_should_restore_its_invariant_text(bool body)
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task When_an_alias_contains_a_number_should_restore_its_invariant_text(bool body)
     {
         //Arrange
         var mapping = new WireMessageMapping().Map(WireField.CorrelationId, body ? WireTarget.Body("reference") : WireTarget.Bag("reference"));
@@ -46,6 +45,6 @@ public class NumericWireAliasTests
         var restored = mapping.Read(message);
 
         //Assert
-        Assert.Equal("42.5", restored.Header.CorrelationId.Value);
+        await Assert.That(restored.Header.CorrelationId.Value).IsEqualTo("42.5");
     }
 }

@@ -29,7 +29,6 @@ const string SpecApprove = ".claude/commands/spec/approve.md";
 const string SpecDesign = ".claude/commands/spec/design.md";
 const string SpecImplement = ".claude/commands/spec/implement.md";
 const string SpecNew = ".claude/commands/spec/new.md";
-const string SpecRalphImplement = ".claude/commands/spec/ralph-implement.md";
 const string SpecRequirements = ".claude/commands/spec/requirements.md";
 const string SpecReview = ".claude/commands/spec/review.md";
 const string SpecRoute = ".claude/commands/spec/route.md";
@@ -47,7 +46,7 @@ var registry = new List<RoutingTextBlock>
             AdrRetireSuperseded,
             AdrReportApproval
         ]),
-    new("route-instructions", SpecReadme, [SpecReview, SpecRequirements, SpecDesign, SpecTasks, SpecApprove, SpecImplement, SpecRalphImplement, AdrAdr, RefactorModulesEvaluate, RefactorModulesApprove, RefactorModulesDesign, RefactorModulesTasks]),
+    new("route-instructions", SpecReadme, [SpecReview, SpecRequirements, SpecDesign, SpecTasks, SpecApprove, SpecImplement, AdrAdr, RefactorModulesEvaluate, RefactorModulesApprove, RefactorModulesDesign, RefactorModulesTasks]),
     new("closing-instructions", SpecReadme, [SpecRequirements, SpecDesign, SpecTasks, SpecApprove, AdrAdr, RefactorModulesEvaluate, RefactorModulesApprove, RefactorModulesDesign, RefactorModulesTasks]),
     new("gate-run-contract", SpecReadme, [RefactorModulesApprove]),
     new("sub-flow-instructions", SpecReadme, [SpecApprove, RefactorModulesApprove]),
@@ -153,7 +152,6 @@ string[] toolingFaultFiles =
     SpecTasks,
     SpecApprove,
     SpecImplement,
-    SpecRalphImplement,
     AdrAdr,
     SpecNew,
     SpecRoute,

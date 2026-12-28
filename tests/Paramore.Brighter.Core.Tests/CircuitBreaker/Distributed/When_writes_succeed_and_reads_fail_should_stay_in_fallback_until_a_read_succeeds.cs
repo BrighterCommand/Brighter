@@ -28,7 +28,6 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -46,12 +45,12 @@ public class WritesSucceedAndReadsFailTests
         _breaker = new DistributedOutboxCircuitBreaker(_store, s_options, timeProvider: _clock);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_write_succeeds_after_a_failed_read_should_stay_in_fallback()
     {
         // Arrange
         await _breaker.ReadTrippedTopicsAsync();
-        Assert.True(_breaker.StoreStatus.IsUsingFallback);
+        await Assert.That(_breaker.StoreStatus.IsUsingFallback).IsTrue();
         var failure = _breaker.StoreStatus.LastFailure;
 
         // Act
@@ -60,11 +59,11 @@ public class WritesSucceedAndReadsFailTests
         await batch.WriteAsync();
 
         // Assert
-        Assert.True(_breaker.StoreStatus.IsUsingFallback);
-        Assert.Equal(failure, _breaker.StoreStatus.LastFailure);
+        await Assert.That(_breaker.StoreStatus.IsUsingFallback).IsTrue();
+        await Assert.That(_breaker.StoreStatus.LastFailure).IsEqualTo(failure);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_read_then_succeeds_should_end_the_fallback()
     {
         // Arrange
@@ -78,7 +77,7 @@ public class WritesSucceedAndReadsFailTests
         await _breaker.ReadTrippedTopicsAsync();
 
         // Assert
-        Assert.False(_breaker.StoreStatus.IsUsingFallback);
-        Assert.Null(_breaker.StoreStatus.LastFailure);
+        await Assert.That(_breaker.StoreStatus.IsUsingFallback).IsFalse();
+        await Assert.That(_breaker.StoreStatus.LastFailure).IsNull();
     }
 }

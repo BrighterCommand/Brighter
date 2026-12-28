@@ -26,13 +26,12 @@ using System;
 using System.Diagnostics;
 using Paramore.Brighter.MessagingGateway.RMQ.Async;
 using Paramore.Brighter.RMQ.Async.Tests.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.RMQ.Async.Tests.MessagingGateway.Reactor;
 
 /// <summary>The native scheduler accepts a delayed retry without blocking the message pump for the delay.</summary>
-[Trait("Category", "RMQ")]
-[Collection("RMQ")]
+[Property("Category", "RMQ")]
+[NotInParallel("RMQ")]
 public class RmqMessageConsumerDelayTests : IDisposable
 {
     private readonly IAmAMessageProducerSync _messageProducer;
@@ -73,13 +72,13 @@ public class RmqMessageConsumerDelayTests : IDisposable
             .GetResult();
     }
 
-    [Fact]
-    public void When_requeuing_with_delay_should_not_block_pump()
+    [Test]
+    public async Task When_requeuing_with_delay_should_not_block_pump()
     {
         //Arrange
         _messageProducer.Send(_message);
         var received = _channel.Receive(TimeSpan.FromMilliseconds(10000));
-        Assert.False(received.IsEmpty);
+        await Assert.That(received.IsEmpty).IsFalse();
 
         //Act
         var stopwatch = Stopwatch.StartNew();
@@ -87,13 +86,12 @@ public class RmqMessageConsumerDelayTests : IDisposable
         stopwatch.Stop();
 
         //Assert
-        Assert.True(result, "Requeue should succeed");
+        await Assert.That(result).IsTrue().Because("Requeue should succeed");
 
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(2),
-            $"Requeue should not block with Task.Delay; took {stopwatch.Elapsed.TotalSeconds:F1}s");
+        await Assert.That(stopwatch.Elapsed < TimeSpan.FromSeconds(2)).IsTrue().Because($"Requeue should not block with Task.Delay; took {stopwatch.Elapsed.TotalSeconds:F1}s");
 
         var requeued = _channel.Receive(TimeSpan.FromMilliseconds(10000));
-        Assert.Equal(_message.Body.Value, requeued.Body.Value);
+        await Assert.That(requeued.Body.Value).IsEqualTo(_message.Body.Value);
     }
 
     public void Dispose()

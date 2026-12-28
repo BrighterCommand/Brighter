@@ -35,7 +35,7 @@ using Paramore.Brighter.Extensions;
 using Polly.Registry;
 using Serilog.Events;
 using Serilog.Sinks.TestCorrelator;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -65,7 +65,7 @@ public class RequestOnlyInstanceCannotWriteTripTests
     private static DistributedOutboxCircuitBreaker NewBreaker(ThrowingOnWriteTrippedTopicStore store, FakeTimeProvider clock)
         => new(store, s_options, timeProvider: clock);
 
-    [Fact]
+    [Test]
     public async Task When_a_send_fails_and_the_store_cannot_write_the_trip_should_log_a_warning_and_keep_the_message()
     {
         using var context = TestCorrelator.CreateContext();
@@ -89,16 +89,16 @@ public class RequestOnlyInstanceCannotWriteTripTests
         await mediator.AddToOutboxAsync(message, requestContext);
 
         // Act
-        var thrown = await Record.ExceptionAsync(() => mediator.ClearOutboxAsync([message.Id], requestContext));
+        var thrown = await TestExceptionRecorder.CaptureAsync(() => mediator.ClearOutboxAsync([message.Id], requestContext));
         var warned = await BecomesTrueAsync(WarningLogged);
 
         // Assert
-        Assert.Null(thrown);
-        Assert.True(warned);
-        Assert.Equal([message.Id], outbox.OutstandingMessages(TimeSpan.Zero, requestContext).Select(m => m.Id).ToArray());
+        await Assert.That(thrown).IsNull();
+        await Assert.That(warned).IsTrue();
+        await Assert.That(outbox.OutstandingMessages(TimeSpan.Zero, requestContext).Select(m => m.Id).ToArray()).IsEquivalentTo([message.Id], CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_confirmation_callback_cannot_write_a_trip_should_log_a_warning_and_keep_the_message()
     {
         using var context = TestCorrelator.CreateContext();
@@ -129,7 +129,7 @@ public class RequestOnlyInstanceCannotWriteTripTests
         await outbox.AddAsync(message, requestContext);
 
         // Act
-        var thrown = await Record.ExceptionAsync(async () =>
+        var thrown = await TestExceptionRecorder.CaptureAsync(async () =>
         {
             await producer.SendAsync(message);
             await producer.DisposeAsync();
@@ -137,8 +137,8 @@ public class RequestOnlyInstanceCannotWriteTripTests
         var warned = await BecomesTrueAsync(WarningLogged);
 
         // Assert
-        Assert.Null(thrown);
-        Assert.True(warned);
-        Assert.Equal([message.Id], outbox.OutstandingMessages(TimeSpan.Zero, requestContext).Select(m => m.Id).ToArray());
+        await Assert.That(thrown).IsNull();
+        await Assert.That(warned).IsTrue();
+        await Assert.That(outbox.OutstandingMessages(TimeSpan.Zero, requestContext).Select(m => m.Id).ToArray()).IsEquivalentTo([message.Id], CollectionOrdering.Matching);
     }
 }

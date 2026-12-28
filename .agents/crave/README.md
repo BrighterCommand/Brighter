@@ -42,14 +42,16 @@ elsewhere, it can be generalised into Crave.
 
 ## Updating and checking
 
-From a checkout of Crave (the .NET 10 SDK and git are needed):
+With a checkout of Crave (the .NET 10 SDK and git are needed), run its `crave.cs` from any
+directory; it installs the Crave it belongs to:
 
 ```bash
-dotnet run crave.cs -- install --target <path to this repository>   # update to Crave's checkout
-dotnet run crave.cs -- check --target <path to this repository>     # or, from here: dotnet run .agents/crave/check.cs
+dotnet run <crave>/crave.cs -- install --target <path to this repository>
+dotnet run <crave>/crave.cs -- check --target <path to this repository>   # or, from here: dotnet run .agents/crave/check.cs
 ```
 
 The installer copies Crave's committed files, so install from a commit on Crave's `main`. It
+refuses a `--source` that is not a Crave checkout, and a target that is the source. It
 plans every change first and writes nothing if any Crave file or section here has local edits.
 Commit the result on a branch, with `.crave.lock`, as its own commit.
 

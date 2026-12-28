@@ -25,15 +25,14 @@ THE SOFTWARE. */
 using System;
 using MongoDB.Driver;
 using Paramore.Brighter.Outbox.MongoDb;
-using Xunit;
 
 namespace Paramore.Brighter.MongoDb.Tests.Outbox;
 
-[Trait("Category", "MongoDB")]
+[Property("Category", "MongoDB")]
 public class MissingCollectionUnderValidateTests
 {
-    [Fact]
-    public void When_a_collection_is_missing_under_validate_should_name_it()
+    [Test]
+    public async Task When_a_collection_is_missing_under_validate_should_name_it()
     {
         //Arrange
         var collectionName = $"Outbox{Uuid.New():N}";
@@ -47,10 +46,10 @@ public class MissingCollectionUnderValidateTests
         });
 
         //Act
-        var exception = Record.Exception(() => outbox.GetOutstandingMessageCount(TimeSpan.FromMinutes(5), new RequestContext(), 100, null));
+        var exception = TestExceptionRecorder.Capture(() => outbox.GetOutstandingMessageCount(TimeSpan.FromMinutes(5), new RequestContext(), 100, null));
 
         //Assert
-        Assert.IsType<InvalidOperationException>(exception);
-        Assert.Contains(collectionName, exception.Message);
+        await Assert.That(exception).IsTypeOf<InvalidOperationException>();
+        await Assert.That(exception.Message).Contains(collectionName);
     }
 }

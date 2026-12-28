@@ -25,14 +25,13 @@ THE SOFTWARE. */
 
 #nullable enable
 
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessagingGateway;
 
 public class ForeignJsonDeliveryIdentityTests
 {
-    [Fact]
-    public void When_decoding_foreign_json_twice_should_recover_a_stable_scoped_identity()
+    [Test]
+    public async Task When_decoding_foreign_json_twice_should_recover_a_stable_scoped_identity()
     {
         //Arrange
         var mapping = new WireMessageMapping().Map(WireField.Subject, WireTarget.Body("subject"));
@@ -44,15 +43,15 @@ public class ForeignJsonDeliveryIdentityTests
         var retry = JsonWireMessage.Read(PACKET, topic, mapping);
 
         //Assert
-        Assert.Equal(first.Id, retry.Id);
+        await Assert.That(retry.Id).IsEqualTo(first.Id);
         var firstRow = new Id("orders/17");
         var secondRow = new Id("orders/18");
-        Assert.Equal(firstRow, JsonWireMessage.Read(PACKET, topic, mapping, null, firstRow).Id);
-        Assert.Equal(secondRow, JsonWireMessage.Read(PACKET, topic, mapping, null, secondRow).Id);
-        Assert.Equal(firstRow, JsonWireMessage.Failure(topic, new MessageBody(PACKET), firstRow).Id);
+        await Assert.That(JsonWireMessage.Read(PACKET, topic, mapping, null, firstRow).Id).IsEqualTo(firstRow);
+        await Assert.That(JsonWireMessage.Read(PACKET, topic, mapping, null, secondRow).Id).IsEqualTo(secondRow);
+        await Assert.That(JsonWireMessage.Failure(topic, new MessageBody(PACKET), firstRow).Id).IsEqualTo(firstRow);
         var partner = mapping.Map(WireField.MessageId, WireTarget.Body("partnerId"));
-        Assert.Equal("order-42", JsonWireMessage.Read(PACKET, topic, partner, null, firstRow).Id.Value);
-        Assert.NotEqual(first.Id, JsonWireMessage.Read(PACKET, new RoutingKey("returns"), mapping).Id);
-        Assert.NotEqual(first.Id, JsonWireMessage.Read("""{"subject":"refund"}""", topic, mapping).Id);
+        await Assert.That(JsonWireMessage.Read(PACKET, topic, partner, null, firstRow).Id.Value).IsEqualTo("order-42");
+        await Assert.That(JsonWireMessage.Read(PACKET, new RoutingKey("returns"), mapping).Id).IsNotEqualTo(first.Id);
+        await Assert.That(JsonWireMessage.Read("""{"subject":"refund"}""", topic, mapping).Id).IsNotEqualTo(first.Id);
     }
 }

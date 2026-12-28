@@ -40,10 +40,9 @@ public static class GatewaySkipConventionAudit
     private static readonly Regex DEFERRED_PATTERN =
         new(@"^Deferred: #\d+", RegexOptions.Compiled);
 
-    // Whitespace around '=' is optional, as Skip="flaky" is valid C#; [^"]* lets an empty Skip = ""
-    // surface as a violation rather than slip past the extractor.
+    // Capture empty TUnit Skip reasons so the audit reports silent skips.
     private static readonly Regex SKIP_EXTRACTOR =
-        new(@"Skip\s*=\s*""([^""]*)""", RegexOptions.Compiled);
+        new(@"Skip\s*\(\s*""([^""]*)""", RegexOptions.Compiled);
 
     private const string LIQUID_SKIP_PLACEHOLDER = "{{ Skip }}";
 

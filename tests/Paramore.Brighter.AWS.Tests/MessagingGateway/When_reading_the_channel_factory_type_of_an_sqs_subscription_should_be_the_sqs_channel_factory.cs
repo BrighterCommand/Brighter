@@ -24,14 +24,13 @@ THE SOFTWARE. */
 
 using Paramore.Brighter.AWS.Tests.TestDoubles;
 using Paramore.Brighter.MessagingGateway.AWSSQS;
-using Xunit;
 
 namespace Paramore.Brighter.AWS.Tests.MessagingGateway;
 
 public class SqsSubscriptionChannelFactoryTypeTests
 {
-    [Fact]
-    public void When_reading_the_channel_factory_type_of_an_sqs_subscription_should_be_the_sqs_channel_factory()
+    [Test]
+    public async System.Threading.Tasks.Task When_reading_the_channel_factory_type_of_an_sqs_subscription_should_be_the_sqs_channel_factory()
     {
         // Arrange — no explicit messagePumpType is needed: SqsSubscription<T> already defaults to Proactor
         var subscription = new SqsSubscription<MyCommand>(
@@ -43,6 +42,6 @@ public class SqsSubscriptionChannelFactoryTypeTests
         var channelFactoryType = subscription.ChannelFactoryType;
 
         // Assert
-        Assert.Equal(typeof(ChannelFactory), channelFactoryType);
+        await Assert.That(channelFactoryType).IsEqualTo(typeof(ChannelFactory));
     }
 }

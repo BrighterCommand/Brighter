@@ -4,12 +4,11 @@
 
 using System;
 using Paramore.Brighter.Base.Test.Requests;
-using Xunit;
 
 namespace Paramore.Brighter.PostgresSQL.Tests.Inbox.Text.Sync;
 
-[Trait("Category", "PostgresSql")]
-[Collection("PostgresTextInbox")]
+[Property("Category", "PostgresSql")]
+[NotInParallel("PostgresTextInbox")]
 public class WhenCheckingIfANonExistentCommandExistsItShouldReturnFalse : IDisposable
 {
     private readonly IAmAnInboxProviderSync _inboxProvider;
@@ -20,8 +19,8 @@ public class WhenCheckingIfANonExistentCommandExistsItShouldReturnFalse : IDispo
         _inboxProvider.CreateStore();
     }
 
-    [Fact]
-    public void When_Checking_If_A_Non_Existent_Command_Exists_It_Should_Return_False()
+    [Test]
+    public async Task When_Checking_If_A_Non_Existent_Command_Exists_It_Should_Return_False()
     {
         // Arrange
         var inbox = _inboxProvider.CreateInbox();
@@ -30,7 +29,7 @@ public class WhenCheckingIfANonExistentCommandExistsItShouldReturnFalse : IDispo
         var exists = inbox.Exists<MyCommand>(Uuid.NewAsString(), Uuid.NewAsString(), null);
 
         // Assert
-        Assert.False(exists, "A command should not exist");
+        await Assert.That(exists).IsFalse().Because("A command should not exist");
     }
 
     public void Dispose()

@@ -40,10 +40,11 @@ using Paramore.Brighter.Observability;
 using Polly.Registry;
 using Serilog.Events;
 using Serilog.Sinks.TestCorrelator;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
+[NotInParallel]
 public class StoreThrowsOnWriteDuringBatchTests
 {
     private static readonly DateTimeOffset s_start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
@@ -94,7 +95,7 @@ public class StoreThrowsOnWriteDuringBatchTests
     private Message NewMessage(RoutingKey topic)
         => new(new MessageHeader(Id.Random(), topic, MessageType.MT_COMMAND), new MessageBody("{}"));
 
-    [Fact]
+    [Test]
     public async Task When_a_trip_batch_write_throws_should_complete_warn_and_announce_one_trip_from_the_view()
     {
         using var context = TestCorrelator.CreateContext();
@@ -114,15 +115,15 @@ public class StoreThrowsOnWriteDuringBatchTests
         var listedAfterCooldown = await breaker.ReadTrippedTopicsAsync();
 
         // Assert
-        Assert.Equal([Span(CircuitBreakerSpanOperation.Trip), Span(CircuitBreakerSpanOperation.Reset)], recorder.SpanNames());
-        Assert.Contains(TestCorrelator.GetLogEventsFromCurrentContext(), NamesTheFailure);
-        Assert.True(statusUntilCooldown.IsUsingFallback);
-        Assert.Equal("InvalidOperationException", statusUntilCooldown.LastFailure);
-        Assert.Equal([_orders], listedUntilCooldown.ToArray());
-        Assert.Empty(listedAfterCooldown);
+        await Assert.That(recorder.SpanNames()).IsEquivalentTo([Span(CircuitBreakerSpanOperation.Trip), Span(CircuitBreakerSpanOperation.Reset)], CollectionOrdering.Matching);
+        await Assert.That(TestCorrelator.GetLogEventsFromCurrentContext()).Contains(NamesTheFailure);
+        await Assert.That(statusUntilCooldown.IsUsingFallback).IsTrue();
+        await Assert.That(statusUntilCooldown.LastFailure).IsEqualTo("InvalidOperationException");
+        await Assert.That(listedUntilCooldown.ToArray()).IsEquivalentTo([_orders], CollectionOrdering.Matching);
+        await Assert.That(listedAfterCooldown).IsEmpty();
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_trip_batch_write_throws_over_a_live_trip_should_announce_one_re_trip()
     {
         // Arrange
@@ -140,10 +141,10 @@ public class StoreThrowsOnWriteDuringBatchTests
         await second.WriteAsync();
 
         // Assert
-        Assert.Equal([Span(CircuitBreakerSpanOperation.Trip), Span(CircuitBreakerSpanOperation.ReTrip)], recorder.SpanNames());
+        await Assert.That(recorder.SpanNames()).IsEquivalentTo([Span(CircuitBreakerSpanOperation.Trip), Span(CircuitBreakerSpanOperation.ReTrip)], CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_synchronous_trip_write_throws_a_later_trip_should_start_a_new_write()
     {
         // Arrange
@@ -159,11 +160,11 @@ public class StoreThrowsOnWriteDuringBatchTests
         var writtenAgain = await BecomesTrueAsync(() => store.WriteCount == 2);
 
         // Assert
-        Assert.True(writtenAgain);
-        Assert.Equal("InvalidOperationException", breaker.StoreStatus.LastFailure);
+        await Assert.That(writtenAgain).IsTrue();
+        await Assert.That(breaker.StoreStatus.LastFailure).IsEqualTo("InvalidOperationException");
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_orders_send_fails_and_the_store_throws_on_write_should_send_both_invoices_and_announce_one_trip()
     {
         using var context = TestCorrelator.CreateContext();
@@ -197,13 +198,11 @@ public class StoreThrowsOnWriteDuringBatchTests
         var listed = await breaker.ReadTrippedTopicsAsync();
 
         // Assert
-        Assert.True(announced);
-        Assert.Contains(TestCorrelator.GetLogEventsFromCurrentContext(), NamesTheFailure);
-        Assert.Equal([Span(CircuitBreakerSpanOperation.Trip)], spans);
-        Assert.Equal([ordersMessage.Id], outbox.OutstandingMessages(TimeSpan.Zero, context1).Select(m => m.Id).ToArray());
-        Assert.Equal(
-            new[] { firstInvoice.Id, secondInvoice.Id }.OrderBy(id => id.Value),
-            outbox.DispatchedMessages(TimeSpan.Zero, context1).Select(m => m.Id).OrderBy(id => id.Value));
-        Assert.Equal([_orders], listed.ToArray());
+        await Assert.That(announced).IsTrue();
+        await Assert.That(TestCorrelator.GetLogEventsFromCurrentContext()).Contains(NamesTheFailure);
+        await Assert.That(spans).IsEquivalentTo([Span(CircuitBreakerSpanOperation.Trip)], CollectionOrdering.Matching);
+        await Assert.That(outbox.OutstandingMessages(TimeSpan.Zero, context1).Select(m => m.Id).ToArray()).IsEquivalentTo([ordersMessage.Id], CollectionOrdering.Matching);
+        await Assert.That(outbox.DispatchedMessages(TimeSpan.Zero, context1).Select(m => m.Id).OrderBy(id => id.Value)).IsEquivalentTo(new[] { firstInvoice.Id, secondInvoice.Id }.OrderBy(id => id.Value), CollectionOrdering.Matching);
+        await Assert.That(listed.ToArray()).IsEquivalentTo([_orders], CollectionOrdering.Matching);
     }
 }

@@ -4,12 +4,11 @@
 
 using System;
 using Paramore.Brighter.Base.Test.Requests;
-using Xunit;
 
 namespace Paramore.Brighter.MySQL.Tests.Inbox.Json.Sync;
 
-[Trait("Category", "MySQL")]
-[Collection("MySqlJsonInbox")]
+[Property("Category", "MySQL")]
+[NotInParallel("MySqlJsonInbox")]
 public class WhenAddingToInboxWithCausationIdShouldStoreAndRetrieve : IDisposable
 {
     private const string CausationId = "causation-123";
@@ -22,14 +21,14 @@ public class WhenAddingToInboxWithCausationIdShouldStoreAndRetrieve : IDisposabl
         _inboxProvider.CreateStore();
     }
 
-    [Fact]
-    public void When_Adding_To_Inbox_With_Causation_Id_Should_Store_And_Retrieve()
+    [Test]
+    public async Task When_Adding_To_Inbox_With_Causation_Id_Should_Store_And_Retrieve()
     {
         // Arrange
         var contextKey = Uuid.NewAsString();
         var command = new MyCommand { Value = Uuid.NewAsString() };
         var inbox = _inboxProvider.CreateInbox();
-        var trackingInbox = Assert.IsAssignableFrom<IAmACausationTrackingInbox>(inbox);
+        var trackingInbox = (IAmACausationTrackingInbox)(await Assert.That(inbox).IsAssignableTo<IAmACausationTrackingInbox>())!;
         var context = new RequestContext();
         context.Bag[RequestContextBagNames.CausationId] = CausationId;
 
@@ -38,7 +37,7 @@ public class WhenAddingToInboxWithCausationIdShouldStoreAndRetrieve : IDisposabl
         var storedCausationId = trackingInbox.GetCausationId(command.Id, contextKey, context);
 
         // Assert
-        Assert.Equal(CausationId, storedCausationId);
+        await Assert.That(storedCausationId).IsEqualTo(CausationId);
     }
 
     public void Dispose()

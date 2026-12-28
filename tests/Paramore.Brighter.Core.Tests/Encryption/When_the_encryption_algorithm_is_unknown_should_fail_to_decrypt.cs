@@ -25,17 +25,17 @@ using System;
 using System.Net.Mime;
 using System.Text;
 using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
 
 public class UnknownEncryptionAlgorithmTests
 {
-    [Fact]
-    public void When_the_encryption_algorithm_is_unknown_should_fail_to_decrypt()
+    [Test]
+    public async Task When_the_encryption_algorithm_is_unknown_should_fail_to_decrypt()
     {
         //Arrange
         var message = new Message(
@@ -44,7 +44,7 @@ public class UnknownEncryptionAlgorithmTests
             new MessageBody(Encoding.UTF8.GetBytes("{\"name\":\"Ada\"}"), new ContentType("application/json")));
 
         var keyStore = new CountingKeyStore(new InMemoryKeyStore());
-        using var registry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
+        using var registry = DefaultResiliencePipelines.SkippingRetryDelays();
         using var transformer = new EncryptPayloadTransformer(keyStore, keyStore, registry);
         transformer.InitializeWrapFromAttributeParams("orders");
 
@@ -52,11 +52,11 @@ public class UnknownEncryptionAlgorithmTests
         encrypted.Header.Bag["encryption_algorithm"] = "A128GCM";
 
         //Act
-        var exception = Record.Exception(() => transformer.Unwrap(encrypted));
+        var exception = TestExceptionRecorder.Capture(() => transformer.Unwrap(encrypted));
 
         //Assert
-        var notSupported = Assert.IsType<NotSupportedException>(exception);
-        Assert.Contains("A128GCM", notSupported.Message);
-        Assert.Equal(0, keyStore.UnwrapDataKeyCalls);
+        var notSupported = await Assert.That(exception).IsTypeOf<NotSupportedException>();
+        await Assert.That(notSupported.Message).Contains("A128GCM");
+        await Assert.That(keyStore.UnwrapDataKeyCalls).IsEqualTo(0);
     }
 }

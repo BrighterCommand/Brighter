@@ -26,7 +26,6 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.Data.SqlClient;
 using Paramore.Brighter.BoxProvisioning.MsSql;
-using Xunit;
 
 namespace Paramore.Brighter.MSSQL.Tests.BoxProvisioning;
 
@@ -34,12 +33,12 @@ namespace Paramore.Brighter.MSSQL.Tests.BoxProvisioning;
 /// Every <see cref="MsSqlBoxDetectionHelper"/> query treats a null schema as <c>dbo</c>
 /// (ADR 0058 §A.1).
 /// </summary>
-public class MsSqlDetectionHelperNullSchemaTests : IAsyncLifetime
+public class MsSqlDetectionHelperNullSchemaTests
 {
     private readonly string _connectionString = Configuration.DefaultConnectingString;
     private readonly List<string> _tablesToCleanup = [];
 
-    [Fact]
+    [Test]
     public async Task When_mssql_detection_helper_receives_null_schema_name_it_should_substitute_dbo()
     {
         // Arrange
@@ -59,23 +58,23 @@ public class MsSqlDetectionHelperNullSchemaTests : IAsyncLifetime
         // Act + Assert
         var existsWithDbo = await helper.DoesTableExistAsync(connection, tableName, "dbo");
         var existsWithNull = await helper.DoesTableExistAsync(connection, tableName, schemaName: null);
-        Assert.True(existsWithDbo);
-        Assert.True(existsWithNull);
+        await Assert.That(existsWithDbo).IsTrue();
+        await Assert.That(existsWithNull).IsTrue();
 
         var historyWithDbo = await helper.DoesHistoryExistAsync(connection, tableName, "dbo", historySchema: null);
         var historyWithNull = await helper.DoesHistoryExistAsync(connection, tableName, schemaName: null, historySchema: null);
-        Assert.True(historyWithDbo);
-        Assert.True(historyWithNull);
+        await Assert.That(historyWithDbo).IsTrue();
+        await Assert.That(historyWithNull).IsTrue();
 
         var maxWithDbo = await helper.GetMaxVersionAsync(connection, tableName, "dbo", historySchema: null);
         var maxWithNull = await helper.GetMaxVersionAsync(connection, tableName, schemaName: null, historySchema: null);
-        Assert.Equal(3, maxWithDbo);
-        Assert.Equal(3, maxWithNull);
+        await Assert.That(maxWithDbo).IsEqualTo(3);
+        await Assert.That(maxWithNull).IsEqualTo(3);
 
         var colsWithDbo = await helper.GetTableColumnsAsync(connection, tableName, "dbo");
         var colsWithNull = await helper.GetTableColumnsAsync(connection, tableName, schemaName: null);
-        Assert.Contains("HeaderBag", colsWithDbo);
-        Assert.Contains("HeaderBag", colsWithNull);
+        await Assert.That(colsWithDbo).Contains("HeaderBag");
+        await Assert.That(colsWithNull).Contains("HeaderBag");
     }
 
     private string TrackTable(string tableName)
@@ -89,18 +88,26 @@ public class MsSqlDetectionHelperNullSchemaTests : IAsyncLifetime
         using var connection = new SqlConnection(_connectionString);
         connection.Open();
         using var command = connection.CreateCommand();
+        // The existence check is scoped to dbo: a history table in another schema must not stop the
+        // shared dbo table being created. The 2714 swallow covers two test processes racing to create it.
         command.CommandText = @"
-IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = '__BrighterMigrationHistory')
+SET XACT_ABORT OFF;
+IF OBJECT_ID(N'[dbo].[__BrighterMigrationHistory]', N'U') IS NULL
 BEGIN
-    CREATE TABLE [__BrighterMigrationHistory] (
-        [MigrationVersion] INT NOT NULL,
-        [SchemaName] VARCHAR(256) NOT NULL DEFAULT 'dbo',
-        [BoxTableName] VARCHAR(256) NOT NULL,
-        [Description] NVARCHAR(512) NOT NULL,
-        [AppliedAt] DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
-        CONSTRAINT PK_BrighterMigrationHistory
-            PRIMARY KEY ([SchemaName], [BoxTableName], [MigrationVersion])
-    );
+    BEGIN TRY
+        CREATE TABLE [dbo].[__BrighterMigrationHistory] (
+            [MigrationVersion] INT NOT NULL,
+            [SchemaName] VARCHAR(256) NOT NULL DEFAULT 'dbo',
+            [BoxTableName] VARCHAR(256) NOT NULL,
+            [Description] NVARCHAR(512) NOT NULL,
+            [AppliedAt] DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+            CONSTRAINT PK_BrighterMigrationHistory
+                PRIMARY KEY ([SchemaName], [BoxTableName], [MigrationVersion])
+        );
+    END TRY
+    BEGIN CATCH
+        IF ERROR_NUMBER() <> 2714 THROW;
+    END CATCH
 END";
         command.ExecuteNonQuery();
     }
@@ -111,7 +118,7 @@ END";
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = @"
-INSERT INTO [__BrighterMigrationHistory] ([MigrationVersion], [SchemaName], [BoxTableName], [Description])
+INSERT INTO [dbo].[__BrighterMigrationHistory] ([MigrationVersion], [SchemaName], [BoxTableName], [Description])
 VALUES (@MigrationVersion, @SchemaName, @BoxTableName, @Description)";
         command.Parameters.AddWithValue("@MigrationVersion", migrationVersion);
         command.Parameters.AddWithValue("@SchemaName", schemaName);
@@ -120,8 +127,10 @@ VALUES (@MigrationVersion, @SchemaName, @BoxTableName, @Description)";
         command.ExecuteNonQuery();
     }
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         try
@@ -132,15 +141,18 @@ VALUES (@MigrationVersion, @SchemaName, @BoxTableName, @Description)";
             foreach (var tableName in _tablesToCleanup)
             {
                 using var dropTable = connection.CreateCommand();
-                dropTable.CommandText = $"DROP TABLE IF EXISTS [{tableName}]";
+                dropTable.CommandText = $"DROP TABLE IF EXISTS [dbo].[{tableName}]";
                 dropTable.ExecuteNonQuery();
-            }
 
-            using var deleteHistory = connection.CreateCommand();
-            deleteHistory.CommandText = @"
-IF OBJECT_ID(N'[__BrighterMigrationHistory]', N'U') IS NOT NULL
-    DELETE FROM [__BrighterMigrationHistory] WHERE [BoxTableName] LIKE 'nullschema_%'";
-            deleteHistory.ExecuteNonQuery();
+                // Delete only the rows this test seeded: another test process may be using the
+                // shared dbo history table for its own nullschema_ table at the same time.
+                using var deleteHistory = connection.CreateCommand();
+                deleteHistory.CommandText = @"
+IF OBJECT_ID(N'[dbo].[__BrighterMigrationHistory]', N'U') IS NOT NULL
+    DELETE FROM [dbo].[__BrighterMigrationHistory] WHERE [BoxTableName] = @BoxTableName";
+                deleteHistory.Parameters.AddWithValue("@BoxTableName", tableName);
+                deleteHistory.ExecuteNonQuery();
+            }
         }
         catch
         {

@@ -26,18 +26,18 @@ using System.Text;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
-using Xunit;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
 
 public class MissingKeyTests
 {
-    [Fact]
-    public void When_the_key_version_is_not_in_the_store_should_throw_key_not_found()
+    [Test]
+    public async Task When_the_key_version_is_not_in_the_store_should_throw_key_not_found()
     {
         //Arrange
         var keyStore = new InMemoryKeyStore();
-        using var registry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
+        using var registry = DefaultResiliencePipelines.SkippingRetryDelays();
         using var transformer = new EncryptPayloadTransformer(keyStore, keyStore, registry);
         transformer.InitializeWrapFromAttributeParams("orders");
 
@@ -48,17 +48,17 @@ public class MissingKeyTests
         unknownKeyId.Header.Bag["encryption_key_id"] = "unknown";
 
         //Act
-        var unknownVersionException = Record.Exception(() => transformer.Unwrap(unknownVersion));
-        var unknownKeyIdException = Record.Exception(() => transformer.Unwrap(unknownKeyId));
+        var unknownVersionException = TestExceptionRecorder.Capture(() => transformer.Unwrap(unknownVersion));
+        var unknownKeyIdException = TestExceptionRecorder.Capture(() => transformer.Unwrap(unknownKeyId));
 
         //Assert
-        var versionNotFound = Assert.IsType<EncryptionKeyNotFoundException>(unknownVersionException);
-        Assert.Contains("'orders'", versionNotFound.Message);
-        Assert.Contains("'99'", versionNotFound.Message);
+        var versionNotFound = await Assert.That(unknownVersionException).IsTypeOf<EncryptionKeyNotFoundException>();
+        await Assert.That(versionNotFound.Message).Contains("'orders'");
+        await Assert.That(versionNotFound.Message).Contains("'99'");
 
-        var keyIdNotFound = Assert.IsType<EncryptionKeyNotFoundException>(unknownKeyIdException);
-        Assert.Contains("'unknown'", keyIdNotFound.Message);
-        Assert.Contains("'1'", keyIdNotFound.Message);
+        var keyIdNotFound = await Assert.That(unknownKeyIdException).IsTypeOf<EncryptionKeyNotFoundException>();
+        await Assert.That(keyIdNotFound.Message).Contains("'unknown'");
+        await Assert.That(keyIdNotFound.Message).Contains("'1'");
     }
 
     private static Message CreateMessage() => new(
