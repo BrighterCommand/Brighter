@@ -30,16 +30,15 @@ using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Extensions.DependencyInjection;
 using Paramore.Brighter.Extensions.Tests.TestDoubles;
 using Paramore.Brighter.Logging;
-using Xunit;
 
 namespace Paramore.Brighter.Extensions.Tests;
 
-[Collection(LoggerCaptureCollection.NAME)]
+[NotInParallel]
 public class CommandProcessorHostDisposalTests : IDisposable
 {
     private readonly ILoggerFactory _originalFactory = ApplicationLogging.LoggerFactory;
 
-    [Fact]
+    [Test]
     public async Task When_a_second_host_is_disposed_the_first_should_still_send_commands_async()
     {
         // Arrange
@@ -61,7 +60,7 @@ public class CommandProcessorHostDisposalTests : IDisposable
         await processor.SendAsync(command);
 
         // Assert
-        Assert.Equal(2, command.HandleCount);
+        await Assert.That(command.HandleCount).IsEqualTo(2);
     }
 
     public void Dispose() => ApplicationLogging.LoggerFactory = _originalFactory;

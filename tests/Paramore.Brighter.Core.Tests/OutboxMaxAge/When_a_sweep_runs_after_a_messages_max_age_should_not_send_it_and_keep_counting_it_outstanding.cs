@@ -7,13 +7,13 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.OutboxMaxAge;
 
 public class SweepAfterMaxAgeTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_sweep_runs_after_a_messages_max_age_should_not_send_it_and_keep_counting_it_outstanding()
     {
         //Arrange
@@ -56,10 +56,10 @@ public class SweepAfterMaxAgeTests
         notifications.Dispose();
 
         //Assert
-        Assert.Equal(0, sentAfterFirstSweep);
-        Assert.Equal(["m1"], undispatchedAfterFirstSweep);
-        Assert.Empty(bus.Stream(orders));
-        Assert.Equal(1, outbox.GetOutstandingMessageCount(TimeSpan.Zero, context));
-        Assert.Empty(await subscriber.ReceivedWhenClosedAsync());
+        await Assert.That(sentAfterFirstSweep).IsEqualTo(0);
+        await Assert.That(undispatchedAfterFirstSweep).IsEquivalentTo(["m1"], CollectionOrdering.Matching);
+        await Assert.That(bus.Stream(orders)).IsEmpty();
+        await Assert.That(outbox.GetOutstandingMessageCount(TimeSpan.Zero, context)).IsEqualTo(1);
+        await Assert.That(await subscriber.ReceivedWhenClosedAsync()).IsEmpty();
     }
 }

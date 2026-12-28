@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Transactions;
@@ -6,16 +6,15 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class ConfirmingSyncSendFailureNotificationTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     public async Task When_a_confirming_sync_send_fails_should_notify_send_failed_with_the_exception(bool wireMappingFailure)
     {
         //Arrange
@@ -52,9 +51,7 @@ public class ConfirmingSyncSendFailureNotificationTests
         notifications.Dispose();
 
         //Assert
-        var notification = Assert.Single(await subscriber.ReceivedWhenClosedAsync());
-        Assert.Equal(
-            new OutboxNotification(new Id("m1"), orders, OutboxNotificationKind.SendFailed, failure, timeProvider.GetUtcNow()),
-            notification);
+        var notification = await Assert.That(await subscriber.ReceivedWhenClosedAsync()).HasSingleItem();
+        await Assert.That(notification).IsEqualTo(new OutboxNotification(new Id("m1"), orders, OutboxNotificationKind.SendFailed, failure, timeProvider.GetUtcNow()));
     }
 }

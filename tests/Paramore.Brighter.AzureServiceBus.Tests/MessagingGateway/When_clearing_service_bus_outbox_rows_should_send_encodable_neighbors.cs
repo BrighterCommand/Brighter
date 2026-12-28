@@ -36,19 +36,18 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway;
 
 public class ServiceBusOutboxEncodingTests
 {
-    [Theory]
-    [InlineData(false, 2, "not JSON")]
-    [InlineData(true, 2, "not JSON")]
-    [InlineData(false, 1, "not JSON")]
-    [InlineData(true, 1, "not JSON")]
-    [InlineData(false, 2, """{"a":1,"a":2}""")]
-    [InlineData(true, 2, """{"a":1,"a":2}""")]
+    [Test]
+    [Arguments(false, 2, "not JSON")]
+    [Arguments(true, 2, "not JSON")]
+    [Arguments(false, 1, "not JSON")]
+    [Arguments(true, 1, "not JSON")]
+    [Arguments(false, 2, """{"a":1,"a":2}""")]
+    [Arguments(true, 2, """{"a":1,"a":2}""")]
     public async Task When_clearing_service_bus_outbox_rows_should_send_encodable_neighbors(bool bulk, int pageSize, string body)
     {
         //Arrange
@@ -85,11 +84,11 @@ public class ServiceBusOutboxEncodingTests
         await mediator.ClearOutstandingFromOutboxAsync(pageSize, TimeSpan.Zero, bulk, context, cancellationToken: timeout.Token);
 
         //Assert
-        var outstanding = Assert.Single(outbox.OutstandingMessages(TimeSpan.Zero, context));
-        Assert.Equal(invalid.Id, outstanding.Id);
-        Assert.Equal(body, outstanding.Body.Value);
-        Assert.DoesNotContain(topic, breaker.TrippedTopics);
-        using var payload = JsonDocument.Parse(Assert.Single(sender.SentMessages).Body.ToMemory());
-        Assert.Equal(valid.Id.Value, payload.RootElement.GetProperty("id").GetString());
+        var outstanding = await Assert.That(outbox.OutstandingMessages(TimeSpan.Zero, context)).HasSingleItem();
+        await Assert.That(outstanding.Id).IsEqualTo(invalid.Id);
+        await Assert.That(outstanding.Body.Value).IsEqualTo(body);
+        await Assert.That(breaker.TrippedTopics).DoesNotContain(topic);
+        using var payload = JsonDocument.Parse((await Assert.That(sender.SentMessages).HasSingleItem()).Body.ToMemory());
+        await Assert.That(payload.RootElement.GetProperty("id").GetString()).IsEqualTo(valid.Id.Value);
     }
 }

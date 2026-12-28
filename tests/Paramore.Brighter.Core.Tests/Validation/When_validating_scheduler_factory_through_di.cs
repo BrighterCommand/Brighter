@@ -32,7 +32,6 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Extensions.DependencyInjection;
 using Paramore.Brighter.Validation;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Validation;
 
@@ -48,7 +47,7 @@ public class WhenValidatingSchedulerFactoryThroughDi
         return new ServiceCollectionBrighterBuilder(services, subscriberRegistry, mapperRegistry);
     }
 
-    [Fact]
+    [Test]
     public async Task When_invalid_scheduler_factory_registered_via_use_scheduler_should_fail_startup()
     {
         var services = new ServiceCollection();
@@ -61,15 +60,15 @@ public class WhenValidatingSchedulerFactoryThroughDi
             .OfType<BrighterValidationHostedService>()
             .Single();
 
-        var exception = await Assert.ThrowsAsync<PipelineValidationException>(
-            () => hostedService.StartAsync(CancellationToken.None));
+        var exception = await Assert.That(
+            () => hostedService.StartAsync(CancellationToken.None)).ThrowsExactly<PipelineValidationException>();
 
-        var error = Assert.Single(exception.ValidationResult.Errors);
-        Assert.Equal("TestSchedulerFactory", error.Source);
-        Assert.Contains("SchedulerTopicOrQueue", error.Message);
+        var error = await Assert.That(exception!.ValidationResult.Errors).HasSingleItem();
+        await Assert.That(error.Source).IsEqualTo("TestSchedulerFactory");
+        await Assert.That(error.Message).Contains("SchedulerTopicOrQueue");
     }
 
-    [Fact]
+    [Test]
     public async Task When_invalid_scheduler_factory_registered_via_factory_delegate_should_report_single_error()
     {
         var services = new ServiceCollection();
@@ -82,13 +81,13 @@ public class WhenValidatingSchedulerFactoryThroughDi
             .OfType<BrighterValidationHostedService>()
             .Single();
 
-        var exception = await Assert.ThrowsAsync<PipelineValidationException>(
-            () => hostedService.StartAsync(CancellationToken.None));
+        var exception = await Assert.That(
+            () => hostedService.StartAsync(CancellationToken.None)).ThrowsExactly<PipelineValidationException>();
 
-        Assert.Single(exception.ValidationResult.Errors);
+        await Assert.That(exception!.ValidationResult.Errors).HasSingleItem();
     }
 
-    [Fact]
+    [Test]
     public async Task When_invalid_scheduler_factory_registered_via_use_message_scheduler_should_fail_startup()
     {
         var services = new ServiceCollection();
@@ -101,13 +100,13 @@ public class WhenValidatingSchedulerFactoryThroughDi
             .OfType<BrighterValidationHostedService>()
             .Single();
 
-        var exception = await Assert.ThrowsAsync<PipelineValidationException>(
-            () => hostedService.StartAsync(CancellationToken.None));
+        var exception = await Assert.That(
+            () => hostedService.StartAsync(CancellationToken.None)).ThrowsExactly<PipelineValidationException>();
 
-        Assert.Single(exception.ValidationResult.Errors);
+        await Assert.That(exception!.ValidationResult.Errors).HasSingleItem();
     }
 
-    [Fact]
+    [Test]
     public async Task When_invalid_scheduler_factory_registered_via_use_request_scheduler_should_fail_startup()
     {
         var services = new ServiceCollection();
@@ -120,13 +119,13 @@ public class WhenValidatingSchedulerFactoryThroughDi
             .OfType<BrighterValidationHostedService>()
             .Single();
 
-        var exception = await Assert.ThrowsAsync<PipelineValidationException>(
-            () => hostedService.StartAsync(CancellationToken.None));
+        var exception = await Assert.That(
+            () => hostedService.StartAsync(CancellationToken.None)).ThrowsExactly<PipelineValidationException>();
 
-        Assert.Single(exception.ValidationResult.Errors);
+        await Assert.That(exception!.ValidationResult.Errors).HasSingleItem();
     }
 
-    [Fact]
+    [Test]
     public async Task When_valid_scheduler_factory_registered_should_pass_startup_validation()
     {
         var services = new ServiceCollection();
@@ -139,13 +138,11 @@ public class WhenValidatingSchedulerFactoryThroughDi
             .OfType<BrighterValidationHostedService>()
             .Single();
 
-        var exception = await Record.ExceptionAsync(
-            () => hostedService.StartAsync(CancellationToken.None));
-
-        Assert.Null(exception);
+        await Assert.That(
+            () => hostedService.StartAsync(CancellationToken.None)).ThrowsNothing();
     }
 
-    [Fact]
+    [Test]
     public async Task When_throw_on_error_is_false_should_log_error_and_not_throw_for_invalid_scheduler_factory()
     {
         var logEntries = new List<(LogLevel Level, string Message)>();
@@ -164,11 +161,9 @@ public class WhenValidatingSchedulerFactoryThroughDi
             .OfType<BrighterValidationHostedService>()
             .Single();
 
-        var exception = await Record.ExceptionAsync(
-            () => hostedService.StartAsync(CancellationToken.None));
-
-        Assert.Null(exception);
-        Assert.Contains(logEntries, e => e.Level == LogLevel.Error && e.Message.Contains("SchedulerTopicOrQueue"));
+        await Assert.That(
+            () => hostedService.StartAsync(CancellationToken.None)).ThrowsNothing();
+        await Assert.That(logEntries).Contains(e => e.Level == LogLevel.Error && e.Message.Contains("SchedulerTopicOrQueue"));
     }
 
     private sealed class CapturingLoggerProvider(List<(LogLevel Level, string Message)> entries) : ILoggerProvider

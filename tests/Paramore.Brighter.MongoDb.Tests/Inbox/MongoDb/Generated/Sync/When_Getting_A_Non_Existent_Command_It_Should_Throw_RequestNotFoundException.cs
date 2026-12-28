@@ -5,12 +5,11 @@
 using System;
 using Paramore.Brighter.Base.Test.Requests;
 using Paramore.Brighter.Inbox.Exceptions;
-using Xunit;
 
 namespace Paramore.Brighter.MongoDB.Tests.Inbox.MongoDb.Sync;
 
-[Trait("Category", "MongoDB")]
-[Collection("MongoDbInbox")]
+[Property("Category", "MongoDB")]
+[NotInParallel("MongoDbInbox")]
 public class WhenGettingANonExistentCommandItShouldThrowRequestNotFoundException : IDisposable
 {
     private readonly IAmAnInboxProviderSync _inboxProvider;
@@ -21,8 +20,8 @@ public class WhenGettingANonExistentCommandItShouldThrowRequestNotFoundException
         _inboxProvider.CreateStore();
     }
 
-    [Fact]
-    public void When_Getting_A_Non_Existent_Command_It_Should_Throw_RequestNotFoundException()
+    [Test]
+    public async Task When_Getting_A_Non_Existent_Command_It_Should_Throw_RequestNotFoundException()
     {
         // Arrange
         var contextKey = Uuid.NewAsString();
@@ -30,7 +29,7 @@ public class WhenGettingANonExistentCommandItShouldThrowRequestNotFoundException
         var inbox = _inboxProvider.CreateInbox();
 
         // Act & Assert
-        Assert.Throws<RequestNotFoundException<MyCommand>>(() => inbox.Get<MyCommand>(commandId, contextKey, null));
+        await Assert.That(() => inbox.Get<MyCommand>(commandId, contextKey, null)).ThrowsExactly<RequestNotFoundException<MyCommand>>();
     }
 
     public void Dispose()

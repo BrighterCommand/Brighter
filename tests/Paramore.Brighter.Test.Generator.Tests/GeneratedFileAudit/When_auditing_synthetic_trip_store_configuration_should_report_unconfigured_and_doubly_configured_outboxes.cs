@@ -23,7 +23,8 @@ THE SOFTWARE. */
 
 #endregion
 
-using Xunit;
+
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Test.Generator.Tests.GeneratedFileAudit;
 
@@ -33,8 +34,8 @@ namespace Paramore.Brighter.Test.Generator.Tests.GeneratedFileAudit;
 /// </summary>
 public class SyntheticTrippedTopicStoreAuditTests
 {
-    [Fact]
-    public void When_auditing_synthetic_trip_store_configuration_should_report_unconfigured_and_doubly_configured_outboxes()
+    [Test]
+    public async Task When_auditing_synthetic_trip_store_configuration_should_report_unconfigured_and_doubly_configured_outboxes()
     {
         // Arrange
         var outboxDirectories = new[]
@@ -55,7 +56,7 @@ public class SyntheticTrippedTopicStoreAuditTests
         var audit = TrippedTopicStoreAudit.Of(outboxDirectories, configuredStoreTypes);
 
         // Assert
-        Assert.Equal(new[] { "Paramore.Brighter.Outbox.DynamoDB" }, audit.Unconfigured);
-        Assert.Equal(new[] { "Paramore.Brighter.Outbox.A" }, audit.ConfiguredMoreThanOnce);
+        await Assert.That(audit.Unconfigured).IsEquivalentTo(new[] { "Paramore.Brighter.Outbox.DynamoDB" }, CollectionOrdering.Matching);
+        await Assert.That(audit.ConfiguredMoreThanOnce).IsEquivalentTo(new[] { "Paramore.Brighter.Outbox.A" }, CollectionOrdering.Matching);
     }
 }

@@ -34,13 +34,13 @@ using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Observability;
 using Paramore.Brighter.Outbox.Sqlite;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Sqlite.Tests.Outbox.Text;
 
-[Trait("Category", "Sqlite")]
-[Collection("SqliteTextOutbox")]
-public class SqliteUnreadableOutboxBatchTests : IAsyncLifetime
+[Property("Category", "Sqlite")]
+[NotInParallel("SqliteTextOutbox")]
+public class SqliteUnreadableOutboxBatchTests
 {
     private const int BATCH_SIZE = 2;
 
@@ -63,15 +63,17 @@ public class SqliteUnreadableOutboxBatchTests : IAsyncLifetime
         _unreadable = [NewMessage(minutesOld: 20), NewMessage(minutesOld: 19)];
     }
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync()
     {
         await ExecuteAsync(SqliteOutboxBuilder.GetDDL(_configuration.OutBoxTableName));
         await _outbox.AddAsync([.. _readable, .. _unreadable], _context);
     }
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => ExecuteAsync($"DROP TABLE IF EXISTS {_configuration.OutBoxTableName}");
 
-    [Fact]
+    [Test]
     public async Task When_unreadable_rows_fill_a_batch_should_still_sweep_the_readable_rows()
     {
         //Arrange
@@ -84,10 +86,10 @@ public class SqliteUnreadableOutboxBatchTests : IAsyncLifetime
             await mediator.ClearOutstandingFromOutboxAsync(BATCH_SIZE, TimeSpan.Zero, useBulk: false, new RequestContext());
 
         //Assert
-        Assert.Equal(Ids(_readable), Ids(bus.Stream(_topic)));
+        await Assert.That(Ids(bus.Stream(_topic))).IsEquivalentTo(Ids(_readable), CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task When_unreadable_rows_fill_a_batch_should_still_archive_the_readable_rows()
     {
         //Arrange
@@ -101,10 +103,10 @@ public class SqliteUnreadableOutboxBatchTests : IAsyncLifetime
             await archiver.ArchiveAsync(TimeSpan.Zero, new RequestContext());
 
         //Assert
-        Assert.Equal(Ids(_readable), Ids(archive.ArchivedMessages.Values));
+        await Assert.That(Ids(archive.ArchivedMessages.Values)).IsEquivalentTo(Ids(_readable), CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task When_unreadable_rows_fill_a_page_should_return_a_full_page_of_readable_rows()
     {
         //Arrange
@@ -116,11 +118,11 @@ public class SqliteUnreadableOutboxBatchTests : IAsyncLifetime
         var pageAsync = (await _outbox.OutstandingMessagesAsync(TimeSpan.Zero, _context, pageSize: BATCH_SIZE)).ToArray();
 
         //Assert
-        Assert.Equal(expected, Ids(page));
-        Assert.Equal(expected, Ids(pageAsync));
+        await Assert.That(Ids(page)).IsEquivalentTo(expected, CollectionOrdering.Matching);
+        await Assert.That(Ids(pageAsync)).IsEquivalentTo(expected, CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_message_arrives_while_a_page_is_filled_should_not_return_a_message_twice()
     {
         //Arrange
@@ -133,10 +135,10 @@ public class SqliteUnreadableOutboxBatchTests : IAsyncLifetime
         var page = await outbox.OutstandingMessagesAsync(TimeSpan.Zero, _context, pageSize: BATCH_SIZE);
 
         //Assert
-        Assert.Equal(Ids([_unreadable[0], _readable[2]]), Ids(page));
+        await Assert.That(Ids(page)).IsEquivalentTo(Ids([_unreadable[0], _readable[2]]), CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task When_every_row_in_a_page_is_readable_should_read_the_store_once()
     {
         //Arrange
@@ -147,8 +149,8 @@ public class SqliteUnreadableOutboxBatchTests : IAsyncLifetime
         var page = await outbox.OutstandingMessagesAsync(TimeSpan.Zero, _context, pageSize: BATCH_SIZE);
 
         //Assert
-        Assert.Equal(Ids(_unreadable), Ids(page));
-        Assert.Equal(1, connections.AsyncConnections);
+        await Assert.That(Ids(page)).IsEquivalentTo(Ids(_unreadable), CollectionOrdering.Matching);
+        await Assert.That(connections.AsyncConnections).IsEqualTo(1);
     }
 
     private OutboxProducerMediator<Message, DbTransaction> CreateMediator(InternalBus bus)

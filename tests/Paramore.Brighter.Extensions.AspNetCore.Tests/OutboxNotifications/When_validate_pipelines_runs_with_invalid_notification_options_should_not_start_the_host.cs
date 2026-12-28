@@ -27,17 +27,16 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Hosting;
 using Paramore.Brighter.Extensions.AspNetCore.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Paramore.Brighter.Extensions.AspNetCore.Tests.OutboxNotifications;
 
 public class InvalidNotificationOptionsValidationTests
 {
-    [Theory]
-    [InlineData(0, OutboxNotificationKind.All, "Capacity", true)]
-    [InlineData(0, OutboxNotificationKind.All, "Capacity", false)]
-    [InlineData(5, OutboxNotificationKind.None, "Kinds", true)]
-    [InlineData(5, OutboxNotificationKind.None, "Kinds", false)]
+    [Test]
+    [Arguments(0, OutboxNotificationKind.All, "Capacity", true)]
+    [Arguments(0, OutboxNotificationKind.All, "Capacity", false)]
+    [Arguments(5, OutboxNotificationKind.None, "Kinds", true)]
+    [Arguments(5, OutboxNotificationKind.None, "Kinds", false)]
     public async Task When_validate_pipelines_runs_with_invalid_notification_options_should_not_start_the_host(
         int capacity, OutboxNotificationKind kinds, string invalidSetting, bool throwOnError)
     {
@@ -54,7 +53,7 @@ public class InvalidNotificationOptionsValidationTests
         var started = false;
 
         //Act
-        var exception = await Record.ExceptionAsync(async () =>
+        var exception = await TestExceptionRecorder.CaptureAsync(async () =>
         {
             using var host = new HostBuilder()
                 .ConfigureServices(services => services.AddBrighter()
@@ -72,9 +71,9 @@ public class InvalidNotificationOptionsValidationTests
         });
 
         //Assert
-        Assert.False(started);
+        await Assert.That(started).IsFalse();
         var configurationException = exception as ConfigurationException ?? exception?.InnerException as ConfigurationException;
-        Assert.NotNull(configurationException);
-        Assert.Contains(invalidSetting, configurationException.Message);
+        await Assert.That(configurationException).IsNotNull();
+        await Assert.That(configurationException.Message).Contains(invalidSetting);
     }
 }

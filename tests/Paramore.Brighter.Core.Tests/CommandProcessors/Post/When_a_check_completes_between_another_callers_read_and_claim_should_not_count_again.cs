@@ -30,9 +30,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
-using Paramore.Brighter.Core.Tests.Observability.StaleMessages;
 using Paramore.Brighter.Core.Tests.Observability.StaleMessages.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CommandProcessors.Post;
 
@@ -43,9 +41,10 @@ namespace Paramore.Brighter.Core.Tests.CommandProcessors.Post;
 /// </summary>
 /// <remarks>
 /// The "Time since last check" debug entry is logged between the read and the claim, so holding the thread that logs
-/// it lets the other caller run a full check in between. The collection captures log entries and runs alone.
+/// it lets the other caller run a full check in between. The fixture captures log entries, so the test runs alone.
 /// </remarks>
-[Collection(StaleMessageLoggingCollection.Name)]
+[NotInParallel]
+[ClassDataSource<StaleMessageLoggingFixture>(Shared = SharedType.PerTestSession)]
 public class OutstandingCheckStaleReadTests
 {
     private static readonly TimeSpan s_deadline = TimeSpan.FromSeconds(5);
@@ -57,7 +56,7 @@ public class OutstandingCheckStaleReadTests
         _logs = fixture.Logs;
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_check_completes_between_another_callers_read_and_claim_should_not_count_again()
     {
         //Arrange
@@ -89,14 +88,13 @@ public class OutstandingCheckStaleReadTests
 
             //a second caller runs the whole check while the first one holds a stale read of its time
             commandProcessor.Post(new MyCommand { Value = "runs the check" });
-            Assert.True(
-                await outbox.WaitForOutstandingCountCallsAsync(1, s_deadline),
-                "The second caller never counted the outstanding messages");
+            await Assert.That(await outbox.WaitForOutstandingCountCallsAsync(1, s_deadline)).IsTrue()
+                .Because("The second caller never counted the outstanding messages");
             //the check gives its claim back just after the count returns
             await Task.Delay(TimeSpan.FromMilliseconds(200));
 
             _logs.ReleaseHeldEntry();
-            Assert.True(held.Join(s_deadline), "The first caller did not finish its post");
+            await Assert.That(held.Join(s_deadline)).IsTrue().Because("The first caller did not finish its post");
         }
         finally
         {
@@ -105,9 +103,8 @@ public class OutstandingCheckStaleReadTests
 
         //Assert
         //the interval has not passed since the second caller's check, so the first caller must not queue another one
-        Assert.False(
-            await outbox.WaitForOutstandingCountCallsAsync(2, TimeSpan.FromSeconds(1)),
-            "A second check was queued within the interval");
-        Assert.Equal(1, outbox.OutstandingCountCalls);
+        await Assert.That(await outbox.WaitForOutstandingCountCallsAsync(2, TimeSpan.FromSeconds(1))).IsFalse()
+            .Because("A second check was queued within the interval");
+        await Assert.That(outbox.OutstandingCountCalls).IsEqualTo(1);
     }
 }

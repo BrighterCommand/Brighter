@@ -30,20 +30,19 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Outbox.MongoDb;
-using Xunit;
 
 namespace Paramore.Brighter.MongoDb.Tests.Outbox;
 
-[Trait("Category", "MongoDB")]
-public class MongoDbOnlyExpiredSynchronouslyBehindUtcTests : IAsyncLifetime
+[Property("Category", "MongoDB")]
+public class MongoDbOnlyExpiredSynchronouslyBehindUtcTests
 {
     private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 1, 15, 12, 0, 0, TimeSpan.Zero));
     private readonly string _collectionName = $"Outbox{Uuid.New():N}";
     private readonly RoutingKey _orders = new($"orders-{Uuid.New():N}");
     private readonly RequestContext _context = new();
 
-    [Fact]
-    public void When_mongodb_reads_only_expired_messages_synchronously_behind_utc_with_an_age_near_the_limit_should_return_an_empty_page()
+    [Test]
+    public async Task When_mongodb_reads_only_expired_messages_synchronously_behind_utc_with_an_age_near_the_limit_should_return_an_empty_page()
     {
         //Arrange
         _clock.SetLocalTimeZone(TimeZoneInfo.CreateCustomTimeZone("UTC-03", TimeSpan.FromHours(-3), "UTC-03", "UTC-03"));
@@ -66,10 +65,12 @@ public class MongoDbOnlyExpiredSynchronouslyBehindUtcTests : IAsyncLifetime
         var page = outbox.OutstandingMessages(TimeSpan.Zero, _context, args: args);
 
         //Assert
-        Assert.Empty(page);
+        await Assert.That(page).IsEmpty();
     }
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public async Task DisposeAsync() => await Const.Client.GetDatabase(Const.DatabaseName).DropCollectionAsync(_collectionName);
 }

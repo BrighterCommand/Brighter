@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Text.Json;
 using Microsoft.Extensions.Time.Testing;
@@ -7,7 +7,6 @@ using Paramore.Brighter.Core.Tests.MessageDispatch.TestDoubles;
 using Paramore.Brighter.Testing;
 using Paramore.Brighter.JsonConverters;
 using Paramore.Brighter.ServiceActivator;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
 {
@@ -19,19 +18,11 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
         private readonly FakeTimeProvider _timeProvider = new();
         private readonly IAmAMessagePump _messagePump;
         private readonly SpyCommandProcessor _commandProcessor;
-
         public MessagePumpEventRequeueTestsAsync()
         {
             _commandProcessor = new SpyRequeueCommandProcessor();
-            ChannelAsync channel = new(
-                new(Channel), _routingKey, 
-                new InMemoryMessageConsumer(_routingKey, _bus, _timeProvider, ackTimeout: TimeSpan.FromMilliseconds(1000)),
-                2
-            );
-            
-            var messageMapperRegistry = new MessageMapperRegistry(
-                null,
-                new SimpleMessageMapperFactoryAsync(_ => new MyEventMessageMapperAsync()));
+            ChannelAsync channel = new(new(Channel), _routingKey, new InMemoryMessageConsumer(_routingKey, _bus, _timeProvider, ackTimeout: TimeSpan.FromMilliseconds(1000)), 2);
+            var messageMapperRegistry = new MessageMapperRegistry(null, new SimpleMessageMapperFactoryAsync(_ => new MyEventMessageMapperAsync()));
             messageMapperRegistry.RegisterAsync<MyEvent, MyEventMessageMapperAsync>();
              
             _messagePump = new ServiceActivator.Proactor(_commandProcessor, (message) => typeof(MyEvent), 
@@ -51,24 +42,18 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
             channel.Enqueue(message2);
             var quitMessage = MessageFactory.CreateQuitMessage(new RoutingKey("MyTopic"));
             channel.Enqueue(quitMessage);
-            
         }
 
-        [Fact]
-        public void When_A_Requeue_Of_Event_Exception_Is_Thrown()
+        [Test]
+        public async Task When_A_Requeue_Of_Event_Exception_Is_Thrown()
         {
             _messagePump.Run();
-            
             _timeProvider.Advance(TimeSpan.FromSeconds(2)); //This will trigger requeue of not acked/rejected messages
-
             //_should_publish_the_message_via_the_command_processor
-            Assert.Equal(CommandType.PublishAsync, _commandProcessor.Commands[0]);
-
+            await Assert.That(_commandProcessor.Commands[0]).IsEqualTo(CommandType.PublishAsync);
             //_should_requeue_the_messages
-            Assert.Equal(2, _bus.Stream(_routingKey).Count());
-
-            
-            //TODO: How do we know that the channel has been disposed? Observability
+            await Assert.That(_bus.Stream(_routingKey).Count()).IsEqualTo(2);
+        //TODO: How do we know that the channel has been disposed? Observability
         }
     }
 }

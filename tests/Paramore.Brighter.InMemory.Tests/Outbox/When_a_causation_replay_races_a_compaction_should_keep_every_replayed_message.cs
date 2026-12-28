@@ -26,7 +26,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
-using Xunit;
 
 namespace Paramore.Brighter.InMemory.Tests.Outbox;
 
@@ -36,7 +35,7 @@ public class ReplayDuringCompactionTests
     private const int Replayed = 500;
     private const int Rounds = 500;
 
-    [Fact]
+    [Test]
     public async Task When_a_causation_replay_races_a_compaction_should_keep_every_replayed_message()
     {
         // Arrange
@@ -76,7 +75,7 @@ public class ReplayDuringCompactionTests
         });
 
         // Assert
-        Assert.Equal(Replayed, replayedIds.Count(id => outbox.Get(id, replayContext).Id == id));
+        await Assert.That(replayedIds.Count(id => outbox.Get(id, replayContext).Id == id)).IsEqualTo(Replayed);
     }
 
     private static Task OffTheThreadPool(Action action) =>

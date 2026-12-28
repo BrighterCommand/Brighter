@@ -31,7 +31,6 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Observability;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Sweeping;
 
@@ -39,9 +38,9 @@ public class TrippedTopicDoesNotHoldBackOthersTests
 {
     private const int BatchSize = 100;
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     public async Task When_one_topic_is_tripped_should_sweep_a_full_batch_of_other_topics(bool distributed)
     {
         // Arrange
@@ -59,13 +58,13 @@ public class TrippedTopicDoesNotHoldBackOthersTests
         await mediator.ClearOutstandingFromOutboxAsync(BatchSize, TimeSpan.Zero, false, new RequestContext());
 
         // Assert
-        Assert.Empty(bus.Stream(orders));
-        Assert.Equal(100, bus.Stream(invoices).Count());
+        await Assert.That(bus.Stream(orders)).IsEmpty();
+        await Assert.That(bus.Stream(invoices).Count()).IsEqualTo(100);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     public async Task When_fifty_topics_are_tripped_should_dispatch_the_messages_of_a_fifty_first_topic(bool distributed)
     {
         // Arrange
@@ -83,8 +82,11 @@ public class TrippedTopicDoesNotHoldBackOthersTests
         await mediator.ClearOutstandingFromOutboxAsync(BatchSize, TimeSpan.Zero, false, new RequestContext());
 
         // Assert
-        Assert.Equal(3, bus.Stream(other).Count());
-        Assert.All(tripped, topic => Assert.Empty(bus.Stream(topic)));
+        await Assert.That(bus.Stream(other).Count()).IsEqualTo(3);
+        foreach (var topic in tripped)
+        {
+            await Assert.That(bus.Stream(topic)).IsEmpty();
+        }
     }
 
     private static IAmAnOutboxCircuitBreaker NewBreaker(bool distributed)

@@ -3,13 +3,13 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverWithNotificationsOffTests
 {
-    [Fact]
+    [Test]
     public async Task When_notifications_are_off_should_still_move_expired_messages()
     {
         //Arrange
@@ -39,7 +39,7 @@ public class ArchiverWithNotificationsOffTests
         await archiver.ArchiveAsync(TimeSpan.FromMinutes(15), context);
 
         //Assert
-        Assert.Equal(0, outbox.EntryCount);
-        Assert.Equal(["m1"], archiveProvider.ArchivedMessages.Keys);
+        await Assert.That(outbox.EntryCount).IsEqualTo(0);
+        await Assert.That(archiveProvider.ArchivedMessages.Keys).IsEquivalentTo(["m1"], CollectionOrdering.Matching);
     }
 }

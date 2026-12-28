@@ -25,14 +25,13 @@ THE SOFTWARE. */
 using System.Collections.Generic;
 using Microsoft.Extensions.DependencyInjection;
 using Paramore.Brighter.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Paramore.Brighter.Extensions.AspNetCore.Tests.OutboxNotifications;
 
 public class OutboxNotificationStepCalledTwiceTests
 {
-    [Fact]
-    public void When_the_step_is_called_twice_should_keep_the_first_options()
+    [Test]
+    public async Task When_the_step_is_called_twice_should_keep_the_first_options()
     {
         //Arrange
         var orders = new RoutingKey("orders");
@@ -52,7 +51,7 @@ public class OutboxNotificationStepCalledTwiceTests
         //Assert
         using var provider = services.BuildServiceProvider();
         var registry = provider.GetRequiredService<IAmAnOutboxNotificationRegistry>();
-        var channel = Assert.IsType<OutboxNotificationChannel>(registry.LookupBy(orders));
-        Assert.Equal(5, channel.Capacity);
+        var channel = await Assert.That(registry.LookupBy(orders)).IsTypeOf<OutboxNotificationChannel>();
+        await Assert.That(channel.Capacity).IsEqualTo(5);
     }
 }

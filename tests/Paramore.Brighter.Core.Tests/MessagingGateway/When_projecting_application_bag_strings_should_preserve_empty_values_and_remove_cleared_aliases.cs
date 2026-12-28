@@ -27,17 +27,16 @@ THE SOFTWARE. */
 
 using System.Collections.Generic;
 using System.Text.Json;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessagingGateway;
 
 public class ApplicationBagStringMappingTests
 {
-    [Theory]
-    [InlineData("body")]
-    [InlineData("bag")]
-    [InlineData("attribute")]
-    public void When_projecting_application_bag_strings_should_preserve_empty_values_and_remove_cleared_aliases(string location)
+    [Test]
+    [Arguments("body")]
+    [Arguments("bag")]
+    [Arguments("attribute")]
+    public async Task When_projecting_application_bag_strings_should_preserve_empty_values_and_remove_cleared_aliases(string location)
     {
         //Arrange
         const string KEY = "partner-code";
@@ -79,11 +78,11 @@ public class ApplicationBagStringMappingTests
             }
 
             //Assert
-            Assert.Equal(value != null, present);
-            Assert.Equal(value, actual);
+            await Assert.That(present).IsEqualTo(value != null);
+            await Assert.That(actual).IsEqualTo(value);
             message = mapping.Read(wire, key => attributes.GetValueOrDefault(key));
-            Assert.Equal(value != null, message.Header.Bag.TryGetValue(KEY, out var restored));
-            Assert.Equal(value, restored);
+            await Assert.That(message.Header.Bag.TryGetValue(KEY, out var restored)).IsEqualTo(value != null);
+            await Assert.That(restored).IsEqualTo(value);
         }
     }
 }

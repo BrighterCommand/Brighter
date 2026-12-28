@@ -32,15 +32,15 @@ using System.Threading.Tasks;
 using Paramore.Brighter.MessagingGateway.RMQ.Async;
 using Paramore.Brighter.RMQ.Async.Tests.TestDoubles;
 using RabbitMQ.Client;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.RMQ.Async.Tests.MessagingGateway;
 
-[Trait("Category", "RMQ")]
-[Collection("RMQ")]
+[Property("Category", "RMQ")]
+[NotInParallel("RMQ")]
 public class RmqDisposeBufferedConsumerTests
 {
-    [Fact]
+    [Test]
     public async Task When_disposing_a_consumer_with_buffered_messages_should_return_them_before_closing_the_channel()
     {
         //Arrange
@@ -72,7 +72,7 @@ public class RmqDisposeBufferedConsumerTests
             consumer.Dispose();
 
             //Assert
-            Assert.Equal([nameof(IChannel.BasicNackAsync), nameof(IChannel.BasicNackAsync), nameof(IChannel.BasicNackAsync), nameof(IChannel.CloseAsync)], operations);
+            await Assert.That(operations).IsEquivalentTo([nameof(IChannel.BasicNackAsync), nameof(IChannel.BasicNackAsync), nameof(IChannel.BasicNackAsync), nameof(IChannel.CloseAsync)], CollectionOrdering.Matching);
             await WaitForReadyMessages(adminChannel, queueName, 3);
         }
         finally
@@ -81,7 +81,7 @@ public class RmqDisposeBufferedConsumerTests
         }
     }
 
-    [Fact]
+    [Test]
     public async Task When_disposing_a_consumer_with_buffered_messages_should_return_them_before_closing_the_channel_async()
     {
         //Arrange
@@ -113,7 +113,7 @@ public class RmqDisposeBufferedConsumerTests
             await consumer.DisposeAsync();
 
             //Assert
-            Assert.Equal([nameof(IChannel.BasicNackAsync), nameof(IChannel.BasicNackAsync), nameof(IChannel.BasicNackAsync), nameof(IChannel.CloseAsync)], operations);
+            await Assert.That(operations).IsEquivalentTo([nameof(IChannel.BasicNackAsync), nameof(IChannel.BasicNackAsync), nameof(IChannel.BasicNackAsync), nameof(IChannel.CloseAsync)], CollectionOrdering.Matching);
             await WaitForReadyMessages(adminChannel, queueName, 3);
         }
         finally
@@ -133,6 +133,6 @@ public class RmqDisposeBufferedConsumerTests
             await Task.Delay(50);
         }
 
-        Assert.Equal(expected, (await channel.QueueDeclarePassiveAsync(queueName.Value)).MessageCount);
+        await Assert.That((await channel.QueueDeclarePassiveAsync(queueName.Value)).MessageCount).IsEqualTo(expected);
     }
 }

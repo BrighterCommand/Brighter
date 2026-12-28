@@ -29,7 +29,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -44,7 +44,7 @@ public class StoreBlocksIndefinitelyTests
         return await Task.WhenAny(running, Task.Delay(s_bound)) == running;
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_store_blocks_indefinitely_tripped_topics_and_store_status_should_return_within_a_second()
     {
         // Arrange
@@ -58,9 +58,9 @@ public class StoreBlocksIndefinitelyTests
         var statusReturned = await ReturnsWithinBoundAsync(() => breaker.StoreStatus);
 
         // Assert
-        Assert.False(readInFlight.IsCompleted);
-        Assert.True(topicsReturned);
-        Assert.Equal([_orders], breaker.TrippedTopics.ToArray());
-        Assert.True(statusReturned);
+        await Assert.That(readInFlight.IsCompleted).IsFalse();
+        await Assert.That(topicsReturned).IsTrue();
+        await Assert.That(breaker.TrippedTopics.ToArray()).IsEquivalentTo([_orders], CollectionOrdering.Matching);
+        await Assert.That(statusReturned).IsTrue();
     }
 }

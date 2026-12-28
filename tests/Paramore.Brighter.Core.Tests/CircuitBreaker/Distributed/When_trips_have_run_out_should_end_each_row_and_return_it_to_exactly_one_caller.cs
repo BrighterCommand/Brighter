@@ -25,7 +25,6 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -39,7 +38,7 @@ public class InMemoryTrippedTopicStoreEndExpiredRaceTests
     private static readonly DateTimeOffset s_now = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan s_tripLength = TimeSpan.FromSeconds(50);
 
-    [Fact]
+    [Test]
     public async Task When_trips_have_run_out_should_end_each_row_and_return_it_to_exactly_one_caller()
     {
         for (var repetition = 0; repetition < REPETITIONS; repetition++)
@@ -57,11 +56,14 @@ public class InMemoryTrippedTopicStoreEndExpiredRaceTests
             var live = await Store.ReadLiveAsync(new TripWindow(s_now, s_tripLength));
 
             // Assert
-            Assert.Equal(1, ended.Count(trips => trips.Any(trip => trip.Topic == expiredTopic)));
-            Assert.All(ended, trips => Assert.DoesNotContain(trips, trip => trip.Topic == liveTopic));
-            Assert.Contains(ended.SelectMany(trips => trips), trip => trip.Topic == expiredTopic && trip.TripTime == expiredStamp);
-            Assert.DoesNotContain(live, trip => trip.Topic == expiredTopic);
-            Assert.Contains(live, trip => trip.Topic == liveTopic);
+            await Assert.That(ended.Count(trips => trips.Any(trip => trip.Topic == expiredTopic))).IsEqualTo(1);
+            foreach (var trips in ended)
+            {
+                await Assert.That(trips).DoesNotContain(trip => trip.Topic == liveTopic);
+            }
+            await Assert.That(ended.SelectMany(trips => trips)).Contains(trip => trip.Topic == expiredTopic && trip.TripTime == expiredStamp);
+            await Assert.That(live).DoesNotContain(trip => trip.Topic == expiredTopic);
+            await Assert.That(live).Contains(trip => trip.Topic == liveTopic);
         }
     }
 }

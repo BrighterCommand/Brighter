@@ -1,12 +1,11 @@
 ﻿using System;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxMaxAge;
 
 public class OutboxMaxAgesNoLimitTests
 {
-    [Fact]
-    public void When_max_ages_are_null_zero_or_negative_should_be_empty()
+    [Test]
+    public async Task When_max_ages_are_null_zero_or_negative_should_be_empty()
     {
         //Arrange
         var publications = new[]
@@ -20,7 +19,7 @@ public class OutboxMaxAgesNoLimitTests
         var maxAges = OutboxMaxAges.From(publications);
 
         //Assert
-        Assert.Empty(maxAges.ByTopic);
-        Assert.True(maxAges.IsEmpty);
+        await Assert.That(maxAges.ByTopic).IsEmpty();
+        await Assert.That(maxAges.IsEmpty).IsTrue();
     }
 }

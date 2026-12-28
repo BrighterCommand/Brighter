@@ -28,21 +28,20 @@ using System;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Paramore.Brighter.MessagingGateway.Postgres;
-using Xunit;
 
 namespace Paramore.Brighter.PostgresSQL.Tests.MessagingGateway;
 
 public class PostgresWireEnvelopeMappingTests
 {
-    [Theory]
-    [InlineData(false, false, false)]
-    [InlineData(true, false, false)]
-    [InlineData(false, true, false)]
-    [InlineData(true, true, false)]
-    [InlineData(false, false, true)]
-    [InlineData(true, false, true)]
-    [InlineData(false, true, true)]
-    [InlineData(true, true, true)]
+    [Test]
+    [Arguments(false, false, false)]
+    [Arguments(true, false, false)]
+    [Arguments(false, true, false)]
+    [Arguments(true, true, false)]
+    [Arguments(false, false, true)]
+    [Arguments(true, false, true)]
+    [Arguments(false, true, true)]
+    [Arguments(true, true, true)]
     public async Task When_mapping_a_wire_envelope_should_restore_the_published_message(bool useAsync, bool jsonb, bool largeMessage)
     {
         //Arrange
@@ -74,7 +73,7 @@ public class PostgresWireEnvelopeMappingTests
             {
                 await producer.SendAsync(message);
                 received = await channel.ReceiveAsync(TimeSpan.FromSeconds(3));
-                Assert.True(await channel.RequeueAsync(received, TimeSpan.Zero));
+                await Assert.That(await channel.RequeueAsync(received, TimeSpan.Zero)).IsTrue();
                 received = await channel.ReceiveAsync(TimeSpan.FromSeconds(3));
                 await channel.AcknowledgeAsync(received);
             }
@@ -91,7 +90,7 @@ public class PostgresWireEnvelopeMappingTests
             {
                 producer.Send(message);
                 received = channel.Receive(TimeSpan.FromSeconds(3));
-                Assert.True(channel.Requeue(received, TimeSpan.Zero));
+                await Assert.That(channel.Requeue(received, TimeSpan.Zero)).IsTrue();
                 received = channel.Receive(TimeSpan.FromSeconds(3));
                 channel.Acknowledge(received);
             }
@@ -102,8 +101,8 @@ public class PostgresWireEnvelopeMappingTests
         }
 
         //Assert
-        Assert.Equal(message.Id.Value, wireId);
-        Assert.Equal(message.Id, received.Id);
-        Assert.Equal(message.Body.Value, received.Body.Value);
+        await Assert.That(wireId).IsEqualTo(message.Id.Value);
+        await Assert.That(received.Id).IsEqualTo(message.Id);
+        await Assert.That(received.Body.Value).IsEqualTo(message.Body.Value);
     }
 }

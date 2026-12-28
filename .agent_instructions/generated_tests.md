@@ -139,7 +139,7 @@ The suite has no `SkipTest` filter, so every template renders for every outbox, 
 |---|---|
 | `OutstandingCountReadConsistencyTimeoutInMilliseconds` | Polling timeout for a store whose count lags its writes. Independent of `ReadConsistencyTimeoutInMilliseconds`. Defaults to zero |
 | `OutstandingCountBelowScanConcurrency` | For a store that fans the count out over parallel scans. The ceiling test then also renders two facts that write the count observed for a ceiling of one and of two to the test output and assert nothing |
-| `OutstandingCountAgeGap`, `OutstandingCountCeilingGap`, `OutstandingCountCancellationGap` | An issue number for a store that does not yet meet that column. The affected facts render as `[Fact(Skip = "Deferred: #<n> ...")]` |
+| `OutstandingCountAgeGap`, `OutstandingCountCeilingGap`, `OutstandingCountCancellationGap` | An issue number for a store that does not yet meet that column. The affected facts render as `[Skip("Deferred: #<n> ...")]` |
 
 A gap mark names a tracked issue and is removed when the store meets the column. The Skip audits scan the gateway folders only, so these marks stay out of the gateway audits.
 
@@ -156,7 +156,7 @@ A gap mark names a tracked issue and is removed when the store meets the column.
 | `When_a_read_runs_over_many_ended_trips_should_make_the_same_number_of_operations` | A read over 10 and over 1,000 ended trips makes the same number of backend operations |
 | `When_a_trip_store_call_is_cancelled_should_end_the_call` | A token cancelled while the backend is held ends the call with the cancellation |
 
-Its settings are on the `TrippedTopicStore` entry in `test-configuration.json`: `StoreType`, `StoreProvider`, `Namespace`, `Category` and `CollectionName`, and one gap mark per case: `LaterStampGap`, `ReviveGap`, `RacingEndGap`, `LiveReadGap`, `RestartGap`, `ReadCostGap` and `CancellationGap`. A gap mark is an issue number for a store that does not yet meet that case; the case then renders as `[Fact(Skip = "Deferred: #<n> ...")]`, as the outstanding count marks do, and the mark is removed when the store meets the case.
+Its settings are on the `TrippedTopicStore` entry in `test-configuration.json`: `StoreType`, `StoreProvider`, `Namespace`, `Category` and `CollectionName`, and one gap mark per case: `LaterStampGap`, `ReviveGap`, `RacingEndGap`, `LiveReadGap`, `RestartGap`, `ReadCostGap` and `CancellationGap`. A gap mark is an issue number for a store that does not yet meet that case; the case then renders as `[Skip("Deferred: #<n> ...")]`, as the outstanding count marks do, and the mark is removed when the store meets the case.
 
 #### Outbox Template Variables
 
@@ -167,8 +167,8 @@ Its settings are on the `TrippedTopicStore` entry in `test-configuration.json`: 
 | `{{ MessageBuilder }}` | `test-configuration.json` | Message builder class (defaults to `DefaultMessageBuilder`) |
 | `{{ Transaction }}` | `test-configuration.json` | Transaction type for the provider |
 | `{{ Prefix }}` | Derived from outbox key | Namespace suffix (e.g. `.Text`, `.Binary`) |
-| `{{ Category }}` | `test-configuration.json` | Optional xUnit `[Trait("Category", ...)]` value |
-| `{{ CollectionName }}` | `test-configuration.json` | Optional xUnit `[Collection(...)]` value |
+| `{{ Category }}` | `test-configuration.json` | Optional TUnit `[Property("Category", ...)]` value |
+| `{{ CollectionName }}` | `test-configuration.json` | Optional TUnit `[NotInParallel(...)]` key |
 
 ### Messaging Gateway Templates
 
@@ -211,8 +211,8 @@ Templates are skipped based on feature support flags (see [Feature Flags](#messa
 | `{{ MessageGatewayProvider }}` | `test-configuration.json` | Provider implementation class |
 | `{{ MessageBuilder }}` | `test-configuration.json` | Message builder class (defaults to `DefaultMessageBuilder`) |
 | `{{ MessageAssertion }}` | `test-configuration.json` | Message assertion class (defaults to `DefaultMessageAssertion`) |
-| `{{ Category }}` | `test-configuration.json` | Optional xUnit `[Trait("Category", ...)]` value |
-| `{{ CollectionName }}` | `test-configuration.json` | Optional xUnit `[Collection(...)]` value |
+| `{{ Category }}` | `test-configuration.json` | Optional TUnit `[Property("Category", ...)]` value |
+| `{{ CollectionName }}` | `test-configuration.json` | Optional TUnit `[NotInParallel(...)]` key |
 | `{{ ReceiveMessageTimeoutInMilliseconds }}` | `test-configuration.json` | Timeout for receive operations (default: `300`ms) |
 | `{{ DelayBetweenReceiveMessageInMilliseconds }}` | `test-configuration.json` | Optional delay before reading messages |
 
@@ -575,7 +575,7 @@ the generated-tree audit, which compares the files the checked-in configurations
 the files actually on disk under a `Generated/` directory, in both directions:
 
 ```bash
-dotnet test tests/Paramore.Brighter.Test.Generator.Tests/Paramore.Brighter.Test.Generator.Tests.csproj -f net10.0
+dotnet test --project tests/Paramore.Brighter.Test.Generator.Tests/Paramore.Brighter.Test.Generator.Tests.csproj -f net10.0
 ```
 
 - **Missing** — a file a configuration asks for that is not on disk. Run `./generate-test.sh` and
@@ -602,9 +602,9 @@ Two things to know when changing the generator itself:
 
 When writing or modifying test templates, avoid patterns that cause CI flakiness:
 
-- **Timestamp comparisons**: Use `Assert.Equal(expected, actual, TimeSpan.FromSeconds(1))` tolerance instead of string formatting. Database datetime precision varies across providers.
+- **Timestamp comparisons**: Use `await Assert.That(actual).IsEqualTo(expected).Within(TimeSpan.FromSeconds(1))` tolerance instead of string formatting. Database datetime precision varies across providers.
 - **Age filter tests**: Use explicit past timestamps (e.g. `DateTime.UtcNow.AddSeconds(-30)`) instead of relying on `DateTime.UtcNow` for recently-dispatched messages. This avoids races between .NET and database clocks.
 - **Receive timeouts**: Set `ReceiveMessageTimeoutInMilliseconds` appropriately for the transport. Fast transports (MSSQL, PostgreSQL) can use the default 300ms; broker-based transports need higher values (RMQ: 4000ms, AWS: 4000ms, Kafka: 15000ms, GCP: 10000ms).
 - **Kafka retry counts**: Use `maxTries <= 10` (not `<= 3`) for consumer read loops. Consumer group rebalancing in CI can take 5-10+ seconds.
 - **SQLite concurrent access**: The SQLite tests use WAL journal mode to handle parallel test execution against a shared `test.db` file.
-- **Collection attributes**: Use `CollectionName` in configuration to control xUnit test collection grouping. This prevents parallel execution conflicts for tests sharing the same transport resources.
+- **`NotInParallel` keys**: Set `CollectionName` in configuration to emit `[NotInParallel("<CollectionName>")]`. TUnit runs tests in parallel by default, and tests with the same key run one at a time, which prevents conflicts between tests sharing the same transport resources.

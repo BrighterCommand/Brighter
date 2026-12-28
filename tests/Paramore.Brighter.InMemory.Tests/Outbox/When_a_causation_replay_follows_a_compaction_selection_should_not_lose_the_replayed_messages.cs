@@ -25,7 +25,6 @@ using System;
 using System.Linq;
 using System.Threading;
 using Microsoft.Extensions.Time.Testing;
-using Xunit;
 
 namespace Paramore.Brighter.InMemory.Tests.Outbox;
 
@@ -34,8 +33,8 @@ public class ReplayAfterCompactionSelectionTests
     private const int Messages = 500;
     private const int Rounds = 200;
 
-    [Fact]
-    public void When_a_causation_replay_follows_a_compaction_selection_should_not_lose_the_replayed_messages()
+    [Test]
+    public async Task When_a_causation_replay_follows_a_compaction_selection_should_not_lose_the_replayed_messages()
     {
         // Arrange
         const string causationId = "causation-1";
@@ -70,7 +69,7 @@ public class ReplayAfterCompactionSelectionTests
         }
 
         // Assert
-        Assert.Equal(0, lostAfterReplay);
+        await Assert.That(lostAfterReplay).IsEqualTo(0);
     }
 
     private static Message AMessage(Id id) =>

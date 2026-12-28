@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Transactions;
@@ -6,14 +6,13 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class ConfirmedCallOnInMemoryOutboxNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_call_is_confirmed_on_in_memory_outbox_should_raise_nothing()
     {
         //Arrange
@@ -47,6 +46,6 @@ public class ConfirmedCallOnInMemoryOutboxNotificationTests
         notifications.Dispose();
 
         //Assert
-        Assert.Empty(await subscriber.ReceivedWhenClosedAsync());
+        await Assert.That(await subscriber.ReceivedWhenClosedAsync()).IsEmpty();
     }
 }

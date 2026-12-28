@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Diagnostics;
+using System.Threading.Tasks;
 using OpenTelemetry;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
@@ -9,14 +10,15 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Observability;
 using Serilog.Events;
 using Serilog.Sinks.TestCorrelator;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker;
 
+[NotInParallel]
 public class InMemoryTripRacingEvictionTests
 {
-    [Fact]
-    public void When_a_trip_races_the_cooldown_that_evicts_its_topic_should_announce_a_fresh_trip()
+    [Test]
+    public async Task When_a_trip_races_the_cooldown_that_evicts_its_topic_should_announce_a_fresh_trip()
     {
         // Arrange
         var exported = new List<Activity>();
@@ -39,19 +41,20 @@ public class InMemoryTripRacingEvictionTests
 
         // Assert
         provider.ForceFlush();
-        Assert.Equal(
+        var spanNames = exported.Select(a => a.DisplayName).Where(name => name.StartsWith(topic.Value, StringComparison.Ordinal));
+        await Assert.That(spanNames).IsEquivalentTo(
             [
                 SpanName(topic, CircuitBreakerSpanOperation.Trip),
                 SpanName(topic, CircuitBreakerSpanOperation.Reset),
                 SpanName(topic, CircuitBreakerSpanOperation.Trip)
             ],
-            exported.Select(a => a.DisplayName).Where(name => name.StartsWith(topic.Value, StringComparison.Ordinal)));
+            CollectionOrdering.Matching);
 
         var logEvents = TestCorrelator.GetLogEventsFromCurrentContext().ToList();
-        Assert.Equal(2, logEvents.Count(e => e.Level == LogEventLevel.Warning));
-        Assert.DoesNotContain(logEvents, e => e.Level == LogEventLevel.Debug);
+        await Assert.That(logEvents.Count(e => e.Level == LogEventLevel.Warning)).IsEqualTo(2);
+        await Assert.That(logEvents).DoesNotContain(e => e.Level == LogEventLevel.Debug);
 
-        Assert.Contains(topic, breaker.TrippedTopics);
+        await Assert.That(breaker.TrippedTopics).Contains(topic);
     }
 
     private static string SpanName(RoutingKey topic, CircuitBreakerSpanOperation operation) =>

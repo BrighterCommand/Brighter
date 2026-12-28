@@ -33,12 +33,12 @@ using Microsoft.Extensions.DependencyInjection;
 using Paramore.Brighter.BoxProvisioning;
 using Paramore.Brighter.BoxProvisioning.Sqlite;
 using Paramore.Brighter.Outbox.Sqlite;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Sqlite.Tests.BoxProvisioning;
 
-[Trait("Category", "Sqlite")]
-public class SqliteTrippedTopicsProvisionerTests : IAsyncLifetime
+[Property("Category", "Sqlite")]
+public class SqliteTrippedTopicsProvisionerTests
 {
     private const int TRIP_TABLE_VERSION = 1;
     private readonly string _tableName = $"test_trips_{Guid.NewGuid():N}";
@@ -48,7 +48,7 @@ public class SqliteTrippedTopicsProvisionerTests : IAsyncLifetime
     private string ConnectionString => $"DataSource=\"{_databasePath}\"";
     private string HandCreatedConnectionString => $"DataSource=\"{_handCreatedPath}\"";
 
-    [Fact]
+    [Test]
     public async Task When_sqlite_tripped_topics_provisioner_runs_on_fresh_database_it_should_create_the_trip_table()
     {
         //Arrange
@@ -58,16 +58,16 @@ public class SqliteTrippedTopicsProvisionerTests : IAsyncLifetime
         await provisioner.ProvisionAsync();
 
         //Assert
-        Assert.IsType<TrippedTopicsProvisioner>(provisioner);
-        Assert.Equal(BoxType.TrippedTopics, provisioner.BoxType);
-        Assert.Equal(_tableName, provisioner.BoxTableName.Value);
-        Assert.Equal(1, Scalar(ConnectionString, $"SELECT COUNT(1) FROM sqlite_master WHERE type='table' AND name='{_tableName}'"));
-        Assert.Equal(1, Scalar(ConnectionString, $"SELECT COUNT(1) FROM sqlite_master WHERE type='index' AND name='idx_{_tableName}_EndedAt_TripTime'"));
-        Assert.Equal(["EndedAt:INTEGER:0:0", "PriorTripTime:INTEGER:0:0", "Topic:TEXT:1:1", "TripTime:INTEGER:1:0"], ColumnsOf(ConnectionString));
-        Assert.Equal(1, HistoryRowCount());
+        await Assert.That(provisioner).IsTypeOf<TrippedTopicsProvisioner>();
+        await Assert.That(provisioner.BoxType).IsEqualTo(BoxType.TrippedTopics);
+        await Assert.That(provisioner.BoxTableName.Value).IsEqualTo(_tableName);
+        await Assert.That(Scalar(ConnectionString, $"SELECT COUNT(1) FROM sqlite_master WHERE type='table' AND name='{_tableName}'")).IsEqualTo(1);
+        await Assert.That(Scalar(ConnectionString, $"SELECT COUNT(1) FROM sqlite_master WHERE type='index' AND name='idx_{_tableName}_EndedAt_TripTime'")).IsEqualTo(1);
+        await Assert.That(ColumnsOf(ConnectionString)).IsEquivalentTo(["EndedAt:INTEGER:0:0", "PriorTripTime:INTEGER:0:0", "Topic:TEXT:1:1", "TripTime:INTEGER:1:0"], CollectionOrdering.Matching);
+        await Assert.That(HistoryRowCount()).IsEqualTo(1);
     }
 
-    [Fact]
+    [Test]
     public async Task When_sqlite_tripped_topics_provisioner_runs_twice_it_should_be_idempotent()
     {
         //Arrange
@@ -75,15 +75,15 @@ public class SqliteTrippedTopicsProvisionerTests : IAsyncLifetime
         await provisioner.ProvisionAsync();
 
         //Act
-        var exception = await Record.ExceptionAsync(() => provisioner.ProvisionAsync());
+        var exception = await TestExceptionRecorder.CaptureAsync(() => provisioner.ProvisionAsync());
 
         //Assert
-        Assert.Null(exception);
-        Assert.Equal(1, Scalar(ConnectionString, $"SELECT COUNT(1) FROM sqlite_master WHERE type='table' AND name='{_tableName}'"));
-        Assert.Equal(1, HistoryRowCount());
+        await Assert.That(exception).IsNull();
+        await Assert.That(Scalar(ConnectionString, $"SELECT COUNT(1) FROM sqlite_master WHERE type='table' AND name='{_tableName}'")).IsEqualTo(1);
+        await Assert.That(HistoryRowCount()).IsEqualTo(1);
     }
 
-    [Fact]
+    [Test]
     public async Task When_sqlite_tripped_topics_provisioner_runs_it_should_match_the_ddl_run_by_hand()
     {
         //Arrange
@@ -94,10 +94,10 @@ public class SqliteTrippedTopicsProvisionerTests : IAsyncLifetime
         await provisioner.ProvisionAsync();
 
         //Assert
-        Assert.Equal(ColumnsOf(HandCreatedConnectionString), ColumnsOf(ConnectionString));
+        await Assert.That(ColumnsOf(ConnectionString)).IsEquivalentTo(ColumnsOf(HandCreatedConnectionString), CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task When_sqlite_tripped_topics_provisioner_is_registered_without_wal_mode_it_should_leave_the_journal_mode_alone()
     {
         //Arrange
@@ -114,7 +114,7 @@ public class SqliteTrippedTopicsProvisionerTests : IAsyncLifetime
         await provisioner.ProvisionAsync();
 
         //Assert
-        Assert.Equal("delete", await JournalModeAsync());
+        await Assert.That(await JournalModeAsync()).IsEqualTo("delete");
     }
 
     private IAmABoxProvisioner ProvisionerFor(bool enableWalMode)
@@ -163,8 +163,10 @@ WHERE [BoxTableName] = '{_tableName}' AND [MigrationVersion] = {TRIP_TABLE_VERSI
         return Convert.ToInt32(command.ExecuteScalar());
     }
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync()
     {
         SqliteConnection.ClearAllPools();

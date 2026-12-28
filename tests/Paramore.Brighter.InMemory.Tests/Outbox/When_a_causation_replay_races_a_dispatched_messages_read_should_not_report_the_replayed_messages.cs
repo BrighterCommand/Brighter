@@ -27,7 +27,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
-using Xunit;
 
 namespace Paramore.Brighter.InMemory.Tests.Outbox;
 
@@ -36,7 +35,7 @@ public class ReplayDuringDispatchedReadTests
     private const int Messages = 1000;
     private const int Reads = 1000;
 
-    [Fact]
+    [Test]
     public async Task When_a_causation_replay_races_a_dispatched_messages_read_should_not_report_the_replayed_messages()
     {
         // Arrange
@@ -73,7 +72,7 @@ public class ReplayDuringDispatchedReadTests
         await dispatchAndReplay;
 
         // Assert
-        Assert.Empty(reported.Select(message => message.Id.Value).Distinct());
+        await Assert.That(reported.Select(message => message.Id.Value).Distinct()).IsEmpty();
     }
 
     private static Task OffTheThreadPool(Action action) =>

@@ -27,22 +27,23 @@ using System.Linq;
 using System.Threading.Tasks;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.MongoDb.Tests.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.MongoDb.Tests.CircuitBreaker;
 
-[Trait("Category", "MongoDB")]
-public class When_a_mongodb_trip_is_revived_between_the_claim_commands_should_return_the_marked_stamp : IAsyncLifetime
+[Property("Category", "MongoDB")]
+public class When_a_mongodb_trip_is_revived_between_the_claim_commands_should_return_the_marked_stamp
 {
     private static readonly TimeSpan s_bound = TimeSpan.FromSeconds(20);
 
     private readonly MongoDbTrippedTopicStoreProvider _provider = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_a_trip_is_revived_between_the_claim_commands_should_return_the_marked_stamp()
     {
         // Arrange
@@ -57,18 +58,18 @@ public class When_a_mongodb_trip_is_revived_between_the_claim_commands_should_re
 
         // Act
         var ending = Task.Run(() => storeA.EndExpiredAsync(new TripWindow(t1.AddMinutes(1), duration)));
-        Assert.True(held.WaitUntilHeld(), "A's find was never held");
+        await Assert.That(held.WaitUntilHeld()).IsTrue().Because("A's find was never held");
         await storeB.WriteAsync([new TopicTrip(orders, t2)]);
         held.Release();
         var ended = await ending.WaitAsync(s_bound);
         var live = await storeB.ReadLiveAsync(new TripWindow(t2, duration));
 
         // Assert
-        var endedTrip = Assert.Single(ended);
-        Assert.Equal("orders", endedTrip.Topic.Value);
-        Assert.Equal(t1, endedTrip.TripTime);
-        var liveTrip = Assert.Single(live);
-        Assert.Equal("orders", liveTrip.Topic.Value);
-        Assert.Equal(t2, liveTrip.TripTime);
+        var endedTrip = await Assert.That(ended).HasSingleItem();
+        await Assert.That(endedTrip.Topic.Value).IsEqualTo("orders");
+        await Assert.That(endedTrip.TripTime).IsEqualTo(t1);
+        var liveTrip = await Assert.That(live).HasSingleItem();
+        await Assert.That(liveTrip.Topic.Value).IsEqualTo("orders");
+        await Assert.That(liveTrip.TripTime).IsEqualTo(t2);
     }
 }

@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -11,14 +11,14 @@ using Paramore.Brighter.Core.Tests.Observability.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class InMemoryOutboxShapeNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_failures_run_against_in_memory_outbox_should_notify_without_extra_outbox_calls()
     {
         //Arrange
@@ -30,8 +30,7 @@ public class InMemoryOutboxShapeNotificationTests
         await RunTheScriptedFailuresAsync(withNotifications);
 
         //Assert
-        Assert.Equal(
-            [
+        await Assert.That(withoutNotifications.OutboxCalls).IsEquivalentTo([
                 "Add(sync-send-1)", "Get([sync-send-1])",
                 "AddAsync(async-send-1)", "GetAsync([async-send-1])",
                 "AddAsync(batch-1)", "OutstandingMessagesAsync",
@@ -48,11 +47,9 @@ public class InMemoryOutboxShapeNotificationTests
                 "AddAsync(batch-mark-1)", "OutstandingMessagesAsync", "MarkDispatchedAsync(batch-mark-1)",
                 "MarkDispatchedAsync(batch-mark-1)", "MarkDispatchedAsync(batch-mark-1)",
                 "MarkDispatchedAsync(batch-mark-1)"
-            ],
-            withoutNotifications.OutboxCalls);
-        Assert.Equal(withoutNotifications.OutboxCalls, withNotifications.OutboxCalls);
-        Assert.Equal(
-            [
+            ], CollectionOrdering.Matching);
+        await Assert.That(withNotifications.OutboxCalls).IsEquivalentTo(withoutNotifications.OutboxCalls, CollectionOrdering.Matching);
+        await Assert.That(withNotifications.Notifications).IsEquivalentTo([
                 "SendFailed(sync-send-1)",
                 "SendFailed(async-send-1)",
                 "SendFailed(batch-1)",
@@ -64,8 +61,7 @@ public class InMemoryOutboxShapeNotificationTests
                 "MarkDispatchedFailed(async-confirmation-mark-1)",
                 "SendFailed(confirming-sync-send-1)",
                 "MarkDispatchedFailed(batch-mark-1)"
-            ],
-            withNotifications.Notifications);
+            ], CollectionOrdering.Matching);
     }
 
     private static async Task RunTheScriptedFailuresAsync(Probes probes)

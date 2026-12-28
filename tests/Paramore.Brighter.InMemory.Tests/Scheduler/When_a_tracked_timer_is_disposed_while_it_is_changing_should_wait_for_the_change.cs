@@ -26,7 +26,6 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Paramore.Brighter.InMemory.Tests.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.InMemory.Tests.Scheduler;
 
@@ -34,9 +33,9 @@ public class TrackedSchedulerTimerDisposalTests
 {
     private static readonly TimeSpan s_overlapWindow = TimeSpan.FromMilliseconds(200);
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     public async Task When_a_tracked_timer_is_disposed_while_it_is_changing_should_wait_for_the_change(bool disposeAsync)
     {
         //Arrange
@@ -57,7 +56,7 @@ public class TrackedSchedulerTimerDisposalTests
         await Task.WhenAll(change, dispose).WaitAsync(TimeSpan.FromSeconds(10));
 
         //Assert
-        Assert.False(inner.WasDisposedDuringChange);
+        await Assert.That(inner.WasDisposedDuringChange).IsFalse();
     }
 
     private static Task<bool> OnOwnThread(Func<bool> action) =>

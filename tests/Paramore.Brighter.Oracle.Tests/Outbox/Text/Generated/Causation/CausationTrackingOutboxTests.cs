@@ -28,12 +28,14 @@ THE SOFTWARE. */
 // </auto-generated>
 
 using Paramore.Brighter.Base.Test.Outbox;
-using Xunit;
+using TUnit.Core;
+using TUnit.Assertions;
 
 namespace Paramore.Brighter.Oracle.Tests.Outbox.Text.Causation;
 
-[Trait("Category", "Oracle")]
-[Collection("OracleTextOutbox")]
+[Property("Category", "Oracle")]
+[NotInParallel("OracleTextOutbox")]
+[InheritsTests]
 public class CausationTrackingOutboxTests : CausationTrackingOutboxBaseTests<System.Data.Common.DbTransaction>
 {
     private readonly OracleTextOutboxProvider _outboxProvider = new();

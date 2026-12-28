@@ -30,12 +30,12 @@ THE SOFTWARE. */
 using System;
 using System.Threading.Tasks;
 using Paramore.Brighter.Base.Test.Outbox;
-using Xunit;
 
 namespace Paramore.Brighter.MSSQL.Tests.Outbox.Text.TopicCounting;
 
-[Trait("Category", "MSSQL")]
-[Collection("MSSQLTextOutbox")]
+[Property("Category", "MSSQL")]
+[NotInParallel("MSSQLTextOutbox")]
+[InheritsTests]
 public class TopicCountingOutboxTests : TopicCountingOutboxBaseTests<System.Data.Common.DbTransaction>
 {
     private readonly MSSQLTextOutboxProvider _outboxProvider = new();

@@ -32,13 +32,12 @@ using System.Linq;
 using System.Threading.Tasks;
 using Paramore.Brighter.Base.Test.CircuitBreaker;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.DynamoDB.Tests.CircuitBreaker.TrippedTopics;
 
-[Trait("Category", "DynamoDB")]
-[Collection("DynamoDB")]
-public class TrippedTopicStoreReadCostTests : IAsyncLifetime
+[Property("Category", "DynamoDB")]
+[NotInParallel("DynamoDB")]
+public class TrippedTopicStoreReadCostTests
 {
     private const int SMALL_TABLE_ROWS = 10;
     private const int LARGE_TABLE_ROWS = 1_000;
@@ -49,11 +48,13 @@ public class TrippedTopicStoreReadCostTests : IAsyncLifetime
 
     private readonly Paramore.Brighter.DynamoDB.Tests.CircuitBreaker.DynamoDbTrippedTopicStoreProvider _provider = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public async Task DisposeAsync() => await _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_a_read_runs_over_many_ended_trips_should_make_the_same_number_of_operations()
     {
         // Arrange
@@ -70,9 +71,9 @@ public class TrippedTopicStoreReadCostTests : IAsyncLifetime
         var operationsOverManyRows = await CountOperationsAsync(countingStore, counter);
 
         // Assert
-        Assert.Equal(LARGE_TABLE_ROWS, await _provider.CountRowsAsync());
-        Assert.True(operationsOverFewRows > 0);
-        Assert.Equal(operationsOverFewRows, operationsOverManyRows);
+        await Assert.That(await _provider.CountRowsAsync()).IsEqualTo(LARGE_TABLE_ROWS);
+        await Assert.That(operationsOverFewRows > 0).IsTrue();
+        await Assert.That(operationsOverManyRows).IsEqualTo(operationsOverFewRows);
     }
 
     // On DynamoDB both tables fit in one scan page, so the paging case covers the cost of a read over many pages.

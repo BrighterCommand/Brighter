@@ -35,17 +35,16 @@ using OpenTelemetry.Trace;
 using Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
 using Paramore.Brighter.Observability;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Observability.CommandProcessor.Scheduler;
 
-[Collection("Observability")]
+[NotInParallel("Observability")]
 public class SchedulerCancellationTracingTests
 {
-    [Theory]
-    [InlineData(true, true)]
-    [InlineData(true, false)]
-    [InlineData(false, false)]
+    [Test]
+    [Arguments(true, true)]
+    [Arguments(true, false)]
+    [Arguments(false, false)]
     public async Task When_scheduling_is_cancelled_should_classify_the_span_using_the_callers_token(bool isAsync, bool callerCancels)
     {
         // Arrange
@@ -71,14 +70,14 @@ public class SchedulerCancellationTracingTests
 
         // Act
         if (isAsync)
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => processor.SendAsync(delay, command, cancellationToken: caller));
+            await Assert.That(() => processor.SendAsync(delay, command, cancellationToken: caller)).Throws<OperationCanceledException>();
         else
-            Assert.ThrowsAny<OperationCanceledException>(() => processor.Send(delay, command));
+            await Assert.That(() => processor.Send(delay, command)).Throws<OperationCanceledException>();
 
         // Assert
-        var span = Assert.Single(spans, activity => Equals(activity.GetTagItem(BrighterSemanticConventions.RequestId), command.Id.Value));
-        Assert.Equal(callerCancels ? ActivityStatusCode.Unset : ActivityStatusCode.Error, span.Status);
-        Assert.Contains(span.Events, e => e.Name == (callerCancels ? "paramore.brighter.cancelled" : "exception"));
-        Assert.DoesNotContain(span.Events, e => e.Name == (callerCancels ? "exception" : "paramore.brighter.cancelled"));
+        var span = await Assert.That(System.Linq.Enumerable.Where(spans, activity => Equals(activity.GetTagItem(BrighterSemanticConventions.RequestId), command.Id.Value))).HasSingleItem();
+        await Assert.That(span.Status).IsEqualTo(callerCancels ? ActivityStatusCode.Unset : ActivityStatusCode.Error);
+        await Assert.That(System.Linq.Enumerable.Any(span.Events, e => e.Name == (callerCancels ? "paramore.brighter.cancelled" : "exception"))).IsTrue();
+        await Assert.That(System.Linq.Enumerable.Any(span.Events, e => e.Name == (callerCancels ? "exception" : "paramore.brighter.cancelled"))).IsFalse();
     }
 }

@@ -29,11 +29,10 @@ using MongoDB.Driver;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.MongoDb;
 using Paramore.Brighter.Outbox.MongoDb;
-using Xunit;
 
 namespace Paramore.Brighter.MongoDb.Tests.CircuitBreaker;
 
-[Trait("Category", "MongoDB")]
+[Property("Category", "MongoDB")]
 public class When_an_ended_mongodb_trip_is_revived_should_move_its_expiry_forward : IDisposable
 {
     private readonly string _databaseName = $"brighter_trip_revive_{Guid.NewGuid():N}";
@@ -45,13 +44,13 @@ public class When_an_ended_mongodb_trip_is_revived_should_move_its_expiry_forwar
         _database = Const.Client.GetDatabase(_databaseName);
     }
 
-    [Fact]
+    [Test]
     public async Task When_an_ended_trip_is_revived_with_a_ttl_should_move_time_stamp_to_the_revival_stamp()
     {
         await AssertRevivalMovesTimeStampAsync(TimeSpan.FromDays(7));
     }
 
-    [Fact]
+    [Test]
     public async Task When_an_ended_trip_is_revived_with_no_ttl_should_move_time_stamp_to_the_revival_stamp()
     {
         await AssertRevivalMovesTimeStampAsync(null);
@@ -65,13 +64,13 @@ public class When_an_ended_mongodb_trip_is_revived_should_move_its_expiry_forwar
         var revival = first.AddHours(2);
         await store.WriteAsync([new TopicTrip(new RoutingKey("orders"), first)]);
         var ended = await store.EndExpiredAsync(new TripWindow(first.AddHours(1), TimeSpan.FromMinutes(1)));
-        Assert.Single(ended);
+        await Assert.That(ended).HasSingleItem();
 
         // Act
         var results = await store.WriteAsync([new TopicTrip(new RoutingKey("orders"), revival)]);
 
         // Assert
-        Assert.False(results[0].LeftEnded);
+        await Assert.That(results[0].LeftEnded).IsFalse();
         await AssertTimeStampAsync("orders", revival);
     }
 
@@ -92,8 +91,8 @@ public class When_an_ended_mongodb_trip_is_revived_should_move_its_expiry_forwar
             .Find(new BsonDocument("_id", topic)).SingleAsync();
 
         var timeStamp = raw["TimeStamp"];
-        Assert.Equal(BsonType.DateTime, timeStamp.BsonType);
-        Assert.Equal(stamp.ToUnixTimeMilliseconds(), timeStamp.AsBsonDateTime.MillisecondsSinceEpoch);
+        await Assert.That(timeStamp.BsonType).IsEqualTo(BsonType.DateTime);
+        await Assert.That(timeStamp.AsBsonDateTime.MillisecondsSinceEpoch).IsEqualTo(stamp.ToUnixTimeMilliseconds());
     }
 
     public void Dispose() => Const.Client.DropDatabase(_databaseName);

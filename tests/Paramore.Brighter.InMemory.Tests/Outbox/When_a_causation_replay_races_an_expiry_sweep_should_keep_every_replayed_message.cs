@@ -26,7 +26,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
-using Xunit;
 
 namespace Paramore.Brighter.InMemory.Tests.Outbox;
 
@@ -35,7 +34,7 @@ public class ReplayDuringExpirySweepTests
     private const int Messages = 1000;
     private const int Rounds = 1000;
 
-    [Fact]
+    [Test]
     public async Task When_a_causation_replay_races_an_expiry_sweep_should_keep_every_replayed_message()
     {
         // Arrange
@@ -65,7 +64,7 @@ public class ReplayDuringExpirySweepTests
         });
 
         // Assert
-        Assert.Equal(Messages, outbox.EntryCount);
+        await Assert.That(outbox.EntryCount).IsEqualTo(Messages);
     }
 
     private static Task OffTheThreadPool(Action action) =>

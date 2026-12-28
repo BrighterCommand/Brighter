@@ -24,14 +24,13 @@ THE SOFTWARE. */
 
 using System;
 using Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessageDispatch;
 
 public class SubscriptionChannelFailureDelayDefaultTests
 {
-    [Fact]
-    public void When_a_subscription_sets_no_channel_failure_delay_should_wait_one_second()
+    [Test]
+    public async Task When_a_subscription_sets_no_channel_failure_delay_should_wait_one_second()
     {
         //Arrange
         //Act
@@ -41,6 +40,6 @@ public class SubscriptionChannelFailureDelayDefaultTests
             routingKey: new RoutingKey("default-retry-delay-topic"));
 
         //Assert
-        Assert.Equal(TimeSpan.FromSeconds(1), subscription.ChannelFailureDelay);
+        await Assert.That(subscription.ChannelFailureDelay).IsEqualTo(TimeSpan.FromSeconds(1));
     }
 }
