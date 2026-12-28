@@ -1,9 +1,8 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Test.Generator.Configuration;
-using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.SharedGenerator;
 
@@ -21,7 +20,7 @@ public class WhenGeneratingWithNoMessageFactoryShouldUseDefault : IDisposable
         _logger = factory.CreateLogger<Generators.SharedGenerator>();
     }
 
-    [Fact]
+    [Test]
     public async Task When_generating_with_no_message_factory_should_use_default()
     {
         // Arrange
@@ -39,13 +38,13 @@ public class WhenGeneratingWithNoMessageFactoryShouldUseDefault : IDisposable
         await generator.GenerateAsync(configuration);
 
         // Assert
-        Assert.Equal("DefaultMessageBuilder", configuration.MessageBuilder);
-        Assert.Equal("DefaultMessageAssertion", configuration.MessageAssertion);
+        await Assert.That(configuration.MessageBuilder).IsEqualTo("DefaultMessageBuilder");
+        await Assert.That(configuration.MessageAssertion).IsEqualTo("DefaultMessageAssertion");
 
-        Assert.True(File.Exists(Path.Combine(_testDirectory, "DefaultMessageBuilder.cs")));
-        Assert.True(File.Exists(Path.Combine(_testDirectory, "DefaultMessageAssertion.cs")));
-        Assert.True(File.Exists(Path.Combine(_testDirectory, "IAmAMessageBuilder.cs")));
-        Assert.True(File.Exists(Path.Combine(_testDirectory, "IAmAMessageAssertion.cs")));
+        await Assert.That(File.Exists(Path.Combine(_testDirectory, "DefaultMessageBuilder.cs"))).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(_testDirectory, "DefaultMessageAssertion.cs"))).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(_testDirectory, "IAmAMessageBuilder.cs"))).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(_testDirectory, "IAmAMessageAssertion.cs"))).IsTrue();
     }
 
     public void Dispose()

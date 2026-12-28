@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using Xunit;
 using static Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates.CanonicalTemplateSetup;
 using static Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates.GeneratedPollLoops;
 
@@ -33,9 +32,9 @@ public class WhenGeneratingPlainRequeueShouldEmitBoundedRedeliveryBothVariants :
         _logger = factory.CreateLogger<Generators.MessagingGatewayGenerator>();
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_plain_requeue_file_should_exist_with_correct_name(string variant)
     {
         // Arrange
@@ -48,11 +47,10 @@ public class WhenGeneratingPlainRequeueShouldEmitBoundedRedeliveryBothVariants :
 
         // Assert
         var path = OutputPath(_testDirectory, variant, TEMPLATE_NAME);
-        Assert.True(File.Exists(path),
-            $"{variant} canonical plain-requeue file not found at {path}");
+        await Assert.That(File.Exists(path)).IsTrue().Because($"{variant} canonical plain-requeue file not found at {path}");
     }
 
-    [Fact]
+    [Test]
     public async Task When_generating_plain_requeue_reactor_should_call_requeue_with_no_delay()
     {
         // Arrange
@@ -65,13 +63,13 @@ public class WhenGeneratingPlainRequeueShouldEmitBoundedRedeliveryBothVariants :
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, REACTOR, TEMPLATE_NAME));
-        Assert.Contains("Requeue(received)", content);
-        Assert.DoesNotContain("TimeSpan.FromSeconds", content.Replace("TimeSpan.FromSeconds(30)", string.Empty));
+        await Assert.That(content).Contains("Requeue(received)");
+        await Assert.That(content.Replace("TimeSpan.FromSeconds(30)", string.Empty)).DoesNotContain("TimeSpan.FromSeconds");
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_plain_requeue_should_assert_requeue_returns_true(string variant)
     {
         // Arrange
@@ -84,12 +82,12 @@ public class WhenGeneratingPlainRequeueShouldEmitBoundedRedeliveryBothVariants :
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
-        Assert.Contains("Assert.True(", content);
+        await Assert.That(content).Contains("Assert.That(");
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_plain_requeue_should_use_bounded_retry_loop(string variant)
     {
         // Arrange
@@ -103,11 +101,12 @@ public class WhenGeneratingPlainRequeueShouldEmitBoundedRedeliveryBothVariants :
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
         var pollLoops = GeneratedPollLoops.In(content);
-        Assert.NotEmpty(pollLoops);
-        Assert.All(pollLoops, loop => Assert.Equal(ChannelArrival, loop));
+        await Assert.That(pollLoops).IsNotEmpty();
+        foreach (var loop in pollLoops)
+            await Assert.That(loop).IsEqualTo(ChannelArrival);
     }
 
-    [Fact]
+    [Test]
     public async Task When_generating_plain_requeue_proactor_should_call_requeue_async_with_no_delay()
     {
         // Arrange
@@ -120,12 +119,12 @@ public class WhenGeneratingPlainRequeueShouldEmitBoundedRedeliveryBothVariants :
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, PROACTOR, TEMPLATE_NAME));
-        Assert.Contains("RequeueAsync(received)", content);
+        await Assert.That(content).Contains("RequeueAsync(received)");
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_ledger_is_pass_should_emit_fact_without_skip(string variant)
     {
         // Arrange
@@ -138,11 +137,11 @@ public class WhenGeneratingPlainRequeueShouldEmitBoundedRedeliveryBothVariants :
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
-        Assert.Contains("[Fact]", content);
-        Assert.DoesNotContain("Skip =", content);
+        await Assert.That(content).Contains("[Test]");
+        await Assert.That(content).DoesNotContain("[Skip(");
     }
 
-    [Fact]
+    [Test]
     public async Task When_ledger_is_deferred_reactor_should_emit_skip_on_fact()
     {
         // Arrange
@@ -159,7 +158,7 @@ public class WhenGeneratingPlainRequeueShouldEmitBoundedRedeliveryBothVariants :
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, REACTOR, TEMPLATE_NAME));
-        Assert.Contains("Skip = \"Deferred: #1234", content);
+        await Assert.That(content).Contains("Skip(\"Deferred: #1234");
     }
 
     public void Dispose()

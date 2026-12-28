@@ -35,11 +35,11 @@ using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Observability;
 using Paramore.Brighter.Outbox.Hosting;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Sweeping;
 
-[Collection(StaleMessageLoggingCollection.Name)]
+[NotInParallel]
+[ClassDataSource<StaleMessageLoggingFixture>(Shared = SharedType.PerTestSession)]
 public class TimedOutboxSweeperNoRegistryTests
 {
     private const string SweeperCategory = "Paramore.Brighter.Outbox.Hosting.TimedOutboxSweeper";
@@ -50,7 +50,7 @@ public class TimedOutboxSweeperNoRegistryTests
         _logs = fixture.Logs;
     }
 
-    [Fact]
+    [Test]
     public async Task When_there_is_no_producer_registry_should_start_the_sweeper_without_warning()
     {
         //Arrange
@@ -69,9 +69,7 @@ public class TimedOutboxSweeperNoRegistryTests
         await sweeper.StopAsync(CancellationToken.None);
 
         //Assert
-        Assert.DoesNotContain(
-            _logs.Entries,
-            entry => entry.Category == SweeperCategory && entry.LogLevel >= LogLevel.Warning);
+        await Assert.That(_logs.Entries).DoesNotContain(entry => entry.Category == SweeperCategory && entry.LogLevel >= LogLevel.Warning);
     }
 
     //the sweeps need a mediator, so that they do not log an error of their own

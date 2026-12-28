@@ -1,12 +1,11 @@
 ﻿using System.Collections.Generic;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class RegistryUnknownKeyTests
 {
-    [Fact]
-    public void When_looking_up_an_unknown_key_should_throw_a_configuration_exception_naming_topic_and_type()
+    [Test]
+    public async Task When_looking_up_an_unknown_key_should_throw_a_configuration_exception_naming_topic_and_type()
     {
         //Arrange
         var known = new ProducerKey(new RoutingKey("orders"), new CloudEventsType("order.created"));
@@ -17,11 +16,10 @@ public class RegistryUnknownKeyTests
         var registry = new OutboxNotificationRegistry(producerRegistry);
 
         //Act
-        var exception = Assert.Throws<ConfigurationException>(
-            () => registry.LookupBy(new RoutingKey("payments"), new CloudEventsType("payment.taken")));
+        var exception = await Assert.That(() => registry.LookupBy(new RoutingKey("payments"), new CloudEventsType("payment.taken"))).ThrowsExactly<ConfigurationException>();
 
         //Assert
-        Assert.Contains("payments", exception.Message);
-        Assert.Contains("payment.taken", exception.Message);
+        await Assert.That(exception.Message).Contains("payments");
+        await Assert.That(exception.Message).Contains("payment.taken");
     }
 }

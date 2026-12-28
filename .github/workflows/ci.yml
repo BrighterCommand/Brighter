@@ -15,7 +15,11 @@ on:
       - '*.*.*'
   pull_request:
     branches: [ master, release/9X ]
-  
+  # The merge queue on master runs this workflow on its queue commit, and waits for the required
+  # build check to report on it before merging.
+  merge_group:
+    types: [ checks_requested ]
+
 env:
  # Stop wasting time caching packages
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
@@ -61,15 +65,20 @@ jobs:
           fetch-depth: 0
       - name: Restore .NET tools
         run: dotnet tool restore
-      # Only a pull request is narrowed. A push to master or a release tag runs every suite, so
-      # anything the narrowing misses is still caught before a package ships. actions/checkout
-      # puts a pull request on GitHub's merge commit, whose first parent is the base branch, so
-      # diffing against HEAD^1 sees exactly what the pull request changes.
+      # Only a pull request or a merge queue commit is narrowed. A push to master or a release tag
+      # runs every suite, so anything the narrowing misses is still caught before a package ships.
+      # actions/checkout puts a pull request on GitHub's merge commit, whose first parent is the
+      # base branch, so diffing against HEAD^1 sees exactly what the pull request changes. A queue
+      # commit can carry several pull requests queued ahead of this one, so it is diffed against
+      # the queue's base, which covers all of them.
       - name: Find affected test projects
         id: affected
+        env:
+          QUEUE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: |
           from=()
           if [[ "${{ github.event_name }}" == pull_request ]]; then from=(HEAD^1); fi
+          if [[ "${{ github.event_name }}" == merge_group ]]; then from=("$QUEUE_BASE_SHA"); fi
           projects=$(bash affected_test_projects.sh "${from[@]}" 2> "$RUNNER_TEMP/affected.log") ||
             { cat "$RUNNER_TEMP/affected.log"; exit 1; }
           cat "$RUNNER_TEMP/affected.log"
@@ -89,6 +98,12 @@ jobs:
             Linux-nuget-
       - name: Build
         run: dotnet build --configuration Release
+      - name: Enable Automated Test Artifact Uploads
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env['ACTIONS_RUNTIME_TOKEN']);
+            core.exportVariable('ACTIONS_RESULTS_URL', process.env['ACTIONS_RESULTS_URL']);
       # The generator's own tests include the audit that compares the Generated/ tree with what
       # the checked-in configurations would produce. It has to run somewhere to be worth having,
       # and it runs first: it needs no infrastructure and takes seconds, so generator drift is
@@ -97,58 +112,57 @@ jobs:
         # One framework rather than both: the audit walks the repository tree, and neither the walk
         # nor the generator it plans with is framework-sensitive, so the second run re-answers a
         # question already answered. net10.0 matches what generate-test.sh runs.
-        run: dotnet test tests/Paramore.Brighter.Test.Generator.Tests/Paramore.Brighter.Test.Generator.Tests.csproj -c Release --no-restore --logger GitHubActions --no-build -f net10.0
+        run: dotnet test --project tests/Paramore.Brighter.Test.Generator.Tests/Paramore.Brighter.Test.Generator.Tests.csproj -c Release --no-restore --no-build -f net10.0
 
       # Every shipped gateway's channel factory declaration sweep (ADR 0073). Construction-only and
-      # needs no broker, so it runs here rather than in a transport job - MQTT's job filters to
-      # Category=MQTT, Kafka's to Category=Kafka, and the RocketMQ job is commented out entirely, so
-      # an untagged test in those projects would never run there. This step's non-vacuity depends on
-      # the generated-tree audit above: a --filter that matches nothing does not fail the run, so a
-      # missing generated file would leave this step green while guarding eleven assemblies instead
-      # of twelve - do not remove or reorder that step.
+      # needs no broker, so it runs here on every build rather than waiting for a transport job. A
+      # filter that matches no tests fails the run with exit code 8, so a missing generated file
+      # fails this step as well as the generated-tree audit above.
       - name: Gateway Channel Factory Declaration Sweeps
         run: |
-          dotnet test tests/Paramore.Brighter.AWS.Tests/Paramore.Brighter.AWS.Tests.csproj --filter "FullyQualifiedName~GatewayChannelFactoryDeclarationTests" -c Release --no-restore --logger GitHubActions --no-build
-          dotnet test tests/Paramore.Brighter.AWS.V4.Tests/Paramore.Brighter.AWS.V4.Tests.csproj --filter "FullyQualifiedName~GatewayChannelFactoryDeclarationTests" -c Release --no-restore --logger GitHubActions --no-build
-          dotnet test tests/Paramore.Brighter.AzureServiceBus.Tests/Paramore.Brighter.AzureServiceBus.Tests.csproj --filter "FullyQualifiedName~GatewayChannelFactoryDeclarationTests" -c Release --no-restore --logger GitHubActions --no-build
-          dotnet test tests/Paramore.Brighter.Gcp.Tests/Paramore.Brighter.Gcp.Tests.csproj --filter "FullyQualifiedName~GatewayChannelFactoryDeclarationTests" -c Release --no-restore --logger GitHubActions --no-build
-          dotnet test tests/Paramore.Brighter.Kafka.Tests/Paramore.Brighter.Kafka.Tests.csproj --filter "FullyQualifiedName~GatewayChannelFactoryDeclarationTests" -c Release --no-restore --logger GitHubActions --no-build
-          dotnet test tests/Paramore.Brighter.MQTT.Tests/Paramore.Brighter.MQTT.Tests.csproj --filter "FullyQualifiedName~GatewayChannelFactoryDeclarationTests" -c Release --no-restore --logger GitHubActions --no-build
-          dotnet test tests/Paramore.Brighter.MSSQL.Tests/Paramore.Brighter.MSSQL.Tests.csproj --filter "FullyQualifiedName~GatewayChannelFactoryDeclarationTests" -c Release --no-restore --logger GitHubActions --no-build
-          dotnet test tests/Paramore.Brighter.PostgresSQL.Tests/Paramore.Brighter.PostgresSQL.Tests.csproj --filter "FullyQualifiedName~GatewayChannelFactoryDeclarationTests" -c Release --no-restore --logger GitHubActions --no-build
-          dotnet test tests/Paramore.Brighter.Redis.Tests/Paramore.Brighter.Redis.Tests.csproj --filter "FullyQualifiedName~GatewayChannelFactoryDeclarationTests" -c Release --no-restore --logger GitHubActions --no-build
-          dotnet test tests/Paramore.Brighter.RMQ.Async.Tests/Paramore.Brighter.RMQ.Async.Tests.csproj --filter "FullyQualifiedName~GatewayChannelFactoryDeclarationTests" -c Release --no-restore --logger GitHubActions --no-build
-          dotnet test tests/Paramore.Brighter.RMQ.Sync.Tests/Paramore.Brighter.RMQ.Sync.Tests.csproj --filter "FullyQualifiedName~GatewayChannelFactoryDeclarationTests" -c Release --no-restore --logger GitHubActions --no-build
-          dotnet test tests/Paramore.Brighter.RocketMQ.Tests/Paramore.Brighter.RocketMQ.Tests.csproj --filter "FullyQualifiedName~GatewayChannelFactoryDeclarationTests" -c Release --no-restore --logger GitHubActions --no-build
+          dotnet test --project tests/Paramore.Brighter.AWS.Tests/Paramore.Brighter.AWS.Tests.csproj --treenode-filter "/*/*/GatewayChannelFactoryDeclarationTests/*" -c Release --no-restore --no-build
+          dotnet test --project tests/Paramore.Brighter.AWS.V4.Tests/Paramore.Brighter.AWS.V4.Tests.csproj --treenode-filter "/*/*/GatewayChannelFactoryDeclarationTests/*" -c Release --no-restore --no-build
+          dotnet test --project tests/Paramore.Brighter.AzureServiceBus.Tests/Paramore.Brighter.AzureServiceBus.Tests.csproj --treenode-filter "/*/*/GatewayChannelFactoryDeclarationTests/*" -c Release --no-restore --no-build
+          dotnet test --project tests/Paramore.Brighter.Gcp.Tests/Paramore.Brighter.Gcp.Tests.csproj --treenode-filter "/*/*/GatewayChannelFactoryDeclarationTests/*" -c Release --no-restore --no-build
+          dotnet test --project tests/Paramore.Brighter.Kafka.Tests/Paramore.Brighter.Kafka.Tests.csproj --treenode-filter "/*/*/GatewayChannelFactoryDeclarationTests/*" -c Release --no-restore --no-build
+          dotnet test --project tests/Paramore.Brighter.MQTT.Tests/Paramore.Brighter.MQTT.Tests.csproj --treenode-filter "/*/*/GatewayChannelFactoryDeclarationTests/*" -c Release --no-restore --no-build
+          dotnet test --project tests/Paramore.Brighter.MSSQL.Tests/Paramore.Brighter.MSSQL.Tests.csproj --treenode-filter "/*/*/GatewayChannelFactoryDeclarationTests/*" -c Release --no-restore --no-build
+          dotnet test --project tests/Paramore.Brighter.PostgresSQL.Tests/Paramore.Brighter.PostgresSQL.Tests.csproj --treenode-filter "/*/*/GatewayChannelFactoryDeclarationTests/*" -c Release --no-restore --no-build
+          dotnet test --project tests/Paramore.Brighter.Redis.Tests/Paramore.Brighter.Redis.Tests.csproj --treenode-filter "/*/*/GatewayChannelFactoryDeclarationTests/*" -c Release --no-restore --no-build
+          dotnet test --project tests/Paramore.Brighter.RMQ.Async.Tests/Paramore.Brighter.RMQ.Async.Tests.csproj --treenode-filter "/*/*/GatewayChannelFactoryDeclarationTests/*" -c Release --no-restore --no-build
+          dotnet test --project tests/Paramore.Brighter.RMQ.Sync.Tests/Paramore.Brighter.RMQ.Sync.Tests.csproj --treenode-filter "/*/*/GatewayChannelFactoryDeclarationTests/*" -c Release --no-restore --no-build
+          dotnet test --project tests/Paramore.Brighter.RocketMQ.Tests/Paramore.Brighter.RocketMQ.Tests.csproj --treenode-filter "/*/*/GatewayChannelFactoryDeclarationTests/*" -c Release --no-restore --no-build
 
       # The RocketMQ gateway's broker-free tests. rocketmq-ci is commented out below, so without
       # this step the whole RocketMQ suite - and with it the builder-block extraction in
       # RocketMqMessagePublisher - is executed by nothing in CI. The filter is what keeps the step
       # honest: the other 47 tests in that project need a live broker and would fail here.
       - name: RocketMQ Broker-Free Tests
-        run: dotnet test tests/Paramore.Brighter.RocketMQ.Tests/Paramore.Brighter.RocketMQ.Tests.csproj --filter "Category=RocketMQBrokerFree" -c Release --logger GitHubActions --no-restore --no-build
+        run: dotnet test --project tests/Paramore.Brighter.RocketMQ.Tests/Paramore.Brighter.RocketMQ.Tests.csproj --treenode-filter "/*/*/*/*[Category=RocketMQBrokerFree]" -c Release --no-restore --no-build
 
       # These producer race tests use in-memory clients and do not need the Azure job's secrets.
       - name: Azure Service Bus Creation Race Tests
-        run: dotnet test tests/Paramore.Brighter.AzureServiceBus.Tests/Paramore.Brighter.AzureServiceBus.Tests.csproj --filter "FullyQualifiedName~AzureServiceBusProducerCreationRaceTests" -c Release --logger GitHubActions --no-restore --no-build
+        run: dotnet test --project tests/Paramore.Brighter.AzureServiceBus.Tests/Paramore.Brighter.AzureServiceBus.Tests.csproj --treenode-filter "/*/*/AzureServiceBusProducerCreationRaceTests/*" -c Release --no-restore --no-build
 
       - name: Azure Configuration Tests
-        run: dotnet test tests/Paramore.Brighter.AzureServiceBus.Tests/Paramore.Brighter.AzureServiceBus.Tests.csproj --filter "FullyQualifiedName~Paramore.Brighter.AzureServiceBus.Tests.Configuration." -c Release --logger GitHubActions --no-restore --no-build
+        run: dotnet test --project tests/Paramore.Brighter.AzureServiceBus.Tests/Paramore.Brighter.AzureServiceBus.Tests.csproj --treenode-filter "/*/Paramore.Brighter.AzureServiceBus.Tests.Configuration/*/*" -c Release --no-restore --no-build
 
       - name: Core Tests
         run: |
-          dotnet test tests/Paramore.Brighter.Core.Tests/Paramore.Brighter.Core.Tests.csproj --filter "Fragile!=CI" -c Release --logger GitHubActions --no-restore --no-build
-          dotnet test tests/Paramore.Brighter.Extensions.Tests/Paramore.Brighter.Extensions.Tests.csproj -c Release --no-restore --logger GitHubActions --no-build
-          dotnet test tests/Paramore.Brighter.Extensions.AspNetCore.Tests/Paramore.Brighter.Extensions.AspNetCore.Tests.csproj -c Release --no-restore --logger GitHubActions --no-build
-          dotnet test tests/Paramore.Brighter.Transforms.Adaptors.Tests/Paramore.Brighter.Transforms.Adaptors.Tests.csproj -c Release --no-restore --logger GitHubActions --no-build
+          dotnet test --project tests/Paramore.Brighter.Core.Tests/Paramore.Brighter.Core.Tests.csproj --treenode-filter "/*/*/*/*[Fragile!=CI]" -c Release --no-restore --no-build --verbosity d --hangdump --hangdump-timeout 15m --hangdump-type Mini
+          dotnet test --project tests/Paramore.Brighter.Extensions.Tests/Paramore.Brighter.Extensions.Tests.csproj -c Release --no-restore --no-build --verbosity d --hangdump --hangdump-timeout 15m --hangdump-type Mini
+          dotnet test --project tests/Paramore.Brighter.Extensions.AspNetCore.Tests/Paramore.Brighter.Extensions.AspNetCore.Tests.csproj -c Release --no-restore --no-build --verbosity d --hangdump --hangdump-timeout 15m --hangdump-type Mini
+          dotnet test --project tests/Paramore.Brighter.Transforms.Adaptors.Tests/Paramore.Brighter.Transforms.Adaptors.Tests.csproj -c Release --no-restore --no-build --verbosity d --hangdump --hangdump-timeout 15m --hangdump-type Mini
+          dotnet test --project tests/Paramore.Brighter.BoxProvisioning.Tests/Paramore.Brighter.BoxProvisioning.Tests.csproj -c Release --no-restore --no-build --verbosity d --hangdump --hangdump-timeout 15m --hangdump-type Mini
 
       - name: Upload packages as artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nuget packages
           path: "**/*.nupkg"
+      # A pushed master or tag commit only: a merge queue commit has not merged and may never do so.
       - name: Push to GitHub Feed
-        if: ${{ github.event_name != 'pull_request' }}
+        if: ${{ github.event_name == 'push' }}
         run: dotnet nuget push **/*.nupkg --source https://nuget.pkg.github.com/${REPOSITORY_OWNER}/index.json --api-key ${GITHUB_TOKEN} --skip-duplicate
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -171,7 +185,7 @@ jobs:
       - name: Install dependencies
         run: dotnet restore
       - name: In Memory Transport Tests
-        run: dotnet test ./tests/Paramore.Brighter.InMemory.Tests/Paramore.Brighter.InMemory.Tests.csproj --filter "Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
+        run: dotnet test --project ./tests/Paramore.Brighter.InMemory.Tests/Paramore.Brighter.InMemory.Tests.csproj --treenode-filter "/*/*/*/*[Fragile!=CI]" --configuration Release --hangdump --hangdump-timeout 15m --hangdump-type Mini
 
   hangfire:
     runs-on: ubuntu-latest
@@ -190,7 +204,14 @@ jobs:
       - name: Install dependencies
         run: dotnet restore
       - name: Hangfire Tests
-        run: dotnet test ./tests/Paramore.Brighter.Hangfire.Tests/Paramore.Brighter.Hangfire.Tests.csproj --filter "Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
+        run: dotnet test --project ./tests/Paramore.Brighter.Hangfire.Tests/Paramore.Brighter.Hangfire.Tests.csproj --treenode-filter "/*/*/*/*[Fragile!=CI]" --configuration Release --hangdump --hangdump-timeout 15m --hangdump-type Mini
+      - name: Upload hang dumps
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hangdumps-${{ github.job }}
+          path: "**/*.dmp"
+          if-no-files-found: ignore
 
   quartz:
     runs-on: ubuntu-latest
@@ -209,7 +230,14 @@ jobs:
       - name: Install dependencies
         run: dotnet restore
       - name: Quartz Tests
-        run: dotnet test ./tests/Paramore.Brighter.Quartz.Tests/Paramore.Brighter.Quartz.Tests.csproj --filter "Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
+        run: dotnet test --project ./tests/Paramore.Brighter.Quartz.Tests/Paramore.Brighter.Quartz.Tests.csproj --treenode-filter "/*/*/*/*[Fragile!=CI]" --configuration Release --hangdump --hangdump-timeout 15m --hangdump-type Mini
+      - name: Upload hang dumps
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hangdumps-${{ github.job }}
+          path: "**/*.dmp"
+          if-no-files-found: ignore
 
   tickerq:
     runs-on: ubuntu-latest
@@ -228,7 +256,14 @@ jobs:
       - name: Install dependencies
         run: dotnet restore
       - name: TickerQ Tests
-        run: dotnet test ./tests/Paramore.Brighter.TickerQ.Tests/Paramore.Brighter.TickerQ.Tests.csproj --filter "Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
+        run: dotnet test --project ./tests/Paramore.Brighter.TickerQ.Tests/Paramore.Brighter.TickerQ.Tests.csproj --treenode-filter "/*/*/*/*[Fragile!=CI]" --configuration Release --hangdump --hangdump-timeout 15m --hangdump-type Mini
+      - name: Upload hang dumps
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hangdumps-${{ github.job }}
+          path: "**/*.dmp"
+          if-no-files-found: ignore
 
   redis-ci:
     runs-on: ubuntu-latest
@@ -239,7 +274,7 @@ jobs:
     if: contains(fromJSON(needs.build.outputs.test-projects), 'Paramore.Brighter.Redis.Tests')
 
     services:
-      redis:  
+      redis:
         image: redis:latest
         ports:
         - 6379:6379
@@ -247,7 +282,7 @@ jobs:
           --health-cmd "redis-cli ping"
           --health-interval 10s
           --health-timeout 5s
-          --health-retries 10             
+          --health-retries 10
 
     steps:
       - uses: actions/checkout@v7
@@ -260,7 +295,14 @@ jobs:
       - name: Install dependencies
         run: dotnet restore
       - name: Redis Transport Tests
-        run: dotnet test ./tests/Paramore.Brighter.Redis.Tests/Paramore.Brighter.Redis.Tests.csproj --filter "Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
+        run: dotnet test --project ./tests/Paramore.Brighter.Redis.Tests/Paramore.Brighter.Redis.Tests.csproj --treenode-filter "/*/*/*/*[Fragile!=CI]" --configuration Release --hangdump --hangdump-timeout 15m --hangdump-type Mini
+      - name: Upload hang dumps
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hangdumps-${{ github.job }}
+          path: "**/*.dmp"
+          if-no-files-found: ignore
 
   mqtt-ci:
     runs-on: ubuntu-latest
@@ -269,7 +311,7 @@ jobs:
     if: contains(fromJSON(needs.build.outputs.test-projects), 'Paramore.Brighter.MQTT.Tests')
 
     services:
-      mosquitto:  
+      mosquitto:
         image: efrecon/mosquitto:latest
         ports:
         - 1883:1883
@@ -277,7 +319,7 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
-      - name: Setup dotnet 
+      - name: Setup dotnet
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
@@ -286,7 +328,14 @@ jobs:
       - name: Install dependencies
         run: dotnet restore
       - name: MQTT Transport Tests
-        run: dotnet test ./tests/Paramore.Brighter.MQTT.Tests/Paramore.Brighter.MQTT.Tests.csproj --filter "Category=MQTT&Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
+        run: dotnet test --project ./tests/Paramore.Brighter.MQTT.Tests/Paramore.Brighter.MQTT.Tests.csproj --treenode-filter "/*/*/*/*[Fragile!=CI]" --configuration Release --hangdump --hangdump-timeout 15m --hangdump-type Mini
+      - name: Upload hang dumps
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hangdumps-${{ github.job }}
+          path: "**/*.dmp"
+          if-no-files-found: ignore
 
   rabbitmq-async-ci:
     runs-on: ubuntu-latest
@@ -298,7 +347,7 @@ jobs:
       rabbitmq:
         image: rabbitmq:4.2-management
         ports:
-        - 5672:5672 
+        - 5672:5672
         # used by the purge recovery tests to force-close their own connection
         - 15672:15672
         # needed because the rabbitmq container does not provide a healthcheck
@@ -317,7 +366,7 @@ jobs:
             10.0.x
             11.0.x
       - name: RMQ Async Transport Tests
-        run: dotnet test ./tests/Paramore.Brighter.RMQ.Async.Tests/Paramore.Brighter.RMQ.Async.Tests.csproj --filter "Fragile!=CI&Requires!=Docker-mTLS&Category!=RMQNativeDelay" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
+        run: dotnet test --project ./tests/Paramore.Brighter.RMQ.Async.Tests/Paramore.Brighter.RMQ.Async.Tests.csproj --treenode-filter "/*/*/*/*[(Fragile!=CI)&(Requires!=Docker-mTLS)&(Category!=RMQNativeDelay)]" --configuration Release --verbosity d --hangdump --hangdump-timeout 15m --hangdump-type Mini
 
   rabbitmq-sync-ci:
     runs-on: ubuntu-latest
@@ -348,7 +397,7 @@ jobs:
             10.0.x
             11.0.x
       - name: RMQ Sync Transport Tests
-        run: dotnet test ./tests/Paramore.Brighter.RMQ.Sync.Tests/Paramore.Brighter.RMQ.Sync.Tests.csproj --filter "Fragile!=CI&Requires!=Docker-mTLS&Category!=RMQNativeDelay" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
+        run: dotnet test --project ./tests/Paramore.Brighter.RMQ.Sync.Tests/Paramore.Brighter.RMQ.Sync.Tests.csproj --treenode-filter "/*/*/*/*[(Fragile!=CI)&(Requires!=Docker-mTLS)&(Category!=RMQNativeDelay)]" --configuration Release --verbosity d --hangdump --hangdump-timeout 15m --hangdump-type Mini
 
   rabbitmq-native-delay-ci:
     runs-on: ubuntu-latest
@@ -375,12 +424,12 @@ jobs:
           '
       - name: Native delay transport tests
         run: |
-          dotnet test tests/Paramore.Brighter.RMQ.Async.Tests/Paramore.Brighter.RMQ.Async.Tests.csproj --filter "Category=RMQNativeDelay" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions
-          dotnet test tests/Paramore.Brighter.RMQ.Sync.Tests/Paramore.Brighter.RMQ.Sync.Tests.csproj --filter "Category=RMQNativeDelay" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions
+          dotnet test --project tests/Paramore.Brighter.RMQ.Async.Tests/Paramore.Brighter.RMQ.Async.Tests.csproj --treenode-filter "/*/*/*/*[Category=RMQNativeDelay]" --configuration Release --verbosity d --hangdump --hangdump-timeout 15m --hangdump-type Mini
+          dotnet test --project tests/Paramore.Brighter.RMQ.Sync.Tests/Paramore.Brighter.RMQ.Sync.Tests.csproj --treenode-filter "/*/*/*/*[Category=RMQNativeDelay]" --configuration Release --verbosity d --hangdump --hangdump-timeout 15m --hangdump-type Mini
       - name: Recover waiting retries across a broker restart
         run: |
           export RMQ_RESTART_TEST_CONTAINER=$(docker compose -f docker-compose-rmq-native-delay.yaml ps -q rabbitmq-native-delay)
-          dotnet test tests/Paramore.Brighter.RMQ.Async.Tests -f net10.0 --filter "Category=RMQRestart" --configuration Release
+          dotnet test --project tests/Paramore.Brighter.RMQ.Async.Tests -f net10.0 --treenode-filter "/*/*/*/*[Category=RMQRestart]" --configuration Release
       - name: Broker logs
         if: failure()
         run: docker compose -f docker-compose-rmq-native-delay.yaml logs
@@ -409,13 +458,13 @@ jobs:
           KAFKA_PROCESS_ROLES: broker,controller
           KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
           CLUSTER_ID: 'MkU3OEVBNTcwNTJENDM2Qk' # Required by Docker to format KRaft storage
-          
+
           # 2. Updated Listeners to include the KRaft Controller
           KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:29092,PLAINTEXT_HOST://0.0.0.0:9092,CONTROLLER://0.0.0.0:29093
           KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
           KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT,CONTROLLER:PLAINTEXT
           KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-          
+
           # 3. Your Existing Configurations
           KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
           KAFKA_DELETE_TOPIC_ENABLE: "true"
@@ -464,7 +513,14 @@ jobs:
     - name: Install dependencies
       run: dotnet restore
     - name: Kafka Transport Tests
-      run: dotnet test ./tests/Paramore.Brighter.Kafka.Tests/Paramore.Brighter.Kafka.Tests.csproj --filter "Category=Kafka&Category!=Confluent&Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
+      run: dotnet test --project ./tests/Paramore.Brighter.Kafka.Tests/Paramore.Brighter.Kafka.Tests.csproj --treenode-filter "/*/*/*/*[(Category!=Confluent)&(Fragile!=CI)]" --configuration Release --hangdump --hangdump-timeout 15m --hangdump-type Mini
+    - name: Upload hang dumps
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: hangdumps-${{ github.job }}
+        path: "**/*.dmp"
+        if-no-files-found: ignore
 
   postgres-ci:
     runs-on: ubuntu-latest
@@ -475,7 +531,7 @@ jobs:
     services:
       postgres:
         image: postgres
-        ports: 
+        ports:
           - 5432:5432
         env:
           POSTGRES_PASSWORD: password
@@ -487,7 +543,7 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v7
-      - name: Setup dotnet 
+      - name: Setup dotnet
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
@@ -496,7 +552,14 @@ jobs:
       - name: Install dependencies
         run: dotnet restore
       - name: Postgres Tests
-        run: dotnet test ./tests/Paramore.Brighter.PostgresSQL.Tests/Paramore.Brighter.PostgresSQL.Tests.csproj --filter "Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
+        run: dotnet test --project ./tests/Paramore.Brighter.PostgresSQL.Tests/Paramore.Brighter.PostgresSQL.Tests.csproj --treenode-filter "/Paramore.Brighter.PostgresSQL.Tests/*/*/*[Fragile!=CI]" --configuration Release --hangdump --hangdump-timeout 15m --hangdump-type Mini
+      - name: Upload hang dumps
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hangdumps-${{ github.job }}
+          path: "**/*.dmp"
+          if-no-files-found: ignore
 
   sqlserver-ci:
     runs-on: ubuntu-latest
@@ -514,7 +577,7 @@ jobs:
           MSSQL_SA_PASSWORD: Password123!
     steps:
       - uses: actions/checkout@v7
-      - name: Setup dotnet 
+      - name: Setup dotnet
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
@@ -523,7 +586,14 @@ jobs:
       - name: Install dependencies
         run: dotnet restore
       - name: MSSQL Tests
-        run: dotnet test ./tests/Paramore.Brighter.MSSQL.Tests/Paramore.Brighter.MSSQL.Tests.csproj --filter "Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
+        run: dotnet test --project ./tests/Paramore.Brighter.MSSQL.Tests/Paramore.Brighter.MSSQL.Tests.csproj --treenode-filter "/Paramore.Brighter.MSSQL.Tests/*/*/*[Fragile!=CI]" --configuration Release --hangdump --hangdump-timeout 15m --hangdump-type Mini
+      - name: Upload hang dumps
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hangdumps-${{ github.job }}
+          path: "**/*.dmp"
+          if-no-files-found: ignore
 
   mysql-ci:
     runs-on: ubuntu-latest
@@ -543,7 +613,7 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
-      - name: Setup dotnet 
+      - name: Setup dotnet
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
@@ -559,7 +629,14 @@ jobs:
             sleep 1
           done
       - name: MySQL Tests
-        run: dotnet test ./tests/Paramore.Brighter.MySQL.Tests/Paramore.Brighter.MySQL.Tests.csproj --filter "Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
+        run: dotnet test --project ./tests/Paramore.Brighter.MySQL.Tests/Paramore.Brighter.MySQL.Tests.csproj --treenode-filter "/Paramore.Brighter.MySQL.Tests/*/*/*[Fragile!=CI]" --configuration Release --hangdump --hangdump-timeout 15m --hangdump-type Mini
+      - name: Upload hang dumps
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hangdumps-${{ github.job }}
+          path: "**/*.dmp"
+          if-no-files-found: ignore
 
   oracle-ci:
     runs-on: ubuntu-latest
@@ -592,7 +669,14 @@ jobs:
       - name: Grant DBMS_LOCK to brighter user
         run: docker exec -i "${{ job.services.oracle.id }}" sqlplus -s "/ as sysdba" @/dev/stdin < docker/oracle-init/01-grants.sql
       - name: Oracle Tests
-        run: dotnet test ./tests/Paramore.Brighter.Oracle.Tests/Paramore.Brighter.Oracle.Tests.csproj --filter "Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
+        run: dotnet test --project ./tests/Paramore.Brighter.Oracle.Tests/Paramore.Brighter.Oracle.Tests.csproj --treenode-filter "/*/*/*/*[Fragile!=CI]" --configuration Release --hangdump --hangdump-timeout 15m --hangdump-type Mini
+      - name: Upload hang dumps
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hangdumps-${{ github.job }}
+          path: "**/*.dmp"
+          if-no-files-found: ignore
 
   dynamo-ci:
     runs-on: ubuntu-latest
@@ -610,12 +694,12 @@ jobs:
     services:
       dynamo:
         image: amazon/dynamodb-local:3.3.1
-        ports: 
+        ports:
           - 8000:8000
 
     steps:
       - uses: actions/checkout@v7
-      - name: Setup dotnet 
+      - name: Setup dotnet
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
@@ -625,8 +709,8 @@ jobs:
         run: dotnet restore
       - name: DynamoDB Tests
         run: |
-          dotnet test ./tests/Paramore.Brighter.DynamoDB.Tests/Paramore.Brighter.DynamoDB.Tests.csproj --framework ${{ matrix.framework }} --filter "Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
-          dotnet test ./tests/Paramore.Brighter.DynamoDB.V4.Tests/Paramore.Brighter.DynamoDB.V4.Tests.csproj --framework ${{ matrix.framework }} --filter "Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
+          dotnet test --project ./tests/Paramore.Brighter.DynamoDB.Tests/Paramore.Brighter.DynamoDB.Tests.csproj --framework ${{ matrix.framework }} --treenode-filter "/*/*/*/*[Fragile!=CI]" --configuration Release --verbosity d --hangdump --hangdump-timeout 15m --hangdump-type Mini
+          dotnet test --project ./tests/Paramore.Brighter.DynamoDB.V4.Tests/Paramore.Brighter.DynamoDB.V4.Tests.csproj --framework ${{ matrix.framework }} --treenode-filter "/*/*/*/*[Fragile!=CI]" --configuration Release --verbosity d --hangdump --hangdump-timeout 15m --hangdump-type Mini
   aws-mock-ci:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -673,8 +757,15 @@ jobs:
       # tracking without an account, and are what a fork PR is checked against.
       - name: AWS Tests
         run: |
-          dotnet test ./tests/Paramore.Brighter.AWS.Tests/Paramore.Brighter.AWS.Tests.csproj --filter "LiveAWS!=true" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
-          dotnet test ./tests/Paramore.Brighter.AWS.V4.Tests/Paramore.Brighter.AWS.V4.Tests.csproj --filter "LiveAWS!=true" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
+          dotnet test --project ./tests/Paramore.Brighter.AWS.Tests/Paramore.Brighter.AWS.Tests.csproj --treenode-filter "/*/*/*/*[LiveAWS!=true]" --configuration Release --hangdump --hangdump-timeout 15m --hangdump-type Mini
+          dotnet test --project ./tests/Paramore.Brighter.AWS.V4.Tests/Paramore.Brighter.AWS.V4.Tests.csproj --treenode-filter "/*/*/*/*[LiveAWS!=true]" --configuration Release --hangdump --hangdump-timeout 15m --hangdump-type Mini
+      - name: Upload hang dumps
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hangdumps-${{ github.job }}
+          path: "**/*.dmp"
+          if-no-files-found: ignore
 
   aws-ci:
     runs-on: ubuntu-latest
@@ -693,11 +784,11 @@ jobs:
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
       AWS_REGION: eu-west-1
-      AWS_DEFAULT_OUTPUT: json    
+      AWS_DEFAULT_OUTPUT: json
 
     steps:
       - uses: actions/checkout@v7
-      - name: Setup dotnet 
+      - name: Setup dotnet
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
@@ -714,7 +805,7 @@ jobs:
       # LiveAWS!=true is aws-mock-ci's filter, not this job's: the tests it excludes are the ones
       # that need a real account, which is exactly what this job has. Only Fragile!=CI applies here.
       - name: AWS SNS, SQS and S3 Tests
-        run: dotnet test ./tests/Paramore.Brighter.AWS.Tests/Paramore.Brighter.AWS.Tests.csproj --filter "Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
+        run: dotnet test --project ./tests/Paramore.Brighter.AWS.Tests/Paramore.Brighter.AWS.Tests.csproj --treenode-filter "/*/*/*/*[Fragile!=CI]" --configuration Release --verbosity d --hangdump --hangdump-timeout 15m --hangdump-type Mini
 
   aws-v4-ci:
     runs-on: ubuntu-latest
@@ -749,7 +840,7 @@ jobs:
           aws-region: eu-west-1
       # Only Fragile!=CI applies here, as in aws-ci: this job has a real account.
       - name: AWS V4 SNS, SQS and S3 Tests
-        run: dotnet test ./tests/Paramore.Brighter.AWS.V4.Tests/Paramore.Brighter.AWS.V4.Tests.csproj --filter "Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
+        run: dotnet test --project ./tests/Paramore.Brighter.AWS.V4.Tests/Paramore.Brighter.AWS.V4.Tests.csproj --treenode-filter "/*/*/*/*[Fragile!=CI]" --configuration Release --verbosity d --hangdump --hangdump-timeout 15m --hangdump-type Mini
 
   aws-scheduler-ci:
     runs-on: ubuntu-latest
@@ -784,8 +875,21 @@ jobs:
           aws-region: eu-west-1
       - name: Scheduler Tests
         run: |
-          dotnet test ./tests/Paramore.Brighter.AWSScheduler.Tests/Paramore.Brighter.AWSScheduler.Tests.csproj --filter "Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
-          dotnet test ./tests/Paramore.Brighter.AWSScheduler.V4.Tests/Paramore.Brighter.AWSScheduler.V4.Tests.csproj --filter "Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
+          dotnet test --project ./tests/Paramore.Brighter.AWSScheduler.Tests/Paramore.Brighter.AWSScheduler.Tests.csproj --treenode-filter "/*/*/*/*[Fragile!=CI]" --configuration Release --hangdump --hangdump-timeout 15m --hangdump-type Mini
+          dotnet test --project ./tests/Paramore.Brighter.AWSScheduler.V4.Tests/Paramore.Brighter.AWSScheduler.V4.Tests.csproj --treenode-filter "/*/*/*/*[Fragile!=CI]" --configuration Release --hangdump --hangdump-timeout 15m --hangdump-type Mini
+      - name: Upload hang dumps
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hangdumps-${{ github.job }}
+          path: "**/*.dmp"
+          if-no-files-found: ignore
+      - name: Cleanup orphaned test resources
+        if: always()
+        run: |
+          chmod +x ./clean_failed_tests_aws_assets.sh
+          ./clean_failed_tests_aws_assets.sh
+        continue-on-error: true
 
   sqlite-ci:
     runs-on: ubuntu-latest
@@ -795,7 +899,7 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
-      - name: Setup dotnet 
+      - name: Setup dotnet
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
@@ -804,7 +908,14 @@ jobs:
       - name: Install dependencies
         run: dotnet restore
       - name: Sqlite Tests
-        run: dotnet test ./tests/Paramore.Brighter.Sqlite.Tests/Paramore.Brighter.Sqlite.Tests.csproj --filter "Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
+        run: dotnet test --project ./tests/Paramore.Brighter.Sqlite.Tests/Paramore.Brighter.Sqlite.Tests.csproj --treenode-filter "/Paramore.Brighter.Sqlite.Tests/*/*/*[Fragile!=CI]" --configuration Release --hangdump --hangdump-timeout 15m --hangdump-type Mini
+      - name: Upload hang dumps
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hangdumps-${{ github.job }}
+          path: "**/*.dmp"
+          if-no-files-found: ignore
 
   azure-ci:
     runs-on: ubuntu-latest
@@ -827,7 +938,14 @@ jobs:
       - name: Install dependencies
         run: dotnet restore
       - name: Azure Tests
-        run: dotnet test ./tests/Paramore.Brighter.AzureServiceBus.Tests/Paramore.Brighter.AzureServiceBus.Tests.csproj --filter "Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
+        run: dotnet test --project ./tests/Paramore.Brighter.AzureServiceBus.Tests/Paramore.Brighter.AzureServiceBus.Tests.csproj --treenode-filter "/*/*/*/*[Fragile!=CI]" --configuration Release --hangdump --hangdump-timeout 15m --hangdump-type Mini
+      - name: Upload hang dumps
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hangdumps-${{ github.job }}
+          path: "**/*.dmp"
+          if-no-files-found: ignore
 
   mongodb-ci:
     runs-on: ubuntu-latest
@@ -862,8 +980,15 @@ jobs:
       - name: Start MongoDB replica set for transaction tests
         run: docker compose -f docker-compose-mongodb.yaml up -d --wait mongo-transactions
       - name: MongoDB Tests
-        run: dotnet test ./tests/Paramore.Brighter.MongoDb.Tests/Paramore.Brighter.MongoDb.Tests.csproj --filter "Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n
-    
+        run: dotnet test --project ./tests/Paramore.Brighter.MongoDb.Tests/Paramore.Brighter.MongoDb.Tests.csproj --treenode-filter "/*/*/*/*[Fragile!=CI]" --configuration Release --hangdump --hangdump-timeout 15m --hangdump-type Mini
+      - name: Upload hang dumps
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hangdumps-${{ github.job }}
+          path: "**/*.dmp"
+          if-no-files-found: ignore
+
   gcp-ci:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -874,16 +999,16 @@ jobs:
         (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork))
     steps:
       - uses: actions/checkout@v7
-        with: 
+        with:
           fetch-depth: 0 # Required to fetch the Git tags
           filter: tree:0
-          show-progress: false 
-          
+          show-progress: false
+
       - name: Google Cloud auth
         uses: google-github-actions/auth@v3
         with:
           credentials_json: ${{ secrets.GOOGLE_CREDENTIALS }}
-            
+
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@v3
         with:
@@ -937,17 +1062,17 @@ jobs:
           dotnet-version: |
             10.0.x
             11.0.x
-            
+
       - name: Install dependencies
         run: dotnet restore
-        
+
       # The Pull and PullOrdering messaging tests run in gcp-emulator-ci instead: against real Pub/Sub
       # their DLQ, requeue and delivery-count tests take over an hour, far past this job's cap.
       - name: GCP Tests
-        run: dotnet test ./tests/Paramore.Brighter.Gcp.Tests/Paramore.Brighter.Gcp.Tests.csproj --filter "Category!=Spanner&Category!=GcpPubSubStream&Category!=GcpPubSubStreamOrdering&Category!=GcpPubSubPurge&Fragile!=CI&Requires!=PubSubEmulator&FullyQualifiedName!~Paramore.Brighter.Gcp.Tests.MessagingGateway.Pull.&FullyQualifiedName!~Paramore.Brighter.Gcp.Tests.MessagingGateway.PullOrdering." --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n --blame-hang-timeout 15min --framework net10.0
+        run: dotnet test --project ./tests/Paramore.Brighter.Gcp.Tests/Paramore.Brighter.Gcp.Tests.csproj --treenode-filter "/Paramore.Brighter.Gcp.Tests/*/*/*[(Category!=Spanner)&(Category!=GcpPubSubStream)&(Category!=GcpPubSubStreamOrdering)&(Category!=GcpPubSubPurge)&(Fragile!=CI)&(Requires!=PubSubEmulator)&(Category!=GcpPubSubPull)&(Category!=GcpPubSubPullOrdering)]" --configuration Release --framework net10.0 --verbosity d --hangdump --hangdump-timeout 15m --hangdump-type Mini
 
       - name: GCP Purge Tests (service)
-        run: dotnet test ./tests/Paramore.Brighter.Gcp.Tests/Paramore.Brighter.Gcp.Tests.csproj --filter "Category=GcpPubSubPurge&Requires!=PubSubEmulator&Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n --blame-hang-timeout 5min --framework net10.0
+        run: dotnet test --project ./tests/Paramore.Brighter.Gcp.Tests/Paramore.Brighter.Gcp.Tests.csproj --treenode-filter "/*/*/*/*[(Category=GcpPubSubPurge)&(Requires!=PubSubEmulator)&(Fragile!=CI)]" --configuration Release --framework net10.0 --verbosity d --hangdump --hangdump-timeout 5m --hangdump-type Mini
 
   gcp-emulator-ci:
     runs-on: ubuntu-latest
@@ -984,7 +1109,7 @@ jobs:
         env:
           PUBSUB_EMULATOR_HOST: localhost:8085
           GOOGLE_CLOUD_PROJECT: brighter-test
-        run: dotnet test ./tests/Paramore.Brighter.Gcp.Tests/Paramore.Brighter.Gcp.Tests.csproj --filter "(FullyQualifiedName~Paramore.Brighter.Gcp.Tests.MessagingGateway.Pull.|FullyQualifiedName~Paramore.Brighter.Gcp.Tests.MessagingGateway.PullOrdering.|Category=GcpPubSubPurge)&Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n --blame-hang-timeout 15min --framework net10.0
+        run: dotnet test --project ./tests/Paramore.Brighter.Gcp.Tests/Paramore.Brighter.Gcp.Tests.csproj --treenode-filter "/*/*/*/*[((Category=GcpPubSubPull)|(Category=GcpPubSubPullOrdering)|(Category=GcpPubSubPurge))&(Fragile!=CI)]" --configuration Release --framework net10.0 --verbosity d --hangdump --hangdump-timeout 15m --hangdump-type Mini
 
   rocketmq-ci:
     runs-on: ubuntu-latest
@@ -1049,7 +1174,7 @@ jobs:
       # pollutes every topic's second pass (confirmed live: cross-run message-ID mismatches).
       # Pinned to one TFM, matching gcp-emulator-ci and the GCP Pull jobs for the same reason.
       - name: RocketMQ Tests
-        run: dotnet test ./tests/Paramore.Brighter.RocketMQ.Tests/Paramore.Brighter.RocketMQ.Tests.csproj --filter "Fragile!=CI" --configuration Release --logger "console;verbosity=normal" --logger GitHubActions --blame -v n --framework net10.0
+        run: dotnet test --project ./tests/Paramore.Brighter.RocketMQ.Tests/Paramore.Brighter.RocketMQ.Tests.csproj --treenode-filter "/*/*/*/*[Fragile!=CI]" --configuration Release --framework net10.0 --verbosity d --hangdump --hangdump-timeout 15m --hangdump-type Mini
 
       - name: Tear down the RocketMQ stack
         if: always()

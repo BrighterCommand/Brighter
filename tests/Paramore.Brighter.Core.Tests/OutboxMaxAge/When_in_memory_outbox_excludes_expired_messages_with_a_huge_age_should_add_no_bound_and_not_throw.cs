@@ -2,14 +2,14 @@
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Extensions.Time.Testing;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.OutboxMaxAge;
 
 public class InMemoryOutboxExcludeExpiredWithHugeAgeTests
 {
-    [Fact]
-    public void When_in_memory_outbox_excludes_expired_messages_with_a_huge_age_should_add_no_bound_and_not_throw()
+    [Test]
+    public async Task When_in_memory_outbox_excludes_expired_messages_with_a_huge_age_should_add_no_bound_and_not_throw()
     {
         //Arrange
         var start = new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero);
@@ -36,12 +36,12 @@ public class InMemoryOutboxExcludeExpiredWithHugeAgeTests
 
         //Act
         IEnumerable<Message> page = [];
-        var exception = Record.Exception(() =>
+        var exception = TestExceptionRecorder.Capture(() =>
             page = outbox.OutstandingMessages(TimeSpan.Zero, context, args: excludeExpired));
 
         //Assert
-        Assert.Null(exception);
-        Assert.Equal(["o1"], page.Select(message => message.Id.Value));
+        await Assert.That(exception).IsNull();
+        await Assert.That(page.Select(message => message.Id.Value)).IsEquivalentTo(["o1"], CollectionOrdering.Matching);
     }
 
     private static Message NewMessage(string id, RoutingKey topic, DateTimeOffset timeStamp) =>

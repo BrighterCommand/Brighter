@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -7,13 +7,14 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class BulkMarkDispatchedFailureNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_marking_dispatched_fails_after_a_bulk_send_should_notify_once_per_id()
     {
         //Arrange
@@ -29,7 +30,7 @@ public class BulkMarkDispatchedFailureNotificationTests
         var store = new InMemoryOutbox(timeProvider);
         using var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),
@@ -55,15 +56,13 @@ public class BulkMarkDispatchedFailureNotificationTests
 
         //Assert
         var received = await subscriber.ReceivedWhenClosedAsync();
-        Assert.Equal(["m1", "m2"], received.Select(n => n.MessageId.Value).Order());
-        Assert.All(received, n =>
+        await Assert.That(received.Select(n => n.MessageId.Value).Order()).IsEquivalentTo(["m1", "m2"], CollectionOrdering.Matching);
+        foreach (var n in received)
         {
-            Assert.Equal(orders, n.Topic);
-            Assert.Equal(OutboxNotificationKind.MarkDispatchedFailed, n.Kind);
-            Assert.Same(failure, n.Exception);
-        });
-        Assert.Equal(
-            ["m1", "m2"],
-            (await store.OutstandingMessagesAsync(TimeSpan.Zero, context)).Select(m => m.Id.Value).Order());
+            await Assert.That(n.Topic).IsEqualTo(orders);
+            await Assert.That(n.Kind).IsEqualTo(OutboxNotificationKind.MarkDispatchedFailed);
+            await Assert.That(n.Exception).IsSameReferenceAs(failure);
+        }
+        await Assert.That((await store.OutstandingMessagesAsync(TimeSpan.Zero, context)).Select(m => m.Id.Value).Order()).IsEquivalentTo(["m1", "m2"], CollectionOrdering.Matching);
     }
 }

@@ -32,18 +32,16 @@ using Amazon.SQS.Model;
 using Paramore.Brighter.AWS.V4.Tests.Helpers;
 using Paramore.Brighter.JsonConverters;
 using Paramore.Brighter.MessagingGateway.AWSSQS.V4;
-using Xunit;
 
 namespace Paramore.Brighter.AWS.V4.Tests.MessagingGateway;
 
-[CollectionDefinition(nameof(WireBagJsonOptionsCollection), DisableParallelization = true)]
 public class WireBagJsonOptionsCollection;
 
-[Collection(nameof(WireBagJsonOptionsCollection))]
-[Trait("Category", "AWS")]
+[NotInParallel]
+[Property("Category", "AWS")]
 public class SqsMappedBagJsonOptionsTests
 {
-    [Fact]
+    [Test]
     public async Task When_reading_a_mapped_bag_should_honor_the_configured_json_options()
     {
         //Arrange
@@ -86,12 +84,12 @@ public class SqsMappedBagJsonOptionsTests
             await using var consumer = new SqsMessageConsumerFactory(connection).CreateAsync(subscription);
 
             //Act
-            var message = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5), timeout.Token));
+            var message = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5), timeout.Token)).HasSingleItem();
 
             //Assert
-            Assert.Equal(REFERENCE, message.Header.CorrelationId.Value);
-            Assert.Equal(REFERENCE, message.Header.Bag["order-reference"]);
-            Assert.True(message.Header.Bag.ContainsKey("nested"));
+            await Assert.That(message.Header.CorrelationId.Value).IsEqualTo(REFERENCE);
+            await Assert.That(message.Header.Bag["order-reference"]).IsEqualTo(REFERENCE);
+            await Assert.That(message.Header.Bag.ContainsKey("nested")).IsTrue();
             await consumer.AcknowledgeAsync(message, timeout.Token);
         }
         finally

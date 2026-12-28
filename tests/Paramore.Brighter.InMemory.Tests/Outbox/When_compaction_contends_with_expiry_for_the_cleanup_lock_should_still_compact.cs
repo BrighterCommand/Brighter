@@ -28,14 +28,13 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.InMemory.Tests.Builders;
 using Paramore.Brighter.InMemory.Tests.TestDoubles;
 using Paramore.Brighter.Observability;
-using Xunit;
 
 namespace Paramore.Brighter.InMemory.Tests.Outbox
 {
-    [Trait("Category", "InMemory")]
+    [Property("Category", "InMemory")]
     public class OutboxCompactionLockContentionTests
     {
-        [Fact]
+        [Test]
         public async Task When_compaction_contends_with_expiry_for_the_cleanup_lock_should_still_compact()
         {
             //Arrange
@@ -69,29 +68,20 @@ namespace Paramore.Brighter.InMemory.Tests.Outbox
             {
                 //A read is due an expiry scan, which takes the cleanup lock
                 outbox.Get(ids[0], context);
-                Assert.True(outbox.ExpiryEntered.Wait(TimeSpan.FromSeconds(5)), "Expiry scan should have taken the cleanup lock");
+                await Assert.That(outbox.ExpiryEntered.Wait(TimeSpan.FromSeconds(5))).IsTrue().Because("Expiry scan should have taken the cleanup lock");
 
-                //Act - this add takes us over the limit, so is due a compaction
+                //Act
                 outbox.Add(new MessageTestDataBuilder(), context);
-
-                //Give the compaction the chance to meet the held lock
-                await Task.Delay(500);
             }
             finally
             {
                 outbox.ReleaseExpiry.Set();
             }
 
-            //Poll for compaction to complete
-            int retries = 0;
-            while (outbox.EntryCount > 3 && retries < 50)
-            {
-                await Task.Delay(100);
-                retries++;
-            }
+            await Assert.That(outbox.CompactionCompleted.Wait(TimeSpan.FromSeconds(5))).IsTrue();
 
-            //Assert - 6 entries, compacted by 5 - (5 * 0.5) = 3 once the lock is free
-            Assert.Equal(3, outbox.EntryCount);
+            //Assert
+            await Assert.That(outbox.EntryCount).IsEqualTo(3);
         }
     }
 }

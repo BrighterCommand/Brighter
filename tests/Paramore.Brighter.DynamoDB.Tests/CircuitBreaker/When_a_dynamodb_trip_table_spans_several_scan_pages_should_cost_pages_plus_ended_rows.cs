@@ -29,12 +29,11 @@ using System.Threading.Tasks;
 using Amazon.DynamoDBv2.Model;
 using Paramore.Brighter.Base.Test.CircuitBreaker;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.DynamoDB.Tests.CircuitBreaker;
 
-[Trait("Category", "DynamoDB")]
-public class DynamoDbTripTableSpansScanPagesTests : IAsyncLifetime
+[Property("Category", "DynamoDB")]
+public class DynamoDbTripTableSpansScanPagesTests
 {
     private const int RowsPerKind = 12;
     private const int PaddingLength = 300_000;
@@ -43,44 +42,46 @@ public class DynamoDbTripTableSpansScanPagesTests : IAsyncLifetime
     private readonly TrippedTopicStoreOperationCounter _counter = new();
     private readonly TripWindow _window = new(s_now, TimeSpan.FromMinutes(1));
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_dynamodb_read_live_runs_over_a_trip_table_larger_than_one_scan_page_should_return_every_live_row_and_cost_pages()
     {
         // Arrange
         var store = await _provider.CreateCountingStoreAsync(_counter);
         await SeedAsync();
         var pages = await CountScanPagesAsync("attribute_not_exists(EndedAt) AND TripTime > :cutoff");
-        Assert.True(pages > 1);
+        await Assert.That(pages > 1).IsTrue();
         _counter.Reset();
 
         // Act
         var live = await store.ReadLiveAsync(_window);
 
         // Assert
-        Assert.Equal(RowsPerKind, live.Count);
-        Assert.Equal(pages, _counter.Count);
+        await Assert.That(live.Count).IsEqualTo(RowsPerKind);
+        await Assert.That(_counter.Count).IsEqualTo(pages);
     }
 
-    [Fact]
+    [Test]
     public async Task When_dynamodb_end_expired_runs_over_a_trip_table_larger_than_one_scan_page_should_return_every_run_out_row_and_cost_pages_plus_updates()
     {
         // Arrange
         var store = await _provider.CreateCountingStoreAsync(_counter);
         await SeedAsync();
         var pages = await CountScanPagesAsync("attribute_not_exists(EndedAt) AND TripTime <= :cutoff");
-        Assert.True(pages > 1);
+        await Assert.That(pages > 1).IsTrue();
         _counter.Reset();
 
         // Act
         var ended = await store.EndExpiredAsync(_window);
 
         // Assert
-        Assert.Equal(RowsPerKind, ended.Count);
-        Assert.Equal(pages + RowsPerKind, _counter.Count);
+        await Assert.That(ended.Count).IsEqualTo(RowsPerKind);
+        await Assert.That(_counter.Count).IsEqualTo(pages + RowsPerKind);
     }
 
     private async Task SeedAsync()

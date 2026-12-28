@@ -31,13 +31,13 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Paramore.Brighter.Outbox.Sqlite;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Sqlite.Tests.Outbox.Text;
 
-[Trait("Category", "Sqlite")]
-[Collection("SqliteTextOutbox")]
-public class SqliteUnreadableOutboxRowTests : IAsyncLifetime
+[Property("Category", "Sqlite")]
+[NotInParallel("SqliteTextOutbox")]
+public class SqliteUnreadableOutboxRowTests
 {
     private readonly RelationalDatabaseConfiguration _configuration = new(
         Configuration.ConnectionString,
@@ -47,6 +47,7 @@ public class SqliteUnreadableOutboxRowTests : IAsyncLifetime
 
     private readonly RequestContext _context = new();
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync()
     {
         await using var connection = new SqliteConnection(_configuration.ConnectionString);
@@ -56,6 +57,7 @@ public class SqliteUnreadableOutboxRowTests : IAsyncLifetime
         await command.ExecuteNonQueryAsync();
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         await using var connection = new SqliteConnection(_configuration.ConnectionString);
@@ -65,7 +67,7 @@ public class SqliteUnreadableOutboxRowTests : IAsyncLifetime
         await command.ExecuteNonQueryAsync();
     }
 
-    [Fact]
+    [Test]
     public async Task When_an_outbox_row_has_unknown_message_type_should_skip_it_and_return_readable_rows()
     {
         // Arrange
@@ -90,22 +92,22 @@ public class SqliteUnreadableOutboxRowTests : IAsyncLifetime
         var pagedAsync = (await outbox.GetAsync(_context, pageSize: 10)).Select(m => m.Id).ToArray();
 
         // Assert
-        Assert.Equal(expectedIds, outstandingSync.OrderBy(id => id.Value).Intersect(expectedIds).OrderBy(id => id.Value));
-        Assert.Equal(2, outstandingSync.Length);
-        Assert.Equal(2, outstandingAsync.Length);
-        Assert.Equal(2, byIdsSync.Length);
-        Assert.Equal(2, byIdsAsync.Length);
-        Assert.Equal(2, pagedSync.Length);
-        Assert.Equal(2, pagedAsync.Length);
-        Assert.DoesNotContain(bad.Id, outstandingSync);
-        Assert.DoesNotContain(bad.Id, outstandingAsync);
+        await Assert.That(outstandingSync.OrderBy(id => id.Value).Intersect(expectedIds).OrderBy(id => id.Value)).IsEquivalentTo(expectedIds, CollectionOrdering.Matching);
+        await Assert.That(outstandingSync.Length).IsEqualTo(2);
+        await Assert.That(outstandingAsync.Length).IsEqualTo(2);
+        await Assert.That(byIdsSync.Length).IsEqualTo(2);
+        await Assert.That(byIdsAsync.Length).IsEqualTo(2);
+        await Assert.That(pagedSync.Length).IsEqualTo(2);
+        await Assert.That(pagedAsync.Length).IsEqualTo(2);
+        await Assert.That(outstandingSync).DoesNotContain(bad.Id);
+        await Assert.That(outstandingAsync).DoesNotContain(bad.Id);
 
         // Single-row Get(Id) still throws explicitly for the corrupted row
-        Assert.Throws<ArgumentException>(() => outbox.Get(bad.Id, _context));
-        await Assert.ThrowsAsync<ArgumentException>(() => outbox.GetAsync(bad.Id, _context));
+        await Assert.That(() => outbox.Get(bad.Id, _context)).ThrowsExactly<ArgumentException>();
+        await Assert.That(() => outbox.GetAsync(bad.Id, _context)).ThrowsExactly<ArgumentException>();
     }
 
-    [Fact]
+    [Test]
     public async Task When_an_outbox_row_has_corrupt_header_bag_should_skip_it_and_return_readable_rows()
     {
         // Arrange
@@ -123,16 +125,16 @@ public class SqliteUnreadableOutboxRowTests : IAsyncLifetime
         var outstandingAsync = (await outbox.OutstandingMessagesAsync(TimeSpan.Zero, _context, pageSize: 10)).ToArray();
 
         // Assert
-        Assert.Single(outstandingSync);
-        Assert.Equal(good.Id, outstandingSync[0].Id);
-        Assert.Single(outstandingAsync);
-        Assert.Equal(good.Id, outstandingAsync[0].Id);
+        await Assert.That(outstandingSync).HasSingleItem();
+        await Assert.That(outstandingSync[0].Id).IsEqualTo(good.Id);
+        await Assert.That(outstandingAsync).HasSingleItem();
+        await Assert.That(outstandingAsync[0].Id).IsEqualTo(good.Id);
 
-        Assert.Throws<JsonException>(() => outbox.Get(bad.Id, _context));
-        await Assert.ThrowsAsync<JsonException>(() => outbox.GetAsync(bad.Id, _context));
+        await Assert.That(() => outbox.Get(bad.Id, _context)).ThrowsExactly<JsonException>();
+        await Assert.That(() => outbox.GetAsync(bad.Id, _context)).ThrowsExactly<JsonException>();
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_dispatched_outbox_row_is_unreadable_should_skip_it_for_archiving()
     {
         // Arrange
@@ -151,10 +153,10 @@ public class SqliteUnreadableOutboxRowTests : IAsyncLifetime
         var dispatchedAsync = (await outbox.DispatchedMessagesAsync(TimeSpan.Zero, _context, pageSize: 10)).ToArray();
 
         // Assert
-        Assert.Single(dispatchedSync);
-        Assert.Equal(good.Id, dispatchedSync[0].Id);
-        Assert.Single(dispatchedAsync);
-        Assert.Equal(good.Id, dispatchedAsync[0].Id);
+        await Assert.That(dispatchedSync).HasSingleItem();
+        await Assert.That(dispatchedSync[0].Id).IsEqualTo(good.Id);
+        await Assert.That(dispatchedAsync).HasSingleItem();
+        await Assert.That(dispatchedAsync[0].Id).IsEqualTo(good.Id);
     }
 
     private async Task ExecuteUpdateAsync(string sql, string messageId)

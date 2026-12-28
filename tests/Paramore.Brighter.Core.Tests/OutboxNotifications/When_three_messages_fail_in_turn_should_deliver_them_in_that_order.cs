@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -7,13 +7,14 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class NotificationOrderTests
 {
-    [Fact]
+    [Test]
     public async Task When_three_messages_fail_in_turn_should_deliver_them_in_that_order()
     {
         //Arrange
@@ -26,7 +27,7 @@ public class NotificationOrderTests
         using var notifications = new OutboxNotificationRegistry(producerRegistry);
         using var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),
@@ -57,6 +58,6 @@ public class NotificationOrderTests
         {
             received.Add(stream.Current);
         }
-        Assert.Equal(["m1", "m2", "m3"], received.Select(n => n.MessageId.Value));
+        await Assert.That(received.Select(n => n.MessageId.Value)).IsEquivalentTo(["m1", "m2", "m3"], CollectionOrdering.Matching);
     }
 }

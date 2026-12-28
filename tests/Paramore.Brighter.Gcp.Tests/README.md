@@ -25,10 +25,10 @@ Then run the tests with the emulator env vars set:
 
 ```bash
 export SPANNER_EMULATOR_HOST=localhost:9010 GOOGLE_CLOUD_PROJECT=brighter-tests
-dotnet test tests/Paramore.Brighter.Gcp.Tests -f net10.0 --filter "FullyQualifiedName~Spanner"
+dotnet test --project tests/Paramore.Brighter.Gcp.Tests -f net10.0 --treenode-filter "/*/*/*/*[Category=Spanner]"
 ```
 
-(Use `--filter "FullyQualifiedName~BoxProvisioning"` for just the BoxProvisioning subset.)
+(Use `--treenode-filter "/Paramore.Brighter.Gcp.Tests/*BoxProvisioning*/*/*"` for just the BoxProvisioning subset.)
 
 > **VPN / port conflict?** If host port `9010` is already bound (e.g. by a VPN tunnel), remap the
 > published ports with `SPANNER_GRPC_PORT` / `SPANNER_REST_PORT` and point the tests at the new gRPC

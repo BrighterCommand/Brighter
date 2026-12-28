@@ -31,13 +31,13 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Outbox.DynamoDB.V4;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.DynamoDB.V4.Tests.Outbox;
 
-[Trait("Category", "DynamoDB")]
-[Collection("DynamoDBOutbox")]
-public class DynamoDbOnlyExpiredWithoutTopicTests : IAsyncLifetime
+[Property("Category", "DynamoDB")]
+[NotInParallel("DynamoDBOutbox")]
+public class DynamoDbOnlyExpiredWithoutTopicTests
 {
     private readonly FakeTimeProvider _timeProvider = new(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
     private readonly RoutingKey _orders = new($"orders-{Uuid.New():N}");
@@ -45,7 +45,7 @@ public class DynamoDbOnlyExpiredWithoutTopicTests : IAsyncLifetime
     private readonly RequestContext _context = new();
     private string _tableName = "";
 
-    [Fact]
+    [Test]
     public async Task When_dynamodb_reads_only_expired_messages_without_a_topic_arg_should_return_those_before_the_cutoff()
     {
         //Arrange
@@ -66,14 +66,16 @@ public class DynamoDbOnlyExpiredWithoutTopicTests : IAsyncLifetime
         var page = await outbox.OutstandingMessagesAsync(TimeSpan.Zero, _context, args: args);
 
         //Assert
-        Assert.Equal([stampedATickBeforeTheCutoff.Id], page.Select(message => message.Id));
+        await Assert.That(page.Select(message => message.Id)).IsEquivalentTo([stampedATickBeforeTheCutoff.Id], CollectionOrdering.Matching);
     }
 
     private static Message CreateMessage(RoutingKey topic, DateTimeOffset timeStamp)
         => new(new MessageHeader(Id.Random(), topic, MessageType.MT_EVENT, timeStamp: timeStamp),
             new MessageBody("body"));
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync() => _tableName = await DynamoDbOutboxTable.CreateTableAsync(Const.DynamoDbClient);
 
+    [After(HookType.Test)]
     public async Task DisposeAsync() => await DynamoDbOutboxTable.DeleteTableAsync(Const.DynamoDbClient, _tableName);
 }

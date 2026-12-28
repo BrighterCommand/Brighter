@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Transactions;
@@ -6,13 +6,13 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class EmptyConfirmationRoutingNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_sync_confirming_producer_for_invoices_raises_an_empty_result_should_reach_the_invoices_channel()
     {
         //Arrange
@@ -29,7 +29,7 @@ public class EmptyConfirmationRoutingNotificationTests
         var invoicesSubscriber = new RecordingSubscriber(notifications.LookupBy(invoices));
         using var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),
@@ -44,7 +44,7 @@ public class EmptyConfirmationRoutingNotificationTests
         notifications.Dispose();
 
         //Assert
-        var notification = Assert.Single(await invoicesSubscriber.ReceivedWhenClosedAsync());
-        Assert.Equal(OutboxNotificationKind.ConfirmationFailed, notification.Kind);
+        var notification = await Assert.That(await invoicesSubscriber.ReceivedWhenClosedAsync()).HasSingleItem();
+        await Assert.That(notification.Kind).IsEqualTo(OutboxNotificationKind.ConfirmationFailed);
     }
 }

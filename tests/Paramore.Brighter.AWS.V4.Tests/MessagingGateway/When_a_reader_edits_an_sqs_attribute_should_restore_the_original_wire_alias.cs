@@ -28,14 +28,13 @@ using System.Threading;
 using System.Threading.Tasks;
 using Paramore.Brighter.AWS.V4.Tests.Helpers;
 using Paramore.Brighter.MessagingGateway.AWSSQS.V4;
-using Xunit;
 
 namespace Paramore.Brighter.AWS.V4.Tests.MessagingGateway;
 
-[Trait("Category", "AWS")]
+[Property("Category", "AWS")]
 public class SqsReaderAttributeIsolationTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_reader_edits_an_sqs_attribute_should_restore_the_original_wire_alias()
     {
         //Arrange
@@ -68,10 +67,10 @@ public class SqsReaderAttributeIsolationTests
             await using var consumer = new SqsMessageConsumerFactory(connection).CreateAsync(subscription);
 
             //Act
-            var received = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5), timeout.Token));
+            var received = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5), timeout.Token)).HasSingleItem();
 
             //Assert
-            Assert.Equal("original", received.Header.CorrelationId.Value);
+            await Assert.That(received.Header.CorrelationId.Value).IsEqualTo("original");
             await consumer.AcknowledgeAsync(received, timeout.Token);
         }
         finally

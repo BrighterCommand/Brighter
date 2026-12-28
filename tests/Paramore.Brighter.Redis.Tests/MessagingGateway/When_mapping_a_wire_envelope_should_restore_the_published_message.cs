@@ -28,15 +28,14 @@ using System;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Paramore.Brighter.MessagingGateway.Redis;
-using Xunit;
 
 namespace Paramore.Brighter.Redis.Tests.MessagingGateway;
 
 public class RedisWireEnvelopeMappingTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     public async Task When_mapping_a_wire_envelope_should_restore_the_published_message(bool useAsync)
     {
         //Arrange
@@ -65,7 +64,7 @@ public class RedisWireEnvelopeMappingTests
             {
                 await producer.SendAsync(message);
                 received = await channel.ReceiveAsync(TimeSpan.FromSeconds(3));
-                Assert.True(await channel.RequeueAsync(received, TimeSpan.Zero));
+                await Assert.That(await channel.RequeueAsync(received, TimeSpan.Zero)).IsTrue();
                 received = await channel.ReceiveAsync(TimeSpan.FromSeconds(3));
                 await channel.AcknowledgeAsync(received);
             }
@@ -82,7 +81,7 @@ public class RedisWireEnvelopeMappingTests
             {
                 producer.Send(message);
                 received = channel.Receive(TimeSpan.FromSeconds(3));
-                Assert.True(channel.Requeue(received, TimeSpan.Zero));
+                await Assert.That(channel.Requeue(received, TimeSpan.Zero)).IsTrue();
                 received = channel.Receive(TimeSpan.FromSeconds(3));
                 channel.Acknowledge(received);
             }
@@ -93,8 +92,8 @@ public class RedisWireEnvelopeMappingTests
         }
 
         //Assert
-        Assert.Equal(message.Id.Value, wireId);
-        Assert.Equal(message.Id, received.Id);
-        Assert.Equal(message.Body.Value, received.Body.Value);
+        await Assert.That(wireId).IsEqualTo(message.Id.Value);
+        await Assert.That(received.Id).IsEqualTo(message.Id);
+        await Assert.That(received.Body.Value).IsEqualTo(message.Body.Value);
     }
 }

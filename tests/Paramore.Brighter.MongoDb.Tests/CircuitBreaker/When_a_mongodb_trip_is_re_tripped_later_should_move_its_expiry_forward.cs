@@ -29,11 +29,10 @@ using MongoDB.Driver;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.MongoDb;
 using Paramore.Brighter.Outbox.MongoDb;
-using Xunit;
 
 namespace Paramore.Brighter.MongoDb.Tests.CircuitBreaker;
 
-[Trait("Category", "MongoDB")]
+[Property("Category", "MongoDB")]
 public class When_a_mongodb_trip_is_re_tripped_later_should_move_its_expiry_forward : IDisposable
 {
     private readonly string _databaseName = $"brighter_trip_retrip_{Guid.NewGuid():N}";
@@ -45,7 +44,7 @@ public class When_a_mongodb_trip_is_re_tripped_later_should_move_its_expiry_forw
         _database = Const.Client.GetDatabase(_databaseName);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_later_trip_is_written_with_a_ttl_should_move_time_stamp_to_the_later_stamp()
     {
         // Arrange
@@ -61,7 +60,7 @@ public class When_a_mongodb_trip_is_re_tripped_later_should_move_its_expiry_forw
         await AssertTimeStampAsync("orders", later);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_later_trip_is_written_with_no_ttl_should_move_time_stamp_to_the_later_stamp()
     {
         // Arrange
@@ -94,8 +93,8 @@ public class When_a_mongodb_trip_is_re_tripped_later_should_move_its_expiry_forw
             .Find(new BsonDocument("_id", topic)).SingleAsync();
 
         var timeStamp = raw["TimeStamp"];
-        Assert.Equal(BsonType.DateTime, timeStamp.BsonType);
-        Assert.Equal(stamp.ToUnixTimeMilliseconds(), timeStamp.AsBsonDateTime.MillisecondsSinceEpoch);
+        await Assert.That(timeStamp.BsonType).IsEqualTo(BsonType.DateTime);
+        await Assert.That(timeStamp.AsBsonDateTime.MillisecondsSinceEpoch).IsEqualTo(stamp.ToUnixTimeMilliseconds());
     }
 
     public void Dispose() => Const.Client.DropDatabase(_databaseName);

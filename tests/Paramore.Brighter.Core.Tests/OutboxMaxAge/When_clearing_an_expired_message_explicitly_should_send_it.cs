@@ -5,14 +5,14 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.OutboxMaxAge;
 
 public class ExplicitClearOfExpiredMessageTests
 {
-    [Fact]
-    public void When_clearing_an_expired_message_explicitly_should_send_it()
+    [Test]
+    public async Task When_clearing_an_expired_message_explicitly_should_send_it()
     {
         //Arrange
         var start = new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero);
@@ -48,6 +48,6 @@ public class ExplicitClearOfExpiredMessageTests
         mediator.ClearOutbox([new Id("m1")], context);
 
         //Assert
-        Assert.Equal(["m1"], bus.Stream(orders).Select(message => message.Id.Value));
+        await Assert.That(bus.Stream(orders).Select(message => message.Id.Value)).IsEquivalentTo(["m1"], CollectionOrdering.Matching);
     }
 }

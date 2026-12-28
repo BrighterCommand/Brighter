@@ -23,7 +23,6 @@ THE SOFTWARE. */
 
 #endregion
 
-using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.GeneratedFileAudit;
 
@@ -33,8 +32,8 @@ namespace Paramore.Brighter.Test.Generator.Tests.GeneratedFileAudit;
 /// </summary>
 public class RealTreeGatewayConformanceAuditTests
 {
-    [Fact]
-    public void When_auditing_gateway_conformance_configuration_should_find_every_gateway_named_exactly_once()
+    [Test]
+    public async Task When_auditing_gateway_conformance_configuration_should_find_every_gateway_named_exactly_once()
     {
         // Arrange
         var testsRoot = GeneratedTreeAudit.LocateTestsRoot();
@@ -43,9 +42,9 @@ public class RealTreeGatewayConformanceAuditTests
         var audit = GatewayConformanceAudit.OfRepository(testsRoot);
 
         // Assert
-        Assert.NotEmpty(audit.AuditedGateways);
+        await Assert.That(audit.AuditedGateways).IsNotEmpty();
 
-        Assert.Empty(audit.Unconfigured);
-        Assert.Empty(audit.ConfiguredMoreThanOnce);
+        await Assert.That(audit.Unconfigured).IsEmpty();
+        await Assert.That(audit.ConfiguredMoreThanOnce).IsEmpty();
     }
 }

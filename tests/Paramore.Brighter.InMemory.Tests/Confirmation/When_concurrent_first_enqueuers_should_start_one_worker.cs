@@ -26,14 +26,13 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Paramore.Brighter.Observability;
-using Xunit;
 
 namespace Paramore.Brighter.InMemory.Tests.Confirmation;
 
-[Collection(ThreadPoolSaturatingCollection.Name)]
+[NotInParallel]
 public class ConcurrentStartGuardTests
 {
-    [Fact]
+    [Test]
     public async Task When_concurrent_first_enqueuers_should_start_one_worker()
     {
         // Arrange — many threads race to be the first enqueuer while _worker is still null
@@ -65,12 +64,13 @@ public class ConcurrentStartGuardTests
         // the first's waiter slot, potentially starving it and preventing its confirmations
         // from ever firing.
         var gate = new Barrier(threadCount);
+        // A thread each, as the thread pool would only add the threads the barrier waits for a second apart
         var tasks = messages
-            .Select(msg => Task.Run(() =>
+            .Select(msg => Task.Factory.StartNew(() =>
             {
                 gate.SignalAndWait(); // all threads cross together — race on worker start
                 producer.Send(msg);
-            }))
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default))
             .ToArray();
 
         // Act — release all threads simultaneously
@@ -81,7 +81,7 @@ public class ConcurrentStartGuardTests
 
         // Assert — exactly N bus writes and N confirmations; no duplicates, no drops
         var busMessages = bus.Stream(new RoutingKey(topic)).ToList();
-        Assert.Equal(threadCount, busMessages.Count);
-        Assert.Equal(threadCount, busMessages.Select(m => m.Id).Distinct().Count());
+        await Assert.That(busMessages.Count).IsEqualTo(threadCount);
+        await Assert.That(busMessages.Select(m => m.Id).Distinct().Count()).IsEqualTo(threadCount);
     }
 }

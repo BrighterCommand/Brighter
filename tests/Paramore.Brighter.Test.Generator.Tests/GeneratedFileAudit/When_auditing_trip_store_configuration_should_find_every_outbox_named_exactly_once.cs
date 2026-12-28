@@ -24,7 +24,7 @@ THE SOFTWARE. */
 #endregion
 
 using System.Linq;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Test.Generator.Tests.GeneratedFileAudit;
 
@@ -35,8 +35,8 @@ namespace Paramore.Brighter.Test.Generator.Tests.GeneratedFileAudit;
 /// </summary>
 public class RealTreeTrippedTopicStoreAuditTests
 {
-    [Fact]
-    public void When_auditing_trip_store_configuration_should_find_every_outbox_named_exactly_once()
+    [Test]
+    public async Task When_auditing_trip_store_configuration_should_find_every_outbox_named_exactly_once()
     {
         // Arrange
         var testsRoot = GeneratedTreeAudit.LocateTestsRoot();
@@ -49,10 +49,8 @@ public class RealTreeTrippedTopicStoreAuditTests
         var audit = TrippedTopicStoreAudit.OfRepository(testsRoot);
 
         // Assert
-        Assert.Equal(
-            AuditSupport.Sorted(expectedBackends.Select(backend => $"Paramore.Brighter.Outbox.{backend}")),
-            audit.AuditedOutboxes);
-        Assert.Empty(audit.Unconfigured);
-        Assert.Empty(audit.ConfiguredMoreThanOnce);
+        await Assert.That(audit.AuditedOutboxes).IsEquivalentTo(AuditSupport.Sorted(expectedBackends.Select(backend => $"Paramore.Brighter.Outbox.{backend}")), CollectionOrdering.Matching);
+        await Assert.That(audit.Unconfigured).IsEmpty();
+        await Assert.That(audit.ConfiguredMoreThanOnce).IsEmpty();
     }
 }

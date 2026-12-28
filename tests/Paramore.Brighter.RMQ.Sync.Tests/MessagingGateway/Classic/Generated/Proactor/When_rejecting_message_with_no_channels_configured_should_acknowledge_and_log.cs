@@ -7,7 +7,8 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
-using Xunit;
+using TUnit.Core;
+using TUnit.Assertions;
 
 namespace Paramore.Brighter.RMQ.Sync.Tests.MessagingGateway.Classic.Proactor;
 
@@ -16,9 +17,9 @@ namespace Paramore.Brighter.RMQ.Sync.Tests.MessagingGateway.Classic.Proactor;
 /// never comes back, and the message behind it still arrives. Messages are identified by id, never
 /// by arrival order.
 /// </summary>
-[Trait("Category", "RMQ")]
-[Collection("RMQ")]
-public class WhenRejectingMessageWithNoChannelsConfiguredShouldAcknowledgeAndLogAsync : IAsyncLifetime
+[Property("Category", "RMQ")]
+[NotInParallel("RMQ")]
+public class WhenRejectingMessageWithNoChannelsConfiguredShouldAcknowledgeAndLogAsync
 {
     private readonly IAmAMessageGatewayProactorProvider _messageGatewayProvider;
     private readonly IAmAMessageBuilder _messageBuilder;
@@ -39,17 +40,20 @@ public class WhenRejectingMessageWithNoChannelsConfiguredShouldAcknowledgeAndLog
         _messageAssertion = new RmqMessageAssertion();
     }
 
+    [Before(HookType.Test)]
     public Task InitializeAsync()
     {
         return Task.CompletedTask;
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         await _messageGatewayProvider.CleanUpAsync(_producer, _channel, _sentMessages);
     }
 
-    [Fact]
+    [Test]
+
     public async Task When_rejecting_message_with_no_channels_configured_should_acknowledge_and_log_async()
     {
         // Arrange
@@ -78,7 +82,7 @@ public class WhenRejectingMessageWithNoChannelsConfiguredShouldAcknowledgeAndLog
 
         // Act
         var received = await _channel.ReceiveAsync(TimeSpan.FromMilliseconds(4000));
-        Assert.NotEqual(MessageType.MT_NONE, received.Header.MessageType);
+        await Assert.That(received.Header.MessageType).IsNotEqualTo(MessageType.MT_NONE);
 
         var rejectedMessage = _sentMessages.Single(m => m.Header.MessageId == received.Header.MessageId);
         var theOtherMessage = _sentMessages.Single(m => m.Header.MessageId != rejectedMessage.Header.MessageId);
@@ -86,7 +90,7 @@ public class WhenRejectingMessageWithNoChannelsConfiguredShouldAcknowledgeAndLog
         var rejected = await _channel.RejectAsync(received, new MessageRejectionReason(RejectionReason.DeliveryError, "Test rejection with no channels configured"));
 
         // Assert
-        Assert.True(rejected, "RejectAsync should return true when no channels are configured");
+        await Assert.That(rejected).IsTrue().Because("RejectAsync should return true when no channels are configured");
 
         // Assert
         var receivedOther = await ConformancePolling.ReceiveUntilArrivedAsync(
@@ -94,8 +98,8 @@ public class WhenRejectingMessageWithNoChannelsConfiguredShouldAcknowledgeAndLog
             ceiling: TimeSpan.FromSeconds(30),
             pauseAfterMiss: TimeSpan.Zero);
 
-        Assert.NotEqual(MessageType.MT_NONE, receivedOther.Header.MessageType);
-        Assert.NotEqual(rejectedMessage.Header.MessageId, receivedOther.Header.MessageId);
-        _messageAssertion.Assert(theOtherMessage, receivedOther);
+        await Assert.That(receivedOther.Header.MessageType).IsNotEqualTo(MessageType.MT_NONE);
+        await Assert.That(receivedOther.Header.MessageId).IsNotEqualTo(rejectedMessage.Header.MessageId);
+        await _messageAssertion.AssertAsync(theOtherMessage, receivedOther);
     }
 }

@@ -27,7 +27,7 @@ using System.Text;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
-using Xunit;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
 
@@ -37,10 +37,10 @@ public class A256CbcHs512TamperedBodyTests
     private const int FIRST_IV_BYTE = 0;
     private const int FIRST_CIPHERTEXT_BLOCK_BYTE = IV_SIZE;
 
-    [Theory]
-    [InlineData(FIRST_IV_BYTE)]
-    [InlineData(FIRST_CIPHERTEXT_BLOCK_BYTE)]
-    public void When_an_A256CBC_HS512_body_has_been_tampered_with_should_fail_to_decrypt(int tamperedByte)
+    [Test]
+    [Arguments(FIRST_IV_BYTE)]
+    [Arguments(FIRST_CIPHERTEXT_BLOCK_BYTE)]
+    public async Task When_an_A256CBC_HS512_body_has_been_tampered_with_should_fail_to_decrypt(int tamperedByte)
     {
         //Arrange
         var threeBlockPlaintext = Encoding.UTF8.GetBytes("{\"name\":\"Ada\",\"email\":\"ada@example.com\"}");
@@ -50,7 +50,7 @@ public class A256CbcHs512TamperedBodyTests
             new MessageBody(threeBlockPlaintext, new ContentType("application/json")));
 
         var keyStore = new InMemoryKeyStore();
-        using var registry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
+        using var registry = DefaultResiliencePipelines.SkippingRetryDelays();
         using var transformer = new EncryptPayloadTransformer(keyStore, keyStore, registry);
         transformer.InitializeWrapFromAttributeParams("orders", EncryptionAlgorithm.A256CBC_HS512);
 
@@ -60,9 +60,9 @@ public class A256CbcHs512TamperedBodyTests
         encrypted.Body = new MessageBody(tamperedBody, encrypted.Body.ContentType, CharacterEncoding.Raw);
 
         //Act
-        var exception = Record.Exception(() => transformer.Unwrap(encrypted));
+        var exception = TestExceptionRecorder.Capture(() => transformer.Unwrap(encrypted));
 
         //Assert
-        Assert.IsAssignableFrom<CryptographicException>(exception);
+        await Assert.That(exception).IsAssignableTo<CryptographicException>();
     }
 }

@@ -25,13 +25,12 @@ using System;
 using System.Threading.Tasks;
 using Paramore.Brighter.AzureServiceBus.Tests.TestDoubles;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus;
-using Xunit;
 
 namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway;
 
 public class AzureServiceBusPrefetchCountValidationTests
 {
-    [Fact]
+    [Test]
     public async Task When_prefetch_count_is_negative_should_reject_configuration()
     {
         // Arrange
@@ -48,11 +47,11 @@ public class AzureServiceBusPrefetchCountValidationTests
             });
 
         // Act
-        var error = Record.Exception(() => factory.Create(subscription));
+        var error = TestExceptionRecorder.Capture(() => factory.Create(subscription));
 
         // Assert
-        var configurationError = Assert.IsType<ConfigurationException>(error);
-        Assert.Equal("PrefetchCount must be zero or positive.", configurationError.Message);
-        Assert.Null(client.ReceiverOptions);
+        var configurationError = await Assert.That(error).IsTypeOf<ConfigurationException>();
+        await Assert.That(configurationError.Message).IsEqualTo("PrefetchCount must be zero or positive.");
+        await Assert.That(client.ReceiverOptions).IsNull();
     }
 }

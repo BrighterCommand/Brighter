@@ -24,15 +24,14 @@ THE SOFTWARE. */
 #endregion
 
 using Paramore.Brighter.MessagingGateway.AWSSQS.V4;
-using Xunit;
 
 namespace Paramore.Brighter.AWS.V4.Tests.MessagingGateway;
 
-[Trait("Category", "AWS")]
+[Property("Category", "AWS")]
 public class SnsWireAttributeCapacityTests
 {
-    [Fact]
-    public void When_mapped_sns_attributes_exceed_raw_delivery_capacity_should_report_the_limit()
+    [Test]
+    public async Task When_mapped_sns_attributes_exceed_raw_delivery_capacity_should_report_the_limit()
     {
         var mapping = new WireMessageMapping()
             .Map(WireField.TraceParent, WireTarget.Attribute("parent"))
@@ -40,9 +39,9 @@ public class SnsWireAttributeCapacityTests
             .Map(WireField.Baggage, WireTarget.Attribute("context"));
 
         //Act
-        var failure = Assert.Throws<ConfigurationException>(() => new SnsPublication() { WireMapping = mapping });
+        var failure = await Assert.That(() => new SnsPublication() { WireMapping = mapping }).ThrowsExactly<ConfigurationException>();
 
         //Assert
-        Assert.Contains("10", failure.Message);
+        await Assert.That(failure.Message).Contains("10");
     }
 }

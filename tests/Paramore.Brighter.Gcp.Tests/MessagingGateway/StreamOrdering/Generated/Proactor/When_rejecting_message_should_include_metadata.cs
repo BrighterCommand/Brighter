@@ -5,13 +5,14 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
-using Xunit;
+using TUnit.Core;
+using TUnit.Assertions;
 
 namespace Paramore.Brighter.Gcp.Tests.MessagingGateway.StreamOrdering.Proactor;
 
-[Trait("Category", "GcpPubSubStreamOrdering")]
-[Collection("StreamOrdering")]
-public class WhenRejectingMessageShouldIncludeMetadataAsync : IAsyncLifetime
+[Property("Category", "GcpPubSubStreamOrdering")]
+[NotInParallel("StreamOrdering")]
+public class WhenRejectingMessageShouldIncludeMetadataAsync
 {
     private const string REJECTION_DESCRIPTION = "Test rejection with metadata";
 
@@ -32,17 +33,20 @@ public class WhenRejectingMessageShouldIncludeMetadataAsync : IAsyncLifetime
         _messageBuilder = new FifoMessageBuilder();
     }
 
+    [Before(HookType.Test)]
     public Task InitializeAsync()
     {
         return Task.CompletedTask;
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         await _messageGatewayProvider.CleanUpAsync(_producer, _channel, _sentMessages);
     }
 
-    [Fact]
+    [Test]
+
     public async Task When_rejecting_message_should_include_metadata_async()
     {
         // Arrange
@@ -62,12 +66,12 @@ public class WhenRejectingMessageShouldIncludeMetadataAsync : IAsyncLifetime
 
         // Act
         var received = await _channel.ReceiveAsync(TimeSpan.FromMilliseconds(15000));
-        Assert.NotEqual(MessageType.MT_NONE, received.Header.MessageType);
+        await Assert.That(received.Header.MessageType).IsNotEqualTo(MessageType.MT_NONE);
 
         var rejected = await _channel.RejectAsync(received, new MessageRejectionReason(RejectionReason.DeliveryError, REJECTION_DESCRIPTION));
 
         // Assert
-        Assert.True(rejected, "RejectAsync should return true when the message was routed");
+        await Assert.That(rejected).IsTrue().Because("RejectAsync should return true when the message was routed");
 
         // Assert
         var dlqMessage = await ConformancePolling.ReceiveUntilArrivedAsync(
@@ -75,30 +79,27 @@ public class WhenRejectingMessageShouldIncludeMetadataAsync : IAsyncLifetime
             ceiling: TimeSpan.FromSeconds(60),
             pauseAfterMiss: TimeSpan.FromMilliseconds(500));
 
-        Assert.NotEqual(MessageType.MT_NONE, dlqMessage.Header.MessageType);
-        Assert.Equal(message.Body.Value, dlqMessage.Body.Value);
+        await Assert.That(dlqMessage.Header.MessageType).IsNotEqualTo(MessageType.MT_NONE);
+        await Assert.That(dlqMessage.Body.Value).IsEqualTo(message.Body.Value);
 
         var keys = _messageGatewayProvider.RejectionMetadataKeys;
         if (keys.StampsRejectionMetadata)
         {
-            Assert.True(dlqMessage.Header.Bag.ContainsKey(keys.OriginalTopic));
-            Assert.Equal(_publication.Topic!.Value, dlqMessage.Header.Bag[keys.OriginalTopic].ToString());
+            await Assert.That(dlqMessage.Header.Bag.ContainsKey(keys.OriginalTopic)).IsTrue();
+            await Assert.That(dlqMessage.Header.Bag[keys.OriginalTopic].ToString()).IsEqualTo(_publication.Topic!.Value);
 
-            Assert.True(dlqMessage.Header.Bag.ContainsKey(keys.OriginalType));
-            Assert.Equal(message.Header.MessageType.ToString(), dlqMessage.Header.Bag[keys.OriginalType].ToString());
+            await Assert.That(dlqMessage.Header.Bag.ContainsKey(keys.OriginalType)).IsTrue();
+            await Assert.That(dlqMessage.Header.Bag[keys.OriginalType].ToString()).IsEqualTo(message.Header.MessageType.ToString());
 
-            Assert.True(dlqMessage.Header.Bag.ContainsKey(keys.RejectionReason));
-            Assert.Equal(RejectionReason.DeliveryError.ToString(), dlqMessage.Header.Bag[keys.RejectionReason].ToString());
+            await Assert.That(dlqMessage.Header.Bag.ContainsKey(keys.RejectionReason)).IsTrue();
+            await Assert.That(dlqMessage.Header.Bag[keys.RejectionReason].ToString()).IsEqualTo(RejectionReason.DeliveryError.ToString());
 
-            Assert.True(dlqMessage.Header.Bag.ContainsKey(keys.RejectionMessage));
-            Assert.Equal(REJECTION_DESCRIPTION, dlqMessage.Header.Bag[keys.RejectionMessage].ToString());
+            await Assert.That(dlqMessage.Header.Bag.ContainsKey(keys.RejectionMessage)).IsTrue();
+            await Assert.That(dlqMessage.Header.Bag[keys.RejectionMessage].ToString()).IsEqualTo(REJECTION_DESCRIPTION);
 
-            Assert.True(dlqMessage.Header.Bag.ContainsKey(keys.RejectionTimestamp));
+            await Assert.That(dlqMessage.Header.Bag.ContainsKey(keys.RejectionTimestamp)).IsTrue();
             var timestampValue = dlqMessage.Header.Bag[keys.RejectionTimestamp].ToString();
-            Assert.True(DateTimeOffset.TryParse(timestampValue, out var parsedTimestamp),
-                "RejectionTimestamp must be parseable ISO-8601");
-            Assert.True(DateTimeOffset.UtcNow - parsedTimestamp < TimeSpan.FromMinutes(1),
-                "RejectionTimestamp must be within the last minute");
+            await Assert.That(DateTimeOffset.TryParse(timestampValue, out var parsedTimestamp)).IsTrue().Because("RejectionTimestamp must be parseable ISO-8601");
+            await Assert.That(DateTimeOffset.UtcNow - parsedTimestamp < TimeSpan.FromMinutes(1)).IsTrue().Because("RejectionTimestamp must be within the last minute");
         }
-    }
-}
+    }}

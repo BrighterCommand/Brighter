@@ -28,14 +28,14 @@ using System.Linq;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverExpiredBacklogOrderTests
 {
-    [Fact]
-    public void When_the_expired_backlog_is_larger_than_the_batch_should_move_the_oldest()
+    [Test]
+    public async Task When_the_expired_backlog_is_larger_than_the_batch_should_move_the_oldest()
     {
         //Arrange
         var runAt = new DateTimeOffset(2026, 12, 4, 12, 30, 0, TimeSpan.Zero);
@@ -67,8 +67,8 @@ public class ArchiverExpiredBacklogOrderTests
         archiver.Archive(TimeSpan.FromMinutes(15), context);
 
         //Assert
-        Assert.Equal(new[] { "older", "oldest" }, archiveProvider.ArchivedMessages.Keys.Order(StringComparer.Ordinal));
+        await Assert.That(archiveProvider.ArchivedMessages.Keys.Order(StringComparer.Ordinal)).IsEquivalentTo(new[] { "older", "oldest" }, CollectionOrdering.Matching);
         var outstanding = outbox.OutstandingMessages(TimeSpan.Zero, context);
-        Assert.Equal(new[] { new Id("newest") }, outstanding.Select(message => message.Id));
+        await Assert.That(outstanding.Select(message => message.Id)).IsEquivalentTo(new[] { new Id("newest") }, CollectionOrdering.Matching);
     }
 }

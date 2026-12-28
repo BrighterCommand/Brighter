@@ -4,14 +4,14 @@ using System.Linq;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverMaxAgeTests
 {
-    [Fact]
-    public void When_archiving_with_a_max_age_should_move_expired_messages_marked_as_expired()
+    [Test]
+    public async Task When_archiving_with_a_max_age_should_move_expired_messages_marked_as_expired()
     {
         //Arrange
         var runAt = At(12, 30);
@@ -46,13 +46,11 @@ public class ArchiverMaxAgeTests
 
         //Assert
         var archived = archiveProvider.ArchivedMessages;
-        Assert.Equal(["d1", "m1"], archived.Keys.Order(StringComparer.Ordinal));
-        Assert.Equal(runAt.ToString("O"), Assert.IsType<string>(archived["m1"].Header.Bag[Message.ExpiredAtHeaderName]));
-        Assert.False(archived["d1"].Header.Bag.ContainsKey(Message.ExpiredAtHeaderName));
-        Assert.Equal(
-            ["a1", "b1", "m2"],
-            outbox.OutstandingMessages(TimeSpan.Zero, context).Select(message => message.Id.Value).Order(StringComparer.Ordinal));
-        Assert.Equal(3, outbox.EntryCount);
+        await Assert.That(archived.Keys.Order(StringComparer.Ordinal)).IsEquivalentTo(["d1", "m1"], CollectionOrdering.Matching);
+        await Assert.That(await Assert.That(archived["m1"].Header.Bag[Message.ExpiredAtHeaderName]).IsTypeOf<string>()).IsEqualTo(runAt.ToString("O"));
+        await Assert.That(archived["d1"].Header.Bag.ContainsKey(Message.ExpiredAtHeaderName)).IsFalse();
+        await Assert.That(outbox.OutstandingMessages(TimeSpan.Zero, context).Select(message => message.Id.Value).Order(StringComparer.Ordinal)).IsEquivalentTo(["a1", "b1", "m2"], CollectionOrdering.Matching);
+        await Assert.That(outbox.EntryCount).IsEqualTo(3);
     }
 
     private static DateTimeOffset At(int hour, int minute) => new(2026, 12, 4, hour, minute, 0, TimeSpan.Zero);

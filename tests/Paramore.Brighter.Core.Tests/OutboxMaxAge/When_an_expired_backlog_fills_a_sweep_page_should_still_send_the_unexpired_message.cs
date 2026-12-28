@@ -6,13 +6,13 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.OutboxMaxAge;
 
 public class ExpiredBacklogSweepPageTests
 {
-    [Fact]
+    [Test]
     public async Task When_an_expired_backlog_fills_a_sweep_page_should_still_send_the_unexpired_message()
     {
         //Arrange
@@ -49,7 +49,7 @@ public class ExpiredBacklogSweepPageTests
         await mediator.ClearOutstandingFromOutboxAsync(batchSize, TimeSpan.Zero, useBulk: false, context);
 
         //Assert
-        Assert.Equal(["m1"], bus.Stream(orders).Select(message => message.Id.Value));
+        await Assert.That(bus.Stream(orders).Select(message => message.Id.Value)).IsEquivalentTo(["m1"], CollectionOrdering.Matching);
     }
 
     private static Message NewMessage(string id, RoutingKey topic, DateTimeOffset timeStamp) =>

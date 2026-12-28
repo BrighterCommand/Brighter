@@ -1,4 +1,4 @@
-﻿#region Licence
+#region Licence
 /* The MIT License (MIT)
 Copyright © 2014 Ian Cooper <ian_hammond_cooper@yahoo.co.uk>
 
@@ -19,9 +19,7 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE. */
-
 #endregion
-
 using System;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,7 +27,6 @@ using Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
 using Paramore.Brighter.Core.Tests.TestHelpers;
 using Paramore.Brighter.Extensions.DependencyInjection;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CommandProcessors.Publish
 {
@@ -38,33 +35,21 @@ namespace Paramore.Brighter.Core.Tests.CommandProcessors.Publish
         private readonly CommandProcessor _commandProcessor;
         private readonly MyCommand _myCommand = new MyCommand();
         private Exception? _exception;
-
         public CommandProcessorNoHandlersMatchAsyncTests()
         {
             var container = new ServiceCollection();
-            container.AddSingleton<IBrighterOptions>(new BrighterOptions {HandlerLifetime = ServiceLifetime.Transient});
-
-            _commandProcessor = new CommandProcessor(
-                new SubscriberRegistry(),
-                new ServiceProviderHandlerFactory(container.BuildServiceProvider()),
-                new InMemoryRequestContextFactory(),
-                new PolicyRegistry(),
-                new ResiliencePipelineRegistry<string>(),
-                new InMemorySchedulerFactory()
-                );
+            container.AddSingleton<IBrighterOptions>(new BrighterOptions { HandlerLifetime = ServiceLifetime.Transient });
+            _commandProcessor = new CommandProcessor(new SubscriberRegistry(), new ServiceProviderHandlerFactory(container.BuildServiceProvider()), new InMemoryRequestContextFactory(), new PolicyRegistry(), new ResiliencePipelineRegistry<string>(), new InMemorySchedulerFactory());
         }
 
-        [Fact]
+        [Test]
         public async Task When_There_Are_No_Command_Handlers_Async()
         {
             _exception = await Catch.ExceptionAsync(() => _commandProcessor.SendAsync(_myCommand));
-
             //Throw an exception when there are no handlers found
-            Assert.IsType<ArgumentException>(_exception);
-            Assert.NotNull(_exception);
-            Assert.Contains(
-                "No command handler was found for the typeof command Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles.MyCommand - a command should have exactly one handler.",
-                _exception.Message);
+            await Assert.That(_exception).IsTypeOf<ArgumentException>();
+            await Assert.That(_exception).IsNotNull();
+            await Assert.That(_exception.Message).Contains("No command handler was found for the typeof command Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles.MyCommand - a command should have exactly one handler.");
         }
     }
 }

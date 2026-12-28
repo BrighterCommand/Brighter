@@ -34,7 +34,6 @@ using Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
 using Paramore.Brighter.Core.Tests.MessageDispatch.TestDoubles;
 using Paramore.Brighter.ServiceActivator;
 using Paramore.Brighter.Testing;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessageDispatch;
 
@@ -43,9 +42,9 @@ public class DispatcherRestartStoppedPerformerTests
     private const string ORDERS = "orders";
     private const string BILLING = "billing";
 
-    [Theory]
-    [InlineData(MessagePumpType.Reactor)]
-    [InlineData(MessagePumpType.Proactor)]
+    [Test]
+    [Arguments(MessagePumpType.Reactor)]
+    [Arguments(MessagePumpType.Proactor)]
     public async Task When_a_performer_stops_itself_should_restart_it_when_active_performers_are_set(MessagePumpType pumpType)
     {
         // Arrange
@@ -57,15 +56,15 @@ public class DispatcherRestartStoppedPerformerTests
         {
             // The orders performer hits its unacceptable message limit and stops itself; billing keeps the dispatcher running
             await WaitUntilAsync(() => ConsumersFor(dispatcher, ORDERS).Length == 0);
-            Assert.Single(ConsumersFor(dispatcher, BILLING));
-            Assert.Equal(DispatcherState.DS_RUNNING, dispatcher.State);
+            await Assert.That(ConsumersFor(dispatcher, BILLING)).HasSingleItem();
+            await Assert.That(dispatcher.State).IsEqualTo(DispatcherState.DS_RUNNING);
 
             // Act
             dispatcher.SetActivePerformers(ORDERS, 1);
 
             // Assert
-            Assert.Single(ConsumersFor(dispatcher, ORDERS));
-            Assert.Single(ConsumersFor(dispatcher, BILLING));
+            await Assert.That(ConsumersFor(dispatcher, ORDERS)).HasSingleItem();
+            await Assert.That(ConsumersFor(dispatcher, BILLING)).HasSingleItem();
         }
         finally
         {
@@ -73,7 +72,7 @@ public class DispatcherRestartStoppedPerformerTests
         }
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_performer_stops_itself_should_only_start_the_missing_performers_when_scaling_up()
     {
         // Arrange
@@ -90,7 +89,7 @@ public class DispatcherRestartStoppedPerformerTests
             dispatcher.SetActivePerformers(ORDERS, 2);
 
             // Assert
-            Assert.Equal(2, ConsumersFor(dispatcher, ORDERS).Length);
+            await Assert.That(ConsumersFor(dispatcher, ORDERS).Length).IsEqualTo(2);
         }
         finally
         {
@@ -98,7 +97,7 @@ public class DispatcherRestartStoppedPerformerTests
         }
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_performer_stops_itself_should_not_start_more_when_set_to_zero()
     {
         // Arrange
@@ -114,8 +113,8 @@ public class DispatcherRestartStoppedPerformerTests
             dispatcher.SetActivePerformers(ORDERS, 0);
 
             // Assert
-            Assert.Empty(ConsumersFor(dispatcher, ORDERS));
-            Assert.Single(ConsumersFor(dispatcher, BILLING));
+            await Assert.That(ConsumersFor(dispatcher, ORDERS)).IsEmpty();
+            await Assert.That(ConsumersFor(dispatcher, BILLING)).HasSingleItem();
         }
         finally
         {

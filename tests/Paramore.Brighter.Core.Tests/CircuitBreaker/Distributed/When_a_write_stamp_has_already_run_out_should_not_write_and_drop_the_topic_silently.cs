@@ -36,13 +36,13 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Paramore.Brighter.Observability;
 using Serilog.Sinks.TestCorrelator;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
+[NotInParallel]
 public class StaleStampedWriteTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_write_stamp_has_already_run_out_should_not_write_and_drop_the_topic_silently()
     {
         using (TestCorrelator.CreateContext())
@@ -71,10 +71,10 @@ public class StaleStampedWriteTests
 
             // Assert
             traceProvider.ForceFlush();
-            Assert.Empty(store.Writes);
-            Assert.Empty(exportedActivities);
-            Assert.Empty(TestCorrelator.GetLogEventsFromCurrentContext());
-            Assert.Empty(breaker.TrippedTopics);
+            await Assert.That(store.Writes).IsEmpty();
+            await Assert.That(exportedActivities).IsEmpty();
+            await Assert.That(TestCorrelator.GetLogEventsFromCurrentContext()).IsEmpty();
+            await Assert.That(breaker.TrippedTopics).IsEmpty();
         }
     }
 }

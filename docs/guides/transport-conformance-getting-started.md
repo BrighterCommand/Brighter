@@ -130,7 +130,8 @@ Each hit gives you the configuration, the behaviour, and a linked issue. The gen
 that cell is already written, already checked in, and carries a `Skip` naming the same issue:
 
 ```csharp
-[Fact(Skip = "Deferred: #4341 — requeue budget exhausted to DLQ not yet conformant for AWS / SqsStandard (maintainer sign-off)")]
+[Test]
+[Skip("Deferred: #4341 — requeue budget exhausted to DLQ not yet conformant for AWS / SqsStandard (maintainer sign-off)")]
 ```
 
 So the loop is: read the issue and the ledger's prose for that cell, fix the gateway, flip the cell
@@ -144,8 +145,8 @@ tests with the same filter CI uses:
 
 ```bash
 docker compose -f docker-compose-redis.yaml up -d
-dotnet test ./tests/Paramore.Brighter.Redis.Tests/Paramore.Brighter.Redis.Tests.csproj \
-  --filter "Fragile!=CI" --logger "console;verbosity=normal"
+dotnet test --project ./tests/Paramore.Brighter.Redis.Tests/Paramore.Brighter.Redis.Tests.csproj \
+  --treenode-filter "/*/*/*/*[Fragile!=CI]" --output Detailed
 ```
 
 Substitute the transport: `docker-compose-kafka.yaml`, `-rmq.yaml`, `-mqtt.yaml`,
@@ -154,8 +155,8 @@ Substitute the transport: `docker-compose-kafka.yaml`, `-rmq.yaml`, `-mqtt.yaml`
 CI. RabbitMQ needs one more exclusion:
 
 ```bash
-dotnet test ./tests/Paramore.Brighter.RMQ.Async.Tests/Paramore.Brighter.RMQ.Async.Tests.csproj \
-  --filter "Fragile!=CI&Requires!=Docker-mTLS"
+dotnet test --project ./tests/Paramore.Brighter.RMQ.Async.Tests/Paramore.Brighter.RMQ.Async.Tests.csproj \
+  --treenode-filter "/*/*/*/*[(Fragile!=CI)&(Requires!=Docker-mTLS)]"
 ```
 
 Without `Requires!=Docker-mTLS` you get mutual-TLS failures for a certificate you have not

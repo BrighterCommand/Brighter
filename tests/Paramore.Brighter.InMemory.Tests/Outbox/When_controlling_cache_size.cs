@@ -1,22 +1,21 @@
-﻿using System;
+using System;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.InMemory.Tests.Builders;
 using Paramore.Brighter.Observability;
-using Xunit;
 
 namespace Paramore.Brighter.InMemory.Tests.Outbox
 {
-    [Trait("Category", "InMemory")]
+    [Category("InMemory")]
     public class OutboxMaxSize
     {
-        [Fact]
+        [Test]
         public async Task When_max_size_is_exceeded_shrink()
         {
             //Arrange
             const int limit = 5;
-            
-            var timeProvider = new FakeTimeProvider(); 
+
+            var timeProvider = new FakeTimeProvider();
             var outbox = new InMemoryOutbox(timeProvider)
             {
                 EntryLimit = limit,
@@ -34,7 +33,7 @@ namespace Paramore.Brighter.InMemory.Tests.Outbox
             }
 
             //Act
-            Assert.Equal(5, outbox.EntryCount);
+            await Assert.That(outbox.EntryCount).IsEqualTo(5);
 
             var triggerId = Guid.NewGuid().ToString();
             outbox.Add(new MessageTestDataBuilder().WithId(triggerId), context);
@@ -42,24 +41,24 @@ namespace Paramore.Brighter.InMemory.Tests.Outbox
 
             //Poll for compaction to complete - can be slow in CI environments
             int retries = 0;
-            while (outbox.EntryCount > 3 && retries < 20)
+            while (outbox.EntryCount > 3 && retries < 400)
             {
-                await Task.Delay(100);
+                await Task.Delay(5);
                 retries++;
             }
 
             //should clear compaction percentage from the outbox, and then add  the  new one
-            Assert.Equal(3, outbox.EntryCount);
+            await Assert.That(outbox.EntryCount).IsEqualTo(3);
         }
 
-        [Fact]
+        [Test]
         public async Task When_shrinking_evict_oldest_messages_first()
         {
             //Arrange
             const int limit = 5;
-            
+
             var timeProvider = new FakeTimeProvider();
-            var outbox = new InMemoryOutbox(timeProvider) 
+            var outbox = new InMemoryOutbox(timeProvider)
             {
                 EntryLimit = limit,
                 CompactionPercentage = 0.5,
@@ -77,7 +76,7 @@ namespace Paramore.Brighter.InMemory.Tests.Outbox
             }
 
             //Act
-            Assert.Equal(5, outbox.EntryCount);
+            await Assert.That(outbox.EntryCount).IsEqualTo(5);
 
             var triggerId = Guid.NewGuid().ToString();
             await outbox.AddAsync(new MessageTestDataBuilder().WithId(triggerId), context);
@@ -85,18 +84,18 @@ namespace Paramore.Brighter.InMemory.Tests.Outbox
 
             //Poll for compaction to complete - can be slow in CI environments
             int retries = 0;
-            while (outbox.EntryCount > 3 && retries < 20)
+            while (outbox.EntryCount > 3 && retries < 400)
             {
-                await Task.Delay(100);
+                await Task.Delay(5);
                 retries++;
             }
 
             //should clear compaction percentage from the outbox, and then add  the  new one
-            Assert.True((await outbox.GetAsync(messageIds[0], context)).IsEmpty);
-            Assert.True((await outbox.GetAsync(messageIds[1], context)).IsEmpty);
-            Assert.True((await outbox.GetAsync(messageIds[2], context)).IsEmpty);
-            Assert.False((await outbox.GetAsync(messageIds[3], context)).IsEmpty);
-            Assert.False(((await outbox.GetAsync(messageIds[4], context)).IsEmpty));
+            await Assert.That((await outbox.GetAsync(messageIds[0], context)).IsEmpty).IsTrue();
+            await Assert.That((await outbox.GetAsync(messageIds[1], context)).IsEmpty).IsTrue();
+            await Assert.That((await outbox.GetAsync(messageIds[2], context)).IsEmpty).IsTrue();
+            await Assert.That((await outbox.GetAsync(messageIds[3], context)).IsEmpty).IsFalse();
+            await Assert.That(((await outbox.GetAsync(messageIds[4], context)).IsEmpty)).IsFalse();
         }
     }
 }

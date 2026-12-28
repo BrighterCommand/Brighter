@@ -30,11 +30,11 @@ using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Core.Tests.Observability.StaleMessages;
 using Paramore.Brighter.Core.Tests.Observability.StaleMessages.TestDoubles;
 using Paramore.Brighter.Outbox.Hosting;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Sweeping;
 
-[Collection(StaleMessageLoggingCollection.Name)]
+[NotInParallel]
+[ClassDataSource<StaleMessageLoggingFixture>(Shared = SharedType.PerTestSession)]
 public class TimedOutboxSweeperUnreadableRegistryTests
 {
     private const string SweeperCategory = "Paramore.Brighter.Outbox.Hosting.TimedOutboxSweeper";
@@ -45,7 +45,7 @@ public class TimedOutboxSweeperUnreadableRegistryTests
         _logs = fixture.Logs;
     }
 
-    [Fact]
+    [Test]
     public async Task When_reading_the_producer_registry_fails_at_start_should_log_and_start_the_sweeper()
     {
         //Arrange
@@ -61,15 +61,13 @@ public class TimedOutboxSweeperUnreadableRegistryTests
             new TimedOutboxSweeperOptions());
 
         //Act
-        var thrown = await Record.ExceptionAsync(() => sweeper.StartAsync(CancellationToken.None));
+        var thrown = await TestExceptionRecorder.CaptureAsync(() => sweeper.StartAsync(CancellationToken.None));
         await sweeper.StopAsync(CancellationToken.None);
 
         //Assert
-        Assert.Null(thrown);
-        Assert.Single(
-            _logs.Entries,
-            entry => entry.Category == SweeperCategory
+        await Assert.That(thrown).IsNull();
+        await Assert.That(_logs.Entries.Where(entry => entry.Category == SweeperCategory
                      && entry.LogLevel == LogLevel.Error
-                     && ReferenceEquals(entry.Exception, failure));
+                     && ReferenceEquals(entry.Exception, failure))).HasSingleItem();
     }
 }

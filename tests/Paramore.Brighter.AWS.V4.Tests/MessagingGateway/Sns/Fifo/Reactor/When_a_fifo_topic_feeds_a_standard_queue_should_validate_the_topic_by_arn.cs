@@ -6,11 +6,10 @@ using Amazon.SimpleNotificationService.Model;
 using Paramore.Brighter.AWS.V4.Tests.Helpers;
 using Paramore.Brighter.AWS.V4.Tests.TestDoubles;
 using Paramore.Brighter.MessagingGateway.AWSSQS.V4;
-using Xunit;
 
 namespace Paramore.Brighter.AWS.V4.Tests.MessagingGateway.Sns.Fifo.Reactor;
 
-[Trait("Category", "AWS")]
+[Property("Category", "AWS")]
 public class SnsFifoTopicToStandardQueueValidateByArnTests : IAsyncDisposable, IDisposable
 {
     private readonly Message _message;
@@ -73,8 +72,8 @@ public class SnsFifoTopicToStandardQueueValidateByArnTests : IAsyncDisposable, I
             new MessageBody("test content one"));
     }
 
-    [Fact]
-    public void When_a_fifo_topic_feeds_a_standard_queue_should_validate_the_topic_by_arn()
+    [Test]
+    public async Task When_a_fifo_topic_feeds_a_standard_queue_should_validate_the_topic_by_arn()
     {
         // Act
         var channel = _validatingChannelFactory.CreateSyncChannel(_validatingSubscription);
@@ -86,8 +85,8 @@ public class SnsFifoTopicToStandardQueueValidateByArnTests : IAsyncDisposable, I
         channel.Acknowledge(messageReceived);
 
         // Assert
-        Assert.Equal(_message.Id, messageReceived.Id);
-        Assert.Equal(_message.Body.Value, messageReceived.Body.Value);
+        await Assert.That(messageReceived.Id).IsEqualTo(_message.Id);
+        await Assert.That(messageReceived.Body.Value).IsEqualTo(_message.Body.Value);
     }
 
     private static async Task<string> FindTopicArn(AWSMessagingGatewayConnection connection, string topicName)

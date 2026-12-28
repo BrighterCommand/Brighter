@@ -54,15 +54,21 @@ echo -e "${GREEN} ✓ Broker is Healthy${NC}"
 echo ""
 echo -e "${YELLOW}--- 5. Running Acceptance Tests [Rules #1, #8] ---${NC}"
 cd ..
-dotnet test --filter "Category=RabbitMQ&Category=MutualTLS&Requires=Docker-mTLS" \
-    --logger "console;verbosity=normal" \
-    --no-build --no-restore || true
+for project in RMQ.Async RMQ.Sync; do
+    dotnet test --project "tests/Paramore.Brighter.$project.Tests" \
+        --treenode-filter "/*/*/*/*[(Category=RabbitMQ)&(Category=MutualTLS)&(Requires=Docker-mTLS)]" \
+        --output Detailed \
+        --no-build --no-restore || true
+done
 
 echo ""
 echo -e "${YELLOW}--- 6. Running Quorum + Observability Tests [Rules #8, #10, #11, #12] ---${NC}"
-dotnet test --filter "Category=Quorum&Category=MutualTLS&Category=Observability" \
-    --logger "console;verbosity=normal" \
-    --no-build --no-restore || true
+for project in RMQ.Async RMQ.Sync; do
+    dotnet test --project "tests/Paramore.Brighter.$project.Tests" \
+        --treenode-filter "/*/*/*/*[(Category=Quorum)&(Category=MutualTLS)&(Category=Observability)]" \
+        --output Detailed \
+        --no-build --no-restore || true
+done
 
 echo ""
 echo -e "${YELLOW}--- 7. Verification Summary ---${NC}"

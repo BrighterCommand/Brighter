@@ -12,7 +12,7 @@ Tests which talk to a Docker hosted Kafka instance assume the following:
 
 ## Running the confluent-based tests
 
-Tests which talk to a Confluent hosted Kafka instance have an attribute trait of "Confluent". They assume the following:
+Tests which talk to a Confluent hosted Kafka instance have a `Category` property of "Confluent". They assume the following:
 
 * You have set environment variables for the following:
   * CONFLUENT_BOOSTRAP_SERVER - the Kafka instance to connect to

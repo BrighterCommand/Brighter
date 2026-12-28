@@ -28,16 +28,15 @@ using System.Threading;
 using System.Threading.Tasks;
 using Paramore.Brighter.AWS.Tests.Helpers;
 using Paramore.Brighter.MessagingGateway.AWSSQS;
-using Xunit;
 
 namespace Paramore.Brighter.AWS.Tests.MessagingGateway;
 
-[Trait("Category", "AWS")]
+[Property("Category", "AWS")]
 public class AwsEmptyWireAttributeTests
 {
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
     public async Task When_an_empty_bag_string_targets_an_aws_attribute_should_identify_the_field_and_destination(bool useSns)
     {
         //Arrange
@@ -61,12 +60,12 @@ public class AwsEmptyWireAttributeTests
                     { WireMapping = mapping });
 
             //Act
-            var error = await Assert.ThrowsAsync<WireMappingException>(() => producer.SendAsync(message, timeout.Token));
+            var error = await Assert.That(() => producer.SendAsync(message, timeout.Token)).ThrowsExactly<WireMappingException>();
 
             //Assert
-            Assert.Contains("order-code", error.Message);
-            Assert.Contains("partner-id", error.Message);
-            Assert.Contains("empty", error.Message, StringComparison.OrdinalIgnoreCase);
+            await Assert.That(error.Message).Contains("order-code");
+            await Assert.That(error.Message).Contains("partner-id");
+            await Assert.That(error.Message).Contains("empty", StringComparison.OrdinalIgnoreCase);
         }
         finally
         {

@@ -5,7 +5,8 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
-using Xunit;
+using TUnit.Assertions;
+using TUnit.Core;
 
 namespace Paramore.Brighter.RMQ.Sync.Tests.MessagingGateway.NativeClassic.Proactor;
 
@@ -13,9 +14,9 @@ namespace Paramore.Brighter.RMQ.Sync.Tests.MessagingGateway.NativeClassic.Proact
 /// A message requeued with a delay is not redelivered before the delay and is after it. The
 /// before-delay receive is shorter than the delay but long enough to catch an immediate redelivery.
 /// </summary>
-[Trait("Category", "RMQNativeDelay")]
-[Collection("RMQNativeDelay")]
-public class WhenRequeuingAFailedMessageWithDelayShouldRedeliverAfterDelayAsync : IAsyncLifetime
+[Property("Category", "RMQNativeDelay")]
+[NotInParallel("RMQNativeDelay")]
+public class WhenRequeuingAFailedMessageWithDelayShouldRedeliverAfterDelayAsync
 {
     private readonly IAmAMessageGatewayProactorProvider _messageGatewayProvider;
     private readonly IAmAMessageBuilder _messageBuilder;
@@ -36,17 +37,20 @@ public class WhenRequeuingAFailedMessageWithDelayShouldRedeliverAfterDelayAsync 
         _messageAssertion = new RmqMessageAssertion();
     }
 
+    [Before(HookType.Test)]
     public Task InitializeAsync()
     {
         return Task.CompletedTask;
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         await _messageGatewayProvider.CleanUpAsync(_producer, _channel, _sentMessages);
     }
 
-    [Fact]
+    [Test]
+
     public async Task When_requeuing_a_failed_message_with_delay_should_redeliver_after_delay_async()
     {
         // Arrange
@@ -65,14 +69,14 @@ public class WhenRequeuingAFailedMessageWithDelayShouldRedeliverAfterDelayAsync 
 
         // Act
         var received = await _channel.ReceiveAsync(TimeSpan.FromMilliseconds(4000));
-        Assert.NotEqual(MessageType.MT_NONE, received.Header.MessageType);
+        await Assert.That(received.Header.MessageType).IsNotEqualTo(MessageType.MT_NONE);
 
         var requeued = await _channel.RequeueAsync(received, TimeSpan.FromSeconds(5));
-        Assert.True(requeued);
+        await Assert.That(requeued).IsTrue();
 
         // Assert
         var beforeDelay = await _channel.ReceiveAsync(TimeSpan.FromMilliseconds(2000));
-        Assert.Equal(MessageType.MT_NONE, beforeDelay.Header.MessageType);
+        await Assert.That(beforeDelay.Header.MessageType).IsEqualTo(MessageType.MT_NONE);
 
         // Assert
         var redelivered = await ConformancePolling.ReceiveUntilArrivedAsync(
@@ -80,17 +84,15 @@ public class WhenRequeuingAFailedMessageWithDelayShouldRedeliverAfterDelayAsync 
             ceiling: TimeSpan.FromSeconds(30),
             pauseAfterMiss: TimeSpan.Zero);
 
-        Assert.NotEqual(MessageType.MT_NONE, redelivered.Header.MessageType);
-        AssertIsRedeliveryOf(message, redelivered);
+        await Assert.That(redelivered.Header.MessageType).IsNotEqualTo(MessageType.MT_NONE);
+        await AssertIsRedeliveryOf(message, redelivered);
     }
 
     // HandledCount may rise on redelivery (ADR 0077, Conformance oracle change for the redelivery
     // arms), so it is normalised to let the shared assertion compare the rest of the header.
-    private void AssertIsRedeliveryOf(Message message, Message redelivered)
+    private async Task AssertIsRedeliveryOf(Message message, Message redelivered)
     {
-        Assert.True(redelivered.Header.HandledCount >= message.Header.HandledCount,
-            $"Redelivered HandledCount {redelivered.Header.HandledCount} must be >= sent {message.Header.HandledCount} (R-1)");
+        await Assert.That(redelivered.Header.HandledCount >= message.Header.HandledCount).IsTrue().Because($"Redelivered HandledCount {redelivered.Header.HandledCount} must be >= sent {message.Header.HandledCount} (R-1)");
         redelivered.Header.HandledCount = message.Header.HandledCount;
-        _messageAssertion.Assert(message, redelivered);
-    }
-}
+        await _messageAssertion.AssertAsync(message, redelivered);
+    }}

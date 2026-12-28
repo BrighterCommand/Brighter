@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Transactions;
@@ -6,13 +6,13 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class RetriedSendFailureNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_send_fails_after_three_retries_should_notify_once_with_the_last_exception()
     {
         //Arrange
@@ -33,7 +33,7 @@ public class RetriedSendFailureNotificationTests
         var subscriber = new RecordingSubscriber(notifications.LookupBy(orders));
         using var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),
@@ -53,8 +53,8 @@ public class RetriedSendFailureNotificationTests
         notifications.Dispose();
 
         //Assert
-        Assert.Equal(4, producer.SendCount);
-        var notification = Assert.Single(await subscriber.ReceivedWhenClosedAsync());
-        Assert.Same(lastFailure, notification.Exception);
+        await Assert.That(producer.SendCount).IsEqualTo(4);
+        var notification = await Assert.That(await subscriber.ReceivedWhenClosedAsync()).HasSingleItem();
+        await Assert.That(notification.Exception).IsSameReferenceAs(lastFailure);
     }
 }

@@ -67,7 +67,7 @@ back down the moment the work produces a test you would not have approved.
 
 **`/tdd:test-first` itself is always gated.** It does not read the gear file — a standalone invocation
 must never inherit a mode it did not ask for from whichever spec happens to be current. The gear is
-resolved by `/spec:implement` and `/spec:ralph-implement`, which pass the result into this workflow
+resolved by `/spec:implement`, which passes the result into this workflow
 explicitly. `/bugfix:test` is always gated too.
 
 Shift the gear with [`/spec:gear`](../spec/gear.md). It writes `specs/{spec}/.current-gear` —
@@ -95,9 +95,8 @@ The `/tdd:test-first` command can be used standalone or as part of the [specific
 
 - **Standalone**: Use anytime you want to add behavior with TDD. **Always gated.**
 - **With /spec:implement**: The spec implement command uses the same TDD workflow, in whichever gear
-  the spec is currently in
-- **With /spec:ralph-implement**: The same workflow again, run unattended in a loop over the same
-  `tasks.md`, always `review-after`
+  each task resolves to — gated inline in `review-before`, unattended through a sub-agent in
+  `review-after`
 
 ## Example Session
 

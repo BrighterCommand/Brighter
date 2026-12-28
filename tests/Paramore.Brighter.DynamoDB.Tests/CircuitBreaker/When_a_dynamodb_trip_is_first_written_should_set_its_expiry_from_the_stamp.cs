@@ -25,20 +25,21 @@ THE SOFTWARE. */
 using System;
 using System.Threading.Tasks;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.DynamoDB.Tests.CircuitBreaker;
 
-[Trait("Category", "DynamoDB")]
-public class DynamoDbTripFirstWrittenExpiryTests : IAsyncLifetime
+[Property("Category", "DynamoDB")]
+public class DynamoDbTripFirstWrittenExpiryTests
 {
     private readonly DynamoDbTrippedTopicStoreProvider _provider = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_a_dynamodb_trip_is_first_written_should_set_its_expiry_from_the_stamp()
     {
         // Arrange
@@ -52,6 +53,6 @@ public class DynamoDbTripFirstWrittenExpiryTests : IAsyncLifetime
 
         // Assert
         var expectedUnixSeconds = wholeSecond.AddDays(7).ToUnixTimeSeconds() + 1;
-        Assert.Equal(expectedUnixSeconds, await _provider.ReadExpiresAtAsync("orders"));
+        await Assert.That(await _provider.ReadExpiresAtAsync("orders")).IsEqualTo(expectedUnixSeconds);
     }
 }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Transactions;
@@ -6,13 +6,13 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class AsyncSendFailureRoutingTests
 {
-    [Fact]
+    [Test]
     public async Task When_an_async_send_fails_on_one_of_two_publications_should_notify_only_on_that_publications_channel()
     {
         //Arrange
@@ -30,7 +30,7 @@ public class AsyncSendFailureRoutingTests
         var invoicesSubscriber = new RecordingSubscriber(notifications.LookupBy(invoices));
         using var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),
@@ -50,9 +50,9 @@ public class AsyncSendFailureRoutingTests
         notifications.Dispose();
 
         //Assert
-        Assert.Empty(await ordersSubscriber.ReceivedWhenClosedAsync());
-        var notification = Assert.Single(await invoicesSubscriber.ReceivedWhenClosedAsync());
-        Assert.Equal(invoices, notification.Topic);
-        Assert.Same(failure, notification.Exception);
+        await Assert.That(await ordersSubscriber.ReceivedWhenClosedAsync()).IsEmpty();
+        var notification = await Assert.That(await invoicesSubscriber.ReceivedWhenClosedAsync()).HasSingleItem();
+        await Assert.That(notification.Topic).IsEqualTo(invoices);
+        await Assert.That(notification.Exception).IsSameReferenceAs(failure);
     }
 }

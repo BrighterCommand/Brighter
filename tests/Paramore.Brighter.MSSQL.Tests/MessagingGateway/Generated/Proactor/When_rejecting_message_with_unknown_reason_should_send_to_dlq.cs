@@ -5,7 +5,8 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
-using Xunit;
+using TUnit.Core;
+using TUnit.Assertions;
 
 namespace Paramore.Brighter.MSSQL.Tests.MessagingGateway.Proactor;
 
@@ -13,9 +14,9 @@ namespace Paramore.Brighter.MSSQL.Tests.MessagingGateway.Proactor;
 /// A rejection with an unrecognised reason goes to the dead-letter queue and not the invalid-message
 /// channel; the absence is checked with one bounded receive, since a poll could only wait out its ceiling.
 /// </summary>
-[Trait("Category", "MSSQL")]
-[Collection("MSSQLMessagingGateway")]
-public class WhenRejectingMessageWithUnknownReasonShouldSendToDlqAsync : IAsyncLifetime
+[Property("Category", "MSSQL")]
+[NotInParallel("MSSQLMessagingGateway")]
+public class WhenRejectingMessageWithUnknownReasonShouldSendToDlqAsync
 {
     private readonly IAmAMessageGatewayProactorProvider _messageGatewayProvider;
     private readonly IAmAMessageBuilder _messageBuilder;
@@ -34,17 +35,20 @@ public class WhenRejectingMessageWithUnknownReasonShouldSendToDlqAsync : IAsyncL
         _messageBuilder = new DefaultMessageBuilder();
     }
 
+    [Before(HookType.Test)]
     public Task InitializeAsync()
     {
         return Task.CompletedTask;
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         await _messageGatewayProvider.CleanUpAsync(_producer, _channel, _sentMessages);
     }
 
-    [Fact]
+    [Test]
+
     public async Task When_rejecting_message_with_unknown_reason_should_send_to_dlq_async()
     {
         // Arrange
@@ -65,12 +69,12 @@ public class WhenRejectingMessageWithUnknownReasonShouldSendToDlqAsync : IAsyncL
 
         // Act
         var received = await _channel.ReceiveAsync(TimeSpan.FromMilliseconds(300));
-        Assert.NotEqual(MessageType.MT_NONE, received.Header.MessageType);
+        await Assert.That(received.Header.MessageType).IsNotEqualTo(MessageType.MT_NONE);
 
         var rejected = await _channel.RejectAsync(received, new MessageRejectionReason(RejectionReason.None, "Test unknown rejection reason"));
 
         // Assert
-        Assert.True(rejected, "RejectAsync should return true when the message was routed");
+        await Assert.That(rejected).IsTrue().Because("RejectAsync should return true when the message was routed");
 
         // Assert
         var dlqMessage = await ConformancePolling.ReceiveUntilArrivedAsync(
@@ -78,20 +82,19 @@ public class WhenRejectingMessageWithUnknownReasonShouldSendToDlqAsync : IAsyncL
             ceiling: TimeSpan.FromSeconds(60),
             pauseAfterMiss: TimeSpan.FromMilliseconds(500));
 
-        Assert.NotEqual(MessageType.MT_NONE, dlqMessage.Header.MessageType);
-        Assert.Equal(message.Body.Value, dlqMessage.Body.Value);
+        await Assert.That(dlqMessage.Header.MessageType).IsNotEqualTo(MessageType.MT_NONE);
+        await Assert.That(dlqMessage.Body.Value).IsEqualTo(message.Body.Value);
 
         var keys = _messageGatewayProvider.RejectionMetadataKeys;
         if (keys.StampsRejectionMetadata)
         {
-            Assert.True(dlqMessage.Header.Bag.ContainsKey(keys.RejectionReason));
-            Assert.Equal(RejectionReason.None.ToString(), dlqMessage.Header.Bag[keys.RejectionReason].ToString());
-            Assert.True(dlqMessage.Header.Bag.ContainsKey(keys.OriginalTopic));
-            Assert.Equal(_publication.Topic!.Value, dlqMessage.Header.Bag[keys.OriginalTopic].ToString());
+            await Assert.That(dlqMessage.Header.Bag.ContainsKey(keys.RejectionReason)).IsTrue();
+            await Assert.That(dlqMessage.Header.Bag[keys.RejectionReason].ToString()).IsEqualTo(RejectionReason.None.ToString());
+            await Assert.That(dlqMessage.Header.Bag.ContainsKey(keys.OriginalTopic)).IsTrue();
+            await Assert.That(dlqMessage.Header.Bag[keys.OriginalTopic].ToString()).IsEqualTo(_publication.Topic!.Value);
         }
 
         // Assert
         var invalidMessage = await _messageGatewayProvider.GetMessageFromInvalidChannelAsync(_subscription);
-        Assert.Equal(MessageType.MT_NONE, invalidMessage.Header.MessageType);
-    }
-}
+        await Assert.That(invalidMessage.Header.MessageType).IsEqualTo(MessageType.MT_NONE);
+    }}

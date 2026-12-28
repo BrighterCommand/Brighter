@@ -33,10 +33,11 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Observability;
 using Paramore.Brighter.Outbox.Hosting;
 using Paramore.Brighter.Outbox.Hosting.HealthChecks;
-using Xunit;
-
+using System.Threading.Tasks;
 namespace Paramore.Brighter.Core.Tests.Sweeping;
 
+// Keep other meter listeners out of the allocation measurement.
+[NotInParallel]
 public class ReadCostAfterManySweepsTests
 {
     private const int FEW_SWEEPS = 10;
@@ -45,8 +46,8 @@ public class ReadCostAfterManySweepsTests
     private const int WARM_UP_READS = 1_000;
     private const int SAMPLES = 5;
 
-    [Fact]
-    public void When_the_sweeper_state_is_read_after_many_sweeps_should_allocate_the_same_per_read()
+    [Test]
+    public async Task When_the_sweeper_state_is_read_after_many_sweeps_should_allocate_the_same_per_read()
     {
         //Arrange
         var afterFew = StateAfter(FEW_SWEEPS);
@@ -62,9 +63,9 @@ public class ReadCostAfterManySweepsTests
         var check = MeasureReadCosts(() => RunCheck(checkAfterFew), () => RunCheck(checkAfterMany));
 
         //Assert
-        Assert.True(gaugeAfterFew.Observed > 0 && gaugeAfterMany.Observed > 0, "The gauges reported nothing");
-        Assert.Equal(gauge.AfterFew, gauge.AfterMany);
-        Assert.Equal(check.AfterFew, check.AfterMany);
+        await Assert.That(gaugeAfterFew.Observed > 0 && gaugeAfterMany.Observed > 0).IsTrue().Because("The gauges reported nothing");
+        await Assert.That(gauge.AfterMany).IsEqualTo(gauge.AfterFew);
+        await Assert.That(check.AfterMany).IsEqualTo(check.AfterFew);
     }
 
     private static OutboxSweeperState StateAfter(int sweeps)

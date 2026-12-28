@@ -4,13 +4,12 @@
 
 using System.Threading.Tasks;
 using Paramore.Brighter.Base.Test.Requests;
-using Xunit;
 
 namespace Paramore.Brighter.MySQL.Tests.Inbox.Text.Async;
 
-[Trait("Category", "MySQL")]
-[Collection("MySqlTextInbox")]
-public class WhenCheckingIfANonExistentCommandExistsItShouldReturnFalse : IAsyncLifetime
+[Property("Category", "MySQL")]
+[NotInParallel("MySqlTextInbox")]
+public class WhenCheckingIfANonExistentCommandExistsItShouldReturnFalse
 {
     private readonly IAmAnInboxProviderAsync _inboxProvider;
 
@@ -19,7 +18,7 @@ public class WhenCheckingIfANonExistentCommandExistsItShouldReturnFalse : IAsync
         _inboxProvider = new MySqlTextInboxProvider();
     }
 
-    [Fact]
+    [Test]
     public async Task When_Checking_If_A_Non_Existent_Command_Exists_It_Should_Return_False_Async()
     {
         // Arrange
@@ -29,14 +28,16 @@ public class WhenCheckingIfANonExistentCommandExistsItShouldReturnFalse : IAsync
         var exists = await inbox.ExistsAsync<MyCommand>(Uuid.NewAsString(), Uuid.NewAsString(), null);
 
         // Assert
-        Assert.False(exists, "A command should not exist");
+        await Assert.That(exists).IsFalse().Because("A command should not exist");
     }
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync()
     {
         await _inboxProvider.CreateStoreAsync();
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         await _inboxProvider.DeleteStoreAsync();

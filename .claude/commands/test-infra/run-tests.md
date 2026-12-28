@@ -61,7 +61,7 @@ Wait for services to be healthy before running tests:
 ## Step 4: Run Tests (unless `--infra-only`)
 
 ```bash
-dotnet test tests/<TestProject>/ -v quiet
+dotnet test --project tests/<TestProject>/ -v quiet
 ```
 
 Report results with pass/fail counts per target framework.

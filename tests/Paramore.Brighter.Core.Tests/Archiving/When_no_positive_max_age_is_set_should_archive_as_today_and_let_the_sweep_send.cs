@@ -8,16 +8,15 @@ using Paramore.Brighter.Core.Tests.Observability.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class NoPositiveMaxAgeArchiveTests
 {
-    [Theory]
-    [InlineData(null)]
-    [InlineData(0)]
-    [InlineData(-1)]
+    [Test]
+    [Arguments(null)]
+    [Arguments(0)]
+    [Arguments(-1)]
     public async Task When_no_positive_max_age_is_set_should_archive_as_today_and_let_the_sweep_send(int? maxAgeMinutes)
     {
         //Arrange
@@ -28,11 +27,11 @@ public class NoPositiveMaxAgeArchiveTests
         var run = await RunAsync(maxAge);
 
         //Assert
-        Assert.Equal(new Id("m1"), run.Outbox.Get(new Id("m1"), new RequestContext()).Id);
-        Assert.Equal(asToday.Outbox.OutstandingMessagesAsyncCount, run.Outbox.OutstandingMessagesAsyncCount);
-        Assert.Equal(asToday.Outbox.MarkDispatchedAsyncCount, run.Outbox.MarkDispatchedAsyncCount);
-        Assert.Equal(new Id("m1"), Assert.Single(run.Sent).Id);
-        Assert.Empty(run.Received);
+        await Assert.That(run.Outbox.Get(new Id("m1"), new RequestContext()).Id).IsEqualTo(new Id("m1"));
+        await Assert.That(run.Outbox.OutstandingMessagesAsyncCount).IsEqualTo(asToday.Outbox.OutstandingMessagesAsyncCount);
+        await Assert.That(run.Outbox.MarkDispatchedAsyncCount).IsEqualTo(asToday.Outbox.MarkDispatchedAsyncCount);
+        await Assert.That((await Assert.That(run.Sent).HasSingleItem()).Id).IsEqualTo(new Id("m1"));
+        await Assert.That(run.Received).IsEmpty();
     }
 
     private static async Task<Run> RunAsync(TimeSpan? maxAge, bool archiverSeesPublications = true)

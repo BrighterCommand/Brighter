@@ -29,7 +29,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -63,7 +63,7 @@ public class ReadSucceedsWithUnsharedTripsTests
             await Task.Delay(5);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_read_succeeds_after_a_write_failure_should_write_the_unshared_trip_without_the_read_awaiting_it()
     {
         // Arrange
@@ -83,14 +83,14 @@ public class ReadSucceedsWithUnsharedTripsTests
         await recorded.WriteCompleted.WaitAsync(s_patience);
 
         // Assert
-        Assert.Empty(sharedWhileHeld);
-        Assert.Equal(["orders"], await TopicsSharedAsync());
-        Assert.Single(recorded.WrittenTrips);
+        await Assert.That(sharedWhileHeld).IsEmpty();
+        await Assert.That(await TopicsSharedAsync()).IsEquivalentTo(["orders"], CollectionOrdering.Matching);
+        await Assert.That(recorded.WrittenTrips).HasSingleItem();
         var other = new DistributedOutboxCircuitBreaker(_shared, s_options, timeProvider: _clock);
-        Assert.Equal([_orders], await other.ReadTrippedTopicsAsync());
+        await Assert.That(await other.ReadTrippedTopicsAsync()).IsEquivalentTo([_orders], CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_request_only_instance_trips_another_topic_should_write_the_unshared_trip_with_it()
     {
         // Arrange
@@ -105,12 +105,12 @@ public class ReadSucceedsWithUnsharedTripsTests
         await WaitForSharedTopicsAsync(2);
 
         // Assert
-        Assert.Equal(["orders", "payments"], await TopicsSharedAsync());
+        await Assert.That(await TopicsSharedAsync()).IsEquivalentTo(["orders", "payments"], CollectionOrdering.Matching);
         await WaitUntilAsync(() => !breaker.StoreStatus.IsUsingFallback);
-        Assert.False(breaker.StoreStatus.IsUsingFallback);
+        await Assert.That(breaker.StoreStatus.IsUsingFallback).IsFalse();
     }
 
-    [Fact]
+    [Test]
     public async Task When_reads_succeed_while_a_recovery_write_is_running_should_run_only_one_recovery_write()
     {
         // Arrange
@@ -132,7 +132,7 @@ public class ReadSucceedsWithUnsharedTripsTests
         await recorded.WriteCompleted.WaitAsync(s_patience);
 
         // Assert
-        Assert.False(secondStarted);
-        Assert.Single(recorded.WrittenTrips);
+        await Assert.That(secondStarted).IsFalse();
+        await Assert.That(recorded.WrittenTrips).HasSingleItem();
     }
 }
