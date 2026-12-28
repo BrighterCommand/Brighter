@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using Xunit;
 using static Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates.CanonicalTemplateSetup;
 using static Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates.GeneratedPollLoops;
 
@@ -40,9 +39,9 @@ public class WhenGeneratingNoChannelsRejectShouldEmitAckAndContinueBothVariants 
         _logger = factory.CreateLogger<Generators.MessagingGatewayGenerator>();
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_no_channels_reject_file_should_exist_with_correct_name(string variant)
     {
         // Arrange
@@ -55,13 +54,12 @@ public class WhenGeneratingNoChannelsRejectShouldEmitAckAndContinueBothVariants 
 
         // Assert
         var path = OutputPath(_testDirectory, variant, TEMPLATE_NAME);
-        Assert.True(File.Exists(path),
-            $"{variant} canonical no-channels file not found at {path}");
+        await Assert.That(File.Exists(path)).IsTrue().Because($"{variant} canonical no-channels file not found at {path}");
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_no_channels_reject_should_create_subscription_with_neither_routing_key(
         string variant)
     {
@@ -75,13 +73,13 @@ public class WhenGeneratingNoChannelsRejectShouldEmitAckAndContinueBothVariants 
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
-        Assert.DoesNotContain("deadLetterRoutingKey:", content);
-        Assert.DoesNotContain("invalidMessageRoutingKey:", content);
+        await Assert.That(content).DoesNotContain("deadLetterRoutingKey:");
+        await Assert.That(content).DoesNotContain("invalidMessageRoutingKey:");
     }
 
-    [Theory]
-    [InlineData(REACTOR, "Reject(")]
-    [InlineData(PROACTOR, "RejectAsync(")]
+    [Test]
+    [Arguments(REACTOR, "Reject(")]
+    [Arguments(PROACTOR, "RejectAsync(")]
     public async Task When_generating_no_channels_reject_should_reject_with_delivery_error_and_assert_true(
         string variant, string rejectCall)
     {
@@ -95,14 +93,14 @@ public class WhenGeneratingNoChannelsRejectShouldEmitAckAndContinueBothVariants 
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
-        Assert.Contains(rejectCall, content);
-        Assert.Contains("DeliveryError", content);
-        Assert.Contains("Assert.True(rejected", content);
+        await Assert.That(content).Contains(rejectCall);
+        await Assert.That(content).Contains("DeliveryError");
+        await Assert.That(content).Contains("Assert.That(rejected");
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_no_channels_reject_should_poll_for_the_following_message_inside_a_bounded_retry_loop(
         string variant)
     {
@@ -117,13 +115,14 @@ public class WhenGeneratingNoChannelsRejectShouldEmitAckAndContinueBothVariants 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
         var pollLoops = GeneratedPollLoops.In(content);
-        Assert.NotEmpty(pollLoops);
-        Assert.All(pollLoops, loop => Assert.Equal(ChannelArrival, loop));
+        await Assert.That(pollLoops).IsNotEmpty();
+        foreach (var loop in pollLoops)
+            await Assert.That(loop).IsEqualTo(ChannelArrival);
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_no_channels_reject_should_tell_the_following_message_from_the_rejected_one(
         string variant)
     {
@@ -138,16 +137,17 @@ public class WhenGeneratingNoChannelsRejectShouldEmitAckAndContinueBothVariants 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
         var sent = GeneratedSentMessages.In(content);
-        Assert.Equal(DISTINCTLY_BUILT_MESSAGES, sent.Count);
-        Assert.All(sent, message => Assert.Equal(new SentMessage(message.Name, HasOwnId: true, HasOwnBody: true), message));
+        await Assert.That(sent.Count).IsEqualTo(DISTINCTLY_BUILT_MESSAGES);
+        foreach (var message in sent)
+            await Assert.That(message).IsEqualTo(new SentMessage(message.Name, HasOwnId: true, HasOwnBody: true));
 
-        Assert.Contains("_messageAssertion.Assert(theOtherMessage, receivedOther)", content);
-        Assert.Contains("Assert.NotEqual(rejectedMessage.Header.MessageId, receivedOther.Header.MessageId)", content);
+        await Assert.That(content).Contains("_messageAssertion.AssertAsync(theOtherMessage, receivedOther)");
+        await Assert.That(content).Contains("Assert.That(receivedOther.Header.MessageId).IsNotEqualTo(rejectedMessage.Header.MessageId)");
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_ledger_is_pass_should_emit_fact_without_skip(string variant)
     {
         // Arrange
@@ -160,11 +160,11 @@ public class WhenGeneratingNoChannelsRejectShouldEmitAckAndContinueBothVariants 
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
-        Assert.Contains("[Fact]", content);
-        Assert.DoesNotContain("Skip =", content);
+        await Assert.That(content).Contains("[Test]");
+        await Assert.That(content).DoesNotContain("[Skip(");
     }
 
-    [Fact]
+    [Test]
     public async Task When_ledger_is_deferred_reactor_should_emit_skip_on_fact()
     {
         // Arrange
@@ -181,7 +181,7 @@ public class WhenGeneratingNoChannelsRejectShouldEmitAckAndContinueBothVariants 
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, REACTOR, TEMPLATE_NAME));
-        Assert.Contains("Skip = \"Deferred: #9999", content);
+        await Assert.That(content).Contains("Skip(\"Deferred: #9999");
     }
 
     public void Dispose()

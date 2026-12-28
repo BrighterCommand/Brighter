@@ -30,7 +30,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Paramore.Brighter.Test.Generator.Configuration;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Test.Generator.Tests.InboxGenerator;
 
@@ -48,7 +48,7 @@ public class SingleInboxSuiteGenerationTests : IDisposable
         _logger = factory.CreateLogger<Generators.InboxGenerator>();
     }
 
-    [Fact]
+    [Test]
     public async Task When_generating_with_single_inbox_should_emit_sync_and_async_suites()
     {
         // Arrange
@@ -76,24 +76,15 @@ public class SingleInboxSuiteGenerationTests : IDisposable
         // Assert
         var generated = Path.Combine(_testDirectory, "Inbox", "DynamoDB", "Generated");
 
-        Assert.True(
-            File.Exists(Path.Combine(generated, "Sync", "IAmAnInboxProviderSync.cs")),
-            "a singular Inbox should generate the Sync suite"
-        );
-        Assert.True(
-            File.Exists(
+        await Assert.That(File.Exists(Path.Combine(generated, "Sync", "IAmAnInboxProviderSync.cs"))).IsTrue().Because("a singular Inbox should generate the Sync suite");
+        await Assert.That(File.Exists(
                 Path.Combine(
                     generated,
                     "Sync",
                     "When_Adding_A_Command_To_The_Inbox_It_Can_Be_Retrieved.cs"
                 )
-            ),
-            "the generated Sync suite should include the inbox conformance tests"
-        );
-        Assert.True(
-            File.Exists(Path.Combine(generated, "Async", "IAmAnInboxProviderAsync.cs")),
-            "a singular Inbox should still generate the Async suite"
-        );
+            )).IsTrue().Because("the generated Sync suite should include the inbox conformance tests");
+        await Assert.That(File.Exists(Path.Combine(generated, "Async", "IAmAnInboxProviderAsync.cs"))).IsTrue().Because("a singular Inbox should still generate the Async suite");
 
         string[] syncCausationTests =
         [
@@ -104,10 +95,7 @@ public class SingleInboxSuiteGenerationTests : IDisposable
 
         foreach (var testFile in syncCausationTests)
         {
-            Assert.True(
-                File.Exists(Path.Combine(generated, "Sync", testFile)),
-                $"the Sync suite should include {testFile}"
-            );
+            await Assert.That(File.Exists(Path.Combine(generated, "Sync", testFile))).IsTrue().Because($"the Sync suite should include {testFile}");
         }
 
         string[] asyncCausationTests =
@@ -119,14 +107,11 @@ public class SingleInboxSuiteGenerationTests : IDisposable
 
         foreach (var testFile in asyncCausationTests)
         {
-            Assert.True(
-                File.Exists(Path.Combine(generated, "Async", testFile)),
-                $"the Async suite should include {testFile}"
-            );
+            await Assert.That(File.Exists(Path.Combine(generated, "Async", testFile))).IsTrue().Because($"the Async suite should include {testFile}");
         }
     }
 
-    [Fact]
+    [Test]
     public async Task When_generating_with_sync_provider_only_should_not_emit_async_suite()
     {
         // Arrange — the Async suite is conditional on InboxProviderAsync being set, so a sync-only
@@ -150,17 +135,11 @@ public class SingleInboxSuiteGenerationTests : IDisposable
         // Assert
         var generated = Path.Combine(_testDirectory, "Inbox", "DynamoDB", "Generated");
 
-        Assert.True(
-            File.Exists(Path.Combine(generated, "Sync", "IAmAnInboxProviderSync.cs")),
-            "a sync-only Inbox should still generate the Sync suite"
-        );
-        Assert.False(
-            Directory.Exists(Path.Combine(generated, "Async")),
-            "a sync-only Inbox should not generate the Async suite"
-        );
+        await Assert.That(File.Exists(Path.Combine(generated, "Sync", "IAmAnInboxProviderSync.cs"))).IsTrue().Because("a sync-only Inbox should still generate the Sync suite");
+        await Assert.That(Directory.Exists(Path.Combine(generated, "Async"))).IsFalse().Because("a sync-only Inbox should not generate the Async suite");
     }
 
-    [Fact]
+    [Test]
     public async Task When_planning_an_inbox_should_match_what_generation_writes()
     {
         // Arrange — Plan exists so the generated-tree audit can ask the generator what it owns;
@@ -192,8 +171,8 @@ public class SingleInboxSuiteGenerationTests : IDisposable
             .Select(Path.GetFullPath)
             .ToArray();
         // Assert — and non-vacuously: a plan of nothing would satisfy equality trivially
-        Assert.NotEmpty(planned);
-        Assert.Equal(planned.OrderBy(path => path), onDisk.OrderBy(path => path));
+        await Assert.That(planned).IsNotEmpty();
+        await Assert.That(onDisk.OrderBy(path => path)).IsEquivalentTo(planned.OrderBy(path => path), CollectionOrdering.Matching);
     }
 
     public void Dispose()

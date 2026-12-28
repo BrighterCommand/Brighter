@@ -31,23 +31,24 @@ using Google.Protobuf.WellKnownTypes;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Gcp.Tests.TestDoubles;
 using Value = Google.Cloud.Firestore.V1.Value;
-using Xunit;
 
 namespace Paramore.Brighter.Gcp.Tests.Firestore.CircuitBreaker;
 
-[Trait("Category", "Firestore")]
-public class FirestorePurgeTests : IAsyncLifetime
+[Property("Category", "Firestore")]
+public class FirestorePurgeTests
 {
     private static readonly DateTimeOffset s_midday = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan s_tripLength = TimeSpan.FromSeconds(50);
 
     private readonly FirestoreTrippedTopicStoreProvider _provider = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_the_firestore_purge_runs_should_delete_only_marked_rows_older_than_the_cutoff()
     {
         // Arrange
@@ -72,14 +73,14 @@ public class FirestorePurgeTests : IAsyncLifetime
         var remaining = await _provider.ListDocumentNamesAsync();
 
         // Assert
-        Assert.DoesNotContain(remaining, name => name.EndsWith(_provider.DocumentIdOf(endedLongAgo)));
-        Assert.DoesNotContain(remaining, name => name.EndsWith(_provider.DocumentIdOf(alsoEndedLongAgo)));
-        Assert.Contains(remaining, name => name.EndsWith(_provider.DocumentIdOf(endedRecently)));
-        Assert.Contains(remaining, name => name.EndsWith(_provider.DocumentIdOf(neverEnded)));
-        Assert.Equal(2, remaining.Count);
+        await Assert.That(remaining).DoesNotContain(name => name.EndsWith(_provider.DocumentIdOf(endedLongAgo)));
+        await Assert.That(remaining).DoesNotContain(name => name.EndsWith(_provider.DocumentIdOf(alsoEndedLongAgo)));
+        await Assert.That(remaining).Contains(name => name.EndsWith(_provider.DocumentIdOf(endedRecently)));
+        await Assert.That(remaining).Contains(name => name.EndsWith(_provider.DocumentIdOf(neverEnded)));
+        await Assert.That(remaining.Count).IsEqualTo(2);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_firestore_row_is_revived_during_the_purge_should_keep_it()
     {
         // Arrange
@@ -99,9 +100,9 @@ public class FirestorePurgeTests : IAsyncLifetime
 
         // Assert
         var remaining = await _provider.ListDocumentNamesAsync();
-        Assert.Contains(remaining, name => name.EndsWith(_provider.DocumentIdOf(revived)));
+        await Assert.That(remaining).Contains(name => name.EndsWith(_provider.DocumentIdOf(revived)));
         var live = await store.ReadLiveAsync(new TripWindow(s_midday.AddHours(1), s_tripLength));
-        Assert.Equal(revived, Assert.Single(live).Topic);
+        await Assert.That((await Assert.That(live).HasSingleItem()).Topic).IsEqualTo(revived);
     }
 
     private static async Task PurgeEndedBeforeAsync(

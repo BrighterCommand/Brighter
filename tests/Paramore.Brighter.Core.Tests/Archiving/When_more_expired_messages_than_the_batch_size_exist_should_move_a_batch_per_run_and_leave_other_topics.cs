@@ -5,13 +5,13 @@ using System.Threading.Tasks;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverExpiredBatchTests
 {
-    [Fact]
+    [Test]
     public async Task When_more_expired_messages_than_the_batch_size_exist_should_move_a_batch_per_run_and_leave_other_topics()
     {
         //Arrange
@@ -64,13 +64,11 @@ public class ArchiverExpiredBatchTests
         await archiver.ArchiveAsync(TimeSpan.FromMinutes(15), context);
 
         //Assert
-        Assert.Equal(10, movedByFirstRun.Count(message => message.Header.Bag.ContainsKey(Message.ExpiredAtHeaderName)));
-        Assert.Equal(13, movedByFirstRun.Length);
-        Assert.DoesNotContain(movedByFirstRun, message => message.Header.Topic == audit);
-        Assert.Equal(
-            expiredIds.Concat(["d1", "d2", "d3"]).Order(StringComparer.Ordinal),
-            archiveProvider.ArchivedMessages.Keys.Order(StringComparer.Ordinal));
-        Assert.Equal(50, outbox.EntryCount);
+        await Assert.That(movedByFirstRun.Count(message => message.Header.Bag.ContainsKey(Message.ExpiredAtHeaderName))).IsEqualTo(10);
+        await Assert.That(movedByFirstRun.Length).IsEqualTo(13);
+        await Assert.That(movedByFirstRun).DoesNotContain(message => message.Header.Topic == audit);
+        await Assert.That(archiveProvider.ArchivedMessages.Keys.Order(StringComparer.Ordinal)).IsEquivalentTo(expiredIds.Concat(["d1", "d2", "d3"]).Order(StringComparer.Ordinal), CollectionOrdering.Matching);
+        await Assert.That(outbox.EntryCount).IsEqualTo(50);
     }
 
     private static DateTimeOffset At(int hour, int minute) => new(2026, 12, 4, hour, minute, 0, TimeSpan.Zero);

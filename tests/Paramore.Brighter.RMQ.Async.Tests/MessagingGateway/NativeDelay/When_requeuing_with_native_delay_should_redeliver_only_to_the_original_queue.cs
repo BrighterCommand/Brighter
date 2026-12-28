@@ -39,13 +39,12 @@ using Polly.Registry;
 using RabbitMQ.Client;
 using Paramore.Brighter.RMQ.Async.Tests.TestDoubles;
 using DeferredPump = Paramore.Brighter.RMQ.Async.Tests.MessagingGateway.NativeQuorum.ConformanceDeferredPump;
-using Xunit;
 
 namespace Paramore.Brighter.RMQ.Async.Tests.MessagingGateway.NativeDelay;
 
-[Trait("Category", "RMQNativeDelay")]
-[Collection("RMQNativeDelay")]
-public class RmqNativeDelayTests : IAsyncLifetime
+[Property("Category", "RMQNativeDelay")]
+[NotInParallel("RMQNativeDelay")]
+public class RmqNativeDelayTests
 {
     private static readonly Uri s_brokerUri = new(
         Environment.GetEnvironmentVariable("RMQ_NATIVE_DELAY_URI") ?? "amqp://guest:guest@localhost:5673/%2f");
@@ -56,14 +55,15 @@ public class RmqNativeDelayTests : IAsyncLifetime
     private readonly RoutingKey _topic = new("native.delay.original");
     private IConnection _broker = null!;
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync()
     {
         _broker = await new ConnectionFactory { Uri = s_brokerUri }.CreateConnectionAsync();
     }
 
-    [Theory]
-    [InlineData("cloudEvents:source", "cloudEvents:id")]
-    [InlineData("cloudEvents_source", "cloudEvents_id")]
+    [Test]
+    [Arguments("cloudEvents:source", "cloudEvents:id")]
+    [Arguments("cloudEvents_source", "cloudEvents_id")]
     public async Task When_sources_share_an_event_id_should_retry_each_payload(string sourceHeader, string idHeader)
     {
         //Arrange
@@ -84,9 +84,9 @@ public class RmqNativeDelayTests : IAsyncLifetime
         {
             foreach (var tenant in new[] { "A", "B" })
             {
-                var received = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5)));
-                Assert.Equal("urn:tenant:" + tenant, received.Header.Source.ToString());
-                Assert.True(await consumer.RequeueAsync(received, TimeSpan.Zero));
+                var received = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5))).HasSingleItem();
+                await Assert.That(received.Header.Source.ToString()).IsEqualTo("urn:tenant:" + tenant);
+                await Assert.That(await consumer.RequeueAsync(received, TimeSpan.Zero)).IsTrue();
             }
         }
 
@@ -96,21 +96,21 @@ public class RmqNativeDelayTests : IAsyncLifetime
         foreach (var tenant in new[] { "A", "B" })
         {
             var retry = await admin.BasicGetAsync(_queueName.Value, autoAck: true);
-            Assert.NotNull(retry);
-            Assert.Equal(tenant, Encoding.UTF8.GetString(retry.Body.ToArray()));
-            Assert.True(retryIds.Add(retry.BasicProperties.MessageId!));
+            await Assert.That(retry).IsNotNull();
+            await Assert.That(Encoding.UTF8.GetString(retry.Body.ToArray())).IsEqualTo(tenant);
+            await Assert.That(retryIds.Add(retry.BasicProperties.MessageId!)).IsTrue();
             foreach (var key in new[] { "cloudEvents:source", "cloudEvents_source" })
-                Assert.Equal("urn:tenant:" + tenant, Encoding.UTF8.GetString((byte[])retry.BasicProperties.Headers![key]!));
+                await Assert.That(Encoding.UTF8.GetString((byte[])retry.BasicProperties.Headers![key]!)).IsEqualTo("urn:tenant:" + tenant);
         }
     }
 
-    [Theory]
-    [InlineData(false, null, null, null)]
-    [InlineData(false, null, null, "gzip")]
-    [InlineData(true, null, null, null)]
-    [InlineData(true, "invoice.created", "brighter-correlation", "gzip")]
-    [InlineData(false, "invoice.created", null, "gzip", 1)]
-    [InlineData(true, "invoice.created", null, "gzip", 1)]
+    [Test]
+    [Arguments(false, null, null, null)]
+    [Arguments(false, null, null, "gzip")]
+    [Arguments(true, null, null, null)]
+    [Arguments(true, "invoice.created", "brighter-correlation", "gzip")]
+    [Arguments(false, "invoice.created", null, "gzip", 1)]
+    [Arguments(true, "invoice.created", null, "gzip", 1)]
     public async Task When_retrying_an_external_message_should_preserve_its_wire_metadata(
         bool useOutbox, string? amqpType, string? brighterCorrelation, string? contentEncoding, int delaySeconds = 0)
     {
@@ -151,38 +151,38 @@ public class RmqNativeDelayTests : IAsyncLifetime
         //Act
         await using (var consumer = new RmqMessageConsumer(connection, _queueName, _topic, isDurable: true, makeChannels: OnMissingChannel.Create))
         {
-            var received = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5)));
-            Assert.True(received.DeliveryTag > 0);
-            Assert.Equal(eventTime, received.Header.TimeStamp);
-            Assert.Equal(payload, received.Body.ToByteArray());
-            Assert.Equal("application/json", received.Body.ContentType?.MediaType);
-            Assert.Equal("invoice", received.Header.Bag["label"]);
-            Assert.Equal(brighterCorrelation ?? properties.CorrelationId, received.Header.CorrelationId?.Value);
-            Assert.True(await consumer.RequeueAsync(received, TimeSpan.FromSeconds(delaySeconds)));
-            var redelivered = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5)));
-            Assert.Equal(eventTime, redelivered.Header.TimeStamp);
+            var received = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5))).HasSingleItem();
+            await Assert.That(received.DeliveryTag > 0).IsTrue();
+            await Assert.That(received.Header.TimeStamp).IsEqualTo(eventTime);
+            await Assert.That(received.Body.ToByteArray()).IsEquivalentTo(payload, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+            await Assert.That(received.Body.ContentType?.MediaType).IsEqualTo("application/json");
+            await Assert.That(received.Header.Bag["label"]).IsEqualTo("invoice");
+            await Assert.That(received.Header.CorrelationId?.Value).IsEqualTo(brighterCorrelation ?? properties.CorrelationId);
+            await Assert.That(await consumer.RequeueAsync(received, TimeSpan.FromSeconds(delaySeconds))).IsTrue();
+            var redelivered = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5))).HasSingleItem();
+            await Assert.That(redelivered.Header.TimeStamp).IsEqualTo(eventTime);
         }
 
         //Assert
         await admin.WaitForReadyMessagesAsync(_queueName.Value);
         var retry = await admin.BasicGetAsync(_queueName.Value, autoAck: true);
-        Assert.NotNull(retry);
-        Assert.Equal(payload, retry.Body.ToArray());
-        Assert.Equal(amqpType, retry.BasicProperties.Type);
-        Assert.Equal("application/json", retry.BasicProperties.ContentType);
-        Assert.Equal(contentEncoding, retry.BasicProperties.ContentEncoding);
-        Assert.Equal(properties.AppId, retry.BasicProperties.AppId);
-        Assert.Equal(properties.IsPriorityPresent(), retry.BasicProperties.IsPriorityPresent());
-        Assert.Equal(properties.Priority, retry.BasicProperties.Priority);
-        Assert.Equal(eventTime.ToUnixTimeSeconds(), retry.BasicProperties.Timestamp.UnixTime);
-        Assert.Equal(properties.CorrelationId, retry.BasicProperties.CorrelationId);
-        Assert.Equal(opaque, Assert.IsType<byte[]>(retry.BasicProperties.Headers!["opaque"]));
-        Assert.Null(retry.BasicProperties.Headers["null-field"]);
+        await Assert.That(retry).IsNotNull();
+        await Assert.That(retry.Body.ToArray()).IsEquivalentTo(payload, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(retry.BasicProperties.Type).IsEqualTo(amqpType);
+        await Assert.That(retry.BasicProperties.ContentType).IsEqualTo("application/json");
+        await Assert.That(retry.BasicProperties.ContentEncoding).IsEqualTo(contentEncoding);
+        await Assert.That(retry.BasicProperties.AppId).IsEqualTo(properties.AppId);
+        await Assert.That(retry.BasicProperties.IsPriorityPresent()).IsEqualTo(properties.IsPriorityPresent());
+        await Assert.That(retry.BasicProperties.Priority).IsEqualTo(properties.Priority);
+        await Assert.That(retry.BasicProperties.Timestamp.UnixTime).IsEqualTo(eventTime.ToUnixTimeSeconds());
+        await Assert.That(retry.BasicProperties.CorrelationId).IsEqualTo(properties.CorrelationId);
+        await Assert.That(await Assert.That(retry.BasicProperties.Headers!["opaque"]).IsTypeOf<byte[]>()).IsEquivalentTo(opaque, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(retry.BasicProperties.Headers["null-field"]).IsNull();
         if (brighterCorrelation != null)
-            Assert.Equal(brighterCorrelation, Encoding.UTF8.GetString((byte[])retry.BasicProperties.Headers["CorrelationId"]!));
+            await Assert.That(Encoding.UTF8.GetString((byte[])retry.BasicProperties.Headers["CorrelationId"]!)).IsEqualTo(brighterCorrelation);
     }
 
-    [Fact]
+    [Test]
     public async Task When_an_outbox_retry_has_no_stable_id_should_stop_the_pump_and_release_the_original()
     {
         //Arrange
@@ -212,15 +212,15 @@ public class RmqNativeDelayTests : IAsyncLifetime
         //Assert
         await admin.WaitForReadyMessagesAsync(_queueName.Value);
         var original = await admin.BasicGetAsync(_queueName.Value, autoAck: true);
-        Assert.NotNull(original);
-        Assert.Equal(body, original.Body.ToArray());
-        Assert.Empty(outbox.OutstandingMessages(TimeSpan.Zero, new RequestContext()));
+        await Assert.That(original).IsNotNull();
+        await Assert.That(original.Body.ToArray()).IsEquivalentTo(body, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(outbox.OutstandingMessages(TimeSpan.Zero, new RequestContext())).IsEmpty();
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
+    [Test]
+    [Arguments(false, false)]
+    [Arguments(true, false)]
+    [Arguments(false, true)]
     public async Task When_a_quorum_retry_route_is_unavailable_should_keep_the_original_until_recovery(bool stopDuringOutage, bool useGlobalScheduler)
     {
         //Arrange
@@ -252,12 +252,12 @@ public class RmqNativeDelayTests : IAsyncLifetime
         try
         {
             //Act
-            Assert.True(SpinWait.SpinUntil(() => DeferredPump.GetRequeueCount(key) >= 24, TimeSpan.FromSeconds(10)));
-            Assert.Equal(1, DeferredPump.GetDispatchCount(key));
+            await Assert.That(SpinWait.SpinUntil(() => DeferredPump.GetRequeueCount(key) >= 24, TimeSpan.FromSeconds(10))).IsTrue();
+            await Assert.That(DeferredPump.GetDispatchCount(key)).IsEqualTo(1);
             if (!stopDuringOutage)
             {
                 await admin.QueueBindAsync(stage, stage, binding);
-                Assert.True(SpinWait.SpinUntil(() => DeferredPump.GetDispatchCount(key) == 2, TimeSpan.FromSeconds(10)));
+                await Assert.That(SpinWait.SpinUntil(() => DeferredPump.GetDispatchCount(key) == 2, TimeSpan.FromSeconds(10))).IsTrue();
             }
         }
         finally
@@ -271,18 +271,18 @@ public class RmqNativeDelayTests : IAsyncLifetime
         {
             await admin.WaitForReadyMessagesAsync(_queueName.Value);
             var retained = await admin.BasicGetAsync(_queueName.Value, autoAck: true);
-            Assert.NotNull(retained);
-            Assert.Equal(original.Id.Value, retained.BasicProperties.MessageId);
-            Assert.Equal(original.Body.ToByteArray(), retained.Body.ToArray());
+            await Assert.That(retained).IsNotNull();
+            await Assert.That(retained.BasicProperties.MessageId).IsEqualTo(original.Id.Value);
+            await Assert.That(retained.Body.ToArray()).IsEquivalentTo(original.Body.ToByteArray(), TUnit.Assertions.Enums.CollectionOrdering.Matching);
         }
         else
         {
-            Assert.Equal(new[] { 0, 1 }, DeferredPump.GetHandledCountLog(key));
-            Assert.Null(await admin.BasicGetAsync(_queueName.Value, autoAck: true));
+            await Assert.That(DeferredPump.GetHandledCountLog(key)).IsEquivalentTo(new[] { 0, 1 }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+            await Assert.That(await admin.BasicGetAsync(_queueName.Value, autoAck: true)).IsNull();
         }
     }
 
-    [Fact]
+    [Test]
     public async Task When_an_insert_loses_a_race_should_publish_the_stored_delay()
     {
         //Arrange
@@ -296,18 +296,18 @@ public class RmqNativeDelayTests : IAsyncLifetime
         await admin.QueueDeclareAsync(_queueName.Value, durable: true, exclusive: false, autoDelete: false);
         await admin.ExchangeDeclareAsync($"{_exchangeName}.0", ExchangeType.Topic, durable: true);
         var original = new DefaultMessageBuilder().SetTopic(_topic).Build();
-        await Assert.ThrowsAsync<RabbitMQ.Client.Exceptions.PublishReturnException>(async () => await producer.RequeueAsync(original, _queueName, TimeSpan.FromSeconds(1)));
+        await Assert.That(async () => await producer.RequeueAsync(original, _queueName, TimeSpan.FromSeconds(1))).ThrowsExactly<RabbitMQ.Client.Exceptions.PublishReturnException>();
 
         //Act - the other writer observed a miss just before the first writer committed.
         outbox.MissNextRead = true;
-        await Assert.ThrowsAsync<RabbitMQ.Client.Exceptions.PublishReturnException>(async () => await producer.RequeueAsync(original, _queueName, TimeSpan.Zero));
+        await Assert.That(async () => await producer.RequeueAsync(original, _queueName, TimeSpan.Zero)).ThrowsExactly<RabbitMQ.Client.Exceptions.PublishReturnException>();
 
         //Assert
-        Assert.Single(outbox.OutstandingMessages(TimeSpan.Zero, new RequestContext()));
-        Assert.Equal(0u, await admin.MessageCountAsync(_queueName.Value));
+        await Assert.That(outbox.OutstandingMessages(TimeSpan.Zero, new RequestContext())).HasSingleItem();
+        await Assert.That(await admin.MessageCountAsync(_queueName.Value)).IsEqualTo(0u);
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_delivery_channel_closes_should_leave_recovery_to_the_broker()
     {
         //Arrange
@@ -320,35 +320,35 @@ public class RmqNativeDelayTests : IAsyncLifetime
         properties.ContentType = "text/plain";
         await admin.BasicPublishAsync(string.Empty, _queueName.Value, false, properties, new byte[] { 1 });
         await using var consumer = new InterruptedDeliveryConsumer(connection, _queueName, _topic);
-        var original = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5)));
-        Assert.False(original.IsEmpty);
+        var original = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5))).HasSingleItem();
+        await Assert.That(original.IsEmpty).IsFalse();
 
         //Act
         await consumer.CloseDeliveryChannelAsync();
-        await Assert.ThrowsAsync<ChannelFailureException>(async () => await consumer.RequeueAsync(original, TimeSpan.Zero));
-        await Assert.ThrowsAsync<ChannelFailureException>(async () => await consumer.NackAsync(original));
+        await Assert.That(async () => await consumer.RequeueAsync(original, TimeSpan.Zero)).ThrowsExactly<ChannelFailureException>();
+        await Assert.That(async () => await consumer.NackAsync(original)).ThrowsExactly<ChannelFailureException>();
 
         //Assert
-        await Assert.ThrowsAsync<RabbitMQ.Client.Exceptions.OperationInterruptedException>(async () => await admin.ExchangeDeclarePassiveAsync(_exchangeName));
-        var redelivery = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5)));
-        Assert.True(redelivery.Redelivered);
-        await Assert.ThrowsAsync<ChannelFailureException>(async () => await consumer.AcknowledgeAsync(original));
-        await Assert.ThrowsAsync<ChannelFailureException>(async () => await consumer.RejectAsync(original));
-        await Assert.ThrowsAsync<ChannelFailureException>(async () => await consumer.RequeueAsync(original, TimeSpan.Zero));
+        await Assert.That(async () => await admin.ExchangeDeclarePassiveAsync(_exchangeName)).ThrowsExactly<RabbitMQ.Client.Exceptions.OperationInterruptedException>();
+        var redelivery = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5))).HasSingleItem();
+        await Assert.That(redelivery.Redelivered).IsTrue();
+        await Assert.That(async () => await consumer.AcknowledgeAsync(original)).ThrowsExactly<ChannelFailureException>();
+        await Assert.That(async () => await consumer.RejectAsync(original)).ThrowsExactly<ChannelFailureException>();
+        await Assert.That(async () => await consumer.RequeueAsync(original, TimeSpan.Zero)).ThrowsExactly<ChannelFailureException>();
         await consumer.AcknowledgeAsync(redelivery);
     }
 
-    [Theory]
-    [InlineData("amqp-id", "cloudEvents_id", true)]
-    [InlineData("amqp-id", "cloudEvents:id", true)]
-    [InlineData("amqp-id", "cloudEvents_id", false)]
-    [InlineData("amqp-id", "cloudEvents:id", false)]
-    [InlineData("amqp-id", "cloudEvents:id", true, true)]
-    [InlineData("amqp-id", "cloudEvents_id", true, true)]
-    [InlineData(null, "cloudEvents_id", true)]
-    [InlineData(null, "cloudEvents:id", true)]
-    [InlineData(null, null, true)]
-    [InlineData(null, null, false)]
+    [Test]
+    [Arguments("amqp-id", "cloudEvents_id", true)]
+    [Arguments("amqp-id", "cloudEvents:id", true)]
+    [Arguments("amqp-id", "cloudEvents_id", false)]
+    [Arguments("amqp-id", "cloudEvents:id", false)]
+    [Arguments("amqp-id", "cloudEvents:id", true, true)]
+    [Arguments("amqp-id", "cloudEvents_id", true, true)]
+    [Arguments(null, "cloudEvents_id", true)]
+    [Arguments(null, "cloudEvents:id", true)]
+    [Arguments(null, null, true)]
+    [Arguments(null, null, false)]
     public async Task When_an_external_delivery_needs_a_retry_should_require_a_stable_id_only_for_outbox_storage(
         string? amqpId, string? eventIdHeader, bool useOutbox, bool otherHeaderHasAmqpId = false)
     {
@@ -369,51 +369,51 @@ public class RmqNativeDelayTests : IAsyncLifetime
         if (otherHeaderHasAmqpId)
             properties.Headers![eventIdHeader == "cloudEvents:id" ? "cloudEvents_id" : "cloudEvents:id"] = amqpId!;
         await admin.BasicPublishAsync(string.Empty, _queueName.Value, false, properties, new byte[] { 1 });
-        var received = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5)));
-        Assert.False(received.IsEmpty);
+        var received = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5))).HasSingleItem();
+        await Assert.That(received.IsEmpty).IsFalse();
 
         //Act
         if (useOutbox && amqpId == null && eventIdHeader == null)
         {
-            await Assert.ThrowsAsync<ConfigurationException>(() => consumer.RequeueAsync(received, TimeSpan.Zero));
-            Assert.Empty(outbox.OutstandingMessages(TimeSpan.Zero, new RequestContext()));
+            await Assert.That(() => consumer.RequeueAsync(received, TimeSpan.Zero)).ThrowsExactly<ConfigurationException>();
+            await Assert.That(outbox.OutstandingMessages(TimeSpan.Zero, new RequestContext())).IsEmpty();
             await consumer.NackAsync(received);
-            var redelivered = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5)));
-            Assert.True(redelivered.Redelivered);
+            var redelivered = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5))).HasSingleItem();
+            await Assert.That(redelivered.Redelivered).IsTrue();
             await consumer.AcknowledgeAsync(redelivered);
             return;
         }
 
         if (amqpId != null || eventIdHeader != null)
-            Assert.Equal(amqpId ?? "external-event", received.Id.Value);
-        Assert.True(await consumer.RequeueAsync(received, TimeSpan.Zero));
+            await Assert.That(received.Id.Value).IsEqualTo(amqpId ?? "external-event");
+        await Assert.That(await consumer.RequeueAsync(received, TimeSpan.Zero)).IsTrue();
 
         //Assert
-        var retry = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5)));
-        Assert.False(retry.IsEmpty);
-        Assert.Equal(received.Id.Value, retry.Header.Bag[Message.OriginalMessageIdHeaderName]);
-        Assert.NotEqual(received.Id, retry.Id);
+        var retry = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5))).HasSingleItem();
+        await Assert.That(retry.IsEmpty).IsFalse();
+        await Assert.That(retry.Header.Bag[Message.OriginalMessageIdHeaderName]).IsEqualTo(received.Id.Value);
+        await Assert.That(retry.Id).IsNotEqualTo(received.Id);
         var eventId = eventIdHeader == null ? received.Id.Value : "external-event";
-        Assert.Equal(eventId, retry.Header.Bag["cloudEvents:id"]);
-        Assert.Equal(eventId, retry.Header.Bag["cloudEvents_id"]);
+        await Assert.That(retry.Header.Bag["cloudEvents:id"]).IsEqualTo(eventId);
+        await Assert.That(retry.Header.Bag["cloudEvents_id"]).IsEqualTo(eventId);
 
-        Assert.True(await consumer.RequeueAsync(retry, TimeSpan.Zero));
-        var next = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5)));
-        Assert.NotEqual(retry.Id, next.Id);
-        Assert.Equal(received.Id.Value, next.Header.Bag[Message.OriginalMessageIdHeaderName]);
-        Assert.Equal(eventId, next.Header.Bag["cloudEvents:id"]);
-        Assert.Equal(eventId, next.Header.Bag["cloudEvents_id"]);
+        await Assert.That(await consumer.RequeueAsync(retry, TimeSpan.Zero)).IsTrue();
+        var next = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5))).HasSingleItem();
+        await Assert.That(next.Id).IsNotEqualTo(retry.Id);
+        await Assert.That(next.Header.Bag[Message.OriginalMessageIdHeaderName]).IsEqualTo(received.Id.Value);
+        await Assert.That(next.Header.Bag["cloudEvents:id"]).IsEqualTo(eventId);
+        await Assert.That(next.Header.Bag["cloudEvents_id"]).IsEqualTo(eventId);
         await consumer.AcknowledgeAsync(next);
     }
 
-    [Theory]
-    [InlineData(QueueType.Classic, ExchangeType.Direct, 3)]
-    [InlineData(QueueType.Classic, ExchangeType.Direct, 0)]
-    [InlineData(QueueType.Classic, ExchangeType.Topic, 3)]
-    [InlineData(QueueType.Classic, ExchangeType.Fanout, 3)]
-    [InlineData(QueueType.Quorum, ExchangeType.Direct, 3)]
-    [InlineData(QueueType.Quorum, ExchangeType.Topic, 3)]
-    [InlineData(QueueType.Quorum, ExchangeType.Fanout, 3)]
+    [Test]
+    [Arguments(QueueType.Classic, ExchangeType.Direct, 3)]
+    [Arguments(QueueType.Classic, ExchangeType.Direct, 0)]
+    [Arguments(QueueType.Classic, ExchangeType.Topic, 3)]
+    [Arguments(QueueType.Classic, ExchangeType.Fanout, 3)]
+    [Arguments(QueueType.Quorum, ExchangeType.Direct, 3)]
+    [Arguments(QueueType.Quorum, ExchangeType.Topic, 3)]
+    [Arguments(QueueType.Quorum, ExchangeType.Fanout, 3)]
     public async Task When_requeuing_with_native_delay_should_redeliver_only_to_the_original_queue(
         QueueType queueType, string exchangeType, int delaySeconds)
     {
@@ -430,45 +430,45 @@ public class RmqNativeDelayTests : IAsyncLifetime
         var message = new DefaultMessageBuilder().SetTopic(_topic).Build();
         message.Header.Bag["CC"] = new List<object> { _otherQueueName.Value };
         await producer.SendAsync(message);
-        var received = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5)));
-        Assert.False(received.IsEmpty);
-        var otherReceived = Assert.Single(await otherConsumer.ReceiveAsync(TimeSpan.FromSeconds(5)));
-        Assert.False(otherReceived.IsEmpty);
+        var received = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5))).HasSingleItem();
+        await Assert.That(received.IsEmpty).IsFalse();
+        var otherReceived = await Assert.That(await otherConsumer.ReceiveAsync(TimeSpan.FromSeconds(5))).HasSingleItem();
+        await Assert.That(otherReceived.IsEmpty).IsFalse();
         await otherConsumer.AcknowledgeAsync(otherReceived);
         received.Header.Bag["BCC"] = new List<object> { _otherQueueName.Value };
         var delay = TimeSpan.FromSeconds(delaySeconds);
 
         //Act
         var elapsed = Stopwatch.StartNew();
-        Assert.True(await consumer.RequeueAsync(received, delay));
+        await Assert.That(await consumer.RequeueAsync(received, delay)).IsTrue();
 
         //Assert
         if (delay > TimeSpan.Zero)
         {
-            var beforeDelay = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(1)));
-            Assert.True(beforeDelay.IsEmpty);
+            var beforeDelay = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(1))).HasSingleItem();
+            await Assert.That(beforeDelay.IsEmpty).IsTrue();
         }
 
-        var redelivered = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5)));
-        Assert.False(redelivered.IsEmpty);
-        Assert.False(redelivered.Header.Bag.ContainsKey("CC"));
-        Assert.True(received.Header.Bag.ContainsKey("CC"));
-        Assert.True(received.Header.Bag.ContainsKey("BCC"));
-        Assert.True(elapsed.Elapsed >= delay, $"Redelivered after {elapsed.Elapsed}, before {delay} elapsed.");
-        new RmqMessageAssertion().Assert(message, redelivered);
+        var redelivered = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5))).HasSingleItem();
+        await Assert.That(redelivered.IsEmpty).IsFalse();
+        await Assert.That(redelivered.Header.Bag.ContainsKey("CC")).IsFalse();
+        await Assert.That(received.Header.Bag.ContainsKey("CC")).IsTrue();
+        await Assert.That(received.Header.Bag.ContainsKey("BCC")).IsTrue();
+        await Assert.That(elapsed.Elapsed >= delay).IsTrue().Because($"Redelivered after {elapsed.Elapsed}, before {delay} elapsed.");
+        await new RmqMessageAssertion().AssertAsync(message, redelivered);
         redelivered.Header.UpdateHandledCount();
-        Assert.True(await consumer.RequeueAsync(redelivered, TimeSpan.FromSeconds(1)));
-        var repeated = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5)));
+        await Assert.That(await consumer.RequeueAsync(redelivered, TimeSpan.FromSeconds(1))).IsTrue();
+        var repeated = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5))).HasSingleItem();
         message.Header.UpdateHandledCount();
-        new RmqMessageAssertion().Assert(message, repeated);
-        Assert.Equal(message.Id.Value, repeated.Header.Bag["cloudEvents:id"]);
+        await new RmqMessageAssertion().AssertAsync(message, repeated);
+        await Assert.That(repeated.Header.Bag["cloudEvents:id"]).IsEqualTo(message.Id.Value);
         await consumer.AcknowledgeAsync(repeated);
 
-        var otherRetry = Assert.Single(await otherConsumer.ReceiveAsync(TimeSpan.FromMilliseconds(500)));
-        Assert.True(otherRetry.IsEmpty);
+        var otherRetry = await Assert.That(await otherConsumer.ReceiveAsync(TimeSpan.FromMilliseconds(500))).HasSingleItem();
+        await Assert.That(otherRetry.IsEmpty).IsTrue();
     }
 
-    [Fact]
+    [Test]
     public async Task When_sending_with_delay_without_a_scheduler_should_reject_configuration()
     {
         //Arrange
@@ -476,19 +476,19 @@ public class RmqNativeDelayTests : IAsyncLifetime
         var message = new DefaultMessageBuilder().SetTopic(_topic).Build();
 
         //Act
-        var error = await Record.ExceptionAsync(() => producer.SendWithDelayAsync(message, TimeSpan.FromSeconds(1)));
+        var error = await TestExceptionRecorder.CaptureAsync(() => producer.SendWithDelayAsync(message, TimeSpan.FromSeconds(1)));
 
         //Assert
-        Assert.IsType<ConfigurationException>(error);
+        await Assert.That(error).IsTypeOf<ConfigurationException>();
     }
 
-    [Theory]
-    [InlineData(QueueType.Classic, ExchangeType.Direct)]
-    [InlineData(QueueType.Classic, ExchangeType.Topic)]
-    [InlineData(QueueType.Classic, ExchangeType.Fanout)]
-    [InlineData(QueueType.Quorum, ExchangeType.Direct)]
-    [InlineData(QueueType.Quorum, ExchangeType.Topic)]
-    [InlineData(QueueType.Quorum, ExchangeType.Fanout)]
+    [Test]
+    [Arguments(QueueType.Classic, ExchangeType.Direct)]
+    [Arguments(QueueType.Classic, ExchangeType.Topic)]
+    [Arguments(QueueType.Classic, ExchangeType.Fanout)]
+    [Arguments(QueueType.Quorum, ExchangeType.Direct)]
+    [Arguments(QueueType.Quorum, ExchangeType.Topic)]
+    [Arguments(QueueType.Quorum, ExchangeType.Fanout)]
     public async Task When_reusing_native_exchange_settings_should_allow_producer_and_consumer_to_connect(
         QueueType queueType, string exchangeType)
     {
@@ -500,24 +500,24 @@ public class RmqNativeDelayTests : IAsyncLifetime
         var message = new DefaultMessageBuilder().SetTopic(_topic).Build();
 
         //Act
-        var exception = await Record.ExceptionAsync(async () =>
+        var exception = await TestExceptionRecorder.CaptureAsync(async () =>
         {
             await consumer.PurgeAsync();
             await producer.SendAsync(message);
         });
 
         //Assert
-        Assert.Null(exception);
-        Assert.Equal(exchangeType, connection.Exchange!.Type);
-        var received = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5)));
-        Assert.False(received.IsEmpty);
-        new RmqMessageAssertion().Assert(message, received);
+        await Assert.That(exception).IsNull();
+        await Assert.That(connection.Exchange!.Type).IsEqualTo(exchangeType);
+        var received = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5))).HasSingleItem();
+        await Assert.That(received.IsEmpty).IsFalse();
+        await new RmqMessageAssertion().AssertAsync(message, received);
         await consumer.AcknowledgeAsync(received);
     }
 
-    [Theory]
-    [InlineData(OnMissingChannel.Validate)]
-    [InlineData(OnMissingChannel.Assume)]
+    [Test]
+    [Arguments(OnMissingChannel.Validate)]
+    [Arguments(OnMissingChannel.Assume)]
     public async Task When_using_preprovisioned_retry_topology_should_honor_native_delay(OnMissingChannel makeChannels)
     {
         //Arrange
@@ -530,23 +530,23 @@ public class RmqNativeDelayTests : IAsyncLifetime
         await using var producer = new RmqMessageProducer(CreateConnection(ExchangeType.Direct));
         var message = new DefaultMessageBuilder().SetTopic(_topic).Build();
         await producer.SendAsync(message);
-        var received = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5)));
-        Assert.False(received.IsEmpty);
+        var received = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5))).HasSingleItem();
+        await Assert.That(received.IsEmpty).IsFalse();
 
         //Act
-        Assert.True(await consumer.RequeueAsync(received, TimeSpan.FromSeconds(3)));
+        await Assert.That(await consumer.RequeueAsync(received, TimeSpan.FromSeconds(3))).IsTrue();
 
         //Assert
-        Assert.True(Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(1))).IsEmpty);
-        var redelivered = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5)));
-        Assert.False(redelivered.IsEmpty);
-        new RmqMessageAssertion().Assert(message, redelivered);
+        await Assert.That((await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(1))).HasSingleItem()).IsEmpty).IsTrue();
+        var redelivered = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5))).HasSingleItem();
+        await Assert.That(redelivered.IsEmpty).IsFalse();
+        await new RmqMessageAssertion().AssertAsync(message, redelivered);
         await consumer.AcknowledgeAsync(redelivered);
     }
 
-    [Theory]
-    [InlineData(OnMissingChannel.Validate)]
-    [InlineData(OnMissingChannel.Assume)]
+    [Test]
+    [Arguments(OnMissingChannel.Validate)]
+    [Arguments(OnMissingChannel.Assume)]
     public async Task When_retry_topology_is_missing_should_not_create_it_without_permission(OnMissingChannel makeChannels)
     {
         //Arrange
@@ -563,20 +563,20 @@ public class RmqNativeDelayTests : IAsyncLifetime
             isDurable: true, makeChannels: makeChannels);
 
         //Act
-        var exception = await Record.ExceptionAsync(async () => await consumer.ReceiveAsync(TimeSpan.FromMilliseconds(100)));
+        var exception = await TestExceptionRecorder.CaptureAsync(async () => await consumer.ReceiveAsync(TimeSpan.FromMilliseconds(100)));
 
         //Assert
         if (makeChannels == OnMissingChannel.Validate)
-            Assert.IsType<ChannelFailureException>(exception);
+            await Assert.That(exception).IsTypeOf<ChannelFailureException>();
         else
-            Assert.Null(exception);
-        await Assert.ThrowsAsync<RabbitMQ.Client.Exceptions.OperationInterruptedException>(async () =>
-            await inspection.ExchangeDeclarePassiveAsync($"{_exchangeName}.delivery"));
+            await Assert.That(exception).IsNull();
+        await Assert.That(async () =>
+            await inspection.ExchangeDeclarePassiveAsync($"{_exchangeName}.delivery")).ThrowsExactly<RabbitMQ.Client.Exceptions.OperationInterruptedException>();
     }
 
-    [Theory]
-    [InlineData(-1)]
-    [InlineData(65535001)]
+    [Test]
+    [Arguments(-1)]
+    [Arguments(65535001)]
     public async Task When_delay_is_outside_the_supported_range_should_reject_it(int milliseconds)
     {
         //Arrange
@@ -584,15 +584,15 @@ public class RmqNativeDelayTests : IAsyncLifetime
         var message = new DefaultMessageBuilder().SetTopic(_topic).Build();
 
         //Act
-        var error = await Record.ExceptionAsync(() => producer.RequeueAsync(message, _queueName, TimeSpan.FromMilliseconds(milliseconds)));
+        var error = await TestExceptionRecorder.CaptureAsync(() => producer.RequeueAsync(message, _queueName, TimeSpan.FromMilliseconds(milliseconds)));
 
         //Assert
-        Assert.IsType<ArgumentOutOfRangeException>(error);
+        await Assert.That(error).IsTypeOf<ArgumentOutOfRangeException>();
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
     public async Task When_a_retry_is_returned_should_keep_it_for_queue_targeted_outbox_replay(bool binaryStorage)
     {
         //Arrange
@@ -628,13 +628,13 @@ public class RmqNativeDelayTests : IAsyncLifetime
             new FindPublicationByPublicationTopicOrRequestType(), outbox);
 
         //Act
-        var error = await Record.ExceptionAsync(() => producer.RequeueAsync(original, _queueName, TimeSpan.FromTicks(1)));
-        Assert.IsType<RabbitMQ.Client.Exceptions.PublishReturnException>(error);
-        var pending = Assert.Single(outbox.OutstandingMessages(TimeSpan.Zero, context));
-        Assert.Equal(_topic, pending.Header.Topic);
-        Assert.Equal(replayTopic.Value, pending.Header.Bag[Message.ProducerTopicHeaderName]);
-        Assert.NotEqual(original.Id, pending.Id);
-        Assert.False(original.Header.Bag.ContainsKey(Message.ProducerTopicHeaderName));
+        var error = await TestExceptionRecorder.CaptureAsync(() => producer.RequeueAsync(original, _queueName, TimeSpan.FromTicks(1)));
+        await Assert.That(error).IsTypeOf<RabbitMQ.Client.Exceptions.PublishReturnException>();
+        var pending = await Assert.That(outbox.OutstandingMessages(TimeSpan.Zero, context)).HasSingleItem();
+        await Assert.That(pending.Header.Topic).IsEqualTo(_topic);
+        await Assert.That(pending.Header.Bag[Message.ProducerTopicHeaderName]).IsEqualTo(replayTopic.Value);
+        await Assert.That(pending.Id).IsNotEqualTo(original.Id);
+        await Assert.That(original.Header.Bag.ContainsKey(Message.ProducerTopicHeaderName)).IsFalse();
 
         await using var target = new RmqMessageConsumer(connection, _queueName, _topic, isDurable: true);
         await using var other = new RmqMessageConsumer(connection, _otherQueueName, _topic, isDurable: true);
@@ -645,27 +645,29 @@ public class RmqNativeDelayTests : IAsyncLifetime
         await sweeper.SweepAsync();
 
         //Assert
-        var delivered = Assert.Single(await target.ReceiveAsync(TimeSpan.FromSeconds(5)));
-        Assert.False(delivered.IsEmpty);
-        Assert.True(clock.Elapsed >= TimeSpan.FromSeconds(1));
-        Assert.Equal(original.Id.Value, delivered.Header.Bag[Message.OriginalMessageIdHeaderName]);
-        Assert.Equal("event-for-replay", delivered.Header.Bag["cloudEvents:id"]);
-        Assert.Equal("event-for-replay", delivered.Header.Bag["cloudEvents_id"]);
-        new RmqMessageAssertion().Assert(original, delivered);
-        Assert.Equal(original.Body.Memory.ToArray(), delivered.Body.Memory.ToArray());
-        Assert.Equal(ushort.MaxValue, Assert.IsType<ushort>(delivered.Header.Bag["attempt-limit"]));
-        Assert.Equal(new byte[] { 0, 255, 128 }, Assert.IsType<BinaryTableValue>(delivered.Header.Bag["attachment"]).Bytes);
-        var audit = Assert.IsAssignableFrom<IDictionary<string, object>>(delivered.Header.Bag["audit"]);
-        var attachments = Assert.IsAssignableFrom<System.Collections.IList>(audit["attachments"]);
-        Assert.Equal(new byte[] { 0, 255, 128 }, Assert.IsType<byte[]>(attachments[0]));
-        Assert.Equal((long)int.MaxValue + 1, Assert.IsType<long>(attachments[1]));
-        Assert.Equal(123456789L, Assert.IsType<AmqpTimestamp>(audit["queued-at"]).UnixTime);
+        var delivered = await Assert.That(await target.ReceiveAsync(TimeSpan.FromSeconds(5))).HasSingleItem();
+        await Assert.That(delivered.IsEmpty).IsFalse();
+        await Assert.That(clock.Elapsed >= TimeSpan.FromSeconds(1)).IsTrue();
+        await Assert.That(delivered.Header.Bag[Message.OriginalMessageIdHeaderName]).IsEqualTo(original.Id.Value);
+        await Assert.That(delivered.Header.Bag["cloudEvents:id"]).IsEqualTo("event-for-replay");
+        await Assert.That(delivered.Header.Bag["cloudEvents_id"]).IsEqualTo("event-for-replay");
+        await new RmqMessageAssertion().AssertAsync(original, delivered);
+        await Assert.That(delivered.Body.Memory.ToArray()).IsEquivalentTo(original.Body.Memory.ToArray(), TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(await Assert.That(delivered.Header.Bag["attempt-limit"]).IsTypeOf<ushort>()).IsEqualTo(ushort.MaxValue);
+        await Assert.That((await Assert.That(delivered.Header.Bag["attachment"]).IsTypeOf<BinaryTableValue>()).Bytes).IsEquivalentTo(new byte[] { 0, 255, 128 }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(delivered.Header.Bag["audit"]).IsAssignableTo<IDictionary<string, object>>();
+        var audit = (IDictionary<string, object>)delivered.Header.Bag["audit"];
+        await Assert.That(audit["attachments"]).IsAssignableTo<System.Collections.IList>();
+        var attachments = (System.Collections.IList)audit["attachments"];
+        await Assert.That(await Assert.That(attachments[0]).IsTypeOf<byte[]>()).IsEquivalentTo(new byte[] { 0, 255, 128 }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(await Assert.That(attachments[1]).IsTypeOf<long>()).IsEqualTo((long)int.MaxValue + 1);
+        await Assert.That((await Assert.That(audit["queued-at"]).IsTypeOf<AmqpTimestamp>()).UnixTime).IsEqualTo(123456789L);
         await target.AcknowledgeAsync(delivered);
-        Assert.True(Assert.Single(await other.ReceiveAsync(TimeSpan.FromMilliseconds(300))).IsEmpty);
-        Assert.Empty(outbox.OutstandingMessages(TimeSpan.Zero, context));
+        await Assert.That((await Assert.That(await other.ReceiveAsync(TimeSpan.FromMilliseconds(300))).HasSingleItem()).IsEmpty).IsTrue();
+        await Assert.That(outbox.OutstandingMessages(TimeSpan.Zero, context)).IsEmpty();
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_short_retry_follows_a_long_retry_should_deliver_the_short_retry_first()
     {
         //Arrange
@@ -682,16 +684,16 @@ public class RmqNativeDelayTests : IAsyncLifetime
         await producer.RequeueAsync(second, _queueName, TimeSpan.FromTicks(1));
 
         //Assert
-        var shortRetry = Assert.Single(await target.ReceiveAsync(TimeSpan.FromSeconds(8)));
-        Assert.Equal(second.Id.Value, shortRetry.Header.Bag[Message.OriginalMessageIdHeaderName]);
-        Assert.True(elapsed.Elapsed >= TimeSpan.FromSeconds(1));
+        var shortRetry = await Assert.That(await target.ReceiveAsync(TimeSpan.FromSeconds(8))).HasSingleItem();
+        await Assert.That(shortRetry.Header.Bag[Message.OriginalMessageIdHeaderName]).IsEqualTo(second.Id.Value);
+        await Assert.That(elapsed.Elapsed >= TimeSpan.FromSeconds(1)).IsTrue();
         await target.AcknowledgeAsync(shortRetry);
-        var longRetry = Assert.Single(await target.ReceiveAsync(TimeSpan.FromSeconds(8)));
-        Assert.Equal(first.Id.Value, longRetry.Header.Bag[Message.OriginalMessageIdHeaderName]);
+        var longRetry = await Assert.That(await target.ReceiveAsync(TimeSpan.FromSeconds(8))).HasSingleItem();
+        await Assert.That(longRetry.Header.Bag[Message.OriginalMessageIdHeaderName]).IsEqualTo(first.Id.Value);
         await target.AcknowledgeAsync(longRetry);
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_delay_is_at_the_limit_should_route_to_the_highest_waiting_queue()
     {
         //Arrange
@@ -708,11 +710,11 @@ public class RmqNativeDelayTests : IAsyncLifetime
 
         //Assert
         await using var admin = await _broker.CreateChannelAsync();
-        Assert.Equal(1u, await admin.MessageCountAsync($"{_exchangeName}.15"));
+        await Assert.That(await admin.MessageCountAsync($"{_exchangeName}.15")).IsEqualTo(1u);
     }
 
-    [Fact]
-    public void When_global_scheduler_lacks_the_requeue_capability_should_reject_configuration()
+    [Test]
+    public async Task When_global_scheduler_lacks_the_requeue_capability_should_reject_configuration()
     {
         //Arrange
         var connection = CreateConnection(ExchangeType.Direct);
@@ -725,10 +727,10 @@ public class RmqNativeDelayTests : IAsyncLifetime
             requestType: typeof(Command), messagePumpType: MessagePumpType.Proactor, makeChannels: OnMissingChannel.Assume);
 
         //Act
-        var error = Record.Exception(() => factory.CreateAsync(subscription));
+        var error = TestExceptionRecorder.Capture(() => factory.CreateAsync(subscription));
 
         //Assert
-        Assert.Contains(nameof(IAmAMessageRequeueSchedulerAsync), Assert.IsType<ConfigurationException>(error).Message);
+        await Assert.That((await Assert.That(error).IsTypeOf<ConfigurationException>()).Message).Contains(nameof(IAmAMessageRequeueSchedulerAsync));
     }
 
     private static async Task<SqliteOutbox> OpenRetryOutboxAsync(SqliteConnection database, bool binaryStorage)
@@ -755,6 +757,7 @@ public class RmqNativeDelayTests : IAsyncLifetime
         _ => _topic
     };
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         if (_broker == null)

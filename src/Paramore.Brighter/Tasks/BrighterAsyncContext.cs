@@ -32,6 +32,7 @@ public sealed class BrighterAsyncContext : IDisposable
     private readonly BrighterSynchronizationContext _synchronizationContext;
     private readonly BrighterTaskScheduler _taskScheduler;
     private readonly TaskFactory _taskFactory;
+    private readonly TaskCompletionSource<bool> _shutdownSignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private int _outstandingOperations;
     private int _executing;
@@ -91,6 +92,14 @@ public sealed class BrighterAsyncContext : IDisposable
     /// </summary>
     internal bool IsShutDown => Volatile.Read(ref _shutdown) != 0;
 
+    internal Task ShutdownSignal => _shutdownSignal.Task;
+
+    private void MarkShutDown()
+    {
+        Volatile.Write(ref _shutdown, 1);
+        _shutdownSignal.TrySetResult(true);
+    }
+
     /// <summary>
     /// Disposes the context, releasing the task queue. Idempotent.
     /// </summary>
@@ -106,7 +115,7 @@ public sealed class BrighterAsyncContext : IDisposable
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
-        Volatile.Write(ref _shutdown, 1);
+        MarkShutDown();
         _taskQueue.Dispose();
     }
 
@@ -139,7 +148,7 @@ public sealed class BrighterAsyncContext : IDisposable
             // double-decrement the outstanding-operations counter. Balance manually instead.
             // Record shutdown so Send can distinguish "pump will process this task" from
             // "task will never run".
-            Volatile.Write(ref _shutdown, 1);
+            MarkShutDown();
             OperationCompleted();
             return;
         }
@@ -172,7 +181,7 @@ public sealed class BrighterAsyncContext : IDisposable
 
         if (newCount == 0)
         {
-            Volatile.Write(ref _shutdown, 1);
+            MarkShutDown();
             _taskQueue.CompleteAdding();
         }
     }
@@ -342,6 +351,11 @@ public sealed class BrighterAsyncContext : IDisposable
                         task.WaitAndUnwrapException();
                 }
             });
+        }
+        catch
+        {
+            MarkShutDown();
+            throw;
         }
         finally
         {

@@ -39,6 +39,7 @@ namespace Paramore.Brighter.InMemory.Tests.TestDoubles
 
         public ManualResetEventSlim ExpiryEntered { get; } = new(false);
         public ManualResetEventSlim ReleaseExpiry { get; } = new(false);
+        public ManualResetEventSlim CompactionCompleted { get; } = new(false);
 
         public void Arm() => _armed = true;
 
@@ -59,6 +60,12 @@ namespace Paramore.Brighter.InMemory.Tests.TestDoubles
             }
 
             throw new InvalidOperationException("Expiry scan failed");
+        }
+
+        protected override void Compact(int entriesToRemove)
+        {
+            base.Compact(entriesToRemove);
+            CompactionCompleted.Set();
         }
     }
 }

@@ -4,13 +4,12 @@
 
 using System.Threading.Tasks;
 using Paramore.Brighter.Base.Test.Requests;
-using Xunit;
 
 namespace Paramore.Brighter.PostgresSQL.Tests.Inbox.Jsonb.Async;
 
-[Trait("Category", "PostgresSql")]
-[Collection("PostgresJsonbInbox")]
-public class WhenCheckingIfAnExistingCommandExistsItShouldReturnTrue : IAsyncLifetime
+[Property("Category", "PostgresSql")]
+[NotInParallel("PostgresJsonbInbox")]
+public class WhenCheckingIfAnExistingCommandExistsItShouldReturnTrue
 {
     private readonly IAmAnInboxProviderAsync _inboxProvider;
 
@@ -19,7 +18,7 @@ public class WhenCheckingIfAnExistingCommandExistsItShouldReturnTrue : IAsyncLif
         _inboxProvider = new PostgresJsonbInboxProvider();
     }
 
-    [Fact]
+    [Test]
     public async Task When_Checking_If_An_Existing_Command_Exists_It_Should_Return_True_Async()
     {
         // Arrange
@@ -32,14 +31,16 @@ public class WhenCheckingIfAnExistingCommandExistsItShouldReturnTrue : IAsyncLif
         var exists = await inbox.ExistsAsync<MyCommand>(command.Id, contextKey, null);
 
         // Assert
-        Assert.True(exists, $"A command with '{command.Id.Value}' Id should exist");
+        await Assert.That(exists).IsTrue().Because($"A command with '{command.Id.Value}' Id should exist");
     }
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync()
     {
         await _inboxProvider.CreateStoreAsync();
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         await _inboxProvider.DeleteStoreAsync();

@@ -53,7 +53,10 @@ public partial class PullConsumer(IChannel channel) : AsyncDefaultBasicConsumer(
         try
         {
             await Channel.BasicCancelAsync(consumerTag);
-            await waitForCancellationAsync(cancelled);
+            if (!await waitForCancellationAsync(cancelled))
+            {
+                throw new TimeoutException("Timed out waiting for RabbitMQ consumer cancellation.");
+            }
 
             while (_messages.TryDequeue(out var message))
             {
@@ -67,17 +70,30 @@ public partial class PullConsumer(IChannel channel) : AsyncDefaultBasicConsumer(
         }
     }
 
-    private async Task waitForCancellationAsync(Task cancelled)
+    // OnCancelAsync nacks the buffer on the dispatcher. A nack sent after the channel closes makes the broker close the
+    // connection, which other gateways share.
+    internal async Task stopForDisposeAsync(string consumerTag, CancellationToken cancellationToken)
+    {
+        Task<bool> cancelled = _cancelled.Task;
+        await Channel.BasicCancelAsync(consumerTag, cancellationToken: cancellationToken);
+        if (!await waitForCancellationAsync(cancelled))
+        {
+            Log.ReturningBufferedMessagesTimedOut(s_logger);
+        }
+    }
+
+    private async Task<bool> waitForCancellationAsync(Task cancelled)
     {
         using var timeout = new CancellationTokenSource();
         Task delay = Task.Delay(Channel.ContinuationTimeout, timeout.Token);
         if (await Task.WhenAny(cancelled, delay) != cancelled)
         {
-            throw new TimeoutException("Timed out waiting for RabbitMQ consumer cancellation.");
+            return false;
         }
 
         timeout.Cancel();
         await cancelled;
+        return true;
     }
 
     /// <inheritdoc />
@@ -184,6 +200,9 @@ public partial class PullConsumer(IChannel channel) : AsyncDefaultBasicConsumer(
 
     private static partial class Log
     {
+        [LoggerMessage(LogLevel.Warning, "Timed out waiting for the cancelled consumer to return its buffered messages")]
+        public static partial void ReturningBufferedMessagesTimedOut(ILogger logger);
+
         [LoggerMessage(LogLevel.Warning, "Tried to nack unhandled messages on shutdown but failed for {ErrorMessage}")]
         public static partial void NackUnhandledMessagesOnShutdownFailed(ILogger logger, string errorMessage);
     }

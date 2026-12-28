@@ -6,13 +6,13 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.OutboxMaxAge;
 
 public class LateWriteMaxAgeTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_message_is_written_late_with_an_old_stamp_should_expire_by_its_stamp()
     {
         //Arrange
@@ -51,7 +51,7 @@ public class LateWriteMaxAgeTests
         await mediator.ClearOutstandingFromOutboxAsync(1, TimeSpan.Zero, useBulk: false, context);
 
         //Assert
-        Assert.Empty(bus.Stream(orders));
-        Assert.Equal(["m1"], outbox.OutstandingMessages(TimeSpan.Zero, context).Select(message => message.Id.Value));
+        await Assert.That(bus.Stream(orders)).IsEmpty();
+        await Assert.That(outbox.OutstandingMessages(TimeSpan.Zero, context).Select(message => message.Id.Value)).IsEquivalentTo(["m1"], CollectionOrdering.Matching);
     }
 }

@@ -36,10 +36,11 @@ using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Paramore.Brighter.Observability;
 using Serilog.Events;
 using Serilog.Sinks.TestCorrelator;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
+[NotInParallel]
 public class TripBatchWriteTimeoutTests
 {
     private static readonly TimeSpan s_storeTimeout = TimeSpan.FromSeconds(2);
@@ -48,7 +49,7 @@ public class TripBatchWriteTimeoutTests
     private static bool NamesTheTimeout(LogEvent e)
         => e.Level == LogEventLevel.Warning && e.RenderMessage().Contains("timeout");
 
-    [Fact]
+    [Test]
     public async Task When_a_trip_batch_write_times_out_should_log_a_warning_and_announce_one_trip()
     {
         using var context = TestCorrelator.CreateContext();
@@ -75,7 +76,7 @@ public class TripBatchWriteTimeoutTests
         provider.ForceFlush();
 
         // Assert
-        Assert.Equal([$"{_orders} {CircuitBreakerSpanOperation.Trip.ToSpanName()}"], spans.Select(a => a.DisplayName).ToArray());
-        Assert.Contains(TestCorrelator.GetLogEventsFromCurrentContext(), NamesTheTimeout);
+        await Assert.That(spans.Select(a => a.DisplayName).ToArray()).IsEquivalentTo([$"{_orders} {CircuitBreakerSpanOperation.Trip.ToSpanName()}"], CollectionOrdering.Matching);
+        await Assert.That(TestCorrelator.GetLogEventsFromCurrentContext()).Contains(NamesTheTimeout);
     }
 }

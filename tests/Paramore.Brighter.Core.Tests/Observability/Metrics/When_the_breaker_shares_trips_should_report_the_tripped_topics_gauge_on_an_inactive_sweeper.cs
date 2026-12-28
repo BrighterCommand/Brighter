@@ -32,16 +32,17 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Observability;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Observability.Metrics;
 
+[NotInParallel]
 public class SharedBreakerTrippedTopicsGaugeOnInactiveSweeperTests
 {
     private const string TrippedTopics = "paramore.brighter.outbox_sweeper.tripped_topics";
     private static readonly OutboxCircuitBreakerOptions s_options = new() { CooldownDuration = TimeSpan.FromSeconds(50), ClockSkewLeeway = TimeSpan.Zero };
 
-    [Fact]
+    [Test]
     public async Task When_the_breaker_shares_trips_should_report_the_tripped_topics_gauge_when_the_last_sweep_could_not_get_the_lock()
     {
         //Arrange
@@ -54,10 +55,10 @@ public class SharedBreakerTrippedTopicsGaugeOnInactiveSweeperTests
         var values = Observe(state, () => breakerB);
 
         //Assert
-        Assert.Equal([2L], values);
+        await Assert.That(values).IsEquivalentTo([2L], CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_breaker_shares_trips_should_report_the_tripped_topics_gauge_while_obtaining_the_lock()
     {
         //Arrange
@@ -71,10 +72,10 @@ public class SharedBreakerTrippedTopicsGaugeOnInactiveSweeperTests
         var values = Observe(state, () => breakerB);
 
         //Assert
-        Assert.Equal([2L], values);
+        await Assert.That(values).IsEquivalentTo([2L], CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_breaker_shares_trips_should_report_zero_on_a_stopped_sweeper()
     {
         //Arrange
@@ -88,10 +89,10 @@ public class SharedBreakerTrippedTopicsGaugeOnInactiveSweeperTests
         var values = Observe(state, () => breakerB);
 
         //Assert
-        Assert.Equal([0L], values);
+        await Assert.That(values).IsEquivalentTo([0L], CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_breaker_shares_trips_should_report_zero_without_a_sweeper_record()
     {
         //Arrange
@@ -101,11 +102,11 @@ public class SharedBreakerTrippedTopicsGaugeOnInactiveSweeperTests
         var values = Observe(null, () => breakerB);
 
         //Assert
-        Assert.Equal([0L], values);
+        await Assert.That(values).IsEquivalentTo([0L], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void When_the_breaker_shares_trips_should_report_only_its_own_trips_before_any_read_has_succeeded()
+    [Test]
+    public async Task When_the_breaker_shares_trips_should_report_only_its_own_trips_before_any_read_has_succeeded()
     {
         //Arrange
         var state = new OutboxSweeperState(new FakeTimeProvider());
@@ -117,8 +118,8 @@ public class SharedBreakerTrippedTopicsGaugeOnInactiveSweeperTests
         var after = Observe(state, () => breaker);
 
         //Assert
-        Assert.Equal([0L], before);
-        Assert.Equal([1L], after);
+        await Assert.That(before).IsEquivalentTo([0L], CollectionOrdering.Matching);
+        await Assert.That(after).IsEquivalentTo([1L], CollectionOrdering.Matching);
     }
 
     private static async Task<DistributedOutboxCircuitBreaker> BreakerSeeingTripsFromAnotherInstance()

@@ -34,13 +34,13 @@ using Paramore.Brighter.Core.Tests.Sweeping.TestDoubles;
 using Paramore.Brighter.Observability;
 using Paramore.Brighter.Outbox.Hosting;
 using Paramore.Brighter.Outbox.Hosting.HealthChecks;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Sweeping;
 
 public class ReadingTrippedTopicsThrowsOnSharedBreakerInFallbackTests
 {
-    [Fact]
+    [Test]
     public async Task When_reading_tripped_topics_throws_on_a_shared_breaker_in_fallback_should_report_unreadable_and_store_unavailable()
     {
         //Arrange
@@ -52,13 +52,13 @@ public class ReadingTrippedTopicsThrowsOnSharedBreakerInFallbackTests
         var result = await check.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
 
         //Assert
-        Assert.Equal(HealthStatus.Degraded, result.Status);
-        Assert.Equal(new[] { "consecutive_failed_sweeps", "tripped_topics_unreadable", "tripped_topics_store_unavailable" }, Assert.IsType<string[]>(result.Data[RemedyCheckConvention.ConditionsKey]));
-        var unavailable = Assert.IsAssignableFrom<IDictionary<string, object>>(result.Data["tripped_topics_store_unavailable"]);
-        Assert.Equal("timeout", unavailable["exception_type"]);
+        await Assert.That(result.Status).IsEqualTo(HealthStatus.Degraded);
+        await Assert.That(await Assert.That(result.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>()).IsEquivalentTo(new[] { "consecutive_failed_sweeps", "tripped_topics_unreadable", "tripped_topics_store_unavailable" }, CollectionOrdering.Matching);
+        var unavailable = (IDictionary<string, object>)(await Assert.That(result.Data["tripped_topics_store_unavailable"]).IsAssignableTo<IDictionary<string, object>>())!;
+        await Assert.That(unavailable["exception_type"]).IsEqualTo("timeout");
     }
 
-    [Fact]
+    [Test]
     public async Task When_reading_tripped_topics_throws_on_a_shared_breaker_not_in_fallback_should_report_unreadable_only()
     {
         //Arrange
@@ -70,8 +70,8 @@ public class ReadingTrippedTopicsThrowsOnSharedBreakerInFallbackTests
         var result = await check.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
 
         //Assert
-        Assert.Equal(HealthStatus.Degraded, result.Status);
-        Assert.Equal(new[] { "consecutive_failed_sweeps", "tripped_topics_unreadable" }, Assert.IsType<string[]>(result.Data[RemedyCheckConvention.ConditionsKey]));
+        await Assert.That(result.Status).IsEqualTo(HealthStatus.Degraded);
+        await Assert.That(await Assert.That(result.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>()).IsEquivalentTo(new[] { "consecutive_failed_sweeps", "tripped_topics_unreadable" }, CollectionOrdering.Matching);
     }
 
     private static OutboxSweeperState FailedSweepsState()

@@ -29,11 +29,10 @@ using System;
 using System.Threading.Tasks;
 using Paramore.Brighter.MessagingGateway.RocketMQ;
 using Paramore.Brighter.RocketMQ.Tests.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.RocketMQ.Tests.MessagingGateway;
 
-[Trait("Category", "RocketMQ")]
+[Property("Category", "RocketMQ")]
 public class RocketMqWireMappingFailureTests
 {
     public enum MappingFailure
@@ -43,10 +42,10 @@ public class RocketMqWireMappingFailureTests
         InvalidJsonBody
     }
 
-    [Theory]
-    [InlineData(MappingFailure.CallbackThrows)]
-    [InlineData(MappingFailure.CallbackCancels)]
-    [InlineData(MappingFailure.InvalidJsonBody)]
+    [Test]
+    [Arguments(MappingFailure.CallbackThrows)]
+    [Arguments(MappingFailure.CallbackCancels)]
+    [Arguments(MappingFailure.InvalidJsonBody)]
     public async Task When_a_wire_mapper_rejects_a_delivery_should_preserve_the_original_payload_and_receipt(MappingFailure failureMode)
     {
         //Arrange
@@ -79,12 +78,12 @@ public class RocketMqWireMappingFailureTests
             var received = await channel.ReceiveAsync(TimeSpan.FromSeconds(20));
 
             //Assert
-            Assert.Equal(sent.Id, received.Id);
+            await Assert.That(received.Id).IsEqualTo(sent.Id);
 #pragma warning disable CS0618 // MT_UNACCEPTABLE is the message pump control signal for an unreadable delivery.
-            Assert.Equal(MessageType.MT_UNACCEPTABLE, received.Header.MessageType);
+            await Assert.That(received.Header.MessageType).IsEqualTo(MessageType.MT_UNACCEPTABLE);
 #pragma warning restore CS0618
-            Assert.Equal(sent.Body.Value, received.Body.Value);
-            Assert.IsType<Org.Apache.Rocketmq.MessageView>(received.Header.Bag["ReceiptHandle"]);
+            await Assert.That(received.Body.Value).IsEqualTo(sent.Body.Value);
+            await Assert.That(received.Header.Bag["ReceiptHandle"]).IsTypeOf<Org.Apache.Rocketmq.MessageView>();
             await channel.AcknowledgeAsync(received);
         }
         finally

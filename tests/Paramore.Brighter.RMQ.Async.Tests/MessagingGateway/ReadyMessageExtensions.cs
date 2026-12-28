@@ -26,7 +26,6 @@ using System;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using RabbitMQ.Client;
-using Xunit;
 
 namespace Paramore.Brighter.RMQ.Async.Tests.MessagingGateway;
 
@@ -42,8 +41,7 @@ internal static class ReadyMessageExtensions
         var elapsed = Stopwatch.StartNew();
         while (await channel.MessageCountAsync(queueName) < expectedCount)
         {
-            Assert.True(elapsed.Elapsed < s_timeout,
-                $"Queue {queueName} did not have {expectedCount} ready message(s) within {s_timeout}");
+            await Assert.That(elapsed.Elapsed < s_timeout).IsTrue().Because($"Queue {queueName} did not have {expectedCount} ready message(s) within {s_timeout}");
             await Task.Delay(s_pollInterval);
         }
     }

@@ -24,6 +24,7 @@ THE SOFTWARE. */
 #endregion
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -32,16 +33,15 @@ using Paramore.Brighter.MessagingGateway.AzureServiceBus;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus.ClientProvider;
 using Paramore.Brighter.MessageScheduler.Azure;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway;
 
 public partial class AzureServiceBusWireMappingTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    [Trait("Category", "ASB")]
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    [Property("Category", "ASB")]
     public async Task When_round_tripping_a_custom_wire_message_should_map_retries_and_settle_the_original_deliveries(bool global)
     {
         //Arrange
@@ -59,6 +59,7 @@ public partial class AzureServiceBusWireMappingTests
         }
 
         var queues = new List<string>();
+        var mapped = new ConcurrentQueue<(object Reference, string ExpectedReference, string? NativeCorrelationId)>();
         var channels = new List<(string Format, AzureServiceBusPublication Publication, IAmAChannelAsync Channel)>();
         try
         {
@@ -77,8 +78,7 @@ public partial class AzureServiceBusWireMappingTests
                     MakeChannels = OnMissingChannel.Assume,
                     MapToWire = (brighter, wire) =>
                     {
-                        Assert.Equal(brighter.Header.CorrelationId.Value, wire.ApplicationProperties["partner-reference"]);
-                        Assert.True(string.IsNullOrEmpty(wire.CorrelationId));
+                        mapped.Enqueue((wire.ApplicationProperties["partner-reference"], brighter.Header.CorrelationId.Value, wire.CorrelationId));
                         wire.ApplicationProperties["external-payload"] = brighter.Body.Value;
                         wire.Body = BinaryData.FromString(format);
                         return wire;
@@ -108,10 +108,17 @@ public partial class AzureServiceBusWireMappingTests
                 var (original, retry) = await SendAndRequeueAsync(clientProvider, publication, channel, format);
 
                 //Assert
-                Assert.Equal($"order/{format}/{format}", retry.Body.Value);
-                Assert.Equal("order-17-read-read", retry.Header.CorrelationId.Value);
-                Assert.Equal(original.Id.Value, retry.Header.Bag[Message.OriginalMessageIdHeaderName]);
+                await Assert.That(retry.Body.Value).IsEqualTo($"order/{format}/{format}");
+                await Assert.That(retry.Header.CorrelationId.Value).IsEqualTo("order-17-read-read");
+                await Assert.That(retry.Header.Bag[Message.OriginalMessageIdHeaderName]).IsEqualTo(original.Id.Value);
                 await channel.AcknowledgeAsync(retry);
+            }
+
+            await Assert.That(mapped).IsNotEmpty();
+            foreach (var (reference, expectedReference, nativeCorrelationId) in mapped)
+            {
+                await Assert.That(reference).IsEqualTo(expectedReference);
+                await Assert.That(string.IsNullOrEmpty(nativeCorrelationId)).IsTrue();
             }
         }
         finally
@@ -132,10 +139,10 @@ public partial class AzureServiceBusWireMappingTests
 
         await producer.SendAsync(original);
         var first = await channel.ReceiveAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal($"order/{format}", first.Body.Value);
-        Assert.Equal("order-17-read", first.Header.CorrelationId.Value);
+        await Assert.That(first.Body.Value).IsEqualTo($"order/{format}");
+        await Assert.That(first.Header.CorrelationId.Value).IsEqualTo("order-17-read");
         first.Header.UpdateHandledCount();
-        Assert.True(await channel.RequeueAsync(first, TimeSpan.Zero));
+        await Assert.That(await channel.RequeueAsync(first, TimeSpan.Zero)).IsTrue();
         var retry = await channel.ReceiveAsync(TimeSpan.FromSeconds(5));
         return (original, retry);
     }

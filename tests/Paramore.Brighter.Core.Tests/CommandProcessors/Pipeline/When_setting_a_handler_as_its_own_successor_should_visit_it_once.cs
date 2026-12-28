@@ -24,14 +24,13 @@ THE SOFTWARE. */
 
 using Paramore.Brighter.Core.Tests.Backstop.TestDoubles;
 using Paramore.Brighter.Core.Tests.CommandProcessors.Pipeline.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CommandProcessors.Pipeline;
 
 public class SelfSuccessorTests
 {
-    [Fact]
-    public void When_setting_a_handler_as_its_own_successor_should_visit_it_once()
+    [Test]
+    public async Task When_setting_a_handler_as_its_own_successor_should_visit_it_once()
     {
         // Arrange
         var handler = new BackstopActionHandler();
@@ -42,6 +41,6 @@ public class SelfSuccessorTests
         handler.DescribePath(tracer);
 
         // Assert
-        Assert.Equal(1, tracer.Visits);
+        await Assert.That(tracer.Visits).IsEqualTo(1);
     }
 }

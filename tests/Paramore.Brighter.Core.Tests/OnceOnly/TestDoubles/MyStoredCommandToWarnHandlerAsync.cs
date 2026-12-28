@@ -32,7 +32,7 @@ namespace Paramore.Brighter.Core.Tests.OnceOnly.TestDoubles
 {
     internal sealed class MyStoredCommandToWarnHandlerAsync : RequestHandlerAsync<MyCommand>
     {
-        public static int ReceivedCount { get; private set; }
+        public static int ReceivedCount { get; set; }
         
         [UseInboxAsync(1, onceOnly: true, contextKey: typeof(MyStoredCommandToWarnHandlerAsync), onceOnlyAction: OnceOnlyAction.Warn)]
         public override async Task<MyCommand> HandleAsync(MyCommand command, CancellationToken cancellationToken = default)

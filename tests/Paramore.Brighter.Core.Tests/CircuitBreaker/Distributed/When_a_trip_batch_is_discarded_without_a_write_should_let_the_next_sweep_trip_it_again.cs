@@ -32,7 +32,7 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -65,7 +65,7 @@ public class DiscardedTripBatchTests
         return live.Select(trip => trip.Topic).ToArray();
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_trip_batch_is_discarded_without_a_write_should_let_the_next_sweep_trip_it_again()
     {
         // Arrange
@@ -87,7 +87,7 @@ public class DiscardedTripBatchTests
         var storeWhenBReturned = await LiveTopicsInAsync(store, clock);
 
         // Assert
-        Assert.Empty(storeAfterDiscardedBatch);
-        Assert.Equal([_orders], storeWhenBReturned);
+        await Assert.That(storeAfterDiscardedBatch).IsEmpty();
+        await Assert.That(storeWhenBReturned).IsEquivalentTo([_orders], CollectionOrdering.Matching);
     }
 }

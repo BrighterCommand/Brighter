@@ -4,13 +4,12 @@
 
 using System.Threading.Tasks;
 using Paramore.Brighter.Base.Test.Requests;
-using Xunit;
 
 namespace Paramore.Brighter.MySQL.Tests.Inbox.Json.Async;
 
-[Trait("Category", "MySQL")]
-[Collection("MySqlJsonInbox")]
-public class WhenAddingACommandToTheInboxItCanBeRetrieved : IAsyncLifetime
+[Property("Category", "MySQL")]
+[NotInParallel("MySqlJsonInbox")]
+public class WhenAddingACommandToTheInboxItCanBeRetrieved
 {
     private readonly IAmAnInboxProviderAsync _inboxProvider;
 
@@ -19,7 +18,7 @@ public class WhenAddingACommandToTheInboxItCanBeRetrieved : IAsyncLifetime
         _inboxProvider = new MySqlJsonInboxProvider();
     }
 
-    [Fact]
+    [Test]
     public async Task When_Adding_A_Command_To_The_Inbox_It_Can_Be_Retrieved_Async()
     {
         // Arrange
@@ -32,16 +31,18 @@ public class WhenAddingACommandToTheInboxItCanBeRetrieved : IAsyncLifetime
         var loadedCommand = await inbox.GetAsync<MyCommand>(command.Id, contextKey, null);
 
         // Assert
-        Assert.NotNull(loadedCommand);
-        Assert.Equal(command.Value, loadedCommand.Value);
-        Assert.Equal(command.Id, loadedCommand.Id);
+        await Assert.That(loadedCommand).IsNotNull();
+        await Assert.That(loadedCommand.Value).IsEqualTo(command.Value);
+        await Assert.That(loadedCommand.Id).IsEqualTo(command.Id);
     }
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync()
     {
         await _inboxProvider.CreateStoreAsync();
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         await _inboxProvider.DeleteStoreAsync();

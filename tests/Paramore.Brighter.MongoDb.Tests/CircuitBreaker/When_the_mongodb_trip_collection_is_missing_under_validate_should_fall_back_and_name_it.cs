@@ -32,12 +32,11 @@ using Microsoft.Extensions.Logging;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Logging;
 using Paramore.Brighter.Outbox.MongoDb;
-using Xunit;
 
 namespace Paramore.Brighter.MongoDb.Tests.CircuitBreaker;
 
-[Trait("Category", "MongoDB")]
-[Collection(LoggerCaptureCollection.NAME)]
+[Property("Category", "MongoDB")]
+[NotInParallel]
 public class MongoDbMissingTripCollectionTests : IDisposable
 {
     private static readonly TimeSpan s_bound = TimeSpan.FromSeconds(5);
@@ -53,7 +52,7 @@ public class MongoDbMissingTripCollectionTests : IDisposable
         ApplicationLogging.LoggerFactory = LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Debug).AddProvider(_logs));
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_mongodb_trip_collection_is_missing_under_validate_should_fall_back_and_name_it()
     {
         // Arrange
@@ -62,7 +61,7 @@ public class MongoDbMissingTripCollectionTests : IDisposable
         var breaker = new DistributedOutboxCircuitBreaker(store);
 
         // Act
-        var firstThrown = await Record.ExceptionAsync(() => breaker.ReadTrippedTopicsAsync());
+        var firstThrown = await TestExceptionRecorder.CaptureAsync(() => breaker.ReadTrippedTopicsAsync());
         var firstReadFailures = _logs.Entries.Where(IsReadFailure).ToList();
 
         breaker.TripTopic(orders);
@@ -71,7 +70,7 @@ public class MongoDbMissingTripCollectionTests : IDisposable
         var deadline = DateTime.UtcNow + s_bound;
         while (!_logs.Entries.Any(e => e.Message.Contains(READ_STILL_FAILING)) && DateTime.UtcNow < deadline)
         {
-            secondThrown = await Record.ExceptionAsync(async () => secondRead = await breaker.ReadTrippedTopicsAsync());
+            secondThrown = await TestExceptionRecorder.CaptureAsync(async () => secondRead = await breaker.ReadTrippedTopicsAsync());
             await Task.Delay(5);
         }
 
@@ -79,25 +78,25 @@ public class MongoDbMissingTripCollectionTests : IDisposable
             () => _logs.Entries.Any(e => e.Level == LogLevel.Warning && e.Message.Contains("Writing trips to the store failed")), s_bound);
 
         // Assert
-        Assert.Null(firstThrown);
-        var firstFailure = Assert.Single(firstReadFailures);
-        Assert.Equal(LogLevel.Warning, firstFailure.Level);
-        Assert.IsType<InvalidOperationException>(firstFailure.Exception);
-        Assert.Contains(_collectionName, firstFailure.Exception!.Message);
+        await Assert.That(firstThrown).IsNull();
+        var firstFailure = await Assert.That(firstReadFailures).HasSingleItem();
+        await Assert.That(firstFailure.Level).IsEqualTo(LogLevel.Warning);
+        await Assert.That(firstFailure.Exception).IsTypeOf<InvalidOperationException>();
+        await Assert.That(firstFailure.Exception!.Message).Contains(_collectionName);
 
-        Assert.Null(secondThrown);
-        Assert.NotNull(secondRead);
-        Assert.Contains(orders, secondRead!);
+        await Assert.That(secondThrown).IsNull();
+        await Assert.That(secondRead).IsNotNull();
+        await Assert.That(secondRead!).Contains(orders);
         var stillFailing = _logs.Entries.First(e => e.Message.Contains(READ_STILL_FAILING));
-        Assert.Equal(LogLevel.Debug, stillFailing.Level);
-        Assert.Contains(nameof(InvalidOperationException), stillFailing.Message);
-        Assert.Single(_logs.Entries, IsReadFailure);
-        Assert.True(writeLogged, "The failed trip write was not logged");
-        Assert.True(breaker.StoreStatus.IsUsingFallback);
-        Assert.Equal(nameof(InvalidOperationException), breaker.StoreStatus.LastFailure);
+        await Assert.That(stillFailing.Level).IsEqualTo(LogLevel.Debug);
+        await Assert.That(stillFailing.Message).Contains(nameof(InvalidOperationException));
+        await Assert.That(_logs.Entries.Where(IsReadFailure)).HasSingleItem();
+        await Assert.That(writeLogged).IsTrue().Because("The failed trip write was not logged");
+        await Assert.That(breaker.StoreStatus.IsUsingFallback).IsTrue();
+        await Assert.That(breaker.StoreStatus.LastFailure).IsEqualTo(nameof(InvalidOperationException));
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_mongodb_trip_collection_is_missing_under_assume_should_read_no_trips_and_fail_nothing()
     {
         // Arrange
@@ -108,9 +107,9 @@ public class MongoDbMissingTripCollectionTests : IDisposable
         var topics = await breaker.ReadTrippedTopicsAsync();
 
         // Assert
-        Assert.Empty(topics);
-        Assert.False(breaker.StoreStatus.IsUsingFallback);
-        Assert.Empty(_logs.Entries.Where(e => e.Level >= LogLevel.Warning));
+        await Assert.That(topics).IsEmpty();
+        await Assert.That(breaker.StoreStatus.IsUsingFallback).IsFalse();
+        await Assert.That(_logs.Entries.Where(e => e.Level >= LogLevel.Warning)).IsEmpty();
     }
 
     private MongoDbTrippedTopicStore CreateStore(OnResolvingACollection makeCollection) =>

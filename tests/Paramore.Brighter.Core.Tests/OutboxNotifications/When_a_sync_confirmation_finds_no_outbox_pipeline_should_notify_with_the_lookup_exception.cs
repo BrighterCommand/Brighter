@@ -5,13 +5,12 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class SyncMissingPipelineNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_sync_confirmation_finds_no_outbox_pipeline_should_notify_with_the_lookup_exception()
     {
         //Arrange
@@ -37,17 +36,17 @@ public class SyncMissingPipelineNotificationTests
             notifications: notifications);
 
         //Act
-        var raised = Record.Exception(
+        var raised = TestExceptionRecorder.Capture(
             () => producer.Confirm(new PublishConfirmationResult(true, new Id("m1"), orders, null)));
         notifications.Dispose();
 
         //Assert
-        Assert.Null(raised);
-        var notification = Assert.Single(await subscriber.ReceivedWhenClosedAsync());
-        Assert.Equal(new Id("m1"), notification.MessageId);
-        Assert.Equal(orders, notification.Topic);
-        Assert.Equal(OutboxNotificationKind.MarkDispatchedFailed, notification.Kind);
-        Assert.IsType<KeyNotFoundException>(notification.Exception);
-        Assert.Equal(timeProvider.GetUtcNow(), notification.OccurredAt);
+        await Assert.That(raised).IsNull();
+        var notification = await Assert.That(await subscriber.ReceivedWhenClosedAsync()).HasSingleItem();
+        await Assert.That(notification.MessageId).IsEqualTo(new Id("m1"));
+        await Assert.That(notification.Topic).IsEqualTo(orders);
+        await Assert.That(notification.Kind).IsEqualTo(OutboxNotificationKind.MarkDispatchedFailed);
+        await Assert.That(notification.Exception).IsTypeOf<KeyNotFoundException>();
+        await Assert.That(notification.OccurredAt).IsEqualTo(timeProvider.GetUtcNow());
     }
 }

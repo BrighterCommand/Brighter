@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -7,13 +7,14 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class FullChannelNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_channel_of_capacity_two_receives_three_notifications_should_keep_the_newest_two_and_count_one_dropped()
     {
         //Arrange
@@ -26,7 +27,7 @@ public class FullChannelNotificationTests
         using var notifications = new OutboxNotificationRegistry(producerRegistry, new OutboxNotificationOptions { Capacity = 2 });
         using var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),
@@ -61,7 +62,7 @@ public class FullChannelNotificationTests
         {
             received.Add(stream.Current);
         }
-        Assert.Equal(["n2", "n3"], received.Select(n => n.MessageId.Value));
-        Assert.Equal(1, channel.DroppedCount);
+        await Assert.That(received.Select(n => n.MessageId.Value)).IsEquivalentTo(["n2", "n3"], CollectionOrdering.Matching);
+        await Assert.That(channel.DroppedCount).IsEqualTo(1);
     }
 }

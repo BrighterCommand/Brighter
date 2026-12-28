@@ -142,6 +142,7 @@ public class PostgresMessageGatewayProvider
                 makeChannels: makeChannel,
                 deadLetterRoutingKey: deadLetterRoutingKey,
                 invalidMessageRoutingKey: invalidMessageRoutingKey,
+                visibleTimeout: TimeSpan.FromSeconds(1),
                 requeueCount: 3
             );
         }

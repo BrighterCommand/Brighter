@@ -30,7 +30,6 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Serilog.Sinks.TestCorrelator;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -42,7 +41,7 @@ public class CancelledReadAnnouncesEndedTripsTests
     private static int Announced(string operation) => TestCorrelator.GetLogEventsFromCurrentContext()
         .Count(e => e.MessageTemplate.Text.StartsWith($"Circuit breaker {operation} for topic"));
 
-    [Fact]
+    [Test]
     public async Task When_the_caller_cancels_a_read_after_trips_were_ended_should_still_announce_the_resets()
     {
         using (TestCorrelator.CreateContext())
@@ -62,11 +61,11 @@ public class CancelledReadAnnouncesEndedTripsTests
 
             // Act
             cancellation.Cancel();
-            var thrown = await Record.ExceptionAsync(() => read);
+            var thrown = await TestExceptionRecorder.CaptureAsync(() => read);
 
             // Assert
-            Assert.IsAssignableFrom<OperationCanceledException>(thrown);
-            Assert.Equal(1, Announced("reset"));
+            await Assert.That(thrown).IsAssignableTo<OperationCanceledException>();
+            await Assert.That(Announced("reset")).IsEqualTo(1);
         }
     }
 }

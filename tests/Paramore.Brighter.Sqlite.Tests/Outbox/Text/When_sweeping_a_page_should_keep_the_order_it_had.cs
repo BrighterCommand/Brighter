@@ -28,22 +28,24 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Sqlite.Tests.Outbox.Text;
 
-[Trait("Category", "Sqlite")]
-[Collection("SqliteTextOutbox")]
-public class SqliteSweptMessagePageTests : IAsyncLifetime
+[Property("Category", "Sqlite")]
+[NotInParallel("SqliteTextOutbox")]
+public class SqliteSweptMessagePageTests
 {
     private readonly SqliteTextOutboxProvider _outboxProvider = new();
     private readonly RequestContext _context = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => _outboxProvider.CreateStoreAsync();
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _outboxProvider.DeleteStoreAsync([]);
 
-    [Fact]
+    [Test]
     public async Task When_sweeping_a_page_should_keep_the_order_it_had()
     {
         //Arrange
@@ -64,8 +66,8 @@ public class SqliteSweptMessagePageTests : IAsyncLifetime
             .ToArray();
 
         //Assert
-        Assert.Equal(expected, OldestFirst(page));
-        Assert.Equal(expected, OldestFirst(pageAsync));
+        await Assert.That(OldestFirst(page)).IsEquivalentTo(expected, CollectionOrdering.Matching);
+        await Assert.That(OldestFirst(pageAsync)).IsEquivalentTo(expected, CollectionOrdering.Matching);
     }
 
     private static IEnumerable<Id> OldestFirst(IEnumerable<Message> messages) =>

@@ -32,19 +32,18 @@ using Microsoft.Extensions.DependencyInjection;
 using Paramore.Brighter.BoxProvisioning;
 using Paramore.Brighter.BoxProvisioning.Sqlite;
 using Paramore.Brighter.Outbox.Sqlite;
-using Xunit;
 
 namespace Paramore.Brighter.Sqlite.Tests.BoxProvisioning;
 
-[Trait("Category", "Sqlite")]
-public class SqliteTrippedTopicsProvisionerBootstrapTests : IAsyncLifetime
+[Property("Category", "Sqlite")]
+public class SqliteTrippedTopicsProvisionerBootstrapTests
 {
     private readonly string _tableName = $"test_trips_{Guid.NewGuid():N}";
     private readonly string _databasePath = Path.Combine(Path.GetTempPath(), $"brighter_trips_boot_{Guid.NewGuid():N}.db");
 
     private string ConnectionString => $"DataSource=\"{_databasePath}\"";
 
-    [Fact]
+    [Test]
     public async Task When_sqlite_tripped_topics_provisioner_finds_existing_table_without_history_it_should_bootstrap()
     {
         //Arrange
@@ -56,9 +55,9 @@ public class SqliteTrippedTopicsProvisionerBootstrapTests : IAsyncLifetime
         await provisioner.ProvisionAsync();
 
         //Assert
-        Assert.Equal(1, Scalar($"SELECT COUNT(1) FROM [__BrighterMigrationHistory] WHERE [BoxTableName] = '{_tableName}' AND [MigrationVersion] = 1"));
-        Assert.Equal(columnsBefore, ColumnsOf());
-        Assert.Equal("TripTime", new SqliteBoxDetectionHelper().DiscriminatorFor(BoxType.TrippedTopics));
+        await Assert.That(Scalar($"SELECT COUNT(1) FROM [__BrighterMigrationHistory] WHERE [BoxTableName] = '{_tableName}' AND [MigrationVersion] = 1")).IsEqualTo(1);
+        await Assert.That(ColumnsOf()).IsEqualTo(columnsBefore);
+        await Assert.That(new SqliteBoxDetectionHelper().DiscriminatorFor(BoxType.TrippedTopics)).IsEqualTo("TripTime");
     }
 
     private IAmABoxProvisioner ProvisionerFor()
@@ -91,8 +90,10 @@ public class SqliteTrippedTopicsProvisionerBootstrapTests : IAsyncLifetime
         return Convert.ToInt32(command.ExecuteScalar());
     }
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync()
     {
         SqliteConnection.ClearAllPools();

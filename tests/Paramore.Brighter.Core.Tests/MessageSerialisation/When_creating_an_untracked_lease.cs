@@ -23,7 +23,6 @@ THE SOFTWARE. */
 #endregion
 
 using System;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessageSerialisation;
 
@@ -39,22 +38,22 @@ namespace Paramore.Brighter.Core.Tests.MessageSerialisation;
 /// </summary>
 public class UntrackedLeaseTests
 {
-    [Fact]
-    public void When_creating_an_untracked_lease_it_holds_the_instance_with_no_release_token()
+    [Test]
+    public async System.Threading.Tasks.Task When_creating_an_untracked_lease_it_holds_the_instance_with_no_release_token()
     {
         var instance = new object();
 
         var lease = Lease<object>.Untracked(instance);
 
-        Assert.Same(instance, lease.Instance);
-        Assert.Null(lease.ReleaseToken);
+        await Assert.That(lease.Instance).IsSameReferenceAs(instance);
+        await Assert.That(lease.ReleaseToken).IsNull();
     }
 
-    [Fact]
-    public void When_creating_an_untracked_lease_for_a_null_instance_it_throws()
+    [Test]
+    public async System.Threading.Tasks.Task When_creating_an_untracked_lease_for_a_null_instance_it_throws()
     {
-        var exception = Assert.Throws<ArgumentNullException>(() => Lease<object>.Untracked(null!));
+        var exception = await Assert.That(() => Lease<object>.Untracked(null!)).ThrowsExactly<ArgumentNullException>();
 
-        Assert.Equal("instance", exception.ParamName);
+        await Assert.That(exception.ParamName).IsEqualTo("instance");
     }
 }

@@ -30,13 +30,12 @@ using Paramore.Brighter.Extensions.AspNetCore.Tests.OutboxNotifications.TestDoub
 using Paramore.Brighter.Extensions.DependencyInjection;
 using Paramore.Brighter.Extensions.Diagnostics;
 using Paramore.Brighter.Outbox.Hosting;
-using Xunit;
 
 namespace Paramore.Brighter.Extensions.AspNetCore.Tests.OutboxNotifications;
 
 public class OutboxNotificationsOffByDefaultTests
 {
-    [Fact]
+    [Test]
     public async Task When_the_step_is_not_used_should_register_no_registry_and_clear_as_today()
     {
         //Arrange
@@ -73,9 +72,7 @@ public class OutboxNotificationsOffByDefaultTests
         await commandProcessor.ClearOutboxAsync([new Id("m1")]);
 
         //Assert
-        Assert.Null(provider.GetService<IAmAnOutboxNotificationRegistry>());
-        Assert.Contains(
-            await outbox.OutstandingMessagesAsync(TimeSpan.Zero, context),
-            message => message.Id == new Id("m1"));
+        await Assert.That(provider.GetService<IAmAnOutboxNotificationRegistry>()).IsNull();
+        await Assert.That(await outbox.OutstandingMessagesAsync(TimeSpan.Zero, context)).Contains(message => message.Id == new Id("m1"));
     }
 }

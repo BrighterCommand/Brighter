@@ -4,13 +4,12 @@ using System.Threading.Tasks;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverStoredTopicTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_mapper_moves_a_message_to_a_topic_with_no_max_age_should_not_archive_it()
     {
         //Arrange
@@ -39,7 +38,7 @@ public class ArchiverStoredTopicTests
         await archiver.ArchiveAsync(TimeSpan.FromMinutes(15), context);
 
         //Assert
-        Assert.Equal(new Id("m3"), (await outbox.GetAsync(new Id("m3"), context)).Id);
-        Assert.Empty(archiveProvider.ArchivedMessages);
+        await Assert.That((await outbox.GetAsync(new Id("m3"), context)).Id).IsEqualTo(new Id("m3"));
+        await Assert.That(archiveProvider.ArchivedMessages).IsEmpty();
     }
 }

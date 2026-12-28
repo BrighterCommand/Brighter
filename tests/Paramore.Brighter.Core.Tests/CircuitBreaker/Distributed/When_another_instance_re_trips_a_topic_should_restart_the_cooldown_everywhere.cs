@@ -34,14 +34,13 @@ using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Observability;
-using Xunit;
 
 using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -54,7 +53,7 @@ public class DistributedReTripRestartsCooldownTests
         ClockSkewLeeway = TimeSpan.Zero
     };
 
-    [Fact]
+    [Test]
     public async Task When_another_instance_re_trips_a_topic_should_restart_the_cooldown_everywhere()
     {
         // Arrange
@@ -84,13 +83,13 @@ public class DistributedReTripRestartsCooldownTests
         var syncOnBAtEnd = breakerB.TrippedTopics.ToArray();
 
         // Assert
-        Assert.Equal([topic], listedOnA);
-        Assert.Equal([topic], listedOnB);
-        Assert.Equal([topic], syncOnA);
-        Assert.Equal([topic], syncOnB);
-        Assert.Empty(listedOnAAtEnd);
-        Assert.Empty(listedOnBAtEnd);
-        Assert.Empty(syncOnAAtEnd);
-        Assert.Empty(syncOnBAtEnd);
+        await Assert.That(listedOnA).IsEquivalentTo([topic], CollectionOrdering.Matching);
+        await Assert.That(listedOnB).IsEquivalentTo([topic], CollectionOrdering.Matching);
+        await Assert.That(syncOnA).IsEquivalentTo([topic], CollectionOrdering.Matching);
+        await Assert.That(syncOnB).IsEquivalentTo([topic], CollectionOrdering.Matching);
+        await Assert.That(listedOnAAtEnd).IsEmpty();
+        await Assert.That(listedOnBAtEnd).IsEmpty();
+        await Assert.That(syncOnAAtEnd).IsEmpty();
+        await Assert.That(syncOnBAtEnd).IsEmpty();
     }
 }

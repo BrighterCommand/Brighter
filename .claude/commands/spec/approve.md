@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/:*), Bash(cat:*), Bash(test:*), Bash(git rev-parse:*), Bash(tail:*), Bash(ls:*), Bash(echo:*), Bash(grep:*), Bash(awk:*), Read, Write, Edit, Glob, AskUserQuestion, Skill
+allowed-tools: Bash(dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/:*), Bash(cat:*), Bash(test:*), Bash(git rev-parse:*), Bash(git status:*), Bash(git add:*), Bash(git commit:*), Bash(tail:*), Bash(ls:*), Bash(echo:*), Bash(grep:*), Bash(awk:*), Read, Write, Edit, Glob, AskUserQuestion, Skill
 description: Approve a specification phase
 argument-hint: <step> [selector]
 ---
@@ -41,7 +41,7 @@ approval.
 4. Questions pass. For each command in table order, run it through the Skill tool (its name without the leading `/`), with arguments `questions`, the common arguments, and `--answer {key}={value}` for every answer kept from the commands before it. Keep every `answer:` line it prints, in order.
 5. Actions pass. For each command in table order, run it with `actions`, the common arguments, and `--answer {key}={value}` for every kept answer.
 6. After each run in steps 4 and 5, the command has completed only when the last protocol line it printed is `sub-flow-done: {command} {pass}`. Otherwise print the sub-flow-failed message for that pass and stop. Write no marker.
-7. Append the provenance line to `steps[{step}].marker`, and print the step-approved message.
+7. Commit what is approved, then append the provenance line to `steps[{step}].marker`, and print the step-approved message. The approved files are the paths in `{approved}` (see the provenance line); a name with no `/` is in `{spec}`. Skip the commit when `git rev-parse --verify --quiet HEAD` fails. Otherwise run `git status --porcelain --untracked-files=all -- {approved files}`. When it lists nothing, the files are committed. When it lists any, show `git status --porcelain --untracked-files=all` in full with the approved files marked, and ask the user with `AskUserQuestion`: commit the approved files; commit them and the other changes listed; or cancel. To commit, `git add` each file by name, never a directory, and run `git commit -m "docs: approve {step} of {spec}"`. On cancel, or if the commit fails, print `Not approved: {step}'s files are not committed.` (with the commit's error, if any) and stop. Write no marker. Hand-written files are committed the same way: what matters is that the commit the provenance line names holds them.
 <!-- routing-text:sub-flow-instructions:end -->
 
 ### Step 3: Close
@@ -58,12 +58,12 @@ after the next-step line and never replaces it. Do **not** run any command named
   - There is **one** task list (`tasks.md`) and **one** route to it. What used to be a fork in
     the artifacts is now a **gear** selected at implementation time, and changeable as they go
     ([ADR 0071](../../../docs/adr/0071-tdd-review-gear.md)), so there is nothing to choose here.
-    Mention both drivers so the user knows what is coming, but do not ask them to commit to one:
-    - `/spec:implement` — one task at a time, on **sonnet**. Red → **user approval** → Green →
-      Refactor. The approval gate is armed by default (`review-before`).
-    - `/spec:ralph-implement` — a self-driving unattended loop over the **same** `tasks.md`, on
-      **opus** with auto mode, delegating each task to a **sonnet** sub-agent. Always
-      `review-after`.
+    Say how implementation will run so the user knows what is coming, but ask nothing:
+    - `/spec:implement` is the one driver ([ADR 0099](../../../docs/adr/0099-one-implementation-driver.md)).
+      The gear decides each task: `review-before` (the default) runs it gated, on **sonnet** —
+      Red → **user approval** → Green → Refactor; `review-after` runs it unattended through a
+      **sonnet** sub-agent, best orchestrated on **opus** with auto mode.
+    - `--batch N | phase | all` decides how far a run goes; the default is one task.
   - Shift gear with `/spec:gear` at any point, in either direction, without regenerating or
     abandoning anything.
 - **`steps[{step}].kind` is `tasks`**:
@@ -74,7 +74,7 @@ after the next-step line and never replaces it. Do **not** run any command named
     bookkeeping and both drivers write it; rewording, adding, removing or reordering tasks after
     this point needs a fresh review.
 
-A step of any other kind has no route-independent advice. The report of what was approved, and the reminder to commit it, come from the `design` sub-flow, not from this command.
+A step of any other kind has no route-independent advice. The report of what was approved comes from the `design` sub-flow, not from this command. The commit is made by step 7 of the sub-flow instructions, before the marker.
 
 The provenance line is appended with these commands.
 
@@ -110,7 +110,7 @@ The templates this command prints:
 
 ## Amending an approved tasks.md
 
-`.tasks-approved` freezes the **content** of `tasks.md` against unreviewed change. Checkbox state (`[ ]` → `[x]`/`[!]`) is progress bookkeeping and both drivers write it. Rewording, adding, removing or reordering tasks after approval needs the owner's approval of that specific amendment, expected when implementation, a refactoring or a review shows the list is wrong. Draft the amendment, get approval, and say in the amending commit that the owner approved it; `.tasks-approved` stays. A large rework still warrants a fresh `/spec:review tasks`. An unattended `/spec:ralph-implement` run never amends the list: it marks a wrong task `[!]`.
+`.tasks-approved` freezes the **content** of `tasks.md` against unreviewed change. Checkbox state (`[ ]` → `[x]`/`[!]`) is progress bookkeeping and `/spec:implement` writes it in both gears. Rewording, adding, removing or reordering tasks after approval needs the owner's approval of that specific amendment, expected when implementation, a refactoring or a review shows the list is wrong. Draft the amendment, get approval, and say in the amending commit that the owner approved it; `.tasks-approved` stays. A large rework still warrants a fresh `/spec:review tasks`. An unattended `/spec:implement` task never amends the list: it marks a wrong task `[!]`.
 
 ## Examples
 

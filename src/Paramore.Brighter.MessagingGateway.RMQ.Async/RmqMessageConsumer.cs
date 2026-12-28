@@ -582,7 +582,7 @@ public partial class RmqMessageConsumer : RmqMessageGateway, IAmAMessageConsumer
         {
             if (consumer.IsRunning)
             {
-                await Channel.BasicCancelAsync(_consumerTag, cancellationToken: cancellationToken);
+                await consumer.stopForDisposeAsync(_consumerTag, cancellationToken);
             }
         }
     }

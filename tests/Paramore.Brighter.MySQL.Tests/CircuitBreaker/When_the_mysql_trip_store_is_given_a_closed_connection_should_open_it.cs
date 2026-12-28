@@ -27,7 +27,6 @@ using System.Threading.Tasks;
 using Paramore.Brighter.Base.Test.CircuitBreaker;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Outbox.MySql;
-using Xunit;
 
 namespace Paramore.Brighter.MySQL.Tests.CircuitBreaker;
 
@@ -36,7 +35,7 @@ public class MySqlTrippedTopicStoreClosedConnectionTests : MySqlTrippedTopicStor
     private static readonly DateTimeOffset s_now = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan s_tripLength = TimeSpan.FromSeconds(50);
 
-    [Fact]
+    [Test]
     public async Task When_the_mysql_trip_store_is_given_a_closed_connection_should_open_it()
     {
         // Arrange
@@ -48,6 +47,6 @@ public class MySqlTrippedTopicStoreClosedConnectionTests : MySqlTrippedTopicStor
         var live = await store.ReadLiveAsync(new TripWindow(s_now, s_tripLength));
 
         // Assert
-        Assert.Contains(live, trip => trip.Topic == topic);
+        await Assert.That(live).Contains(trip => trip.Topic == topic);
     }
 }

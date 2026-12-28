@@ -96,5 +96,5 @@ Write-Host "To start RabbitMQ with mTLS:" -ForegroundColor Cyan
 Write-Host "  docker-compose -f docker-compose.rabbitmq-mtls.yml up -d"
 Write-Host ""
 Write-Host "To run mTLS tests:" -ForegroundColor Cyan
-Write-Host "  `$env:RMQ_MTLS_ACCEPTANCE_TESTS='true'; dotnet test --filter Category=MutualTLS"
+Write-Host "  `$env:RMQ_MTLS_ACCEPTANCE_TESTS='true'; dotnet test --project tests/Paramore.Brighter.RMQ.Async.Tests --treenode-filter '/*/*/*/*[Category=MutualTLS]'"
 Write-Host ""

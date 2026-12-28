@@ -1,62 +1,71 @@
-﻿using System;
+using System;
+using System.Diagnostics;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
-using Paramore.Brighter.Inbox.Exceptions;
 using Paramore.Brighter.InMemory.Tests.Data;
-using Xunit;
+using Paramore.Brighter.InMemory.Tests.TestDoubles;
 
 namespace Paramore.Brighter.InMemory.Tests.Inbox
 {
-    [Trait("Category", "InMemory")]
+    [Category("InMemory")]
     public class InboxEntryTimeToLiveTests
     {
-        [Fact]
+        [Test]
         public async Task When_expiring_a_cache_entry_no_longer_there()
         {
             //Arrange
             const string contextKey = "Inbox_Cache_Expiry_Tests";
-            
+
             var timeProvider = new FakeTimeProvider();
-            var inbox = new InMemoryInbox(timeProvider)
+            var inbox = new BlockingExpiryInMemoryInbox(timeProvider)
             {
                 //set some aggressive outbox reclamation times for the test
                 EntryTimeToLive = TimeSpan.FromSeconds(1),
                 ExpirationScanInterval = TimeSpan.FromMilliseconds(100)
             };
 
-            var command = new SimpleCommand();            
-            
-            //Act
+            var command = new SimpleCommand();
+
             await inbox.AddAsync(command, contextKey, null);
-            
+
+            //Pause the expiry scan once it starts, so the read below races nothing
+            inbox.ArmExpiryBlock();
             timeProvider.Advance(TimeSpan.FromSeconds(1));
-            
-            //Trigger a cache clean
-            SimpleCommand foundCommand = null;
+
             try
             {
-                foundCommand = inbox.Get<SimpleCommand>(command.Id, contextKey, null);
+                inbox.ClearExpiredMessages();
+                await Assert.That(inbox.ExpiryEntered.Wait(TimeSpan.FromSeconds(5))).IsTrue().Because("Expiry scan should have started");
+
+                //Act - the entry is read before the background sweep removes it
+
+                var foundCommand = inbox.Get<SimpleCommand>(command.Id, contextKey, null);
+
+                //Assert - the entry is still present until the sweep completes
+                await Assert.That(foundCommand).IsNotNull();
             }
-            catch (Exception e) when (e is RequestNotFoundException<SimpleCommand> || e is TypeLoadException)
+            finally
             {
-                //early sweeper run means it doesn't exist already
+                inbox.ReleaseExpiry.Set();
             }
 
-            await Task.Delay(500); //Give the sweep time to run
-            
+            //Wait for the background sweep to remove the expired entry
+            var stopwatch = Stopwatch.StartNew();
+            while (inbox.EntryCount > 0 && stopwatch.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                await Task.Delay(5);
+            }
+
             var afterExpiryExists = await inbox.ExistsAsync<SimpleCommand>(command.Id, contextKey, null);
-            
-            //Assert
-            Assert.NotNull(foundCommand);
-            Assert.False(afterExpiryExists);
+            await Assert.That(afterExpiryExists).IsFalse();
         }
 
-        [Fact]
+        [Test]
         public async Task When_expiring_some_but_not_all()
         {
             //Arrange
             const string contextKey = "Inbox_Cache_Expiry_Tests";
-            
+
             var timeProvider = new FakeTimeProvider();
             var inbox = new InMemoryInbox(timeProvider)
             {
@@ -66,12 +75,12 @@ namespace Paramore.Brighter.InMemory.Tests.Inbox
             };
 
             //Act
-            var earlyCommands = new[] {new SimpleCommand(), new SimpleCommand(), new SimpleCommand()};            
+            var earlyCommands = new[] {new SimpleCommand(), new SimpleCommand(), new SimpleCommand()};
             foreach (var command in earlyCommands)
             {
                 await inbox.AddAsync(command, contextKey, null);
             }
-            
+
             //expire these and allow another expiration to run
             timeProvider.Advance(TimeSpan.FromSeconds(5));
 
@@ -82,7 +91,7 @@ namespace Paramore.Brighter.InMemory.Tests.Inbox
             var sw = System.Diagnostics.Stopwatch.StartNew();
             while (inbox.EntryCount > 0 && sw.Elapsed < timeout)
             {
-                await Task.Delay(50);
+                await Task.Delay(5);
             }
 
             //add live entries
@@ -91,9 +100,9 @@ namespace Paramore.Brighter.InMemory.Tests.Inbox
             {
                 await inbox.AddAsync(command, contextKey, null);
             }
-            
+
             //Assert
-            Assert.Equal(3, inbox.EntryCount);
+            await Assert.That(inbox.EntryCount).IsEqualTo(3);
 
         }
     }

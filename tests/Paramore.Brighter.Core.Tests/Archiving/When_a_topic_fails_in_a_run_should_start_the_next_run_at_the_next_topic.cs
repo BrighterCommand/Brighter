@@ -4,14 +4,14 @@ using System.Linq;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverRotationAfterFailureTests
 {
-    [Fact]
-    public void When_a_topic_fails_in_a_run_should_start_the_next_run_at_the_next_topic()
+    [Test]
+    public async Task When_a_topic_fails_in_a_run_should_start_the_next_run_at_the_next_topic()
     {
         //Arrange
         var timeProvider = new FakeTimeProvider(At(12, 30));
@@ -37,14 +37,14 @@ public class ArchiverRotationAfterFailureTests
         outbox.Add(NewMessage("o2", orders, At(10, 31)), context);
 
         //Act
-        Assert.Throws<InvalidOperationException>(() => archiver.Archive(TimeSpan.FromMinutes(15), context));
-        var secondRun = Record.Exception(() => archiver.Archive(TimeSpan.FromMinutes(15), context));
+        await Assert.That(() => archiver.Archive(TimeSpan.FromMinutes(15), context)).ThrowsExactly<InvalidOperationException>();
+        var secondRun = TestExceptionRecorder.Capture(() => archiver.Archive(TimeSpan.FromMinutes(15), context));
 
         //Assert
-        Assert.Null(secondRun);
-        Assert.Equal(["o1", "o2"], archiveProvider.Accepted.Select(message => message.Id.Value));
-        Assert.Equal(["b1"], outbox.OutstandingMessages(TimeSpan.Zero, context).Select(message => message.Id.Value));
-        Assert.Equal(1, outbox.EntryCount);
+        await Assert.That(secondRun).IsNull();
+        await Assert.That(archiveProvider.Accepted.Select(message => message.Id.Value)).IsEquivalentTo(["o1", "o2"], CollectionOrdering.Matching);
+        await Assert.That(outbox.OutstandingMessages(TimeSpan.Zero, context).Select(message => message.Id.Value)).IsEquivalentTo(["b1"], CollectionOrdering.Matching);
+        await Assert.That(outbox.EntryCount).IsEqualTo(1);
     }
 
     private static DateTimeOffset At(int hour, int minute) => new(2026, 12, 4, hour, minute, 0, TimeSpan.Zero);

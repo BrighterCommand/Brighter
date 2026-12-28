@@ -27,13 +27,12 @@ using Npgsql;
 using Paramore.Brighter.Base.Test.CircuitBreaker;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Outbox.PostgreSql;
-using Xunit;
 
 namespace Paramore.Brighter.PostgresSQL.Tests.CircuitBreaker;
 
 public class PostgreSqlTrippedTopicStoreOtherFailureTests : PostgreSqlTrippedTopicStoreTestBase
 {
-    [Fact]
+    [Test]
     public async Task When_the_postgresql_trip_store_fails_for_a_reason_other_than_a_deadlock_should_throw_without_retrying()
     {
         // Arrange
@@ -41,11 +40,10 @@ public class PostgreSqlTrippedTopicStoreOtherFailureTests : PostgreSqlTrippedTop
         var store = new PostgreSqlTrippedTopicStore(recordingProvider, $"missing_{Guid.NewGuid():N}");
 
         // Act
-        var exception = await Assert.ThrowsAsync<PostgresException>(
-            () => store.WriteAsync([new TopicTrip(new RoutingKey("orders"), DateTimeOffset.UtcNow)]));
+        var exception = await Assert.That(() => store.WriteAsync([new TopicTrip(new RoutingKey("orders"), DateTimeOffset.UtcNow)])).ThrowsExactly<PostgresException>();
 
         // Assert
-        Assert.NotEqual("40P01", exception.SqlState);
-        Assert.Single(recordingProvider.ExecutedCommands);
+        await Assert.That(exception.SqlState).IsNotEqualTo("40P01");
+        await Assert.That(recordingProvider.ExecutedCommands).HasSingleItem();
     }
 }

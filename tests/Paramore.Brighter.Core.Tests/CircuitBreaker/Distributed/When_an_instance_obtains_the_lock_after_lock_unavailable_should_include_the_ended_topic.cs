@@ -29,7 +29,6 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -38,7 +37,7 @@ public class InstanceAfterLockUnavailableTests
     private static readonly DateTimeOffset s_start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
     private static readonly RoutingKey s_orders = new("orders");
 
-    [Fact]
+    [Test]
     public async Task When_an_instance_obtains_the_lock_after_lock_unavailable_should_include_the_ended_topic()
     {
         // Arrange
@@ -62,7 +61,7 @@ public class InstanceAfterLockUnavailableTests
         var tripped = await breakerA.ReadTrippedTopicsAsync();
 
         // Assert
-        Assert.DoesNotContain(s_orders, listedBeforeRead);
-        Assert.DoesNotContain(s_orders, tripped);
+        await Assert.That(listedBeforeRead).DoesNotContain(s_orders);
+        await Assert.That(tripped).DoesNotContain(s_orders);
     }
 }

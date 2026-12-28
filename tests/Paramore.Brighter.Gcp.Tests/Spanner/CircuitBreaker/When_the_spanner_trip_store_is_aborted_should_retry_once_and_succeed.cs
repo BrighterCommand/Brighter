@@ -29,25 +29,26 @@ using Grpc.Core;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Outbox.Spanner;
 using Paramore.Brighter.Spanner;
-using Xunit;
 
 namespace Paramore.Brighter.Gcp.Tests.Spanner.CircuitBreaker;
 
-[Trait("Category", "Spanner")]
-[Collection("Spanner")]
-public class SpannerTrippedTopicStoreAbortRetryTests : IAsyncLifetime
+[Property("Category", "Spanner")]
+[NotInParallel("Spanner")]
+public class SpannerTrippedTopicStoreAbortRetryTests
 {
     private static readonly DateTimeOffset s_stamp = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
 
     private readonly string _tableName = $"trips_{Guid.NewGuid():N}";
     private readonly SpannerConnectionProvider _connectionProvider = new(new SpannerTestHelper().Configuration);
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync()
     {
         await ExecuteAsync(SpannerTrippedTopicStore.GetDDL(_tableName));
         await ExecuteAsync(SpannerTrippedTopicStore.GetIndexDDL(_tableName));
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         try
@@ -60,7 +61,7 @@ public class SpannerTrippedTopicStoreAbortRetryTests : IAsyncLifetime
         }
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_spanner_trip_store_is_aborted_should_retry_once_and_succeed()
     {
         // Arrange
@@ -69,16 +70,16 @@ public class SpannerTrippedTopicStoreAbortRetryTests : IAsyncLifetime
         var topic = new RoutingKey($"orders-{Uuid.NewAsString()}");
 
         // Act
-        var result = Assert.Single(await store.WriteAsync([new TopicTrip(topic, s_stamp)]));
+        var result = await Assert.That(await store.WriteAsync([new TopicTrip(topic, s_stamp)])).HasSingleItem();
 
         // Assert
-        Assert.Equal(topic, result.Topic);
-        Assert.Equal(s_stamp, result.StoredTripTime);
-        Assert.Equal(2, provider.Connections);
-        Assert.Equal(1, await CountRowsAsync());
+        await Assert.That(result.Topic).IsEqualTo(topic);
+        await Assert.That(result.StoredTripTime).IsEqualTo(s_stamp);
+        await Assert.That(provider.Connections).IsEqualTo(2);
+        await Assert.That(await CountRowsAsync()).IsEqualTo(1);
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_spanner_trip_store_is_aborted_twice_should_throw_without_a_third_attempt()
     {
         // Arrange
@@ -86,16 +87,15 @@ public class SpannerTrippedTopicStoreAbortRetryTests : IAsyncLifetime
         var store = new SpannerTrippedTopicStore(provider, _tableName);
 
         // Act
-        var thrown = await Assert.ThrowsAsync<RpcException>(
-            () => store.WriteAsync([new TopicTrip(new RoutingKey($"orders-{Uuid.NewAsString()}"), s_stamp)]));
+        var thrown = await Assert.That(() => store.WriteAsync([new TopicTrip(new RoutingKey($"orders-{Uuid.NewAsString()}"), s_stamp)])).ThrowsExactly<RpcException>();
 
         // Assert
-        Assert.Equal(StatusCode.Aborted, thrown.StatusCode);
-        Assert.Equal(2, provider.Connections);
-        Assert.Equal(0, await CountRowsAsync());
+        await Assert.That(thrown.StatusCode).IsEqualTo(StatusCode.Aborted);
+        await Assert.That(provider.Connections).IsEqualTo(2);
+        await Assert.That(await CountRowsAsync()).IsEqualTo(0);
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_spanner_trip_store_meets_a_missing_table_should_throw_without_retrying()
     {
         // Arrange
@@ -103,13 +103,13 @@ public class SpannerTrippedTopicStoreAbortRetryTests : IAsyncLifetime
         var store = new SpannerTrippedTopicStore(provider, $"missing_{Guid.NewGuid():N}");
 
         // Act
-        var thrown = await Record.ExceptionAsync(
+        var thrown = await TestExceptionRecorder.CaptureAsync(
             () => store.WriteAsync([new TopicTrip(new RoutingKey($"orders-{Uuid.NewAsString()}"), s_stamp)]));
 
         // Assert
-        Assert.NotNull(thrown);
-        Assert.IsNotType<RpcException>(thrown);
-        Assert.Equal(1, provider.Connections);
+        await Assert.That(thrown).IsNotNull();
+        await Assert.That(thrown).IsNotTypeOf<RpcException>();
+        await Assert.That(provider.Connections).IsEqualTo(1);
     }
 
     private static Exception Aborted() => new RpcException(new Status(StatusCode.Aborted, "Transaction was aborted"));

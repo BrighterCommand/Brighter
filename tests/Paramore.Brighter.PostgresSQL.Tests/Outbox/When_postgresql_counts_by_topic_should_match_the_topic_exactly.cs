@@ -30,17 +30,17 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Npgsql;
 using Paramore.Brighter.Outbox.PostgreSql;
-using Xunit;
 
 namespace Paramore.Brighter.PostgresSQL.Tests.Outbox;
 
-[Trait("Category", "PostgresSql")]
-public class PostgreSqlTopicCountExactTopicTests : IAsyncLifetime
+[Property("Category", "PostgresSql")]
+public class PostgreSqlTopicCountExactTopicTests
 {
     private readonly RelationalDatabaseConfiguration _configuration = new(Const.ConnectionString,
         databaseName: "brightertests",
         outBoxTableName: $"outbox_{Guid.NewGuid():N}");
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync()
     {
         await using var connection = new NpgsqlConnection(_configuration.ConnectionString);
@@ -50,6 +50,7 @@ public class PostgreSqlTopicCountExactTopicTests : IAsyncLifetime
         await command.ExecuteNonQueryAsync();
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         await using var connection = new NpgsqlConnection(_configuration.ConnectionString);
@@ -59,7 +60,7 @@ public class PostgreSqlTopicCountExactTopicTests : IAsyncLifetime
         await command.ExecuteNonQueryAsync();
     }
 
-    [Fact]
+    [Test]
     public async Task When_postgresql_counts_by_topic_should_match_the_topic_exactly()
     {
         //Arrange
@@ -68,7 +69,7 @@ public class PostgreSqlTopicCountExactTopicTests : IAsyncLifetime
         await outbox.AddAsync(StaleMessage("orders"), context);
         await outbox.AddAsync(StaleMessage("orders"), context);
         await outbox.AddAsync(StaleMessage("Orders"), context);
-        var counting = Assert.IsAssignableFrom<IAmATopicCountingOutbox>(outbox);
+        var counting = await Assert.That(outbox).IsAssignableTo<IAmATopicCountingOutbox>();
         var orders = new RoutingKey("orders");
         var ages = new Dictionary<RoutingKey, TimeSpan> { [orders] = TimeSpan.FromMinutes(5) };
 
@@ -77,7 +78,7 @@ public class PostgreSqlTopicCountExactTopicTests : IAsyncLifetime
 
         //Assert
         IReadOnlyDictionary<RoutingKey, int> expected = new Dictionary<RoutingKey, int> { [orders] = 2 };
-        Assert.Equal(expected, counts);
+        await Assert.That(counts).IsEquivalentTo(expected);
     }
 
     private static Message StaleMessage(string topic) => new(

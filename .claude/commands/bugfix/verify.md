@@ -7,11 +7,10 @@ argument-hint: (no arguments — operates on the active bug)
 ## Context
 
 Current bug: !`cat bugfixes/.current-bug 2>/dev/null || echo "No active bug"`
-Issue (the active bug's number is read in Step 1): !`ls -1 bugfixes/*/.issue-number 2>/dev/null || echo "none"`
 
 ## Your Task
 
-**Workflow**: Issue → Triage → Confirm (✋ gate) → Test-first (✋ gate) → Fix → **Verify**
+**Workflow**: Issue → Triage → Confirm (✋ gate) → Test-first and fix (✋ gate) → **Verify**
 
 Final step: prove the fix holds and broke nothing, then capture the confirmed root cause in the
 commit/PR.
@@ -21,6 +20,9 @@ commit/PR.
 1. Read `bugfixes/.current-bug`. If absent, tell the user to run `/bugfix:triage` and stop.
 2. Read `bugfixes/{current-bug}/bugfix.md` — note the **Regression Test** path(s) and the
    **Confirmed Root Cause** (for the commit/PR body).
+3. Read `bugfixes/{current-bug}/.issue-number` for `{issue-number}`. If it is absent, use
+   `bugfix.md`'s **Linked Issue**; if that names none either, the commit and PR have no
+   `Fixes #` line.
 
 ### Step 2: Run the Suite
 
@@ -79,8 +81,14 @@ commit — keep them distinct.
 Suggested PR body should include: the symptom, the **confirmed root cause** and its evidence, the
 scope (including any additional defects), and `Fixes #{issue-number}`.
 
-Ask the user (via `AskUserQuestion`) whether to commit / open the PR now, or review first. Do not
-push or open a PR without the user's go-ahead.
+**What the commit holds.** The fix, its regression test(s), and the bug's record:
+`bugfixes/{current-bug}/` (`bugfix.md`, `.issue-number`, `.confirm-approved`). The record is
+tracked, so the diagnosis and its evidence travel with the fix. `bugfixes/.current-bug` is local
+and never committed.
+
+Ask the user (via `AskUserQuestion`) whether to commit / open the PR now, or review first. In the
+question, list what the commit will hold, naming `bugfixes/{current-bug}/`, so the user can leave
+the record out. Include it unless they do. Do not push or open a PR without the user's go-ahead.
 
 ### Step 5: Done
 

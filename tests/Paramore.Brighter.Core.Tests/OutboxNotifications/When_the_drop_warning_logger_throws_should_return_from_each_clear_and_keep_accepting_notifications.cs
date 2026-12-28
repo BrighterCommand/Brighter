@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -12,11 +12,13 @@ using Paramore.Brighter.Core.Tests.Observability.StaleMessages.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
-[Collection(StaleMessageLoggingCollection.Name)]
+[NotInParallel]
+[ClassDataSource<StaleMessageLoggingFixture>(Shared = SharedType.PerTestSession)]
 public class ThrowingDropWarningNotificationTests
 {
     private static readonly string ChannelCategory = typeof(OutboxNotificationChannel).FullName!;
@@ -27,7 +29,7 @@ public class ThrowingDropWarningNotificationTests
         _logs = fixture.Logs;
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_drop_warning_logger_throws_should_return_from_each_clear_and_keep_accepting_notifications()
     {
         //Arrange
@@ -45,7 +47,7 @@ public class ThrowingDropWarningNotificationTests
         using var notifications = new OutboxNotificationRegistry(producerRegistry, new OutboxNotificationOptions { Capacity = 1 });
         using var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),
@@ -59,19 +61,22 @@ public class ThrowingDropWarningNotificationTests
         var failures = new List<Exception?>();
         foreach (var id in new[] { "n1", "n2", "n3" })
         {
-            failures.Add(await Record.ExceptionAsync(() => ClearFailingMessageAsync(mediator, id, orders, timeProvider)));
+            failures.Add(await TestExceptionRecorder.CaptureAsync(() => ClearFailingMessageAsync(mediator, id, orders, timeProvider)));
         }
         notifications.Dispose();
 
         //Assert
-        Assert.All(failures, Assert.Null);
+        foreach (var item in failures)
+        {
+            await Assert.That(item).IsNull();
+        }
         var received = new List<OutboxNotification>();
         await using var stream = notifications.LookupBy(orders).ReadAllAsync().GetAsyncEnumerator();
         while (await stream.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5)))
         {
             received.Add(stream.Current);
         }
-        Assert.Equal(["n3"], received.Select(n => n.MessageId.Value));
+        await Assert.That(received.Select(n => n.MessageId.Value)).IsEquivalentTo(["n3"], CollectionOrdering.Matching);
     }
 
     private static async Task ClearFailingMessageAsync(

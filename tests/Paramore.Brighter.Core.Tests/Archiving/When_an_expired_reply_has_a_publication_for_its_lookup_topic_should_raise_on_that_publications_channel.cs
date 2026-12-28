@@ -5,13 +5,12 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverExpiredReplyLookupTopicNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_an_expired_reply_has_a_publication_for_its_lookup_topic_should_raise_on_that_publications_channel()
     {
         //Arrange
@@ -45,9 +44,7 @@ public class ArchiverExpiredReplyLookupTopicNotificationTests
         notifications.Dispose();
 
         //Assert
-        Assert.Equal(
-            new OutboxNotification(new Id("m1"), replies, OutboxNotificationKind.Expired, null, runAt),
-            Assert.Single(await ordersSubscriber.ReceivedWhenClosedAsync()));
-        Assert.Empty(await repliesSubscriber.ReceivedWhenClosedAsync());
+        await Assert.That(await Assert.That(await ordersSubscriber.ReceivedWhenClosedAsync()).HasSingleItem()).IsEqualTo(new OutboxNotification(new Id("m1"), replies, OutboxNotificationKind.Expired, null, runAt));
+        await Assert.That(await repliesSubscriber.ReceivedWhenClosedAsync()).IsEmpty();
     }
 }
