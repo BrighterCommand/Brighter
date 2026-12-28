@@ -26,17 +26,17 @@ using System.Linq;
 using System.Threading.Tasks;
 using Paramore.Brighter.AzureServiceBus.Tests.Fakes;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway;
 
 public class BinaryBodyAsBytesTests
 {
-    [Theory]
-    [InlineData(CharacterEncoding.Raw, false)]
-    [InlineData(CharacterEncoding.Raw, true)]
-    [InlineData(CharacterEncoding.Base64, false)]
-    [InlineData(CharacterEncoding.Base64, true)]
+    [Test]
+    [Arguments(CharacterEncoding.Raw, false)]
+    [Arguments(CharacterEncoding.Raw, true)]
+    [Arguments(CharacterEncoding.Base64, false)]
+    [Arguments(CharacterEncoding.Base64, true)]
     public async Task When_sending_binary_bodies_as_bytes_should_send_the_original_body(
         CharacterEncoding characterEncoding, bool bulk)
     {
@@ -60,6 +60,7 @@ public class BinaryBodyAsBytesTests
             await producer.SendAsync(message);
 
         //Assert
-        Assert.Equal(body, Assert.Single(sender.SentMessages).Body.ToArray());
+        var sent = await Assert.That(sender.SentMessages).HasSingleItem();
+        await Assert.That(sent.Body.ToArray()).IsEquivalentTo(body, CollectionOrdering.Matching);
     }
 }

@@ -30,19 +30,18 @@ using Azure.Messaging.ServiceBus;
 using Paramore.Brighter.AzureServiceBus.Tests.TestDoubles;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus;
 using Paramore.Brighter.Observability;
-using Xunit;
 
 namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway;
 
 public class ProducerInstrumentationOptionsTests
 {
-    [Theory]
-    [InlineData(false, InstrumentationOptions.None)]
-    [InlineData(true, InstrumentationOptions.None)]
-    [InlineData(false, InstrumentationOptions.Messaging)]
-    [InlineData(true, InstrumentationOptions.Messaging)]
-    [InlineData(false, InstrumentationOptions.All)]
-    [InlineData(true, InstrumentationOptions.All)]
+    [Test]
+    [Arguments(false, InstrumentationOptions.None)]
+    [Arguments(true, InstrumentationOptions.None)]
+    [Arguments(false, InstrumentationOptions.Messaging)]
+    [Arguments(true, InstrumentationOptions.Messaging)]
+    [Arguments(false, InstrumentationOptions.All)]
+    [Arguments(true, InstrumentationOptions.All)]
     public async Task When_a_producer_registry_has_instrumentation_options_should_limit_producer_telemetry(
         bool useQueue, InstrumentationOptions options)
     {
@@ -65,11 +64,12 @@ public class ProducerInstrumentationOptionsTests
         await producer.SendWithDelayAsync(message, TimeSpan.FromMinutes(1));
 
         //Assert
-        Assert.Single(client.Scheduled);
-        var tags = Assert.Single(span.Events).Tags.Select(tag => tag.Key).ToArray();
-        Assert.Equal(options.HasFlag(InstrumentationOptions.Messaging),
-            tags.Contains(BrighterSemanticConventions.MessageHeaders));
-        Assert.Equal(options.HasFlag(InstrumentationOptions.RequestBody),
-            tags.Contains(BrighterSemanticConventions.MessageBody));
+        await Assert.That(client.Scheduled).HasSingleItem();
+        var sendEvent = await Assert.That(span.Events).HasSingleItem();
+        var tags = sendEvent.Tags.Select(tag => tag.Key).ToArray();
+        await Assert.That(tags.Contains(BrighterSemanticConventions.MessageHeaders))
+            .IsEqualTo(options.HasFlag(InstrumentationOptions.Messaging));
+        await Assert.That(tags.Contains(BrighterSemanticConventions.MessageBody))
+            .IsEqualTo(options.HasFlag(InstrumentationOptions.RequestBody));
     }
 }

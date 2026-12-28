@@ -27,7 +27,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Paramore.Brighter.AzureServiceBus.Tests.Fakes;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway;
 
@@ -35,11 +35,11 @@ public class WireMappedBodyTests
 {
     private readonly FakeServiceBusSenderWrapper _sender = new();
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
+    [Test]
+    [Arguments(false, false)]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
     public async Task When_mapping_a_binary_message_to_the_wire_should_apply_the_body_setting_before_the_callback(
         bool sendBinaryBodyAsBytes, bool bulk)
     {
@@ -64,17 +64,17 @@ public class WireMappedBodyTests
 
         //Assert
         var expected = sendBinaryBodyAsBytes ? body : BinaryData.FromString(Convert.ToBase64String(body)).ToArray();
-        var sent = Assert.Single(_sender.SentMessages);
-        Assert.Equal(expected, bodySeenByCallback);
-        Assert.Equal(expected, sent.Body.ToArray());
-        Assert.Equal("order-17", sent.ApplicationProperties["partner-reference"]);
+        var sent = await Assert.That(_sender.SentMessages).HasSingleItem();
+        await Assert.That(bodySeenByCallback).IsEquivalentTo(expected, CollectionOrdering.Matching);
+        await Assert.That(sent.Body.ToArray()).IsEquivalentTo(expected, CollectionOrdering.Matching);
+        await Assert.That(sent.ApplicationProperties["partner-reference"]).IsEqualTo("order-17");
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
+    [Test]
+    [Arguments(false, false)]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    [Arguments(true, true)]
     public async Task When_mapping_a_header_into_a_json_body_should_send_the_mapped_body(
         bool sendBinaryBodyAsBytes, bool bulk)
     {
@@ -91,7 +91,8 @@ public class WireMappedBodyTests
         await SendAsync(publication, message, bulk);
 
         //Assert
-        Assert.Equal("""{"orderId":42,"reference":"order-17"}""", Assert.Single(_sender.SentMessages).Body.ToString());
+        var sent = await Assert.That(_sender.SentMessages).HasSingleItem();
+        await Assert.That(sent.Body.ToString()).IsEqualTo("""{"orderId":42,"reference":"order-17"}""");
     }
 
     private static Message CreateMessage(MessageBody body) => new(

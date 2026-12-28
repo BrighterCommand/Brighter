@@ -27,17 +27,16 @@ using System.Linq;
 using System.Threading.Tasks;
 using Paramore.Brighter.AzureServiceBus.Tests.Fakes;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus;
-using Xunit;
 
 namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway;
 
 public class DefaultBinaryBodyTests
 {
-    [Theory]
-    [InlineData(CharacterEncoding.Raw, false)]
-    [InlineData(CharacterEncoding.Raw, true)]
-    [InlineData(CharacterEncoding.Base64, false)]
-    [InlineData(CharacterEncoding.Base64, true)]
+    [Test]
+    [Arguments(CharacterEncoding.Raw, false)]
+    [Arguments(CharacterEncoding.Raw, true)]
+    [Arguments(CharacterEncoding.Base64, false)]
+    [Arguments(CharacterEncoding.Base64, true)]
     public async Task When_binary_bodies_are_not_sent_as_bytes_should_send_base64_text(
         CharacterEncoding characterEncoding, bool bulk)
     {
@@ -57,6 +56,7 @@ public class DefaultBinaryBodyTests
             await producer.SendAsync(message);
 
         //Assert
-        Assert.Equal(Convert.ToBase64String(body), Assert.Single(sender.SentMessages).Body.ToString());
+        var sent = await Assert.That(sender.SentMessages).HasSingleItem();
+        await Assert.That(sent.Body.ToString()).IsEqualTo(Convert.ToBase64String(body));
     }
 }

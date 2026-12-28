@@ -26,21 +26,21 @@ using System.Linq;
 using System.Threading.Tasks;
 using Paramore.Brighter.AzureServiceBus.Tests.Fakes;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway;
 
 public class MalformedTextBodyTests
 {
-    [Theory]
-    [InlineData(CharacterEncoding.UTF8, false, false)]
-    [InlineData(CharacterEncoding.UTF8, false, true)]
-    [InlineData(CharacterEncoding.UTF8, true, false)]
-    [InlineData(CharacterEncoding.UTF8, true, true)]
-    [InlineData(CharacterEncoding.ASCII, false, false)]
-    [InlineData(CharacterEncoding.ASCII, false, true)]
-    [InlineData(CharacterEncoding.ASCII, true, false)]
-    [InlineData(CharacterEncoding.ASCII, true, true)]
+    [Test]
+    [Arguments(CharacterEncoding.UTF8, false, false)]
+    [Arguments(CharacterEncoding.UTF8, false, true)]
+    [Arguments(CharacterEncoding.UTF8, true, false)]
+    [Arguments(CharacterEncoding.UTF8, true, true)]
+    [Arguments(CharacterEncoding.ASCII, false, false)]
+    [Arguments(CharacterEncoding.ASCII, false, true)]
+    [Arguments(CharacterEncoding.ASCII, true, false)]
+    [Arguments(CharacterEncoding.ASCII, true, true)]
     public async Task When_text_bodies_hold_malformed_bytes_should_send_the_original_body(
         CharacterEncoding characterEncoding, bool sendBinaryBodyAsBytes, bool bulk)
     {
@@ -64,6 +64,7 @@ public class MalformedTextBodyTests
             await producer.SendAsync(message);
 
         //Assert
-        Assert.Equal(body, Assert.Single(sender.SentMessages).Body.ToArray());
+        var sent = await Assert.That(sender.SentMessages).HasSingleItem();
+        await Assert.That(sent.Body.ToArray()).IsEquivalentTo(body, CollectionOrdering.Matching);
     }
 }
