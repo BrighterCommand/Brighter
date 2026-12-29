@@ -60,3 +60,23 @@ docker-compose -f docker-compose-rabbitmq.yaml up -d
 docker-compose -f docker-compose-mysql.yaml up -d
 docker-compose -f docker-compose-postgres.yaml up -d
 ```
+
+## Merge train
+
+`/pr:merge-train` reads this section.
+
+- **Ready label:** `3 - Done`.
+- **Merge method:** merge commit (`gh pr merge --merge`). `master` has a merge queue, which also
+  merges with merge commits.
+- **Combined build and tests:** build the solution, then run the suites that need no brokers,
+  databases or cloud services. These are the suites CI's `build` and `memory` jobs run.
+
+```bash
+dotnet build Brighter.slnx
+dotnet test --project tests/Paramore.Brighter.Core.Tests/ -f net10.0 --treenode-filter "/*/*/*/*[Fragile!=CI]"
+dotnet test --project tests/Paramore.Brighter.Extensions.Tests/ -f net10.0
+dotnet test --project tests/Paramore.Brighter.Extensions.AspNetCore.Tests/ -f net10.0
+dotnet test --project tests/Paramore.Brighter.Transforms.Adaptors.Tests/ -f net10.0
+dotnet test --project tests/Paramore.Brighter.BoxProvisioning.Tests/ -f net10.0
+dotnet test --project tests/Paramore.Brighter.InMemory.Tests/ -f net10.0 --treenode-filter "/*/*/*/*[Fragile!=CI]"
+```

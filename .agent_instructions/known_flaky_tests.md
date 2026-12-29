@@ -1,12 +1,5 @@
 # Known Flaky Tests
 
-> **Stub from Crave.** This file is part of the `.agent_instructions` contract: Crave's skills
-> read it for this project's own rules. Crave created it because the project had none, and never
-> overwrites it. The text between `crave:begin` and `crave:end` markers is Crave's, because
-> `/pr:merge-train` reads the table by its columns: Crave updates that text on install, and the
-> project check fails if it is edited. Add a row for each test the project knows to be flaky, then
-> delete this note. Keep the headings: skills cite them by name.
-
 <!-- crave:begin about -->
 This file lists the tests that fail at random, for reasons that have nothing to do with the change
 under test. `/pr:merge-train` reads it when a pull request's CI fails, to decide whether it may
@@ -47,3 +40,16 @@ One row per flaky test. The columns are:
 | Test | Signature | Covers | Issue |
 |---|---|---|---|
 <!-- crave:end flaky-format -->
+| `*When_a_sqlite_trip_store_is_built_from_a_configuration_should_share_trips_with_another_store_over_the_file*` | `database is locked` | `tests/Paramore.Brighter.Sqlite.Tests/CircuitBreaker/When_a_sqlite_trip_store_is_built_from_a_configuration_should_share_trips_with_another_store_over_the_file.cs`, `src/Paramore.Brighter.Outbox.Sqlite/SqliteTrippedTopicStore.cs` | #4939 |
+| `*When_a_count_throws_should_log_it_and_measure_the_next_due_time*` | `outbox.CountCalls.Select(call => call.CalledAt)` | `tests/Paramore.Brighter.Core.Tests/Observability/StaleMessages/`, `src/Paramore.Brighter.Outbox.Hosting/TimedOutboxStaleMessageMonitor.cs` | #4939 |
+| `*When_refresh_requests_are_closer_than_half_a_timer_interval_should_ignore_them*` | `The late sweep did not request a refresh` | `tests/Paramore.Brighter.Core.Tests/Sweeping/When_refresh_requests_are_closer_than_half_a_timer_interval_should_ignore_them.cs`, `src/Paramore.Brighter/OutboxSweeper.cs`, `src/Paramore.Brighter/CircuitBreaker/DistributedOutboxCircuitBreaker.cs` | #4939 |
+| `*When_async_confirmation_is_on_should_fan_out_a_batch*` | `bus.Stream(new RoutingKey(topic))` | `tests/Paramore.Brighter.InMemory.Tests/Confirmation/`, `src/Paramore.Brighter/InMemoryMessageProducer.cs`, `src/Paramore.Brighter/InternalBus.cs` | #4939 |
+| `*When_two_starts_race_to_create_the_queue_should_converge_on_one_table*` | `No index leading on Topic exists` | `tests/Paramore.Brighter.MSSQL.Tests/MessagingGateway/Provisioning/When_two_starts_race_to_create_the_queue_should_converge_on_one_table.cs`, `src/Paramore.Brighter.MessagingGateway.MsSql/MsSqlMessagingGateway.cs` | #4939 |
+| `*When_postgres_per_schema_scope_is_selected_it_should_create_history_table_in_configured_schema*` | `relation "public.__BrighterMigrationHistory" does not exist` | `tests/Paramore.Brighter.PostgresSQL.Tests/BoxProvisioning/When_postgres_per_schema_scope_is_selected_it_should_create_history_table_in_configured_schema.cs`, `src/Paramore.Brighter.BoxProvisioning.PostgreSql/` | #4939 |
+| `*When_mysql_migration_is_cancelled_mid_flight_it_should_release_get_lock*` | `RollbackAsync should have been invoked after the mid-flight cancellation` | `tests/Paramore.Brighter.MySQL.Tests/BoxProvisioning/When_mysql_migration_is_cancelled_mid_flight_it_should_release_get_lock.cs`, `src/Paramore.Brighter.BoxProvisioning.MySql/` | #4939 |
+| `*When_two_posts_run_in_one_request_they_should_share_one_scoped_mapper*` | `recorder.Constructed[0].DisposeCount` | `tests/Paramore.Brighter.Extensions.AspNetCore.Tests/When_two_posts_run_in_one_request_they_should_share_one_scoped_mapper.cs`, `tests/Paramore.Brighter.Extensions.AspNetCore.Tests/TestDoubles/`, `src/Paramore.Brighter.Extensions.AspNetCore/` | #4939 |
+
+Not listed, because no signature specific enough is known yet: #4939's sweeper allocation test (seen
+only locally), its async confirmation pump test, and its abandoned store-call guard test (an
+equality failure that could be any of several assertions). Add a row when one fails in CI and its
+failure message is seen.
