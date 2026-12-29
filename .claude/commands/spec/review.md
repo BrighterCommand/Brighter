@@ -352,7 +352,7 @@ Every finding MUST cite concrete evidence: a file path, a line range, a diff hun
 - Test naming and layout follow `testing.md` § *TDD Style*. Violations are Low–Medium unless pervasive.
 - A test double for a type in the module under test is a finding (`testing.md` § *Test Doubles*: double only another module's types).
 - **Integration tests use the real dependency, not a double** (`testing.md` § *Test Doubles*). An integration test that doubles the database, broker or other dependency it exists to prove, masking its real behaviour (a migration, a dialect, a delivery guarantee), is a High/Critical finding.
-- Check for skipped tests (`[Fact(Skip=...)]` or the project's framework equivalent), commented-out asserts, or empty test bodies — any of these in the diff is at least Medium.
+- Check for skipped tests (xUnit's `[Fact(Skip=...)]`, TUnit's `[Skip(...)]` or `[Explicit]`, or the project's framework equivalent), commented-out asserts, or empty test bodies — any of these in the diff is at least Medium.
 
 **Correctness:**
 - Walk the logic of non-trivial new methods. Look for: off-by-one, null derefs on parameters without `[NotNull]`, resource leaks (connections/streams not disposed), async methods that swallow exceptions or skip `ConfigureAwait` where the codebase uses it, race conditions in shared state.

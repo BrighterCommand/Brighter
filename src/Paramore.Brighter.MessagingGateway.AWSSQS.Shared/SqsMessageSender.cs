@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Net;
 using System.Net.Mime;
 using System.Threading;
@@ -66,6 +67,53 @@ public partial class SqsMessageSender
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Send a batch of messages via SQS SendMessageBatch. The caller chunks to the
+    /// AWS limit of 10 entries per batch.
+    /// </summary>
+    /// <param name="messages">The messages to send, at most 10.</param>
+    /// <param name="cancellationToken">A <see cref="CancellationToken"/> that cancels the operation</param>
+    /// <exception cref="InvalidOperationException">One or more entries failed; the
+    /// exception names each failed Brighter message id with the AWS error code.</exception>
+    public async Task SendBatchAsync(IReadOnlyList<Message> messages, CancellationToken cancellationToken)
+    {
+        if (messages.Count == 0) return;
+        if (messages.Count > 10)
+            throw new ArgumentOutOfRangeException(nameof(messages), messages.Count,
+                "SQS SendMessageBatch accepts at most 10 entries per batch.");
+
+        var entries = messages.Select((message, index) =>
+        {
+            var single = CreateSendMessageRequest(message, null);
+            return new SendMessageBatchRequestEntry
+            {
+                Id = index.ToString(CultureInfo.InvariantCulture),
+                MessageBody = single.MessageBody,
+                DelaySeconds = single.DelaySeconds,
+                MessageAttributes = single.MessageAttributes,
+                MessageGroupId = single.MessageGroupId,
+                MessageDeduplicationId = single.MessageDeduplicationId
+            };
+        }).ToList();
+
+        var response = await _client.SendMessageBatchAsync(
+            new SendMessageBatchRequest { QueueUrl = _queueUrl, Entries = entries }, cancellationToken);
+
+        if (response.Failed is { Count: > 0 })
+        {
+            var failures = response.Failed.Select(failed =>
+            {
+                var message = int.TryParse(failed.Id, out var index) && index >= 0 && index < messages.Count
+                    ? messages[index]
+                    : null;
+                return $"{message?.Id.Value ?? failed.Id} ({failed.Code}: {failed.Message})";
+            });
+            throw new InvalidOperationException(
+                $"SQS SendMessageBatch failed for {response.Failed.Count} of {messages.Count} messages: " +
+                string.Join(", ", failures));
+        }
     }
 
     private SendMessageRequest CreateSendMessageRequest(Message message, TimeSpan? delay)

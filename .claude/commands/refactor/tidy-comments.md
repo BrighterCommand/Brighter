@@ -195,7 +195,7 @@ without raising them as questions; raise a case only when it does not fit.
 - **`///` on private nested doubles and `internal` test doubles or helpers:** a one-line `//` above the
   type only when it names a trap (for example "post-Begin hooks throw NotSupportedException, so reaching
   one surfaces as the wrong exception"); otherwise delete it.
-- **A trailing comment on `[InlineData]`** keeps a short label and drops `File.cs:N` and review
+- **A trailing comment on a data-row attribute** (`[InlineData]`, `[Arguments]` and the like) keeps a short label and drops `File.cs:N` and review
   references.
 - **Empty-catch markers** (`// Best-effort cleanup`, `/* best-effort */`) are kept.
 - **Test extractions:** a magic literal becomes a `private const`; a magic duration a

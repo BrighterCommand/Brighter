@@ -26,6 +26,8 @@ THE SOFTWARE. */
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
+using System.Threading;
 using System.Net.Mime;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -70,6 +72,54 @@ public class SnsMessagePublisher
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Publish a batch of messages via SNS PublishBatch. The caller chunks to the
+    /// AWS limit of 10 entries per batch.
+    /// </summary>
+    /// <param name="messages">The messages to publish, at most 10.</param>
+    /// <param name="cancellationToken">A <see cref="CancellationToken"/> that cancels the operation</param>
+    /// <exception cref="InvalidOperationException">One or more entries failed; the
+    /// exception names each failed Brighter message id with the AWS error code.</exception>
+    public async Task PublishBatchAsync(IReadOnlyList<Message> messages, CancellationToken cancellationToken)
+    {
+        if (messages.Count == 0) return;
+        if (messages.Count > 10)
+            throw new ArgumentOutOfRangeException(nameof(messages), messages.Count,
+                "SNS PublishBatch accepts at most 10 entries per batch.");
+
+        var entries = messages.Select((message, index) =>
+        {
+            var single = CreatePublishRequest(message);
+            return new PublishBatchRequestEntry
+            {
+                Id = index.ToString(CultureInfo.InvariantCulture),
+                Message = single.Message,
+                Subject = single.Subject,
+                MessageAttributes = single.MessageAttributes,
+                MessageGroupId = single.MessageGroupId,
+                MessageDeduplicationId = single.MessageDeduplicationId
+            };
+        }).ToList();
+
+        var response = await _client.PublishBatchAsync(
+            new PublishBatchRequest { TopicArn = _topicArn, PublishBatchRequestEntries = entries },
+            cancellationToken);
+
+        if (response.Failed is { Count: > 0 })
+        {
+            var failures = response.Failed.Select(failed =>
+            {
+                var message = int.TryParse(failed.Id, out var index) && index >= 0 && index < messages.Count
+                    ? messages[index]
+                    : null;
+                return $"{message?.Id.Value ?? failed.Id} ({failed.Code}: {failed.Message})";
+            });
+            throw new InvalidOperationException(
+                $"SNS PublishBatch failed for {response.Failed.Count} of {messages.Count} messages: " +
+                string.Join(", ", failures));
+        }
     }
 
     private PublishRequest CreatePublishRequest(Message message)

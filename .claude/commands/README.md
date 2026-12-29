@@ -162,6 +162,18 @@ Skills are invoked using slash commands in Claude Code:
 
 ---
 
+### 6. Merge trains
+
+**Command**: `/pr:merge-train [resume] [<pr-number>...]`
+
+**Purpose**: Plans, orders and merges a batch of done pull requests, one at a time, and tells a known flaky failure (rerun once) from a real one (stop and report).
+
+**Workflow**: Plan (eligibility, conflicts, combined build, order) → ✋ Approve → Run (update → CI → merge → base CI, or the merge queue) → Sort failures against `.agent_instructions/known_flaky_tests.md`
+
+📖 **Documentation**: [.claude/commands/pr/README.md](pr/README.md)
+
+---
+
 ## Skill Categories
 
 ### Development Workflow Skills
@@ -171,6 +183,7 @@ Skills are invoked using slash commands in Claude Code:
 - **`/refactor:tidy-comments`** - Brings comments into line with the comment rules; schedules refactorings a comment side-stepped
 - **`/bugfix:*`** - Diagnosis-first bug workflow (Triage → Confirm → Test-first and fix → Verify)
 - **`/refactor:modules-*`** - Measured module-boundary refactoring flow (Survey → Suggest → Evaluate → Approve → Design → Tasks → Check)
+- **`/pr:merge-train`** - Merge a batch of done PRs, rerunning past known flakes only
 
 ### Documentation Skills
 - **`/adr`** - Architecture Decision Records

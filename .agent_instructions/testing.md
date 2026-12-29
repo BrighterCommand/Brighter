@@ -34,7 +34,11 @@ scratch file says so, or because the tasks look repetitive.
 - Prefer one test case per file. Where tests share complex set-up, put them in one file named after
   the happy-path test, in a class named for the shared behaviour.
 - Use Arrange/Act/Assert, marked with `//Arrange`, `//Act` and `//Assert` comments. Shared Arrange
-  code goes in the test class's constructor.
+  code goes in the test class's constructor or the framework's per-test setup hook.
+- Assume tests run in parallel, including tests in the same class: some frameworks do this by
+  default. Never share mutable state between tests. A test that touches process-wide state (a
+  static, an environment variable, a global logger or clock) uses the framework's opt-out from
+  parallel runs.
 - Use Evident Data: make the state that decides the outcome stand out, and hide the rest behind a
   Test Data Builder if it is noisy.
 <!-- crave:end tdd-style -->
