@@ -37,6 +37,7 @@ namespace Paramore.Brighter.MSSQL.Tests.Outbox;
 /// <summary>
 /// Verifies DataRef round trips and legacy table compatibility using MsSql.
 /// </summary>
+[InheritsTests]
 public class MsSqlOutboxDataRefTests : RelationalOutboxDataRefTests
 {
     /// <inheritdoc />

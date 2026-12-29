@@ -30,18 +30,18 @@ using Microsoft.Extensions.Logging;
 using Paramore.Brighter.BoxProvisioning;
 using Paramore.Brighter.BoxProvisioning.MsSql;
 using Paramore.Brighter.Outbox.MsSql;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.MSSQL.Tests.BoxProvisioning;
 
-public class MsSqlTrippedTopicsProvisionerTests : IAsyncLifetime
+public class MsSqlTrippedTopicsProvisionerTests
 {
     private const string NonDefaultSchema = "billing_for_trip_test";
     private const int TRIP_TABLE_VERSION = 1;
     private readonly string _connectionString = Configuration.DefaultConnectingString;
     private readonly string _tableName = $"test_trips_{Guid.NewGuid():N}";
 
-    [Fact]
+    [Test]
     public async Task When_mssql_tripped_topics_provisioner_runs_on_fresh_database_it_should_create_the_trip_table()
     {
         //Arrange
@@ -52,14 +52,14 @@ public class MsSqlTrippedTopicsProvisionerTests : IAsyncLifetime
         await provisioner.ProvisionAsync();
 
         //Assert
-        Assert.Equal(BoxType.TrippedTopics, provisioner.BoxType);
-        Assert.Equal(_tableName, provisioner.BoxTableName.Value);
-        Assert.True(TableExistsInSchema("dbo"));
-        Assert.Equal(["EndedAt", "PriorTripTime", "Topic", "TripTime"], ColumnsOf("dbo").OrderBy(c => c, StringComparer.Ordinal));
-        Assert.Equal(1, HistoryRowCount("dbo"));
+        await Assert.That(provisioner.BoxType).IsEqualTo(BoxType.TrippedTopics);
+        await Assert.That(provisioner.BoxTableName.Value).IsEqualTo(_tableName);
+        await Assert.That(TableExistsInSchema("dbo")).IsTrue();
+        await Assert.That(ColumnsOf("dbo").OrderBy(c => c, StringComparer.Ordinal)).IsEquivalentTo(["EndedAt", "PriorTripTime", "Topic", "TripTime"], CollectionOrdering.Matching);
+        await Assert.That(HistoryRowCount("dbo")).IsEqualTo(1);
     }
 
-    [Fact]
+    [Test]
     public async Task When_mssql_tripped_topics_provisioner_runs_twice_it_should_be_idempotent()
     {
         //Arrange
@@ -68,15 +68,15 @@ public class MsSqlTrippedTopicsProvisionerTests : IAsyncLifetime
         await provisioner.ProvisionAsync();
 
         //Act
-        var exception = await Record.ExceptionAsync(() => provisioner.ProvisionAsync());
+        var exception = await TestExceptionRecorder.CaptureAsync(() => provisioner.ProvisionAsync());
 
         //Assert
-        Assert.Null(exception);
-        Assert.True(TableExistsInSchema("dbo"));
-        Assert.Equal(1, HistoryRowCount("dbo"));
+        await Assert.That(exception).IsNull();
+        await Assert.That(TableExistsInSchema("dbo")).IsTrue();
+        await Assert.That(HistoryRowCount("dbo")).IsEqualTo(1);
     }
 
-    [Fact]
+    [Test]
     public async Task When_mssql_tripped_topics_provisioner_finds_a_hand_created_table_it_should_bootstrap()
     {
         //Arrange
@@ -88,11 +88,11 @@ public class MsSqlTrippedTopicsProvisionerTests : IAsyncLifetime
         await provisioner.ProvisionAsync();
 
         //Assert
-        Assert.True(TableExistsInSchema("dbo"));
-        Assert.Equal(1, HistoryRowCount("dbo"));
+        await Assert.That(TableExistsInSchema("dbo")).IsTrue();
+        await Assert.That(HistoryRowCount("dbo")).IsEqualTo(1);
     }
 
-    [Fact]
+    [Test]
     public async Task When_mssql_tripped_topics_provisioner_runs_with_a_non_default_schema_it_should_create_in_that_schema()
     {
         //Arrange
@@ -104,9 +104,9 @@ public class MsSqlTrippedTopicsProvisionerTests : IAsyncLifetime
         await provisioner.ProvisionAsync();
 
         //Assert
-        Assert.True(TableExistsInSchema(NonDefaultSchema));
-        Assert.False(TableExistsInSchema("dbo"));
-        Assert.Equal(1, HistoryRowCount(NonDefaultSchema));
+        await Assert.That(TableExistsInSchema(NonDefaultSchema)).IsTrue();
+        await Assert.That(TableExistsInSchema("dbo")).IsFalse();
+        await Assert.That(HistoryRowCount(NonDefaultSchema)).IsEqualTo(1);
     }
 
     private IAmABoxProvisioner ProvisionerFor(string? schemaName)
@@ -159,8 +159,10 @@ WHERE [BoxTableName] = '{_tableName}' AND [SchemaName] = '{schemaName}' AND [Mig
         command.ExecuteNonQuery();
     }
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync()
     {
         try

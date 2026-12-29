@@ -32,13 +32,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.MSSQL.Tests.CircuitBreaker.TrippedTopics;
 
-[Trait("Category", "MSSQL")]
-[Collection("MSSQLTrippedTopicStore")]
-public class TrippedTopicStoreEndExpiredRaceTests : IAsyncLifetime
+[Property("Category", "MSSQL")]
+[NotInParallel("MSSQLTrippedTopicStore")]
+public class TrippedTopicStoreEndExpiredRaceTests
 {
     private const int CALLERS = 8;
     private const int REPETITIONS = 20;
@@ -49,11 +48,13 @@ public class TrippedTopicStoreEndExpiredRaceTests : IAsyncLifetime
     private readonly Paramore.Brighter.MSSQL.Tests.CircuitBreaker.MsSqlTrippedTopicStoreProvider _provider = new();
     private IAmATrippedTopicStore? _store;
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync() => _store = await _provider.CreateStoreAsync();
 
+    [After(HookType.Test)]
     public async Task DisposeAsync() => await _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_readers_race_over_an_expired_trip_should_end_it_for_exactly_one_caller()
     {
         for (var repetition = 0; repetition < REPETITIONS; repetition++)
@@ -76,7 +77,7 @@ public class TrippedTopicStoreEndExpiredRaceTests : IAsyncLifetime
             var ended = await Task.WhenAll(callers);
 
             // Assert
-            Assert.Equal(1, ended.Count(trips => trips.Any(trip => trip.Topic == topic)));
+            await Assert.That(ended.Count(trips => trips.Any(trip => trip.Topic == topic))).IsEqualTo(1);
         }
     }
 

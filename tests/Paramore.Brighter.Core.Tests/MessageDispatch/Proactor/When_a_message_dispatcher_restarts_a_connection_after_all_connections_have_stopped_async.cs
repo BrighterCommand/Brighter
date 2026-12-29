@@ -8,11 +8,11 @@ using Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
 using Paramore.Brighter.Core.Tests.MessageDispatch.TestDoubles;
 using Paramore.Brighter.Testing;
 using Paramore.Brighter.ServiceActivator;
-using Xunit;
+
 
 namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
 {
-    public class DispatcherRestartConnectionTestsAsync : IDisposable
+    public class DispatcherRestartConnectionTestsAsync
     {
         private const string ChannelName = "fakeChannel";
         private readonly DrainSignal _drain = new();
@@ -61,26 +61,29 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
                 messageMapperRegistryAsync: messageMapperRegistry)
             ;
 
+        }
+
+        [Before(HookType.Test)]
+        public async Task Setup()
+        {
             var @event = new MyEvent();
-            var message = new MyEventMessageMapperAsync()
-                .MapToMessageAsync(@event, _publication )
-                .GetAwaiter()
-                .GetResult();
+            var message = await new MyEventMessageMapperAsync()
+                .MapToMessageAsync(@event, _publication );
            
             _bus.Enqueue(message);
 
 
-            Assert.Equal(DispatcherState.DS_AWAITING, _dispatcher.State);
+            await Assert.That(_dispatcher.State).IsEqualTo(DispatcherState.DS_AWAITING);
             _dispatcher.Receive();
-            _drain.WhenDrainedAsync(_routingKey).Wait();
-            _dispatcher.Shut(subscription.Name);
-            _dispatcher.Shut(newSubscription.Name);
+            await _drain.WhenDrainedAsync(_routingKey);
+            _dispatcher.Shut(new SubscriptionName("test"));
+            _dispatcher.Shut(new SubscriptionName("newTest"));
             SpinWait.SpinUntil(() => _dispatcher.State == DispatcherState.DS_STOPPED, TimeSpan.FromSeconds(5));
-            Assert.Empty(_dispatcher.Consumers);
+            await Assert.That(_dispatcher.Consumers).IsEmpty();
             
         }
 
-        [Fact]
+        [Test]
         public async Task When_A_Message_Dispatcher_Restarts_A_Connection_After_All_Connections_Have_Stopped()
         {
             _dispatcher.Open(new SubscriptionName("newTest"));
@@ -91,16 +94,17 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
             await _drain.WhenDrainedAsync(_routingKey);
             _timeProvider.Advance(TimeSpan.FromSeconds(2)); //This will trigger requeue of not acked/rejected messages
             
-            Assert.Empty(_bus.Stream(_routingKey));
-            Assert.Equal(DispatcherState.DS_RUNNING, _dispatcher.State);
-            Assert.Single(_dispatcher.Consumers);
-            Assert.Equal(2, _dispatcher.Subscriptions.Count());
+            await Assert.That(_bus.Stream(_routingKey)).IsEmpty();
+            await Assert.That(_dispatcher.State).IsEqualTo(DispatcherState.DS_RUNNING);
+            await Assert.That(_dispatcher.Consumers).HasSingleItem();
+            await Assert.That(_dispatcher.Subscriptions.Count()).IsEqualTo(2);
         }
 
-        public void Dispose()
+        [After(HookType.Test)]
+        public async Task Dispose()
         {
             if (_dispatcher?.State == DispatcherState.DS_RUNNING)
-                _dispatcher.End().Wait();
+                await _dispatcher.End();
         }
     }
 }

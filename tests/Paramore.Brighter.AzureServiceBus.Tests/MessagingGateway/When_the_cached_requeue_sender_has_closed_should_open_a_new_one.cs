@@ -30,13 +30,12 @@ using System.Threading.Tasks;
 using Azure.Messaging.ServiceBus;
 using Paramore.Brighter.AzureServiceBus.Tests.TestDoubles;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus;
-using Xunit;
 
 namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway;
 
 public class AzureServiceBusClosedRequeueSenderTests
 {
-    [Fact]
+    [Test]
     public async Task When_the_cached_requeue_sender_has_closed_should_open_a_new_one()
     {
         //Arrange
@@ -52,7 +51,7 @@ public class AzureServiceBusClosedRequeueSenderTests
         await scheduler.RequeueAsync(message, new ChannelName("claims"), TimeSpan.Zero);
 
         //Assert
-        Assert.Equal(2, client.Senders.Count);
-        Assert.False(client.Senders[1].Disposed);
+        await Assert.That(client.Senders.Count).IsEqualTo(2);
+        await Assert.That(client.Senders[1].Disposed).IsFalse();
     }
 }

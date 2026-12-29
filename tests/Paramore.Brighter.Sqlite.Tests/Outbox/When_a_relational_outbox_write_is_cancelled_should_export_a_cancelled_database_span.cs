@@ -29,16 +29,15 @@ using System.Threading.Tasks;
 using Paramore.Brighter.Observability;
 using Paramore.Brighter.Outbox.Sqlite;
 using Paramore.Brighter.Sqlite.Tests.TestHelpers;
-using Xunit;
 
 namespace Paramore.Brighter.Sqlite.Tests.Outbox;
 
-[Trait("Category", "Sqlite")]
+[Property("Category", "Sqlite")]
 public class RelationalWriteCancellationTracingTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     public async Task When_a_relational_outbox_write_is_cancelled_should_export_a_cancelled_database_span(bool bulk)
     {
         // Arrange
@@ -58,15 +57,15 @@ public class RelationalWriteCancellationTracingTests
         var message = new Message(new MessageHeader(Id.Random(), new RoutingKey("sqlite-cancel"), MessageType.MT_EVENT), new MessageBody("event"));
 
         // Act
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => bulk
+        await Assert.That(() => bulk
             ? outbox.AddAsync([message], new RequestContext(), cancellationToken: caller.Token)
-            : outbox.AddAsync(message, new RequestContext(), cancellationToken: caller.Token));
+            : outbox.AddAsync(message, new RequestContext(), cancellationToken: caller.Token)).Throws<OperationCanceledException>();
 
         // Assert
-        var span = Assert.Single(spans);
-        Assert.Equal(ActivityStatusCode.Unset, span.Status);
-        Assert.Single(span.Events, e => e.Name == "paramore.brighter.cancelled");
-        Assert.DoesNotContain(span.Events, e => e.Name == "exception");
-        Assert.Equal(0L, database.RowCount());
+        var span = await Assert.That(spans).HasSingleItem();
+        await Assert.That(span.Status).IsEqualTo(ActivityStatusCode.Unset);
+        await Assert.That(System.Linq.Enumerable.Where(span.Events, e => e.Name == "paramore.brighter.cancelled")).HasSingleItem();
+        await Assert.That(System.Linq.Enumerable.Any(span.Events, e => e.Name == "exception")).IsFalse();
+        await Assert.That(database.RowCount()).IsEqualTo(0L);
     }
 }

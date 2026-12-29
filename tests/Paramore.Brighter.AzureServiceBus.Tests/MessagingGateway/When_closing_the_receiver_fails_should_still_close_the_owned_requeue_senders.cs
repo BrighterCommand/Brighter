@@ -31,15 +31,14 @@ using Azure.Messaging.ServiceBus;
 using Paramore.Brighter.AzureServiceBus.Tests.Fakes;
 using Paramore.Brighter.AzureServiceBus.Tests.TestDoubles;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus;
-using Xunit;
 
 namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway;
 
 public class AzureServiceBusConsumerFaultedDisposalTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     public async Task When_closing_the_receiver_fails_should_still_close_the_owned_requeue_senders(bool synchronous)
     {
         //Arrange
@@ -49,7 +48,7 @@ public class AzureServiceBusConsumerFaultedDisposalTests
             new MessageHeader(Id.Random(), new RoutingKey("claims"), MessageType.MT_COMMAND),
             new MessageBody(Encoding.UTF8.GetBytes("claim checks")));
         await scheduler.RequeueAsync(message, new ChannelName("claims"), TimeSpan.Zero);
-        var requeueSender = Assert.Single(client.Senders);
+        var requeueSender = await Assert.That(client.Senders).HasSingleItem();
 
         var closeFailure = new ServiceBusException("The link has faulted", ServiceBusFailureReason.ServiceCommunicationProblem);
         var receiver = new FakeServiceBusReceiverWrapper { CloseException = closeFailure };
@@ -63,14 +62,14 @@ public class AzureServiceBusConsumerFaultedDisposalTests
         await consumer.ReceiveAsync(TimeSpan.FromMilliseconds(1));
 
         //Act
-        var error = await Record.ExceptionAsync(async () =>
+        var error = await TestExceptionRecorder.CaptureAsync(async () =>
         {
             if (synchronous) consumer.Dispose();
             else await consumer.DisposeAsync();
         });
 
         //Assert
-        Assert.Same(closeFailure, error);
-        Assert.Equal(1, requeueSender.CloseCount);
+        await Assert.That(error).IsSameReferenceAs(closeFailure);
+        await Assert.That(requeueSender.CloseCount).IsEqualTo(1);
     }
 }

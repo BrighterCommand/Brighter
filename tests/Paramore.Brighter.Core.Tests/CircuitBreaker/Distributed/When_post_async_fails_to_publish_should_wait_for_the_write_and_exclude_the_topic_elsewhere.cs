@@ -34,7 +34,7 @@ using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Paramore.Brighter.Core.Tests.Sweeping.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -65,7 +65,7 @@ public class RequestPathTripWriteTests
             timeProvider: clock,
             outboxCircuitBreaker: breaker);
 
-    [Fact]
+    [Test]
     public async Task When_post_async_on_a_request_only_instance_fails_to_publish_should_wait_for_the_store_write_and_another_instances_sweep_should_exclude_the_topic()
     {
         // Arrange
@@ -88,11 +88,11 @@ public class RequestPathTripWriteTests
         await mediatorB.ClearOutstandingFromOutboxAsync(10, TimeSpan.Zero, false, context);
 
         // Assert
-        Assert.Equal([_orders], tripsInStoreWhenAReturned);
-        Assert.Equal([ordersAtB.Id], outboxB.OutstandingMessages(TimeSpan.Zero, context).Select(m => m.Id).ToArray());
+        await Assert.That(tripsInStoreWhenAReturned).IsEquivalentTo([_orders], CollectionOrdering.Matching);
+        await Assert.That(outboxB.OutstandingMessages(TimeSpan.Zero, context).Select(m => m.Id).ToArray()).IsEquivalentTo([ordersAtB.Id], CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task When_clear_outbox_async_runs_over_two_topics_with_a_store_that_never_completes_should_return_within_five_seconds()
     {
         // Arrange
@@ -110,6 +110,6 @@ public class RequestPathTripWriteTests
         await mediator.ClearOutboxAsync([orders.Id, payments.Id], context);
 
         // Assert
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5));
+        await Assert.That(stopwatch.Elapsed < TimeSpan.FromSeconds(5)).IsTrue();
     }
 }

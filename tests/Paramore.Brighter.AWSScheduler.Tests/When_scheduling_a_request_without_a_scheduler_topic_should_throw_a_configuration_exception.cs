@@ -29,7 +29,6 @@ using Paramore.Brighter.AWSScheduler.Tests.TestDoubles;
 using Paramore.Brighter.MessageScheduler.AWS;
 using Paramore.Brighter.MessagingGateway.AWSSQS;
 using Paramore.Brighter.Scheduler;
-using Xunit;
 
 namespace Paramore.Brighter.AWSScheduler.Tests;
 
@@ -37,7 +36,7 @@ public class AwsSchedulerRequestWithoutSchedulerTopicTests
 {
     private readonly InMemoryDeadlineHttpClientFactory _http = new();
 
-    [Fact]
+    [Test]
     public async Task When_scheduling_a_request_without_a_scheduler_topic_should_throw_a_configuration_exception()
     {
         //Arrange
@@ -53,11 +52,11 @@ public class AwsSchedulerRequestWithoutSchedulerTopicTests
             new SchedulerGroup { MakeSchedulerGroup = OnMissingSchedulerGroup.Assume });
 
         //Act
-        var exception = await Record.ExceptionAsync(() =>
+        var exception = await TestExceptionRecorder.CaptureAsync(() =>
             scheduler.ScheduleAsync(new MyCommand(), RequestSchedulerType.Post, TimeSpan.FromMinutes(1)));
 
         //Assert
-        Assert.IsType<ConfigurationException>(exception);
-        Assert.Empty(_http.Handler.Requests);
+        await Assert.That(exception).IsTypeOf<ConfigurationException>();
+        await Assert.That(_http.Handler.Requests).IsEmpty();
     }
 }

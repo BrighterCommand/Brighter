@@ -29,11 +29,13 @@ using System.Threading.Tasks;
 namespace Paramore.Brighter.InMemory.Tests.TestDoubles;
 
 /// <summary>
-/// Tracks timer disposal and optionally models a provider that throws after disposal.
+/// Tracks timer disposal and optionally models a provider that throws after disposal. Serialises changes against
+/// disposal, as a real timer does, so a timer disposed on one thread while another is changing it is never left armed.
 /// </summary>
 public sealed class TrackedSchedulerTimer(ITimer inner, Action onDisposed, Action<TimeSpan> beforeChange,
     bool throwOnChangeAfterDisposal = false) : ITimer
 {
+    private readonly object _gate = new();
     private int _disposed;
 
     /// <inheritdoc />
@@ -44,21 +46,35 @@ public sealed class TrackedSchedulerTimer(ITimer inner, Action onDisposed, Actio
         {
             throw new ObjectDisposedException(nameof(TrackedSchedulerTimer));
         }
-        return inner.Change(dueTime, period);
+        lock (_gate)
+        {
+            return inner.Change(dueTime, period);
+        }
     }
 
     /// <inheritdoc />
     public void Dispose()
     {
-        inner.Dispose();
+        lock (_gate)
+        {
+            inner.Dispose();
+        }
         RecordDisposal();
     }
 
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
-        await inner.DisposeAsync();
+        await DisposeInnerAsync();
         RecordDisposal();
+    }
+
+    private ValueTask DisposeInnerAsync()
+    {
+        lock (_gate)
+        {
+            return inner.DisposeAsync();
+        }
     }
 
     private void RecordDisposal()

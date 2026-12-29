@@ -3,6 +3,7 @@ using Amazon;
 using Amazon.IdentityManagement.Model;
 using Paramore.Brighter.MessagingGateway.AWSSQS;
 using Paramore.Brighter.Tasks;
+using Paramore.Brighter.Validation;
 
 namespace Paramore.Brighter.MessageScheduler.AWS;
 
@@ -10,7 +11,7 @@ namespace Paramore.Brighter.MessageScheduler.AWS;
 /// The Aws message Scheduler factory
 /// </summary>
 public class AwsSchedulerFactory(AWSMessagingGatewayConnection connection, string role)
-    : IAmAMessageSchedulerFactory, IAmARequestSchedulerFactory
+    : IAmAMessageSchedulerFactory, IAmARequestSchedulerFactory, IAmAPipelineValidator
 {
     private readonly SemaphoreSlim _semaphore = new(1, 1);
     private string? _roleArn;
@@ -193,4 +194,39 @@ public class AwsSchedulerFactory(AWSMessagingGatewayConnection connection, strin
 
     /// <inheritdoc />
     public IAmARequestSchedulerAsync CreateAsync(IAmACommandProcessor processor) => CreateAwsScheduler();
+
+    /// <inheritdoc />
+    public PipelineValidationResult Validate()
+    {
+        var missingSchedulerTopic = RoutingKey.IsNullOrEmpty(SchedulerTopicOrQueue)
+            || string.IsNullOrWhiteSpace(SchedulerTopicOrQueue.Value);
+
+        if (!missingSchedulerTopic)
+            return new PipelineValidationResult([], []);
+
+        if (!UseMessageTopicAsTarget)
+        {
+            return new PipelineValidationResult(
+                [
+                    new ValidationError(
+                        ValidationSeverity.Error,
+                        nameof(AwsSchedulerFactory),
+                        "UseMessageTopicAsTarget is false, but SchedulerTopicOrQueue is not set. " +
+                        "Scheduled messages and requests routed through FireAwsScheduler will throw ConfigurationException at runtime. " +
+                        "Set SchedulerTopicOrQueue (or, for message-only scheduling where every message has a resolvable AWS topic/queue, set UseMessageTopicAsTarget to true).")
+                ],
+                []);
+        }
+
+        return new PipelineValidationResult(
+            [],
+            [
+                new ValidationError(
+                    ValidationSeverity.Warning,
+                    nameof(AwsSchedulerFactory),
+                    "SchedulerTopicOrQueue is not set. Scheduled requests (and any scheduled message whose topic cannot be resolved directly) " +
+                    "are routed through FireAwsScheduler and will throw ConfigurationException at runtime. " +
+                    "Set SchedulerTopicOrQueue if you schedule requests or messages without a direct AWS topic/queue.")
+            ]);
+    }
 }

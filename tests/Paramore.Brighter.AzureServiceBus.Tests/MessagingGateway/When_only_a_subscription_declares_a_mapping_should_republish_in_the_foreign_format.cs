@@ -29,16 +29,15 @@ using System.Threading.Tasks;
 using Azure.Messaging.ServiceBus;
 using Paramore.Brighter.AzureServiceBus.Tests.TestDoubles;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus;
-using Xunit;
 
 namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway;
 
 public partial class AzureServiceBusWireMappingTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    [Trait("Category", "ASB")]
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    [Property("Category", "ASB")]
     public async Task When_only_a_subscription_declares_a_mapping_should_republish_in_the_foreign_format(bool clearReference)
     {
         //Arrange
@@ -74,23 +73,23 @@ public partial class AzureServiceBusWireMappingTests
             var message = await channel.ReceiveAsync(TimeSpan.FromSeconds(5));
 
             //Assert
-            Assert.Equal("order-17", message.Header.CorrelationId.Value);
-            Assert.Equal("purchase", message.Header.Subject);
-            Assert.Equal("customer=first", message.Header.Baggage.ToString());
+            await Assert.That(message.Header.CorrelationId.Value).IsEqualTo("order-17");
+            await Assert.That(message.Header.Subject).IsEqualTo("purchase");
+            await Assert.That(message.Header.Baggage.ToString()).IsEqualTo("customer=first");
             if (clearReference) message.Header.CorrelationId = Id.Empty;
-            Assert.True(await channel.RequeueAsync(message, TimeSpan.Zero));
+            await Assert.That(await channel.RequeueAsync(message, TimeSpan.Zero)).IsTrue();
 
             var retry = await nativeReceiver.ReceiveMessageAsync(TimeSpan.FromSeconds(5));
             if (clearReference)
-                Assert.False(retry.ApplicationProperties.ContainsKey("reference"));
+                await Assert.That(retry.ApplicationProperties.ContainsKey("reference")).IsFalse();
             else
-                Assert.Equal("order-17", retry.ApplicationProperties["reference"]);
-            Assert.Equal("purchase", retry.ApplicationProperties["order-subject"]);
-            Assert.True(string.IsNullOrEmpty(retry.CorrelationId));
-            Assert.True(string.IsNullOrEmpty(retry.Subject));
-            Assert.False(retry.ApplicationProperties.ContainsKey("cloudevents:baggage"));
+                await Assert.That(retry.ApplicationProperties["reference"]).IsEqualTo("order-17");
+            await Assert.That(retry.ApplicationProperties["order-subject"]).IsEqualTo("purchase");
+            await Assert.That(string.IsNullOrEmpty(retry.CorrelationId)).IsTrue();
+            await Assert.That(string.IsNullOrEmpty(retry.Subject)).IsTrue();
+            await Assert.That(retry.ApplicationProperties.ContainsKey("cloudevents:baggage")).IsFalse();
             using var body = JsonDocument.Parse(retry.Body.ToMemory());
-            Assert.Equal("customer=first", body.RootElement.GetProperty("meta").GetProperty("baggage").GetString());
+            await Assert.That(body.RootElement.GetProperty("meta").GetProperty("baggage").GetString()).IsEqualTo("customer=first");
             await nativeReceiver.CompleteMessageAsync(retry);
         }
         finally

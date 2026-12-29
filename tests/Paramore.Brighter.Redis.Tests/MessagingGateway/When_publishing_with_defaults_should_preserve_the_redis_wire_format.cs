@@ -26,29 +26,28 @@ using System;
 using System.Text.Json;
 using System.IO;
 using Paramore.Brighter.MessagingGateway.Redis;
-using Xunit;
 
 namespace Paramore.Brighter.Redis.Tests.MessagingGateway;
 
-[Collection("Redis Shared Pool")]
+[NotInParallel("Redis Shared Pool")]
 public class DefaultRedisWireFormatTests
 {
-    [Fact]
-    public void When_publishing_with_defaults_should_preserve_the_redis_wire_format()
+    [Test]
+    public async Task When_publishing_with_defaults_should_preserve_the_redis_wire_format()
     {
         var message = new Message(new MessageHeader(new Id("order-42"), new RoutingKey("orders"), MessageType.MT_EVENT,
             correlationId: "batch-7"), new MessageBody("order placed"));
         using var encoder = new RedisMessagePublisher();
         using var wire = new StringReader(encoder.Create(message));
 
-        Assert.Equal("<HEADER ", wire.ReadLine());
+        await Assert.That(wire.ReadLine()).IsEqualTo("<HEADER ");
         using var json = JsonDocument.Parse(wire.ReadLine()!);
-        Assert.Equal("order-42", json.RootElement.GetProperty("Id").GetString());
-        Assert.Equal("batch-7", json.RootElement.GetProperty("CorrelationId").GetString());
-        Assert.Equal(" HEADER/>", wire.ReadLine());
-        Assert.Equal("<BODY", wire.ReadLine());
-        Assert.Equal("order placed", wire.ReadLine());
-        Assert.Equal("BODY/>", wire.ReadLine());
-        Assert.Null(wire.ReadLine());
+        await Assert.That(json.RootElement.GetProperty("Id").GetString()).IsEqualTo("order-42");
+        await Assert.That(json.RootElement.GetProperty("CorrelationId").GetString()).IsEqualTo("batch-7");
+        await Assert.That(wire.ReadLine()).IsEqualTo(" HEADER/>");
+        await Assert.That(wire.ReadLine()).IsEqualTo("<BODY");
+        await Assert.That(wire.ReadLine()).IsEqualTo("order placed");
+        await Assert.That(wire.ReadLine()).IsEqualTo("BODY/>");
+        await Assert.That(wire.ReadLine()).IsNull();
     }
 }

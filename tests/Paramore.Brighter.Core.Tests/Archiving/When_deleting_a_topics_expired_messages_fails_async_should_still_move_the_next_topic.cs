@@ -6,13 +6,13 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverFailedTopicDeleteAsyncTests
 {
-    [Fact]
+    [Test]
     public async Task When_deleting_a_topics_expired_messages_fails_async_should_still_move_the_next_topic()
     {
         //Arrange
@@ -49,7 +49,7 @@ public class ArchiverFailedTopicDeleteAsyncTests
         }
 
         //Act
-        await Assert.ThrowsAsync<InvalidOperationException>(() => archiver.ArchiveAsync(TimeSpan.FromMinutes(15), context));
+        await Assert.That(() => archiver.ArchiveAsync(TimeSpan.FromMinutes(15), context)).ThrowsExactly<InvalidOperationException>();
         var leftByTheFirstRun = (await outbox.OutstandingMessagesAsync(TimeSpan.Zero, context))
             .Select(message => message.Id)
             .ToArray();
@@ -60,9 +60,9 @@ public class ArchiverFailedTopicDeleteAsyncTests
         notifications.Dispose();
 
         //Assert
-        Assert.Equal(new[] { new Id("o1"), new Id("o2"), new Id("p2") }, leftByTheFirstRun);
+        await Assert.That(leftByTheFirstRun).IsEquivalentTo(new[] { new Id("o1"), new Id("o2"), new Id("p2") }, CollectionOrdering.Matching);
         var expiredForTheFailedDelete = (await subscriber.ReceivedWhenClosedAsync())
             .Count(notification => notification.Kind == OutboxNotificationKind.Expired && notification.MessageId == new Id("o1"));
-        Assert.Equal(2, expiredForTheFailedDelete);
+        await Assert.That(expiredForTheFailedDelete).IsEqualTo(2);
     }
 }

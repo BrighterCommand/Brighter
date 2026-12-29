@@ -12,7 +12,7 @@
 
 ## Testing Framework
 
-- **Test Framework**: xUnit with FakeItEasy for mocking
+- **Test Framework**: TUnit with FakeItEasy for mocking
 - **Test Patterns**: BDD-style naming (`When_X_Then_Y`)
 - **Infrastructure**: Docker Compose for integration tests
 

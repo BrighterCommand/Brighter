@@ -30,8 +30,8 @@ Which review mode applies is called the **gear** (see
   read `specs/*/.current-gear` yourself. A standalone run must never inherit a mode it did not ask
   for from whichever spec happens to be current.
 - Invoked by `/bugfix:test` → **`review-before`**, always. Bugfixes are outside this mechanism.
-- Invoked by `/spec:implement` or `/spec:ralph-implement` → those commands resolve the gear for the
-  spec and the specific task, and pass the result in explicitly. Honour what they pass.
+- Invoked by `/spec:implement` → it resolves the gear for the spec and the specific task, and
+  passes the result in explicitly. Honour what it passes.
 
 If you are ever unsure which gear applies, it is `review-before`. Fail safe, never fail open.
 The user can shift the gear for a spec with `/spec:gear`.
@@ -63,13 +63,14 @@ both gears:
 4. **Evident Data**: Highlight only the data that impacts the test outcome
 5. **Test Exports Only**: Test public methods on public classes only
 6. **Developer Test Style**: Do NOT use mocks for isolation - we test behaviors, not classes
-7. **I/O Substitution**: Use InMemory* implementations for I/O (e.g., InMemoryMessageProducer, InMemoryOutbox)
+7. **I/O Substitution**: Use the project's in-memory implementations for I/O (`.agent_instructions/testing.md` § *Test Doubles* names them)
 
 **Steps:**
 1. Identify the exact behavior being tested
 2. Determine which public class/method will provide this behavior
-3. Write the test following the xUnit BDD-style naming
+3. Write the test following the naming convention above
 4. Run the test to verify it fails for the right reason
+   - If the run reports that **no tests matched** the filter, that is a setup error (a wrong filter, or a test that was not discovered or built), not RED, whatever the exit code: `.agent_instructions/build_and_development.md` § *Running Tests* says how this project reports it. Fix the filter or the build and run again.
    - **If it passes on first run**, the behaviour already exists. Do not weaken or rewrite the test
      to force a failure. If the caller (a spec task labelled `CHARACTERISE`) names a **RED
      mutation**, apply that temporary change to *production* code, confirm the test fails on the

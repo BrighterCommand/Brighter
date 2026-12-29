@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Transactions;
@@ -6,13 +6,13 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class SweptMessageConfirmationNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_confirming_producer_confirms_a_swept_message_should_raise_nothing()
     {
         //Arrange
@@ -28,7 +28,7 @@ public class SweptMessageConfirmationNotificationTests
         var outbox = new InMemoryOutbox(timeProvider);
         using var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),
@@ -51,7 +51,7 @@ public class SweptMessageConfirmationNotificationTests
         notifications.Dispose();
 
         //Assert
-        Assert.Empty(await subscriber.ReceivedWhenClosedAsync());
-        Assert.Empty(outbox.OutstandingMessages(TimeSpan.Zero, context));
+        await Assert.That(await subscriber.ReceivedWhenClosedAsync()).IsEmpty();
+        await Assert.That(outbox.OutstandingMessages(TimeSpan.Zero, context)).IsEmpty();
     }
 }

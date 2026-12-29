@@ -30,7 +30,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -46,7 +46,7 @@ public class StoreNeverCompletesTests
     private static async Task<bool> CompletesAsync(Task task)
         => await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(10))) == task;
 
-    [Fact]
+    [Test]
     public async Task When_the_store_never_completes_should_give_up_after_the_store_timeout_and_use_the_fallback_view()
     {
         // Arrange
@@ -60,13 +60,13 @@ public class StoreNeverCompletesTests
         var returned = await CompletesAsync(read);
 
         // Assert
-        Assert.True(returned);
-        Assert.Equal([_orders], (await read).ToArray());
-        Assert.True(breaker.StoreStatus.IsUsingFallback);
-        Assert.Equal("timeout", breaker.StoreStatus.LastFailure);
+        await Assert.That(returned).IsTrue();
+        await Assert.That((await read).ToArray()).IsEquivalentTo([_orders], CollectionOrdering.Matching);
+        await Assert.That(breaker.StoreStatus.IsUsingFallback).IsTrue();
+        await Assert.That(breaker.StoreStatus.LastFailure).IsEqualTo("timeout");
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_store_never_completes_a_batch_write_should_give_up_after_the_store_timeout_and_leave_the_topics_unshared()
     {
         // Arrange
@@ -82,13 +82,13 @@ public class StoreNeverCompletesTests
         var returned = await CompletesAsync(write);
 
         // Assert
-        Assert.True(returned);
-        Assert.True(breaker.StoreStatus.IsUsingFallback);
-        Assert.Equal("timeout", breaker.StoreStatus.LastFailure);
-        Assert.Equal(2, breaker.TrippedTopics.Count());
+        await Assert.That(returned).IsTrue();
+        await Assert.That(breaker.StoreStatus.IsUsingFallback).IsTrue();
+        await Assert.That(breaker.StoreStatus.LastFailure).IsEqualTo("timeout");
+        await Assert.That(breaker.TrippedTopics.Count()).IsEqualTo(2);
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_caller_cancels_a_read_should_throw_and_change_no_state()
     {
         // Arrange
@@ -101,9 +101,9 @@ public class StoreNeverCompletesTests
         var returned = await CompletesAsync(read);
 
         // Assert
-        Assert.True(returned);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => read);
-        Assert.False(breaker.StoreStatus.IsUsingFallback);
-        Assert.Null(breaker.StoreStatus.LastFailure);
+        await Assert.That(returned).IsTrue();
+        await Assert.That(() => read).Throws<OperationCanceledException>();
+        await Assert.That(breaker.StoreStatus.IsUsingFallback).IsFalse();
+        await Assert.That(breaker.StoreStatus.LastFailure).IsNull();
     }
 }

@@ -28,14 +28,13 @@ using System.Threading;
 using System.Threading.Tasks;
 using Paramore.Brighter.AWS.V4.Tests.Helpers;
 using Paramore.Brighter.MessagingGateway.AWSSQS.V4;
-using Xunit;
 
 namespace Paramore.Brighter.AWS.V4.Tests.MessagingGateway;
 
-[Trait("Category", "AWS")]
+[Property("Category", "AWS")]
 public class DefaultSqsFailureReceiptTests
 {
-    [Fact]
+    [Test]
     public async Task When_an_unmapped_sqs_delivery_has_invalid_content_type_should_preserve_its_id_and_receipt()
     {
         //Arrange
@@ -60,14 +59,14 @@ public class DefaultSqsFailureReceiptTests
             await using var consumer = new SqsMessageConsumerFactory(connection).CreateAsync(subscription);
 
             //Act
-            var received = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5), timeout.Token));
+            var received = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5), timeout.Token)).HasSingleItem();
 
             //Assert
-            Assert.Equal("order-42", received.Id.Value);
+            await Assert.That(received.Id.Value).IsEqualTo("order-42");
 #pragma warning disable CS0618
-            Assert.Equal(MessageType.MT_UNACCEPTABLE, received.Header.MessageType);
+            await Assert.That(received.Header.MessageType).IsEqualTo(MessageType.MT_UNACCEPTABLE);
 #pragma warning restore CS0618
-            Assert.False(string.IsNullOrEmpty((string)received.Header.Bag["ReceiptHandle"]));
+            await Assert.That(string.IsNullOrEmpty((string)received.Header.Bag["ReceiptHandle"])).IsFalse();
             await consumer.AcknowledgeAsync(received, timeout.Token);
         }
         finally

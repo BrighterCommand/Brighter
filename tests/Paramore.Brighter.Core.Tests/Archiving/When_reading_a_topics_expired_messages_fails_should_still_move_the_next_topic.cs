@@ -7,11 +7,11 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
 using Paramore.Brighter.Core.Tests.Observability.StaleMessages;
 using Paramore.Brighter.Core.Tests.Observability.StaleMessages.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
-[Collection(StaleMessageLoggingCollection.Name)]
+[NotInParallel]
+[ClassDataSource<StaleMessageLoggingFixture>(Shared = SharedType.PerTestSession)]
 public class ArchiverFailedTopicReadTests
 {
     //the logger of a generic type is named without its type parameters
@@ -23,8 +23,8 @@ public class ArchiverFailedTopicReadTests
         _logs = fixture.Logs;
     }
 
-    [Fact]
-    public void When_reading_a_topics_expired_messages_fails_should_still_move_the_next_topic()
+    [Test]
+    public async Task When_reading_a_topics_expired_messages_fails_should_still_move_the_next_topic()
     {
         //Arrange
         _logs.Reset();
@@ -54,14 +54,14 @@ public class ArchiverFailedTopicReadTests
             context);
 
         //Act
-        Assert.Throws<TimeoutException>(() => archiver.Archive(TimeSpan.FromMinutes(15), context));
+        await Assert.That(() => archiver.Archive(TimeSpan.FromMinutes(15), context)).ThrowsExactly<TimeoutException>();
 
         //Assert
-        Assert.Contains("p1", archiveProvider.ArchivedMessages.Keys);
-        Assert.Empty(outbox.OutstandingMessages(TimeSpan.Zero, context));
+        await Assert.That(archiveProvider.ArchivedMessages.Keys).Contains("p1");
+        await Assert.That(outbox.OutstandingMessages(TimeSpan.Zero, context)).IsEmpty();
         var errors = _logs.Entries
             .Where(entry => entry.Category == ArchiverCategory && entry.LogLevel == LogLevel.Error)
             .Select(entry => entry.Message);
-        Assert.Single(errors, message => message.Contains("orders"));
+        await Assert.That(errors.Where(message => message.Contains("orders"))).HasSingleItem();
     }
 }

@@ -31,15 +31,14 @@ using Azure.Messaging.ServiceBus;
 using Paramore.Brighter.AzureServiceBus.Tests.TestDoubles;
 using Paramore.Brighter.MessageScheduler.Azure;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway;
 
 public class AzureSchedulerRequeueSenderDisposalTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     public async Task When_disposing_the_azure_scheduler_should_close_its_requeue_senders(bool synchronous)
     {
         //Arrange
@@ -57,11 +56,11 @@ public class AzureSchedulerRequeueSenderDisposalTests
         var requeueSender = client.Senders[1];
 
         //Act
-        if (synchronous) Assert.IsAssignableFrom<IDisposable>(scheduler).Dispose();
-        else await Assert.IsAssignableFrom<IAsyncDisposable>(scheduler).DisposeAsync();
+        if (synchronous) ((IDisposable)scheduler).Dispose();
+        else await ((IAsyncDisposable)scheduler).DisposeAsync();
 
         //Assert
-        Assert.Equal(1, requeueSender.CloseCount);
-        Assert.Equal(0, factorySender.CloseCount);
+        await Assert.That(requeueSender.CloseCount).IsEqualTo(1);
+        await Assert.That(factorySender.CloseCount).IsEqualTo(0);
     }
 }

@@ -4,14 +4,13 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
 using Paramore.Brighter.Core.Tests.Observability.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverExpiredQueryCountSyncTests
 {
-    [Fact]
-    public void When_a_run_moves_its_batch_or_asks_every_topic_on_a_sync_outbox_should_ask_no_further_topic()
+    [Test]
+    public async Task When_a_run_moves_its_batch_or_asks_every_topic_on_a_sync_outbox_should_ask_no_further_topic()
     {
         //Arrange
         var timeProvider = new FakeTimeProvider(At(12, 30));
@@ -53,9 +52,9 @@ public class ArchiverExpiredQueryCountSyncTests
         var thirdRun = ExpiredQueriesOfARun();
 
         //Assert
-        Assert.Equal(2, firstRun);
-        Assert.Equal(1, secondRun);
-        Assert.Equal(3, thirdRun);
+        await Assert.That(firstRun).IsEqualTo(2);
+        await Assert.That(secondRun).IsEqualTo(1);
+        await Assert.That(thirdRun).IsEqualTo(3);
     }
 
     private static DateTimeOffset At(int hour, int minute) => new(2026, 12, 4, hour, minute, 0, TimeSpan.Zero);

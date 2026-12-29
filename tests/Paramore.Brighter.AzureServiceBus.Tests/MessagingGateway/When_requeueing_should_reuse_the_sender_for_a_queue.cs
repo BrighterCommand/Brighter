@@ -31,13 +31,12 @@ using Azure.Messaging.ServiceBus;
 using Paramore.Brighter.AzureServiceBus.Tests.Fakes;
 using Paramore.Brighter.AzureServiceBus.Tests.TestDoubles;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus;
-using Xunit;
 
 namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway;
 
 public class AzureServiceBusRequeueSenderReuseTests
 {
-    [Fact]
+    [Test]
     public async Task When_requeueing_twice_to_the_same_queue_should_open_one_sender_and_close_none()
     {
         //Arrange
@@ -50,13 +49,13 @@ public class AzureServiceBusRequeueSenderReuseTests
         await scheduler.RequeueAsync(message, new ChannelName("queue"), TimeSpan.Zero);
 
         //Assert
-        Assert.Equal(1, client.SenderCreationAttempts);
-        Assert.Equal(2, client.Scheduled.Count);
-        Assert.False(Assert.Single(client.Senders).Disposed);
+        await Assert.That(client.SenderCreationAttempts).IsEqualTo(1);
+        await Assert.That(client.Scheduled.Count).IsEqualTo(2);
+        await Assert.That((await Assert.That(client.Senders).HasSingleItem()).Disposed).IsFalse();
     }
 
-    [Fact]
-    public void When_the_sync_scheduler_requeues_should_reuse_the_sender_it_already_opened()
+    [Test]
+    public async Task When_the_sync_scheduler_requeues_should_reuse_the_sender_it_already_opened()
     {
         //Arrange
         var client = NewClient();
@@ -68,11 +67,11 @@ public class AzureServiceBusRequeueSenderReuseTests
         scheduler.Requeue(message, new ChannelName("queue"), TimeSpan.Zero);
 
         //Assert
-        Assert.Equal(1, client.SenderCreationAttempts);
-        Assert.Equal(2, client.Scheduled.Count);
+        await Assert.That(client.SenderCreationAttempts).IsEqualTo(1);
+        await Assert.That(client.Scheduled.Count).IsEqualTo(2);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_requeue_fails_should_keep_the_sender_for_the_next_attempt()
     {
         //Arrange
@@ -82,51 +81,50 @@ public class AzureServiceBusRequeueSenderReuseTests
         client.ScheduleFailure = new InvalidOperationException("the broker rejected the schedule");
 
         //Act
-        await Assert.ThrowsAsync<ChannelFailureException>(
-            () => scheduler.RequeueAsync(message, new ChannelName("queue"), TimeSpan.Zero));
+        await Assert.That(() => scheduler.RequeueAsync(message, new ChannelName("queue"), TimeSpan.Zero)).ThrowsExactly<ChannelFailureException>();
         client.ScheduleFailure = null;
         await scheduler.RequeueAsync(message, new ChannelName("queue"), TimeSpan.Zero);
 
         //Assert
-        Assert.Equal(1, client.SenderCreationAttempts);
-        Assert.Equal(2, client.Scheduled.Count);
-        Assert.False(Assert.Single(client.Senders).Disposed);
+        await Assert.That(client.SenderCreationAttempts).IsEqualTo(1);
+        await Assert.That(client.Scheduled.Count).IsEqualTo(2);
+        await Assert.That((await Assert.That(client.Senders).HasSingleItem()).Disposed).IsFalse();
     }
 
-    [Fact]
+    [Test]
     public async Task When_disposing_the_scheduler_should_close_the_sender_it_held()
     {
         //Arrange
         var client = NewClient();
         var scheduler = new AzureServiceBusRequeueScheduler(client);
         await scheduler.RequeueAsync(NewMessage(), new ChannelName("queue"), TimeSpan.Zero);
-        var sender = Assert.Single(client.Senders);
+        var sender = await Assert.That(client.Senders).HasSingleItem();
 
         //Act
         await scheduler.DisposeAsync();
 
         //Assert
-        Assert.Equal(1, sender.CloseCount);
+        await Assert.That(sender.CloseCount).IsEqualTo(1);
     }
 
-    [Fact]
-    public void When_disposing_both_ways_should_close_the_sender_once()
+    [Test]
+    public async Task When_disposing_both_ways_should_close_the_sender_once()
     {
         //Arrange
         var client = NewClient();
         var scheduler = new AzureServiceBusRequeueScheduler(client);
         scheduler.Requeue(NewMessage(), new ChannelName("queue"), TimeSpan.Zero);
-        var sender = Assert.Single(client.Senders);
+        var sender = await Assert.That(client.Senders).HasSingleItem();
 
         //Act
         scheduler.Dispose();
         scheduler.Dispose();
 
         //Assert
-        Assert.Equal(1, sender.CloseCount);
+        await Assert.That(sender.CloseCount).IsEqualTo(1);
     }
 
-    [Fact]
+    [Test]
     public async Task When_requeueing_after_the_scheduler_is_disposed_should_throw()
     {
         //Arrange
@@ -135,19 +133,18 @@ public class AzureServiceBusRequeueSenderReuseTests
         await scheduler.DisposeAsync();
 
         //Act & Assert
-        await Assert.ThrowsAsync<ObjectDisposedException>(
-            () => scheduler.RequeueAsync(NewMessage(), new ChannelName("queue"), TimeSpan.Zero));
-        Assert.Empty(client.Scheduled);
+        await Assert.That(() => scheduler.RequeueAsync(NewMessage(), new ChannelName("queue"), TimeSpan.Zero)).ThrowsExactly<ObjectDisposedException>();
+        await Assert.That(client.Scheduled).IsEmpty();
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_consumer_owns_the_scheduler_should_close_it_on_dispose()
     {
         //Arrange
         var client = NewClient();
         var scheduler = new AzureServiceBusRequeueScheduler(client);
         await scheduler.RequeueAsync(NewMessage(), new ChannelName("claim-channel"), TimeSpan.Zero);
-        var sender = Assert.Single(client.Senders);
+        var sender = await Assert.That(client.Senders).HasSingleItem();
 
         //Act
         await using (var consumer = NewConsumer(scheduler, ownsRequeueScheduler: true))
@@ -155,17 +152,17 @@ public class AzureServiceBusRequeueSenderReuseTests
         }
 
         //Assert
-        Assert.Equal(1, sender.CloseCount);
+        await Assert.That(sender.CloseCount).IsEqualTo(1);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_consumer_shares_the_scheduler_should_leave_it_open_on_dispose()
     {
         //Arrange
         var client = NewClient();
         await using var scheduler = new AzureServiceBusRequeueScheduler(client);
         await scheduler.RequeueAsync(NewMessage(), new ChannelName("claim-channel"), TimeSpan.Zero);
-        var sender = Assert.Single(client.Senders);
+        var sender = await Assert.That(client.Senders).HasSingleItem();
 
         //Act
         await using (var consumer = NewConsumer(scheduler, ownsRequeueScheduler: false))
@@ -173,7 +170,7 @@ public class AzureServiceBusRequeueSenderReuseTests
         }
 
         //Assert
-        Assert.Equal(0, sender.CloseCount);
+        await Assert.That(sender.CloseCount).IsEqualTo(0);
     }
 
     private static InMemoryRetryServiceBusClient NewClient()

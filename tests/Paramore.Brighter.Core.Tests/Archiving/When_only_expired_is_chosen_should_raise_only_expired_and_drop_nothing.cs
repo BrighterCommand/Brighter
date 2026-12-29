@@ -6,13 +6,12 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class OnlyExpiredChosenTests
 {
-    [Fact]
+    [Test]
     public async Task When_only_expired_is_chosen_should_raise_only_expired_and_drop_nothing()
     {
         //Arrange
@@ -68,11 +67,9 @@ public class OnlyExpiredChosenTests
         notifications.Dispose();
 
         //Assert
-        Assert.Equal(
-            new OutboxNotification(new Id("m2"), payments, OutboxNotificationKind.Expired, null, runAt),
-            Assert.Single(await paymentsSubscriber.ReceivedWhenClosedAsync()));
-        Assert.Empty(await ordersSubscriber.ReceivedWhenClosedAsync());
-        Assert.Equal(0, paymentsChannel.DroppedCount);
-        Assert.Equal(0, ordersChannel.DroppedCount);
+        await Assert.That(await Assert.That(await paymentsSubscriber.ReceivedWhenClosedAsync()).HasSingleItem()).IsEqualTo(new OutboxNotification(new Id("m2"), payments, OutboxNotificationKind.Expired, null, runAt));
+        await Assert.That(await ordersSubscriber.ReceivedWhenClosedAsync()).IsEmpty();
+        await Assert.That(paymentsChannel.DroppedCount).IsEqualTo(0);
+        await Assert.That(ordersChannel.DroppedCount).IsEqualTo(0);
     }
 }

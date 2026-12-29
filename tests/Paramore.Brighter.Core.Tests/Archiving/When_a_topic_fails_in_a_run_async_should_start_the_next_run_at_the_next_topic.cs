@@ -5,13 +5,13 @@ using System.Threading.Tasks;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverRotationAfterFailureAsyncTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_topic_fails_in_a_run_async_should_start_the_next_run_at_the_next_topic()
     {
         //Arrange
@@ -38,14 +38,14 @@ public class ArchiverRotationAfterFailureAsyncTests
         await outbox.AddAsync(NewMessage("o2", orders, At(10, 31)), context);
 
         //Act
-        await Assert.ThrowsAsync<InvalidOperationException>(() => archiver.ArchiveAsync(TimeSpan.FromMinutes(15), context));
-        var secondRun = await Record.ExceptionAsync(() => archiver.ArchiveAsync(TimeSpan.FromMinutes(15), context));
+        await Assert.That(() => archiver.ArchiveAsync(TimeSpan.FromMinutes(15), context)).ThrowsExactly<InvalidOperationException>();
+        var secondRun = await TestExceptionRecorder.CaptureAsync(() => archiver.ArchiveAsync(TimeSpan.FromMinutes(15), context));
 
         //Assert
-        Assert.Null(secondRun);
-        Assert.Equal(["o1", "o2"], archiveProvider.Accepted.Select(message => message.Id.Value));
-        Assert.Equal(["b1"], (await outbox.OutstandingMessagesAsync(TimeSpan.Zero, context)).Select(message => message.Id.Value));
-        Assert.Equal(1, outbox.EntryCount);
+        await Assert.That(secondRun).IsNull();
+        await Assert.That(archiveProvider.Accepted.Select(message => message.Id.Value)).IsEquivalentTo(["o1", "o2"], CollectionOrdering.Matching);
+        await Assert.That((await outbox.OutstandingMessagesAsync(TimeSpan.Zero, context)).Select(message => message.Id.Value)).IsEquivalentTo(["b1"], CollectionOrdering.Matching);
+        await Assert.That(outbox.EntryCount).IsEqualTo(1);
     }
 
     private static DateTimeOffset At(int hour, int minute) => new(2026, 12, 4, hour, minute, 0, TimeSpan.Zero);

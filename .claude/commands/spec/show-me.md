@@ -599,6 +599,8 @@ review history, no CI state. Both figures are copied verbatim from the ledger's 
 fields — nothing here is judged:
 
 - `- **Tasks:** {tasks.total} total — {tasks.by_tag["TEST + IMPLEMENT"]} \`TEST + IMPLEMENT\`,
+  {tasks.by_tag.CHARACTERISE} \`CHARACTERISE\`, {tasks.by_tag["GENERATE + IMPLEMENT"]}
+  \`GENERATE + IMPLEMENT\`, {tasks.by_tag.GENERATE} \`GENERATE\`,
   {tasks.by_tag.STRUCTURAL} \`STRUCTURAL\`, {tasks.by_tag.PROJECT} \`PROJECT\`, {tasks.by_tag.DOC}
   \`DOC\`, {tasks.by_tag.untagged} untagged`
 - When `commits` is not null: `- **Commits:** {commits} since the merge base`

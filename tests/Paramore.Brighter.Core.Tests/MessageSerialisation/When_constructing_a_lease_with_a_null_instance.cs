@@ -23,7 +23,6 @@ THE SOFTWARE. */
 #endregion
 
 using System;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessageSerialisation;
 
@@ -38,11 +37,11 @@ namespace Paramore.Brighter.Core.Tests.MessageSerialisation;
 /// </summary>
 public class LeaseConstructionTests
 {
-    [Fact]
-    public void When_constructing_a_lease_with_a_null_instance_it_throws()
+    [Test]
+    public async System.Threading.Tasks.Task When_constructing_a_lease_with_a_null_instance_it_throws()
     {
-        var exception = Assert.Throws<ArgumentNullException>(() => new Lease<object>(null!));
+        var exception = await Assert.That(() => new Lease<object>(null!)).ThrowsExactly<ArgumentNullException>();
 
-        Assert.Equal("instance", exception.ParamName);
+        await Assert.That(exception.ParamName).IsEqualTo("instance");
     }
 }

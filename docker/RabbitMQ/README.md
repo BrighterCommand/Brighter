@@ -49,14 +49,14 @@ Ordinary delayed publishing through `SendWithDelay` or `SendWithDelayAsync` now 
 
 ```sh
 docker compose -f docker-compose-rmq-native-delay.yaml up -d --wait
-dotnet test tests/Paramore.Brighter.RMQ.Async.Tests --filter 'Category=RMQNativeDelay'
-dotnet test tests/Paramore.Brighter.RMQ.Sync.Tests --filter 'Category=RMQNativeDelay'
+dotnet test --project tests/Paramore.Brighter.RMQ.Async.Tests --treenode-filter '/*/*/*/*[Category=RMQNativeDelay]'
+dotnet test --project tests/Paramore.Brighter.RMQ.Sync.Tests --treenode-filter '/*/*/*/*[Category=RMQNativeDelay]'
 ```
 
 The dedicated stock broker listens on localhost:5673. Set `RMQ_NATIVE_DELAY_URI` to run the transport tests against another broker. The restart tests interrupt the designated container. Run them separately on the dedicated fixture.
 
 ```sh
 export RMQ_RESTART_TEST_CONTAINER=$(docker compose -f docker-compose-rmq-native-delay.yaml ps -q rabbitmq-native-delay)
-dotnet test tests/Paramore.Brighter.RMQ.Async.Tests -f net10.0 --filter 'Category=RMQRestart'
+dotnet test --project tests/Paramore.Brighter.RMQ.Async.Tests -f net10.0 --treenode-filter '/*/*/*/*[Category=RMQRestart]'
 docker compose -f docker-compose-rmq-native-delay.yaml down -v
 ```

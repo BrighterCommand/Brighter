@@ -213,7 +213,7 @@ or pooled session state. Keep the queue column's collation consistent between te
 With the test SQL Server available on `127.0.0.1:11433`, run the complete regression suite:
 
 ```bash
-dotnet test tests/Paramore.Brighter.MSSQL.Tests/Paramore.Brighter.MSSQL.Tests.csproj
+dotnet test --project tests/Paramore.Brighter.MSSQL.Tests/Paramore.Brighter.MSSQL.Tests.csproj
 ```
 
 The `MsSqlFanOutTests`, `MsSqlFanOutConfigurationTests`, `MsSqlSubscriberRetryTests`, and

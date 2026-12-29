@@ -57,6 +57,8 @@ namespace Paramore.Brighter.ServiceActivator
         public void Stop(RoutingKey routingKey)
         {
             _channel.Stop(routingKey);
+            if (_messagePump is MessagePump pump)
+                pump.StopWaitingForClaims();
         }
 
         /// <summary>

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.ConformanceAudit;
 
@@ -15,8 +14,8 @@ namespace Paramore.Brighter.Test.Generator.Tests.ConformanceAudit;
 /// </remarks>
 public class PumpVariantParityAuditTests
 {
-    [Fact]
-    public void When_a_pump_behaviour_is_covered_in_only_one_pump_variant_should_fail_audit()
+    [Test]
+    public async Task When_a_pump_behaviour_is_covered_in_only_one_pump_variant_should_fail_audit()
     {
         // Arrange
         var strandedInReactor = "requeue count threshold reached";
@@ -28,18 +27,14 @@ public class PumpVariantParityAuditTests
             var result = PumpCoverageAudit.CheckCoverage(repoRoot);
 
             // Assert
-            Assert.True(
-                result.Violations.Any(v =>
+            await Assert.That(result.Violations.Any(v =>
                     v.Kind == "PumpBehaviourVariantNotCovered"
                     && v.Behaviour == strandedInReactor
-                    && v.Detail.Contains("Proactor", StringComparison.Ordinal)),
-                $"Expected a PumpBehaviourVariantNotCovered violation naming the missing Proactor "
+                    && v.Detail.Contains("Proactor", StringComparison.Ordinal))).IsTrue().Because($"Expected a PumpBehaviourVariantNotCovered violation naming the missing Proactor "
                 + $"half of '{strandedInReactor}' but got:\n"
                 + FormatViolations(result.Violations));
 
-            Assert.DoesNotContain(
-                result.Violations,
-                v => v.Behaviour != strandedInReactor);
+            await Assert.That(System.Linq.Enumerable.Any(result.Violations, v => v.Behaviour != strandedInReactor)).IsFalse();
         }
         finally
         {
@@ -82,10 +77,10 @@ public class PumpVariantParityAuditTests
             $$"""
               public class {{"Canary"}}Tests
               {
-                  [Fact]
-                  public void {{testName}}()
+                  [Test]
+                  public async Task {{testName}}()
                   {
-                      Assert.True(true);
+                      await Assert.That(true).IsTrue();
                   }
               }
               """);

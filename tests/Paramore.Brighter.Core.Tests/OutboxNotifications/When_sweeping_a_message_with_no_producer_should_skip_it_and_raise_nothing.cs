@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Transactions;
@@ -6,13 +6,13 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class MissingProducerSweepNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_sweeping_a_message_with_no_producer_should_skip_it_and_raise_nothing()
     {
         //Arrange
@@ -29,7 +29,7 @@ public class MissingProducerSweepNotificationTests
         var outbox = new InMemoryOutbox(timeProvider);
         using var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),
@@ -51,13 +51,13 @@ public class MissingProducerSweepNotificationTests
             context);
 
         //Act
-        var exception = await Record.ExceptionAsync(
+        var exception = await TestExceptionRecorder.CaptureAsync(
             () => mediator.ClearOutstandingFromOutboxAsync(2, TimeSpan.Zero, false, context));
         notifications.Dispose();
 
         //Assert
-        Assert.Null(exception);
-        Assert.Equal(1, producer.SendCount);
-        Assert.Empty(await subscriber.ReceivedWhenClosedAsync());
+        await Assert.That(exception).IsNull();
+        await Assert.That(producer.SendCount).IsEqualTo(1);
+        await Assert.That(await subscriber.ReceivedWhenClosedAsync()).IsEmpty();
     }
 }

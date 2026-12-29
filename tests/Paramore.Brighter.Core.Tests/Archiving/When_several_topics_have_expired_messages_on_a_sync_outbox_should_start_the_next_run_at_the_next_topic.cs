@@ -4,14 +4,14 @@ using System.Linq;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverExpiredRotationSyncTests
 {
-    [Fact]
-    public void When_several_topics_have_expired_messages_on_a_sync_outbox_should_start_the_next_run_at_the_next_topic()
+    [Test]
+    public async Task When_several_topics_have_expired_messages_on_a_sync_outbox_should_start_the_next_run_at_the_next_topic()
     {
         //Arrange
         var timeProvider = new FakeTimeProvider(At(12, 30));
@@ -59,10 +59,10 @@ public class ArchiverExpiredRotationSyncTests
         var fourthRun = TopicsMovedByARun();
 
         //Assert
-        Assert.Equal([billing], firstRun);
-        Assert.Equal([orders], secondRun);
-        Assert.Equal([payments], thirdRun);
-        Assert.Equal([billing], fourthRun);
+        await Assert.That(firstRun).IsEquivalentTo([billing], CollectionOrdering.Matching);
+        await Assert.That(secondRun).IsEquivalentTo([orders], CollectionOrdering.Matching);
+        await Assert.That(thirdRun).IsEquivalentTo([payments], CollectionOrdering.Matching);
+        await Assert.That(fourthRun).IsEquivalentTo([billing], CollectionOrdering.Matching);
     }
 
     private static DateTimeOffset At(int hour, int minute) => new(2026, 12, 4, hour, minute, 0, TimeSpan.Zero);

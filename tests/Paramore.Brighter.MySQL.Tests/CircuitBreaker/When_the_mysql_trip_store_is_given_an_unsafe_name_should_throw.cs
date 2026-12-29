@@ -25,66 +25,65 @@ using System;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.MySql;
 using Paramore.Brighter.Outbox.MySql;
-using Xunit;
 
 namespace Paramore.Brighter.MySQL.Tests.CircuitBreaker;
 
 public class MySqlTrippedTopicStoreIdentifierTests
 {
-    [Theory]
-    [InlineData("trips; DROP TABLE orders")]
-    [InlineData("trips]")]
-    [InlineData("trips`")]
-    [InlineData("trips\"")]
-    [InlineData("1trips")]
-    [InlineData("_trips")]
-    [InlineData("tr ips")]
-    public void When_the_mysql_trip_store_is_given_an_unsafe_table_name_should_throw(string tableName)
+    [Test]
+    [Arguments("trips; DROP TABLE orders")]
+    [Arguments("trips]")]
+    [Arguments("trips`")]
+    [Arguments("trips\"")]
+    [Arguments("1trips")]
+    [Arguments("_trips")]
+    [Arguments("tr ips")]
+    public async Task When_the_mysql_trip_store_is_given_an_unsafe_table_name_should_throw(string tableName)
     {
         // Arrange
         var connectionProvider = new MySqlConnectionProvider(new RelationalDatabaseConfiguration(Const.DefaultConnectingString));
 
         // Act
-        var thrown = Record.Exception(() => new MySqlTrippedTopicStore(connectionProvider, tableName));
+        var thrown = TestExceptionRecorder.Capture(() => new MySqlTrippedTopicStore(connectionProvider, tableName));
 
         // Assert
-        Assert.IsType<ConfigurationException>(thrown);
+        await Assert.That(thrown).IsTypeOf<ConfigurationException>();
     }
 
-    [Fact]
-    public void When_the_mysql_trip_store_is_given_an_unsafe_schema_name_should_throw()
+    [Test]
+    public async Task When_the_mysql_trip_store_is_given_an_unsafe_schema_name_should_throw()
     {
         // Arrange
         var connectionProvider = new MySqlConnectionProvider(new RelationalDatabaseConfiguration(Const.DefaultConnectingString));
 
         // Act
-        var thrown = Record.Exception(() => new MySqlTrippedTopicStore(connectionProvider, "trips", "billing; DROP TABLE orders"));
+        var thrown = TestExceptionRecorder.Capture(() => new MySqlTrippedTopicStore(connectionProvider, "trips", "billing; DROP TABLE orders"));
 
         // Assert
-        Assert.IsType<ConfigurationException>(thrown);
+        await Assert.That(thrown).IsTypeOf<ConfigurationException>();
     }
 
-    [Fact]
-    public void When_the_mysql_ddl_is_requested_for_an_unsafe_name_should_throw()
+    [Test]
+    public async Task When_the_mysql_ddl_is_requested_for_an_unsafe_name_should_throw()
     {
         // Act
-        var unsafeTable = Record.Exception(() => MySqlTrippedTopicStore.GetDDL("trips; DROP TABLE orders"));
-        var unsafeSchema = Record.Exception(() => MySqlTrippedTopicStore.GetDDL("trips", "billing; DROP TABLE orders"));
+        var unsafeTable = TestExceptionRecorder.Capture(() => MySqlTrippedTopicStore.GetDDL("trips; DROP TABLE orders"));
+        var unsafeSchema = TestExceptionRecorder.Capture(() => MySqlTrippedTopicStore.GetDDL("trips", "billing; DROP TABLE orders"));
 
         // Assert
-        Assert.IsType<ConfigurationException>(unsafeTable);
-        Assert.IsType<ConfigurationException>(unsafeSchema);
+        await Assert.That(unsafeTable).IsTypeOf<ConfigurationException>();
+        await Assert.That(unsafeSchema).IsTypeOf<ConfigurationException>();
     }
 
-    [Fact]
-    public void When_the_mysql_purge_is_requested_for_an_unsafe_name_should_throw()
+    [Test]
+    public async Task When_the_mysql_purge_is_requested_for_an_unsafe_name_should_throw()
     {
         // Act
-        var unsafeTable = Record.Exception(() => MySqlTrippedTopicStore.GetPurgeSql("trips; DROP TABLE orders"));
-        var unsafeSchema = Record.Exception(() => MySqlTrippedTopicStore.GetPurgeSql("trips", "billing; DROP TABLE orders"));
+        var unsafeTable = TestExceptionRecorder.Capture(() => MySqlTrippedTopicStore.GetPurgeSql("trips; DROP TABLE orders"));
+        var unsafeSchema = TestExceptionRecorder.Capture(() => MySqlTrippedTopicStore.GetPurgeSql("trips", "billing; DROP TABLE orders"));
 
         // Assert
-        Assert.IsType<ConfigurationException>(unsafeTable);
-        Assert.IsType<ConfigurationException>(unsafeSchema);
+        await Assert.That(unsafeTable).IsTypeOf<ConfigurationException>();
+        await Assert.That(unsafeSchema).IsTypeOf<ConfigurationException>();
     }
 }

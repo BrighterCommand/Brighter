@@ -6,13 +6,13 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class CompetingReadersNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_two_readers_read_one_channel_should_deliver_each_notification_to_one_of_them()
     {
         //Arrange
@@ -54,13 +54,13 @@ public class CompetingReadersNotificationTests
         //Act
         await mediator.ClearOutboxAsync(ids, context);
         notifications.Dispose();
-        var readFault = await Record.ExceptionAsync(() => Task.WhenAll(firstReader, secondReader).WaitAsync(TimeSpan.FromSeconds(5)));
+        var readFault = await TestExceptionRecorder.CaptureAsync(() => Task.WhenAll(firstReader, secondReader).WaitAsync(TimeSpan.FromSeconds(5)));
 
         //Assert
-        Assert.Null(readFault);
-        Assert.True(bothReadersWaiting);
+        await Assert.That(readFault).IsNull();
+        await Assert.That(bothReadersWaiting).IsTrue();
         var received = (await firstReader).Concat(await secondReader).Order();
-        Assert.Equal(["m1", "m2", "m3"], received);
+        await Assert.That(received).IsEquivalentTo(["m1", "m2", "m3"], CollectionOrdering.Matching);
     }
 
     private static async Task<List<string>> ReadToEndAsync(IAmAnOutboxNotificationChannel channel)

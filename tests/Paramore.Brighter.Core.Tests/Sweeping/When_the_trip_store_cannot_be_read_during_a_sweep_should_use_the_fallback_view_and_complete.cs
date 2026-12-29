@@ -33,16 +33,17 @@ using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Paramore.Brighter.Core.Tests.Sweeping.TestDoubles;
 using Paramore.Brighter.Observability;
 using Paramore.Brighter.Outbox.Hosting;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Sweeping;
 
+[NotInParallel]
 public class SweeperStoreReadFailureTests
 {
     private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(10);
     private static readonly OutboxCircuitBreakerOptions s_options = new() { CooldownDuration = TimeSpan.FromSeconds(50), ClockSkewLeeway = TimeSpan.Zero };
 
-    [Fact]
+    [Test]
     public async Task When_the_trip_store_cannot_be_read_during_a_sweep_should_use_the_fallback_view_and_complete()
     {
         // Arrange
@@ -64,16 +65,16 @@ public class SweeperStoreReadFailureTests
         sweeper.Dispose();
 
         // Assert
-        Assert.True(swept, "The sweeper recorded no sweep");
-        Assert.Equal("completed", measurements.Of(RecordedSweeperMeasurements.Sweeps).Single().Outcome);
-        Assert.False(outbox.HasPublishedTo(outbox.Orders));
-        Assert.True(outbox.HasPublishedTo(outbox.Invoices));
-        Assert.True(breaker.StoreStatus.IsUsingFallback);
-        var warning = Assert.Single(CapturingLogSink.Instance.Find(typeof(DistributedOutboxCircuitBreaker).FullName!, marker));
-        Assert.Equal(Serilog.Events.LogEventLevel.Warning, warning.Level);
+        await Assert.That(swept).IsTrue().Because("The sweeper recorded no sweep");
+        await Assert.That(measurements.Of(RecordedSweeperMeasurements.Sweeps).Single().Outcome).IsEqualTo("completed");
+        await Assert.That(outbox.HasPublishedTo(outbox.Orders)).IsFalse();
+        await Assert.That(outbox.HasPublishedTo(outbox.Invoices)).IsTrue();
+        await Assert.That(breaker.StoreStatus.IsUsingFallback).IsTrue();
+        var warning = await Assert.That(CapturingLogSink.Instance.Find(typeof(DistributedOutboxCircuitBreaker).FullName!, marker)).HasSingleItem();
+        await Assert.That(warning.Level).IsEqualTo(Serilog.Events.LogEventLevel.Warning);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_breaker_has_never_read_the_store_during_a_sweep_should_leave_out_no_topic()
     {
         // Arrange
@@ -94,13 +95,13 @@ public class SweeperStoreReadFailureTests
         sweeper.Dispose();
 
         // Assert
-        Assert.True(swept, "The sweeper recorded no sweep");
-        Assert.Equal("completed", measurements.Of(RecordedSweeperMeasurements.Sweeps).Single().Outcome);
-        Assert.True(outbox.HasPublishedTo(outbox.Orders));
-        Assert.True(outbox.HasPublishedTo(outbox.Invoices));
+        await Assert.That(swept).IsTrue().Because("The sweeper recorded no sweep");
+        await Assert.That(measurements.Of(RecordedSweeperMeasurements.Sweeps).Single().Outcome).IsEqualTo("completed");
+        await Assert.That(outbox.HasPublishedTo(outbox.Orders)).IsTrue();
+        await Assert.That(outbox.HasPublishedTo(outbox.Invoices)).IsTrue();
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_store_answers_with_a_trip_after_a_failed_read_should_exclude_the_topic_from_the_next_sweep()
     {
         // Arrange
@@ -130,12 +131,12 @@ public class SweeperStoreReadFailureTests
         sweeper.Dispose();
 
         // Assert
-        Assert.True(tripShared, "The other breaker did not share its trip");
-        Assert.True(sweptDuringOutage && sweptAfterRecovery, "The sweeps did not both complete");
-        Assert.True(orderDispatchedDuringOutage);
-        Assert.False(breaker.StoreStatus.IsUsingFallback);
-        Assert.Equal([outbox.Orders], breaker.TrippedTopics.ToArray());
-        Assert.Single(outbox.Bus.Stream(outbox.Orders));
+        await Assert.That(tripShared).IsTrue().Because("The other breaker did not share its trip");
+        await Assert.That(sweptDuringOutage && sweptAfterRecovery).IsTrue().Because("The sweeps did not both complete");
+        await Assert.That(orderDispatchedDuringOutage).IsTrue();
+        await Assert.That(breaker.StoreStatus.IsUsingFallback).IsFalse();
+        await Assert.That(breaker.TrippedTopics.ToArray()).IsEquivalentTo([outbox.Orders], CollectionOrdering.Matching);
+        await Assert.That(outbox.Bus.Stream(outbox.Orders)).HasSingleItem();
     }
 
     private static bool IsShared(InMemoryTrippedTopicStore store, FakeTimeProvider clock)

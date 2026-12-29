@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Transactions;
@@ -6,13 +6,13 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class SyncConfirmationMarkDispatchedFailureNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_marking_dispatched_fails_after_a_sync_confirmation_should_notify_mark_dispatched_failed()
     {
         //Arrange
@@ -28,7 +28,7 @@ public class SyncConfirmationMarkDispatchedFailureNotificationTests
         var subscriber = new RecordingSubscriber(notifications.LookupBy(orders));
         using var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),
@@ -43,10 +43,8 @@ public class SyncConfirmationMarkDispatchedFailureNotificationTests
         notifications.Dispose();
 
         //Assert
-        var notification = Assert.Single(await subscriber.ReceivedWhenClosedAsync());
-        Assert.Equal(
-            new OutboxNotification(
-                new Id("m1"), orders, OutboxNotificationKind.MarkDispatchedFailed, failure, timeProvider.GetUtcNow()),
-            notification);
+        var notification = await Assert.That(await subscriber.ReceivedWhenClosedAsync()).HasSingleItem();
+        await Assert.That(notification).IsEqualTo(new OutboxNotification(
+                new Id("m1"), orders, OutboxNotificationKind.MarkDispatchedFailed, failure, timeProvider.GetUtcNow()));
     }
 }

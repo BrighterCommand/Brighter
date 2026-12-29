@@ -25,8 +25,9 @@ THE SOFTWARE. */
 namespace Paramore.Brighter.Inbox
 {
     /// <summary>
-    /// Action type of the OnceOnly parameter on CommandSourcingAttribute
+    /// Response to a completed inbox duplicate or an in-flight duplicate on a direct call.
     /// </summary>
+    /// <remarks>Receiving pumps request redelivery of in-flight duplicates for every action.</remarks>
     public enum OnceOnlyAction
     {
         /// <summary>
@@ -40,7 +41,8 @@ namespace Paramore.Brighter.Inbox
         /// <summary>
         /// When OnceOnly is true and a duplicate is detected, replay the outbox messages produced during the
         /// original handling (by clearing their dispatched state so the sweeper resends them) instead of
-        /// re-running the handler. Requires causation-tracking inbox and outbox support.
+        /// re-running the handler. A duplicate that arrives during handling on the same inbox instance
+        /// skips both handling and replay. Requires causation-tracking inbox and outbox support.
         /// </summary>
         Replay
     }

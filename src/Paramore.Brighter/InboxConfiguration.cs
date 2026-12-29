@@ -41,14 +41,26 @@ namespace Paramore.Brighter
     /// </summary>
     public class InboxConfiguration
     {
-       /// <summary>
-        /// What should we do if exists, defaults to OnceOnlyAction.Throw - let the caller handle
+        /// <summary>
+        /// Select the response to a completed duplicate or an in-flight duplicate on a direct call.
         /// </summary>
+        /// <value>Defaults to <see cref="OnceOnlyAction.Throw"/>.</value>
+        /// <remarks>
+        /// For an in-flight duplicate, receiving pumps delay negative acknowledgement for all three actions.
+        /// Redelivery depends on the transport's support for negative acknowledgement.
+        /// For a completed command, <see cref="OnceOnlyAction.Throw"/> counts towards the pump's
+        /// unacceptable-message limit.
+        /// </remarks>
         public OnceOnlyAction ActionOnExists { get; }
        
         /// <summary>
-        /// Use the inbox to de-duplicate requests - defaults to true
+        /// Detect duplicate requests by id and context key.
         /// </summary>
+        /// <value>True to detect duplicates. Defaults to true.</value>
+        /// <remarks>
+        /// Pipelines sharing one inbox instance also detect requests still being handled.
+        /// Across instances or processes, detection depends on a completed record in the shared store.
+        /// </remarks>
         public bool OnceOnly { get; }
         
         /// <summary>

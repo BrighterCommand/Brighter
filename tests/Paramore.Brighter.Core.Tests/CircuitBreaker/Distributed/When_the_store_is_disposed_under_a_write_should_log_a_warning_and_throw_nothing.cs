@@ -31,7 +31,7 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Serilog.Events;
 using Serilog.Sinks.TestCorrelator;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -55,7 +55,7 @@ public class StoreIsDisposedUnderWriteTests
         return condition();
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_batch_write_is_disposed_under_should_log_a_warning_throw_nothing_and_keep_the_trip_unshared()
     {
         using var context = TestCorrelator.CreateContext();
@@ -66,20 +66,20 @@ public class StoreIsDisposedUnderWriteTests
         batch.TripTopic(_orders);
 
         // Act
-        var exception = await Record.ExceptionAsync(() => batch.WriteAsync());
+        var exception = await TestExceptionRecorder.CaptureAsync(() => batch.WriteAsync());
         clock.Advance(TimeSpan.FromSeconds(20));
         var listedUntilCooldown = await breaker.ReadTrippedTopicsAsync();
         clock.Advance(s_cooldown);
         var listedAfterCooldown = await breaker.ReadTrippedTopicsAsync();
 
         // Assert
-        Assert.Null(exception);
-        Assert.Contains(TestCorrelator.GetLogEventsFromCurrentContext(), NamesTheDisposal);
-        Assert.Equal([_orders], listedUntilCooldown.ToArray());
-        Assert.Empty(listedAfterCooldown);
+        await Assert.That(exception).IsNull();
+        await Assert.That(TestCorrelator.GetLogEventsFromCurrentContext()).Contains(NamesTheDisposal);
+        await Assert.That(listedUntilCooldown.ToArray()).IsEquivalentTo([_orders], CollectionOrdering.Matching);
+        await Assert.That(listedAfterCooldown).IsEmpty();
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_callback_write_is_disposed_under_should_log_a_warning_throw_nothing_and_keep_the_trip_unshared()
     {
         using var context = TestCorrelator.CreateContext();
@@ -89,7 +89,7 @@ public class StoreIsDisposedUnderWriteTests
         var breaker = new DistributedOutboxCircuitBreaker(store, s_options, timeProvider: clock);
 
         // Act
-        var exception = Record.Exception(() => breaker.TripTopic(_orders));
+        var exception = TestExceptionRecorder.Capture(() => breaker.TripTopic(_orders));
         var attempted = await BecomesTrueAsync(() => store.WriteCount == 1 && breaker.StoreStatus.IsUsingFallback && TestCorrelator.GetLogEventsFromCurrentContext().Any(NamesTheDisposal));
         clock.Advance(TimeSpan.FromSeconds(20));
         var listedUntilCooldown = await breaker.ReadTrippedTopicsAsync();
@@ -97,10 +97,10 @@ public class StoreIsDisposedUnderWriteTests
         var listedAfterCooldown = await breaker.ReadTrippedTopicsAsync();
 
         // Assert
-        Assert.Null(exception);
-        Assert.True(attempted);
-        Assert.Contains(TestCorrelator.GetLogEventsFromCurrentContext(), NamesTheDisposal);
-        Assert.Equal([_orders], listedUntilCooldown.ToArray());
-        Assert.Empty(listedAfterCooldown);
+        await Assert.That(exception).IsNull();
+        await Assert.That(attempted).IsTrue();
+        await Assert.That(TestCorrelator.GetLogEventsFromCurrentContext()).Contains(NamesTheDisposal);
+        await Assert.That(listedUntilCooldown.ToArray()).IsEquivalentTo([_orders], CollectionOrdering.Matching);
+        await Assert.That(listedAfterCooldown).IsEmpty();
     }
 }

@@ -24,6 +24,7 @@ THE SOFTWARE. */
 
 using System;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Paramore.Brighter.InMemory.Tests.TestDoubles
 {
@@ -35,13 +36,18 @@ namespace Paramore.Brighter.InMemory.Tests.TestDoubles
     {
         private volatile bool _armed;
         private int _expiryScans;
+        private readonly SemaphoreSlim _expiryCompleted = new(0);
 
         public ManualResetEventSlim ExpiryEntered { get; } = new(false);
         public ManualResetEventSlim ReleaseExpiry { get; } = new(false);
+        public ManualResetEventSlim CompactionCompleted { get; } = new(false);
 
         public int ExpiryScans => Volatile.Read(ref _expiryScans);
 
         public void ArmExpiryBlock() => _armed = true;
+        public void DisarmExpiryBlock() => _armed = false;
+
+        public Task<bool> WaitForExpiryCompletedAsync(TimeSpan timeout) => _expiryCompleted.WaitAsync(timeout);
 
         protected override void RemoveExpiredMessages(DateTimeOffset now)
         {
@@ -54,6 +60,13 @@ namespace Paramore.Brighter.InMemory.Tests.TestDoubles
             }
 
             base.RemoveExpiredMessages(now);
+            _expiryCompleted.Release();
+        }
+
+        protected override void Compact(int entriesToRemove)
+        {
+            base.Compact(entriesToRemove);
+            CompactionCompleted.Set();
         }
     }
 }

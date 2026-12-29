@@ -31,7 +31,6 @@ using Paramore.Brighter.Core.Tests.Observability.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Observability;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Observability.Metrics.Outbox;
 
@@ -62,7 +61,7 @@ public class When_the_same_message_is_cleared_twice_before_confirmation_should_c
             outboxMeter: _meter);
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_same_message_is_cleared_twice_before_confirmation_should_count_both_()
     {
         // Arrange
@@ -81,8 +80,11 @@ public class When_the_same_message_is_cleared_twice_before_confirmation_should_c
         await _producer.RaiseConfirmationAsync(confirmation);
 
         // Assert: each confirmed send is counted, as when the two clears run one after the other
-        Assert.Equal(2, _meter.Cleared.Count);
-        Assert.All(_meter.Cleared, c => Assert.Equal(OutboxClearSource.Explicit, c.Source));
-        Assert.Equal(2, _meter.Durations.Count);
+        await Assert.That(_meter.Cleared.Count).IsEqualTo(2);
+        foreach (var c in _meter.Cleared)
+        {
+            await Assert.That(c.Source).IsEqualTo(OutboxClearSource.Explicit);
+        }
+        await Assert.That(_meter.Durations.Count).IsEqualTo(2);
     }
 }

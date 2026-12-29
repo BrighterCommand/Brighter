@@ -55,7 +55,7 @@ internal sealed class InMemoryScheduledTimer : ITimer
         }
         finally
         {
-            DispatchPending();
+            QueueDispatchPending();
         }
     }
 
@@ -70,7 +70,7 @@ internal sealed class InMemoryScheduledTimer : ITimer
         }
         finally
         {
-            DispatchPending();
+            QueueDispatchPending();
         }
     }
 
@@ -100,6 +100,15 @@ internal sealed class InMemoryScheduledTimer : ITimer
         if (!Monitor.IsEntered(_gate))
         {
             DispatchPending();
+        }
+    }
+
+    // Dispatch callbacks deferred during Start/Change on the thread pool so zero-delay schedules do not run inline on the caller thread.
+    private void QueueDispatchPending()
+    {
+        if (Volatile.Read(ref _pendingCallback) != null)
+        {
+            ThreadPool.UnsafeQueueUserWorkItem(state => ((InMemoryScheduledTimer)state!).DispatchPending(), this);
         }
     }
 

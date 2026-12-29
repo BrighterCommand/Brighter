@@ -27,7 +27,6 @@ using System.Threading.Tasks;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Base.Test.CircuitBreaker;
 using Paramore.Brighter.Outbox.MySql;
-using Xunit;
 
 namespace Paramore.Brighter.MySQL.Tests.CircuitBreaker;
 
@@ -36,11 +35,11 @@ public class MySqlTrippedTopicStoreCommandTimeoutTests : MySqlTrippedTopicStoreT
     private static readonly DateTimeOffset s_now = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan s_tripLength = TimeSpan.FromSeconds(50);
 
-    [Theory]
-    [InlineData(200, 1)]
-    [InlineData(1000, 1)]
-    [InlineData(1500, 2)]
-    [InlineData(3000, 3)]
+    [Test]
+    [Arguments(200, 1)]
+    [Arguments(1000, 1)]
+    [Arguments(1500, 2)]
+    [Arguments(3000, 3)]
     public async Task When_the_mysql_trip_store_has_a_command_timeout_should_round_it_up_to_whole_seconds_with_a_minimum_of_one(
         int commandTimeoutMilliseconds, int expectedSeconds)
     {
@@ -55,7 +54,10 @@ public class MySqlTrippedTopicStoreCommandTimeoutTests : MySqlTrippedTopicStoreT
         await store.ReadLiveAsync(new TripWindow(s_now, s_tripLength));
 
         // Assert
-        Assert.NotEmpty(recordingProvider.ExecutedCommands);
-        Assert.All(recordingProvider.ExecutedCommands, command => Assert.Equal(expectedSeconds, command.CommandTimeout));
+        await Assert.That(recordingProvider.ExecutedCommands).IsNotEmpty();
+        foreach (var command in recordingProvider.ExecutedCommands)
+        {
+            await Assert.That(command.CommandTimeout).IsEqualTo(expectedSeconds);
+        }
     }
 }

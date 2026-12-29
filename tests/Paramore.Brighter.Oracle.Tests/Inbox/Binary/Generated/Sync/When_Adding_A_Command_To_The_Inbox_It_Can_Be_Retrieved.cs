@@ -4,12 +4,11 @@
 
 using System;
 using Paramore.Brighter.Base.Test.Requests;
-using Xunit;
 
 namespace Paramore.Brighter.Oracle.Tests.Inbox.Binary.Sync;
 
-[Trait("Category", "Oracle")]
-[Collection("OracleBinaryInbox")]
+[Property("Category", "Oracle")]
+[NotInParallel("OracleBinaryInbox")]
 public class WhenAddingACommandToTheInboxItCanBeRetrieved : IDisposable
 {
     private readonly IAmAnInboxProviderSync _inboxProvider;
@@ -20,8 +19,8 @@ public class WhenAddingACommandToTheInboxItCanBeRetrieved : IDisposable
         _inboxProvider.CreateStore();
     }
 
-    [Fact]
-    public void When_Adding_A_Command_To_The_Inbox_It_Can_Be_Retrieved()
+    [Test]
+    public async Task When_Adding_A_Command_To_The_Inbox_It_Can_Be_Retrieved()
     {
         // Arrange
         var contextKey = Uuid.NewAsString();
@@ -33,9 +32,9 @@ public class WhenAddingACommandToTheInboxItCanBeRetrieved : IDisposable
         var loadedCommand = inbox.Get<MyCommand>(command.Id, contextKey, null);
 
         // Assert
-        Assert.NotNull(loadedCommand);
-        Assert.Equal(command.Value, loadedCommand.Value);
-        Assert.Equal(command.Id, loadedCommand.Id);
+        await Assert.That(loadedCommand).IsNotNull();
+        await Assert.That(loadedCommand.Value).IsEqualTo(command.Value);
+        await Assert.That(loadedCommand.Id).IsEqualTo(command.Id);
     }
 
     public void Dispose()

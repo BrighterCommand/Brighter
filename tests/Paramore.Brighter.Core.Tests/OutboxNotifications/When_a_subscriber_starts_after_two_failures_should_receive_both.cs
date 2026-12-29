@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Transactions;
@@ -6,13 +6,13 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class LateSubscriberNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_subscriber_starts_after_two_failures_should_receive_both()
     {
         //Arrange
@@ -25,7 +25,7 @@ public class LateSubscriberNotificationTests
         using var notifications = new OutboxNotificationRegistry(producerRegistry);
         using var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),
@@ -59,8 +59,8 @@ public class LateSubscriberNotificationTests
             received.Add(stream.Current);
             hasNext = await stream.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
         }
-        Assert.Equal(2, received.Count);
-        Assert.Contains(received, notification => notification.MessageId == ids[0]);
-        Assert.Contains(received, notification => notification.MessageId == ids[1]);
+        await Assert.That(received.Count).IsEqualTo(2);
+        await Assert.That(received).Contains(notification => notification.MessageId == ids[0]);
+        await Assert.That(received).Contains(notification => notification.MessageId == ids[1]);
     }
 }

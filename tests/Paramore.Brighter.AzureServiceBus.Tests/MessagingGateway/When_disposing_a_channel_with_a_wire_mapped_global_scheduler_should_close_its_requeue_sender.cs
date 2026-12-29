@@ -33,15 +33,14 @@ using Paramore.Brighter.AzureServiceBus.Tests.TestDoubles;
 using Paramore.Brighter.MessageScheduler.Azure;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway;
 
 public class AzureServiceBusWireMappedSchedulerDisposalTests
 {
-    [Theory]
-    [InlineData(true, 1)]
-    [InlineData(false, 0)]
+    [Test]
+    [Arguments(true, 1)]
+    [Arguments(false, 0)]
     public async Task When_disposing_a_channel_with_a_wire_mapped_global_scheduler_should_close_its_requeue_sender(
         bool wireMapped, int expectedCloseCount)
     {
@@ -69,12 +68,12 @@ public class AzureServiceBusWireMappedSchedulerDisposalTests
         var channel = await factory.CreateAsyncChannelAsync(subscription);
         var message = await channel.ReceiveAsync(TimeSpan.FromSeconds(1));
         await channel.RequeueAsync(message, TimeSpan.Zero);
-        var requeueSender = Assert.Single(client.Senders.Skip(1));
+        var requeueSender = await Assert.That(client.Senders.Skip(1)).HasSingleItem();
 
         //Act
         await channel.DisposeAsync();
 
         //Assert
-        Assert.Equal(expectedCloseCount, requeueSender.CloseCount);
+        await Assert.That(requeueSender.CloseCount).IsEqualTo(expectedCloseCount);
     }
 }

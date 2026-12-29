@@ -31,7 +31,7 @@ the project decided, so it is never committed.
 # Working state — untracked. Shift with /spec:gear.
 gear: review-after
 scope: Phase 5 — Provider rejection tests
-driver: ralph
+driver: implement
 shifted: 2026-09-13 — Phase 4's six tests were all approved unchanged; the shape is settled
 ```
 
@@ -39,7 +39,7 @@ shifted: 2026-09-13 — Phase 4's six tests were all approved unchanged; the sha
 |-------|----------|---------|
 | `gear` | yes | `review-before` \| `review-after` |
 | `scope` | no | A **section** of `tasks.md` the gear applies to — either a heading's text (any depth: `##`–`####`, a phase, a task group, whatever the file uses) or a task range, `tasks N-M`, for flat lists with no useful headings. Tasks outside it fall back to `review-before`. Absent = the whole spec. |
-| `driver` | no | `implement` \| `ralph` — which command is expected to be driving. |
+| `driver` | no | `implement` — the command expected to be driving. Older files may say `ralph`; read it as `implement`. |
 | `shifted` | yes | Date + a one-line reason. A gear change is a judgement about certainty; the reason is the interesting part. |
 
 ## Resolution rules (the canonical algorithm)
@@ -81,8 +81,8 @@ would widen the gear at the exact moment it stopped being understood.
 
 | Caller | Behaviour |
 |--------|-----------|
-| `/spec:implement` | Resolves the gear per task and runs gated or ungated accordingly. |
-| `/spec:ralph-implement` | Always `review-after`; re-reads the gear before **each** task, so a downshift stops the loop. |
+| `/spec:implement` | Resolves the gear before **each** task: a `review-before` task runs gated and inline, a `review-after` task unattended through a sub-agent. A downshift gates the next task. |
+| `/spec:ralph-implement` | Retired: a pointer to `/spec:gear review-after`, then `/spec:implement --batch …`. |
 | `/tdd:test-first` standalone | **Always gated.** It does not read this file. |
 | `/bugfix:test` | **Always gated.** Bugfixes have their own Confirm gate; they are outside this mechanism. |
 
@@ -109,7 +109,7 @@ Parse `$ARGUMENTS`:
 Spec:   specs/0027-replay-matching-outbox-events-when-inbox-has-already-seen/
 Gear:   review-after  (➖ approval gate NOT armed)
 Scope:  Phase 5 — Provider rejection tests   (tasks outside this phase run review-before)
-Driver: ralph
+Driver: implement
 Since:  2026-09-13 — Phase 4's six tests were all approved unchanged; the shape is settled
 
 Shift down with:  /spec:gear review-before
@@ -143,9 +143,8 @@ default; no gear file)` — and do **not** create one. Absence is a valid, corre
    **rewriting** it when a loop may be running, so the running loop reads an explicit
    `review-before` rather than racing a deletion.
 2. Tell the user it takes effect at the **next task**:
-   - `/spec:implement` picks it up on its next task.
-   - A running `/spec:ralph-implement` finishes the task in flight, then stops cleanly and hands
-     back. **Nothing already completed is unwound or redone.**
+   - A running `/spec:implement` finishes the task in flight, then runs the next task gated: it
+     waits at the approval question. **Nothing already completed is unwound or redone.**
 
 ### Record it in `PROMPT.md`
 

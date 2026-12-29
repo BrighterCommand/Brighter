@@ -26,17 +26,16 @@ using System;
 using Paramore.Brighter.Firestore;
 using Paramore.Brighter.Gcp.Tests.TestDoubles;
 using Paramore.Brighter.Outbox.Firestore;
-using Xunit;
 
 namespace Paramore.Brighter.Gcp.Tests.Firestore.CircuitBreaker;
 
-[Trait("Category", "Firestore")]
+[Property("Category", "Firestore")]
 public class FirestoreTrippedTopicStoreZeroTtlTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void When_the_firestore_trip_store_ttl_is_zero_should_throw(bool throughConfigurationConstructor)
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task When_the_firestore_trip_store_ttl_is_zero_should_throw(bool throughConfigurationConstructor)
     {
         // Arrange
         var configuration = Configuration.CreateTrippedTopics("trips");
@@ -44,12 +43,12 @@ public class FirestoreTrippedTopicStoreZeroTtlTests
         var connectionProvider = new CountingFirestoreConnectionProvider();
 
         // Act
-        var thrown = Record.Exception(() => throughConfigurationConstructor
+        var thrown = TestExceptionRecorder.Capture(() => throughConfigurationConstructor
             ? new FirestoreTrippedTopicStore(configuration)
             : new FirestoreTrippedTopicStore(connectionProvider, configuration));
 
         // Assert
-        Assert.IsType<ConfigurationException>(thrown);
-        Assert.Equal(0, connectionProvider.Requests);
+        await Assert.That(thrown).IsTypeOf<ConfigurationException>();
+        await Assert.That(connectionProvider.Requests).IsEqualTo(0);
     }
 }

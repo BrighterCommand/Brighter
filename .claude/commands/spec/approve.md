@@ -58,12 +58,12 @@ after the next-step line and never replaces it. Do **not** run any command named
   - There is **one** task list (`tasks.md`) and **one** route to it. What used to be a fork in
     the artifacts is now a **gear** selected at implementation time, and changeable as they go
     ([ADR 0071](../../../docs/adr/0071-tdd-review-gear.md)), so there is nothing to choose here.
-    Mention both drivers so the user knows what is coming, but do not ask them to commit to one:
-    - `/spec:implement` — one task at a time, on **sonnet**. Red → **user approval** → Green →
-      Refactor. The approval gate is armed by default (`review-before`).
-    - `/spec:ralph-implement` — a self-driving unattended loop over the **same** `tasks.md`, on
-      **opus** with auto mode, delegating each task to a **sonnet** sub-agent. Always
-      `review-after`.
+    Say how implementation will run so the user knows what is coming, but ask nothing:
+    - `/spec:implement` is the one driver ([ADR 0099](../../../docs/adr/0099-one-implementation-driver.md)).
+      The gear decides each task: `review-before` (the default) runs it gated, on **sonnet** —
+      Red → **user approval** → Green → Refactor; `review-after` runs it unattended through a
+      **sonnet** sub-agent, best orchestrated on **opus** with auto mode.
+    - `--batch N | phase | all` decides how far a run goes; the default is one task.
   - Shift gear with `/spec:gear` at any point, in either direction, without regenerating or
     abandoning anything.
 - **`steps[{step}].kind` is `tasks`**:
@@ -110,7 +110,7 @@ The templates this command prints:
 
 ## Amending an approved tasks.md
 
-`.tasks-approved` freezes the **content** of `tasks.md` against unreviewed change. Checkbox state (`[ ]` → `[x]`/`[!]`) is progress bookkeeping and both drivers write it. Rewording, adding, removing or reordering tasks after approval needs the owner's approval of that specific amendment, expected when implementation, a refactoring or a review shows the list is wrong. Draft the amendment, get approval, and say in the amending commit that the owner approved it; `.tasks-approved` stays. A large rework still warrants a fresh `/spec:review tasks`. An unattended `/spec:ralph-implement` run never amends the list: it marks a wrong task `[!]`.
+`.tasks-approved` freezes the **content** of `tasks.md` against unreviewed change. Checkbox state (`[ ]` → `[x]`/`[!]`) is progress bookkeeping and `/spec:implement` writes it in both gears. Rewording, adding, removing or reordering tasks after approval needs the owner's approval of that specific amendment, expected when implementation, a refactoring or a review shows the list is wrong. Draft the amendment, get approval, and say in the amending commit that the owner approved it; `.tasks-approved` stays. A large rework still warrants a fresh `/spec:review tasks`. An unattended `/spec:implement` task never amends the list: it marks a wrong task `[!]`.
 
 ## Examples
 

@@ -4,12 +4,11 @@
 
 using System;
 using Paramore.Brighter.Base.Test.Requests;
-using Xunit;
 
 namespace Paramore.Brighter.Gcp.Tests.Inbox.Firestore.Sync;
 
-[Trait("Category", "Firestore")]
-[Collection("FirestoreInbox")]
+[Property("Category", "Firestore")]
+[NotInParallel("FirestoreInbox")]
 public class WhenCheckingIfAnExistingCommandExistsItShouldReturnTrue : IDisposable
 {
     private readonly IAmAnInboxProviderSync _inboxProvider;
@@ -20,8 +19,8 @@ public class WhenCheckingIfAnExistingCommandExistsItShouldReturnTrue : IDisposab
         _inboxProvider.CreateStore();
     }
 
-    [Fact]
-    public void When_Checking_If_An_Existing_Command_Exists_It_Should_Return_True()
+    [Test]
+    public async Task When_Checking_If_An_Existing_Command_Exists_It_Should_Return_True()
     {
         // Arrange
         var contextKey = Uuid.NewAsString();
@@ -33,7 +32,7 @@ public class WhenCheckingIfAnExistingCommandExistsItShouldReturnTrue : IDisposab
         var exists = inbox.Exists<MyCommand>(command.Id, contextKey, null);
 
         // Assert
-        Assert.True(exists, $"A command with '{command.Id.Value}' Id should exist");
+        await Assert.That(exists).IsTrue().Because($"A command with '{command.Id.Value}' Id should exist");
     }
 
     public void Dispose()

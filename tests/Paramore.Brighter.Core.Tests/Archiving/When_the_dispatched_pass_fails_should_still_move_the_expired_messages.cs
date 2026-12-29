@@ -4,14 +4,14 @@ using System.Linq;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverFailedDispatchedPassTests
 {
-    [Fact]
-    public void When_the_dispatched_pass_fails_should_still_move_the_expired_messages()
+    [Test]
+    public async Task When_the_dispatched_pass_fails_should_still_move_the_expired_messages()
     {
         //Arrange
         var runAt = new DateTimeOffset(2026, 12, 4, 12, 30, 0, TimeSpan.Zero);
@@ -41,12 +41,12 @@ public class ArchiverFailedDispatchedPassTests
         outbox.MarkDispatched(new Id("d1"), context, runAt.AddMinutes(-25));
 
         //Act
-        Assert.Throws<InvalidOperationException>(() => archiver.Archive(TimeSpan.FromMinutes(15), context));
+        await Assert.That(() => archiver.Archive(TimeSpan.FromMinutes(15), context)).ThrowsExactly<InvalidOperationException>();
 
         //Assert
-        Assert.Equal(new[] { new Id("e1") }, archiveProvider.Accepted.Select(message => message.Id));
-        Assert.Empty(outbox.OutstandingMessages(TimeSpan.Zero, context));
+        await Assert.That(archiveProvider.Accepted.Select(message => message.Id)).IsEquivalentTo(new[] { new Id("e1") }, CollectionOrdering.Matching);
+        await Assert.That(outbox.OutstandingMessages(TimeSpan.Zero, context)).IsEmpty();
         var dispatched = outbox.DispatchedMessages(TimeSpan.Zero, context);
-        Assert.Equal(new[] { new Id("d1") }, dispatched.Select(message => message.Id));
+        await Assert.That(dispatched.Select(message => message.Id)).IsEquivalentTo(new[] { new Id("d1") }, CollectionOrdering.Matching);
     }
 }

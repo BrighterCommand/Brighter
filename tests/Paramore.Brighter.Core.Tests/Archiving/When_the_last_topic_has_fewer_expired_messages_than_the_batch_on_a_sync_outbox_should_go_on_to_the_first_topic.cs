@@ -4,14 +4,14 @@ using System.Linq;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverExpiredWrapSyncTests
 {
-    [Fact]
-    public void When_the_last_topic_has_fewer_expired_messages_than_the_batch_on_a_sync_outbox_should_go_on_to_the_first_topic()
+    [Test]
+    public async Task When_the_last_topic_has_fewer_expired_messages_than_the_batch_on_a_sync_outbox_should_go_on_to_the_first_topic()
     {
         //Arrange
         var timeProvider = new FakeTimeProvider(At(12, 30));
@@ -59,10 +59,10 @@ public class ArchiverExpiredWrapSyncTests
         var fourthRun = TopicsMovedByARun();
 
         //Assert
-        Assert.Equal([billing], firstRun);
-        Assert.Equal([orders], secondRun);
-        Assert.Equal([payments, billing], thirdRun);
-        Assert.Equal([billing, orders], fourthRun);
+        await Assert.That(firstRun).IsEquivalentTo([billing], CollectionOrdering.Matching);
+        await Assert.That(secondRun).IsEquivalentTo([orders], CollectionOrdering.Matching);
+        await Assert.That(thirdRun).IsEquivalentTo([payments, billing], CollectionOrdering.Matching);
+        await Assert.That(fourthRun).IsEquivalentTo([billing, orders], CollectionOrdering.Matching);
     }
 
     private static DateTimeOffset At(int hour, int minute) => new(2026, 12, 4, hour, minute, 0, TimeSpan.Zero);
