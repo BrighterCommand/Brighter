@@ -1,6 +1,6 @@
 {
   "crave": {
-    "commit": "48890a59820a216f46eb8ddfc34062ad76b9f0c5"
+    "commit": "c26da204e5cf5a1f17dd92a02c40cac70298543c"
   },
   "hash": "sha256, text normalised to LF",
   "agents": [
@@ -24,8 +24,8 @@
     ".agents/crave/scripts/refactor/modules_measure_tests.cs": "eff759c741d1ed928559de712c4716d4a4faf62d0e3b919b15be12d7d24690c5",
     ".agents/crave/scripts/spec/resolve_route.cs": "14afe8543b57ea0a14f44b70725e3c3758ba1f5450a7b69560e9fa590069519e",
     ".agents/crave/scripts/spec/resolve_route_tests.cs": "5ace54c9a5b6af07a2feeee9fa12e014a46c0908072fd11fce40199115ec62c2",
-    ".agents/crave/scripts/spec/show_me_facts.cs": "e26778185431aaf7d4eb930053125e2f387b300f2819f9f8e028143787c29a6e",
-    ".agents/crave/scripts/spec/show_me_facts_tests.cs": "d9574bd7ad3e2bc96858c89ed7f7e932abb182e5a301c027edd1fe1fc2d8d29b",
+    ".agents/crave/scripts/spec/show_me_facts.cs": "2deaf788942faf082d9b9cd820cde3723535b2f2250805e0e43aaea6010a5927",
+    ".agents/crave/scripts/spec/show_me_facts_tests.cs": "4db535abc73952826c51f0038e738498e369b2410d6e5bab97a390a94d9c56f0",
     ".agents/crave/scripts/spec/spec_text_tests.cs": "24e820032498ac2363bcfddaea5f7a542070a2ec6949dbcbfbe5fcf6978f06c5",
     ".agents/crave/test-fixtures/modules-api-diff/abstract-member-added/README.md": "f099382b85dbb277793618d66e4f1dafec5f171b28fa29f2199cb6d2238bda9d",
     ".agents/crave/test-fixtures/modules-api-diff/abstract-member-added/base/src/Acme/Gadget.cs": "b7071cb1683f434e2a2ccd398ca4b4a5a7c1ab7d0fd198e9ab52dee19562e334",
@@ -820,7 +820,7 @@
     ".agents/crave/test-fixtures/show-me/wordcount-conforming.md": "b292fb8d7ac7f0e1f65197f7770758e27fcdf334ac9041171dcab425b3b130fe",
     ".agents/crave/test-fixtures/show-me/wordcount-eight.md": "d7c251cca4f001117cb23ff94a4963cfe297dab8756019ba185b8479c08a5ef2",
     ".agents/crave/test-fixtures/show-me/zero-id/requirements.md": "dda6191de2f182c4207248ccf8cfb2a6d3311e857d3c9dac81588afd57b7364e",
-    ".agents/crave/test-fixtures/show-me/zero-id/tasks.md": "6bca4fc436448daedc57e242fd3ab7309bcb230d7b1de7f2290d0a02e766a25a",
+    ".agents/crave/test-fixtures/show-me/zero-id/tasks.md": "3ef529ea9e3700345b0563c36f9d0204b06d89e7f5e0b6cc2985f0ae7c0d7d26",
     ".claude/commands/README.md": "7b3e17cb7a82c9886ae83ae430d3e67f81a93b05ea1a1af68036f9d766368d4d",
     ".claude/commands/adr/README.md": "5e5a9c8489bae5604ea61be77ee7fd5dceeaa8c47ea3fc9b2d880f21246b1c72",
     ".claude/commands/adr/accept.md": "38ad96223186f8fc37e7f2ada1eecb10c2c0ba71f73ddfe922715c52edd1b25b",
@@ -854,17 +854,17 @@
     ".claude/commands/spec/approve.md": "5c92361f74a0a5e0dd64d720c3b32090effeaa552a6194be0c3f8e3ebafdcc7c",
     ".claude/commands/spec/design.md": "0ebbb21c3d03817326d940091754eebd094816db6812fd2cbc2a482df7e18ed2",
     ".claude/commands/spec/gear.md": "f66ca1fdc2c3801cc852733320c93f8c3e28073e1e41e42c569712481907a731",
-    ".claude/commands/spec/implement.md": "1515673db2ac1fc0ea3e77be910f7d29801e4b9265f0a75c8695647433449f08",
+    ".claude/commands/spec/implement.md": "a871deab5d6238e1c61c7e9e815c29a3e3805cca39f3589e7a8feafc540164ae",
     ".claude/commands/spec/new.md": "f571f61afa4066f0992a4f0c06b7f1b706715e6bab8a0de2069860ad776f8ba7",
     ".claude/commands/spec/ralph-implement.md": "594be6d0f0bcdea8fb8d212789e2b206a51cdedb7d5c34d7b37d04d43ae1549d",
     ".claude/commands/spec/requirements.md": "afde218a5a4fc7a89db2ff6829b4c08b81e90f0699d9440d486c470f84f60629",
-    ".claude/commands/spec/review.md": "61a4a18e5e477f0f4ade043b59b77cfc9a7696e57dfedfa8e77b06e9780faa68",
+    ".claude/commands/spec/review.md": "d85dfcf50d1bc5b6aefe0b0ac64922bdf24cb5799cfa1c224f064fd58c682b41",
     ".claude/commands/spec/revise.md": "54836e0e85b958846ad5287a0509bb19ea424f80df6827a96044f191fa446491",
     ".claude/commands/spec/route.md": "f88ffb64be4c159697d1165d6889dfa7aaf06d767e7e44c6da31f1114599762a",
-    ".claude/commands/spec/show-me.md": "ca8f91915c8dbe4c9aad6d3a20309629ed7b13ae196bb727b09a4aa8672b10ef",
+    ".claude/commands/spec/show-me.md": "a6bfeb57d1265369f90c074dd03e370d8b95e88a56cb583f7a81cb6a6505aaf3",
     ".claude/commands/spec/status.md": "bed17b00e67c4bab099aafbfe1f41b4774d5856e7b286e4a202121629362ca94",
     ".claude/commands/spec/switch.md": "701ce4c8644d76847a401a4d548ae426592b461bc710eec4a7e086ff108abc34",
-    ".claude/commands/spec/tasks.md": "1eaf0796d8e12f3e0f4ed71bd731311bc08751b97904043a7a1eafa1644cb29c",
+    ".claude/commands/spec/tasks.md": "28189bcaeda2357d6cba976e00cfe1fce806c478bfb4753cc0e985f8a2eea3a6",
     ".claude/commands/spec/write_release_notes.md": "5dd9f61ede719ab874b20a7c19ad1ef567b6770c7957578eaf6291875e0f19e0",
     ".claude/commands/tdd/README.md": "247c9eaf5a40ee5adc556288ea97af23a0c65b8dcc0216ed60ed299cad1be56d",
     ".claude/commands/tdd/test-first.md": "5842bfc52cbc087ce010fe666b326a1f30a1fffd47fce3e9323c53b526e73074"
