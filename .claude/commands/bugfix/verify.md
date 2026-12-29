@@ -26,7 +26,7 @@ commit/PR.
 
 ### Step 2: Run the Suite
 
-1. Run the regression test(s), with the command `.agent_instructions/build_and_development.md` § *Running Tests* gives for running one test, and confirm they pass.
+1. Run the regression test(s), with the command `.agent_instructions/build_and_development.md` § *Running Tests* gives for running one test, and confirm they pass. If no tests matched the filter, that is a setup error, not a pass or a failure: fix the filter and run again.
 2. Run the broader suite for the touched project(s) to check for regressions, with the command
    `.agent_instructions/build_and_development.md` § *Running Tests* gives for one project's tests.
    (For integration tests that need infrastructure, such as containers or cloud services, use the

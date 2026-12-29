@@ -229,12 +229,13 @@ For each task, follow this strict workflow:
    - **Evident Data**: Highlight the state that impacts the test outcome
    - **Test behavior, not implementation**: Test public exports only
    - **No mocks for isolation**: Use developer tests that implicate the most recent edit
-   - **Use in-memory implementations**: For I/O, use InMemory* classes (e.g., InMemoryMessageProducer)
+   - **Use in-memory implementations**: For I/O, use the project's in-memory implementations (testing.md § *Test Doubles* names them)
    - **Only test public exports**: Don't test private or internal methods
 
 4. **Create/Update Test File**: Use Write or Edit tool to create the test
 
 5. **Run the Test**: run `When_[test_name]` with the command `.agent_instructions/build_and_development.md` § *Running Tests* gives for running one test
+   - If the run reports that **no tests matched** the filter, that is a setup error (a wrong filter, or a test that was not discovered or built), not RED, whatever the exit code: `.agent_instructions/build_and_development.md` § *Running Tests* says how this project reports it. Fix the filter or the build and run again.
    - Verify the test FAILS (Red)
    - The failure should be for the expected reason (behavior doesn't exist yet)
    - **`CHARACTERISE` task, test passes on first run**: an earlier task already delivers the
