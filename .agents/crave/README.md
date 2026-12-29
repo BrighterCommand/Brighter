@@ -1,8 +1,8 @@
 # Crave in this repository
 
 Crave is BrighterCommand's shared library of agentic workflows: specifications (`/spec:*`),
-test-first development (`/tdd:test-first`), bugfixes (`/bugfix:*`), ADRs (`/adr`) and refactoring
-(`/refactor:*`). It lives in its own repository, <https://github.com/BrighterCommand/Crave>, and
+test-first development (`/tdd:test-first`), bugfixes (`/bugfix:*`), ADRs (`/adr`), refactoring
+(`/refactor:*`) and merging batches of pull requests (`/pr:merge-train`). It lives in its own repository, <https://github.com/BrighterCommand/Crave>, and
 is installed into projects such as this one. This file is installed with it.
 
 To learn the workflows, start with `.claude/commands/README.md`, then the README in each family's
