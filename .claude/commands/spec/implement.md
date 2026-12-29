@@ -73,7 +73,8 @@ Running unattended changes *who reviews when*. It changes nothing else. Every ta
   licence to write the implementation anyway — **except** a `CHARACTERISE` task, whose RED is
   observed through the task's named production mutation instead, and a `GENERATE` task, whose
   generated tests pass on first run by design (see the dispatch table). Neither is ever
-  `ALREADY_COMPLETE`; a characterisation test is never dropped and never rewritten.
+  `ALREADY_COMPLETE`; a characterisation test is never dropped and never rewritten. A
+  `GENERATE + IMPLEMENT` task's RED is its rendered suite failing before any implementation.
 - **Runs the full regression suite** for the affected project(s), not just the new test's own
   filtered run.
 - **Produces two commits** — a `feat:`/`test:`/`fix:`/`refactor:` commit for the change, then a
@@ -180,6 +181,7 @@ project's `/refactor:tidy-first` vocabulary and the `STRUCTURAL` label mean the 
 | **Structural** | `TIDY FIRST`, `TIDY`, `TIDY-FIRST`, `STRUCTURAL` | No new test. Require the **existing** suite green before *and* after. Commit as `refactor:`. Behaviour must not change; if a test's result changes, the refactoring was wrong — revert and mark `- [!]`. |
 | **Characterisation** | `CHARACTERISE` | A test for behaviour an earlier task may already deliver (one task per acceptance criterion makes these unavoidable). Every test file the task names must be **observed RED** — either on first run, or under the task's **named RED mutation**. For each test file that passes on first run: apply the named mutation (a temporary change to *production* code, never to the test), confirm the test fails **on the assertion the task names** (not a compile error or an unrelated exception), **revert the mutation**, confirm green. If a test file fails on first run, the behaviour is missing: continue as Behavioural for that file, using the task's implementation notes. **Never revise the test and never return `ALREADY_COMPLETE`.** If a green-on-arrival file has no named mutation, or the mutation does not produce the named failure, return `FAILED`. Returns `CHARACTERISED` when no production code was kept, `GREEN` otherwise. |
 | **Generated** | `GENERATE` | The test files are rendered by a generator and must **never** be hand-written. Run the generator exactly as the task says, build, run the generated tests and the task's named audit, and return the generated files under `TEST_FILES` with `STATUS: GREEN` (commit as `test:`). Never `ALREADY_COMPLETE` — generated files passing on first run is the expected case, and they must still be committed. If the generated tests fail, return `FAILED`. |
+| **Generated, then implemented** | `GENERATE + IMPLEMENT` | The preferred shape for a **new backend**: the rendered suite is the specification. Run the generator exactly as the task says; the rendered files are never hand-written. Build and run them: they must **fail first** — either the build fails **only** on the types and members the task will add (name them), or it builds and the generated tests fail. That is RED. Then write the minimum implementation until the generated tests, any audit the task names, and the full suite pass. One change commit holds the rendered files and the implementation (`feat:`). A suite that passes before any implementation, or a build that fails for any other reason, is `FAILED` (gated: stop and ask). Never `ALREADY_COMPLETE`. |
 | **Documentation** | `DOC`, `DOCS`, `DOCUMENT` | No test. Delegate the edit; commit as `docs:`. That is the change commit for the task — the checkbox tick still gets its own second commit. |
 | **Scaffolding** | `SETUP` | Project/config/package scaffolding. No test, but the build of the affected project(s) (`.agent_instructions/build_and_development.md` § *Building the Solution*) MUST succeed. Commit as `chore:`. |
 | **Checkpoint** | `VERIFY`, `VALIDATION` | Run the checks the task names and report. A checkpoint asserts the state is already correct, so it should need **no** source change: if it passes, tick it with the `docs:` bookkeeping commit alone. If it fails, or would require a change to pass, mark `- [!]` with the failure — do not "fix" it here, because whatever it caught belongs to some other task. |
@@ -244,6 +246,12 @@ For each task, follow this strict workflow:
    - **`GENERATE` task**: do not write the test with Write/Edit. Run the generator exactly as the
      task says, build, and run the generated tests and any audit the task names. The approval gate
      below is on the **generated files**, before they are committed.
+   - **`GENERATE + IMPLEMENT` task**: do not write the test with Write/Edit. Run the generator
+     exactly as the task says, then build and run the rendered tests. RED is either a build that
+     fails **only** on the types and members the task will add (list them), or a build that
+     succeeds with failing generated tests. Any other build error, or a suite that passes before
+     any implementation, is a stop-and-ask. The approval gate below is on the **rendered suite**,
+     before any implementation.
 
 6. **Show Test to User**:
    - Display the test code
@@ -265,6 +273,10 @@ This is a gated task: the gear resolved to `review-before` in Step 3.
    suite** for the affected project(s), then go to Step 6.
    For a `GENERATE` task ask: "I've generated [files]; the generated tests and [audit] pass. Should I
    commit them?". On approval, go to Step 6.
+   For a `GENERATE + IMPLEMENT` task ask: "I've generated [files]; they fail [to build on the missing
+   X, Y | with N failing tests]. Should I implement until they pass?". On approval, continue to GREEN:
+   the generated tests are the test, and GREEN is when they, any audit the task names, and the full
+   suite pass.
 
 2. Wait for user approval
 
@@ -385,7 +397,7 @@ prompt MUST include:
    - Any agent, if loading fails: read the skill's file directly (`.claude/commands/<a>/<b>.md`).
 
 5. The cycle instructions, code-style rules, and hard constraints below — and, for a
-   `CHARACTERISE` or `GENERATE` task, the matching **shape cycle** below, which takes precedence
+   `CHARACTERISE`, `GENERATE` or `GENERATE + IMPLEMENT` task, the matching **shape cycle** below, which takes precedence
    over the plain RED rules where they differ.
 6. The required return format below.
 
@@ -409,7 +421,7 @@ from conversation.
   exist yet). **Do not skip this.** Running unattended does not make this test-after.
 - **If the test PASSES with no implementation change**: the behavior already exists. Either
   revise the test to verify something genuinely new, or RETURN status `ALREADY_COMPLETE`.
-  **Not for a `CHARACTERISE` or `GENERATE` task** — follow its shape cycle below instead.
+  **Not for a `CHARACTERISE`, `GENERATE` or `GENERATE + IMPLEMENT` task** — follow its shape cycle below instead.
 
 🟢 **GREEN — Make the Test Pass**
 - Write the MINIMUM code to pass — no speculative code. Follow the task's implementation notes.
@@ -435,7 +447,7 @@ Work **per test file** the task names:
 1. Write the test and run its verify command.
 2. **Fails** → the behaviour is missing. Continue as the normal RED → GREEN → REFACTOR cycle for
    that file, using the task's implementation notes. Record `"<file>: failed on arrival: <assertion>"`.
-3. **Passes** → apply the task's **named RED mutation** (the 🔁 bullet) to production code, never to
+3. **Passes** → apply the task's **named RED mutation** (its `🔁 RED mutation:` bullet) to production code, never to
    the test. Run the verify command: it must fail with the failure the task names. Revert the
    mutation exactly, run the verify command again and confirm green. Record
    `"<file>: mutation <what> → failed on <failure>; reverted; re-run green"`.
@@ -456,12 +468,27 @@ Work **per test file** the task names:
    helper files the task says the generator also renders, and nothing under `IMPL_FILES`. Never
    `ALREADY_COMPLETE`. If a generated test or the audit fails → `FAILED`.
 
+#### Generated-then-implemented cycle for the sub-agent (include for a `GENERATE + IMPLEMENT` task)
+
+1. Never write or edit a rendered file by hand. Build the generator and run it exactly as the task
+   says.
+2. Build and run the rendered tests. They must fail first: either the build fails **only** on the
+   types and members the task will add, or it builds and generated tests fail. Record which in
+   `RED_EVIDENCE` (`"rendered suite: build failed on <missing types/members>"` or `"rendered suite:
+   <N> tests failed, e.g. <assertion>"`).
+3. A suite that passes before any implementation, or a build that fails for any other reason →
+   RETURN `FAILED` with the reason. Never `ALREADY_COMPLETE`.
+4. GREEN: write the minimum implementation until the rendered tests, any audit the task names, and
+   the full suite for the affected project(s) pass. REFACTOR as usual.
+5. RETURN `GREEN` with every rendered file under `TEST_FILES` and the implementation under
+   `IMPL_FILES`.
+
 #### Hard constraints for the sub-agent (include in the prompt)
 
 - **NEVER** run `git commit`, `git add`, or `git push`.
 - **NEVER** edit `tasks.md` or `.current-gear`.
 - Only create/modify the test file(s) and implementation source file(s) — plus, for a `GENERATE`
-  task, the files the generator renders. A RED mutation is reverted before you return.
+  or `GENERATE + IMPLEMENT` task, the files the generator renders. A RED mutation is reverted before you return.
 - Do not ask the user anything — this is unattended. Where `testing.md` or the task says
   "stop and ask", RETURN `FAILED` with the question as the reason.
 - If the task cannot be done as written (it contradicts an ADR, depends on something absent, or
