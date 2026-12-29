@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
 using Paramore.Brighter.Core.Tests.MessageDispatch.TestDoubles;
 using Paramore.Brighter.Core.Tests.Sweeping.TestDoubles;
+using Paramore.Brighter.Inbox.Handlers;
 using Paramore.Brighter.Logging;
 using Serilog;
 
@@ -15,6 +16,9 @@ namespace Paramore.Brighter.Core.Tests
         {
             var logger = new LoggerConfiguration().MinimumLevel.Debug().WriteTo.TestCorrelator().WriteTo.Sink(CapturingLogSink.Instance).CreateLogger();
             ApplicationLogging.LoggerFactory = new LoggerFactory().AddSerilog(logger);
+            InitializeInboxHandlers<MyCommand>();
+            InitializeInboxHandlers<SettlementFailureCommand>();
+            InitializeInboxHandlers<SettlementFailureEvent>();
             RuntimeHelpers.RunClassConstructor(typeof(RequestHandler<ResilienceContextProbe>).TypeHandle);
             RuntimeHelpers.RunClassConstructor(typeof(RequestHandlerAsync<ResilienceContextProbe>).TypeHandle);
             RuntimeHelpers.RunClassConstructor(typeof(PipelineBuilder<ResilienceContextProbe>).TypeHandle);
@@ -48,6 +52,12 @@ namespace Paramore.Brighter.Core.Tests
             RuntimeHelpers.RunClassConstructor(typeof(RequestHandler<BlockingProducerCommand>).TypeHandle);
             RuntimeHelpers.RunClassConstructor(typeof(RequestHandlerAsync<BlockingProducerCommand>).TypeHandle);
             RuntimeHelpers.RunClassConstructor(typeof(PipelineBuilder<BlockingProducerCommand>).TypeHandle);
+        }
+
+        private static void InitializeInboxHandlers<T>() where T : class, IRequest
+        {
+            RuntimeHelpers.RunClassConstructor(typeof(UseInboxHandler<T>).TypeHandle);
+            RuntimeHelpers.RunClassConstructor(typeof(UseInboxHandlerAsync<T>).TypeHandle);
         }
     }
 }
