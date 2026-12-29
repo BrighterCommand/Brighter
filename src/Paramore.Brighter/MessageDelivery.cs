@@ -67,40 +67,34 @@ public sealed partial class MessageDelivery : IDisposable
 
     /// <summary>Requires a handler and tracks inbox contention for this delivery's request.</summary>
     /// <param name="request">The request produced by the unwrap pipeline.</param>
+    /// <param name="stopping">Interrupts waits for other inbox owners when the performer stops.</param>
     /// <exception cref="ArgumentNullException">The request is null.</exception>
     /// <exception cref="InvalidOperationException">Dispatch has already started or the delivery has ended.</exception>
-    public void BeginDispatch(IRequest request)
+    public void BeginDispatch(IRequest request, CancellationToken stopping = default)
     {
         if (request is null) throw new ArgumentNullException(nameof(request));
         if (_ended || _dispatch is not null)
             throw new InvalidOperationException("The delivery has already started dispatch or ended.");
 
-        _dispatch = new InboxDispatch(request);
+        _dispatch = new InboxDispatch(request, stopping);
         _context.InboxDispatch = _dispatch;
         _context.RequireHandlerForNextDispatch();
     }
 
-    /// <summary>Reports inbox contention for this delivery across all subscribers.</summary>
-    /// <value>True if any subscriber found the mapped request in flight on its inbox.</value>
-    /// <remarks>Release such a delivery for retry without acknowledging it or completing cleanup.</remarks>
-    public bool HasInFlightDuplicate => _dispatch?.HasInFlightDuplicate == true;
+    /// <summary>Reports whether shutdown interrupted a subscriber waiting for an inbox claim.</summary>
+    /// <value>True when the delivery needs to be released for retry without acknowledgement or cleanup.</value>
+    public bool InboxWaitInterrupted => _dispatch?.Interrupted == true;
 
-    // Subscriber contexts share only the dispatch outcome. A nested send can reuse the same context.
-    internal sealed class InboxDispatch(IRequest request)
+    internal sealed class InboxDispatch(IRequest request, CancellationToken stopping)
     {
         private IRequest? _request = request;
-        private volatile bool _inFlight;
+        private volatile bool _interrupted;
 
-        internal bool HasInFlightDuplicate => _inFlight;
-
+        internal bool Matches(IRequest candidate) => ReferenceEquals(_request, candidate);
+        internal CancellationToken Stopping => stopping;
+        internal bool Interrupted => _interrupted;
+        internal void Interrupt() => _interrupted = true;
         internal void End() => _request = null;
-
-        internal bool TryMarkInFlight(IRequest candidate)
-        {
-            if (!ReferenceEquals(_request, candidate)) return false;
-            _inFlight = true;
-            return true;
-        }
     }
 
     /// <summary>Whether cleanup still needs the unwrap pipeline's scoped dependencies.</summary>

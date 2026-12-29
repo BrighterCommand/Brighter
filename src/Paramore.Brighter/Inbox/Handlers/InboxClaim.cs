@@ -26,9 +26,10 @@ THE SOFTWARE. */
 using System;
 using System.Runtime.CompilerServices;
 using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Inbox.Exceptions;
-using ActiveClaims = System.Collections.Concurrent.ConcurrentDictionary<(Paramore.Brighter.Id RequestId, string ContextKey), byte>;
+using ActiveClaims = System.Collections.Concurrent.ConcurrentDictionary<(Paramore.Brighter.Id RequestId, string ContextKey), Paramore.Brighter.Inbox.Handlers.InboxClaim>;
 
 namespace Paramore.Brighter.Inbox.Handlers;
 
@@ -37,34 +38,79 @@ internal sealed partial class InboxClaim : IDisposable
 {
     private static readonly ConditionalWeakTable<IAmAnInbox, ActiveClaims> s_claimsByInbox = new();
     private readonly (Id RequestId, string ContextKey) _key;
-    private ActiveClaims? _activeClaims;
+    private readonly TaskCompletionSource<bool> _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly ActiveClaims _claims;
+    private readonly MessageDelivery.InboxDispatch? _dispatch;
+    private InboxClaim? _owner;
 
-    private InboxClaim(ActiveClaims activeClaims, (Id RequestId, string ContextKey) key)
-    {
-        _activeClaims = activeClaims;
-        _key = key;
-    }
+    internal bool IsOwner => ReferenceEquals(this, _owner);
 
-    internal static InboxClaim? TryAcquire(IAmAnInbox inbox, Id requestId, string contextKey,
+    internal InboxClaim(IAmAnInbox inbox, IRequest request, string contextKey, IRequestContext? context,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var activeClaims = s_claimsByInbox.GetOrCreateValue(inbox);
-        var key = (requestId, contextKey);
-        return activeClaims.TryAdd(key, 0) ? new InboxClaim(activeClaims, key) : null;
+        _key = (request.Id, contextKey);
+        _dispatch = RequestContext.GetInboxDispatch(context, request);
+        _claims = s_claimsByInbox.GetOrCreateValue(inbox);
+        _owner = _claims.GetOrAdd(_key, this);
     }
 
-    internal static void HandleContention(IRequestContext? context, IRequest request, OnceOnlyAction action, ILogger logger)
+    // Only the receiving pipeline can wait. Recursive sends must never wait for their own claim.
+    internal bool CanWait(OnceOnlyAction action, ILogger logger)
     {
-        Log.RequestInFlight(logger, request.Id.Value);
-        if (RequestContext.TryMarkInFlight(context, request))
-            return;
+        Log.RequestInFlight(logger, _key.RequestId.Value);
+        if (_dispatch != null && !ReferenceEquals(_dispatch, _owner!._dispatch))
+            return true;
 
         if (action == OnceOnlyAction.Throw)
-            throw new OnceOnlyException($"A command with id {request.Id} is already being handled");
+            throw new OnceOnlyException($"A command with id {_key.RequestId} is already being handled");
+        return false;
     }
 
-    public void Dispose() => Interlocked.Exchange(ref _activeClaims, null)?.TryRemove(_key, out _);
+    internal void WaitForTurn()
+    {
+        var stopping = _dispatch!.Stopping;
+        try
+        {
+            do
+            {
+                _owner!._released.Task.Wait(stopping);
+                stopping.ThrowIfCancellationRequested();
+                _owner = _claims.GetOrAdd(_key, this);
+            } while (!IsOwner);
+        }
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+        {
+            _dispatch.Interrupt();
+        }
+    }
+
+    internal async Task WaitForTurnAsync(CancellationToken cancellationToken)
+    {
+        var stopping = _dispatch!.Stopping;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(stopping, cancellationToken);
+        try
+        {
+            do
+            {
+                await _owner!._released.Task.WaitAsync(Timeout.InfiniteTimeSpan, TimeProvider.System, linked.Token)
+                    .ConfigureAwait(false);
+                linked.Token.ThrowIfCancellationRequested();
+                _owner = _claims.GetOrAdd(_key, this);
+            } while (!IsOwner);
+        }
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+        {
+            _dispatch.Interrupt();
+        }
+    }
+
+    public void Dispose()
+    {
+        if (!ReferenceEquals(Interlocked.Exchange(ref _owner, null), this)) return;
+        _claims.TryRemove(_key, out _);
+        _released.TrySetResult(true);
+    }
 
     private static partial class Log
     {

@@ -98,10 +98,10 @@ namespace Paramore.Brighter.Inbox.Handlers
 
             var span = Context?.Span;
             using var claim = _onceOnly
-                ? InboxClaim.TryAcquire(_inbox, command.Id, _contextKey, cancellationToken)
+                ? new InboxClaim(_inbox, command, _contextKey, Context, cancellationToken)
                 : null;
 
-            if (_onceOnly && await ShouldSkipHandlingAsync(command, requestContext, span, claim is null, cancellationToken)
+            if (claim is not null && await ShouldSkipHandlingAsync(command, requestContext, span, claim, cancellationToken)
                     .ConfigureAwait(ContinueOnCapturedContext))
                 return command;
 
@@ -115,17 +115,21 @@ namespace Paramore.Brighter.Inbox.Handlers
         }
 
         private async Task<bool> ShouldSkipHandlingAsync(T command, RequestContext requestContext, Activity? span,
-            bool inFlight, CancellationToken cancellationToken)
+            InboxClaim claim, CancellationToken cancellationToken)
         {
             Log.CheckingIfCommandHasBeenSeen(s_logger, command.Id.Value);
-            if (inFlight)
+            if (!claim.IsOwner)
             {
                 WriteInboxEvent(span, command, "UseInboxHandler Duplicate In Flight");
-                if (_onceOnlyAction == OnceOnlyAction.Replay)
-                    WriteReplayEvent(span, command, null, false);
+                if (claim.CanWait(_onceOnlyAction, s_logger))
+                    await claim.WaitForTurnAsync(cancellationToken).ConfigureAwait(ContinueOnCapturedContext);
 
-                InboxClaim.HandleContention(Context, command, _onceOnlyAction, s_logger);
-                return true;
+                if (!claim.IsOwner)
+                {
+                    if (_onceOnlyAction == OnceOnlyAction.Replay)
+                        WriteReplayEvent(span, command, null, false);
+                    return true;
+                }
             }
 
             if (!await _inbox.ExistsAsync<T>(command.Id.Value, _contextKey!, requestContext, -1, cancellationToken)

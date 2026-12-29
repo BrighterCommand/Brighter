@@ -225,9 +225,9 @@ namespace Paramore.Brighter.ServiceActivator
                                 unwrapPipeline = null;
                             }
 
-                            delivery.BeginDispatch(request);
+                            delivery.BeginDispatch(request, Stopping);
                             InvokeDispatchRequest(request, context);
-                            dispatchSucceeded = !delivery.HasInFlightDuplicate;
+                            dispatchSucceeded = !delivery.InboxWaitInterrupted;
 
                             if (dispatchSucceeded)
                                 processSpan?.SetStatus(ActivityStatusCode.Ok);
@@ -395,9 +395,8 @@ namespace Paramore.Brighter.ServiceActivator
                             Tracer?.EndSpan(processSpan);
                         }
 
-                        if (delivery?.HasInFlightDuplicate == true)
+                        if (delivery?.InboxWaitInterrupted == true)
                         {
-                            Thread.Sleep(InFlightDuplicateDelay);
                             NackMessage(message);
                             continue;
                         }

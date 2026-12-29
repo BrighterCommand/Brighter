@@ -96,9 +96,9 @@ namespace Paramore.Brighter.Inbox.Handlers
                 requestContext.Bag[RequestContextBagNames.CausationId] = request.Id.Value;
 
             var span = Context?.Span;
-            using var claim = _onceOnly ? InboxClaim.TryAcquire(_inbox, request.Id, _contextKey) : null;
+            using var claim = _onceOnly ? new InboxClaim(_inbox, request, _contextKey, Context) : null;
 
-            if (_onceOnly && ShouldSkipHandling(request, requestContext, span, claim is null))
+            if (claim is not null && ShouldSkipHandling(request, requestContext, span, claim))
                 return request;
 
             var handledCommand = base.Handle(request);
@@ -109,17 +109,21 @@ namespace Paramore.Brighter.Inbox.Handlers
             return handledCommand;
         }
 
-        private bool ShouldSkipHandling(T request, RequestContext requestContext, Activity? span, bool inFlight)
+        private bool ShouldSkipHandling(T request, RequestContext requestContext, Activity? span, InboxClaim claim)
         {
             Log.CheckingIfCommandHasAlreadyBeenSeen(s_logger, request.Id.Value);
-            if (inFlight)
+            if (!claim.IsOwner)
             {
                 WriteInboxEvent(span, request, "UseInboxHandler Duplicate In Flight");
-                if (_onceOnlyAction == OnceOnlyAction.Replay)
-                    WriteReplayEvent(span, request, null, false);
+                if (claim.CanWait(_onceOnlyAction, s_logger))
+                    claim.WaitForTurn();
 
-                InboxClaim.HandleContention(Context, request, _onceOnlyAction, s_logger);
-                return true;
+                if (!claim.IsOwner)
+                {
+                    if (_onceOnlyAction == OnceOnlyAction.Replay)
+                        WriteReplayEvent(span, request, null, false);
+                    return true;
+                }
             }
 
             if (!_inbox.Exists<T>(request.Id.Value, _contextKey!, requestContext))

@@ -5,7 +5,7 @@ status: Proposed
 author:
   - "Irakli Gabisonia"
 created: 2026-12-28
-summary: "Reserve a request id and context on a shared inbox through handling and recording. Receiving pumps request redelivery when another pipeline holds that claim."
+summary: "Reserve a request id and context on a shared inbox through handling and recording. Received duplicates wait for the owner and recheck the inbox on the same delivery."
 tags:
   - "inbox"
   - "concurrency"
@@ -43,7 +43,7 @@ the overlap in synchronous and asynchronous pipelines.
 - Coordinate `OnceOnly` calls using the same inbox object, including calls
   through different command processors or a mix of sync and async handlers.
 - Apply the configured duplicate action to direct calls while the owner holds the claim.
-- Keep a received duplicate available for retry on transports that support negative acknowledgement.
+- Keep the received duplicate available to handle a failure even on the last broker delivery.
 - Allow a later delivery to retry after an unsuccessful attempt.
 
 **Out of scope**
@@ -77,8 +77,9 @@ Even an atomic upsert at step 4 leaves both invocations at step 3 intact.
 **Reserve the request id and context key on the shared inbox instance before checking for a completed record.**
 
 The owner holds the claim through the inbox write. Direct callers apply the
-duplicate policy immediately. A receiving pump delays negative acknowledgement
-so the transport can redeliver the message. Calls with `OnceOnly` disabled
+duplicate policy immediately. A received duplicate waits inside the affected
+subscriber's inbox handler. After acquiring the claim, it checks the inbox
+again on the same delivery. Calls with `OnceOnly` disabled
 bypass the claim and continue to handle and store each delivery.
 
 ### The mechanism, end to end
@@ -98,7 +99,7 @@ sequenceDiagram
     B->>C: Reserve same id and context
     C-->>B: Already held
     alt Received message
-        B->>B: Delay and request redelivery
+        B->>B: Wait for the owner or performer shutdown
     else Direct call
         B->>B: Apply duplicate policy
     end
@@ -109,6 +110,18 @@ sequenceDiagram
         H-->>A: Propagate failure
     end
     A->>C: Release on every exit
+    opt Received duplicate
+        C-->>B: Claim released
+        B->>C: Acquire claim or wait for the next owner
+        B->>I: Check for completion
+        alt Completed
+            B->>B: Apply duplicate policy
+        else No record
+            B->>H: Handle the current delivery
+            B->>I: Record on success
+        end
+        B->>C: Release on every exit
+    end
 ```
 
 | Duplicate action | Direct call while another pipeline holds the claim | Owner finds a completed record |
@@ -118,7 +131,7 @@ sequenceDiagram
 | `Replay` | Report skipped replay and return | Attempt replay using the recorded causation id |
 
 A claim also covers a lookup or replay already in progress. A competing
-replay skips that attempt even if the inbox already holds a completed record.
+direct call skips replay even if the inbox already holds a completed record.
 
 #### Received messages
 
@@ -126,20 +139,24 @@ The Reactor and Proactor start tracking the mapped request before dispatch.
 Each event subscriber shares the outcome through its copy of the request
 context. A nested call with a different request cannot mark the delivery.
 
-When a subscriber encounters an active claim, the pump skips acknowledgement
-and claim-check cleanup for that delivery. It waits for `DontAckDelay` before
-calling `Nack` or `NackAsync`. This applies to `Throw`, `Warn` and `Replay`.
-Explicit rejection or deferral by another subscriber keeps its usual precedence.
+A subscriber that encounters another delivery's claim waits for its release
+and competes for the key again. A new owner may win first. Only the pipeline
+that acquires the claim looks up the record. A missing record allows handling
+to proceed. A completed record follows the configured duplicate policy.
+Other event subscribers keep their own results and do not run again.
 
-Contention alone leaves the unacceptable-message and requeue counters unchanged.
-On redelivery each subscriber checks its own key. A failed owner leaves the
-handler eligible to retry. Completed records follow the configured policy.
+Contention alone leaves the broker delivery count, unacceptable-message
+count and requeue count unchanged. If the performer stops during a wait,
+the pump requests redelivery through `Nack` or `NackAsync` and skips
+claim-check cleanup. Explicit rejection or deferral by another subscriber
+keeps its usual precedence. Active owners finish independently.
+
 For a completed command, `Throw` still raises `OnceOnlyException`. The pump
 acknowledges the duplicate and counts the exception towards its configured
 unacceptable-message limit. A limit of one stops the pump at that point.
 
 The warning and the `UseInboxHandler Duplicate In Flight` span event identify
-contention. `Replay` also records a skipped replay without querying the outbox.
+contention. A waiting subscriber can replay only after finding a completed record.
 
 ### Where the pieces live
 
@@ -172,15 +189,16 @@ flowchart TB
 | Claim owner | `InboxClaim` | Reserve and release a key | Doing | Inbox instance, concurrent dictionary |
 | Pipeline coordinator | `UseInboxHandler`, `UseInboxHandlerAsync` | Choose the duplicate action or call the next handler | Deciding | Claim, inbox, handler, optional outbox |
 | Completion store | `IAmAnInboxSync`, `IAmAnInboxAsync` | Store and find completed requests | Knowing | Inbox provider |
-| Delivery coordinator | `MessageDelivery` | Track contention across subscribers | Knowing | Request context, pumps |
-| Receiving pump | `Reactor`, `Proactor` | Delay and request redelivery | Doing | Delivery, channel |
+| Delivery coordinator | `MessageDelivery` | Share the stop token and interrupted waits across subscribers | Knowing | Request context, pumps |
+| Receiving pump | `Reactor`, `Proactor` | Settle the delivery after dispatch | Doing | Delivery, channel |
 
 #### Claim contract
 
 | Member | Input | Output | Error conditions |
 | --- | --- | --- | --- |
-| `TryAcquire` | Inbox, request id, context key, optional cancellation token | Claim for the owner, null for a competitor | Cancellation before acquisition |
-| `HandleContention` | Context, request, duplicate action, logger | Mark the received delivery or skip a direct duplicate | Direct `Throw` raises `OnceOnlyException` |
+| `InboxClaim` constructor | Inbox, request, context key, request context, cancellation token | Claim with ownership status | Cancellation before acquisition |
+| `CanWait` | Duplicate action and logger | Allow a received duplicate to wait for a different owner | Direct `Throw` raises `OnceOnlyException` |
+| `WaitForTurn`, `WaitForTurnAsync` | Contended claim | Acquire the key after release | Shutdown interrupts the wait and caller cancellation propagates |
 | `Dispose` | Owned claim | Release the key once | Repeated disposal has no effect |
 
 #### Handler contract
@@ -193,16 +211,16 @@ flowchart TB
 
 | Member | Input | Output | Error conditions |
 | --- | --- | --- | --- |
-| `BeginDispatch` | Mapped request | Require a handler and bind the delivery to this request object | Null request, repeated dispatch or ended delivery |
-| `HasInFlightDuplicate` | None | True once any subscriber reports an active claim for the mapped request | False before dispatch |
+| `BeginDispatch` | Mapped request and performer stop token | Require a handler and bind the delivery to this request object | Null request, repeated dispatch or ended delivery |
+| `InboxWaitInterrupted` | None | True when shutdown interrupted a subscriber waiting for a claim | False before dispatch |
 | `Dispose` | None | Detach the request and discard pending cleanup | Repeated disposal has no effect |
 
 #### Pump contract
 
 | Member | Input | Output | Error conditions |
 | --- | --- | --- | --- |
-| `Reactor.Run`, `Proactor.Run` | Received message and dispatch outcome | Delay and request redelivery on contention | A failed negative acknowledgement is logged and never followed by an acknowledgement |
-| `DontAckDelay` | Delay before releasing a competing delivery | One second by default | Delays outside one through 2,147,483,647 milliseconds fall back to one second for contention |
+| `Reactor.Run`, `Proactor.Run` | Received message and dispatch outcome | Release the delivery if shutdown interrupted a wait | A failed negative acknowledgement is logged and never followed by an acknowledgement |
+| `Performer.Stop` | Routing key | Interrupt the claim wait and post a quit message | The active owner continues independently |
 
 #### Where each type is touched
 
@@ -211,10 +229,10 @@ flowchart TB
 | Paramore.Brighter | `InboxClaim` | Internal claim lifetime shared across handler types |
 | Paramore.Brighter | Both inbox handlers | Acquire before lookup and dispose on every exit |
 | Paramore.Brighter | `MessageDelivery`, `RequestContext`, `PublishRequestContext` | Share the dispatch outcome across subscribers |
-| Paramore.Brighter.ServiceActivator | `MessagePump`, `Reactor`, `Proactor` | Back off and negatively acknowledge a competing delivery |
+| Paramore.Brighter.ServiceActivator | `MessagePump`, `Reactor`, `Proactor` | Pass the stop token and release a delivery interrupted by shutdown |
 | Paramore.Brighter.Core.Tests | `InFlightOnceOnlyTests` | Coordinate overlapping sends through the command processor |
 | Paramore.Brighter.Core.Tests | `InFlightDeliveryTests` | Exercise both pumps with commands and multi-subscriber events |
-| Paramore.Brighter.RMQ.Async.Tests | `InboxRedeliveryTests` | Verify RabbitMQ redelivery and recovery after handler failure |
+| Paramore.Brighter.RMQ.Async.Tests | `InboxRedeliveryTests` | Verify recovery after handler failure without RabbitMQ redelivery |
 
 Provider contracts and data formats stay unchanged.
 
@@ -227,24 +245,29 @@ A single table outside the generic handlers lets both pipelines see the same cla
 
 #### Why use a concurrent dictionary?
 
-Atomic insertion elects one owner per pair. The owner releases only its own
-entry. The key captures the original request id and context at acquisition.
+Atomic insertion elects one owner per pair. Each competitor observes the same
+release task, even if the owner finishes before the pump starts waiting. The
+owner removes its entry before signalling release. A new owner for the same key
+has a separate signal. The key captures the original request id and context at acquisition.
 
 #### Why expose the outcome on MessageDelivery?
 
 The Service Activator owns transport acknowledgement in a separate assembly.
-It needs a public way to bind the mapped request and read the outcome after
-all subscribers finish. `BeginDispatch` and `HasInFlightDuplicate` provide that
-contract without exposing claims or adding members to provider interfaces.
+It passes the performer stop token to `BeginDispatch` and checks
+`InboxWaitInterrupted` after subscribers finish. Provider interfaces stay unchanged.
 
 The dispatch outcome travels with subscriber context copies. Only the original
 delivery owns claim-check cleanup. A request id alone cannot distinguish a
 nested send of a different object carrying the same id.
 
-#### Why delay before releasing the delivery?
+#### Why wait for claim release?
 
-Another consumer can immediately receive a message after a negative acknowledgement.
-Delaying first prevents a rapid cycle across pumps while the owner is still handling it.
+Azure Service Bus counts each abandonment against its delivery limit. With
+Brighter’s default limit of five, abandoning a duplicate every second can
+dead-letter it before an eight-second handler fails. Even one abandonment
+after release can dead-letter a duplicate on its final allowed delivery.
+Keeping the delivery lets the subscriber retry after failure without asking
+the broker for another attempt.
 
 ### Implementation Approach
 
@@ -252,8 +275,8 @@ Delaying first prevents a rapid cycle across pumps while the owner is still hand
 2. Reserve the key before lookup and release it with a scoped disposable.
 3. Exercise failures, cancellation, mixed pipelines and independent keys.
 4. Extract duplicate handling from each pipeline while keeping its I/O model.
-5. Hold a claim across two delivery attempts and verify redelivery after the owner exits.
-6. Verify that RabbitMQ marks the competing message as redelivered and the handler recovers after failure.
+5. Hold the owner while a duplicate arrives and check that each pump settles the same delivery.
+6. Verify recovery without RabbitMQ redelivery and with both Azure Service Bus messages on their final delivery.
 
 ## Consequences
 
@@ -265,15 +288,16 @@ Delaying first prevents a rapid cycle across pumps while the owner is still hand
 ### Negative
 
 - Each active key takes memory until its owner exits. A stuck handler retains its claim.
-- A skipped delivery does not wait to learn whether the owner succeeded.
-- Waiting before negative acknowledgement occupies a pump and can reduce throughput.
+- Waiting occupies a performer until the owner exits or shutdown interrupts the wait.
 
 ### Risks and Mitigations
 
 - For direct calls, use `Throw` when the caller must observe contention and retry.
-- Negative acknowledgement relies on transport support. The Redis, SQL Server and MQTT consumers implement it as a no-op.
-  Check broker retry limits and visibility timeouts before relying on redelivery.
-- Event redelivery reaches every subscriber. Give each subscriber a distinct inbox key or make its effects idempotent.
+- Set handler timeouts and size lock renewal or visibility timeouts to cover the wait and processing.
+  A broker can redeliver a message if its lock expires.
+- On shutdown, returning an interrupted delivery depends on transport support and
+  remaining attempts. Redis, SQL Server and MQTT implement negative acknowledgement as a no-op.
+- Broker redelivery after shutdown reaches every subscriber. Give each subscriber a distinct inbox key or make its effects idempotent.
 - A crash or failed write after a side effect can allow that effect to run again.
   Use idempotent handlers or a transaction covering the effect and record where available.
 - Separate processes can still overlap. A distributed design needs provider support
@@ -285,7 +309,8 @@ Delaying first prevents a rapid cycle across pumps while the owner is still hand
 | --- | --- |
 | Only document the timing window | Leaves concurrent handler calls possible even on one inbox |
 | Write a completed record before handling | Can suppress retries after failure and expose unfinished work to replay |
-| Wait for the first handler | Risks deadlock on recursive delivery |
+| Periodically abandon a received duplicate | Can exhaust broker delivery attempts before the owner exits |
+| Wait inside a direct handler call | Risks deadlock on recursive delivery |
 | Reserve in persistent storage | Requires provider-specific atomic operations and a recovery policy beyond this scope |
 
 ## References

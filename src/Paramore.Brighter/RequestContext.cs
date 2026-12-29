@@ -82,12 +82,12 @@ namespace Paramore.Brighter
         internal MessageDelivery? Delivery { get; set; }
         internal MessageDelivery.InboxDispatch? InboxDispatch { get; set; }
 
-        internal static bool TryMarkInFlight(IRequestContext? context, IRequest request)
+        internal static MessageDelivery.InboxDispatch? GetInboxDispatch(IRequestContext? context, IRequest request)
             => context switch
             {
-                RequestContext direct => direct.InboxDispatch?.TryMarkInFlight(request) == true,
-                PublishRequestContext published => published.TryMarkInFlight(request),
-                _ => false
+                RequestContext direct when direct.InboxDispatch?.Matches(request) == true => direct.InboxDispatch,
+                PublishRequestContext published => published.GetInboxDispatch(request),
+                _ => null
             };
 
         private RequestContext(ConcurrentDictionary<string, object> bag)

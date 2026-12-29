@@ -41,6 +41,7 @@ public class InboxRedeliveryTests
     private Publication _publication = null!;
     private IAmAMessageProducerAsync _producer = null!;
     private IAmAChannelAsync _channel = null!;
+    private readonly TaskCompletionSource _received = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<Id> _redelivered = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -60,7 +61,7 @@ public class InboxRedeliveryTests
     }
 
     [Test]
-    public async Task When_a_duplicate_arrives_during_handling_should_redeliver_it_after_failure()
+    public async Task When_a_duplicate_arrives_during_handling_should_retry_without_redelivery_after_failure()
     {
         //Arrange
         var request = new InFlightCommand();
@@ -77,7 +78,6 @@ public class InboxRedeliveryTests
             UnacceptableMessageLimit = 1
         };
         var first = TestExceptionRecorder.CaptureAsync(() => processor.SendAsync(request));
-        Id redeliveredId;
         Exception? error;
         Task? running = null;
 
@@ -87,7 +87,9 @@ public class InboxRedeliveryTests
             await _entered.Task.WaitAsync(s_timeout);
             await _producer.SendAsync(message);
             running = Task.Factory.StartNew(pump.Run, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
-            redeliveredId = await _redelivered.Task.WaitAsync(s_timeout);
+            await _received.Task.WaitAsync(s_timeout);
+            await Task.WhenAny(_redelivered.Task, Task.Delay(pump.DontAckDelay * 5));
+            await Assert.That(_redelivered.Task.IsCompleted).IsFalse();
             _release.TrySetResult();
             await _retried.Task.WaitAsync(s_timeout);
         }
@@ -105,7 +107,7 @@ public class InboxRedeliveryTests
         }
 
         //Assert
-        await Assert.That(redeliveredId).IsEqualTo(message.Id);
+        await Assert.That(_redelivered.Task.IsCompleted).IsFalse();
         await Assert.That(error).IsTypeOf<InvalidOperationException>();
         await Assert.That(_attempts).IsEqualTo(2);
         await Assert.That(_inbox.Exists<InFlightCommand>(request.Id.Value, "in-flight", null)).IsTrue();
@@ -119,6 +121,8 @@ public class InboxRedeliveryTests
     {
         if (message.Redelivered)
             _redelivered.TrySetResult(message.Id);
+        else
+            _received.TrySetResult();
 
         return typeof(InFlightCommand);
     }
