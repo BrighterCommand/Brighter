@@ -40,7 +40,9 @@ namespace Paramore.Brighter.Outbox.Sqlite;
 /// The store keeps one row per topic, keeps the later of the stored and written stamps, and marks a row ended rather than
 /// deleting it. Stamps are stored as UTC ticks in an <c>INTEGER</c> column, because Sqlite has no exact native time type.
 /// Microsoft.Data.Sqlite runs a step that is blocked on a lock synchronously, so each call runs on the thread pool and its
-/// caller stops waiting when the token is cancelled.
+/// caller stops waiting when the token is cancelled. Writes through one store run one at a time, so they do not compete
+/// with each other for the database's single write lock; a write waits for the one before it, and each command's
+/// timeout starts only when that write reaches the database.
 /// </remarks>
 public class SqliteTrippedTopicStore : RelationDatabaseTrippedTopicStore
 {
@@ -48,6 +50,7 @@ public class SqliteTrippedTopicStore : RelationDatabaseTrippedTopicStore
     private const int SQLITE_BUSY_SNAPSHOT = 517;
 
     private readonly SqliteAbandonOnCancelGuard _abandonOnCancelGuard = new(offloadUncancellableCalls: true);
+    private readonly SemaphoreSlim _writeLock = new(1, 1);
 
     /// <summary>
     /// Creates a store over the trip table.
@@ -162,6 +165,21 @@ public class SqliteTrippedTopicStore : RelationDatabaseTrippedTopicStore
     }
 
     private async Task<IReadOnlyList<TripWriteResult>> WriteCoreAsync(
+        IReadOnlyList<TopicTrip> trips,
+        CancellationToken cancellationToken)
+    {
+        await _writeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await UpsertAsync(trips, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
+    }
+
+    private async Task<IReadOnlyList<TripWriteResult>> UpsertAsync(
         IReadOnlyList<TopicTrip> trips,
         CancellationToken cancellationToken)
     {
