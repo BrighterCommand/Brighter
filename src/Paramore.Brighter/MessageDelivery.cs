@@ -33,7 +33,7 @@ using Paramore.Brighter.Logging;
 namespace Paramore.Brighter;
 
 /// <summary>
-/// Coordinates claim-check cleanup with the outcome of one received message.
+/// Coordinates dispatch, acknowledgement and claim-check cleanup for one received message.
 /// </summary>
 /// <remarks>
 /// Keep the unwrap pipeline alive while HasPendingCleanup is true. Call Complete or CompleteAsync only
@@ -47,6 +47,7 @@ public sealed partial class MessageDelivery : IDisposable
     private static readonly ILogger s_logger = ApplicationLogging.CreateLogger<MessageDelivery>();
     private readonly RequestContext _context;
     private readonly List<(Action Delete, Func<CancellationToken, Task> DeleteAsync)> _cleanup = new();
+    private InboxDispatch? _dispatch;
     private bool _ended;
 
     /// <summary>Begins a delivery associated with the supplied request context.</summary>
@@ -63,6 +64,38 @@ public sealed partial class MessageDelivery : IDisposable
 
     internal void OnAcknowledged(Action delete, Func<CancellationToken, Task> deleteAsync) =>
         _cleanup.Add((delete, deleteAsync));
+
+    /// <summary>Requires a handler and tracks inbox contention for this delivery's request.</summary>
+    /// <param name="request">The request produced by the unwrap pipeline.</param>
+    /// <param name="stopping">Interrupts waits for other inbox owners when the performer stops.</param>
+    /// <exception cref="ArgumentNullException">The request is null.</exception>
+    /// <exception cref="InvalidOperationException">Dispatch has already started or the delivery has ended.</exception>
+    public void BeginDispatch(IRequest request, CancellationToken stopping = default)
+    {
+        if (request is null) throw new ArgumentNullException(nameof(request));
+        if (_ended || _dispatch is not null)
+            throw new InvalidOperationException("The delivery has already started dispatch or ended.");
+
+        _dispatch = new InboxDispatch(request, stopping);
+        _context.InboxDispatch = _dispatch;
+        _context.RequireHandlerForNextDispatch();
+    }
+
+    /// <summary>Reports whether shutdown interrupted a subscriber waiting for an inbox claim.</summary>
+    /// <value>True when the delivery needs to be released for retry without acknowledgement or cleanup.</value>
+    public bool InboxWaitInterrupted => _dispatch?.Interrupted == true;
+
+    internal sealed class InboxDispatch(IRequest request, CancellationToken stopping)
+    {
+        private IRequest? _request = request;
+        private volatile bool _interrupted;
+
+        internal bool Matches(IRequest candidate) => ReferenceEquals(_request, candidate);
+        internal CancellationToken Stopping => stopping;
+        internal bool Interrupted => _interrupted;
+        internal void Interrupt() => _interrupted = true;
+        internal void End() => _request = null;
+    }
 
     /// <summary>Whether cleanup still needs the unwrap pipeline's scoped dependencies.</summary>
     /// <remarks>After unwrapping, a pipeline with no pending cleanup can be released before dispatch.</remarks>
@@ -102,9 +135,13 @@ public sealed partial class MessageDelivery : IDisposable
     public void Dispose()
     {
         _ended = true;
+        _dispatch?.End();
         _cleanup.Clear();
         if (ReferenceEquals(_context.Delivery, this))
+        {
+            _context.InboxDispatch = null;
             _context.Delivery = null;
+        }
     }
 
     private static partial class Log

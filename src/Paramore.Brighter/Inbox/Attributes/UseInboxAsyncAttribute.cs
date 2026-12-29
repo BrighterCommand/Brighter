@@ -36,6 +36,8 @@ namespace Paramore.Brighter.Inbox.Attributes
     /// </summary>
     public class UseInboxAsyncAttribute : RequestHandlerAttribute
     {
+        /// <inheritdoc cref="InboxConfiguration.OnceOnly"/>
+        /// <value>True to detect duplicates. Defaults to false.</value>
         public bool OnceOnly { get; }
         public string? ContextKey { get; }
         public OnceOnlyAction OnceOnlyAction { get; }

@@ -95,47 +95,61 @@ namespace Paramore.Brighter.Inbox.Handlers
             if (!requestContext.Bag.ContainsKey(RequestContextBagNames.CausationId))
                 requestContext.Bag[RequestContextBagNames.CausationId] = request.Id.Value;
 
-            // Capture the span once and reuse it on every path, keeping telemetry consistent with the async handler.
             var span = Context?.Span;
+            using var claim = _onceOnly ? new InboxClaim(_inbox, request, _contextKey, Context) : null;
 
-            if (_onceOnly)
-            {
-                Log.CheckingIfCommandHasAlreadyBeenSeen(s_logger, request.Id.Value);
+            if (claim is not null && ShouldSkipHandling(request, requestContext, span, claim))
+                return request;
 
-                if (_inbox.Exists<T>(request.Id.Value, _contextKey, requestContext))
-                {
-                    // A duplicate always short-circuits (throw or return request); an unrecognised action
-                    // falls through to normal handling, preserving the pre-refactor sequence-of-ifs behaviour.
-                    switch (_onceOnlyAction)
-                    {
-                        case OnceOnlyAction.Throw:
-                            Log.CommandHasAlreadyBeenSeenAsDebug(s_logger, request.Id.Value);
-                            WriteInboxEvent(span, request, "UseInboxHandler Duplicate Throw");
-                            throw new OnceOnlyException($"A command with id {request.Id} has already been handled");
-
-                        case OnceOnlyAction.Warn:
-                            Log.CommandHasAlreadyBeenSeenAsWarning(s_logger, request.Id.Value);
-                            WriteInboxEvent(span, request, "UseInboxHandler Duplicate Warn");
-                            return request;
-
-                        case OnceOnlyAction.Replay:
-                            Log.CommandHasAlreadyBeenSeenReplayingOutbox(s_logger, request.Id.Value);
-                            var (causationId, replayed) = ReplayCausation(request, requestContext);
-                            WriteReplayEvent(span, request, causationId, replayed);
-                            return request;
-                    }
-                }
-            }
-
-            T handledCommand = base.Handle(request);
-
+            var handledCommand = base.Handle(request);
             Log.WritingCommandToTheInbox(s_logger, request.Id.Value);
-
             _inbox.Add(request, _contextKey, requestContext);
 
             WriteInboxEvent(span, request, "UseInboxHandler Add");
-
             return handledCommand;
+        }
+
+        private bool ShouldSkipHandling(T request, RequestContext requestContext, Activity? span, InboxClaim claim)
+        {
+            Log.CheckingIfCommandHasAlreadyBeenSeen(s_logger, request.Id.Value);
+            if (!claim.IsOwner)
+            {
+                WriteInboxEvent(span, request, "UseInboxHandler Duplicate In Flight");
+                if (claim.CanWait(_onceOnlyAction, s_logger))
+                    claim.WaitForTurn();
+
+                if (!claim.IsOwner)
+                {
+                    if (_onceOnlyAction == OnceOnlyAction.Replay)
+                        WriteReplayEvent(span, request, null, false);
+                    return true;
+                }
+            }
+
+            if (!_inbox.Exists<T>(request.Id.Value, _contextKey!, requestContext))
+                return false;
+
+            switch (_onceOnlyAction)
+            {
+                case OnceOnlyAction.Throw:
+                    Log.CommandHasAlreadyBeenSeenAsDebug(s_logger, request.Id.Value);
+                    WriteInboxEvent(span, request, "UseInboxHandler Duplicate Throw");
+                    throw new OnceOnlyException($"A command with id {request.Id} has already been handled");
+
+                case OnceOnlyAction.Warn:
+                    Log.CommandHasAlreadyBeenSeenAsWarning(s_logger, request.Id.Value);
+                    WriteInboxEvent(span, request, "UseInboxHandler Duplicate Warn");
+                    return true;
+
+                case OnceOnlyAction.Replay:
+                    Log.CommandHasAlreadyBeenSeenReplayingOutbox(s_logger, request.Id.Value);
+                    var (causationId, replayed) = ReplayCausation(request, requestContext);
+                    WriteReplayEvent(span, request, causationId, replayed);
+                    return true;
+
+                default:
+                    return false;
+            }
         }
 
         /// <summary>
