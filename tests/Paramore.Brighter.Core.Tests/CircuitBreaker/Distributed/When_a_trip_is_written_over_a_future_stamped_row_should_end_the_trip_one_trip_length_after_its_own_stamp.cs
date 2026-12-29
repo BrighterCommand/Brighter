@@ -27,7 +27,6 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -39,7 +38,7 @@ public class TripWrittenOverFutureStampedRowTests
     private static readonly TimeSpan s_settle = TimeSpan.FromMilliseconds(150);
     private readonly RoutingKey _orders = new("orders");
 
-    [Fact]
+    [Test]
     public async Task When_a_trip_is_written_over_a_future_stamped_row_should_end_the_trip_one_trip_length_after_its_own_stamp()
     {
         // Arrange
@@ -57,6 +56,6 @@ public class TripWrittenOverFutureStampedRowTests
         clock.Advance(s_cooldown + s_leeway + TimeSpan.FromSeconds(1));
 
         // Assert
-        Assert.DoesNotContain(_orders, breaker.TrippedTopics);
+        await Assert.That(breaker.TrippedTopics).DoesNotContain(_orders);
     }
 }

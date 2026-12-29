@@ -7,11 +7,11 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
 using Paramore.Brighter.Core.Tests.Observability.StaleMessages;
 using Paramore.Brighter.Core.Tests.Observability.StaleMessages.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
-[Collection(StaleMessageLoggingCollection.Name)]
+[NotInParallel]
+[ClassDataSource<StaleMessageLoggingFixture>(Shared = SharedType.PerTestSession)]
 public class ArchiverBothPassesRejectedTests
 {
     //the logger of a generic type is named without its type parameters
@@ -23,7 +23,7 @@ public class ArchiverBothPassesRejectedTests
         _logs = fixture.Logs;
     }
 
-    [Fact]
+    [Test]
     public async Task When_both_passes_have_a_rejected_message_should_end_with_the_first_exception_and_log_the_second()
     {
         //Arrange
@@ -62,14 +62,11 @@ public class ArchiverBothPassesRejectedTests
         await outbox.MarkDispatchedAsync(new Id("d1"), context, runAt.AddMinutes(-25));
 
         //Act
-        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => archiver.ArchiveAsync(TimeSpan.FromMinutes(15), context));
+        var thrown = await Assert.That(() => archiver.ArchiveAsync(TimeSpan.FromMinutes(15), context)).ThrowsExactly<InvalidOperationException>();
 
         //Assert
-        Assert.Same(ofTheDispatched, thrown);
-        Assert.Contains(
-            _logs.Entries,
-            entry => entry.Category == ArchiverCategory
+        await Assert.That(thrown).IsSameReferenceAs(ofTheDispatched);
+        await Assert.That(_logs.Entries).Contains(entry => entry.Category == ArchiverCategory
                      && entry.LogLevel == LogLevel.Error
                      && ReferenceEquals(entry.Exception, ofTheExpired));
     }

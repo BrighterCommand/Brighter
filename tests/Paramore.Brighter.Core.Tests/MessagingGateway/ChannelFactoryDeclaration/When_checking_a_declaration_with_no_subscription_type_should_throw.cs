@@ -24,14 +24,13 @@ THE SOFTWARE. */
 
 using System;
 using Paramore.Brighter.Core.Tests.MessagingGateway.ChannelFactoryDeclaration.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessagingGateway.ChannelFactoryDeclaration;
 
 public class ChannelFactoryDeclarationNoSubscriptionTypeTests
 {
-    [Fact]
-    public void When_checking_a_declaration_with_no_subscription_type_should_throw()
+    [Test]
+    public async System.Threading.Tasks.Task When_checking_a_declaration_with_no_subscription_type_should_throw()
     {
         // Arrange
         // Evident Data: subscriptionType is literally null; declaredFactoryType is a sound declaration,
@@ -39,6 +38,6 @@ public class ChannelFactoryDeclarationNoSubscriptionTypeTests
         var declaredFactoryType = typeof(SoundChannelFactory);
 
         // Act & Assert
-        Assert.Throws<ArgumentNullException>(() => Paramore.Brighter.SubscriptionChannelFactoryDeclaration.Check(null!, declaredFactoryType));
+        await Assert.That(() => Paramore.Brighter.SubscriptionChannelFactoryDeclaration.Check(null!, declaredFactoryType)).ThrowsExactly<ArgumentNullException>();
     }
 }

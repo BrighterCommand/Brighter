@@ -30,12 +30,12 @@ THE SOFTWARE. */
 using System;
 using System.Threading.Tasks;
 using Paramore.Brighter.Base.Test.Outbox;
-using Xunit;
 
 namespace Paramore.Brighter.Oracle.Tests.Outbox.Text.TopicCounting;
 
-[Trait("Category", "Oracle")]
-[Collection("OracleTextOutbox")]
+[Property("Category", "Oracle")]
+[NotInParallel("OracleTextOutbox")]
+[InheritsTests]
 public class TopicCountingOutboxTests : TopicCountingOutboxBaseTests<System.Data.Common.DbTransaction>
 {
     private readonly OracleTextOutboxProvider _outboxProvider = new();

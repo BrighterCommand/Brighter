@@ -33,15 +33,14 @@ using System.Threading.Tasks;
 using OpenTelemetry;
 using OpenTelemetry.Trace;
 using Paramore.Brighter.MessagingGateway.Kafka;
-using Xunit;
 
 namespace Paramore.Brighter.Kafka.Tests.MessagingGateway;
 
-[Trait("Category", "Kafka")]
-[Collection("Kafka")]
+[Property("Category", "Kafka")]
+[NotInParallel("Kafka")]
 public class KafkaDeclarativeWireMappingTests
 {
-    [Fact]
+    [Test]
     public async Task When_declaring_wire_fields_should_write_native_attributes_and_restore_a_trace_from_json()
     {
         //Arrange
@@ -89,20 +88,20 @@ public class KafkaDeclarativeWireMappingTests
             var received = await channel.ReceiveAsync(TimeSpan.FromSeconds(20));
 
             //Assert
-            Assert.Equal("order-17", nativeReference);
-            Assert.False(carriedDefaultTrace);
+            await Assert.That(nativeReference).IsEqualTo("order-17");
+            await Assert.That(carriedDefaultTrace).IsFalse();
             using var json = JsonDocument.Parse(nativeBody!);
-            Assert.Equal(activity.Id, json.RootElement.GetProperty("metadata").GetProperty("traceparent").GetString());
-            Assert.Equal(BODY, sent.Body.Value);
-            Assert.Equal("order-17", received.Header.CorrelationId.Value);
-            Assert.Equal("A12E6AF4-82CB-42BC-9BD4-1304BBD940FD", received.Header.Subject);
-            Assert.Equal("legacy-orders", received.Header.Topic.Value);
-            Assert.Equal(activity.Id, received.Header.TraceParent?.Value);
-            Assert.True(await channel.RequeueAsync(received));
+            await Assert.That(json.RootElement.GetProperty("metadata").GetProperty("traceparent").GetString()).IsEqualTo(activity.Id);
+            await Assert.That(sent.Body.Value).IsEqualTo(BODY);
+            await Assert.That(received.Header.CorrelationId.Value).IsEqualTo("order-17");
+            await Assert.That(received.Header.Subject).IsEqualTo("A12E6AF4-82CB-42BC-9BD4-1304BBD940FD");
+            await Assert.That(received.Header.Topic.Value).IsEqualTo("legacy-orders");
+            await Assert.That(received.Header.TraceParent?.Value).IsEqualTo(activity.Id);
+            await Assert.That(await channel.RequeueAsync(received)).IsTrue();
             received = await channel.ReceiveAsync(TimeSpan.FromSeconds(20));
-            Assert.Equal("legacy-orders", received.Header.Topic.Value);
-            Assert.Equal("order-17", received.Header.CorrelationId.Value);
-            Assert.Equal(activity.Id, received.Header.TraceParent?.Value);
+            await Assert.That(received.Header.Topic.Value).IsEqualTo("legacy-orders");
+            await Assert.That(received.Header.CorrelationId.Value).IsEqualTo("order-17");
+            await Assert.That(received.Header.TraceParent?.Value).IsEqualTo(activity.Id);
             await channel.AcknowledgeAsync(received);
         }
         finally

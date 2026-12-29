@@ -29,15 +29,14 @@ using System;
 using System.Threading.Tasks;
 using Confluent.Kafka;
 using Paramore.Brighter.MessagingGateway.Kafka;
-using Xunit;
 
 namespace Paramore.Brighter.Kafka.Tests.MessagingGateway;
 
-[Trait("Category", "Kafka")]
-[Collection("Kafka")]
+[Property("Category", "Kafka")]
+[NotInParallel("Kafka")]
 public class KafkaValueOnlyMappingTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_wire_reader_returns_only_a_value_should_restore_the_body_field_and_commit_the_original_offset()
     {
         //Arrange
@@ -63,15 +62,15 @@ public class KafkaValueOnlyMappingTests
             var malformed = await channel.ReceiveAsync(TimeSpan.FromSeconds(20));
 
             //Assert
-            Assert.Equal("order-42", valid.Header.Subject);
-            Assert.False(valid.Header.Bag.ContainsKey("partner"));
+            await Assert.That(valid.Header.Subject).IsEqualTo("order-42");
+            await Assert.That(valid.Header.Bag.ContainsKey("partner")).IsFalse();
             var partition = new TopicPartition(topic.Value, new Partition(0));
-            Assert.Equal(new TopicPartitionOffset(partition, 0), valid.Header.Bag[HeaderNames.PARTITION_OFFSET]);
+            await Assert.That(valid.Header.Bag[HeaderNames.PARTITION_OFFSET]).IsEqualTo(new TopicPartitionOffset(partition, 0));
 #pragma warning disable CS0618 // The pump uses this signal to reject an unreadable delivery.
-            Assert.Equal(MessageType.MT_UNACCEPTABLE, malformed.Header.MessageType);
+            await Assert.That(malformed.Header.MessageType).IsEqualTo(MessageType.MT_UNACCEPTABLE);
 #pragma warning restore CS0618
-            Assert.Equal("invalid JSON", malformed.Body.Value);
-            Assert.Equal(new TopicPartitionOffset(partition, 1), malformed.Header.Bag[HeaderNames.PARTITION_OFFSET]);
+            await Assert.That(malformed.Body.Value).IsEqualTo("invalid JSON");
+            await Assert.That(malformed.Header.Bag[HeaderNames.PARTITION_OFFSET]).IsEqualTo(new TopicPartitionOffset(partition, 1));
 
             await channel.AcknowledgeAsync(valid);
             await channel.DisposeAsync();
@@ -79,8 +78,7 @@ public class KafkaValueOnlyMappingTests
             {
                 BootstrapServers = "localhost:9092", GroupId = subscription.GroupId
             }).Build();
-            Assert.Equal(new TopicPartitionOffset(partition, 1),
-                Assert.Single(observer.Committed([partition], TimeSpan.FromSeconds(10))));
+            await Assert.That(await Assert.That(observer.Committed([partition], TimeSpan.FromSeconds(10))).HasSingleItem()).IsEqualTo(new TopicPartitionOffset(partition, 1));
         }
         finally
         {

@@ -34,12 +34,18 @@ scratch file says so, or because the tasks look repetitive.
 - Prefer one test case per file. Where tests share complex set-up, put them in one file named after
   the happy-path test, in a class named for the shared behaviour.
 - Use Arrange/Act/Assert, marked with `//Arrange`, `//Act` and `//Assert` comments. Shared Arrange
-  code goes in the test class's constructor.
+  code goes in the test class's constructor or the framework's per-test setup hook.
+- Assume tests run in parallel, including tests in the same class: some frameworks do this by
+  default. Never share mutable state between tests. A test that touches process-wide state (a
+  static, an environment variable, a global logger or clock) uses the framework's opt-out from
+  parallel runs.
 - Use Evident Data: make the state that decides the outcome stand out, and hide the rest behind a
   Test Data Builder if it is noisy.
 <!-- crave:end tdd-style -->
 
-- Write developer tests using xUnit.
+- Write developer tests using TUnit: `[Test]` methods and `await Assert.That(...)` assertions.
+- TUnit runs only the tests a class declares itself. Put `[InheritsTests]` on a class that takes its
+  tests from a base class, or they are silently left out of the run.
 - Examples of test class names: `PipelineValidatorErrorAggregationTests`,
   `CommandProcessorPostBoxBulkClearAsyncTests`.
 
@@ -50,7 +56,7 @@ Whether the approval gate fires is a **gear**: `review-before` (armed, the defau
 `review-after` (RED is still proved first; the tests are reviewed as a batch afterwards).
 
 - The gear belongs to one spec, is recorded in `specs/{spec}/.current-gear` and is shifted only
-  with `/spec:gear`. `/spec:implement` honours it; `/spec:ralph-implement` is always `review-after`.
+  with `/spec:gear`. `/spec:implement` honours it, task by task.
 - A standalone `/tdd:test-first` or `/bugfix:test` is always gated.
 - A missing or unreadable gear, or a task outside the gear's scope, means `review-before`. If in
   doubt, the gate is armed.
@@ -172,7 +178,7 @@ await timedArchiver.StartAsync(cts.Token);
 await distributedLock.WhenReleasedAsync();
 await timedArchiver.StopAsync(cts.Token);
 
-Assert.Contains(new KeyValuePair<string, Message>(message.Id, message), archiveProvider.ArchivedMessages);
+await Assert.That(archiveProvider.ArchivedMessages).Contains(new KeyValuePair<string, Message>(message.Id, message));
 ```
 
 The `SignallingLock` wraps the lock in this way: [SignallingLock implementation](../tests/Paramore.Brighter.Core.Tests/Archiving/TestDoubles/SignallingLock.cs)
@@ -191,25 +197,25 @@ pump task ends. Then assert the expected processing outcome. [Message-pump test 
   - Use docker-compose to spin up required infrastructure
   - Test actual integration with the middleware, not mocked behavior
 
-### Hand-written tests that use a generated pump must join its configuration's collection
+### Hand-written tests that use a generated pump must share its configuration's `NotInParallel` key
 
 The generated `ConformanceDeferredPump` (one per provider configuration, under that configuration's
 `Generated/` folder) keeps its dispatch count, requeue count and `HandledCount` log in **static**
 counters. Every test that uses it calls `ConformanceDeferredPump.ResetDispatchCount()` in its
 constructor, and that clears the counters for **every** message, not only the test's own.
 
-xUnit runs test classes in different collections in parallel. So if two classes using the same pump
-run at once, one test's reset wipes the other's in-flight counts. The failures are intermittent and
+TUnit runs all tests in parallel by default, including tests in the same class. So if two tests using
+the same pump run at once, one test's reset wipes the other's in-flight counts. The failures are intermittent and
 look like wrong counts (e.g. "Expected 0, Actual 1").
 
 - The generated tests are already safe. Each `test-configuration.json` sets a `CollectionName` for
-  every configuration, and the templates put every generated test in that collection, so tests
-  sharing a pump run one at a time.
-- **A hand-written test that uses a generated pump must join the same collection.** Put
-  `[Collection("<CollectionName>")]` on the class, with the `CollectionName` of the configuration
+  every configuration, and the templates emit it as `[NotInParallel("<CollectionName>")]` on every
+  generated test class. Tests that share a `NotInParallel` key run one at a time.
+- **A hand-written test that uses a generated pump must use the same key.** Put
+  `[NotInParallel("<CollectionName>")]` on the class, with the `CollectionName` of the configuration
   whose pump it imports. For example, a test using
   `Paramore.Brighter.AWS.Tests.MessagingGateway.SqsStandard.ConformanceDeferredPump` takes
-  `[Collection("SqsStandard")]`.
+  `[NotInParallel("SqsStandard")]`.
 - Do not "fix" the race by removing the reset from a test or template. The reset is part of the
   spec 0037 harness contract (task 3.2) and a generator test enforces it.
 - Before you accept a new test of this kind, run the full suite for the project more than once.

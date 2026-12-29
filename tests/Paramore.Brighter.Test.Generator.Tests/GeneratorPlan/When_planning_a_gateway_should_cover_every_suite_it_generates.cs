@@ -27,7 +27,6 @@ using System.IO;
 using System.Linq;
 using Microsoft.Extensions.Logging.Abstractions;
 using Paramore.Brighter.Test.Generator.Configuration;
-using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.GeneratorPlan;
 
@@ -46,7 +45,7 @@ public class GenerationPlanCoverageTests
     private static TestConfiguration OneGateway() => new()
     {
         Namespace = "Sample.Tests",
-        DestinationFolder = "/sample",
+        DestinationFolder = Path.GetFullPath("/sample"),
         MessagingGateways = new() { ["Sample"] = new MessagingGatewayConfiguration() },
     };
 
@@ -58,28 +57,28 @@ public class GenerationPlanCoverageTests
             .Distinct()
             .ToArray();
 
-    [Fact]
-    public void When_planning_a_gateway_should_cover_every_suite_it_generates()
+    [Test]
+    public async Task When_planning_a_gateway_should_cover_every_suite_it_generates()
     {
         // Arrange
         var configuration = OneGateway();
-        var gatewayRoot = Path.Combine("/sample", "MessagingGateway", "Sample", "Generated");
+        var gatewayRoot = Path.Combine(Path.GetFullPath("/sample"), "MessagingGateway", "Sample", "Generated");
 
         // Act
         var folders = PlannedFolders(configuration);
 
         // Assert
-        Assert.Contains(Path.Combine(gatewayRoot, "Reactor"), folders);
-        Assert.Contains(Path.Combine(gatewayRoot, "Proactor"), folders);
-        Assert.Contains(gatewayRoot, folders);
+        await Assert.That(folders).Contains(Path.Combine(gatewayRoot, "Reactor"));
+        await Assert.That(folders).Contains(Path.Combine(gatewayRoot, "Proactor"));
+        await Assert.That(folders).Contains(gatewayRoot);
     }
 
-    [Fact]
-    public void When_planning_a_gateway_should_plan_the_shared_suites_own_templates()
+    [Test]
+    public async Task When_planning_a_gateway_should_plan_the_shared_suites_own_templates()
     {
         // Arrange
         var configuration = OneGateway();
-        var sharedFolder = Path.Combine("/sample", "MessagingGateway", "Sample", "Generated");
+        var sharedFolder = Path.Combine(Path.GetFullPath("/sample"), "MessagingGateway", "Sample", "Generated");
 
         // Act
         var planned = new Generators.MessagingGatewayGenerator(
@@ -90,7 +89,7 @@ public class GenerationPlanCoverageTests
             .ToArray();
 
         // Assert
-        Assert.NotEmpty(planned);
-        Assert.Contains("RejectionMetadataKeys.cs", planned);
+        await Assert.That(planned).IsNotEmpty();
+        await Assert.That(planned).Contains("RejectionMetadataKeys.cs");
     }
 }

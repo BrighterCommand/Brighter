@@ -4,14 +4,14 @@ using System.Linq;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverExpiryIgnoringStoreTests
 {
-    [Fact]
-    public void When_a_store_ignores_the_only_expired_key_should_move_and_delete_nothing_that_is_not_expired()
+    [Test]
+    public async Task When_a_store_ignores_the_only_expired_key_should_move_and_delete_nothing_that_is_not_expired()
     {
         //Arrange
         var runAt = At(12, 30);
@@ -44,11 +44,9 @@ public class ArchiverExpiryIgnoringStoreTests
         archiver.Archive(TimeSpan.FromMinutes(15), context);
 
         //Assert
-        Assert.Equal(["m1"], archiveProvider.ArchivedMessages.Keys);
-        Assert.Equal(
-            ["a1", "b1", "m2", "m3"],
-            outbox.OutstandingMessages(TimeSpan.Zero, context).Select(message => message.Id.Value).Order(StringComparer.Ordinal));
-        Assert.Equal(4, outbox.EntryCount);
+        await Assert.That(archiveProvider.ArchivedMessages.Keys).IsEquivalentTo(["m1"], CollectionOrdering.Matching);
+        await Assert.That(outbox.OutstandingMessages(TimeSpan.Zero, context).Select(message => message.Id.Value).Order(StringComparer.Ordinal)).IsEquivalentTo(["a1", "b1", "m2", "m3"], CollectionOrdering.Matching);
+        await Assert.That(outbox.EntryCount).IsEqualTo(4);
     }
 
     private static DateTimeOffset At(int hour, int minute) => new(2026, 12, 4, hour, minute, 0, TimeSpan.Zero);

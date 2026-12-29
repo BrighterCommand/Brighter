@@ -30,19 +30,18 @@ using Paramore.Brighter.Extensions.Tests.TestDoubles;
 using Paramore.Brighter.Logging;
 using Paramore.Brighter.ServiceActivator;
 using Paramore.Brighter.ServiceActivator.Extensions.DependencyInjection;
-using Xunit;
 
 namespace Paramore.Brighter.Extensions.Tests;
 
-[Collection(LoggerCaptureCollection.NAME)]
+[NotInParallel]
 public class DispatcherLoggingLifetimeTests : IDisposable
 {
     private readonly ILoggerFactory _originalFactory = ApplicationLogging.LoggerFactory;
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void When_hosts_are_disposed_in_either_order_should_log_to_the_remaining_factory(bool disposeDispatcherFirst)
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task When_hosts_are_disposed_in_either_order_should_log_to_the_remaining_factory(bool disposeDispatcherFirst)
     {
         // Arrange
         var capture = new CapturingLoggerProvider();
@@ -72,9 +71,9 @@ public class DispatcherLoggingLifetimeTests : IDisposable
 
         // Assert
         var remaining = disposeDispatcherFirst ? senderCapture : consumerCapture;
-        Assert.Contains(senderCapture.Entries, entry => entry.Message == "Both hosts active");
-        Assert.Contains(remaining.Entries, entry => entry.Message == "One host active");
-        Assert.Contains(capture.Entries, entry => entry.Message == "Both hosts disposed");
+        await Assert.That(senderCapture.Entries).Contains(entry => entry.Message == "Both hosts active");
+        await Assert.That(remaining.Entries).Contains(entry => entry.Message == "One host active");
+        await Assert.That(capture.Entries).Contains(entry => entry.Message == "Both hosts disposed");
     }
 
     public void Dispose() => ApplicationLogging.LoggerFactory = _originalFactory;

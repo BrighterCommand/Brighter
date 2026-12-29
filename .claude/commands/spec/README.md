@@ -39,16 +39,16 @@ The diagram below is the `feature` flow, the route a spec follows unless its sli
       │                   /spec:approve tasks
       │
       ▼
- Pick a driver, ────────► /spec:implement        (sonnet; one task at a time)
- shift gear as you go     /spec:ralph-implement  (opus + auto mode; unattended loop)
+ Implement, ───────────► /spec:implement [--batch N|phase|all]
+ shift gear as you go     (gated tasks inline on sonnet; unattended tasks via sonnet sub-agents)
       │                        ▲
       │                        └── /spec:gear  shifts the review gear, either way
       ▼
  Pull Request
 ```
 
-**One task list, one gear lever.** There is a single task list — `tasks.md` — and both drivers run
-it. What changes between "attended" and "unattended" is the **review gear**, and the gear is
+**One task list, one gear lever, one driver.** There is a single task list — `tasks.md` — and
+`/spec:implement` runs it ([ADR 0099](../../../docs/adr/0099-one-implementation-driver.md)). What changes between "attended" and "unattended" is the **review gear**, and the gear is
 shiftable at any point in either direction ([ADR 0071](../../../docs/adr/0071-tdd-review-gear.md)):
 
 | Gear | Gate | Meaning |
@@ -61,15 +61,16 @@ Early in a spec, while the design is still moving, run `review-before`. Later, o
 near-identical tasks whose shape has been approved six times, upshift. The moment the work starts
 producing tests you would not have approved, downshift — mid-phase, with nothing unwound.
 
-The two drivers:
+Two choices decide a run of `/spec:implement`:
 
-- **`/spec:implement`** — one task at a time in the main agent on **sonnet**. Honours whatever gear
-  is set.
-- **`/spec:ralph-implement`** — a self-driving unattended loop over the **same** `tasks.md`, on
-  **opus** under **auto mode**, delegating each task to a **sonnet** sub-agent. Always
-  `review-after`; a downshift stops it cleanly.
+- **The gear**, per task: a `review-before` task runs gated, inline in the main agent; a
+  `review-after` task runs unattended, delegated to a fresh **sonnet** sub-agent while the main
+  agent selects, commits and marks. One batch can mix them.
+- **The batch** (`--batch N | phase | all`, default one task): how far this run goes. The checkboxes
+  in `tasks.md` are the progress record, so the next run starts at the first unchecked task.
 
-Neither regenerates a task list, and switching between them costs nothing.
+`/spec:ralph-implement` is retired to a pointer: it was the unattended driver before the gear made
+it redundant. Nothing regenerates a task list.
 
 ## Sub-agents & model policy
 
@@ -96,8 +97,8 @@ and gives the heavy work a focused, single-purpose context.
      sub-agent cannot prompt the user.
    - **`/spec:review`** uses `subagent_type: "general-purpose"` (adversarial reasoning that
      needs no source mutation).
-   - **`/spec:ralph-implement`** uses `subagent_type: "general-purpose"` because its
-     sub-agent genuinely *writes* source files.
+   - **`/spec:implement`**, for a `review-after` task, uses `subagent_type: "general-purpose"`
+     because its sub-agent genuinely *writes* source files.
 3. **The main agent owns all user interaction.** A sub-agent is one-shot — once launched it
    runs to completion and returns; it cannot pause to ask the user anything. So before
    launching, the main agent clarifies any ambiguous or under-specified inputs with the user
@@ -106,11 +107,11 @@ and gives the heavy work a focused, single-purpose context.
    sub-agents never prompt: the `Plan`-based commands (`requirements`, `design`, `tasks`)
    have no `AskUserQuestion` so they *structurally* can't, and the
    `general-purpose` `review` sub-agent is explicitly instructed not to. **Exception:**
-   `/spec:ralph-implement` runs fully **unattended** — neither its main agent nor its
-   sub-agent prompts the user (it has no `AskUserQuestion` at all).
+   an unattended `/spec:implement` run asks only in its setup (Step 0); once it has started,
+   neither its main agent nor its sub-agents prompt the user.
 4. **The sub-agent RETURNS its artifact as text** — it does *not* write the spec file. The
-   one exception is `/spec:ralph-implement`, where the sub-agent must write the test and
-   implementation source files (it still never commits or edits the task list).
+   one exception is `/spec:implement`'s unattended task, where the sub-agent must write the test
+   and implementation source files (it still never commits or edits the task list).
 5. **The main agent validates** the returned output against a checklist, then writes the
    file and does all bookkeeping (approval markers, `.adr-list`, git, next-steps).
 
@@ -122,31 +123,30 @@ and gives the heavy work a focused, single-purpose context.
 | `/spec:design` | Yes — `Plan` (read-only) | **opus** | Architecture / design |
 | `/spec:tasks` | Yes — `Plan` (read-only) | **opus** | Planning / coverage mapping |
 | `/spec:review` | Yes — `general-purpose` | **opus** | Adversarial reasoning |
-| `/spec:ralph-implement` (orchestrator) | — (the loop itself) | **opus** | Cheap bookkeeping + **required for auto mode** |
-| `/spec:ralph-implement` (per-task sub-agent) | Yes — `general-purpose` (writes source) | **sonnet** | Mechanical TDD implementation, kept off the opus loop context for cost |
-| `/spec:implement` | No | **sonnet** (Step 0 prompts to switch) | Implementation work; runs in the main agent, so set the session model |
+| `/spec:implement`, gated run | No | **sonnet** (Step 0 advises) | Implementation work; runs in the main agent, so set the session model |
+| `/spec:implement`, unattended run (orchestrator) | — (the loop itself) | **opus** | Cheap bookkeeping + **required for auto mode** |
+| `/spec:implement`, unattended task (sub-agent) | Yes — `general-purpose` (writes source) | **sonnet** | Mechanical TDD implementation, kept off the opus loop context for cost |
 | `/spec:new`, `/spec:switch`, `/spec:approve`, `/spec:status`, `/spec:gear` | No | — | Mechanical bookkeeping |
 | `/spec:show-me`, `/spec:write_release_notes` | No | — | Run entirely in the main agent; the former delegates counting to `show_me_facts.cs`, not to a sub-agent |
 
 The planning commands use the `Plan` agent so the "return as text, don't write the file"
 rule is much harder to violate accidentally (it has no `Write`/`Edit`/`NotebookEdit`; the
-prompt still forbids writing via `Bash`). `/spec:ralph-implement` keeps `general-purpose`
-because its sub-agent must write source.
+prompt still forbids writing via `Bash`). `/spec:implement` uses `general-purpose`
+for its unattended tasks because that sub-agent must write source.
 
-`/spec:ralph-implement` runs **two models on purpose**: the orchestrator loop on **opus**
+An unattended `/spec:implement` run uses **two models on purpose**: the orchestrator loop on **opus**
 (required for **auto mode**, and the policy for the unattended path) does only cheap
 bookkeeping — STOP-file check, task selection, marking checkboxes, committing, counting — while
 each task's actual test + implementation is delegated to a **sonnet** sub-agent. That keeps the
 expensive per-task churn on the cheaper model and out of the opus loop's context, lowering cost
 without taking the orchestrator off opus.
 
-`/spec:implement` is deliberately **not** delegated: its per-behavior
-Red → user-approval → Green → Refactor loop is interactive, and the approval gate — armed
-by default — must run in the main agent where it can reach the user. Because there is no sub-agent to
-assign a model to, run the command itself on **sonnet** (the session model) — it is
-implementation work. **Step 0 of `/spec:implement` actively checks the session model and
-prompts you to switch to sonnet if you are on another model** (e.g. opus). This guidance is
-repeated at the top of `implement.md` itself, since that is where the user reads it.
+A **gated** task is deliberately **not** delegated: its Red → user-approval → Green → Refactor
+cycle is interactive, and the approval gate — armed by default — must run in the main agent where
+it can reach the user. For a gated run, use **sonnet** as the session model; for an unattended run,
+**opus** with auto mode. **Step 0 of `/spec:implement` advises from the gear of the first task.**
+This guidance is repeated at the top of `implement.md` itself, since that is where the user reads
+it.
 
 ## Commands
 
@@ -270,8 +270,7 @@ Approve a step on the spec's slip. The step must be on the slip and `/spec:appro
 /spec:approve tasks
 ```
 - Creates `.tasks-approved` marker
-- Allows progression to implementation with either driver (`/spec:implement` or
-  `/spec:ralph-implement`)
+- Allows progression to implementation with `/spec:implement`
 - Freezes the **content** of `tasks.md` against unreviewed change. Checkbox state (`[ ]` →
   `[x]`/`[!]`) is progress bookkeeping and both drivers write it. Rewording, adding, removing or
   reordering tasks after this point needs the owner's approval of that specific amendment, which
@@ -409,20 +408,47 @@ Updates `specs/.current-spec` to the specified spec directory.
 
 ---
 
-### `/spec:implement [task-number] [--review-before|--review-after]`
+### `/spec:implement [task-number] [--batch N|phase|all]`
 
-Begin TDD implementation of approved specification, one task at a time.
+TDD implementation of the approved `tasks.md`. The gear decides, per task, whether the approval gate
+fires; the batch decides how far the run goes ([ADR 0099](../../../docs/adr/0099-one-implementation-driver.md)).
 
 ```bash
-# Implement all tasks
+# The next unchecked task (the default batch is one task)
 /spec:implement
 
-# Implement specific task
+# Start at task 3 (a bare number is always the task number)
 /spec:implement 3
 
-# Shift the gear and start in the same gesture (sugar for /spec:gear)
-/spec:implement --review-after
+# Run N tasks, the rest of the current section, or everything
+/spec:implement --batch 5
+/spec:implement --batch phase
+/spec:implement --batch all
+
+# An unattended run: set the gear with /spec:gear, then run the batch
+/spec:gear review-after --because "the task shape is settled"
+/spec:implement --batch all
 ```
+
+The gear is set only with `/spec:gear`; `/spec:implement` reads it before every task.
+
+**How a task runs depends on its gear:**
+- `review-before` — **gated, inline**: Red → your approval → Green → Refactor, as below.
+- `review-after` — **unattended**: a fresh **sonnet** sub-agent runs the cycle and returns a
+  structured result; the main agent checks for a leftover mutation, makes the two commits and ticks
+  the box. A failed or unrecognised task is marked `- [!]` with the reason, and the run goes on.
+
+**Stops** before any task when: the batch is done, no unchecked task remains, `RALPH_STOP` exists at
+the repository root (`touch RALPH_STOP` from another terminal), or three tasks have failed this run.
+A downshift (`/spec:gear review-before`) is not a stop: the next task is gated and waits at the
+approval question. Long unattended batches can self-pace across context windows with
+`ScheduleWakeup`; Esc cancels a pending wake-up.
+
+**Task shapes.** `tasks.md` is a general list and the labels in use vary, so each task's leading
+label is matched case-insensitively, synonyms as one shape: Behavioural (`TEST + IMPLEMENT`), Test
+only, Implementation only (only when its test exists), Structural, Characterisation, Generated,
+Documentation, Scaffolding, Checkpoint and Project. Anything else is left to a person: a gated task
+asks, an unattended one is marked `- [!]`. The full table is in `implement.md`, Step 3.
 
 **Requirements:**
 - The spec's route must have reached its hand-off: every step before `/spec:implement` is approved. The route resolver decides this from the spec's slip, and prints the unapproved steps when it fails (see *The route model*)
@@ -452,9 +478,10 @@ The implement command follows a rigorous Red-Green-Refactor cycle:
 - In `review-before` (the default): **MUST get explicit user approval before writing
   implementation**. Uses AskUserQuestion; if changes are requested, modifies the test and asks
   again. **No implementation code written without approval**
-- In `review-after`: the pause is skipped — and *only* the pause. RED must still be proved first,
-  and the run says so in one line. It still stops and asks if the test looks wrong, needs a design
-  decision, or duplicates an existing test
+- In `review-after`: the task runs unattended through a sub-agent — the pause is skipped, and
+  *only* the pause. RED must still be proved first, the full suite still runs, and a test that
+  looks wrong, needs a design decision, or duplicates an existing test fails the task (`- [!]`)
+  rather than being guessed at
 
 **🟢 GREEN Phase - Make Test Pass:**
 1. Writes minimum code to make test pass
@@ -475,10 +502,10 @@ The implement command follows a rigorous Red-Green-Refactor cycle:
 5. Runs all tests after each refactoring
 6. Shows refactored code with explanation
 
-**After Each Cycle:**
-- Commits changes with descriptive message
-- Updates tasks.md to check off completed task
-- Asks user: continue to next test or review?
+**After Each Task:**
+- Commits the change, then the checkbox tick, as two commits
+- Goes on to the next task until the batch is done — it does not ask "continue?" within a batch
+- Prints a summary of the run when it stops
 
 **Example Session:**
 ```
@@ -521,7 +548,7 @@ current spec. See [ADR 0071](../../../docs/adr/0071-tdd-review-gear.md).
 # Working state — untracked. Shift with /spec:gear.
 gear: review-after
 scope: Phase 5 — Provider rejection tests
-driver: ralph
+driver: implement
 shifted: 2026-09-13 — Phase 4's six tests were all approved unchanged; the shape is settled
 ```
 
@@ -529,7 +556,7 @@ shifted: 2026-09-13 — Phase 4's six tests were all approved unchanged; the sha
 |-------|----------|---------|
 | `gear` | yes | `review-before` \| `review-after` |
 | `scope` | no | A section of `tasks.md` — a heading's text (any depth) or a `tasks N-M` range for flat lists. Absent = spec-wide. |
-| `driver` | no | `implement` \| `ralph` |
+| `driver` | no | `implement` (older files may say `ralph`; read it as `implement`) |
 | `shifted` | yes | Date + one-line reason |
 
 **Resolution** — absent file, unparseable file, unknown value, a task outside `scope:`, or a
@@ -545,7 +572,7 @@ which branch is checked out rather than on what the operator last chose.
 **Why per-spec**: a root-level gear file would survive branch switches and silently disarm the gate
 for unrelated work. Inside the spec directory it cannot reach past the spec that owns it.
 
-**Who honours it**: `/spec:implement` and `/spec:ralph-implement`. A standalone `/tdd:test-first` and
+**Who honours it**: `/spec:implement`. A standalone `/tdd:test-first` and
 `/bugfix:test` are **always gated** — they never read the file, so they cannot inherit a mode they
 did not ask for.
 
@@ -576,90 +603,18 @@ Move the current spec onto another flow, or repair a tampered or invalid slip, b
 
 ---
 
-### `/spec:ralph-implement [count]`
+### `/spec:ralph-implement [count]` (retired)
 
-Unattended TDD implementation from the spec's **approved `tasks.md`** — the same task list
-`/spec:implement` works from — via a **self-driving loop** in the `review-after` gear. Run it on
-**opus** with **auto mode** enabled for a true unattended run.
-
-```bash
-# Ask the run bound up front, then loop unattended
-/spec:ralph-implement
-
-# Shortcut: pre-set the tasks bound to 3 (skips the bound prompt)
-/spec:ralph-implement 3
-```
-
-**No separate task list.** This command reads `tasks.md`, skips tasks already ticked, and honours
-the gear's `scope:` if one is set. Nothing is regenerated; there is no `ralph-tasks.md`.
-
-**Up-front setup (Step 0, the only interactive part):**
-- Advises that the orchestrator should be on **opus** and that **auto mode** should be on
-  (auto mode is a permission mode set in Claude Code settings / `CLAUDE_CODE_ENABLE_AUTO_MODE`,
-  Opus-gated — the command can't toggle it; it advises and proceeds).
-- **Sets the gear** to `review-after`, asking for the reason (and optionally a phase scope) if the
-  spec is not already in that gear, so `/spec:gear` and `/spec:status` tell the truth mid-run.
-- Asks (via `AskUserQuestion`) which **run bound** to use — *unless* a `count` was passed,
-  which sets the tasks bound directly:
-  - **Tasks** — stop after N tasks complete (the `count` argument)
-  - **Turns** — stop after N loop iterations attempted (failures included)
-  - **Budget** — stop after ~N output tokens consumed
-
-**Two models on purpose:** the **opus** orchestrator does only bookkeeping; each task's test +
-implementation is delegated to a **sonnet** sub-agent (cheaper, and kept off the opus loop
-context). The sub-agent never commits, pushes, or edits the task list.
-
-**Task shapes.** `tasks.md` is a general list and the labels in use vary, so the loop matches the
-task's leading label case-insensitively and treats synonyms as one shape:
-
-| Shape | Labels | Commit |
-|-------|--------|--------|
-| Behavioural | `TEST + IMPLEMENT` | `feat:` / `fix:` |
-| Test only | `TEST`, `TEST (RED)` | `test:` |
-| Implementation only | `IMPLEMENT` | `feat:` — **only** when the specifying test already exists; otherwise skipped |
-| Structural | `TIDY FIRST`, `TIDY`, `TIDY-FIRST`, `STRUCTURAL` | `refactor:` |
-| Documentation | `DOC`, `DOCUMENT` | `docs:` |
-| Scaffolding | `SETUP` | `chore:` |
-| Checkpoint | `VERIFY`, `VALIDATION` | bookkeeping tick only |
-| Project | `PROJECT` | bookkeeping tick only for a verification or check; `chore:` for setup; skipped `- [!]` if a check fails or needs a source change |
-
-Anything else it marks `- [!]` and skips rather than improvising. The labels come from the ~750
-tasks currently in `specs/`; an unlisted label is skipped for a human to decide, never mapped to the
-nearest row by guesswork.
-
-**Loop per task:** check `RALPH_STOP` and the gear → select next in-scope `- [ ]` task → delegate
-🔴 Red → 🟢 Green → 🔵 Refactor to a sonnet sub-agent → orchestrator commits the change, then
-commits the checkbox tick → check continuation → repeat. Long runs can self-pace across context
-windows with `ScheduleWakeup`.
-
-**Stop mechanisms:**
-- The chosen **bound** (tasks / turns / budget)
-- `/spec:gear review-before` — **downshift**: the loop finishes the task in flight, then stops
-  cleanly with `DOWNSHIFTED`. Nothing completed is unwound; `/spec:implement` resumes from the next
-  unchecked task under the restored gate. This is the way back into per-test review mid-phase
-- `RALPH_STOP` file at repo root — the unattended kill-switch (`touch RALPH_STOP` from another
-  terminal); halts after the current task
-- **Esc** — cancel a pending self-paced wake-up at the keyboard
-- **Scope exhausted** — the next unchecked task falls outside the gear's `scope:`
-- Automatically stops when all tasks complete
-
-**Error handling:** Failed tasks are marked `- [!]` with an explanation and skipped.
-
-**What it does not drop:** RED is still proved before any production code, the full regression suite
-still runs, each task still produces the two-commit shape, and every test-authoring convention still
-applies. `review-after` removes the human pause and nothing else.
-
-**Requirements:**
-- The spec's route must have reached its hand-off: every step before `/spec:implement` is approved, as the route resolver reports it from the spec's slip (see *The route model*). The loop does not check ADR status
-- Recommended: session on **opus** with **auto mode** enabled
+A pointer. Unattended implementation is `/spec:implement` with the gear at `review-after`: it prints
+`/spec:gear review-after …`, then `/spec:implement --batch N` (with a `count`) or `--batch all`
+(without), and does nothing else ([ADR 0099](../../../docs/adr/0099-one-implementation-driver.md)).
 
 ---
 
-### Running the unattended loop
+### Running unattended
 
 The loop runs **in-session** — no external bash runner. Built-in **auto mode** removes the
-per-action permission prompts and the self-driving loop (optionally self-paced with
-`ScheduleWakeup`) replaces the old `scripts/ralph.sh` overnight runner.
+per-action permission prompts, and `ScheduleWakeup` carries a long batch across context windows.
 
 ```bash
 # 1. The normal spec workflow, through to an APPROVED TASK LIST
@@ -671,26 +626,22 @@ per-action permission prompts and the self-driving loop (optionally self-paced w
 /spec:review tasks
 /spec:approve tasks
 
-# 2. Work the early, uncertain tasks attended — the gate is armed by default
+# 2. Work the early, uncertain tasks gated — the gate is armed by default
 /spec:implement
 
-# 3. Once the task shape is settled, upshift and hand the rest to the loop
+# 3. Once the task shape is settled, upshift and run the rest unattended
 /spec:gear review-after "Phase 5 — Provider rejection tests" \
     --because "Phase 4's six tests were all approved unchanged"
 /model opus
-/spec:ralph-implement         # choose tasks / turns / budget when prompted
+/spec:implement --batch phase
 
 # 4. Take back per-test review at any point, from another terminal
-/spec:gear review-before      # loop stops after the current task; nothing is unwound
-/spec:implement               # resumes from the next unchecked task, gated
+/spec:gear review-before      # the next task is gated; nothing is unwound
 
-# 5. Or stop the loop outright
-touch RALPH_STOP              # unattended kill-switch (halts after current task)
+# 5. Or stop the run outright
+touch RALPH_STOP              # unattended kill-switch (halts before the next task)
 #   …or press Esc to cancel a pending self-paced wake-up
 ```
-
-Optionally drive it with the built-in `/loop` instead, e.g. `/loop /spec:ralph-implement`
-(self-paced) — the same command, repeated by `/loop`.
 
 ---
 
@@ -895,7 +846,7 @@ hand-off: /spec:implement
   `approvals.md`. No command file changes: the resolver validates the slip against its validity rules and every route-following
   command asks it where to go next. A starter command (the way `/spec:new` is for `feature`) creates specs on the new flow.
 - **Route-following commands.** `/spec:requirements`, `/spec:design`, `/spec:tasks`, `/spec:approve`, `/spec:review`,
-  `/spec:implement`, `/spec:ralph-implement` and `/adr:adr` run the resolver first and stop, creating nothing, when the
+  `/spec:implement` and `/adr:adr` run the resolver first and stop, creating nothing, when the
   slip is invalid or tampered or when `.current-spec` is missing, empty or stale (`/adr:adr` instead writes a standalone
   ADR). `/spec:status` and `/spec:switch` report the route; `/spec:route` repairs it.
 
@@ -903,7 +854,7 @@ hand-off: /spec:implement
 
 The route instructions, closing instructions and message templates that the `/spec:*` and `/adr:adr` commands carry are written here once. Each command carries an identical copy, and `spec_text_tests.cs` compares every copy with the canonical block below ([ADR 0089](../../../docs/adr/0089-slips-resolver-and-routing.md), [ADR 0092](../../../docs/adr/0092-routing-fixtures-and-test-scripts.md)). `{state}` in the route instructions is one of `exited {code}`, `no route-report line` or `route-report line does not parse`. `{command}` in a template is the command printing it.
 
-Route instructions, carried by `requirements`, `design`, `tasks`, `approve`, `review`, `implement`, `ralph-implement` and `/adr:adr`:
+Route instructions, carried by `requirements`, `design`, `tasks`, `approve`, `review`, `implement` and `/adr:adr`:
 
 <!-- routing-text:route-instructions:begin -->
 Run `dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/ --current`. If the exit status is not `0`, or standard output has no line beginning `route-report: `, or the JSON after that prefix on the last such line does not parse, stop. Print `{command} could not run the route resolver (.agents/crave/scripts/spec/resolve_route.cs): {state}. This is a tooling fault, not a fault in the spec — re-run after restoring the script.` Create or modify no file. Otherwise hold that JSON object as the route report. If `stop` is not `null`, print `stop.message` and stop, creating or modifying no file.
@@ -1209,11 +1160,11 @@ Here's a complete workflow for adding a new feature:
 # 5. Begin implementation — the approval gate is armed by default
 /spec:implement
 
-# 6. Once a phase's task shape is settled, upshift and let the loop finish it
+# 6. Once a phase's task shape is settled, upshift and run it unattended
 /spec:gear review-after "Phase 5 — Provider rejection tests" \
     --because "Phase 4's six tests were all approved unchanged"
 /model opus
-/spec:ralph-implement 8
+/spec:implement --batch phase
 
 # 7. Downshift the moment the tests stop looking right — nothing is unwound
 /spec:gear review-before --because "the last two tests asserted the wrong thing"

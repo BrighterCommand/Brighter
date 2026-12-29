@@ -28,22 +28,24 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.MSSQL.Tests.Outbox.Text;
 
-[Trait("Category", "MSSQL")]
-[Collection("MSSQLTextOutbox")]
-public class MsSqlExpiredMessagePageTests : IAsyncLifetime
+[Property("Category", "MSSQL")]
+[NotInParallel("MSSQLTextOutbox")]
+public class MsSqlExpiredMessagePageTests
 {
     private readonly MSSQLTextOutboxProvider _outboxProvider = new();
     private readonly RequestContext _context = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => _outboxProvider.CreateStoreAsync();
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _outboxProvider.DeleteStoreAsync([]);
 
-    [Fact]
+    [Test]
     public async Task When_reading_more_expired_messages_than_a_page_should_return_the_oldest()
     {
         //Arrange
@@ -70,8 +72,8 @@ public class MsSqlExpiredMessagePageTests : IAsyncLifetime
             .ToArray();
 
         //Assert
-        Assert.Equal(expected, OldestFirst(page));
-        Assert.Equal(expected, OldestFirst(pageAsync));
+        await Assert.That(OldestFirst(page)).IsEquivalentTo(expected, CollectionOrdering.Matching);
+        await Assert.That(OldestFirst(pageAsync)).IsEquivalentTo(expected, CollectionOrdering.Matching);
     }
 
     private static IEnumerable<Id> OldestFirst(IEnumerable<Message> messages) =>

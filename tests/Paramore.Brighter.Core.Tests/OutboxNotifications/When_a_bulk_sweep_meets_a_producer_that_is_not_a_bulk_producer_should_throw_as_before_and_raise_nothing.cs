@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Transactions;
@@ -6,13 +6,13 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class NonBulkProducerBulkSweepNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_bulk_sweep_meets_a_producer_that_is_not_a_bulk_producer_should_throw_as_before_and_raise_nothing()
     {
         //Arrange
@@ -27,7 +27,7 @@ public class NonBulkProducerBulkSweepNotificationTests
         var outbox = new InMemoryOutbox(timeProvider);
         using var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),
@@ -49,12 +49,12 @@ public class NonBulkProducerBulkSweepNotificationTests
             context);
 
         //Act
-        var exception = await Record.ExceptionAsync(
+        var exception = await TestExceptionRecorder.CaptureAsync(
             () => mediator.ClearOutstandingFromOutboxAsync(2, TimeSpan.Zero, true, context));
         notifications.Dispose();
 
         //Assert
-        Assert.IsType<InvalidOperationException>(exception);
-        Assert.Empty(await subscriber.ReceivedWhenClosedAsync());
+        await Assert.That(exception).IsTypeOf<InvalidOperationException>();
+        await Assert.That(await subscriber.ReceivedWhenClosedAsync()).IsEmpty();
     }
 }

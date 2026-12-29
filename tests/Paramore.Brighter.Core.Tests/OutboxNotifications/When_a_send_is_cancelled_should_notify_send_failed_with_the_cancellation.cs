@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -7,13 +7,13 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class CancelledSendNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_send_is_cancelled_should_raise_no_notification()
     {
         //Arrange
@@ -28,7 +28,7 @@ public class CancelledSendNotificationTests
         var subscriber = new RecordingSubscriber(notifications.LookupBy(orders));
         using var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),
@@ -52,6 +52,6 @@ public class CancelledSendNotificationTests
         notifications.Dispose();
 
         //Assert
-        Assert.Empty(await subscriber.ReceivedWhenClosedAsync());
+        await Assert.That(await subscriber.ReceivedWhenClosedAsync()).IsEmpty();
     }
 }

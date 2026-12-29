@@ -27,7 +27,6 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -36,7 +35,7 @@ public class TripWriteCancellationTests
     private static readonly TimeSpan s_storeTimeout = TimeSpan.FromSeconds(2);
     private readonly RoutingKey _orders = new("orders");
 
-    [Fact]
+    [Test]
     public async Task When_a_trip_write_runs_past_the_store_timeout_should_cancel_the_store_write()
     {
         // Arrange
@@ -52,6 +51,6 @@ public class TripWriteCancellationTests
         await write;
 
         // Assert
-        Assert.Same(store.WriteCancelled, await Task.WhenAny(store.WriteCancelled, Task.Delay(TimeSpan.FromSeconds(10))));
+        await Assert.That(await Task.WhenAny(store.WriteCancelled, Task.Delay(TimeSpan.FromSeconds(10)))).IsSameReferenceAs(store.WriteCancelled);
     }
 }

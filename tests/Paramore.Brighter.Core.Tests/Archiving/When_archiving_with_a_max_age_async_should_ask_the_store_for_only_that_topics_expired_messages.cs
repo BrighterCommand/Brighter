@@ -4,13 +4,12 @@ using System.Threading.Tasks;
 using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverExpiredQueryArgsAsyncTests
 {
-    [Fact]
+    [Test]
     public async Task When_archiving_with_a_max_age_async_should_ask_the_store_for_only_that_topics_expired_messages()
     {
         //Arrange
@@ -35,10 +34,12 @@ public class ArchiverExpiredQueryArgsAsyncTests
 
         //Assert
         var ordersArgs = outbox.OutstandingArgs[1]!;
-        var topic = Assert.Contains("Topic", ordersArgs);
-        Assert.IsType<string>(topic);
-        Assert.Equal("orders", topic);
-        var onlyExpired = Assert.IsType<OutboxMaxAges>(Assert.Contains(OutboxMaxAges.OnlyExpiredArgsKey, ordersArgs));
-        Assert.Equal(new Dictionary<RoutingKey, TimeSpan> { { orders, TimeSpan.FromMinutes(10) } }, onlyExpired.ByTopic);
+        await Assert.That(ordersArgs).ContainsKey("Topic");
+        var topic = ordersArgs["Topic"];
+        await Assert.That(topic).IsTypeOf<string>();
+        await Assert.That(topic).IsEqualTo("orders");
+        await Assert.That(ordersArgs).ContainsKey(OutboxMaxAges.OnlyExpiredArgsKey);
+        var onlyExpired = await Assert.That(ordersArgs[OutboxMaxAges.OnlyExpiredArgsKey]).IsTypeOf<OutboxMaxAges>();
+        await Assert.That(onlyExpired.ByTopic).IsEquivalentTo(new Dictionary<RoutingKey, TimeSpan> { { orders, TimeSpan.FromMinutes(10) } });
     }
 }

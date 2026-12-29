@@ -58,7 +58,7 @@ public class InboxConfiguration
     public string? Category { get; set; }
 
     /// <summary>
-    /// Gets or sets the xUnit collection name to apply to generated test classes.
+    /// Gets or sets the not-in-parallel constraint key to apply to generated test classes.
     /// </summary>
     public string? CollectionName { get; set; }
 

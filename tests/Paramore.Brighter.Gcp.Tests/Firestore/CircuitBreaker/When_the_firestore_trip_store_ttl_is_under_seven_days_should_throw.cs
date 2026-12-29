@@ -26,60 +26,59 @@ using System;
 using Paramore.Brighter.Firestore;
 using Paramore.Brighter.Gcp.Tests.TestDoubles;
 using Paramore.Brighter.Outbox.Firestore;
-using Xunit;
 
 namespace Paramore.Brighter.Gcp.Tests.Firestore.CircuitBreaker;
 
-[Trait("Category", "Firestore")]
+[Property("Category", "Firestore")]
 public class FirestoreTrippedTopicStoreTtlGuardTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void When_the_firestore_trip_store_ttl_is_under_seven_days_should_throw(bool throughConfigurationConstructor)
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task When_the_firestore_trip_store_ttl_is_under_seven_days_should_throw(bool throughConfigurationConstructor)
     {
         // Arrange
         var configuration = ConfigurationWithTtl(TimeSpan.FromDays(7) - TimeSpan.FromSeconds(1));
         var connectionProvider = new CountingFirestoreConnectionProvider();
 
         // Act
-        var thrown = Record.Exception(() => Build(throughConfigurationConstructor, connectionProvider, configuration));
+        var thrown = TestExceptionRecorder.Capture(() => Build(throughConfigurationConstructor, connectionProvider, configuration));
 
         // Assert
-        Assert.IsType<ConfigurationException>(thrown);
-        Assert.Equal(0, connectionProvider.Requests);
+        await Assert.That(thrown).IsTypeOf<ConfigurationException>();
+        await Assert.That(connectionProvider.Requests).IsEqualTo(0);
     }
 
-    [Theory]
-    [InlineData(false, 7)]
-    [InlineData(true, 7)]
-    [InlineData(false, 30)]
-    [InlineData(true, 30)]
-    public void When_the_firestore_trip_store_ttl_is_at_least_seven_days_should_accept_it(bool throughConfigurationConstructor, int days)
+    [Test]
+    [Arguments(false, 7)]
+    [Arguments(true, 7)]
+    [Arguments(false, 30)]
+    [Arguments(true, 30)]
+    public async Task When_the_firestore_trip_store_ttl_is_at_least_seven_days_should_accept_it(bool throughConfigurationConstructor, int days)
     {
         // Arrange
         var configuration = ConfigurationWithTtl(TimeSpan.FromDays(days));
 
         // Act
-        var thrown = Record.Exception(() => Build(throughConfigurationConstructor, new CountingFirestoreConnectionProvider(), configuration));
+        var thrown = TestExceptionRecorder.Capture(() => Build(throughConfigurationConstructor, new CountingFirestoreConnectionProvider(), configuration));
 
         // Assert
-        Assert.Null(thrown);
+        await Assert.That(thrown).IsNull();
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void When_the_firestore_trip_store_has_no_ttl_should_accept_it(bool throughConfigurationConstructor)
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task When_the_firestore_trip_store_has_no_ttl_should_accept_it(bool throughConfigurationConstructor)
     {
         // Arrange
         var configuration = ConfigurationWithTtl(null);
 
         // Act
-        var thrown = Record.Exception(() => Build(throughConfigurationConstructor, new CountingFirestoreConnectionProvider(), configuration));
+        var thrown = TestExceptionRecorder.Capture(() => Build(throughConfigurationConstructor, new CountingFirestoreConnectionProvider(), configuration));
 
         // Assert
-        Assert.Null(thrown);
+        await Assert.That(thrown).IsNull();
     }
 
     private static FirestoreConfiguration ConfigurationWithTtl(TimeSpan? ttl)

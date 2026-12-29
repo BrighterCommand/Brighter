@@ -47,6 +47,18 @@ public class InternalBus(int boundedCapacity = -1) : IAmABus
     /// <param name="timeout">How long to wait for an item; -1 or null is forever; default is null</param>
     public void Enqueue(Message message, TimeSpan? timeout = null)
     {
+        if (!TryEnqueue(message, timeout))
+            throw new InvalidOperationException("Failed to add message to the bus");
+    }
+
+    /// <summary>
+    /// Try to enqueue a message to the bus without throwing when it does not fit
+    /// </summary>
+    /// <param name="message">The message to enqueue</param>
+    /// <param name="timeout">How long to wait for space; -1 or null is forever; default is null</param>
+    /// <returns>True when the message is on the bus, false when the wait for space ran out</returns>
+    public bool TryEnqueue(Message message, TimeSpan? timeout = null)
+    {
         timeout ??= TimeSpan.FromMilliseconds(-1);
         
         ValidateMillisecondsTimeout(timeout.Value);
@@ -57,8 +69,7 @@ public class InternalBus(int boundedCapacity = -1) : IAmABus
             ? new BlockingCollection<Message>(boundedCapacity)
             : new BlockingCollection<Message>());
 
-        if (!blockingCollection.TryAdd(message, Convert.ToInt32(timeout.Value.TotalMilliseconds), CancellationToken.None))
-            throw new InvalidOperationException("Failed to add message to the bus");
+        return blockingCollection.TryAdd(message, Convert.ToInt32(timeout.Value.TotalMilliseconds), CancellationToken.None);
     }
 
     /// <summary>

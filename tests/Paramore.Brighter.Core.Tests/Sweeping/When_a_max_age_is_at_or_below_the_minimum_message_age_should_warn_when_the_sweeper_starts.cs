@@ -32,11 +32,11 @@ using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Core.Tests.Observability.StaleMessages;
 using Paramore.Brighter.Core.Tests.Observability.StaleMessages.TestDoubles;
 using Paramore.Brighter.Outbox.Hosting;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Sweeping;
 
-[Collection(StaleMessageLoggingCollection.Name)]
+[NotInParallel]
+[ClassDataSource<StaleMessageLoggingFixture>(Shared = SharedType.PerTestSession)]
 public class TimedOutboxSweeperShortMaxAgeTests
 {
     private const string SweeperCategory = "Paramore.Brighter.Outbox.Hosting.TimedOutboxSweeper";
@@ -47,7 +47,7 @@ public class TimedOutboxSweeperShortMaxAgeTests
         _logs = fixture.Logs;
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_max_age_is_at_or_below_the_minimum_message_age_should_warn_when_the_sweeper_starts()
     {
         //Arrange
@@ -78,8 +78,8 @@ public class TimedOutboxSweeperShortMaxAgeTests
             .Where(entry => entry.Category == SweeperCategory && entry.LogLevel == LogLevel.Warning)
             .Select(entry => entry.Message)
             .ToArray();
-        Assert.Single(warnings, message => message.Contains("orders"));
-        Assert.Single(warnings, message => message.Contains("payments"));
-        Assert.Equal(2, warnings.Length);
+        await Assert.That(warnings.Where(message => message.Contains("orders"))).HasSingleItem();
+        await Assert.That(warnings.Where(message => message.Contains("payments"))).HasSingleItem();
+        await Assert.That(warnings.Length).IsEqualTo(2);
     }
 }

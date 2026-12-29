@@ -30,7 +30,6 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Serilog.Events;
 using Serilog.Sinks.TestCorrelator;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -39,7 +38,7 @@ public class RepeatedStoreReadTimeoutLoggingTests
     private static readonly TimeSpan s_storeTimeout = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan s_eachCall = TimeSpan.FromSeconds(1.5);
 
-    [Fact]
+    [Test]
     public async Task When_the_store_read_keeps_timing_out_should_log_one_warning_and_the_repeats_at_debug()
     {
         // Arrange
@@ -55,7 +54,7 @@ public class RepeatedStoreReadTimeoutLoggingTests
 
         // Assert
         var events = TestCorrelator.GetLogEventsFromCurrentContext().ToList();
-        Assert.Single(events, e => e.Level == LogEventLevel.Warning && e.RenderMessage().Contains("timeout"));
-        Assert.Equal(2, events.Count(e => e.Level == LogEventLevel.Debug && e.RenderMessage().Contains("timeout")));
+        await Assert.That(events.Where(e => e.Level == LogEventLevel.Warning && e.RenderMessage().Contains("timeout"))).HasSingleItem();
+        await Assert.That(events.Count(e => e.Level == LogEventLevel.Debug && e.RenderMessage().Contains("timeout"))).IsEqualTo(2);
     }
 }

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using Xunit;
 using static Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates.CanonicalTemplateSetup;
 
 namespace Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates;
@@ -24,12 +23,12 @@ public class TwoMessageArmsIdentifyReceivedMessagesByIdTests : IDisposable
     private const string IDENTIFIES_BY_ID = "Header.MessageId";
 
     private const string NACKED_PAIRED_POSITIONALLY =
-        "_messageAssertion.Assert(nackedMessage, redelivered)";
+        "_messageAssertion.AssertAsync(nackedMessage, redelivered)";
     private const string FOLLOWING_PAIRED_POSITIONALLY =
-        "_messageAssertion.Assert(followingMessage, receivedFollowing)";
+        "_messageAssertion.AssertAsync(followingMessage, receivedFollowing)";
 
     private const string SINGLE_MESSAGE_ASSERTION =
-        "_messageAssertion.Assert(message, redelivered)";
+        "_messageAssertion.AssertAsync(message, redelivered)";
 
     private readonly string _testDirectory;
     private readonly ILogger<Generators.MessagingGatewayGenerator> _logger;
@@ -45,9 +44,9 @@ public class TwoMessageArmsIdentifyReceivedMessagesByIdTests : IDisposable
         _logger = factory.CreateLogger<Generators.MessagingGatewayGenerator>();
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_nack_should_identify_received_messages_by_id(string variant)
     {
         // Arrange
@@ -59,16 +58,16 @@ public class TwoMessageArmsIdentifyReceivedMessagesByIdTests : IDisposable
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, NACK_TEMPLATE));
-        Assert.Contains(IDENTIFIES_BY_ID, content);
-        Assert.DoesNotContain(NACKED_PAIRED_POSITIONALLY, content);
-        Assert.DoesNotContain(FOLLOWING_PAIRED_POSITIONALLY, content);
+        await Assert.That(content).Contains(IDENTIFIES_BY_ID);
+        await Assert.That(content).DoesNotContain(NACKED_PAIRED_POSITIONALLY);
+        await Assert.That(content).DoesNotContain(FOLLOWING_PAIRED_POSITIONALLY);
 
-        Assert.Contains(SINGLE_MESSAGE_ASSERTION, content);
+        await Assert.That(content).Contains(SINGLE_MESSAGE_ASSERTION);
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_no_channels_reject_should_identify_received_messages_by_id(string variant)
     {
         // Arrange
@@ -80,8 +79,8 @@ public class TwoMessageArmsIdentifyReceivedMessagesByIdTests : IDisposable
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, NO_CHANNELS_TEMPLATE));
-        Assert.Contains(IDENTIFIES_BY_ID, content);
-        Assert.DoesNotContain(FOLLOWING_PAIRED_POSITIONALLY, content);
+        await Assert.That(content).Contains(IDENTIFIES_BY_ID);
+        await Assert.That(content).DoesNotContain(FOLLOWING_PAIRED_POSITIONALLY);
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────

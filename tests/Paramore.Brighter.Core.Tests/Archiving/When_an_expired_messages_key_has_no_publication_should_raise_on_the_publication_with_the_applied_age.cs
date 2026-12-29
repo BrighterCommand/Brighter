@@ -5,13 +5,12 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Archiving;
 
 public class ArchiverExpiredFallbackNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_an_expired_messages_key_has_no_publication_should_raise_on_the_publication_with_the_applied_age()
     {
         //Arrange
@@ -54,11 +53,9 @@ public class ArchiverExpiredFallbackNotificationTests
         notifications.Dispose();
 
         //Assert
-        Assert.Equal(
-            new OutboxNotification(new Id("m3"), orders, OutboxNotificationKind.Expired, null, runAt),
-            Assert.Single(await placedSubscriber.ReceivedWhenClosedAsync()));
-        Assert.Empty(await auditSubscriber.ReceivedWhenClosedAsync());
-        Assert.Empty(await untypedSubscriber.ReceivedWhenClosedAsync());
-        Assert.Empty(await heldSubscriber.ReceivedWhenClosedAsync());
+        await Assert.That(await Assert.That(await placedSubscriber.ReceivedWhenClosedAsync()).HasSingleItem()).IsEqualTo(new OutboxNotification(new Id("m3"), orders, OutboxNotificationKind.Expired, null, runAt));
+        await Assert.That(await auditSubscriber.ReceivedWhenClosedAsync()).IsEmpty();
+        await Assert.That(await untypedSubscriber.ReceivedWhenClosedAsync()).IsEmpty();
+        await Assert.That(await heldSubscriber.ReceivedWhenClosedAsync()).IsEmpty();
     }
 }

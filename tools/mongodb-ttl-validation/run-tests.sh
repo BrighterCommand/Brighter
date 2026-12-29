@@ -25,6 +25,9 @@ dotnet build src/Paramore.Brighter.MongoDb/Paramore.Brighter.MongoDb.csproj \
 status=0
 printf 'Framework\tSuite\tResult\n' > /results/summary.tsv
 for framework in net10.0 net11.0; do
+    dotnet build "$project" --framework "$framework" --configuration Release \
+        --no-restore -m:1 -nr:false -p:UseSharedCompilation=false \
+        2>&1 | tee "/results/test-build-$framework.log"
     suites=(ttl)
     if [[ "$scope" == full ]]; then
         suites+=(full)
@@ -32,14 +35,14 @@ for framework in net10.0 net11.0; do
     for suite in "${suites[@]}"; do
         result_dir="/results/$framework/$suite"
         mkdir -p "$result_dir"
-        args=(test "$project" --framework "$framework" --configuration Release
-            --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
+        args=(test --project "$project" --framework "$framework" --configuration Release
+            --no-restore --no-build
             --results-directory "$result_dir"
-            --logger "trx;LogFileName=results.trx"
-            --logger "console;verbosity=normal"
-            --blame-hang-timeout 5m --blame-hang-dump-type mini)
+            --report-trx --report-trx-filename results.trx
+            --output Detailed
+            --hangdump --hangdump-timeout 5m --hangdump-type Mini)
         if [[ "$suite" == ttl ]]; then
-            args+=(--filter FullyQualifiedName~MongoDbCollectionTtlIndexTests)
+            args+=(--treenode-filter "/*/*/MongoDbCollectionTtlIndexTests/*")
         fi
         printf '\nRunning %s tests on %s\n' "$suite" "$framework"
         if dotnet "${args[@]}" 2>&1 | tee "$result_dir/test.log"; then

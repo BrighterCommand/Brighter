@@ -15,19 +15,39 @@ dotnet build Brighter.slnx -c Release
 
 ## Running Tests
 
+The tests use TUnit, and `global.json` selects Microsoft.Testing.Platform as the `dotnet test`
+runner. Name the project with `--project` and filter with `--treenode-filter`. VSTest options such as
+`--filter` and `--logger` are rejected.
+
 ```bash
 # Run all tests
-dotnet test
+dotnet test --solution Brighter.slnx
 
 # Run tests for specific project
-dotnet test tests/Paramore.Brighter.Core.Tests/
+dotnet test --project tests/Paramore.Brighter.Core.Tests/
+
+# Run on one target framework
+dotnet test --project tests/Paramore.Brighter.Core.Tests/ -f net10.0
 
 # Run tests with coverage
-dotnet test --collect:"XPlat Code Coverage"
+dotnet test --project tests/Paramore.Brighter.Core.Tests/ --coverage
 
-# Run tests matching pattern
-dotnet test --filter "When_Handling_A_Command"
+# Run one test method, or every method that matches a pattern
+dotnet test --project tests/Paramore.Brighter.Core.Tests/ --treenode-filter "/*/*/*/When_Handling_A_Command*"
+
+# Run one test class
+dotnet test --project tests/Paramore.Brighter.Core.Tests/ --treenode-filter "/*/*/CommandProcessorSendTests/*"
+
+# Filter on properties, such as Category
+dotnet test --project tests/Paramore.Brighter.RMQ.Async.Tests/ --treenode-filter "/*/*/*/*[(Fragile!=CI)&(Requires!=Docker-mTLS)]"
+
+# List the tests a filter selects without running them
+dotnet test --project tests/Paramore.Brighter.Core.Tests/ --treenode-filter "/*/*/CommandProcessorSendTests/*" --list-tests
 ```
+
+The filter's four segments are `/<assembly>/<namespace>/<class>/<method>`. `*` is a wildcard, and
+property conditions go in square brackets after the last segment, each in parentheses when combined
+with `&` or `|`. A filter that matches no tests fails the run with exit code 8.
 
 ## Docker Development Environment
 

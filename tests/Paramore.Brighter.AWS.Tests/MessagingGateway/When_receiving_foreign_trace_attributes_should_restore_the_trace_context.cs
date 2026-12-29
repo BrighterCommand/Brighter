@@ -32,18 +32,17 @@ using System.Threading.Tasks;
 using Amazon.SQS.Model;
 using Paramore.Brighter.AWS.Tests.Helpers;
 using Paramore.Brighter.MessagingGateway.AWSSQS;
-using Xunit;
 
 namespace Paramore.Brighter.AWS.Tests.MessagingGateway;
 
-[Trait("Category", "AWS")]
+[Property("Category", "AWS")]
 public class SqsForeignTraceContextTests
 {
-    [Theory]
-    [InlineData(true, true)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(false, false)]
+    [Test]
+    [Arguments(true, true)]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    [Arguments(false, false)]
     public async Task When_receiving_foreign_trace_attributes_should_restore_the_trace_context(bool rawDelivery, bool foreignFieldsPresent)
     {
         //Arrange
@@ -107,16 +106,16 @@ public class SqsForeignTraceContextTests
             await using var consumer = new SqsMessageConsumerFactory(connection).CreateAsync(subscription);
 
             //Act
-            var message = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(10), timeout.Token));
+            var message = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(10), timeout.Token)).HasSingleItem();
 
             //Assert
-            Assert.Equal(TRACE_PARENT, message.Header.TraceParent?.Value);
-            Assert.Equal(TRACE_STATE, message.Header.TraceState?.Value);
-            Assert.Equal(BAGGAGE, message.Header.Baggage.ToString());
-            Assert.Equal(BODY, message.Body.Value);
-            Assert.Equal("west", message.Header.Bag["order-region"]);
-            Assert.DoesNotContain("legacy-parent", message.Header.Bag.Keys);
-            Assert.False(string.IsNullOrEmpty(Assert.IsType<string>(message.Header.Bag["ReceiptHandle"])));
+            await Assert.That(message.Header.TraceParent?.Value).IsEqualTo(TRACE_PARENT);
+            await Assert.That(message.Header.TraceState?.Value).IsEqualTo(TRACE_STATE);
+            await Assert.That(message.Header.Baggage.ToString()).IsEqualTo(BAGGAGE);
+            await Assert.That(message.Body.Value).IsEqualTo(BODY);
+            await Assert.That(message.Header.Bag["order-region"]).IsEqualTo("west");
+            await Assert.That(message.Header.Bag.Keys).DoesNotContain("legacy-parent");
+            await Assert.That(string.IsNullOrEmpty(await Assert.That(message.Header.Bag["ReceiptHandle"]).IsTypeOf<string>())).IsFalse();
             await consumer.AcknowledgeAsync(message, timeout.Token);
         }
         finally

@@ -171,10 +171,10 @@ credentials.
 Run the full gateway suite on each supported test runtime, for example:
 
 ```sh
-dotnet test tests/Paramore.Brighter.AzureServiceBus.Tests/Paramore.Brighter.AzureServiceBus.Tests.csproj \
-  -c Release -f net10.0 --logger "trx;LogFileName=asb-release-net10.trx"
-dotnet test tests/Paramore.Brighter.AzureServiceBus.Tests/Paramore.Brighter.AzureServiceBus.Tests.csproj \
-  -c Release -f net11.0 --logger "trx;LogFileName=asb-release-net11.trx"
+dotnet test --project tests/Paramore.Brighter.AzureServiceBus.Tests/Paramore.Brighter.AzureServiceBus.Tests.csproj \
+  -c Release -f net10.0 --report-trx --report-trx-filename asb-release-net10.trx
+dotnet test --project tests/Paramore.Brighter.AzureServiceBus.Tests/Paramore.Brighter.AzureServiceBus.Tests.csproj \
+  -c Release -f net11.0 --report-trx --report-trx-filename asb-release-net11.trx
 ```
 
 The emulator used for local validation caps entity TTL at one hour. Existing tests

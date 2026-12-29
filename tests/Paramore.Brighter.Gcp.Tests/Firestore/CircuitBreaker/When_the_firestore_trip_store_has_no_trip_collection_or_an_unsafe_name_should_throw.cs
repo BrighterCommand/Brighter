@@ -31,17 +31,16 @@ using Google.Cloud.Firestore.V1;
 using Paramore.Brighter.Firestore;
 using Paramore.Brighter.Gcp.Tests.TestDoubles;
 using Paramore.Brighter.Outbox.Firestore;
-using Xunit;
 
 namespace Paramore.Brighter.Gcp.Tests.Firestore.CircuitBreaker;
 
-[Trait("Category", "Firestore")]
+[Property("Category", "Firestore")]
 public class FirestoreTrippedTopicStoreCollectionNameTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void When_the_firestore_trip_store_has_no_trip_collection_should_throw(bool throughConfigurationConstructor)
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task When_the_firestore_trip_store_has_no_trip_collection_should_throw(bool throughConfigurationConstructor)
     {
         // Arrange
         var configuration = Configuration.CreateTrippedTopics("trips");
@@ -49,19 +48,19 @@ public class FirestoreTrippedTopicStoreCollectionNameTests
         var connectionProvider = new CountingFirestoreConnectionProvider();
 
         // Act
-        var thrown = Record.Exception(() => Build(throughConfigurationConstructor, connectionProvider, configuration));
+        var thrown = TestExceptionRecorder.Capture(() => Build(throughConfigurationConstructor, connectionProvider, configuration));
 
         // Assert
-        Assert.IsType<ArgumentException>(thrown);
-        Assert.Equal(0, connectionProvider.Requests);
+        await Assert.That(thrown).IsTypeOf<ArgumentException>();
+        await Assert.That(connectionProvider.Requests).IsEqualTo(0);
     }
 
-    [Theory]
-    [InlineData("", false)]
-    [InlineData("", true)]
-    [InlineData(null, false)]
-    [InlineData(null, true)]
-    public void When_the_firestore_trip_store_has_an_unnamed_trip_collection_should_throw(string? name, bool throughConfigurationConstructor)
+    [Test]
+    [Arguments("", false)]
+    [Arguments("", true)]
+    [Arguments(null, false)]
+    [Arguments(null, true)]
+    public async Task When_the_firestore_trip_store_has_an_unnamed_trip_collection_should_throw(string? name, bool throughConfigurationConstructor)
     {
         // Arrange
         var configuration = Configuration.CreateTrippedTopics("trips");
@@ -69,20 +68,20 @@ public class FirestoreTrippedTopicStoreCollectionNameTests
         var connectionProvider = new CountingFirestoreConnectionProvider();
 
         // Act
-        var thrown = Record.Exception(() => Build(throughConfigurationConstructor, connectionProvider, configuration));
+        var thrown = TestExceptionRecorder.Capture(() => Build(throughConfigurationConstructor, connectionProvider, configuration));
 
         // Assert
-        Assert.IsType<ArgumentException>(thrown);
-        Assert.Equal(0, connectionProvider.Requests);
+        await Assert.That(thrown).IsTypeOf<ArgumentException>();
+        await Assert.That(connectionProvider.Requests).IsEqualTo(0);
     }
 
-    [Theory]
-    [InlineData("trips; DROP TABLE x", false)]
-    [InlineData("trips; DROP TABLE x", true)]
-    [InlineData("trips/other", false)]
-    [InlineData("trips/other", true)]
-    [InlineData("1trips", true)]
-    public void When_the_firestore_trip_store_has_an_unsafe_trip_collection_name_should_throw(string name, bool throughConfigurationConstructor)
+    [Test]
+    [Arguments("trips; DROP TABLE x", false)]
+    [Arguments("trips; DROP TABLE x", true)]
+    [Arguments("trips/other", false)]
+    [Arguments("trips/other", true)]
+    [Arguments("1trips", true)]
+    public async Task When_the_firestore_trip_store_has_an_unsafe_trip_collection_name_should_throw(string name, bool throughConfigurationConstructor)
     {
         // Arrange
         var requests = new CountingRequestHandler();
@@ -96,12 +95,12 @@ public class FirestoreTrippedTopicStoreCollectionNameTests
         var connectionProvider = new CountingFirestoreConnectionProvider();
 
         // Act
-        var thrown = Record.Exception(() => Build(throughConfigurationConstructor, connectionProvider, configuration));
+        var thrown = TestExceptionRecorder.Capture(() => Build(throughConfigurationConstructor, connectionProvider, configuration));
 
         // Assert
-        Assert.IsType<ConfigurationException>(thrown);
-        Assert.Equal(0, connectionProvider.Requests);
-        Assert.Equal(0, requests.Requests);
+        await Assert.That(thrown).IsTypeOf<ConfigurationException>();
+        await Assert.That(connectionProvider.Requests).IsEqualTo(0);
+        await Assert.That(requests.Requests).IsEqualTo(0);
     }
 
     private static FirestoreTrippedTopicStore Build(

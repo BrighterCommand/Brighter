@@ -1,4 +1,4 @@
-﻿#region Licence
+#region Licence
 /* The MIT License (MIT)
 Copyright © 2014 Ian Cooper <ian_hammond_cooper@yahoo.co.uk>
 
@@ -19,9 +19,7 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE. */
-
 #endregion
-
 using System;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -30,7 +28,6 @@ using Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
 using Paramore.Brighter.Core.Tests.MessageDispatch.TestDoubles;
 using Paramore.Brighter.Testing;
 using Paramore.Brighter.ServiceActivator;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
 {
@@ -43,11 +40,9 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
         private readonly InternalBus _bus;
         private readonly RoutingKey _routingKey = new("MyTopic");
         private readonly FakeTimeProvider _timeProvider = new();
-
         public MessagePumpUnacceptableMessageTests()
         {
             SpyRequeueCommandProcessor commandProcessor = new();
-
             _bus = new InternalBus();
             
             _channel = new Channel(new (Channel), _routingKey, _drain.Observe(new InMemoryMessageConsumer(_routingKey, _bus, _timeProvider, ackTimeout: TimeSpan.FromMilliseconds(1000))));
@@ -56,37 +51,26 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Reactor
                 new SimpleMessageMapperFactory(_ => new MyEventMessageMapper()),
                 null);
             messageMapperRegistry.Register<MyEvent, MyEventMessageMapper>();
-            
-            _messagePump = new ServiceActivator.Reactor(commandProcessor, (message) => typeof(MyEvent),
-                messageMapperRegistry, null, new InMemoryRequestContextFactory(), _channel)
+            _messagePump = new ServiceActivator.Reactor(commandProcessor, (message) => typeof(MyEvent), messageMapperRegistry, null, new InMemoryRequestContextFactory(), _channel)
             {
                 Channel = _channel, TimeOut = TimeSpan.FromMilliseconds(5000), EmptyChannelDelay = TimeSpan.FromMilliseconds(10), RequeueCount = 3
             };
-
             var myMessage = JsonSerializer.Serialize(new MyEvent());
-            var unacceptableMessage = new Message(
-                new MessageHeader(Guid.NewGuid().ToString(), _routingKey, MessageType.MT_UNACCEPTABLE), 
-                new MessageBody(myMessage)
-            );
-
+            var unacceptableMessage = new Message(new MessageHeader(Guid.NewGuid().ToString(), _routingKey, MessageType.MT_UNACCEPTABLE), new MessageBody(myMessage));
             _channel.Enqueue(unacceptableMessage);
-            
         }
 
-        [Fact]
+        [Test]
         public async Task When_An_Unacceptable_Message_Is_Recieved()
         {
-            var task = Task.Factory.StartNew(() => _messagePump.Run(), TaskCreationOptions.LongRunning);
+            var task = Task.Factory.StartNew(() => _messagePump.Run(), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             await _drain.WhenDrainedAsync(_routingKey, task);
             
             _timeProvider.Advance(TimeSpan.FromSeconds(2)); //This will trigger requeue of not acked/rejected messages
-
             var quitMessage = MessageFactory.CreateQuitMessage(_routingKey);
             _channel.Enqueue(quitMessage);
-
             await Task.WhenAll(new[] { task });
-
-            Assert.Empty(_bus.Stream(_routingKey));
+            await Assert.That(_bus.Stream(_routingKey)).IsEmpty();
         }
     }
 }

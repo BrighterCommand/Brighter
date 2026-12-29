@@ -33,7 +33,6 @@ using Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Observability;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CommandProcessors.Clear;
 
@@ -77,7 +76,7 @@ public class CommandProcessorBulkClearTypedPublicationAsyncTests
         );
     }
 
-    [Fact]
+    [Test]
     public async Task When_bulk_clearing_a_message_for_a_typed_publication_should_send_it()
     {
         var context = new RequestContext();
@@ -90,7 +89,7 @@ public class CommandProcessorBulkClearTypedPublicationAsyncTests
             requestContext: context);
 
         var sent = _internalBus.Stream(_routingKey).ToArray();
-        Assert.Single(sent);
-        Assert.Equal(_message.Id, sent[0].Id);
+        await Assert.That(sent).HasSingleItem();
+        await Assert.That(sent[0].Id).IsEqualTo(_message.Id);
     }
 }

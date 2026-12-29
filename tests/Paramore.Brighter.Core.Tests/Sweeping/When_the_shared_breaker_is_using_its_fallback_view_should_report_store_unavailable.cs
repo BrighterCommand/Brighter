@@ -34,7 +34,7 @@ using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Paramore.Brighter.Observability;
 using Paramore.Brighter.Outbox.Hosting;
 using Paramore.Brighter.Outbox.Hosting.HealthChecks;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Sweeping;
 
@@ -42,7 +42,7 @@ public class SharedBreakerIsUsingItsFallbackViewTests
 {
     private static readonly TimeSpan s_storeTimeout = TimeSpan.FromSeconds(2);
 
-    [Fact]
+    [Test]
     public async Task When_the_shared_breaker_is_using_its_fallback_view_should_report_store_unavailable()
     {
         //Arrange
@@ -55,15 +55,15 @@ public class SharedBreakerIsUsingItsFallbackViewTests
         var result = await check.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
 
         //Assert
-        Assert.Equal(HealthStatus.Degraded, result.Status);
-        Assert.Equal(RemedyCheckConvention.Name(RemedyKind.Investigate), result.Data[RemedyCheckConvention.RemedyKindKey]);
-        Assert.Equal(new[] { "tripped_topics_store_unavailable" }, Assert.IsType<string[]>(result.Data[RemedyCheckConvention.ConditionsKey]));
-        var unavailable = Assert.IsAssignableFrom<IDictionary<string, object>>(result.Data["tripped_topics_store_unavailable"]);
-        Assert.Equal("InvalidOperationException", unavailable["exception_type"]);
-        Assert.Equal("The tripped topics could not be read from or written to the shared store (InvalidOperationException); this instance is using its own view.", result.Description);
+        await Assert.That(result.Status).IsEqualTo(HealthStatus.Degraded);
+        await Assert.That(result.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
+        await Assert.That(await Assert.That(result.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>()).IsEquivalentTo(new[] { "tripped_topics_store_unavailable" }, CollectionOrdering.Matching);
+        var unavailable = (IDictionary<string, object>)(await Assert.That(result.Data["tripped_topics_store_unavailable"]).IsAssignableTo<IDictionary<string, object>>())!;
+        await Assert.That(unavailable["exception_type"]).IsEqualTo("InvalidOperationException");
+        await Assert.That(result.Description).IsEqualTo("The tripped topics could not be read from or written to the shared store (InvalidOperationException); this instance is using its own view.");
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_shared_store_times_out_should_report_store_unavailable_with_timeout()
     {
         //Arrange
@@ -79,12 +79,12 @@ public class SharedBreakerIsUsingItsFallbackViewTests
         var result = await check.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
 
         //Assert
-        Assert.Equal(HealthStatus.Degraded, result.Status);
-        var unavailable = Assert.IsAssignableFrom<IDictionary<string, object>>(result.Data["tripped_topics_store_unavailable"]);
-        Assert.Equal("timeout", unavailable["exception_type"]);
+        await Assert.That(result.Status).IsEqualTo(HealthStatus.Degraded);
+        var unavailable = (IDictionary<string, object>)(await Assert.That(result.Data["tripped_topics_store_unavailable"]).IsAssignableTo<IDictionary<string, object>>())!;
+        await Assert.That(unavailable["exception_type"]).IsEqualTo("timeout");
     }
 
-    [Fact]
+    [Test]
     public async Task When_sweeps_have_failed_and_the_store_is_unavailable_should_report_failures_then_trips_then_store_unavailable()
     {
         //Arrange
@@ -104,13 +104,13 @@ public class SharedBreakerIsUsingItsFallbackViewTests
         var result = await check.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
 
         //Assert
-        Assert.Equal(HealthStatus.Degraded, result.Status);
-        Assert.Equal(new[] { "consecutive_failed_sweeps", "tripped_topics", "tripped_topics_store_unavailable" }, Assert.IsType<string[]>(result.Data[RemedyCheckConvention.ConditionsKey]));
-        var unavailable = Assert.IsAssignableFrom<IDictionary<string, object>>(result.Data["tripped_topics_store_unavailable"]);
-        Assert.Equal("InvalidOperationException", unavailable["exception_type"]);
+        await Assert.That(result.Status).IsEqualTo(HealthStatus.Degraded);
+        await Assert.That(await Assert.That(result.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>()).IsEquivalentTo(new[] { "consecutive_failed_sweeps", "tripped_topics", "tripped_topics_store_unavailable" }, CollectionOrdering.Matching);
+        var unavailable = (IDictionary<string, object>)(await Assert.That(result.Data["tripped_topics_store_unavailable"]).IsAssignableTo<IDictionary<string, object>>())!;
+        await Assert.That(unavailable["exception_type"]).IsEqualTo("InvalidOperationException");
     }
 
-    [Fact]
+    [Test]
     public async Task When_an_instance_started_during_an_outage_should_report_store_unavailable()
     {
         //Arrange
@@ -125,9 +125,9 @@ public class SharedBreakerIsUsingItsFallbackViewTests
         var result = await check.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
 
         //Assert
-        Assert.False(state.Read().IsActive);
-        Assert.Equal(HealthStatus.Degraded, result.Status);
-        Assert.Equal(new[] { "tripped_topics_store_unavailable" }, Assert.IsType<string[]>(result.Data[RemedyCheckConvention.ConditionsKey]));
+        await Assert.That(state.Read().IsActive).IsFalse();
+        await Assert.That(result.Status).IsEqualTo(HealthStatus.Degraded);
+        await Assert.That(await Assert.That(result.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>()).IsEquivalentTo(new[] { "tripped_topics_store_unavailable" }, CollectionOrdering.Matching);
     }
 
     private static OutboxSweeperState RunningState()

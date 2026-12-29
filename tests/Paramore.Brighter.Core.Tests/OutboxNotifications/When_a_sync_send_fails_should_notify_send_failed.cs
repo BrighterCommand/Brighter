@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Transactions;
@@ -7,13 +7,13 @@ using Paramore.Brighter.Core.Tests.CommandProcessors.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class SyncSendFailureNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_sync_send_fails_should_notify_send_failed()
     {
         //Arrange
@@ -29,7 +29,7 @@ public class SyncSendFailureNotificationTests
         var subscriber = new RecordingSubscriber(notifications.LookupBy(orders));
         using var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),
@@ -49,11 +49,11 @@ public class SyncSendFailureNotificationTests
         notifications.Dispose();
 
         //Assert
-        var notification = Assert.Single(await subscriber.ReceivedWhenClosedAsync());
-        Assert.Equal(new Id("m1"), notification.MessageId);
-        Assert.Equal(orders, notification.Topic);
-        Assert.Equal(OutboxNotificationKind.SendFailed, notification.Kind);
-        Assert.NotNull(notification.Exception);
-        Assert.Equal(timeProvider.GetUtcNow(), notification.OccurredAt);
+        var notification = await Assert.That(await subscriber.ReceivedWhenClosedAsync()).HasSingleItem();
+        await Assert.That(notification.MessageId).IsEqualTo(new Id("m1"));
+        await Assert.That(notification.Topic).IsEqualTo(orders);
+        await Assert.That(notification.Kind).IsEqualTo(OutboxNotificationKind.SendFailed);
+        await Assert.That(notification.Exception).IsNotNull();
+        await Assert.That(notification.OccurredAt).IsEqualTo(timeProvider.GetUtcNow());
     }
 }

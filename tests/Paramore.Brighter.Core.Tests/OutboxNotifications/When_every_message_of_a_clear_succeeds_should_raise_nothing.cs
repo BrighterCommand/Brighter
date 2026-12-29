@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Transactions;
@@ -6,13 +6,13 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class SucceedingClearNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_every_message_of_a_clear_succeeds_should_raise_nothing()
     {
         //Arrange
@@ -28,7 +28,7 @@ public class SucceedingClearNotificationTests
         var outbox = new InMemoryOutbox(timeProvider);
         using var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),
@@ -52,7 +52,7 @@ public class SucceedingClearNotificationTests
         notifications.Dispose();
 
         //Assert
-        Assert.Equal(2, producer.SendCount);
-        Assert.Empty(await subscriber.ReceivedWhenClosedAsync());
+        await Assert.That(producer.SendCount).IsEqualTo(2);
+        await Assert.That(await subscriber.ReceivedWhenClosedAsync()).IsEmpty();
     }
 }

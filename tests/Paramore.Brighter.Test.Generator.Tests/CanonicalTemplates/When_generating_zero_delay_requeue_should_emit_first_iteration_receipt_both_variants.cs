@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using Xunit;
 using static Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates.CanonicalTemplateSetup;
 using static Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates.GeneratedPollLoops;
 
@@ -40,9 +39,9 @@ public class WhenGeneratingZeroDelayRequeueShouldEmitFirstIterationReceiptBothVa
         _logger = factory.CreateLogger<Generators.MessagingGatewayGenerator>();
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_zero_delay_requeue_file_should_exist_with_correct_name(string variant)
     {
         // Arrange
@@ -55,13 +54,12 @@ public class WhenGeneratingZeroDelayRequeueShouldEmitFirstIterationReceiptBothVa
 
         // Assert
         var path = OutputPath(_testDirectory, variant, TEMPLATE_NAME);
-        Assert.True(File.Exists(path),
-            $"{variant} canonical zero-delay-requeue file not found at {path}");
+        await Assert.That(File.Exists(path)).IsTrue().Because($"{variant} canonical zero-delay-requeue file not found at {path}");
     }
 
-    [Theory]
-    [InlineData(REACTOR, "Requeue(")]
-    [InlineData(PROACTOR, "RequeueAsync(")]
+    [Test]
+    [Arguments(REACTOR, "Requeue(")]
+    [Arguments(PROACTOR, "RequeueAsync(")]
     public async Task When_generating_zero_delay_requeue_should_call_requeue_with_timespanzero(
         string variant, string requeueCall)
     {
@@ -75,13 +73,13 @@ public class WhenGeneratingZeroDelayRequeueShouldEmitFirstIterationReceiptBothVa
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
-        Assert.Contains("TimeSpan.Zero", content);
-        Assert.Contains(requeueCall, content);
+        await Assert.That(content).Contains("TimeSpan.Zero");
+        await Assert.That(content).Contains(requeueCall);
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_zero_delay_requeue_should_assert_requeue_returns_true(string variant)
     {
         // Arrange
@@ -94,12 +92,12 @@ public class WhenGeneratingZeroDelayRequeueShouldEmitFirstIterationReceiptBothVa
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
-        Assert.Contains("Assert.True(", content);
+        await Assert.That(content).Contains("Assert.That(");
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_zero_delay_requeue_should_use_bounded_retry_loop(string variant)
     {
         // Arrange
@@ -113,13 +111,14 @@ public class WhenGeneratingZeroDelayRequeueShouldEmitFirstIterationReceiptBothVa
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
         var pollLoops = GeneratedPollLoops.In(content);
-        Assert.NotEmpty(pollLoops);
-        Assert.All(pollLoops, loop => Assert.Equal(ChannelArrival, loop));
+        await Assert.That(pollLoops).IsNotEmpty();
+        foreach (var loop in pollLoops)
+            await Assert.That(loop).IsEqualTo(ChannelArrival);
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_generating_zero_delay_requeue_should_assert_elapsed_under_five_seconds(string variant)
     {
         // Arrange
@@ -132,12 +131,12 @@ public class WhenGeneratingZeroDelayRequeueShouldEmitFirstIterationReceiptBothVa
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
-        Assert.Contains("TimeSpan.FromSeconds(5)", content);
+        await Assert.That(content).Contains("TimeSpan.FromSeconds(5)");
     }
 
-    [Theory]
-    [InlineData(REACTOR, REACTOR_ZERO_DELAY_REQUEUE_CALL)]
-    [InlineData(PROACTOR, PROACTOR_ZERO_DELAY_REQUEUE_CALL)]
+    [Test]
+    [Arguments(REACTOR, REACTOR_ZERO_DELAY_REQUEUE_CALL)]
+    [Arguments(PROACTOR, PROACTOR_ZERO_DELAY_REQUEUE_CALL)]
     public async Task When_generating_zero_delay_requeue_should_start_the_stopwatch_after_requeue_returns(
         string variant, string zeroDelayRequeueCall)
     {
@@ -154,15 +153,14 @@ public class WhenGeneratingZeroDelayRequeueShouldEmitFirstIterationReceiptBothVa
         var requeueIndex = content.IndexOf(zeroDelayRequeueCall, StringComparison.Ordinal);
         var stopwatchIndex = content.IndexOf(STOPWATCH_START, StringComparison.Ordinal);
 
-        Assert.True(requeueIndex >= 0, $"Expected the generated {variant} file to call {zeroDelayRequeueCall}");
-        Assert.True(stopwatchIndex >= 0, $"Expected the generated {variant} file to start a {STOPWATCH_START}");
-        Assert.True(requeueIndex < stopwatchIndex,
-            $"Expected {STOPWATCH_START} to appear AFTER {zeroDelayRequeueCall}, so the requeue "
+        await Assert.That(requeueIndex >= 0).IsTrue().Because($"Expected the generated {variant} file to call {zeroDelayRequeueCall}");
+        await Assert.That(stopwatchIndex >= 0).IsTrue().Because($"Expected the generated {variant} file to start a {STOPWATCH_START}");
+        await Assert.That(requeueIndex < stopwatchIndex).IsTrue().Because($"Expected {STOPWATCH_START} to appear AFTER {zeroDelayRequeueCall}, so the requeue "
             + $"call's own duration is excluded from the elapsed window; found the stopwatch at {stopwatchIndex} "
             + $"and the requeue at {requeueIndex}.");
     }
 
-    [Fact]
+    [Test]
     public async Task When_generating_zero_delay_requeue_reactor_should_not_have_negative_arm_before_loop()
     {
         // Arrange
@@ -175,12 +173,12 @@ public class WhenGeneratingZeroDelayRequeueShouldEmitFirstIterationReceiptBothVa
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, REACTOR, TEMPLATE_NAME));
-        Assert.DoesNotContain("Assert.Equal(MessageType.MT_NONE", content);
+        await Assert.That(content).DoesNotContain("IsEqualTo(MessageType.MT_NONE");
     }
 
-    [Theory]
-    [InlineData(REACTOR)]
-    [InlineData(PROACTOR)]
+    [Test]
+    [Arguments(REACTOR)]
+    [Arguments(PROACTOR)]
     public async Task When_ledger_is_pass_should_emit_fact_without_skip(string variant)
     {
         // Arrange
@@ -193,11 +191,11 @@ public class WhenGeneratingZeroDelayRequeueShouldEmitFirstIterationReceiptBothVa
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, variant, TEMPLATE_NAME));
-        Assert.Contains("[Fact]", content);
-        Assert.DoesNotContain("Skip =", content);
+        await Assert.That(content).Contains("[Test]");
+        await Assert.That(content).DoesNotContain("[Skip(");
     }
 
-    [Fact]
+    [Test]
     public async Task When_ledger_is_deferred_reactor_should_emit_skip_on_fact()
     {
         // Arrange
@@ -214,7 +212,7 @@ public class WhenGeneratingZeroDelayRequeueShouldEmitFirstIterationReceiptBothVa
 
         // Assert
         var content = await File.ReadAllTextAsync(OutputPath(_testDirectory, REACTOR, TEMPLATE_NAME));
-        Assert.Contains("Skip = \"Deferred: #9876", content);
+        await Assert.That(content).Contains("Skip(\"Deferred: #9876");
     }
 
     public void Dispose()

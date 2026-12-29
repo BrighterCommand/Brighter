@@ -26,15 +26,14 @@ using System;
 using System.Threading.Tasks;
 using Paramore.Brighter.MessagingGateway.RMQ.Async;
 using Paramore.Brighter.RMQ.Async.Tests.MessagingGateway.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.RMQ.Async.Tests.MessagingGateway;
 
-[Trait("Category", "RMQ")]
-[Collection("RMQ")]
+[Property("Category", "RMQ")]
+[NotInParallel("RMQ")]
 public class GatewayResetIsolationTests
 {
-    [Fact]
+    [Test]
     public async Task When_resetting_a_gateway_should_preserve_other_channels()
     {
         // Arrange
@@ -52,9 +51,9 @@ public class GatewayResetIsolationTests
         await first.ResetAsync();
 
         // Assert
-        Assert.True(second.IsOpen);
-        Assert.False(first.IsOpen);
+        await Assert.That(second.IsOpen).IsTrue();
+        await Assert.That(first.IsOpen).IsFalse();
         await first.OpenAsync();
-        Assert.True(first.IsOpen);
+        await Assert.That(first.IsOpen).IsTrue();
     }
 }

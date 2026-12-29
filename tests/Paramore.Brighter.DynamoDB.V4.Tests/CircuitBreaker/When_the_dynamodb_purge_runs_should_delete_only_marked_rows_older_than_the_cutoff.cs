@@ -30,20 +30,21 @@ using Amazon.DynamoDBv2;
 using Amazon.DynamoDBv2.Model;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.DynamoDB.V4.Tests.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.DynamoDB.V4.Tests.CircuitBreaker;
 
-[Trait("Category", "DynamoDB")]
-public class DynamoDbPurgeWithNoTtlTests : IAsyncLifetime
+[Property("Category", "DynamoDB")]
+public class DynamoDbPurgeWithNoTtlTests
 {
     private readonly DynamoDbTrippedTopicStoreProvider _provider = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_the_dynamodb_purge_runs_should_delete_only_marked_rows_older_than_the_cutoff()
     {
         // Arrange
@@ -59,14 +60,14 @@ public class DynamoDbPurgeWithNoTtlTests : IAsyncLifetime
             new TopicTrip(new RoutingKey("old-2"), oldStamp),
             new TopicTrip(new RoutingKey("old-3"), oldStamp)
         ]);
-        Assert.Equal(3, (await store.EndExpiredAsync(new TripWindow(twoDaysBack, tripLength))).Count);
+        await Assert.That((await store.EndExpiredAsync(new TripWindow(twoDaysBack, tripLength))).Count).IsEqualTo(3);
 
         await store.WriteAsync(
         [
             new TopicTrip(new RoutingKey("unmarked"), now),
             new TopicTrip(new RoutingKey("recently-ended"), now.AddHours(-1))
         ]);
-        Assert.Single(await store.EndExpiredAsync(new TripWindow(now, tripLength)));
+        await Assert.That(await store.EndExpiredAsync(new TripWindow(now, tripLength))).HasSingleItem();
 
         var reviver = await _provider.CreateStoreAsync();
         var revivingClient = new RevivesTheRowBeforeItsDeleteDynamoDbClient(
@@ -78,13 +79,13 @@ public class DynamoDbPurgeWithNoTtlTests : IAsyncLifetime
 
         // Assert
         var remaining = await ReadTopicsAsync();
-        Assert.NotNull(revivingClient.RevivedTopic);
-        Assert.Contains(revivingClient.RevivedTopic, remaining);
-        Assert.Null(await _provider.ReadEndedAtAsync(revivingClient.RevivedTopic!));
-        Assert.Contains("unmarked", remaining);
-        Assert.Contains("recently-ended", remaining);
-        Assert.Equal(1, new[] { "old-1", "old-2", "old-3" }.Count(topic => remaining.Contains(topic)));
-        Assert.Equal(3, remaining.Count);
+        await Assert.That(revivingClient.RevivedTopic).IsNotNull();
+        await Assert.That(remaining).Contains(revivingClient.RevivedTopic);
+        await Assert.That(await _provider.ReadEndedAtAsync(revivingClient.RevivedTopic!)).IsNull();
+        await Assert.That(remaining).Contains("unmarked");
+        await Assert.That(remaining).Contains("recently-ended");
+        await Assert.That(new[] { "old-1", "old-2", "old-3" }.Count(topic => remaining.Contains(topic))).IsEqualTo(1);
+        await Assert.That(remaining.Count).IsEqualTo(3);
     }
 
     // The purge an operator runs when the trip table has no TTL: delete every row marked ended before the cutoff.

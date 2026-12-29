@@ -5,13 +5,12 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxMaxAge;
 
 public class TypedPublicationsMaxAgeTests
 {
-    [Fact]
+    [Test]
     public async Task When_typed_publications_on_a_topic_have_different_max_ages_should_apply_the_smallest_to_both()
     {
         //Arrange
@@ -48,7 +47,7 @@ public class TypedPublicationsMaxAgeTests
         await mediator.ClearOutstandingFromOutboxAsync(10, TimeSpan.Zero, useBulk: false, context);
 
         //Assert
-        Assert.Empty(bus.Stream(orders));
+        await Assert.That(bus.Stream(orders)).IsEmpty();
     }
 
     private static Message NewMessage(string id, RoutingKey topic, CloudEventsType type, DateTimeOffset timeStamp) =>

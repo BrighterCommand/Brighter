@@ -24,12 +24,11 @@ THE SOFTWARE. */
 #nullable enable
 using System;
 using System.Threading.Tasks;
-using Xunit;
 
 namespace Paramore.Brighter.Gcp.Tests.Outbox.Firestore;
 
-[Trait("Category", "Firestore")]
-[Collection("FirestoreOutbox")]
+[Property("Category", "Firestore")]
+[NotInParallel("FirestoreOutbox")]
 public class OutstandingCountSharedCollectionTests : IDisposable
 {
     private readonly FirestoreOutboxProvider _firstProvider = new();
@@ -41,7 +40,7 @@ public class OutstandingCountSharedCollectionTests : IDisposable
         _secondProvider.DeleteOutstandingCountStore();
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_second_provider_counts_outstanding_messages_should_see_the_first_providers_messages()
     {
         //Arrange
@@ -55,7 +54,7 @@ public class OutstandingCountSharedCollectionTests : IDisposable
             .GetOutstandingMessageCountAsync(TimeSpan.FromMinutes(1), new RequestContext(), 100, null);
 
         //Assert
-        Assert.Equal(1, count);
+        await Assert.That(count).IsEqualTo(1);
     }
 
     public void Dispose()

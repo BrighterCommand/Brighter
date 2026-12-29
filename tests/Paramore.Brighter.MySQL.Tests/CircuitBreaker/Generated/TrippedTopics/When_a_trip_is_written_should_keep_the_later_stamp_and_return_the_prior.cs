@@ -30,24 +30,25 @@ THE SOFTWARE. */
 using System;
 using System.Threading.Tasks;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.MySQL.Tests.CircuitBreaker.TrippedTopics;
 
-[Trait("Category", "MySQL")]
-[Collection("MySqlTrippedTopicStore")]
-public class TrippedTopicStoreKeepsLaterStampTests : IAsyncLifetime
+[Property("Category", "MySQL")]
+[NotInParallel("MySqlTrippedTopicStore")]
+public class TrippedTopicStoreKeepsLaterStampTests
 {
     private static readonly DateTimeOffset s_firstStamp = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
 
     private readonly Paramore.Brighter.MySQL.Tests.CircuitBreaker.MySqlTrippedTopicStoreProvider _provider = new();
     private IAmATrippedTopicStore? _store;
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync() => _store = await _provider.CreateStoreAsync();
 
+    [After(HookType.Test)]
     public async Task DisposeAsync() => await _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_a_trip_is_written_should_keep_the_later_stamp_and_return_the_prior()
     {
         // Arrange
@@ -57,23 +58,23 @@ public class TrippedTopicStoreKeepsLaterStampTests : IAsyncLifetime
         var earlierStamp = firstStamp.AddSeconds(-10);
 
         // Act
-        var first = Assert.Single(await _store!.WriteAsync([new TopicTrip(topic, firstStamp)]));
-        var later = Assert.Single(await _store.WriteAsync([new TopicTrip(topic, laterStamp)]));
-        var earlier = Assert.Single(await _store.WriteAsync([new TopicTrip(topic, earlierStamp)]));
+        var first = await Assert.That(await _store!.WriteAsync([new TopicTrip(topic, firstStamp)])).HasSingleItem();
+        var later = await Assert.That(await _store.WriteAsync([new TopicTrip(topic, laterStamp)])).HasSingleItem();
+        var earlier = await Assert.That(await _store.WriteAsync([new TopicTrip(topic, earlierStamp)])).HasSingleItem();
         var live = await _store.ReadLiveAsync(new TripWindow(laterStamp.AddSeconds(1), TimeSpan.FromHours(1)));
 
         // Assert
-        Assert.Null(first.PriorTripTime);
-        Assert.Equal(firstStamp, first.StoredTripTime);
-        Assert.False(first.LeftEnded);
+        await Assert.That(first.PriorTripTime).IsNull();
+        await Assert.That(first.StoredTripTime).IsEqualTo(firstStamp);
+        await Assert.That(first.LeftEnded).IsFalse();
 
-        Assert.Equal(firstStamp, later.PriorTripTime);
-        Assert.Equal(laterStamp, later.StoredTripTime);
+        await Assert.That(later.PriorTripTime).IsEqualTo(firstStamp);
+        await Assert.That(later.StoredTripTime).IsEqualTo(laterStamp);
 
-        Assert.Equal(laterStamp, earlier.PriorTripTime);
-        Assert.Equal(laterStamp, earlier.StoredTripTime);
+        await Assert.That(earlier.PriorTripTime).IsEqualTo(laterStamp);
+        await Assert.That(earlier.StoredTripTime).IsEqualTo(laterStamp);
 
-        var liveTrip = Assert.Single(live, trip => trip.Topic == topic);
-        Assert.Equal(laterStamp, liveTrip.TripTime);
+        var liveTrip = await Assert.That(live.Where(trip => trip.Topic == topic)).HasSingleItem();
+        await Assert.That(liveTrip.TripTime).IsEqualTo(laterStamp);
     }
 }
