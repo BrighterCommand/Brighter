@@ -299,7 +299,7 @@ var rows = new[]
             TasksFieldAssertions(
                 repositoryRoot,
                 ZeroIdTarget,
-                total: 3,
+                total: 6,
                 uncheckedCount: 0,
                 byTag: new Dictionary<string, int>
                 {
@@ -307,6 +307,9 @@ var rows = new[]
                     ["STRUCTURAL"] = 0,
                     ["PROJECT"] = 0,
                     ["DOC"] = 0,
+                    ["CHARACTERISE"] = 1,
+                    ["GENERATE + IMPLEMENT"] = 1,
+                    ["GENERATE"] = 1,
                     ["untagged"] = 2,
                 }),
             // FR-16 row 9: a requirements.md with no anchored declaration reports zero, not a
