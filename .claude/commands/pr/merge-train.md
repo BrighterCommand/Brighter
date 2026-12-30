@@ -60,13 +60,23 @@ Read-only. Nothing in this phase leaves the machine.
 ### 1. The base branch and its rules
 
 1. `gh repo view --json nameWithOwner,defaultBranchRef` gives the repository and its base branch.
-2. `gh api repos/<owner>/<repo>/rules/branches/<base>` lists the rules that apply to it. Note:
-   - `merge_queue`: if present, the train runs in **queue mode** (see *Run*);
-   - `required_status_checks`: the checks that must pass, and whether
-     `strict_required_status_checks_policy` makes each PR be up to date before it merges;
-   - `pull_request`: the required approving review count.
-   If the call fails or lists nothing, also try `gh api repos/<owner>/<repo>/branches/<base>/protection`.
-   If neither says, treat the branch as strict, with no queue, and say so in the plan.
+2. **Is there a merge queue?** Ask GraphQL, which sees a queue however it was set up:
+
+   ```
+   gh api graphql -f query='{repository(owner:"<owner>",name:"<repo>"){mergeQueue(branch:"<base>"){url configuration{mergeMethod maximumEntriesToMerge checkResponseTimeout}}}}'
+   ```
+
+   A non-null `mergeQueue` means the train runs in **queue mode** (see *Run*). Its
+   `mergeMethod` is the method the queue merges with; if it differs from § *Merge train*, say so
+   in the plan. Don't rely on the REST rules API for this: a queue turned on in classic branch
+   protection does not appear in `rules/branches/<base>`.
+3. **The required checks and reviews.** `gh api repos/<owner>/<repo>/branches/<base>/protection`
+   gives `required_status_checks` (its `contexts`, and `strict`, which makes each PR be up to date
+   before it merges) and `required_pull_request_reviews` (the approving review count).
+   `gh api repos/<owner>/<repo>/rules/branches/<base>` gives the same from rulesets
+   (`required_status_checks`, with `strict_required_status_checks_policy`, and `pull_request`).
+   Read both; a branch can have either or both. If neither call says (they can need admin
+   access), treat the branch as strict and say so in the plan.
 
 ### 2. Candidates and eligibility
 

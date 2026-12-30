@@ -1,6 +1,6 @@
 {
   "crave": {
-    "commit": "760b8a9f2f463b31a69c0f2fa03f7d29110d8628"
+    "commit": "f6fd17cf1cfeeb1d7abe87d3bd28693b8f49a449"
   },
   "hash": "sha256, text normalised to LF",
   "agents": [
@@ -842,7 +842,7 @@
     ".claude/commands/bugfix/triage.md": "9ad348c12080f0993084ad64e4744b80f5f8080b2a313acf19599ba661b0598a",
     ".claude/commands/bugfix/verify.md": "462d03f16ab59671da44b7445cba895bad12d0d992c50d2e864e39f2c5d615b9",
     ".claude/commands/pr/README.md": "3244e3d1b76e0c09f439f4f40e47448ca400d1ef56f6ef03a4213b0e615d9934",
-    ".claude/commands/pr/merge-train.md": "9081c3006d4dcfad89cd8bec1c26533b031f4e343d1488db5fe48eb775cfdfa2",
+    ".claude/commands/pr/merge-train.md": "1363fe681ef61c1e56c428583dab300b2abff39ecd0d52716b249b8557fde842",
     ".claude/commands/refactor/README.md": "d7ce6858ea4fcdac1c8e7ab437bd432ea310f5c10ceb9f12495a9eb219935c02",
     ".claude/commands/refactor/modules-approve.md": "5eaf54a2bec4a06cc8b2a0d7d7b3ddd68e02c911d80670662599d133f9448309",
     ".claude/commands/refactor/modules-check.md": "57cb8b9cbe7470e341fe285bd6c419fc74036b20b6f32436ea77bfdfbbaf119e",
