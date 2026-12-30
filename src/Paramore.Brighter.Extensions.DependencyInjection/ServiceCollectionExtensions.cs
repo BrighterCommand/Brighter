@@ -29,6 +29,7 @@ using System.Globalization;
 using System.Linq;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -182,6 +183,11 @@ namespace Paramore.Brighter.Extensions.DependencyInjection
             });
 
             services.TryAddSingleton<ApplicationLogging.FactoryRegistration>();
+            // Install the host's logging factory when the host starts, rather than waiting for the
+            // command processor or Dispatcher to be resolved: a hosted service that logs at startup
+            // (the outbox sweeper in a producer-only application) would otherwise log through the
+            // empty default factory and lose those lines (#4752)
+            services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, BrighterLoggingHostedService>());
             services.TryAdd(new ServiceDescriptor(typeof(IAmACommandProcessor), BuildCommandProcessor, ServiceLifetime.Singleton));
 
             var builder = new ServiceCollectionBrighterBuilder(
