@@ -29,6 +29,7 @@ using System.Globalization;
 using System.Linq;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -182,6 +183,7 @@ namespace Paramore.Brighter.Extensions.DependencyInjection
             });
 
             services.TryAddSingleton<ApplicationLogging.FactoryRegistration>();
+            services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, BrighterLoggingHostedService>());
             services.TryAdd(new ServiceDescriptor(typeof(IAmACommandProcessor), BuildCommandProcessor, ServiceLifetime.Singleton));
 
             var builder = new ServiceCollectionBrighterBuilder(
