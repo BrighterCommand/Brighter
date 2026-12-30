@@ -957,22 +957,8 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
 
                 try
                 {
-                    //find any of our stored offsets for the partitions being revoked, taking them
-                    //out of storage so they are not committed again for a partition we may no
-                    //longer own; anything for a partition we keep is put straight back
                     var revokedTopicPartitions = new HashSet<TopicPartition>(revokedPartitions.Select(tpo => tpo.TopicPartition));
-                    var toCommit = new List<TopicPartitionOffset>();
-                    var currentOffsetsInBag = _offsetStorage.Count;
-                    for (int i = 0; i < currentOffsetsInBag; i++)
-                    {
-                        if (!_offsetStorage.TryTake(out var offset))
-                            break;
-
-                        if (revokedTopicPartitions.Contains(offset.TopicPartition))
-                            toCommit.Add(offset);
-                        else
-                            _offsetStorage.Add(offset);
-                    }
+                    var toCommit = TakeStoredOffsetsFor(revokedTopicPartitions);
 
                     var revokedOffsetsToCommit = ReduceToHighestOffsetPerPartition(toCommit);
 
@@ -993,6 +979,24 @@ namespace Paramore.Brighter.MessagingGateway.Kafka
             {
                 Log.ErrorCommittingOffsetsDuringPartitionRevoke(s_logger, error.Message, error.Error.Code, error.Error.Reason, error.Error.IsFatal);
             }
+        }
+
+        private List<TopicPartitionOffset> TakeStoredOffsetsFor(HashSet<TopicPartition> revokedTopicPartitions)
+        {
+            var revoked = new List<TopicPartitionOffset>();
+            var kept = new List<TopicPartitionOffset>();
+            while (_offsetStorage.TryTake(out var offset))
+            {
+                if (revokedTopicPartitions.Contains(offset.TopicPartition))
+                    revoked.Add(offset);
+                else
+                    kept.Add(offset);
+            }
+
+            foreach (var offset in kept)
+                _offsetStorage.Add(offset);
+
+            return revoked;
         }
 
         [Conditional("DEBUG")]
