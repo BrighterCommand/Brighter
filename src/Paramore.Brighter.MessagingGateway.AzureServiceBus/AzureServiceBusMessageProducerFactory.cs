@@ -29,6 +29,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus.AzureServiceBusWrappers;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus.ClientProvider;
+using Paramore.Brighter.Observability;
 
 namespace Paramore.Brighter.MessagingGateway.AzureServiceBus;
 
@@ -41,6 +42,7 @@ public class AzureServiceBusMessageProducerFactory : IAmAMessageProducerFactory
     private readonly IServiceBusClientProvider _clientProvider;
     private readonly IEnumerable<AzureServiceBusPublication> _publications;
     private readonly int _bulkSendBatchSize;
+    private readonly InstrumentationOptions _instrumentationOptions;
 
     /// <summary>
     /// Factory to create a dictionary of Azure Service Bus Producers indexed by topic name
@@ -52,10 +54,27 @@ public class AzureServiceBusMessageProducerFactory : IAmAMessageProducerFactory
         IServiceBusClientProvider clientProvider,
         IEnumerable<AzureServiceBusPublication> publications,
         int bulkSendBatchSize)
+        : this(clientProvider, publications, bulkSendBatchSize, InstrumentationOptions.All)
+    {
+    }
+
+    /// <summary>
+    /// Factory to create a dictionary of Azure Service Bus Producers with the specified instrumentation verbosity
+    /// </summary>
+    /// <param name="clientProvider">The connection to ASB</param>
+    /// <param name="publications">A set of publications - topics on the server - to configure</param>
+    /// <param name="bulkSendBatchSize">The maximum size to chunk messages when dispatching to ASB</param>
+    /// <param name="instrumentationOptions">The verbosity of the producers' telemetry.</param>
+    public AzureServiceBusMessageProducerFactory(
+        IServiceBusClientProvider clientProvider,
+        IEnumerable<AzureServiceBusPublication> publications,
+        int bulkSendBatchSize,
+        InstrumentationOptions instrumentationOptions)
     {
         _clientProvider = clientProvider;
         _publications = publications;
         _bulkSendBatchSize = bulkSendBatchSize;
+        _instrumentationOptions = instrumentationOptions;
     }
 
     /// <summary>
@@ -77,13 +96,13 @@ public class AzureServiceBusMessageProducerFactory : IAmAMessageProducerFactory
             
             if (publication.UseServiceBusQueue)
             {
-                var producer = new AzureServiceBusQueueMessageProducer(nameSpaceManagerWrapper, topicClientProvider, publication, _bulkSendBatchSize);
+                var producer = new AzureServiceBusQueueMessageProducer(nameSpaceManagerWrapper, topicClientProvider, publication, _bulkSendBatchSize, _instrumentationOptions);
                 producer.Publication = publication;
                 RegisterProducer(publication, producers, producer);
             }
             else
             {
-                var producer = new AzureServiceBusTopicMessageProducer(nameSpaceManagerWrapper, topicClientProvider, publication, _bulkSendBatchSize);
+                var producer = new AzureServiceBusTopicMessageProducer(nameSpaceManagerWrapper, topicClientProvider, publication, _bulkSendBatchSize, _instrumentationOptions);
                 producer.Publication = publication;
                 RegisterProducer(publication, producers, producer);
 

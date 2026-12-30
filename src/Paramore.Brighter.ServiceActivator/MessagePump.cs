@@ -96,9 +96,13 @@ namespace Paramore.Brighter.ServiceActivator
         /// <summary>
         /// The delay to wait before the next pump iteration after a <see cref="Actions.DontAckAction"/>
         /// or a failed requeue.
-        /// Prevents tight-loop CPU burn when a message is repeatedly not acknowledged.
         /// </summary>
+        /// <value>Defaults to one second.</value>
         public TimeSpan DontAckDelay { get; set; } = TimeSpan.FromSeconds(1);
+
+        private readonly CancellationTokenSource _stopping = new();
+        private protected CancellationToken Stopping => _stopping.Token;
+        internal void StopWaitingForClaims() => _stopping.Cancel();
 
         /// <summary>
         /// The delay to wait when the channel is empty

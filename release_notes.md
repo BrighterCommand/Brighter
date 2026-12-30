@@ -2,6 +2,15 @@
 
 ## Master
 
+### Azure Service Bus: send binary bodies as bytes, and set producer instrumentation
+
+Set `SendBinaryBodyAsBytes = true` on an `AzureServiceBusPublication` to send compressed or encrypted bodies as their
+original bytes. By default they still go out as base64 text, which a Brighter consumer cannot decompress or decrypt.
+Leave the setting off while any consumer decodes the base64 text itself. Text bodies are sent the same way with either value.
+
+`AzureServiceBusProducerRegistryFactory` and `AzureServiceBusMessageProducerFactory` have a new constructor that takes
+`InstrumentationOptions`. Producers previously always recorded headers and body on their span; `All` remains the default.
+
 ### .NET 11 support, and .NET 8 and .NET 9 are no longer targeted (#4888)
 
 Brighter now ships `net11.0` assemblies. On `net11.0` the Entity Framework Core packages for MSSQL, PostgreSQL and

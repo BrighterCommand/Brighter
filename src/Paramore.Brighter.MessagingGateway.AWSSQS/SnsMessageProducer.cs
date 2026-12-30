@@ -24,7 +24,9 @@ THE SOFTWARE. */
 #endregion
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -36,7 +38,7 @@ namespace Paramore.Brighter.MessagingGateway.AWSSQS;
 /// <summary>
 /// Class SnsMessageProducer.
 /// </summary>
-public partial class SnsMessageProducer : AwsMessagingGateway, IAmAMessageProducerSync, IAmAMessageProducerAsync
+public partial class SnsMessageProducer : AwsMessagingGateway, IAmAMessageProducerSync, IAmAMessageProducerAsync, IAmABulkMessageProducerAsync
 {
     private SnsPublication _publication;
     private readonly AWSClientFactory _clientFactory;
@@ -226,6 +228,48 @@ public partial class SnsMessageProducer : AwsMessagingGateway, IAmAMessageProduc
                 $"Failed to publish message with topic {message.Header.Topic} and id {message.Id} and message: {message.Body}");
 
         Log.PublishedMessage(s_logger, message.Header.Topic.Value, message.Id.Value, messageId);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Chunks into batches of 10, the SNS PublishBatch limit. All messages
+    /// must share one topic, mirroring the Azure Service Bus bulk producer.</remarks>
+    public ValueTask<IEnumerable<IAmAMessageBatch>> CreateBatchesAsync(
+        IEnumerable<Message> messages, CancellationToken cancellationToken)
+    {
+        var list = messages.ToList();
+        var topics = list.Select(m => m.Header.Topic).Distinct().ToArray();
+        if (topics.Length > 1)
+            throw new InvalidOperationException(
+                $"Cannot bulk send for multiple topics, {topics.Length} topics requested");
+
+        var batches = new List<IAmAMessageBatch>();
+        for (var i = 0; i < list.Count; i += 10)
+            batches.Add(new MessageBatch(list.Skip(i).Take(10).ToList()));
+        return new ValueTask<IEnumerable<IAmAMessageBatch>>(batches);
+    }
+
+    /// <inheritdoc />
+    /// <exception cref="InvalidOperationException">The batch was not created by
+    /// <see cref="CreateBatchesAsync"/>, the topic does not exist, or SNS rejected
+    /// one or more entries.</exception>
+    public async Task SendAsync(IAmAMessageBatch batch, CancellationToken cancellationToken)
+    {
+        if (batch is not MessageBatch messageBatch)
+            throw new InvalidOperationException(
+                $"{nameof(SendAsync)} only supports batches created by {nameof(CreateBatchesAsync)}");
+
+        var messages = messageBatch.Content.ToList();
+        foreach (var message in messages)
+            BrighterTracer.WriteProducerEvent(Span, "aws_sns", message, _options);
+
+        await ConfirmTopicExistsAsync(batch.RoutingKey, cancellationToken);
+        if (string.IsNullOrEmpty(ChannelAddress))
+            throw new InvalidOperationException(
+                $"Failed to publish batch with topic {batch.RoutingKey} as the topic does not exist");
+
+        using var client = _clientFactory.CreateSnsClient();
+        var publisher = new SnsMessagePublisher(ChannelAddress!, client, _publication);
+        await publisher.PublishBatchAsync(messages, cancellationToken);
     }
 
     private static partial class Log

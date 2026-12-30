@@ -29,6 +29,7 @@ using Azure.Messaging.ServiceBus;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Logging;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus.AzureServiceBusWrappers;
+using Paramore.Brighter.Observability;
 
 namespace Paramore.Brighter.MessagingGateway.AzureServiceBus
 {
@@ -55,7 +56,25 @@ namespace Paramore.Brighter.MessagingGateway.AzureServiceBus
             IServiceBusSenderProvider serviceBusSenderProvider,
             AzureServiceBusPublication publication,
             int bulkSendBatchSize = 10
-        ) : base(serviceBusSenderProvider, publication, bulkSendBatchSize)
+        ) : this(administrationClientWrapper, serviceBusSenderProvider, publication, bulkSendBatchSize, InstrumentationOptions.All)
+        {
+        }
+
+        /// <summary>
+        /// An Azure Service Bus Message producer <see cref="IAmAMessageProducer"/> with the specified instrumentation verbosity
+        /// </summary>
+        /// <param name="administrationClientWrapper">The administrative client.</param>
+        /// <param name="serviceBusSenderProvider">The provider to use when producing messages.</param>
+        /// <param name="publication">Configuration of a producer</param>
+        /// <param name="bulkSendBatchSize">When sending more than one message using the MessageProducer, the max amount to send in a single transmission.</param>
+        /// <param name="instrumentationOptions">The verbosity of the producer's telemetry.</param>
+        public AzureServiceBusQueueMessageProducer(
+            IAdministrationClientWrapper administrationClientWrapper,
+            IServiceBusSenderProvider serviceBusSenderProvider,
+            AzureServiceBusPublication publication,
+            int bulkSendBatchSize,
+            InstrumentationOptions instrumentationOptions
+        ) : base(serviceBusSenderProvider, publication, bulkSendBatchSize, instrumentationOptions)
         {
             _administrationClientWrapper = administrationClientWrapper;
         }

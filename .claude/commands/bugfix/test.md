@@ -51,7 +51,7 @@ ApplicationProperties`.
 Follow `/tdd:test-first` exactly:
 - 🔴 RED: write the test per `.agent_instructions/testing.md` conventions
   (`When_[condition]_should_[behavior]`, one test per file, Arrange/Act/Assert, Evident Data,
-  InMemory* for I/O, public exports only) and run it to confirm it fails for the right reason.
+  InMemory* for I/O, public exports only) and run it to confirm it fails for the right reason. If the run reports that **no tests matched** the filter, that is a setup error (a wrong filter, or a test that was not discovered or built), not RED, whatever the exit code: `.agent_instructions/build_and_development.md` § *Running Tests* says how this project reports it. Fix the filter or the build and run again.
 - ✋ **APPROVAL GATE**: `/tdd:test-first` requires explicit user approval of the test before any
   implementation. Honour it. This gate is unconditional in the bugfix workflow; there is no gear
   to shift. On approval, record the test (Step 3) before going on.
@@ -84,7 +84,8 @@ user stops here, a later `/bugfix:test` resumes from GREEN (Step 1).
 Run the regression test(s) with the command `.agent_instructions/build_and_development.md`
 § *Running Tests* gives for running one test. Once they pass, use `Edit` to fill the **Fix**
 section of `bugfix.md` with the files changed and a one-line summary, and set Status to `Fixed`. Report the
-result faithfully: if a test is still red, keep going; do not declare success.
+result faithfully: if a test is still red, keep going; do not declare success. A run in which no
+tests matched is neither red nor green: fix the filter and run again.
 
 ### Step 5: Next Steps
 

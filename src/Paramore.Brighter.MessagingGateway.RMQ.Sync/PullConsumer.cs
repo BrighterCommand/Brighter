@@ -71,11 +71,19 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
         }
 
         // OnCancel nacks the buffer on another thread. A nack sent after the channel closes makes the broker close the
-        // connection, which other gateways share.
+        // connection, which other gateways share. In RabbitMQ.Client 6.8.1 BasicCancel can throw NullReferenceException
+        // if the broker already cancelled the consumer; wait for OnCancel either way.
         internal void stopForDispose(string consumerTag)
         {
             Task<bool> cancelled = _cancelled.Task;
-            Model.BasicCancel(consumerTag);
+            try
+            {
+                Model.BasicCancel(consumerTag);
+            }
+            catch (NullReferenceException)
+            {
+            }
+
             if (!cancelled.Wait(Model.ContinuationTimeout))
             {
                 Log.ReturningBufferedMessagesTimedOut(s_logger);
