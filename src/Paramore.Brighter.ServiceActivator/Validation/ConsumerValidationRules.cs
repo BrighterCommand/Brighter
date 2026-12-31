@@ -25,6 +25,7 @@ THE SOFTWARE. */
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Paramore.Brighter.Transforms.Transformers;
 using Paramore.Brighter.Validation;
 
 namespace Paramore.Brighter.ServiceActivator.Validation;
@@ -199,6 +200,46 @@ public static class ConsumerValidationRules
                     $"Request '{subscription.RequestType.Name}' declares unwrap transform '{step.TransformType.Name}' " +
                     $"on subscription '{subscription.Name}' — that transformer is not registered. " +
                     "Is its assembly included in AutoFromAssemblies()?")))
+                .ToList();
+        }, mapperRegistry);
+    }
+
+    /// <summary>
+    /// Validates that a subscription's mapper decrypts the message body before it decompresses it (ADR 0093).
+    /// The decompress transform passes on a body it does not recognise as compressed, so in the wrong order a
+    /// body that was compressed and then encrypted reaches the mapper still compressed. Reports one
+    /// <see cref="ValidationSeverity.Warning"/> per mapper, sync or async, whose decompress step is higher than
+    /// its decrypt step, because higher steps run first. Mappers that declare only one of the two transforms, or
+    /// give both the same step, pass. Subscriptions with a null <see cref="Subscription.RequestType"/>, or whose
+    /// request type resolves to no mapper, are skipped.
+    /// </summary>
+    /// <param name="mapperRegistryFactory">Builds the mapper registry used to describe the subscription's
+    /// transforms. The rule invokes this once and takes <b>ownership</b> of the registry it returns, disposing
+    /// it when the specification is disposed.</param>
+    /// <returns>A specification that reports a Warning per mapper that decompresses before it decrypts, and that
+    /// disposes the registry <paramref name="mapperRegistryFactory"/> produced when the container disposes it.</returns>
+    public static ISpecification<Subscription> DecryptBeforeDecompress(Func<MessageMapperRegistry> mapperRegistryFactory)
+    {
+        var mapperRegistry = mapperRegistryFactory();
+        return new DisposingSpecification<Subscription>(subscription =>
+        {
+            if (subscription.RequestType is null)
+                return [];
+
+            return TransformPipelineBuilder.DescribeTransformsByMapper(mapperRegistry, subscription.RequestType)
+                .Select(mapper => (
+                    mapper.MapperType,
+                    Decompress: mapper.UnwrapTransforms.FirstOrDefault(step => step.TransformType == typeof(CompressPayloadTransformer)),
+                    Decrypt: mapper.UnwrapTransforms.LastOrDefault(step => step.TransformType == typeof(EncryptPayloadTransformer))))
+                .Where(mapper => mapper.Decompress?.Step > mapper.Decrypt?.Step)
+                .Select(mapper =>
+                    $"Mapper '{mapper.MapperType.Name}' for request '{subscription.RequestType.Name}' on subscription '{subscription.Name}' " +
+                    $"decompresses (step {mapper.Decompress!.Step}) before it decrypts (step {mapper.Decrypt!.Step}) — " +
+                    "a body that was compressed and then encrypted reaches the mapper still compressed. " +
+                    "Higher steps run first, so give the decrypt transform the higher step, and check that the sender compresses before it encrypts")
+                .Distinct()
+                .Select(message => ValidationResult.Fail(new ValidationError(
+                    ValidationSeverity.Warning, $"Subscription '{subscription.Name}'", message)))
                 .ToList();
         }, mapperRegistry);
     }

@@ -224,6 +224,17 @@ namespace Paramore.Brighter.ServiceActivator.Extensions.DependencyInjection
                     () => ServiceCollectionExtensions.MessageMapperRegistry(sp), probe);
             });
             services.AddSingleton<ISpecification<Subscription>>(sp =>
+            {
+                // Inert in the same cases as the check above. This rule does not use the probe, but its absence
+                // means ValidatePipelines is not enabled, so there is no need to build a mapper registry.
+                if (sp.GetService<IAmATransformerResolvabilityProbe>() is null
+                    || sp.GetService<ServiceCollectionMessageMapperRegistryBuilder>() is null)
+                    return new Specification<Subscription>(_ => []);
+
+                return ConsumerValidationRules.DecryptBeforeDecompress(
+                    () => ServiceCollectionExtensions.MessageMapperRegistry(sp));
+            });
+            services.AddSingleton<ISpecification<Subscription>>(sp =>
                 ConsumerValidationRules.ChannelFactoryCompatible(sp.GetService<IAmConsumerOptions>()?.DefaultChannelFactory));
         }
     }

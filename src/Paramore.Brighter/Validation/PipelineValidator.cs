@@ -50,9 +50,9 @@ namespace Paramore.Brighter.Validation;
 /// <see cref="MessageMapperRegistry.Dispose"/> claims with a single
 /// <see cref="System.Threading.Interlocked.Exchange(ref int, int)"/>, so whichever owner disposes it last
 /// does so exactly once. Together with <paramref name="transformerProbe"/> it enables the producer
-/// wrap-transform check.</param>
+/// wrap-transform checks.</param>
 /// <param name="transformerProbe">Optional probe answering whether a declared transformer type is resolvable.
-/// Together with <paramref name="mapperRegistryFactory"/> it enables the producer wrap-transform check.</param>
+/// Together with <paramref name="mapperRegistryFactory"/> it enables the producer wrap-transform checks.</param>
 public class PipelineValidator(
     PipelineBuilder<IRequest> pipelineBuilder,
     IEnumerable<Publication>? publications = null,
@@ -137,9 +137,12 @@ public class PipelineValidator(
             ProducerValidationRules.PublicationRequestTypeImplementsIRequest()
         };
 
-        //accessing .Value here builds the registry — the first and only point a rule needs it
+        //accessing .Value here builds the registry — the first and only point the rules need it
         if (_mapperRegistry is not null && transformerProbe is not null)
+        {
             specs.Add(ProducerValidationRules.WrapTransformResolvable(_mapperRegistry.Value, transformerProbe));
+            specs.Add(ProducerValidationRules.CompressBeforeEncrypt(_mapperRegistry.Value));
+        }
 
         EvaluateSpecs(publications, specs, findings);
     }

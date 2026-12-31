@@ -23,6 +23,7 @@ THE SOFTWARE. */
 #endregion
 
 using System.Linq;
+using Paramore.Brighter.Transforms.Transformers;
 
 namespace Paramore.Brighter.Validation;
 
@@ -93,6 +94,38 @@ public static class ProducerValidationRules
                     $"Request '{publication.RequestType.Name}' declares wrap transform '{step.TransformType.Name}' " +
                     $"on topic '{publication.Topic}' — that transformer is not registered. " +
                     "Is its assembly included in AutoFromAssemblies()?")))
+                .ToList();
+        });
+
+    /// <summary>
+    /// Validates that a publication's mapper compresses the message body before it encrypts it (ADR 0093).
+    /// Encrypted data does not compress, so the wrong order does the work of compression and gains nothing.
+    /// Reports one <see cref="ValidationSeverity.Warning"/> per mapper, sync or async, whose encrypt step is
+    /// higher than its compress step, because higher steps run first. Mappers that declare only one of the two
+    /// transforms, or give both the same step, pass. Publications with a null
+    /// <see cref="Publication.RequestType"/>, or whose request type resolves to no mapper, are skipped.
+    /// </summary>
+    /// <param name="mapperRegistry">The mapper registry used to describe the publication's transforms.</param>
+    /// <returns>A specification that reports a Warning per mapper that encrypts before it compresses.</returns>
+    public static ISpecification<Publication> CompressBeforeEncrypt(MessageMapperRegistry mapperRegistry)
+        => new Specification<Publication>(publication =>
+        {
+            if (publication.RequestType is null)
+                return [];
+
+            return TransformPipelineBuilder.DescribeTransformsByMapper(mapperRegistry, publication.RequestType)
+                .Select(mapper => (
+                    mapper.MapperType,
+                    Encrypt: mapper.WrapTransforms.FirstOrDefault(step => step.TransformType == typeof(EncryptPayloadTransformer)),
+                    Compress: mapper.WrapTransforms.LastOrDefault(step => step.TransformType == typeof(CompressPayloadTransformer))))
+                .Where(mapper => mapper.Encrypt?.Step > mapper.Compress?.Step)
+                .Select(mapper =>
+                    $"Mapper '{mapper.MapperType.Name}' for request '{publication.RequestType.Name}' on topic '{publication.Topic}' " +
+                    $"encrypts (step {mapper.Encrypt!.Step}) before it compresses (step {mapper.Compress!.Step}) — " +
+                    "encrypted data does not compress. Higher steps run first, so give the compress transform the higher step")
+                .Distinct()
+                .Select(message => ValidationResult.Fail(new ValidationError(
+                    ValidationSeverity.Warning, $"Publication '{publication.Topic}'", message)))
                 .ToList();
         });
 }

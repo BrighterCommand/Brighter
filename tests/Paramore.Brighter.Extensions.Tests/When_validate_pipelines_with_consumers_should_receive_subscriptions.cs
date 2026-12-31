@@ -78,9 +78,10 @@ public class ValidatePipelinesWithConsumersTests
         // Act — resolve consumer validation specs
         var specs = provider.GetServices<ISpecification<Subscription>>().ToList();
 
-        // Assert — AddConsumers should register 8 consumer validation specs, including the
-        // channel-factory compatibility rule (AC-16, FR-6) and the three delivery-budget rules (ADR 0077)
-        await Assert.That(specs.Count).IsEqualTo(8);
+        // Assert — AddConsumers should register 9 consumer validation specs, including the
+        // channel-factory compatibility rule (AC-16, FR-6), the three delivery-budget rules (ADR 0077)
+        // and the decrypt-before-decompress rule (ADR 0093)
+        await Assert.That(specs.Count).IsEqualTo(9);
     }
 
     [Test]
