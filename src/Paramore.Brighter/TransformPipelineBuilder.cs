@@ -337,6 +337,40 @@ namespace Paramore.Brighter
             return new TransformPipelineDescription(mapperType, isDefault, wrapTransforms, unwrapTransforms);
         }
 
+        /// <summary>
+        /// Describes the transforms of each mapper registered for a request type, using reflection only —
+        /// no mappers or transforms are instantiated. The sync and async mappers are described separately,
+        /// because only the steps of one mapper run together: use this to compare the order of steps, and
+        /// <see cref="DescribeTransforms(MessageMapperRegistry, Type, bool)"/> to list every declared transform.
+        /// </summary>
+        /// <param name="mapperRegistry">The message mapper registry to resolve mapper types from.</param>
+        /// <param name="requestType">The request type to describe transforms for.</param>
+        /// <returns>One <see cref="TransformPipelineDescription"/> for the sync mapper and one for the async
+        /// mapper, leaving out either that is not registered. Steps are in the order they run, highest first.</returns>
+        public static IReadOnlyList<TransformPipelineDescription> DescribeTransformsByMapper(
+            MessageMapperRegistry mapperRegistry, Type requestType)
+        {
+            var descriptions = new List<TransformPipelineDescription>();
+
+            var (syncMapperType, syncIsDefault) = mapperRegistry.ResolveMapperInfo(requestType);
+            if (syncMapperType is not null)
+                descriptions.Add(new TransformPipelineDescription(
+                    syncMapperType,
+                    syncIsDefault,
+                    InRunOrder(DescribeSteps(syncMapperType, type => MapperMethodDiscovery.FindMapToMessage(type, requestType), method => method.GetOtherWrapsInPipeline())),
+                    InRunOrder(DescribeSteps(syncMapperType, MapperMethodDiscovery.FindMapToRequest, method => method.GetOtherUnwrapsInPipeline()))));
+
+            var (asyncMapperType, asyncIsDefault) = mapperRegistry.ResolveAsyncMapperInfo(requestType);
+            if (asyncMapperType is not null)
+                descriptions.Add(new TransformPipelineDescription(
+                    asyncMapperType,
+                    asyncIsDefault,
+                    InRunOrder(DescribeSteps(asyncMapperType, type => MapperMethodDiscovery.FindMapToMessageAsync(type, requestType), method => method.GetOtherWrapsInPipeline())),
+                    InRunOrder(DescribeSteps(asyncMapperType, MapperMethodDiscovery.FindMapToRequestAsync, method => method.GetOtherUnwrapsInPipeline()))));
+
+            return descriptions;
+        }
+
         // The description is "from the default mapper" only when every mapper that contributed to it is a default;
         // if any custom mapper resolved (e.g. an async-only registration while the sync side falls back to the
         // default), its transforms must still be evaluated.
@@ -357,6 +391,9 @@ namespace Paramore.Brighter
                         transform.GetType(), transform.GetHandlerType(), transform.Step))
                     .ToList();
         }
+
+        private static List<TransformStepDescription> InRunOrder(IEnumerable<TransformStepDescription> steps)
+            => steps.OrderByDescending(step => step.Step).ToList();
 
         private static List<TransformStepDescription> UnionTransformSteps(
             IEnumerable<TransformStepDescription> syncSteps, IEnumerable<TransformStepDescription> asyncSteps)

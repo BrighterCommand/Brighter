@@ -99,6 +99,11 @@ and a 5 second timeout on each attempt. The timeout cancels an asynchronous key 
 of the same name before `AddBrighterDefault` to replace it; see
 [Key store resilience for message encryption](docs/guides/encryption-key-store-resilience.md).
 
+`ValidatePipelines` warns when a mapper runs encryption and compression in the wrong order (#4798):
+`[Encrypt]` before `[Compress]` on wrap, or `[Decompress]` before `[Decrypt]` on unwrap. Higher steps
+run first, so give `[Compress]` a higher step than `[Encrypt]`, and `[Decrypt]` a higher step than
+`[Decompress]`. Sender and receiver have to agree on the order, so change both together.
+
 ### A failed acknowledge, reject or nack no longer stops the consumer (#4553)
 
 When a broker refused to acknowledge, reject or negatively acknowledge a message, the exception ended the message pump and that

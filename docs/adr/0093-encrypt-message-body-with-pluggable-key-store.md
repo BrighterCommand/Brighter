@@ -169,7 +169,7 @@ A failure that outlasts the retries is handled like any other unwrap failure. A 
 
 ### Ordering with the other transforms
 
-On wrap: compress, then encrypt, then claim check. On unwrap: the reverse. Compressing ciphertext gains nothing, and a claim check after encryption stores ciphertext in the luggage store. This ADR documents the order. A `ValidatePipelines` check that warns about a wrong order is tracked in [#4798](https://github.com/BrighterCommand/Brighter/issues/4798).
+On wrap: compress, then encrypt, then claim check. On unwrap: the reverse. Compressing ciphertext gains nothing, and a claim check after encryption stores ciphertext in the luggage store. `ValidatePipelines` warns when a mapper encrypts before it compresses, or decompresses before it decrypts ([#4798](https://github.com/BrighterCommand/Brighter/issues/4798)). It does not check the position of the claim check.
 
 ### Where the pieces live
 
