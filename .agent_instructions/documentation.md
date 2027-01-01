@@ -241,6 +241,7 @@ not suspended because a finding is being closed.
   section instead of emphasising it where it sits.
 - **The finding's argument is not the fix.** Record what is true. A rejected reading belongs in
   `## Alternatives Considered` with its reason, not as a warning inside the prose.
+- **Do not record edit history in the ADR.** No "restructured on", "amended on" or "revised to fold in" notes, in `## Status` or anywhere else. The commit history holds that record. The ADR states what is decided now.
 - **When a finding can only be closed by making the document worse, stop and say so.** Keeping a
   longer, plainer form for one sentence is a legitimate outcome. Record the reason in the commit
   message rather than absorbing it silently.
@@ -378,6 +379,12 @@ reads a pass as a failure.
 running the definition again. Editing the number instead reintroduces what the definition exists to
 prevent. One correction here restated an ID count with the second alternative of that regex silently
 dropped. That is the omission the regex's own definition warns about, committed while fixing it.
+
+## Markdown line length
+
+Do not hard-wrap prose in markdown files. Write each paragraph, list item and table row as one line, and let the editor's word wrap handle display. Hard line breaks inside a paragraph add nothing to the rendered page, make diffs noisy when a sentence changes, and split sentences across lines so that a search for a phrase misses it.
+
+This applies to every markdown document: ADRs, specs, guides and agent instructions. Code blocks and tables keep their own line structure.
 
 ## Writing tone for design documents
 

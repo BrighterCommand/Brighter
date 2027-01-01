@@ -43,13 +43,19 @@ Where that we return `scheduler id` giving the user ability to cancel or resched
 
 Scheduling can be break into 2 part (Producer & Consumer):
 
-### Producer 
-Who is responsible for scheduler the message, like for In-Memory scheduler we the producer will create a timer, for Quartz to create a job.
+### Producer
 
-For producing a message we are going to have 2 new interfaces:
+When posting a message via a transport the producer needs to be able to send a message with a delay, or at a specified time. Some middleware natively supports this action, and may not need the support of a dedicated scheduler. Other middleware may not directly support sending with a delay. Even where middleware supports sending with a delay, it may not support all of Brighter's use cases, such as at a specific datetime or after a long delay.
 
-`IAmAMessageScheduler` -> Responsible for scheduler a message, it'll be used by `IAmAMessageProduce` in case the producer
-doesn't support delay message or the current it too long.
+As a consequence a Producer may need the support of a Scheduler to post messages in the future.
+
+### Scheduler
+
+For scheduling we introduce 2 new interfaces. One supports posting a message, the other sending or publishing a request.
+
+#### IAmAMessageScheduler
+
+`IAmAMessageScheduler` is responsible for scheduling a message, it is used by `IAmAMessageProducer` where the producer doesn't support delaying a message, delaying to a specific time (instead of for a period) or the delay is too long.
 
 ```c#
 public interface IAmAMessageScheduler
@@ -76,7 +82,10 @@ public interface IAmAMessageSchedulerSync : IAmAMessageScheduler
     void Cancel(string id);
 }
 ```
-And `IAmARequestScheduler` -> It'll be used by `IAmACommandProcessor` to scheduler a `Send`, `Publish` and `Post`
+
+#### IAmARequestScheduler
+
+`IAmARequestScheduler` is used by `IAmACommandProcessor` to scheduler a `Send`, `Publish` and `Post`
 
 ```c#
 public interface IAmARequestScheduler
@@ -112,8 +121,8 @@ public interface IAmARequestSchedulerSync : IAmAMessageScheduler
 ```
 
 ### Consumer
-After a message/request is scheduler we need a way to handle this message and route it to correct producer.
-To facilitate the scheduler implementation we are going to have a 2 new message type called.
+
+After a message/request has been scheduled we need a way to route the message to its destination, once the delay passes or the requested time arrives. To facilitate this we declare two types, one for messages and the other for requests, which allow us .
 
 ```c#
 public class FireSchedulerMessage : Command 
@@ -138,8 +147,7 @@ public class FireSchedulerRequest() : Command(Guid.NewGuid())
 
 ```
 
-On the scheduler handler (which framework/lib will have a different implementation), 
-we can just call the `ICommandProcessor.SendAsync`, like the sample bellow:
+We create a handler for a scheduled message (which each framework/lib will have a different implementation of), where we can just call the `ICommandProcessor.SendAsync`, as in the example bellow:
 
 ```c#
 public class MessageSchedulerJob(ICommandProcessor processor) : IJob
@@ -159,12 +167,12 @@ public class MessageSchedulerJob(ICommandProcessor processor) : IJob
 ### Brighter API changes
 
 #### Request to Message
-One important change is necessary is how we map a request to `Message`, we are open an exception to `FireSchedulerMessage`, 
-when we map tha message to `Message` we are going to use the `Message` property.
+
+One important change is necessary is how we map a request to `Message`, we are open an exception to `FireSchedulerMessage`, when we map tha message to `Message` we are going to use the `Message` property.
 
 #### Message Producer
-Now we are adding support for `IAmAMessageScheduler` for `IAmAMessageProducer`, 
-so if the message producer doesn't support delay message native the message producer can use the provide message scheduler
+
+We will add support for `IAmAMessageScheduler` to `IAmAMessageProducer`, so if the message producer doesn't support delay message native the message producer can use the provided message scheduler.
 
 ```c#
 public interface IAmAMessageProducer 
@@ -174,17 +182,21 @@ public interface IAmAMessageProducer
 }
 ```
 
-### Default Message scheduler
-By default, we are going to use In-Memory scheduler
+### Default Message Scheduler
 
-### In Memory
-We are going to offer in-memory scheduler(it should be used on test or demo), we are scheduling messages with `ITimerProvider`
-which won't persistence the message, in-case the application shutdown or have a failure
+By default, we use an in-memory scheduler. This is fully functional but any scheduled messages will not survive restart of the process.
+
+#### In Memory
+
+The in-memory scheduler schedules messages via `ITimerProvider`
+
+### Persistent Message Scheduler
+
+We support a range of third-party persistent schedulers.
 
 ### Hangfire
-For Hangfire, we won't sign the assembly due [issue with Strong name](https://github.com/HangfireIO/Hangfire/issues/1076).
 
-Using Hangfire for scheduler, it'll be necessary registry `BrighterHangfireSchedulerJob` in Hangfire `JobActivator`.
+Brighter has support for [Hangfire](https://github.com/HangfireIO/Hangfire). When using Hangfire for the scheduler, we need to register the type `BrighterHangfireSchedulerJob` in Hangfire `JobActivator`.
 
 ```c#
 services
@@ -196,10 +208,11 @@ services.AddBrighter()
  ....
 ```
 
+For Hangfire, we CAN'T sign the assembly due [issue with Strong name](https://github.com/HangfireIO/Hangfire/issues/1076).
 
 ### Quartz
-Brighter has support to [Quartz](https://www.quartz-scheduler.net/), for developers be able to publish the scheduler message it's necessary
-register the `QuartzBrighterJob`
+
+Brighter has support to [Quartz](https://www.quartz-scheduler.net/). When using Quartz for the scheduler, we need to register the `QuartzBrighterJob`
 
 ```c#
 services
@@ -218,10 +231,8 @@ services.AddBrighter()
 ```
 
 ### AWS Scheduler
-AWS has a service call [AWS Scheduler](https://docs.aws.amazon.com/scheduler/latest/UserGuide/what-is-scheduler.html), 
-which allow us to scheduler a message to SNS & SQS directly without need to have an extra handler, because of this ability
-on AWS Scheduler we can schedule a message directly to the specific SNS & SQS (when you scheduler message via `IAmAMessageScheduler`) and
-via and extra SNS/SQS (when using `IAmARequestScheduler`).
+
+AWS provides [AWS Scheduler](https://docs.aws.amazon.com/scheduler/latest/UserGuide/what-is-scheduler.html), which allow us to scheduler a message to SNS & SQS directly without need to have an extra handler. Because of this ability on AWS Scheduler, when a producer is for SNS and SQS, we can schedule a message directly (when you schedule a message via `IAmAMessageScheduler`). We need to add a topic for SNS/SQS (when using `IAmARequestScheduler`).
 
 ```c#
 // Ensure the topic/queue exists
@@ -268,10 +279,12 @@ services.AddServiceActivator(opt =>
    });
 ```
 
-#### Requirement 
-For AWS Scheduler it's necessary a role with this configuration:
+#### Permissions
 
-Assume role
+For AWS Scheduler it's necessary provide a role with these permissions:
+
+Role:
+
 ```json
 {
   "Version": "2012-10-17",
@@ -287,7 +300,7 @@ Assume role
 }
 ```
 
-and this policy
+Policy
 
 ```json
 {
@@ -303,11 +316,12 @@ and this policy
    }]
 }
 ```
+
 ### Azure Services
-Azure Queue already support long delay before publish and allow us to cancel them if it's necessary, 
-but doesn't update reschedule it. So, for Azure Service bus we won't support to message reschedule (users should `Cancel` and `Scheduler`).
-Also, because Azure doesn't have a scheduler api, we won't support reschedule a message/request to Topic/Queue directly, 
-we are going to use a Topic/Queue for that.
+
+Azure Queues support a long delay when publishing that allow us to cancel them if it's necessary, but doesn't allow us to reschedule when a message needs to be posted. When using Azure Service Bus we won't support a message reschedule (users should `Cancel` and `Scheduler`) via Azure Queues.
+
+Because Azure doesn't have a scheduler API, we can't support the reschedule of message/request to Topic/Queue directly, so we need to use a Topic/Queue for that.
 
 ```c#
 // Ensure the topic/queue exists
