@@ -22,7 +22,7 @@ using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Test.Generator.Configuration;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Test.Generator.Tests.CanonicalTemplates;
 
@@ -65,7 +65,7 @@ public class WhenGeneratingRequeueBudgetTestShouldAssertDispatchCountWithinBudge
         _logger = factory.CreateLogger<Generators.MessagingGatewayGenerator>();
     }
 
-    [Fact]
+    [Test]
     public async Task When_generating_requeue_budget_test_should_assert_dispatch_count_within_budget_both_variants()
     {
         // Arrange
@@ -78,13 +78,13 @@ public class WhenGeneratingRequeueBudgetTestShouldAssertDispatchCountWithinBudge
 
         // Assert
         var reactor = await File.ReadAllTextAsync(ReactorFr23Path());
-        AssertVariantObligations(reactor, "Reactor");
+        await AssertVariantObligations(reactor, "Reactor");
 
         var proactor = await File.ReadAllTextAsync(ProactorFr23Path());
-        AssertVariantObligations(proactor, "Proactor");
+        await AssertVariantObligations(proactor, "Proactor");
     }
 
-    [Fact]
+    [Test]
     public async Task When_generating_requeue_budget_test_should_wait_for_the_dead_letter_queue_in_a_bounded_poll()
     {
         // Arrange
@@ -97,68 +97,57 @@ public class WhenGeneratingRequeueBudgetTestShouldAssertDispatchCountWithinBudge
 
         // Assert
         var reactor = GeneratedPollLoops.In(await File.ReadAllTextAsync(ReactorFr23Path()));
-        Assert.Equal(new[] { GeneratedPollLoops.RejectionArrival }, reactor);
+        await Assert.That(reactor).IsEquivalentTo(new[] { GeneratedPollLoops.RejectionArrival }, CollectionOrdering.Matching);
 
         var proactor = GeneratedPollLoops.In(await File.ReadAllTextAsync(ProactorFr23Path()));
-        Assert.Equal(new[] { GeneratedPollLoops.RejectionArrival }, proactor);
+        await Assert.That(proactor).IsEquivalentTo(new[] { GeneratedPollLoops.RejectionArrival }, CollectionOrdering.Matching);
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 
-    private static void AssertVariantObligations(string content, string label)
+    private static async Task AssertVariantObligations(string content, string label)
     {
-        AssertReadsDispatchCountKeyedBySentMessage(content, label);
-        AssertDispatchCountWithinBudget(content, label);
-        AssertDispatchCountReadAfterPumpAwaited(content, label);
-        AssertRejectionReasonInsideStampsGuard(content, label);
-        AssertKeepsHandledCountLowerBound(content, label);
+        await AssertReadsDispatchCountKeyedBySentMessage(content, label);
+        await AssertDispatchCountWithinBudget(content, label);
+        await AssertDispatchCountReadAfterPumpAwaited(content, label);
+        await AssertRejectionReasonInsideStampsGuard(content, label);
+        await AssertKeepsHandledCountLowerBound(content, label);
     }
 
-    private static void AssertReadsDispatchCountKeyedBySentMessage(string content, string label)
+    private static async Task AssertReadsDispatchCountKeyedBySentMessage(string content, string label)
     {
-        Assert.True(content.Contains(GET_DISPATCH_COUNT),
-            $"{label}: generated file must call {GET_DISPATCH_COUNT}");
-        Assert.True(content.Contains(KEY_OF_MESSAGE),
-            $"{label}: dispatch count key must use {KEY_OF_MESSAGE}");
+        await Assert.That(content.Contains(GET_DISPATCH_COUNT)).IsTrue().Because($"{label}: generated file must call {GET_DISPATCH_COUNT}");
+        await Assert.That(content.Contains(KEY_OF_MESSAGE)).IsTrue().Because($"{label}: dispatch count key must use {KEY_OF_MESSAGE}");
     }
 
-    private static void AssertDispatchCountWithinBudget(string content, string label) =>
-        Assert.True(content.Contains(DISPATCH_WITHIN_BUDGET),
-            $"{label}: must assert dispatch count {DISPATCH_WITHIN_BUDGET}");
+    private static async Task AssertDispatchCountWithinBudget(string content, string label) =>
+        await Assert.That(content.Contains(DISPATCH_WITHIN_BUDGET)).IsTrue().Because($"{label}: must assert dispatch count {DISPATCH_WITHIN_BUDGET}");
 
-    private static void AssertDispatchCountReadAfterPumpAwaited(string content, string label)
+    private static async Task AssertDispatchCountReadAfterPumpAwaited(string content, string label)
     {
         var awaitPumpingIndex = content.IndexOf(AWAIT_PUMPING, StringComparison.Ordinal);
         var dispatchCountIndex = content.IndexOf(GET_DISPATCH_COUNT, StringComparison.Ordinal);
 
-        Assert.True(awaitPumpingIndex >= 0,
-            $"{label}: '{AWAIT_PUMPING}' not found");
-        Assert.True(dispatchCountIndex >= 0,
-            $"{label}: '{GET_DISPATCH_COUNT}' not found");
-        Assert.True(dispatchCountIndex > awaitPumpingIndex,
-            $"{label}: {GET_DISPATCH_COUNT} (at {dispatchCountIndex}) must appear after " +
+        await Assert.That(awaitPumpingIndex >= 0).IsTrue().Because($"{label}: '{AWAIT_PUMPING}' not found");
+        await Assert.That(dispatchCountIndex >= 0).IsTrue().Because($"{label}: '{GET_DISPATCH_COUNT}' not found");
+        await Assert.That(dispatchCountIndex > awaitPumpingIndex).IsTrue().Because($"{label}: {GET_DISPATCH_COUNT} (at {dispatchCountIndex}) must appear after " +
             $"'{AWAIT_PUMPING}' (at {awaitPumpingIndex})");
     }
 
-    private static void AssertRejectionReasonInsideStampsGuard(string content, string label)
+    private static async Task AssertRejectionReasonInsideStampsGuard(string content, string label)
     {
-        Assert.True(content.Contains(STAMPS_REJECTION_METADATA),
-            $"{label}: must contain {STAMPS_REJECTION_METADATA} guard");
-        Assert.True(content.Contains(KEYS_REJECTION_REASON),
-            $"{label}: must assert via {KEYS_REJECTION_REASON}");
-        Assert.True(content.Contains(DELIVERY_ERROR_VALUE),
-            $"{label}: must assert {DELIVERY_ERROR_VALUE}");
+        await Assert.That(content.Contains(STAMPS_REJECTION_METADATA)).IsTrue().Because($"{label}: must contain {STAMPS_REJECTION_METADATA} guard");
+        await Assert.That(content.Contains(KEYS_REJECTION_REASON)).IsTrue().Because($"{label}: must assert via {KEYS_REJECTION_REASON}");
+        await Assert.That(content.Contains(DELIVERY_ERROR_VALUE)).IsTrue().Because($"{label}: must assert {DELIVERY_ERROR_VALUE}");
 
         var stampsIndex = content.IndexOf(STAMPS_REJECTION_METADATA, StringComparison.Ordinal);
         var rejectionReasonIndex = content.IndexOf(KEYS_REJECTION_REASON, StringComparison.Ordinal);
-        Assert.True(rejectionReasonIndex > stampsIndex,
-            $"{label}: {KEYS_REJECTION_REASON} (at {rejectionReasonIndex}) must appear after " +
+        await Assert.That(rejectionReasonIndex > stampsIndex).IsTrue().Because($"{label}: {KEYS_REJECTION_REASON} (at {rejectionReasonIndex}) must appear after " +
             $"{STAMPS_REJECTION_METADATA} (at {stampsIndex}) — assertion must be inside the guard");
     }
 
-    private static void AssertKeepsHandledCountLowerBound(string content, string label) =>
-        Assert.True(content.Contains(HANDLED_COUNT_BOUND),
-            $"{label}: must retain '{HANDLED_COUNT_BOUND}' assertion");
+    private static async Task AssertKeepsHandledCountLowerBound(string content, string label) =>
+        await Assert.That(content.Contains(HANDLED_COUNT_BOUND)).IsTrue().Because($"{label}: must retain '{HANDLED_COUNT_BOUND}' assertion");
 
     private static InMemoryConformanceLedger PassLedger(string frColumn) =>
         new(new Dictionary<(string, string), string>

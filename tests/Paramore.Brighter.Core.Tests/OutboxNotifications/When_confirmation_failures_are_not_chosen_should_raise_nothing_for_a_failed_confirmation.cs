@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Transactions;
@@ -6,13 +6,13 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class UnchosenConfirmationFailureNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_confirmation_failures_are_not_chosen_should_raise_nothing_for_a_failed_confirmation()
     {
         //Arrange
@@ -29,7 +29,7 @@ public class UnchosenConfirmationFailureNotificationTests
         var subscriber = new RecordingSubscriber(channel);
         using var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),
@@ -44,7 +44,7 @@ public class UnchosenConfirmationFailureNotificationTests
         notifications.Dispose();
 
         //Assert
-        Assert.Empty(await subscriber.ReceivedWhenClosedAsync());
-        Assert.Equal(0, channel.DroppedCount);
+        await Assert.That(await subscriber.ReceivedWhenClosedAsync()).IsEmpty();
+        await Assert.That(channel.DroppedCount).IsEqualTo(0);
     }
 }

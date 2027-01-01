@@ -27,7 +27,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -35,7 +35,7 @@ public class DistributedBreakerTripBatchTests
 {
     private readonly RoutingKey _orders = new("orders");
 
-    [Fact]
+    [Test]
     public async Task When_a_trip_batch_collects_many_failures_should_write_each_topic_once()
     {
         // Arrange
@@ -57,12 +57,12 @@ public class DistributedBreakerTripBatchTests
         await batch.WriteAsync();
 
         // Assert
-        Assert.Equal([_orders], listedBeforeWrite);
-        var write = Assert.Single(store.Writes);
-        Assert.Equal([new TopicTrip(_orders, latestStamp)], write);
+        await Assert.That(listedBeforeWrite).IsEquivalentTo([_orders], CollectionOrdering.Matching);
+        var write = await Assert.That(store.Writes).HasSingleItem();
+        await Assert.That(write).IsEquivalentTo([new TopicTrip(_orders, latestStamp)], CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_trip_batch_collects_many_topics_should_write_them_in_one_store_operation()
     {
         // Arrange
@@ -76,12 +76,12 @@ public class DistributedBreakerTripBatchTests
         await batch.WriteAsync();
 
         // Assert
-        var write = Assert.Single(store.Writes);
-        Assert.Equal(50, write.Count);
-        Assert.Equal(50, write.Select(trip => trip.Topic).Distinct().Count());
+        var write = await Assert.That(store.Writes).HasSingleItem();
+        await Assert.That(write.Count).IsEqualTo(50);
+        await Assert.That(write.Select(trip => trip.Topic).Distinct().Count()).IsEqualTo(50);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_trip_batch_is_written_twice_should_not_write_again()
     {
         // Arrange
@@ -95,10 +95,10 @@ public class DistributedBreakerTripBatchTests
         await batch.WriteAsync();
 
         // Assert
-        Assert.Single(store.Writes);
+        await Assert.That(store.Writes).HasSingleItem();
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_trip_batch_has_no_trips_should_not_call_the_store()
     {
         // Arrange
@@ -110,6 +110,6 @@ public class DistributedBreakerTripBatchTests
         await batch.WriteAsync();
 
         // Assert
-        Assert.Empty(store.Writes);
+        await Assert.That(store.Writes).IsEmpty();
     }
 }

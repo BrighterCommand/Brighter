@@ -31,7 +31,7 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Observability;
 using Paramore.Brighter.Outbox.Hosting;
 using Paramore.Brighter.Outbox.Hosting.HealthChecks;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.Sweeping;
 
@@ -39,7 +39,7 @@ public class BreakerSharesTripsTests
 {
     private static readonly OutboxCircuitBreakerOptions s_options = new() { CooldownDuration = TimeSpan.FromSeconds(50), ClockSkewLeeway = TimeSpan.Zero };
 
-    [Fact]
+    [Test]
     public async Task When_the_breaker_shares_trips_should_report_tripped_topics_on_an_inactive_sweeper()
     {
         //Arrange
@@ -53,15 +53,15 @@ public class BreakerSharesTripsTests
         var result = await check.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
 
         //Assert
-        Assert.False(state.Read().IsActive);
-        Assert.Equal(HealthStatus.Degraded, result.Status);
-        var tripped = Assert.IsAssignableFrom<IDictionary<string, object>>(result.Data["tripped_topics"]);
-        Assert.Equal(new[] { "invoices", "orders" }, Assert.IsType<string[]>(tripped["topics"]));
-        Assert.Equal(2, tripped["count"]);
-        Assert.Equal(RemedyCheckConvention.Name(RemedyKind.Investigate), result.Data[RemedyCheckConvention.RemedyKindKey]);
+        await Assert.That(state.Read().IsActive).IsFalse();
+        await Assert.That(result.Status).IsEqualTo(HealthStatus.Degraded);
+        var tripped = (IDictionary<string, object>)(await Assert.That(result.Data["tripped_topics"]).IsAssignableTo<IDictionary<string, object>>())!;
+        await Assert.That(await Assert.That(tripped["topics"]).IsTypeOf<string[]>()).IsEquivalentTo(new[] { "invoices", "orders" }, CollectionOrdering.Matching);
+        await Assert.That(tripped["count"]).IsEqualTo(2);
+        await Assert.That(result.Data[RemedyCheckConvention.RemedyKindKey]).IsEqualTo(RemedyCheckConvention.Name(RemedyKind.Investigate));
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_breaker_shares_trips_should_not_report_tripped_topics_once_the_sweeper_is_stopped()
     {
         //Arrange
@@ -76,8 +76,8 @@ public class BreakerSharesTripsTests
         var result = await check.CheckHealthAsync(new HealthCheckContext(), CancellationToken.None);
 
         //Assert
-        Assert.Equal(HealthStatus.Healthy, result.Status);
-        Assert.Empty(Assert.IsType<string[]>(result.Data[RemedyCheckConvention.ConditionsKey]));
+        await Assert.That(result.Status).IsEqualTo(HealthStatus.Healthy);
+        await Assert.That(await Assert.That(result.Data[RemedyCheckConvention.ConditionsKey]).IsTypeOf<string[]>()).IsEmpty();
     }
 
     private static async Task<DistributedOutboxCircuitBreaker> BreakerSeeingTripsFromAnotherInstance()

@@ -29,13 +29,12 @@ using Azure.Core.Amqp;
 using Azure.Messaging.ServiceBus;
 using Paramore.Brighter.AzureServiceBus.Tests.TestDoubles;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus;
-using Xunit;
 
 namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway;
 
 public partial class AzureServiceBusWireMappingTests
 {
-    [Fact]
+    [Test]
     public async Task When_the_mapper_rejects_an_amqp_value_should_retain_its_native_encoding()
     {
         //Arrange
@@ -50,15 +49,15 @@ public partial class AzureServiceBusWireMappingTests
         await using var consumer = new AzureServiceBusConsumerFactory(client).CreateAsync(subscription);
 
         //Act
-        var failure = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(1)));
+        var failure = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(1))).HasSingleItem();
 
         //Assert
 #pragma warning disable CS0618 // The legacy message type identifies application messages and pump control signals.
-        Assert.Equal(MessageType.MT_UNACCEPTABLE, failure.Header.MessageType);
+        await Assert.That(failure.Header.MessageType).IsEqualTo(MessageType.MT_UNACCEPTABLE);
 #pragma warning restore CS0618
-        Assert.Equal(delivery.LockToken, failure.Header.Bag["LockToken"]);
+        await Assert.That(failure.Header.Bag["LockToken"]).IsEqualTo(delivery.LockToken);
         var body = AmqpAnnotatedMessage.FromBytes(new BinaryData(failure.Body.Memory)).Body;
-        Assert.True(body.TryGetValue(out var value));
-        Assert.Equal("legacy AMQP value", value);
+        await Assert.That(body.TryGetValue(out var value)).IsTrue();
+        await Assert.That(value).IsEqualTo("legacy AMQP value");
     }
 }

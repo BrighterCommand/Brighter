@@ -23,61 +23,60 @@ THE SOFTWARE. */
 
 using System;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
 public class DistributedBreakerDurationValidationTests
 {
-    public static TheoryData<TimeSpan> OutOfRangeCooldownDurations => new()
-    {
+    public static IEnumerable<TimeSpan> OutOfRangeCooldownDurations() =>
+    [
         TimeSpan.Zero,
         TimeSpan.FromSeconds(-1),
         System.Threading.Timeout.InfiniteTimeSpan,
         TimeSpan.MaxValue,
         TimeSpan.FromHours(24) + TimeSpan.FromMilliseconds(1)
-    };
+    ];
 
-    public static TheoryData<TimeSpan> InRangeCooldownDurations => new()
-    {
+    public static IEnumerable<TimeSpan> InRangeCooldownDurations() =>
+    [
         TimeSpan.FromMilliseconds(1),
         TimeSpan.FromHours(24)
-    };
+    ];
 
-    public static TheoryData<TimeSpan> OutOfRangeLeeways => new()
-    {
+    public static IEnumerable<TimeSpan> OutOfRangeLeeways() =>
+    [
         TimeSpan.FromMilliseconds(-1),
         System.Threading.Timeout.InfiniteTimeSpan,
         TimeSpan.MinValue,
         TimeSpan.MaxValue,
         TimeSpan.FromHours(24) + TimeSpan.FromMilliseconds(1)
-    };
+    ];
 
-    public static TheoryData<TimeSpan> InRangeLeeways => new()
-    {
+    public static IEnumerable<TimeSpan> InRangeLeeways() =>
+    [
         TimeSpan.Zero,
         TimeSpan.FromHours(24)
-    };
+    ];
 
-    public static TheoryData<TimeSpan> OutOfRangeStoreTimeouts => new()
-    {
+    public static IEnumerable<TimeSpan> OutOfRangeStoreTimeouts() =>
+    [
         TimeSpan.Zero,
         TimeSpan.FromSeconds(-1),
         System.Threading.Timeout.InfiniteTimeSpan,
         TimeSpan.MaxValue,
         TimeSpan.FromMilliseconds(999),
         TimeSpan.FromSeconds(60) + TimeSpan.FromMilliseconds(1)
-    };
+    ];
 
-    public static TheoryData<TimeSpan> InRangeStoreTimeouts => new()
-    {
+    public static IEnumerable<TimeSpan> InRangeStoreTimeouts() =>
+    [
         TimeSpan.FromSeconds(1),
         TimeSpan.FromSeconds(60)
-    };
+    ];
 
-    [Theory]
-    [MemberData(nameof(OutOfRangeCooldownDurations))]
-    public void When_the_distributed_breaker_is_built_with_an_out_of_range_duration_should_throw(TimeSpan cooldownDuration)
+    [Test]
+    [MethodDataSource(nameof(OutOfRangeCooldownDurations))]
+    public async Task When_the_distributed_breaker_is_built_with_an_out_of_range_duration_should_throw(TimeSpan cooldownDuration)
     {
         // Arrange
         var options = new OutboxCircuitBreakerOptions { CooldownDuration = cooldownDuration };
@@ -86,12 +85,12 @@ public class DistributedBreakerDurationValidationTests
         var construct = () => new DistributedOutboxCircuitBreaker(new InMemoryTrippedTopicStore(), options);
 
         // Assert
-        Assert.Throws<ArgumentOutOfRangeException>(construct);
+        await Assert.That(construct).ThrowsExactly<ArgumentOutOfRangeException>();
     }
 
-    [Theory]
-    [MemberData(nameof(InRangeCooldownDurations))]
-    public void When_the_distributed_breaker_is_built_with_an_in_range_cooldown_duration_should_accept(TimeSpan cooldownDuration)
+    [Test]
+    [MethodDataSource(nameof(InRangeCooldownDurations))]
+    public async Task When_the_distributed_breaker_is_built_with_an_in_range_cooldown_duration_should_accept(TimeSpan cooldownDuration)
     {
         // Arrange
         var options = new OutboxCircuitBreakerOptions { CooldownDuration = cooldownDuration };
@@ -100,12 +99,12 @@ public class DistributedBreakerDurationValidationTests
         var breaker = new DistributedOutboxCircuitBreaker(new InMemoryTrippedTopicStore(), options);
 
         // Assert
-        Assert.NotNull(breaker);
+        await Assert.That(breaker).IsNotNull();
     }
 
-    [Theory]
-    [MemberData(nameof(OutOfRangeLeeways))]
-    public void When_the_distributed_breaker_is_built_with_an_out_of_range_leeway_should_throw(TimeSpan leeway)
+    [Test]
+    [MethodDataSource(nameof(OutOfRangeLeeways))]
+    public async Task When_the_distributed_breaker_is_built_with_an_out_of_range_leeway_should_throw(TimeSpan leeway)
     {
         // Arrange
         var options = new OutboxCircuitBreakerOptions { ClockSkewLeeway = leeway };
@@ -114,12 +113,12 @@ public class DistributedBreakerDurationValidationTests
         var construct = () => new DistributedOutboxCircuitBreaker(new InMemoryTrippedTopicStore(), options);
 
         // Assert
-        Assert.Throws<ArgumentOutOfRangeException>(construct);
+        await Assert.That(construct).ThrowsExactly<ArgumentOutOfRangeException>();
     }
 
-    [Theory]
-    [MemberData(nameof(InRangeLeeways))]
-    public void When_the_distributed_breaker_is_built_with_an_in_range_leeway_should_accept(TimeSpan leeway)
+    [Test]
+    [MethodDataSource(nameof(InRangeLeeways))]
+    public async Task When_the_distributed_breaker_is_built_with_an_in_range_leeway_should_accept(TimeSpan leeway)
     {
         // Arrange
         var options = new OutboxCircuitBreakerOptions { ClockSkewLeeway = leeway };
@@ -128,12 +127,12 @@ public class DistributedBreakerDurationValidationTests
         var breaker = new DistributedOutboxCircuitBreaker(new InMemoryTrippedTopicStore(), options);
 
         // Assert
-        Assert.NotNull(breaker);
+        await Assert.That(breaker).IsNotNull();
     }
 
-    [Theory]
-    [MemberData(nameof(OutOfRangeStoreTimeouts))]
-    public void When_the_distributed_breaker_is_built_with_an_out_of_range_store_timeout_should_throw(TimeSpan storeTimeout)
+    [Test]
+    [MethodDataSource(nameof(OutOfRangeStoreTimeouts))]
+    public async Task When_the_distributed_breaker_is_built_with_an_out_of_range_store_timeout_should_throw(TimeSpan storeTimeout)
     {
         // Arrange
         var options = new OutboxCircuitBreakerOptions { StoreTimeout = storeTimeout };
@@ -142,12 +141,12 @@ public class DistributedBreakerDurationValidationTests
         var construct = () => new DistributedOutboxCircuitBreaker(new InMemoryTrippedTopicStore(), options);
 
         // Assert
-        Assert.Throws<ArgumentOutOfRangeException>(construct);
+        await Assert.That(construct).ThrowsExactly<ArgumentOutOfRangeException>();
     }
 
-    [Theory]
-    [MemberData(nameof(InRangeStoreTimeouts))]
-    public void When_the_distributed_breaker_is_built_with_an_in_range_store_timeout_should_accept(TimeSpan storeTimeout)
+    [Test]
+    [MethodDataSource(nameof(InRangeStoreTimeouts))]
+    public async Task When_the_distributed_breaker_is_built_with_an_in_range_store_timeout_should_accept(TimeSpan storeTimeout)
     {
         // Arrange
         var options = new OutboxCircuitBreakerOptions { StoreTimeout = storeTimeout };
@@ -156,16 +155,16 @@ public class DistributedBreakerDurationValidationTests
         var breaker = new DistributedOutboxCircuitBreaker(new InMemoryTrippedTopicStore(), options);
 
         // Assert
-        Assert.NotNull(breaker);
+        await Assert.That(breaker).IsNotNull();
     }
 
-    [Fact]
-    public void When_the_distributed_breaker_is_built_with_a_null_store_should_throw()
+    [Test]
+    public async Task When_the_distributed_breaker_is_built_with_a_null_store_should_throw()
     {
         // Arrange & Act
         var construct = () => new DistributedOutboxCircuitBreaker(null!);
 
         // Assert
-        Assert.Throws<ArgumentNullException>(construct);
+        await Assert.That(construct).ThrowsExactly<ArgumentNullException>();
     }
 }

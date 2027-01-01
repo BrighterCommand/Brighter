@@ -140,8 +140,8 @@ example in the set. The conventions the audits and reviewers expect:
 - **Prove a redelivery by seeing an id a second time *after* the release**, never by its position.
 - **No mechanism terms.** The reconciliation test fails the build on `IAmAMessageScheduler` and its
   siblings appearing in a canonical template body.
-- **Honour the ledger's skip** in the `[Fact]` attribute — copy the existing spelling verbatim:
-  `[Fact{%- if Skip != empty -%}(Skip = "{{ Skip }}"){%- endif -%}]`. Omit it and your behaviour cannot
+- **Honour the ledger's skip** with a `[Skip]` attribute under `[Test]` — copy the existing spelling verbatim:
+  `{% if Skip != empty %}    [Skip("{{ Skip }}")]{% endif %}`. Omit it and your behaviour cannot
   be deferred on a transport that fails it.
 - **Name it `When_…_should_…`**, matching the hand-written convention.
 
@@ -157,7 +157,7 @@ example in the set. The conventions the audits and reviewers expect:
 - [ ] New ledger column added with all 24 cells `Unknown`.
 - [ ] `./generate-test.sh` run; the ~48 new files committed; `GeneratedTreeAudit` green.
 - [ ] Cells driven off `Unknown`, each `Pass` confirmed to have **run** by name.
-- [ ] `dotnet test tests/Paramore.Brighter.Test.Generator.Tests` green.
+- [ ] `dotnet test --project tests/Paramore.Brighter.Test.Generator.Tests` green.
 
 ## Reference
 

@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(dotnet run .claude/commands/spec/resolve_route.cs -- specs/:*), Bash(cat:*), Bash(grep:*), Bash(test:*), Bash(find:*), Bash(touch:*), Bash(ls:*),  Bash(echo:*), Read, Write, Glob, Agent, AskUserQuestion
+allowed-tools: Bash(dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/:*), Bash(cat:*), Bash(grep:*), Bash(test:*), Bash(find:*), Bash(touch:*), Bash(ls:*),  Bash(echo:*), Read, Write, Glob, Agent, AskUserQuestion
 description: Create implementation task list
 ---
 
@@ -23,7 +23,7 @@ RETURNS the task list as text. The main agent validates coverage and writes `tas
 Resolve the route first, before reading inputs or launching any sub-agent. `{command}` is `/spec:tasks`.
 
 <!-- routing-text:route-instructions:begin -->
-Run `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --current`. If the exit status is not `0`, or standard output has no line beginning `route-report: `, or the JSON after that prefix on the last such line does not parse, stop. Print `{command} could not run the route resolver (.claude/commands/spec/resolve_route.cs): {state}. This is a tooling fault, not a fault in the spec — re-run after restoring the script.` Create or modify no file. Otherwise hold that JSON object as the route report. If `stop` is not `null`, print `stop.message` and stop, creating or modifying no file.
+Run `dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/ --current`. If the exit status is not `0`, or standard output has no line beginning `route-report: `, or the JSON after that prefix on the last such line does not parse, stop. Print `{command} could not run the route resolver (.agents/crave/scripts/spec/resolve_route.cs): {state}. This is a tooling fault, not a fault in the spec — re-run after restoring the script.` Create or modify no file. Otherwise hold that JSON object as the route report. If `stop` is not `null`, print `stop.message` and stop, creating or modifying no file.
 <!-- routing-text:route-instructions:end -->
 
 The active specification directory is the report's `spec`. Never read the approval marker files
@@ -99,7 +99,7 @@ prompt MUST include:
 ```markdown
 - [ ] **TEST + IMPLEMENT: Rejection with no channels configured acknowledges message**
   - **USE COMMAND**: `/tdd:test-first when rejecting message with no channels configured should acknowledge and log`
-  - Test location: "tests/Paramore.Brighter.Kafka.Tests/MessagingGateway/Reactor"
+  - Test location: "tests/Acme.Shop.Orders.Tests/MessagingGateway/Reactor"
   - Test file: `When_rejecting_message_with_no_channels_configured_should_acknowledge_and_log.cs`
   - Test should verify:
     - Consumer created without DLQ or invalid message routing keys
@@ -108,11 +108,83 @@ prompt MUST include:
     - Warning logged
   - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
   - Implementation should:
-    - In KafkaMessageConsumer.Reject() check if both producers are null
+    - In OrderMessageConsumer.Reject() check if both producers are null
     - Log warning via NoChannelsConfiguredForRejection
     - Acknowledge message anyway to prevent reprocessing
     - Return true
 ```
+
+##### Characterisation and generated tasks
+
+Three more shapes, each with its own template. `/spec:implement` dispatches on the tag, so the tag
+must say which one a task is.
+
+**`CHARACTERISE`** — a test for behaviour an **earlier task may already deliver**. One task per
+acceptance criterion makes these unavoidable: once T3.2 adds the store, the tests for T3.3–T3.7 may
+all pass on arrival. Under `TEST + IMPLEMENT` a test that passes on arrival is `ALREADY_COMPLETE`, and
+the test is dropped or rewritten until it fails; under `CHARACTERISE` its RED is observed through a
+**named production mutation** instead, and the test is kept as written. Use `CHARACTERISE` whenever
+an earlier task in the list is expected to deliver the behaviour; use `TEST + IMPLEMENT` when the
+behaviour is new. If unsure, `CHARACTERISE`: a characterisation test that fails on arrival simply
+continues as a normal RED → GREEN.
+
+```markdown
+- [ ] **CHARACTERISE: [Behavior description]**
+  - **USE COMMAND**: `/tdd:test-first [characterised behavior for command]`
+  - Test location: "[test directory path]"
+  - Test file: `[When_condition_should_behavior.cs]`
+  - Expected to be delivered by: [the earlier task, e.g. T3.2]
+  - Test should verify:
+    - [verification point 1]
+  - 🔁 RED mutation: in `[production file]`, [the temporary change, e.g. "make IsTripped return false"] — the test must then fail on [the assertion that should fail]
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before committing** *(fires in the `review-before` gear, which is the default)*
+  - If the test fails on arrival, implementation should:
+    - [implementation point 1]
+```
+
+The `🔁 RED mutation:` bullet is required: `/spec:implement` applies it to **production code, never
+the test**, checks the test fails **on the named assertion**, reverts it and checks green again. A
+mutation that would only cause a compile error or an unrelated exception proves nothing — name a
+change that makes the asserted behaviour wrong.
+
+**Generated suites** — test files **rendered by a generator**, never written by hand. Two shapes:
+
+- **`GENERATE + IMPLEMENT`** — the **preferred process for a new backend** (a new store, outbox or
+  transport): the rendered suite is the specification
+  ([ADR 0100](../../../docs/adr/0100-generated-suites-drive-a-new-backend.md)). The task renders the suite first, sees it
+  fail, then implements until it passes. Use it whenever the generator's suite describes behaviour
+  the task is about to build.
+- **`GENERATE`** — re-render a suite for behaviour that already exists, to confirm it: the rendered
+  tests are expected to pass when rendered.
+
+```markdown
+- [ ] **GENERATE + IMPLEMENT: [What is rendered, and what it specifies]**
+  - Generator: `[the command that renders the tests]`
+  - Renders: [the files or folder it writes — never edited by hand]
+  - RED: [what fails first — the build, on the types and members this task adds (name them), or the generated tests]
+  - Verify: build, then `[the command that runs the generated tests]`[, and the audit `[…]`]
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before implementing** *(fires in the `review-before` gear, which is the default)*
+  - Implementation should:
+    - [implementation point 1]
+```
+
+A build failure counts as RED only when it fails **solely** on the types and members the task will
+add, which the `RED:` bullet names; any other build error, or a suite that passes before any
+implementation, stops the task for a person to look at.
+
+```markdown
+- [ ] **GENERATE: [What is rendered]**
+  - Generator: `[the command that renders the tests]`
+  - Renders: [the files or folder it writes — never edited by hand]
+  - Verify: build, then `[the command that runs the generated tests]`[, and the audit `[…]`]
+  - **⛔ APPROVAL GATE — STOP HERE and WAIT FOR USER APPROVAL in IDE before committing** *(fires in the `review-before` gear, which is the default)*
+```
+
+`/spec:implement` expects a `GENERATE` suite to build and pass when it is rendered, and fails the
+task otherwise, so place a `GENERATE` task **after** the tasks that add what its tests use. A
+`GENERATE + IMPLEMENT` task is the opposite: it comes **before** the hand-written tasks for the same
+backend, which then cover what the generated suite does not. Do not tag a generator run `PROJECT`: a
+`PROJECT` setup task must build, and is not committed as tests.
 
 ##### Why This Format?
 
@@ -143,14 +215,17 @@ there is then nothing to scope to short of the whole spec.
 
 ##### Task-type tag form (required)
 
-Every task checkbox opens its bold lead-in with exactly one of the four tags, followed
+Every task checkbox opens its bold lead-in with exactly one of the seven tags, followed
 immediately by a colon, with any task id after the colon — one template line per tag:
 
 ```markdown
 - [ ] **TEST + IMPLEMENT: T1.1 — …**
-- [ ] **STRUCTURAL: T1.2 — …**
-- [ ] **PROJECT: T1.3 — …**
-- [ ] **DOC: T1.4 — …**
+- [ ] **CHARACTERISE: T1.2 — …**
+- [ ] **GENERATE + IMPLEMENT: T1.3 — …**
+- [ ] **GENERATE: T1.4 — …**
+- [ ] **STRUCTURAL: T1.5 — …**
+- [ ] **PROJECT: T1.6 — …**
+- [ ] **DOC: T1.7 — …**
 ```
 
 The tag must come first, immediately after `**`. Never write the id before the tag — see the
@@ -204,6 +279,11 @@ After the sub-agent returns:
    - Each behavioral task uses the `TEST + IMPLEMENT` template with `/tdd:test-first` and the
      `⛔ APPROVAL GATE` line — none are split into separate TEST/IMPLEMENT tasks, and none omit
      the gate line.
+   - A task whose behaviour an earlier task delivers is `CHARACTERISE`, not `TEST + IMPLEMENT`,
+     and carries its `Expected to be delivered by:` and `🔁 RED mutation:` bullets.
+   - A generator run that specifies a new backend is `GENERATE + IMPLEMENT`, with its `RED:` and
+     `Implementation should:` bullets; one that confirms existing behaviour is `GENERATE`, after
+     the tasks that make its tests pass. Both name the generator command and what it renders.
    - No task is an implementation detail rather than a behavior.
    - If coverage is incomplete or a task is malformed, ask the sub-agent to revise (or fix
      it yourself) before writing.
@@ -215,7 +295,7 @@ After the sub-agent returns:
 Tell the user to review `tasks.md`.
 
 <!-- routing-text:closing-instructions:begin -->
-After your last write, run `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --current` again, and apply the same test for a tooling fault as above. If it passes, print the next-step line, built from `next` in this second report. If it fails, print the tooling-fault message in place of the next-step line. Undo no write.
+After your last write, run `dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/ --current` again, and apply the same test for a tooling fault as above. If it passes, print the next-step line, built from `next` in this second report. If it fails, print the tooling-fault message in place of the next-step line. Undo no write.
 <!-- routing-text:closing-instructions:end -->
 
 The templates this command prints:
@@ -229,10 +309,8 @@ The templates this command prints:
 
 <!-- routing-text:templates:end -->
 
-`tasks.md` is the **single** task list, and both drivers run it:
-- `/spec:implement` — one task at a time, approval gate armed by default.
-- `/spec:ralph-implement` — a self-driving unattended loop over the same list, in the
-  `review-after` gear.
+`tasks.md` is the **single** task list, and `/spec:implement` runs it: gated where the gear is
+`review-before` (the default), unattended where it is `review-after`.
 
-The choice between them is a gear change (`/spec:gear`), not a different task list — so do not
+Attended or unattended is a gear change (`/spec:gear`), not a different task list — so do not
 draft tasks "for unattended execution". Draft them once, well.

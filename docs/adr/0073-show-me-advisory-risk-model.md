@@ -341,7 +341,7 @@ twice, so a deleted marker cannot switch the check off.
 | Path | Change |
 | --- | --- |
 | `.claude/commands/spec/show-me.md` | The Classifier's instructions, before the risk step; the risk step between its two markers; the rationale instructions after it |
-| `.claude/commands/spec/show_me_facts_tests.cs` | The FR-13 row: the paragraph check, the marker-count assertion and the AC-81 literal line |
+| `.agents/crave/scripts/spec/show_me_facts_tests.cs` | The FR-13 row: the paragraph check, the marker-count assertion and the AC-81 literal line |
 
 Deliberately unchanged: the measurement script, the ledger and every other test-script row. The
 risk step reads `f1_level` and adds no field.

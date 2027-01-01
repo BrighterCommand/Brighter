@@ -34,13 +34,12 @@ using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
 using Paramore.Brighter.Core.Tests.Sweeping.TestDoubles;
 using Paramore.Brighter.Outbox.Hosting;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Sweeping;
 
 public class SweeperRefreshRegisteredByUseOutboxSweeperTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_sweeper_is_registered_with_use_outbox_sweeper_and_a_distributed_breaker_should_request_a_refresh()
     {
         // Arrange
@@ -58,6 +57,6 @@ public class SweeperRefreshRegisteredByUseOutboxSweeperTests
         await sweeper.StopAsync(CancellationToken.None);
 
         // Assert
-        Assert.True(refreshed, "The registered sweeper requested no refresh of the registered breaker");
+        await Assert.That(refreshed).IsTrue().Because("The registered sweeper requested no refresh of the registered breaker");
     }
 }

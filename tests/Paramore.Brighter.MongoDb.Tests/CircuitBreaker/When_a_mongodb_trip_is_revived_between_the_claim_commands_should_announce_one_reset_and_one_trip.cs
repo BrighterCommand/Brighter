@@ -35,12 +35,11 @@ using OpenTelemetry.Trace;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.MongoDb.Tests.TestDoubles;
 using Paramore.Brighter.Observability;
-using Xunit;
 
 namespace Paramore.Brighter.MongoDb.Tests.CircuitBreaker;
 
-[Trait("Category", "MongoDB")]
-public class When_a_mongodb_trip_is_revived_between_the_claim_commands_should_announce_one_reset_and_one_trip : IAsyncLifetime
+[Property("Category", "MongoDB")]
+public class When_a_mongodb_trip_is_revived_between_the_claim_commands_should_announce_one_reset_and_one_trip
 {
     private static readonly TimeSpan s_bound = TimeSpan.FromSeconds(20);
     private static readonly DateTimeOffset s_start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
@@ -49,11 +48,13 @@ public class When_a_mongodb_trip_is_revived_between_the_claim_commands_should_an
     private readonly MongoDbTrippedTopicStoreProvider _provider = new();
     private readonly List<Activity> _activities = [];
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_a_trip_is_revived_between_the_claim_commands_should_announce_one_reset_and_one_trip()
     {
         // Arrange
@@ -75,7 +76,7 @@ public class When_a_mongodb_trip_is_revived_between_the_claim_commands_should_an
 
         // Act
         var reading = Task.Run(() => breakerA.ReadTrippedTopicsAsync());
-        Assert.True(held.WaitUntilHeld(), "A's find was never held");
+        await Assert.That(held.WaitUntilHeld()).IsTrue().Because("A's find was never held");
         clock.Advance(TimeSpan.FromMilliseconds(500));
         var secondStamp = clock.GetUtcNow();
         breakerB.TripTopic(s_orders);
@@ -85,9 +86,9 @@ public class When_a_mongodb_trip_is_revived_between_the_claim_commands_should_an
         provider.ForceFlush();
 
         // Assert
-        Assert.Equal(1, SpanCount(CircuitBreakerSpanOperation.Reset));
-        Assert.Equal(1, SpanCount(CircuitBreakerSpanOperation.Trip));
-        Assert.Equal(0, SpanCount(CircuitBreakerSpanOperation.ReTrip));
+        await Assert.That(SpanCount(CircuitBreakerSpanOperation.Reset)).IsEqualTo(1);
+        await Assert.That(SpanCount(CircuitBreakerSpanOperation.Trip)).IsEqualTo(1);
+        await Assert.That(SpanCount(CircuitBreakerSpanOperation.ReTrip)).IsEqualTo(0);
     }
 
     private static async Task WaitUntilLiveAtAsync(IAmATrippedTopicStore observer, DateTimeOffset stamp, TimeSpan tripLength)

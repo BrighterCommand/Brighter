@@ -26,23 +26,24 @@ using System;
 using System.Threading.Tasks;
 using Google.Cloud.Firestore.V1;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 using Timestamp = Google.Protobuf.WellKnownTypes.Timestamp;
 
 namespace Paramore.Brighter.Gcp.Tests.Firestore.CircuitBreaker;
 
-[Trait("Category", "Firestore")]
-public class FirestoreLosingWriteExpiryTests : IAsyncLifetime
+[Property("Category", "Firestore")]
+public class FirestoreLosingWriteExpiryTests
 {
     private static readonly TimeSpan s_tripTime = TimeSpan.FromMinutes(10);
 
     private readonly FirestoreTrippedTopicStoreProvider _provider = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_a_firestore_write_loses_to_the_stored_stamp_should_leave_its_expiry()
     {
         // Arrange
@@ -58,8 +59,8 @@ public class FirestoreLosingWriteExpiryTests : IAsyncLifetime
 
         // Assert
         var document = await _provider.ReadDocumentAsync(documentId);
-        Assert.True(document.Fields.TryGetValue("Ttl", out var ttl));
-        Assert.Equal(Value.ValueTypeOneofCase.TimestampValue, ttl!.ValueTypeCase);
-        Assert.Equal(Timestamp.FromDateTimeOffset(expected), ttl.TimestampValue);
+        await Assert.That(document.Fields.TryGetValue("Ttl", out var ttl)).IsTrue();
+        await Assert.That(ttl!.ValueTypeCase).IsEqualTo(Value.ValueTypeOneofCase.TimestampValue);
+        await Assert.That(ttl.TimestampValue).IsEqualTo(Timestamp.FromDateTimeOffset(expected));
     }
 }

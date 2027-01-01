@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Transactions;
@@ -9,11 +9,12 @@ using Paramore.Brighter.Core.Tests.Observability.StaleMessages.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
-[Collection(StaleMessageLoggingCollection.Name)]
+[NotInParallel]
+[ClassDataSource<StaleMessageLoggingFixture>(Shared = SharedType.PerTestSession)]
 public class RaiseFaultLoggingNotificationTests
 {
     private const string Body = "{\"card\":\"4111-1111-1111-1111\"}";
@@ -25,7 +26,7 @@ public class RaiseFaultLoggingNotificationTests
         _logs = fixture.Logs;
     }
 
-    [Fact]
+    [Test]
     public async Task When_raising_a_notification_faults_should_log_only_the_exception_type()
     {
         //Arrange
@@ -43,7 +44,7 @@ public class RaiseFaultLoggingNotificationTests
         using var notifications = new OutboxNotificationRegistry(producerRegistry, new OutboxNotificationOptions { Capacity = 1 });
         using var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),
@@ -58,12 +59,10 @@ public class RaiseFaultLoggingNotificationTests
         await ClearFailingMessageAsync(mediator, "n2", orders, timeProvider);
 
         //Assert
-        var fault = Assert.Single(_logs.Entries, entry => entry.Category == ChannelCategory);
-        Assert.Equal(
-            "Outbox notification channel for topic 'orders' and type '' caught a fault while raising a notification: System.AggregateException",
-            fault.Message);
-        Assert.Null(fault.Exception);
-        Assert.DoesNotContain(Body, fault.Message);
+        var fault = await Assert.That(_logs.Entries.Where(entry => entry.Category == ChannelCategory)).HasSingleItem();
+        await Assert.That(fault.Message).IsEqualTo("Outbox notification channel for topic 'orders' and type '' caught a fault while raising a notification: System.AggregateException");
+        await Assert.That(fault.Exception).IsNull();
+        await Assert.That(fault.Message).DoesNotContain(Body);
     }
 
     private static async Task ClearFailingMessageAsync(

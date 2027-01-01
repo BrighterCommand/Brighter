@@ -41,21 +41,21 @@ These test configuration without needing RabbitMQ running:
 
 ```bash
 # Async unit tests
-dotnet test tests/Paramore.Brighter.RMQ.Async.Tests/Paramore.Brighter.RMQ.Async.Tests.csproj \
-  --filter "Category=MutualTLS&Requires!=Docker-mTLS" \
+dotnet test --project tests/Paramore.Brighter.RMQ.Async.Tests/Paramore.Brighter.RMQ.Async.Tests.csproj \
+  --treenode-filter "/*/*/*/*[(Category=MutualTLS)&(Requires!=Docker-mTLS)]" \
   --framework net10.0
 
 # Sync unit tests
-dotnet test tests/Paramore.Brighter.RMQ.Sync.Tests/Paramore.Brighter.RMQ.Sync.Tests.csproj \
-  --filter "Category=MutualTLS&Requires!=Docker-mTLS" \
+dotnet test --project tests/Paramore.Brighter.RMQ.Sync.Tests/Paramore.Brighter.RMQ.Sync.Tests.csproj \
+  --treenode-filter "/*/*/*/*[(Category=MutualTLS)&(Requires!=Docker-mTLS)]" \
   --framework net10.0
 
 # Both together
-dotnet test \
-  --filter "Category=MutualTLS&Requires!=Docker-mTLS" \
-  --framework net10.0 \
-  tests/Paramore.Brighter.RMQ.Async.Tests/Paramore.Brighter.RMQ.Async.Tests.csproj \
-  tests/Paramore.Brighter.RMQ.Sync.Tests/Paramore.Brighter.RMQ.Sync.Tests.csproj
+for project in RMQ.Async RMQ.Sync; do
+  dotnet test --project tests/Paramore.Brighter.$project.Tests/Paramore.Brighter.$project.Tests.csproj \
+    --treenode-filter "/*/*/*/*[(Category=MutualTLS)&(Requires!=Docker-mTLS)]" \
+    --framework net10.0
+done
 ```
 
 **Expected Result**: 14 tests pass (7 Async + 7 Sync)
@@ -98,13 +98,13 @@ sleep 10
 docker ps | grep rabbitmq
 
 # 4. Run Async acceptance tests
-dotnet test tests/Paramore.Brighter.RMQ.Async.Tests/Paramore.Brighter.RMQ.Async.Tests.csproj \
-  --filter "Category=MutualTLS" \
+dotnet test --project tests/Paramore.Brighter.RMQ.Async.Tests/Paramore.Brighter.RMQ.Async.Tests.csproj \
+  --treenode-filter "/*/*/*/*[Category=MutualTLS]" \
   --framework net10.0
 
 # 5. Run Sync acceptance tests
-dotnet test tests/Paramore.Brighter.RMQ.Sync.Tests/Paramore.Brighter.RMQ.Sync.Tests.csproj \
-  --filter "Category=MutualTLS" \
+dotnet test --project tests/Paramore.Brighter.RMQ.Sync.Tests/Paramore.Brighter.RMQ.Sync.Tests.csproj \
+  --treenode-filter "/*/*/*/*[Category=MutualTLS]" \
   --framework net10.0
 
 # 6. Stop RabbitMQ
@@ -118,9 +118,10 @@ docker-compose -f tests/docker-compose.rabbitmq-mtls.yml down
 ```bash
 docker-compose -f tests/docker-compose.rabbitmq-mtls.yml up -d && \
 sleep 10 && \
-dotnet test --filter "Category=MutualTLS" --framework net10.0 \
-  tests/Paramore.Brighter.RMQ.Async.Tests/Paramore.Brighter.RMQ.Async.Tests.csproj \
-  tests/Paramore.Brighter.RMQ.Sync.Tests/Paramore.Brighter.RMQ.Sync.Tests.csproj && \
+dotnet test --project tests/Paramore.Brighter.RMQ.Async.Tests/Paramore.Brighter.RMQ.Async.Tests.csproj \
+  --treenode-filter "/*/*/*/*[Category=MutualTLS]" --framework net10.0 && \
+dotnet test --project tests/Paramore.Brighter.RMQ.Sync.Tests/Paramore.Brighter.RMQ.Sync.Tests.csproj \
+  --treenode-filter "/*/*/*/*[Category=MutualTLS]" --framework net10.0 && \
 docker-compose -f tests/docker-compose.rabbitmq-mtls.yml down
 ```
 

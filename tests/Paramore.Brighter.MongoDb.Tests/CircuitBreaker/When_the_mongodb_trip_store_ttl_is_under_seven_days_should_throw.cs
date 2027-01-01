@@ -26,11 +26,10 @@ using System;
 using MongoDB.Driver;
 using Paramore.Brighter.MongoDb;
 using Paramore.Brighter.Outbox.MongoDb;
-using Xunit;
 
 namespace Paramore.Brighter.MongoDb.Tests.CircuitBreaker;
 
-[Trait("Category", "MongoDB")]
+[Property("Category", "MongoDB")]
 public class MongoDbTrippedTopicStoreTimeToLiveGuardTests
 {
     private static MongoDbConfiguration UnreachableConfiguration(TimeSpan? timeToLive) =>
@@ -39,57 +38,57 @@ public class MongoDbTrippedTopicStoreTimeToLiveGuardTests
             TrippedTopics = new MongoDbCollectionConfiguration { Name = "trips", TimeToLive = timeToLive }
         };
 
-    [Fact]
-    public void When_the_mongodb_trip_store_ttl_is_under_seven_days_should_throw_from_the_provider_constructor()
+    [Test]
+    public async Task When_the_mongodb_trip_store_ttl_is_under_seven_days_should_throw_from_the_provider_constructor()
     {
         // Arrange
         var configuration = UnreachableConfiguration(TimeSpan.FromDays(7) - TimeSpan.FromSeconds(1));
 
         // Act
-        var thrown = Record.Exception(() => new MongoDbTrippedTopicStore(new MongoDbConnectionProvider(configuration), configuration));
+        var thrown = TestExceptionRecorder.Capture(() => new MongoDbTrippedTopicStore(new MongoDbConnectionProvider(configuration), configuration));
 
         // Assert
-        Assert.IsType<ConfigurationException>(thrown);
+        await Assert.That(thrown).IsTypeOf<ConfigurationException>();
     }
 
-    [Fact]
-    public void When_the_mongodb_trip_store_ttl_is_under_seven_days_should_throw_from_the_configuration_constructor()
+    [Test]
+    public async Task When_the_mongodb_trip_store_ttl_is_under_seven_days_should_throw_from_the_configuration_constructor()
     {
         // Arrange
         var configuration = UnreachableConfiguration(TimeSpan.FromDays(7) - TimeSpan.FromSeconds(1));
 
         // Act
-        var thrown = Record.Exception(() => new MongoDbTrippedTopicStore(configuration));
+        var thrown = TestExceptionRecorder.Capture(() => new MongoDbTrippedTopicStore(configuration));
 
         // Assert
-        Assert.IsType<ConfigurationException>(thrown);
+        await Assert.That(thrown).IsTypeOf<ConfigurationException>();
     }
 
-    [Theory]
-    [InlineData(7 * 24 * 60 * 60)]
-    [InlineData(30 * 24 * 60 * 60)]
-    public void When_the_mongodb_trip_store_ttl_is_at_least_seven_days_should_accept_it(int seconds)
+    [Test]
+    [Arguments(7 * 24 * 60 * 60)]
+    [Arguments(30 * 24 * 60 * 60)]
+    public async Task When_the_mongodb_trip_store_ttl_is_at_least_seven_days_should_accept_it(int seconds)
     {
         // Arrange
         var configuration = UnreachableConfiguration(TimeSpan.FromSeconds(seconds));
 
         // Act
-        var thrown = Record.Exception(() => new MongoDbTrippedTopicStore(configuration));
+        var thrown = TestExceptionRecorder.Capture(() => new MongoDbTrippedTopicStore(configuration));
 
         // Assert
-        Assert.Null(thrown);
+        await Assert.That(thrown).IsNull();
     }
 
-    [Fact]
-    public void When_the_mongodb_trip_store_has_no_ttl_should_accept_it()
+    [Test]
+    public async Task When_the_mongodb_trip_store_has_no_ttl_should_accept_it()
     {
         // Arrange
         var configuration = UnreachableConfiguration(null);
 
         // Act
-        var thrown = Record.Exception(() => new MongoDbTrippedTopicStore(configuration));
+        var thrown = TestExceptionRecorder.Capture(() => new MongoDbTrippedTopicStore(configuration));
 
         // Assert
-        Assert.Null(thrown);
+        await Assert.That(thrown).IsNull();
     }
 }

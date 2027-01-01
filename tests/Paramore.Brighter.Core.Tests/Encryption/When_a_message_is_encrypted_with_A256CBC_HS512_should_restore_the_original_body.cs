@@ -27,13 +27,14 @@ using System.Threading.Tasks;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
 
 public class A256CbcHs512RoundTripTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_message_is_encrypted_with_A256CBC_HS512_should_restore_the_original_body()
     {
         //Arrange
@@ -41,7 +42,7 @@ public class A256CbcHs512RoundTripTests
         var originalContentType = new ContentType("application/json");
 
         var keyStore = new InMemoryKeyStore();
-        using var registry = new ResiliencePipelineRegistry<string>().AddBrighterDefault();
+        using var registry = DefaultResiliencePipelines.SkippingRetryDelays();
         using var encryptor = new EncryptPayloadTransformer(keyStore, keyStore, registry);
         encryptor.InitializeWrapFromAttributeParams("orders", EncryptionAlgorithm.A256CBC_HS512);
         using var decryptor = new EncryptPayloadTransformer(keyStore, keyStore, registry);
@@ -59,15 +60,15 @@ public class A256CbcHs512RoundTripTests
         var decryptedAsync = await decryptor.UnwrapAsync(encryptedAsync);
 
         //Assert
-        Assert.Equal("A256CBC-HS512", algorithm);
-        Assert.NotEqual(plaintext, encryptedBody);
-        Assert.Equal(plaintext, decrypted.Body.Memory.ToArray());
-        Assert.Equal(originalContentType, decrypted.Header.ContentType);
+        await Assert.That(algorithm).IsEqualTo("A256CBC-HS512");
+        await Assert.That(encryptedBody).IsNotEquivalentTo(plaintext, CollectionOrdering.Matching);
+        await Assert.That(decrypted.Body.Memory.ToArray()).IsEquivalentTo(plaintext, CollectionOrdering.Matching);
+        await Assert.That(decrypted.Header.ContentType).IsEqualTo(originalContentType);
 
-        Assert.Equal("A256CBC-HS512", algorithmAsync);
-        Assert.NotEqual(plaintext, encryptedBodyAsync);
-        Assert.Equal(plaintext, decryptedAsync.Body.Memory.ToArray());
-        Assert.Equal(originalContentType, decryptedAsync.Header.ContentType);
+        await Assert.That(algorithmAsync).IsEqualTo("A256CBC-HS512");
+        await Assert.That(encryptedBodyAsync).IsNotEquivalentTo(plaintext, CollectionOrdering.Matching);
+        await Assert.That(decryptedAsync.Body.Memory.ToArray()).IsEquivalentTo(plaintext, CollectionOrdering.Matching);
+        await Assert.That(decryptedAsync.Header.ContentType).IsEqualTo(originalContentType);
     }
 
     private static Message CreateMessage(byte[] plaintext, ContentType contentType) => new(

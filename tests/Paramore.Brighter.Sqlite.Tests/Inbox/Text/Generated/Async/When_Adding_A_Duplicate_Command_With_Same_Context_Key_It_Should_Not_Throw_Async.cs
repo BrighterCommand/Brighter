@@ -4,13 +4,12 @@
 
 using System.Threading.Tasks;
 using Paramore.Brighter.Base.Test.Requests;
-using Xunit;
 
 namespace Paramore.Brighter.Sqlite.Tests.Inbox.Text.Async;
 
-[Trait("Category", "Sqlite")]
-[Collection("SqliteTextInbox")]
-public class WhenAddingADuplicateCommandWithSameContextKeyItShouldNotThrow : IAsyncLifetime
+[Property("Category", "Sqlite")]
+[NotInParallel("SqliteTextInbox")]
+public class WhenAddingADuplicateCommandWithSameContextKeyItShouldNotThrow
 {
     private readonly IAmAnInboxProviderAsync _inboxProvider;
 
@@ -19,7 +18,7 @@ public class WhenAddingADuplicateCommandWithSameContextKeyItShouldNotThrow : IAs
         _inboxProvider = new SqliteTextInboxProvider();
     }
 
-    [Fact]
+    [Test]
     public async Task When_Adding_A_Duplicate_Command_With_Same_Context_Key_It_Should_Not_Throw_Async()
     {
         // Arrange
@@ -33,14 +32,16 @@ public class WhenAddingADuplicateCommandWithSameContextKeyItShouldNotThrow : IAs
 
         // Assert
         var exists = await inbox.ExistsAsync<MyCommand>(command.Id, contextKey, null);
-        Assert.True(exists, $"A command with '{command.Id.Value}' Id should exist");
+        await Assert.That(exists).IsTrue().Because($"A command with '{command.Id.Value}' Id should exist");
     }
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync()
     {
         await _inboxProvider.CreateStoreAsync();
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         await _inboxProvider.DeleteStoreAsync();

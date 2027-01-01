@@ -6,13 +6,13 @@ using System.Transactions;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.OutboxMaxAge;
 
 public class MapperMovedTopicMaxAgeTests
 {
-    [Fact]
+    [Test]
     public async Task When_a_mapper_moves_a_message_to_a_topic_with_no_max_age_should_still_sweep_it()
     {
         //Arrange
@@ -50,6 +50,6 @@ public class MapperMovedTopicMaxAgeTests
         await mediator.ClearOutstandingFromOutboxAsync(1, TimeSpan.Zero, useBulk: false, context);
 
         //Assert
-        Assert.Equal(["m3"], bus.Stream(ordersEu).Select(message => message.Id.Value));
+        await Assert.That(bus.Stream(ordersEu).Select(message => message.Id.Value)).IsEquivalentTo(["m3"], CollectionOrdering.Matching);
     }
 }

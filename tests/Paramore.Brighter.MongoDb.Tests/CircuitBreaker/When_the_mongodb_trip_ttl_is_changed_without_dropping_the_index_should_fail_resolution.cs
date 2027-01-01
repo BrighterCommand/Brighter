@@ -34,12 +34,11 @@ using MongoDB.Driver;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Logging;
 using Paramore.Brighter.Outbox.MongoDb;
-using Xunit;
 
 namespace Paramore.Brighter.MongoDb.Tests.CircuitBreaker;
 
-[Trait("Category", "MongoDB")]
-[Collection(LoggerCaptureCollection.NAME)]
+[Property("Category", "MongoDB")]
+[NotInParallel]
 public class When_the_mongodb_trip_ttl_is_changed_without_dropping_the_index_should_fail_resolution : IDisposable
 {
     private static readonly TimeSpan s_oldTtl = TimeSpan.FromDays(7);
@@ -56,7 +55,7 @@ public class When_the_mongodb_trip_ttl_is_changed_without_dropping_the_index_sho
         ApplicationLogging.LoggerFactory = LoggerFactory.Create(builder => builder.AddProvider(_recorder));
     }
 
-    [Fact]
+    [Test]
     public async Task When_the_ttl_is_changed_without_dropping_the_index_should_fail_resolution_and_leave_the_old_index()
     {
         // Arrange
@@ -80,15 +79,15 @@ public class When_the_mongodb_trip_ttl_is_changed_without_dropping_the_index_sho
         var topics = await breaker.ReadTrippedTopicsAsync();
 
         // Assert
-        Assert.Empty(topics);
-        Assert.True(breaker.StoreStatus.IsUsingFallback);
-        Assert.Equal(nameof(MongoCommandException), breaker.StoreStatus.LastFailure);
-        var warning = Assert.Single(_recorder.Warnings, entry => entry.Exception is MongoCommandException);
-        Assert.Contains(indexName, warning.Exception!.Message);
+        await Assert.That(topics).IsEmpty();
+        await Assert.That(breaker.StoreStatus.IsUsingFallback).IsTrue();
+        await Assert.That(breaker.StoreStatus.LastFailure).IsEqualTo(nameof(MongoCommandException));
+        var warning = await Assert.That(_recorder.Warnings.Where(entry => entry.Exception is MongoCommandException)).HasSingleItem();
+        await Assert.That(warning.Exception!.Message).Contains(indexName);
 
         var indexes = await ListIndexesAsync();
-        var oldIndex = Assert.Single(indexes, index => index["name"].AsString == indexName);
-        Assert.Equal((long)s_oldTtl.TotalSeconds, oldIndex["expireAfterSeconds"].ToInt64());
+        var oldIndex = await Assert.That(indexes.Where(index => index["name"].AsString == indexName)).HasSingleItem();
+        await Assert.That(oldIndex["expireAfterSeconds"].ToInt64()).IsEqualTo((long)s_oldTtl.TotalSeconds);
     }
 
     private async Task<List<BsonDocument>> ListIndexesAsync()

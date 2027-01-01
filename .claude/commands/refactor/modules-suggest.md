@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(dotnet run .claude/commands/spec/resolve_route.cs -- specs/:*), Bash(dotnet run .claude/commands/refactor/modules_measure.cs -- --root . --out :*), Bash(rm -rf .work/modules), Bash(gh issue view:*), Bash(test:*), Bash(ls:*), Bash(mkdir:*), Bash(tr:*), Bash(shasum:*), Bash(sha256sum:*), Bash(date:*), Bash(cat:*), Bash(grep:*), Bash(git check-ignore:*), Bash(git switch -c:*), Read, Write, Grep, Glob, AskUserQuestion
+allowed-tools: Bash(dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/:*), Bash(dotnet run .agents/crave/scripts/refactor/modules_measure.cs -- --root . --out :*), Bash(rm -rf .work/modules), Bash(gh issue view:*), Bash(test:*), Bash(ls:*), Bash(mkdir:*), Bash(tr:*), Bash(shasum:*), Bash(sha256sum:*), Bash(date:*), Bash(cat:*), Bash(grep:*), Bash(git check-ignore:*), Bash(git switch -c:*), Read, Write, Grep, Glob, AskUserQuestion
 description: Start a modules refactoring spec from a candidate, an issue or a description
 argument-hint: <candidate-id | issue-number | description>
 ---
@@ -10,13 +10,13 @@ argument-hint: <candidate-id | issue-number | description>
 1. When `{out}` lies under `.work/modules/`, prepare the working directory before the script runs:
    1. `mkdir -p .work/modules`
    2. If `test -f .work/.gitignore` fails, write `.work/.gitignore` holding the single line `*`. An existing `.work/.gitignore` is left as it is.
-2. Run `dotnet run .claude/commands/refactor/modules_measure.cs -- --root . --out {out}` from the repository root.
+2. Run `dotnet run .agents/crave/scripts/refactor/modules_measure.cs -- --root . --out {out}` from the repository root.
 3. Map the outcome:
    - Exit `0`: read the record with Grep, one entry per line.
    - Exit `3`: print `No src modules found: ./src/*/*.csproj matched nothing.` and stop.
    - Any other exit, or a record that does not parse: print the following and stop, with `{command}` the command's name and `{outcome}` as below:
 
-`{command} could not run the measurement script (.claude/commands/refactor/modules_measure.cs): {outcome}. This is a tooling fault, not a fault in the tree — re-run after restoring the script or the .NET SDK.`
+`{command} could not run the measurement script (.agents/crave/scripts/refactor/modules_measure.cs): {outcome}. This is a tooling fault, not a fault in the tree — re-run after restoring the script or the .NET SDK.`
 
 4. `{outcome}` is `usage error` for `2`, `internal fault` for `70`, `record does not parse` for an unreadable record, and `exited {n}` otherwise, including `127` for a missing `dotnet`.
 5. Every `{out}` is a literal relative path, so the command text matches the allow-list entry with no variable to expand.
@@ -24,7 +24,7 @@ argument-hint: <candidate-id | issue-number | description>
 
 The resolver tooling fault, with `{command}` as `/refactor:modules-suggest`:
 
-`{command} could not run the route resolver (.claude/commands/spec/resolve_route.cs): {state}. This is a tooling fault, not a fault in the spec — re-run after restoring the script.`
+`{command} could not run the route resolver (.agents/crave/scripts/spec/resolve_route.cs): {state}. This is a tooling fault, not a fault in the spec — re-run after restoring the script.`
 
 The installation steps:
 
@@ -57,7 +57,7 @@ The templates this command prints:
 
 `{command}` is `/refactor:modules-suggest`. The argument is `$ARGUMENTS`. Suggest is the starter of the `refactor-modules` flow and follows `/spec:new`'s shape. Steps S1 to S6 validate before any spec directory exists, so every stop among them creates no spec. Form (a) leaves only its working record, which is ignored. Each step that prints a message stops the run after it.
 
-1. **S1 — Check the `refactor-modules` definition.** Run `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --definition refactor-modules` before anything else, whatever the argument. Never read the flow or approval files yourself: the resolver is the only judge of whether the definition is usable.
+1. **S1 — Check the `refactor-modules` definition.** Run `dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/ --definition refactor-modules` before anything else, whatever the argument. Never read the flow or approval files yourself: the resolver is the only judge of whether the definition is usable.
    - It is a tooling fault when the exit status is not `0`, or no line beginning `route-report: ` parses. Print the resolver tooling fault above, with `{state}` as `exited {code}`, `no route-report line` or `route-report line does not parse`, and stop. Create or modify no file.
    - Otherwise, when the report's `valid` is `false`, print `stop.message` and stop. Create or modify no file and do not touch `specs/.current-spec`.
    - Only when `valid` is `true` carry on.
@@ -82,7 +82,7 @@ Steps S7 to S12 create and fill the spec. Each step that prints a template stops
 8. **S8 — Ignore check and directory.** Run `git check-ignore -q --no-index "specs/{dir}/.flow"`. Exit `0` means git would ignore the spec's files: print the Spec ignored template, with `{name}` as `modules-{slug}`, and stop. Exit `1` means it would not. Any other exit prints the Start failed template. Then run `mkdir "specs/{dir}"`, with no `-p`. When it fails because the directory exists, including one that arrived after S7, print the Spec exists template and stop. Any other failure prints the Start failed template. Every later step is skipped. From here on the spec directory exists.
 9. **S9 — Write the spec.** Write these in this order, and `specs/.current-spec` last, so that the current spec changes only once the new spec is complete:
    1. `specs/{dir}/README.md`, naming the suggestion's Statement, the creation date and the `/refactor:modules-*` next steps.
-   2. The installation steps above, with `{S}` as `.claude/flows/refactor-modules.flow` and `{D}` as `specs/{dir}`. The record's `flow:` line is `refactor-modules`.
+   2. The installation steps above, with `{S}` as `.agents/crave/flows/refactor-modules.flow` and `{D}` as `specs/{dir}`. The record's `flow:` line is `refactor-modules`.
    3. For form (b) only, `specs/{dir}/.issue-number` holding the issue number, digits only.
    4. `specs/{dir}/suggestion.md`, in the field form: six list items, in this order, each a bold label followed by a colon and its value.
       - `- **Statement**: ` one sentence.
@@ -94,6 +94,6 @@ Steps S7 to S12 create and fill the spec. Each step that prints a template stops
    5. `specs/.current-spec`, holding `{dir}`.
 
    A failure at S9 prints the New spec failed template, with `{command}` as `/refactor:modules-suggest`, `{step}` as the failed write and `{files}` as the files written so far. It writes no later file and undoes no write.
-10. **S10 — Post-check.** Run `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --spec "{dir}"` and apply S1's tooling-fault test. On a fault, print the resolver tooling fault in place of the rest of this step, and undo no write. When the report shows flow `refactor-modules` from `slip`, `valid` `true` and `tampered.value` `false`, print the Next-step line built from `next`, which names `/refactor:modules-evaluate`. Otherwise print the Post-check template, with `{command}` as `/refactor:modules-suggest`, `{target}` as `refactor-modules` and `{flow.name}`, `{valid}` and `{tampered.case}` read from this report. No write is undone.
+10. **S10 — Post-check.** Run `dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/ --spec "{dir}"` and apply S1's tooling-fault test. On a fault, print the resolver tooling fault in place of the rest of this step, and undo no write. When the report shows flow `refactor-modules` from `slip`, `valid` `true` and `tampered.value` `false`, print the Next-step line built from `next`, which names `/refactor:modules-evaluate`. Otherwise print the Post-check template, with `{command}` as `/refactor:modules-suggest`, `{target}` as `refactor-modules` and `{flow.name}`, `{valid}` and `{tampered.case}` read from this report. No write is undone.
 11. **S11 — Branch offer.** Only after a successful S10, offer the branch `spec/modules-{slug}` with `AskUserQuestion`, and run `git switch -c "spec/modules-{slug}"` only on acceptance. Declining, or a dismissed question, creates no branch.
 12. **S12 — Working directory.** When S9 completed and `test -d .work/modules` succeeds, list the files in `.work/modules/` and ask with `AskUserQuestion` whether to `Keep` or `Delete` it. On `Delete`, run `rm -rf .work/modules`. `Keep`, or a dismissed question, leaves it. Never remove `.work/.gitignore`. When the removal fails, print `Could not remove .work/modules: {reason}. The spec is created; remove the directory by hand.` and undo nothing.

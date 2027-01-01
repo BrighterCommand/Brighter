@@ -229,7 +229,7 @@ flowchart LR
         MS["show_me_facts.cs<br/>the measurement script"]
         TS["show_me_facts_tests.cs<br/>the test script"]
     end
-    subgraph FIX[".claude/test-fixtures/show-me/"]
+    subgraph FIX[".agents/crave/test-fixtures/show-me/"]
         FX["fixture directories<br/>and fixture files"]
     end
     subgraph SPEC["specs/NNNN-name/"]
@@ -280,15 +280,15 @@ the command file contains no pipeline that computes such a value.
 
 #### 1. The measurement script
 
-`.claude/commands/spec/show_me_facts.cs`, a C# file-based app, run from the repository root with
+`.agents/crave/scripts/spec/show_me_facts.cs`, a C# file-based app, run from the repository root with
 `dotnet run`. Its argument grammar is fixed, because the command file, the test script and the
 allow-list entry all depend on it:
 
 | Mode | Invocation | Writes | Exit status |
 | --- | --- | --- | --- |
-| Measuring | `dotnet run .claude/commands/spec/show_me_facts.cs -- {target directory}` | the ledger, beside the target, only on `0` | `0` — gate passed, complete ledger written. `2` — gate not passed, gate record on stderr, no ledger. Other — tooling fault |
+| Measuring | `dotnet run .agents/crave/scripts/spec/show_me_facts.cs -- {target directory}` | the ledger, beside the target, only on `0` | `0` — gate passed, complete ledger written. `2` — gate not passed, gate record on stderr, no ledger. Other — tooling fault |
 | Measuring, with test inputs | the same, followed by `--pinned {merge-base sha} {head sha}`, `--release-notes {path}`, or both, in either order | the ledger, only on `0` | as above; a pinned sha that is not a local commit is a tooling fault |
-| Word count | `dotnet run .claude/commands/spec/show_me_facts.cs -- {file} --word-count` | nothing | `0` — counted, word-count record on stderr. Other — not counted |
+| Word count | `dotnet run .agents/crave/scripts/spec/show_me_facts.cs -- {file} --word-count` | nothing | `0` — counted, word-count record on stderr. Other — not counted |
 
 The `--` straight after the script's path is load-bearing. Without it, `dotnet run` reads options
 that follow the path as its own: measured on this repository with SDK 10.0.401,
@@ -616,14 +616,14 @@ no row, even when absent (FR-16 row 11).
 
 #### 6. The test script and its fixtures
 
-`.claude/commands/spec/show_me_facts_tests.cs`, a second C# file-based app, run by a person or a task
-as `dotnet run .claude/commands/spec/show_me_facts_tests.cs` from the repository root. It invokes
+`.agents/crave/scripts/spec/show_me_facts_tests.cs`, a second C# file-based app, run by a person or a task
+as `dotnet run .agents/crave/scripts/spec/show_me_facts_tests.cs` from the repository root. It invokes
 the measurement script as a child process for each row of NFR-9's table, asserts on the exit status,
 the ledger's fields and the stderr record, prints each failed assertion, and exits non-zero if any
 fails. It uses no test framework and touches nothing under `src/` or `tests/`. Like the
 measurement script, it is committed at mode `100644` and carries no first-line marker.
 
-- **Fixtures** live under `.claude/test-fixtures/show-me/`. That keeps fixture `.md` files out of
+- **Fixtures** live under `.agents/crave/test-fixtures/show-me/`. That keeps fixture `.md` files out of
   `.claude/commands/`, where each would register as a slash command, and out of `specs/`, where each
   would appear in `/spec:status`.
 - **Ledgers are restored.** Before each run, the test script saves any ledger already in the target
@@ -635,7 +635,7 @@ measurement script, it is committed at mode `100644` and carries no first-line m
   any fixture directory (AC-83).
 - **Arguments are checked.** One row runs `… show_me_facts.cs -- specs/x --file {probe}.cs` and
   asserts a tooling-fault exit, no ledger, and that the probe did not run. The probe is a fixture
-  `.cs` file under `.claude/test-fixtures/show-me/` that exits with a status no other row uses. It
+  `.cs` file under `.agents/crave/test-fixtures/show-me/` that exits with a status no other row uses. It
   is test data, not a delivered program: nothing but this row runs it, so FR-21's one executable
   artefact is still the measurement script. That
   row also proves the `--` still separates `dotnet run`'s options from the script's arguments on the
@@ -654,11 +654,11 @@ branch's history, and only a merge commit keeps them reachable (AC-94).
 | Path | Change |
 | --- | --- |
 | `.claude/commands/spec/show-me.md` | Rewritten: gate, reads, stages and write, with no counting pipeline |
-| `.claude/commands/spec/show_me_facts.cs` | New: the measurement script |
-| `.claude/commands/spec/show_me_facts_tests.cs` | New: the test script |
-| `.claude/test-fixtures/show-me/` | New: NFR-9's fixture directories and files |
+| `.agents/crave/scripts/spec/show_me_facts.cs` | New: the measurement script |
+| `.agents/crave/scripts/spec/show_me_facts_tests.cs` | New: the test script |
+| `.agents/crave/test-fixtures/show-me/` | New: NFR-9's fixture directories and files |
 | `.claude/commands/spec/README.md` | `/spec:show-me` catalogued, and both scripts documented |
-| `.claude/settings.json` | One entry: `Bash(dotnet run .claude/commands/spec/show_me_facts.cs -- specs/:*)` |
+| `.claude/settings.json` | One entry: `Bash(dotnet run .agents/crave/scripts/spec/show_me_facts.cs -- specs/:*)` |
 | `.gitignore` | One line: `.show-me-ledger.json` |
 | `CONTRIBUTING.md` | One paragraph: merge commits, and why |
 
@@ -717,7 +717,7 @@ its own prefix, and the command reads only the last line carrying that prefix.
 
 `Bash(dotnet run:*)` would let the command compile and run any C# file, which would make the `deny`
 list's `curl`, `wget` and `ssh` entries bypassable. The entry is therefore
-`Bash(dotnet run .claude/commands/spec/show_me_facts.cs -- specs/:*)`, and each part of it closes one
+`Bash(dotnet run .agents/crave/scripts/spec/show_me_facts.cs -- specs/:*)`, and each part of it closes one
 way round it:
 
 - **The script's path** names the one program. Removing the script leaves the entry permitting
@@ -773,7 +773,7 @@ Numbered in commit order. Each behavioural step on the script is test-first: the
 comes before the script code that satisfies it. Three steps are verified another way, and say so.
 
 1. **Structural.** Add the `.gitignore` line and the `.claude/settings.json` entry.
-2. **Structural.** Create the fixture tree under `.claude/test-fixtures/show-me/` from NFR-9's table.
+2. **Structural.** Create the fixture tree under `.agents/crave/test-fixtures/show-me/` from NFR-9's table.
 3. **Behavioural.** The test script's harness: invoke the script, parse the ledger, save and restore
    any pre-existing ledger, report failures, set the exit code.
 4. **Behavioural.** Script file fields: task checkboxes and tags, declared ids and their

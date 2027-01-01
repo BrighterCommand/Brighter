@@ -145,6 +145,8 @@ The existing log call, the existing `processSpan?.SetStatus(...)` call (now read
 
 4. **Guard `RejectMessage` with try/catch on the mapping path so a throwing reject falls back to acknowledge.** Rejected (C-6): it would diverge from every existing reject block (which are unguarded), introduce an inconsistency, and risk re-introducing silent delete via the fallback acknowledge — the exact behaviour being removed. A throwing reject should surface, consistent with the rest of the loop.
 
+   **Amendment (2026-12-20):** a throwing reject no longer leaves the loop, on this path or any other. The pump logs it and negatively acknowledges the message, as described in [ADR 0052](0052-defer-message-on-error-backstop-handler.md#transport-failures-during-requeue). It never falls back to acknowledge, so the silent delete this alternative was rejected for cannot return.
+
 5. **Normalise the mapping block's thread-id expression while editing (use `Environment.CurrentManagedThreadId` to match the catch-all).** Rejected: C-1 confines the change to the `MessageMappingException` block body's behaviour; the existing `SetStatus` string is reused verbatim into the shared local, and gratuitously rewriting it would be an out-of-scope structural change and could churn unrelated tests/log expectations.
 
 6. **Do nothing; document that operators must set a positive `UnacceptableMessageLimit`.** Rejected: the limit only *stops the pump* after N failures; it never routes the lost messages anywhere. Even with a limit set, every failed message before the limit is still silently deleted. It addresses neither observability nor recovery.

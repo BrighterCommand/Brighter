@@ -29,16 +29,15 @@ using System;
 using System.Threading.Tasks;
 using Paramore.Brighter.MessagingGateway.RocketMQ;
 using Paramore.Brighter.RocketMQ.Tests.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.RocketMQ.Tests.MessagingGateway;
 
-[Trait("Category", "RocketMQ")]
+[Property("Category", "RocketMQ")]
 public class RocketMQClearedWireMappingTests
 {
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
     public async Task When_forwarding_a_mapped_message_should_remove_cleared_native_headers(bool retainTraceState)
     {
         //Arrange
@@ -75,7 +74,7 @@ public class RocketMQClearedWireMappingTests
                 correlationId: "original-order"), new MessageBody("order"));
             await producer.SendAsync(original);
             var received = await channel.ReceiveAsync(TimeSpan.FromSeconds(20));
-            Assert.Equal("original-order", received.Header.CorrelationId.Value);
+            await Assert.That(received.Header.CorrelationId.Value).IsEqualTo("original-order");
             await channel.AcknowledgeAsync(received);
 
             var forward = new Message(new MessageHeader(Id.Random(), topic, MessageType.MT_EVENT,
@@ -88,10 +87,10 @@ public class RocketMQClearedWireMappingTests
             await producer.SendAsync(forward);
 
             //Assert
-            Assert.False(aliasPresent);
-            Assert.False(canonicalPresent);
-            Assert.Equal(retainTraceState ? "tenant=green" : null, traceState);
-            Assert.Equal("original-order", forward.Header.Bag["partner-reference"]);
+            await Assert.That(aliasPresent).IsFalse();
+            await Assert.That(canonicalPresent).IsFalse();
+            await Assert.That(traceState).IsEqualTo(retainTraceState ? "tenant=green" : null);
+            await Assert.That(forward.Header.Bag["partner-reference"]).IsEqualTo("original-order");
         }
         finally
         {
@@ -99,8 +98,8 @@ public class RocketMQClearedWireMappingTests
         }
     }
 
-    [Fact]
-    public void When_bag_and_attribute_bindings_share_a_native_header_should_reject_the_configuration()
+    [Test]
+    public async Task When_bag_and_attribute_bindings_share_a_native_header_should_reject_the_configuration()
     {
         //Arrange
         var provider = new RocketMqMessageGatewayProvider();
@@ -116,7 +115,7 @@ public class RocketMQClearedWireMappingTests
         void ConfigurePublication() => publication.WireMapping = mapping;
 
         //Assert
-        Assert.Throws<ConfigurationException>(ConfigurePublication);
-        Assert.Throws<ConfigurationException>(() => subscription.WireMapping = mapping);
+        await Assert.That(ConfigurePublication).ThrowsExactly<ConfigurationException>();
+        await Assert.That(() => subscription.WireMapping = mapping).ThrowsExactly<ConfigurationException>();
     }
 }

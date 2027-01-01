@@ -26,7 +26,6 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -35,7 +34,7 @@ public class DistributedBreakerOneStoreTimeoutTests
     private static readonly TimeSpan s_storeTimeout = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan s_eachCall = TimeSpan.FromSeconds(1.5);
 
-    [Fact]
+    [Test]
     public async Task When_the_two_read_calls_together_take_longer_than_one_store_timeout_should_abandon_the_read_at_the_timeout()
     {
         // Arrange
@@ -47,7 +46,7 @@ public class DistributedBreakerOneStoreTimeoutTests
         await breaker.ReadTrippedTopicsAsync();
 
         // Assert
-        Assert.True(breaker.StoreStatus.IsUsingFallback);
-        Assert.Equal("timeout", breaker.StoreStatus.LastFailure);
+        await Assert.That(breaker.StoreStatus.IsUsingFallback).IsTrue();
+        await Assert.That(breaker.StoreStatus.LastFailure).IsEqualTo("timeout");
     }
 }

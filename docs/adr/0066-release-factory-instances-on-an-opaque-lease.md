@@ -8,8 +8,7 @@ created: 2026-07-28
 summary: "Changes what a DI-friendly factory returns from being the instance to being a lease of the instance, which includes the instance and an opaque token, which allows us to release the scope associated with a transient instance from amongst scopes that we have loaded"
 tags:
   - "lifetime"
-  - "dependency injection"
-  - "scope"
+  - "di"
 ---
 
 # 66. Release a factory-created instance through an opaque `Lease<T>`

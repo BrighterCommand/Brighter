@@ -23,69 +23,68 @@ THE SOFTWARE. */
 
 using Paramore.Brighter.Outbox.Spanner;
 using Paramore.Brighter.Spanner;
-using Xunit;
 
 namespace Paramore.Brighter.Gcp.Tests.Spanner.CircuitBreaker;
 
-[Trait("Category", "Spanner")]
-[Collection("Spanner")]
+[Property("Category", "Spanner")]
+[NotInParallel("Spanner")]
 public class SpannerTrippedTopicStoreIdentifierTests
 {
     private const string UNSAFE_NAME = "trips; DROP TABLE x";
 
-    [Fact]
-    public void When_the_spanner_trip_store_is_given_an_unsafe_name_should_throw_from_the_provider_constructor()
+    [Test]
+    public async Task When_the_spanner_trip_store_is_given_an_unsafe_name_should_throw_from_the_provider_constructor()
     {
         // Arrange
         var connectionProvider = new SpannerConnectionProvider(new RelationalDatabaseConfiguration("Data Source=projects/p/instances/i/databases/d"));
 
         // Act
-        var thrown = Record.Exception(() => new SpannerTrippedTopicStore(connectionProvider, UNSAFE_NAME));
+        var thrown = TestExceptionRecorder.Capture(() => new SpannerTrippedTopicStore(connectionProvider, UNSAFE_NAME));
 
         // Assert
-        Assert.IsType<ConfigurationException>(thrown);
+        await Assert.That(thrown).IsTypeOf<ConfigurationException>();
     }
 
-    [Fact]
-    public void When_the_spanner_trip_store_is_given_an_unsafe_name_should_throw_from_the_configuration_constructor()
+    [Test]
+    public async Task When_the_spanner_trip_store_is_given_an_unsafe_name_should_throw_from_the_configuration_constructor()
     {
         // Arrange
         var configuration = new RelationalDatabaseConfiguration("Data Source=projects/p/instances/i/databases/d");
 
         // Act
-        var thrown = Record.Exception(() => new SpannerTrippedTopicStore(configuration, UNSAFE_NAME));
+        var thrown = TestExceptionRecorder.Capture(() => new SpannerTrippedTopicStore(configuration, UNSAFE_NAME));
 
         // Assert
-        Assert.IsType<ConfigurationException>(thrown);
+        await Assert.That(thrown).IsTypeOf<ConfigurationException>();
     }
 
-    [Fact]
-    public void When_the_spanner_ddl_is_requested_for_an_unsafe_name_should_throw()
+    [Test]
+    public async Task When_the_spanner_ddl_is_requested_for_an_unsafe_name_should_throw()
     {
         // Act
-        var thrown = Record.Exception(() => SpannerTrippedTopicStore.GetDDL(UNSAFE_NAME));
+        var thrown = TestExceptionRecorder.Capture(() => SpannerTrippedTopicStore.GetDDL(UNSAFE_NAME));
 
         // Assert
-        Assert.IsType<ConfigurationException>(thrown);
+        await Assert.That(thrown).IsTypeOf<ConfigurationException>();
     }
 
-    [Fact]
-    public void When_the_spanner_index_ddl_is_requested_for_an_unsafe_name_should_throw()
+    [Test]
+    public async Task When_the_spanner_index_ddl_is_requested_for_an_unsafe_name_should_throw()
     {
         // Act
-        var thrown = Record.Exception(() => SpannerTrippedTopicStore.GetIndexDDL(UNSAFE_NAME));
+        var thrown = TestExceptionRecorder.Capture(() => SpannerTrippedTopicStore.GetIndexDDL(UNSAFE_NAME));
 
         // Assert
-        Assert.IsType<ConfigurationException>(thrown);
+        await Assert.That(thrown).IsTypeOf<ConfigurationException>();
     }
 
-    [Fact]
-    public void When_the_spanner_purge_is_requested_for_an_unsafe_name_should_throw()
+    [Test]
+    public async Task When_the_spanner_purge_is_requested_for_an_unsafe_name_should_throw()
     {
         // Act
-        var thrown = Record.Exception(() => SpannerTrippedTopicStore.GetPurgeSql(UNSAFE_NAME));
+        var thrown = TestExceptionRecorder.Capture(() => SpannerTrippedTopicStore.GetPurgeSql(UNSAFE_NAME));
 
         // Assert
-        Assert.IsType<ConfigurationException>(thrown);
+        await Assert.That(thrown).IsTypeOf<ConfigurationException>();
     }
 }

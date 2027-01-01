@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(dotnet run .claude/commands/spec/resolve_route.cs -- specs/:*), Bash(tr:*), Bash(shasum:*), Bash(sha256sum:*), Bash(date:*), Bash(cat:*), Bash(test:*), Bash(rm:*), Read, AskUserQuestion
+allowed-tools: Bash(dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/:*), Bash(tr:*), Bash(shasum:*), Bash(sha256sum:*), Bash(date:*), Bash(cat:*), Bash(test:*), Bash(rm:*), Read, AskUserQuestion
 description: Change or repair the route of the current spec
 argument-hint: <flow> [reason] [--flows-dir <dir>]
 ---
@@ -18,7 +18,7 @@ resolver's reports and the arguments.
 
 - The first word is the target flow, `{target}`.
 - `--flows-dir {dir}` may appear anywhere after the target. Take it out before the reason is read. It
-  defaults to `.claude/flows`. Pass it as `--flows-dir {dir}` to every resolver run, and use
+  defaults to `.agents/crave/flows`. Pass it as `--flows-dir {dir}` to every resolver run, and use
   `{flows-dir}/{target}.flow` as `{S}` in the installation steps.
 - The rest of the text, trimmed and with any wrapping quotes removed, is the reason. Replace line breaks
   in it with spaces. It reaches the shell only inside a quoted here-document.
@@ -27,19 +27,19 @@ resolver's reports and the arguments.
 
 1. When there is no target, the target does not match `[a-z][a-z0-9-]*`, or the `--flows-dir` value holds
    `$`, a backtick, `"` or `\`, print the Route usage template and stop.
-2. Run `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --current`, with the `--flows-dir`
+2. Run `dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/ --current`, with the `--flows-dir`
    option when one was given. It is a tooling fault when the exit status is not `0`, or no line
    beginning `route-report: ` parses as JSON. Print the message below, with `{state}` as `exited {code}`,
    `no route-report line` or `route-report line does not parse`, and print nothing else. Create or modify
    no file. `{command}` is `/spec:route`. Apply the same test to the run in row 4 and to the post-check.
 
-   `{command} could not run the route resolver (.claude/commands/spec/resolve_route.cs): {state}. This is a tooling fault, not a fault in the spec — re-run after restoring the script.`
+   `{command} could not run the route resolver (.agents/crave/scripts/spec/resolve_route.cs): {state}. This is a tooling fault, not a fault in the spec — re-run after restoring the script.`
 
    Otherwise hold the JSON on the last such line as the current report.
 3. When `current_spec.state` is not `ok`, print `stop.message` and stop. When the report's `spec` holds
    `$`, a backtick, `"` or `\`, print the Route spec name template and stop. A `stop` whose reason is
    `tampered` or `invalid` does not stop this command, because those are the states it repairs.
-4. Run `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --definition {target}`, with the
+4. Run `dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/ --definition {target}`, with the
    `--flows-dir` option when one was given, and apply the tooling-fault test of row 2. When its report's
    `valid` is `false`, print the Route target not usable template and stop.
 5. When, in the current report, `flow.name` equals the target, `valid` is `true`, `tampered.value` is
@@ -52,7 +52,7 @@ resolver's reports and the arguments.
 7. Otherwise run the write order below. A failed step prints the Installation failed template, with
    `{command}` as `/spec:route`, `{step}` as the failed step and `{files}` as what was written so far
    (`nothing` at W0), and stops.
-8. After W5, run `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --current` again, with the
+8. After W5, run `dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/ --current` again, with the
    `--flows-dir` option when one was given, applying the tooling-fault test of row 2. On a fault, print
    the tooling-fault message in place of rows 9 and 10, and undo no write.
 9. When the post-check report shows `flow.name` equal to the target, `valid` `true` and `tampered.value`

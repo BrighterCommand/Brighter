@@ -35,7 +35,7 @@ Welcome! Here's how to get started:
 1. Fork and clone the repository
 2. Ensure you have .NET 11 SDK or later installed, and the .NET 10 runtime to run the tests on both: `dotnet --version`
 3. Build the solution: `dotnet build Brighter.slnx`
-4. Run core tests (no external dependencies): `dotnet test tests/Paramore.Brighter.Core.Tests`
+4. Run core tests (no external dependencies): `dotnet test --project tests/Paramore.Brighter.Core.Tests`
 
 ### Your First Contribution
 1. Look for issues labeled ["good first issue"](https://github.com/BrighterCommand/Brighter/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
@@ -142,7 +142,7 @@ Welcome! Here's how to get started:
 ## Testing
 
 - Use TDD where possible.
-- Write developer tests using xUnit.
+- Write developer tests using [TUnit](https://tunit.dev).
 - Name test methods in the format: When_[condition]_should_[expected_behavior]. Name test classes [behavior]Tests for the behavior being tested across all tests in the file, for example CommandProcessorPostBoxBulkClearAsyncTests.
 - Ensure all new features and bug fixes include appropriate test coverage.
 
@@ -463,10 +463,10 @@ Run `bash affected_test_projects.sh origin/master` locally to see what CI will s
 dotnet build Brighter.slnx
 
 # Run core tests (no external dependencies needed)
-dotnet test tests/Paramore.Brighter.Core.Tests
+dotnet test --project tests/Paramore.Brighter.Core.Tests
 
 # Run all tests (requires Docker services - see below)
-dotnet test
+dotnet test --solution Brighter.slnx
 ```
 
 #### Using Docker Compose for Testing

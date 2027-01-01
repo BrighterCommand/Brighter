@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Transactions;
@@ -6,13 +6,13 @@ using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class FailedOutboxAddNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_adding_to_the_outbox_fails_should_throw_channel_failure_and_raise_nothing()
     {
         //Arrange
@@ -27,7 +27,7 @@ public class FailedOutboxAddNotificationTests
         var outbox = new FailingOutbox(new InMemoryOutbox(timeProvider)) { AddFailure = new InvalidOperationException("outbox unavailable") };
         using var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),
@@ -42,12 +42,12 @@ public class FailedOutboxAddNotificationTests
             new MessageBody("{}"));
 
         //Act
-        var exception = await Record.ExceptionAsync(
+        var exception = await TestExceptionRecorder.CaptureAsync(
             () => mediator.AddToOutboxAsync(m1, context));
         notifications.Dispose();
 
         //Assert
-        Assert.IsType<ChannelFailureException>(exception);
-        Assert.Empty(await subscriber.ReceivedWhenClosedAsync());
+        await Assert.That(exception).IsTypeOf<ChannelFailureException>();
+        await Assert.That(await subscriber.ReceivedWhenClosedAsync()).IsEmpty();
     }
 }

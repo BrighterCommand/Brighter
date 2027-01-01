@@ -21,6 +21,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE. */
 #endregion
 
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -31,7 +32,12 @@ namespace Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 /// </summary>
 public class HangingOnceKeyStore(InMemoryKeyStore inner) : IAmAKeyStore, IAmAKeyStoreAsync
 {
+    private readonly TaskCompletionSource _hung = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     public int UnwrapDataKeyCalls { get; private set; }
+
+    /// <summary>Completes once the first asynchronous unwrap has stopped answering</summary>
+    public Task WhenHungAsync() => _hung.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
     public DataKey GenerateDataKey(string keyId, int keySizeInBytes) => inner.GenerateDataKey(keyId, keySizeInBytes);
 
@@ -44,6 +50,7 @@ public class HangingOnceKeyStore(InMemoryKeyStore inner) : IAmAKeyStore, IAmAKey
     {
         if (++UnwrapDataKeyCalls == 1)
         {
+            _hung.TrySetResult();
             await Task.Delay(System.Threading.Timeout.InfiniteTimeSpan, cancellationToken);
         }
 

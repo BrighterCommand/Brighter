@@ -28,14 +28,13 @@ using Paramore.Brighter.Core.Tests.Encryption.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Paramore.Brighter.Transforms.Transformers;
 using Polly.Registry;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.Encryption;
 
 public class UserKeyStorePipelineTests
 {
-    [Fact]
-    public void When_the_user_registers_a_key_store_pipeline_should_use_it()
+    [Test]
+    public async Task When_the_user_registers_a_key_store_pipeline_should_use_it()
     {
         //Arrange
         var keyStore = new InMemoryKeyStore();
@@ -52,10 +51,10 @@ public class UserKeyStorePipelineTests
         using var decryptor = new EncryptPayloadTransformer(flakyKeyStore, flakyKeyStore, registry);
 
         //Act
-        var exception = Record.Exception(() => decryptor.Unwrap(encrypted));
+        var exception = TestExceptionRecorder.Capture(() => decryptor.Unwrap(encrypted));
 
         //Assert
-        Assert.IsType<TimeoutException>(exception);
+        await Assert.That(exception).IsTypeOf<TimeoutException>();
     }
 
     private static Message CreateMessage() => new(

@@ -3,13 +3,12 @@
 // </auto-generated>
 
 using System.Threading.Tasks;
-using Xunit;
 
 namespace Paramore.Brighter.MongoDB.Tests.Inbox.MongoDb.Async;
 
-[Trait("Category", "MongoDB")]
-[Collection("MongoDbInbox")]
-public class WhenAskingInboxIfItSupportsCausationTrackingShouldBeTrueAsync : IAsyncLifetime
+[Property("Category", "MongoDB")]
+[NotInParallel("MongoDbInbox")]
+public class WhenAskingInboxIfItSupportsCausationTrackingShouldBeTrueAsync
 {
     private readonly MongoDbInboxProvider _inboxProvider;
 
@@ -18,24 +17,26 @@ public class WhenAskingInboxIfItSupportsCausationTrackingShouldBeTrueAsync : IAs
         _inboxProvider = new MongoDbInboxProvider();
     }
 
-    [Fact]
+    [Test]
     public async Task When_Asking_Inbox_If_It_Supports_Causation_Tracking_Should_Be_True_Async()
     {
         // Arrange
-        var trackingInbox = Assert.IsAssignableFrom<IAmACausationTrackingInbox>(_inboxProvider.CreateInboxAsync());
+        var trackingInbox = (IAmACausationTrackingInbox)(await Assert.That(_inboxProvider.CreateInboxAsync()).IsAssignableTo<IAmACausationTrackingInbox>())!;
 
         // Act
         var supportsCausationTracking = await trackingInbox.SupportsCausationTrackingAsync();
 
         // Assert
-        Assert.True(supportsCausationTracking);
+        await Assert.That(supportsCausationTracking).IsTrue();
     }
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync()
     {
         await _inboxProvider.CreateStoreAsync();
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         await _inboxProvider.DeleteStoreAsync();

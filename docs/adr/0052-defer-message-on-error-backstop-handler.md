@@ -213,7 +213,18 @@ If the channel throws while requeueing, both pumps log the exception with the me
 
 The pumps do not acknowledge or reject the original delivery on this path: the requeue has not been confirmed, and the transport may still hold the original message. Actual redelivery depends on the transport and whether recovery succeeds. This applies to both a command's `DeferMessageAction` and an event handler's action wrapped in `AggregateException`.
 
-The existing handled-count limit and successful requeue behavior are unchanged. A failure while rejecting a message that has exhausted its delivery budget is outside this requeue-failure policy.
+The existing handled-count limit and successful requeue behavior are unchanged.
+
+##### Amendment (2026-12-20): the same policy for acknowledge, reject and nack
+
+A failed acknowledgment, rejection or `DontAckAction` negative acknowledgment used to escape the loop and stop the performer. The pumps now handle these as they handle a failed requeue: log the exception, request redelivery through negative acknowledgment, wait for `DontAckDelay` and continue.
+
+- A message whose acknowledgment failed is not treated as completed, so its claim-check luggage is kept for the redelivery.
+- A message whose rejection failed is never acknowledged instead. This includes a message that has exhausted its delivery budget.
+- A failed negative acknowledgment is logged and not repeated.
+- A configuration error still stops the pump, even if the rejection fails.
+
+A rejection that keeps failing is redelivered until it succeeds, the broker's own delivery limit is reached, or `UnacceptableMessageLimit` stops the pump. That limit is off by default.
 
 ### 5. Source-Generated Logging
 

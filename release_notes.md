@@ -2,6 +2,15 @@
 
 ## Master
 
+### Azure Service Bus: send binary bodies as bytes, and set producer instrumentation
+
+Set `SendBinaryBodyAsBytes = true` on an `AzureServiceBusPublication` to send compressed or encrypted bodies as their
+original bytes. By default they still go out as base64 text, which a Brighter consumer cannot decompress or decrypt.
+Leave the setting off while any consumer decodes the base64 text itself. Text bodies are sent the same way with either value.
+
+`AzureServiceBusProducerRegistryFactory` and `AzureServiceBusMessageProducerFactory` have a new constructor that takes
+`InstrumentationOptions`. Producers previously always recorded headers and body on their span; `All` remains the default.
+
 ### .NET 11 support, and .NET 8 and .NET 9 are no longer targeted (#4888)
 
 Brighter now ships `net11.0` assemblies. On `net11.0` the Entity Framework Core packages for MSSQL, PostgreSQL and
@@ -89,6 +98,29 @@ and a 5 second timeout on each attempt. The timeout cancels an asynchronous key 
 `CancellationToken`; a synchronous key store has to enforce its own timeout. Register a pipeline
 of the same name before `AddBrighterDefault` to replace it; see
 [Key store resilience for message encryption](docs/guides/encryption-key-store-resilience.md).
+
+### A failed acknowledge, reject or nack no longer stops the consumer (#4553)
+
+When a broker refused to acknowledge, reject or negatively acknowledge a message, the exception ended the message pump and that
+performer read nothing more. Since 10.8.0 this happened on Azure Service Bus whenever the message lock was lost before its handler finished.
+Both pumps now log the failure at `Error`, release the message for redelivery, pause briefly and carry on.
+
+- A message whose acknowledge failed is delivered again although its handler succeeded, as it was before 10.8.0. Make handlers
+  idempotent, or raise `MaxAutoLockRenewalDuration` on Azure Service Bus above your longest handler.
+- A reject that keeps failing is now retried instead of stopping the consumer. Set `UnacceptableMessageLimit` if you want the
+  consumer to stop after repeated failures.
+- A configuration error still stops the pump.
+
+### The SQL Server consumer no longer loses a message on a slow reply, or stops after a database error (#4914)
+
+Receiving from the SQL Server queue deletes the message. The async consumer cancelled a receive that took longer than the
+subscription's `TimeOut`, 300 ms by default. If SQL Server had already deleted the message, it was lost, and the consumer
+stopped. This has been so since 10.0.0.
+
+- Once a receive has been sent to SQL Server, the async consumer waits for the reply. Neither `TimeOut` nor a cancellation token
+  interrupts it. The SQL command timeout still applies, 30 seconds by default, as it does for the sync consumer.
+- When SQL Server reports an error during a receive, both consumers now log it at `Error` and try again, instead of stopping.
+  A permanent fault, such as a missing queue table, is retried until you fix it, so watch the log or the consumer health checks.
 
 ### Outbox sweep skips messages with no matching producer (#4823)
 
@@ -1146,6 +1178,10 @@ Delegate-valued Blob options remain configured in code; this change does not mak
 **Rebuild and test applications and dependent libraries when upgrading.** Ordinary reads, assignments, and object initializers remain source-compatible after recompilation.
 Already compiled code that accesses these fields is not binary-compatible with the new properties; replacing Brighter assemblies without rebuilding is not sufficient.
 Code using field reflection or passing these members by reference needs source changes. Property-based serializers may now encounter delegate values they previously ignored.
+
+### TUnit migration
+
+The repository test suites now use TUnit, including generated tests. Test projects run as executables through Microsoft.Testing.Platform.
 
 ### Scoped lifetime per pipeline (spec 0036, #4256)
 

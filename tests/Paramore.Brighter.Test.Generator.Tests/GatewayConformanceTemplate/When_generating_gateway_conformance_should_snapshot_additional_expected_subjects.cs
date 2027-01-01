@@ -30,7 +30,6 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Test.Generator.Configuration;
 using Paramore.Brighter.Test.Generator.Tests.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.GatewayConformanceTemplate;
 
@@ -41,9 +40,9 @@ public class GatewayConformanceSubjectSnapshotTests : IDisposable
 
     public GatewayConformanceSubjectSnapshotTests() => Directory.CreateDirectory(_directory);
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
     public async Task When_generating_gateway_conformance_should_snapshot_additional_expected_subjects(
         bool hasAdditionalSubjects)
     {
@@ -78,16 +77,16 @@ public class GatewayConformanceSubjectSnapshotTests : IDisposable
         var outputPath = Path.Combine(_directory, "MessagingGateway", "Generated", "Conformance",
             "When_sweeping_the_gateway_assembly_should_find_no_invalid_channel_factory_declaration.cs");
         var output = await File.ReadAllTextAsync(outputPath);
-        Assert.Contains("namespace Sample.Tests.MessagingGateway.Generated.Conformance;", output);
-        Assert.Contains("typeof(Sample.RootSubscription)", output);
-        Assert.DoesNotContain("Sample.UpdatedSubscription", output);
+        await Assert.That(output).Contains("namespace Sample.Tests.MessagingGateway.Generated.Conformance;");
+        await Assert.That(output).Contains("typeof(Sample.RootSubscription)");
+        await Assert.That(output).DoesNotContain("Sample.UpdatedSubscription");
         if (hasAdditionalSubjects)
         {
-            Assert.Contains("typeof(Sample.OriginalSubscription<>)", output);
+            await Assert.That(output).Contains("typeof(Sample.OriginalSubscription<>)");
         }
-        Assert.Equal(new[] { "Sample.UpdatedSubscription" }, subjects);
-        Assert.Same(subjects, configuration.GatewayConformance.AdditionalExpectedSubjects);
-        Assert.Null(configuration.GatewayConformance.Namespace);
+        await Assert.That(subjects).IsEquivalentTo(new[] { "Sample.UpdatedSubscription" }, TUnit.Assertions.Enums.CollectionOrdering.Matching);
+        await Assert.That(configuration.GatewayConformance.AdditionalExpectedSubjects).IsSameReferenceAs(subjects);
+        await Assert.That(configuration.GatewayConformance.Namespace).IsNull();
     }
 
     public void Dispose() => Directory.Delete(_directory, recursive: true);

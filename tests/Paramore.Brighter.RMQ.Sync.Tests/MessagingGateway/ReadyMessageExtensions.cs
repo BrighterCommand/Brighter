@@ -25,7 +25,6 @@ THE SOFTWARE. */
 using System;
 using System.Threading;
 using RabbitMQ.Client;
-using Xunit;
 
 namespace Paramore.Brighter.RMQ.Sync.Tests.MessagingGateway;
 
@@ -35,9 +34,9 @@ internal static class ReadyMessageExtensions
 {
     private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(5);
 
-    public static void WaitForReadyMessages(this IModel channel, string queueName, uint expectedCount = 1)
+    public static async Task WaitForReadyMessages(this IModel channel, string queueName, uint expectedCount = 1)
     {
         var ready = SpinWait.SpinUntil(() => channel.MessageCount(queueName) >= expectedCount, s_timeout);
-        Assert.True(ready, $"Queue {queueName} did not have {expectedCount} ready message(s) within {s_timeout}");
+        await Assert.That(ready).IsTrue().Because($"Queue {queueName} did not have {expectedCount} ready message(s) within {s_timeout}");
     }
 }

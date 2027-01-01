@@ -28,13 +28,13 @@ using System.Threading.Tasks;
 using Azure.Messaging.ServiceBus;
 using Paramore.Brighter.AzureServiceBus.Tests.TestDoubles;
 using Paramore.Brighter.MessagingGateway.AzureServiceBus;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.AzureServiceBus.Tests.MessagingGateway;
 
 public class AzureServiceBusRetryPublicationBindingTests
 {
-    [Fact]
+    [Test]
     public async Task When_creating_two_requeue_schedulers_should_bind_each_to_its_own_writer()
     {
         await using var client = new InMemoryRetryServiceBusClient(ServiceBusModelFactory.ServiceBusReceivedMessage());
@@ -52,7 +52,7 @@ public class AzureServiceBusRetryPublicationBindingTests
         await first.RequeueAsync(original, new ChannelName("queue-a"), TimeSpan.Zero);
         await second.RequeueAsync(original, new ChannelName("queue-b"), TimeSpan.Zero);
 
-        Assert.Equal(new[] { "first", "second" }, client.Scheduled.Select(delivery => delivery.Message.Subject));
-        Assert.Equal(new[] { "queue-a", "queue-b" }, client.Scheduled.Select(delivery => delivery.Queue));
+        await Assert.That(client.Scheduled.Select(delivery => delivery.Message.Subject)).IsEquivalentTo(new[] { "first", "second" }, CollectionOrdering.Matching);
+        await Assert.That(client.Scheduled.Select(delivery => delivery.Queue)).IsEquivalentTo(new[] { "queue-a", "queue-b" }, CollectionOrdering.Matching);
     }
 }

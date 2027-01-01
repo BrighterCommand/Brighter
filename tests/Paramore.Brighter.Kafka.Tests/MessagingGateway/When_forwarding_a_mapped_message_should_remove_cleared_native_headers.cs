@@ -30,17 +30,16 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using Paramore.Brighter.MessagingGateway.Kafka;
-using Xunit;
 
 namespace Paramore.Brighter.Kafka.Tests.MessagingGateway;
 
-[Trait("Category", "Kafka")]
-[Collection("Kafka")]
+[Property("Category", "Kafka")]
+[NotInParallel("Kafka")]
 public class KafkaClearedWireMappingTests
 {
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
     public async Task When_forwarding_a_mapped_message_should_remove_cleared_native_headers(bool retainTraceState)
     {
         //Arrange
@@ -74,7 +73,7 @@ public class KafkaClearedWireMappingTests
                 correlationId: "original-order"), new MessageBody("order"));
             await producer.SendAsync(original);
             var received = await channel.ReceiveAsync(TimeSpan.FromSeconds(20));
-            Assert.Equal("original-order", received.Header.CorrelationId.Value);
+            await Assert.That(received.Header.CorrelationId.Value).IsEqualTo("original-order");
             await channel.AcknowledgeAsync(received);
 
             var forward = new Message(new MessageHeader(Id.Random(), topic, MessageType.MT_EVENT,
@@ -88,10 +87,10 @@ public class KafkaClearedWireMappingTests
             await producer.SendAsync(forward);
 
             //Assert
-            Assert.False(aliasPresent);
-            Assert.False(canonicalPresent);
-            Assert.Equal(retainTraceState ? "tenant=green" : null, traceState);
-            Assert.Equal("original-order", forward.Header.Bag["partner-reference"]);
+            await Assert.That(aliasPresent).IsFalse();
+            await Assert.That(canonicalPresent).IsFalse();
+            await Assert.That(traceState).IsEqualTo(retainTraceState ? "tenant=green" : null);
+            await Assert.That(forward.Header.Bag["partner-reference"]).IsEqualTo("original-order");
         }
         finally
         {
@@ -99,10 +98,10 @@ public class KafkaClearedWireMappingTests
         }
     }
 
-    [Theory]
-    [InlineData("handledcount")]
-    [InlineData("X-DELAY")]
-    public void When_binding_a_case_variant_of_a_delivery_header_should_reject_the_configuration(string header)
+    [Test]
+    [Arguments("handledcount")]
+    [Arguments("X-DELAY")]
+    public async Task When_binding_a_case_variant_of_a_delivery_header_should_reject_the_configuration(string header)
     {
         //Arrange
         var publication = new KafkaPublication();
@@ -112,11 +111,11 @@ public class KafkaClearedWireMappingTests
         void ConfigurePublication() => publication.WireMapping = mapping;
 
         //Assert
-        Assert.Throws<ConfigurationException>(ConfigurePublication);
+        await Assert.That(ConfigurePublication).ThrowsExactly<ConfigurationException>();
     }
 
-    [Fact]
-    public void When_bag_and_attribute_bindings_share_a_native_header_should_reject_the_configuration()
+    [Test]
+    public async Task When_bag_and_attribute_bindings_share_a_native_header_should_reject_the_configuration()
     {
         //Arrange
         var provider = new KafkaClassicMessageGatewayProvider();
@@ -130,7 +129,7 @@ public class KafkaClearedWireMappingTests
         void ConfigurePublication() => publication.WireMapping = mapping;
 
         //Assert
-        Assert.Throws<ConfigurationException>(ConfigurePublication);
-        Assert.Throws<ConfigurationException>(() => subscription.WireMapping = mapping);
+        await Assert.That(ConfigurePublication).ThrowsExactly<ConfigurationException>();
+        await Assert.That(() => subscription.WireMapping = mapping).ThrowsExactly<ConfigurationException>();
     }
 }

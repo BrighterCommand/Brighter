@@ -6,10 +6,13 @@
 - `src/Paramore.Brighter.Outbox.*/` - Persistence implementations for outbox pattern
 - `src/Paramore.Brighter.Extensions.*/` - DI container integrations
 - `tests/` - Test suites organized by component
+- Generated tests: the outbox and messaging gateway suites under each test project's `Generated/`
+  folder come from the Liquid templates in `tools/Paramore.Brighter.Test.Generator/`. Never edit
+  them by hand; see [generated_tests.md](generated_tests.md).
 
 ## Testing Framework
 
-- **Test Framework**: xUnit with FakeItEasy for mocking
+- **Test Framework**: TUnit with FakeItEasy for mocking
 - **Test Patterns**: BDD-style naming (`When_X_Then_Y`)
 - **Infrastructure**: Docker Compose for integration tests
 

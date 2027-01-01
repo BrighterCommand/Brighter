@@ -25,14 +25,13 @@ THE SOFTWARE. */
 using System.Net.Mime;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessagingGateway;
 
 public class JsonWireSettlementTests
 {
-    [Fact]
-    public void When_projecting_application_json_should_protect_settlement_and_preserve_business_fields()
+    [Test]
+    public async Task When_projecting_application_json_should_protect_settlement_and_preserve_business_fields()
     {
         //Arrange
         var mapping = new WireMessageMapping().Map(WireField.Subject, WireTarget.Body("metadata", "subject"));
@@ -50,20 +49,20 @@ public class JsonWireSettlementTests
         var bag = payload["$brighter"]!["header"]!["bag"]!.AsObject();
         foreach (var key in localKeys)
         {
-            Assert.False(bag.ContainsKey(key));
-            Assert.Equal("local", source.Header.Bag[key]);
+            await Assert.That(bag.ContainsKey(key)).IsFalse();
+            await Assert.That(source.Header.Bag[key]).IsEqualTo("local");
             bag[key] = "foreign";
         }
 
         var decoded = JsonWireMessage.Read(payload.ToJsonString(), topic, mapping);
-        Assert.Equal("sale", decoded.Header.Subject);
-        Assert.Equal("keep", decoded.Header.Bag["partner"]);
+        await Assert.That(decoded.Header.Subject).IsEqualTo("sale");
+        await Assert.That(decoded.Header.Bag["partner"]).IsEqualTo("keep");
         foreach (var key in localKeys)
-            Assert.False(decoded.Header.Bag.ContainsKey(key));
+            await Assert.That(decoded.Header.Bag.ContainsKey(key)).IsFalse();
     }
 
-    [Fact]
-    public void When_foreign_order_contains_header_and_body_should_retain_application_fields()
+    [Test]
+    public async Task When_foreign_order_contains_header_and_body_should_retain_application_fields()
     {
         //Arrange
         var mapping = new WireMessageMapping().Map(WireField.Subject, WireTarget.Body("metadata", "subject"));
@@ -73,13 +72,13 @@ public class JsonWireSettlementTests
         var decoded = JsonWireMessage.Read(wire, new RoutingKey("orders"), mapping);
 
         //Assert
-        Assert.Equal("sale", decoded.Header.Subject);
+        await Assert.That(decoded.Header.Subject).IsEqualTo("sale");
         using var business = JsonDocument.Parse(decoded.Body.Value);
-        Assert.Equal("business", business.RootElement.GetProperty("header").GetProperty("messageId").GetString());
+        await Assert.That(business.RootElement.GetProperty("header").GetProperty("messageId").GetString()).IsEqualTo("business");
     }
 
-    [Fact]
-    public void When_a_legacy_envelope_has_non_json_content_should_restore_its_other_mappings()
+    [Test]
+    public async Task When_a_legacy_envelope_has_non_json_content_should_restore_its_other_mappings()
     {
         //Arrange
         var mapping = new WireMessageMapping()
@@ -94,27 +93,27 @@ public class JsonWireSettlementTests
         var decoded = JsonWireMessage.Read(JsonWireMessage.Write(source, null), topic, mapping);
 
         //Assert
-        Assert.Equal(source.Id, decoded.Id);
-        Assert.Equal("legacy", decoded.Header.Subject);
-        Assert.Equal("order-42", decoded.Header.CorrelationId.Value);
-        Assert.Equal(source.Body.Value, decoded.Body.Value);
+        await Assert.That(decoded.Id).IsEqualTo(source.Id);
+        await Assert.That(decoded.Header.Subject).IsEqualTo("legacy");
+        await Assert.That(decoded.Header.CorrelationId.Value).IsEqualTo("order-42");
+        await Assert.That(decoded.Body.Value).IsEqualTo(source.Body.Value);
     }
 
-    [Fact]
-    public void When_a_rule_targets_reserved_json_metadata_should_reject_the_plan()
+    [Test]
+    public async Task When_a_rule_targets_reserved_json_metadata_should_reject_the_plan()
     {
         //Arrange
         var mapping = new WireMessageMapping().Map(WireField.Subject, WireTarget.Body("$brighter", "subject"));
 
         //Act
-        var error = Record.Exception(() => JsonWireMessage.Validate(mapping));
+        var error = TestExceptionRecorder.Capture(() => JsonWireMessage.Validate(mapping));
 
         //Assert
-        Assert.IsType<ConfigurationException>(error);
+        await Assert.That(error).IsTypeOf<ConfigurationException>();
     }
 
-    [Fact]
-    public void When_header_and_body_have_different_content_types_should_restore_the_body_metadata()
+    [Test]
+    public async Task When_header_and_body_have_different_content_types_should_restore_the_body_metadata()
     {
         //Arrange
         var mapping = new WireMessageMapping().Map(WireField.Subject, WireTarget.Body("subject"));
@@ -126,7 +125,7 @@ public class JsonWireSettlementTests
         var decoded = JsonWireMessage.Read(JsonWireMessage.Write(source, mapping), topic, mapping);
 
         //Assert
-        Assert.Equal(source.Body.ContentType!.ToString(), decoded.Body.ContentType!.ToString());
-        Assert.Equal(CharacterEncoding.ASCII, decoded.Body.CharacterEncoding);
+        await Assert.That(decoded.Body.ContentType!.ToString()).IsEqualTo(source.Body.ContentType!.ToString());
+        await Assert.That(decoded.Body.CharacterEncoding).IsEqualTo(CharacterEncoding.ASCII);
     }
 }

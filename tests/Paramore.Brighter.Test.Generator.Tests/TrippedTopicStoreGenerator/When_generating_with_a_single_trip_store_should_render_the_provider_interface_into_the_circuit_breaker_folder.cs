@@ -26,7 +26,6 @@ using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Paramore.Brighter.Test.Generator.Configuration;
-using Xunit;
 
 namespace Paramore.Brighter.Test.Generator.Tests.TrippedTopicStoreGenerator;
 
@@ -44,7 +43,7 @@ public class SingleTripStoreProviderInterfaceGenerationTests : IDisposable
         _logger = factory.CreateLogger<Generators.TrippedTopicStoreGenerator>();
     }
 
-    [Fact]
+    [Test]
     public async Task When_generating_with_a_single_trip_store_should_render_the_provider_interface_into_the_circuit_breaker_folder()
     {
         // Arrange
@@ -69,18 +68,18 @@ public class SingleTripStoreProviderInterfaceGenerationTests : IDisposable
         var providerInterface = Path.Combine(
             _testDirectory, "CircuitBreaker", "Generated", "TrippedTopics", "IAmATrippedTopicStoreProvider.cs");
 
-        Assert.True(File.Exists(providerInterface), "a single trip store should render the provider interface");
+        await Assert.That(File.Exists(providerInterface)).IsTrue().Because("a single trip store should render the provider interface");
 
         var rendered = await File.ReadAllTextAsync(providerInterface);
 
-        Assert.Contains("namespace My.Tests.CircuitBreaker.TrippedTopics;", rendered);
-        Assert.Contains("interface IAmATrippedTopicStoreProvider", rendered);
-        Assert.Contains("CreateStoreAsync()", rendered);
-        Assert.Contains("CreateStoreOverTheSameTable()", rendered);
-        Assert.Contains("CreateCountingStoreAsync(TrippedTopicStoreOperationCounter", rendered);
-        Assert.Contains("CountRowsAsync()", rendered);
-        Assert.Contains("PrepareCancellationAsync(TimeSpan holdFor)", rendered);
-        Assert.Contains("DeleteStoreAsync()", rendered);
+        await Assert.That(rendered).Contains("namespace My.Tests.CircuitBreaker.TrippedTopics;");
+        await Assert.That(rendered).Contains("interface IAmATrippedTopicStoreProvider");
+        await Assert.That(rendered).Contains("CreateStoreAsync()");
+        await Assert.That(rendered).Contains("CreateStoreOverTheSameTable()");
+        await Assert.That(rendered).Contains("CreateCountingStoreAsync(TrippedTopicStoreOperationCounter");
+        await Assert.That(rendered).Contains("CountRowsAsync()");
+        await Assert.That(rendered).Contains("PrepareCancellationAsync(TimeSpan holdFor)");
+        await Assert.That(rendered).Contains("DeleteStoreAsync()");
     }
 
     public void Dispose()

@@ -641,7 +641,7 @@ Each store computes the cutoff with the clock it already uses for the minimum ag
 
 A new private `TryExecuteWithResiliencePipeline` holds the sync helper's body unchanged and returns the caught exception, or null. The bool helper becomes a one-line wrapper. The sync outbox-write sites and the `Call` send keep it, and their logs and checks stay as they are. An `async` method cannot have an `out` parameter, so a return value serves both helpers. It also keeps the raise at the site, where the kind and the id are known.
 
-PR #4811 gave the async helper an `OutboxAttempt` result. This change adds the fault to it, so its `Error` is the caller's cancellation or the fault. The async sites raise on `Error` and trip only when the attempt `Failed`, which leaves the caller's cancellation out. The outbox writes keep the attempt's existing checks. So a send the caller cancels raises `SendFailed` for now (D-8 in the requirements of spec 0041), and issue #4885 is to make it raise nothing.
+PR #4811 gave the async helper an `OutboxAttempt` result. This change adds the fault to it, so its `Error` is the caller's cancellation or the fault. The async send sites raise on `Fault` and trip only when the attempt `Failed`, leaving the caller's cancellation out so a send the caller cancels raises no notification (updated per issue #4885). The outbox writes keep the attempt's existing checks.
 
 One case loses a notification. If the logger or `CheckOutstandingMessages` throws inside the helper's catch, the helper throws and the site never runs. That exception reaches the caller as it does today, so the failure is not silent.
 

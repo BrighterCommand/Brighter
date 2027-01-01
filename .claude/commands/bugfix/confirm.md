@@ -10,7 +10,7 @@ Current bug: !`cat bugfixes/.current-bug 2>/dev/null || echo "No active bug"`
 
 ## Your Task
 
-**Workflow**: Issue → Triage → **Confirm (✋ gate)** → Test-first (✋ gate) → Fix → Verify
+**Workflow**: Issue → Triage → **Confirm (✋ gate)** → Test-first and fix (✋ gate) → Verify
 
 This is the step that makes `/bugfix` different from a plain `/tdd:test-first`. **Prove the root-cause
 hypothesis before writing any fix.** A suggested fix — even an agent-authored one — is unverified
@@ -23,6 +23,13 @@ fix only partially addressed).
 it RETURNS its findings as text. The **main agent** writes the findings into `bugfix.md` and owns
 the user-facing **Confirm gate** (`Plan` has no `AskUserQuestion`, so it cannot run the gate). See
 `.claude/commands/bugfix/README.md` → "Sub-agents & model policy".
+
+**The hand-off is required, however small the bug looks.** The user asked for it: the proof comes
+from a reader that did not write the hypothesis and cannot edit code while it looks. So do not
+trace the code to prove or refute the hypothesis yourself before the sub-agent returns; that is
+the work being handed off. A general preference for doing small tasks yourself does not apply
+here. If the `Agent` tool or the `Plan` type is unavailable, say so and ask the user whether to
+go on without it. Never skip it silently.
 
 ### Step 1: Load State
 

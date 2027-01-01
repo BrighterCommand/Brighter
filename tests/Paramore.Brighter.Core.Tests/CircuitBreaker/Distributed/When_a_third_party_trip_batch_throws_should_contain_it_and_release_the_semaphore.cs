@@ -35,7 +35,7 @@ using Paramore.Brighter.Extensions;
 using Polly.Registry;
 using Serilog.Events;
 using Serilog.Sinks.TestCorrelator;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -72,7 +72,7 @@ public class ThirdPartyTripBatchContainmentTests
             timeProvider: clock,
             outboxCircuitBreaker: breaker);
 
-    [Fact]
+    [Test]
     public async Task When_a_third_party_breaker_throws_on_begin_should_trip_directly_warn_and_carry_on()
     {
         using var logs = TestCorrelator.CreateContext();
@@ -91,12 +91,12 @@ public class ThirdPartyTripBatchContainmentTests
         await mediator.ClearOutstandingFromOutboxAsync(10, TimeSpan.Zero, false, context);
 
         // Assert
-        Assert.Equal(1, breaker.DirectTrips);
-        Assert.Contains(TestCorrelator.GetLogEventsFromCurrentContext(), IsTheBreakersFailureWarning);
-        Assert.Equal([invoice.Id], outbox.DispatchedMessages(TimeSpan.Zero, context).Select(m => m.Id).ToArray());
+        await Assert.That(breaker.DirectTrips).IsEqualTo(1);
+        await Assert.That(TestCorrelator.GetLogEventsFromCurrentContext()).Contains(IsTheBreakersFailureWarning);
+        await Assert.That(outbox.DispatchedMessages(TimeSpan.Zero, context).Select(m => m.Id).ToArray()).IsEquivalentTo([invoice.Id], CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_third_party_batch_throws_on_write_should_warn_and_release_the_semaphore()
     {
         using var logs = TestCorrelator.CreateContext();
@@ -118,13 +118,11 @@ public class ThirdPartyTripBatchContainmentTests
         await mediator.ClearOutstandingFromOutboxAsync(10, TimeSpan.Zero, false, context);
 
         // Assert
-        Assert.True(warnedOnFirstSweep);
-        Assert.Equal(
-            new[] { invoice.Id, laterInvoice.Id }.OrderBy(id => id.Value),
-            outbox.DispatchedMessages(TimeSpan.Zero, context).Select(m => m.Id).OrderBy(id => id.Value));
+        await Assert.That(warnedOnFirstSweep).IsTrue();
+        await Assert.That(outbox.DispatchedMessages(TimeSpan.Zero, context).Select(m => m.Id).OrderBy(id => id.Value)).IsEquivalentTo(new[] { invoice.Id, laterInvoice.Id }.OrderBy(id => id.Value), CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_third_party_batch_throws_on_write_after_a_dispatch_failure_should_keep_the_dispatch_exception()
     {
         using var logs = TestCorrelator.CreateContext();
@@ -137,7 +135,7 @@ public class ThirdPartyTripBatchContainmentTests
         await mediator.AddToOutboxAsync(NewMessage(_unregistered), context);
 
         // Act
-        var thrown = await Record.ExceptionAsync(
+        var thrown = await TestExceptionRecorder.CaptureAsync(
             () => mediator.ClearOutstandingFromOutboxAsync(10, TimeSpan.Zero, false, context));
         var invoice = NewMessage(_invoices);
         await mediator.AddToOutboxAsync(invoice, context);
@@ -145,9 +143,9 @@ public class ThirdPartyTripBatchContainmentTests
         await mediator.ClearOutstandingFromOutboxAsync(10, TimeSpan.Zero, false, context);
 
         // Assert
-        Assert.NotNull(thrown);
-        Assert.NotEqual(ThrowingBatchCircuitBreaker.FailureMessage, thrown.Message);
-        Assert.Contains(TestCorrelator.GetLogEventsFromCurrentContext(), IsTheBreakersFailureWarning);
-        Assert.Equal([invoice.Id], outbox.DispatchedMessages(TimeSpan.Zero, context).Select(m => m.Id).ToArray());
+        await Assert.That(thrown).IsNotNull();
+        await Assert.That(thrown.Message).IsNotEqualTo(ThrowingBatchCircuitBreaker.FailureMessage);
+        await Assert.That(TestCorrelator.GetLogEventsFromCurrentContext()).Contains(IsTheBreakersFailureWarning);
+        await Assert.That(outbox.DispatchedMessages(TimeSpan.Zero, context).Select(m => m.Id).ToArray()).IsEquivalentTo([invoice.Id], CollectionOrdering.Matching);
     }
 }

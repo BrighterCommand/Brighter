@@ -28,18 +28,17 @@ using System.Threading;
 using System.Threading.Tasks;
 using Paramore.Brighter.AWS.V4.Tests.Helpers;
 using Paramore.Brighter.MessagingGateway.AWSSQS.V4;
-using Xunit;
 
 namespace Paramore.Brighter.AWS.V4.Tests.MessagingGateway;
 
-[Trait("Category", "AWS")]
+[Property("Category", "AWS")]
 public class SqsWireReaderFailureTests
 {
-    [Theory]
-    [InlineData(true, true)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(false, false)]
+    [Test]
+    [Arguments(true, true)]
+    [Arguments(false, true)]
+    [Arguments(true, false)]
+    [Arguments(false, false)]
     public async Task When_a_wire_reader_fails_should_preserve_the_receipt_for_settlement(bool raw, bool throwInMapper)
     {
         //Arrange
@@ -72,15 +71,15 @@ public class SqsWireReaderFailureTests
             await using var consumer = new SqsMessageConsumerFactory(connection).CreateAsync(subscription);
 
             //Act
-            var failed = Assert.Single(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5), timeout.Token));
+            var failed = await Assert.That(await consumer.ReceiveAsync(TimeSpan.FromSeconds(5), timeout.Token)).HasSingleItem();
 
             //Assert
 #pragma warning disable CS0618 // The legacy message type identifies application messages and pump control signals.
-            Assert.Equal(MessageType.MT_UNACCEPTABLE, failed.Header.MessageType);
+            await Assert.That(failed.Header.MessageType).IsEqualTo(MessageType.MT_UNACCEPTABLE);
 #pragma warning restore CS0618
-            Assert.Equal(sent.MessageId, failed.Id.Value);
-            Assert.Equal("invalid payload", failed.Body.Value);
-            Assert.False(string.IsNullOrEmpty(Assert.IsType<string>(failed.Header.Bag["ReceiptHandle"])));
+            await Assert.That(failed.Id.Value).IsEqualTo(sent.MessageId);
+            await Assert.That(failed.Body.Value).IsEqualTo("invalid payload");
+            await Assert.That(string.IsNullOrEmpty(await Assert.That(failed.Header.Bag["ReceiptHandle"]).IsTypeOf<string>())).IsFalse();
             await consumer.AcknowledgeAsync(failed, timeout.Token);
         }
         finally

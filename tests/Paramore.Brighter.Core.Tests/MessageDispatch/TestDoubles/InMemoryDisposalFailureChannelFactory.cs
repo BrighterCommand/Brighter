@@ -33,7 +33,7 @@ using System.Threading.Tasks;
 namespace Paramore.Brighter.Core.Tests.MessageDispatch.TestDoubles;
 
 internal sealed class InMemoryDisposalFailureChannelFactory(
-    Exception failure, int failingConsumerCount, bool failAcknowledgment) : IAmAChannelFactory
+    Exception failure, int failingConsumerCount, bool crashPump) : IAmAChannelFactory
 {
     private readonly InternalBus _bus = new();
 
@@ -54,7 +54,7 @@ internal sealed class InMemoryDisposalFailureChannelFactory(
     {
         var inner = new InMemoryMessageConsumer(subscription.RoutingKey, _bus, TimeProvider.System);
         var consumer = new InMemoryDisposalFailureConsumer(
-            inner, Consumers.Count < failingConsumerCount ? failure : null, failAcknowledgment);
+            inner, Consumers.Count < failingConsumerCount ? failure : null, crashPump);
         Consumers.Add(consumer);
         return consumer;
     }

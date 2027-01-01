@@ -29,7 +29,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed.TestDoubles;
-using Xunit;
+using TUnit.Assertions.Enums;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -37,7 +37,7 @@ public class DistributedBreakerSynchronousTripTests
 {
     private readonly RoutingKey _orders = new("orders");
 
-    [Fact]
+    [Test]
     public async Task When_a_synchronous_trip_happens_while_the_store_blocks_should_return_at_once_and_list_the_topic()
     {
         // Arrange
@@ -49,11 +49,11 @@ public class DistributedBreakerSynchronousTripTests
         var returned = await Task.WhenAny(trip, Task.Delay(TimeSpan.FromSeconds(1))) == trip;
 
         // Assert
-        Assert.True(returned);
-        Assert.Equal([_orders], breaker.TrippedTopics.ToArray());
+        await Assert.That(returned).IsTrue();
+        await Assert.That(breaker.TrippedTopics.ToArray()).IsEquivalentTo([_orders], CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_synchronous_trip_happens_should_attempt_the_write_off_the_calling_thread()
     {
         // Arrange
@@ -63,15 +63,16 @@ public class DistributedBreakerSynchronousTripTests
 
         // Act
         breaker.TripTopic(_orders);
-        var started = await Task.WhenAny(store.WriteStarted, Task.Delay(TimeSpan.FromSeconds(5))) == store.WriteStarted;
+        // Block rather than await, so this pool thread cannot be reused for the write
+        var started = store.WriteStarted.Wait(TimeSpan.FromSeconds(5));
 
         // Assert
-        Assert.True(started);
-        Assert.NotEqual(callingThreadId, store.WriteThreadId);
+        await Assert.That(started).IsTrue();
+        await Assert.That(store.WriteThreadId).IsNotEqualTo(callingThreadId);
     }
 
-    [Fact]
-    public void When_the_topics_are_listed_should_make_no_store_call()
+    [Test]
+    public async Task When_the_topics_are_listed_should_make_no_store_call()
     {
         // Arrange
         var store = new SignallingTrippedTopicStore(hold: WriteHold.AllWrites);
@@ -81,12 +82,12 @@ public class DistributedBreakerSynchronousTripTests
         var topics = breaker.TrippedTopics.ToArray();
 
         // Assert
-        Assert.Empty(topics);
-        Assert.Equal(0, store.ReadCount);
-        Assert.Empty(store.WrittenTrips);
+        await Assert.That(topics).IsEmpty();
+        await Assert.That(store.ReadCount).IsEqualTo(0);
+        await Assert.That(store.WrittenTrips).IsEmpty();
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_synchronous_trip_happens_should_stamp_with_the_breaker_clock_truncated_to_microseconds()
     {
         // Arrange
@@ -102,11 +103,11 @@ public class DistributedBreakerSynchronousTripTests
 
         // Assert
         var expected = now.AddTicks(-(now.Ticks % 10));
-        Assert.Equal([new TopicTrip(_orders, expected)], store.WrittenTrips);
+        await Assert.That(store.WrittenTrips).IsEquivalentTo([new TopicTrip(_orders, expected)], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void When_the_options_change_after_construction_should_keep_the_original_cooldown_duration()
+    [Test]
+    public async Task When_the_options_change_after_construction_should_keep_the_original_cooldown_duration()
     {
         // Arrange
         var clock = new FakeTimeProvider();
@@ -122,7 +123,7 @@ public class DistributedBreakerSynchronousTripTests
         var listedAtEnd = breaker.TrippedTopics.ToArray();
 
         // Assert
-        Assert.Equal([_orders], listedBeforeEnd);
-        Assert.Empty(listedAtEnd);
+        await Assert.That(listedBeforeEnd).IsEquivalentTo([_orders], CollectionOrdering.Matching);
+        await Assert.That(listedAtEnd).IsEmpty();
     }
 }

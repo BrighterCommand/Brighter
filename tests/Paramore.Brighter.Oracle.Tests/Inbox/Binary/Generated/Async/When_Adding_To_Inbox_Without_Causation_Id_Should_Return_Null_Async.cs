@@ -4,13 +4,12 @@
 
 using System.Threading.Tasks;
 using Paramore.Brighter.Base.Test.Requests;
-using Xunit;
 
 namespace Paramore.Brighter.Oracle.Tests.Inbox.Binary.Async;
 
-[Trait("Category", "Oracle")]
-[Collection("OracleBinaryInbox")]
-public class WhenAddingToInboxWithoutCausationIdShouldReturnNullAsync : IAsyncLifetime
+[Property("Category", "Oracle")]
+[NotInParallel("OracleBinaryInbox")]
+public class WhenAddingToInboxWithoutCausationIdShouldReturnNullAsync
 {
     private readonly OracleBinaryInboxProvider _inboxProvider;
 
@@ -19,14 +18,14 @@ public class WhenAddingToInboxWithoutCausationIdShouldReturnNullAsync : IAsyncLi
         _inboxProvider = new OracleBinaryInboxProvider();
     }
 
-    [Fact]
+    [Test]
     public async Task When_Adding_To_Inbox_Without_Causation_Id_Should_Return_Null_Async()
     {
         // Arrange
         var contextKey = Uuid.NewAsString();
         var command = new MyCommand { Value = Uuid.NewAsString() };
         var inbox = _inboxProvider.CreateInboxAsync();
-        var trackingInbox = Assert.IsAssignableFrom<IAmACausationTrackingInbox>(inbox);
+        var trackingInbox = (IAmACausationTrackingInbox)(await Assert.That(inbox).IsAssignableTo<IAmACausationTrackingInbox>())!;
         var context = new RequestContext();
 
         // Act
@@ -34,14 +33,16 @@ public class WhenAddingToInboxWithoutCausationIdShouldReturnNullAsync : IAsyncLi
         var storedCausationId = await trackingInbox.GetCausationIdAsync(command.Id, contextKey, context);
 
         // Assert
-        Assert.Null(storedCausationId);
+        await Assert.That(storedCausationId).IsNull();
     }
 
+    [Before(HookType.Test)]
     public async Task InitializeAsync()
     {
         await _inboxProvider.CreateStoreAsync();
     }
 
+    [After(HookType.Test)]
     public async Task DisposeAsync()
     {
         await _inboxProvider.DeleteStoreAsync();

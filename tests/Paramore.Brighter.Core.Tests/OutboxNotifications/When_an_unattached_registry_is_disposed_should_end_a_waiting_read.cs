@@ -2,13 +2,12 @@
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class RegistryDisposeTests
 {
-    [Fact]
+    [Test]
     public async Task When_an_unattached_registry_is_disposed_should_end_a_waiting_read()
     {
         //Arrange
@@ -26,13 +25,13 @@ public class RegistryDisposeTests
                 received++;
         });
         await Task.Delay(100);
-        Assert.False(reading.IsCompleted);
+        await Assert.That(reading.IsCompleted).IsFalse();
 
         //Act
         registry.Dispose();
 
         //Assert
         await reading.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal(0, received);
+        await Assert.That(received).IsEqualTo(0);
     }
 }

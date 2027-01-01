@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
@@ -7,7 +7,6 @@ using Paramore.Brighter.Core.Tests.MessageDispatch.TestDoubles;
 using Paramore.Brighter.Testing;
 using Paramore.Brighter.JsonConverters;
 using Paramore.Brighter.ServiceActivator;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
 {
@@ -21,7 +20,6 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
         private readonly IAmAMessagePump _messagePump;
         private readonly ChannelAsync _channel;
         private readonly SpyRequeueCommandProcessor _commandProcessor;
-
         public MessagePumpCommandRequeueCountThresholdTestsAsync()
         {
             _commandProcessor = new SpyRequeueCommandProcessor();
@@ -44,28 +42,22 @@ namespace Paramore.Brighter.Core.Tests.MessageDispatch.Proactor
             );
             _bus.Enqueue(message1);
             _bus.Enqueue(message2);
-            
         }
 
-        [Fact]
+        [Test]
         public async Task When_A_Requeue_Count_Threshold_For_Commands_Has_Been_Reached()
         {
-            var task = Task.Factory.StartNew(() => _messagePump.Run(), TaskCreationOptions.LongRunning);
+            var task = Task.Factory.StartNew(() => _messagePump.Run(), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             await _drain.WhenDrainedAsync(_routingKey, task);
             
             _timeProvider.Advance(TimeSpan.FromSeconds(2)); //This will trigger requeue of not acked/rejected messages
-
             var quitMessage = MessageFactory.CreateQuitMessage(new RoutingKey("MyTopic"));
             _channel.Enqueue(quitMessage);
-
             await Task.WhenAll(task);
-
-            Assert.Equal(CommandType.SendAsync, _commandProcessor.Commands[0]);
-            Assert.Equal(6, _commandProcessor.SendCount);
-
-            Assert.Empty(_bus.Stream(_routingKey));
-            
-            //TODO: How can we observe that the channel has been closed? Observability?
+            await Assert.That(_commandProcessor.Commands[0]).IsEqualTo(CommandType.SendAsync);
+            await Assert.That(_commandProcessor.SendCount).IsEqualTo(6);
+            await Assert.That(_bus.Stream(_routingKey)).IsEmpty();
+        //TODO: How can we observe that the channel has been closed? Observability?
         }
     }
 }

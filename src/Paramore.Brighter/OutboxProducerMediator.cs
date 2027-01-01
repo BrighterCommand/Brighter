@@ -94,7 +94,15 @@ namespace Paramore.Brighter
         private readonly OutboxNotificationRegistry? _notifications;
         private readonly OutboxMaxAges _maxAges;
 
-        private readonly ConcurrentDictionary<string, (OutboxClearSource ClearSource, DateTimeOffset? CreatedAt)> _pendingConfirmations = new();
+        // One entry per send still awaiting its confirmation. The same id can be in flight more than once (two
+        // explicit clears of one message), and a confirmation carries only the id, so each id keeps a queue.
+        private readonly Dictionary<string, Queue<(OutboxClearSource ClearSource, DateTimeOffset? CreatedAt)>> _pendingConfirmations =
+            new(StringComparer.Ordinal);
+
+        // Ids of Calls sent via CallViaExternalBus that are still awaiting their confirmation. A Call
+        // never deposits an outbox row, so its confirmation must not mark the message dispatched.
+        private readonly HashSet<string> _callConfirmations = new(StringComparer.Ordinal);
+        private readonly object _callConfirmationsLock = new();
 
         /// <inheritdoc />
         public IAmAnOutbox? Outbox => (IAmAnOutbox?)_outBox ?? _asyncOutbox;
@@ -374,10 +382,22 @@ namespace Paramore.Brighter
         {
             //We assume that this only occurs over a blocking producer
             var producer = _producerRegistry.LookupSyncBy(outMessage.Header.Topic);
+            // register before sending: the confirmation can arrive before Send returns. The recorded id
+            // tells the confirmation handler this send never had an outbox row to mark dispatched.
+            var confirming = producer is ISupportPublishConfirmation;
+            if (confirming) TrackCallConfirmation(outMessage.Id);
+            try
+            {
                 ExecuteWithResiliencePipeline(
                     () => producer.Send(outMessage),
                     requestContext
                 );
+            }
+            catch
+            {
+                if (confirming) UntrackCallConfirmation(outMessage.Id);
+                throw;
+            }
         }
 
         /// <summary>
@@ -925,6 +945,17 @@ namespace Paramore.Brighter
             if (Interlocked.CompareExchange(ref _outstandingCheckInFlight, 1, 0) != 0)
                 return;
 
+            //Another caller can have queued and finished a whole check between our read of the time of the last check
+            //and our claim. Read it again now that we hold the claim (only the holder writes it): if the check is no
+            //longer due, give the claim back, so we neither queue a second check within the interval nor move the
+            //time of the last check backwards
+            if (now - _lastOutStandingMessageCheckAt < _maxOutStandingCheckInterval)
+            {
+                Interlocked.Exchange(ref _outstandingCheckInFlight, 0);
+                Log.CheckNotReadyToRunYet(s_logger);
+                return;
+            }
+
             //Record the time now, not when the queued check starts, so a burst of posts within the interval
             //queues one check
             _lastOutStandingMessageCheckAt = now;
@@ -1005,6 +1036,16 @@ namespace Paramore.Brighter
                 if (result.Success)
                 {
                     Log.SentMessage(s_logger, result.MessageId.Value);
+                    // A Call sent via CallViaExternalBus has no outbox row: marking it dispatched
+                    // throws on stores that require the row (DynamoDB, Firestore) and turns every
+                    // confirmed Call into a false MarkDispatchedFailed. CallViaExternalBus records
+                    // its ids before the send; skip the mark for those.
+                    if (TryRemoveCallConfirmation(result.MessageId))
+                    {
+                        Log.SkippedMarkDispatchedForCall(s_logger, result.MessageId.Value,
+                            result.Topic?.Value ?? string.Empty);
+                        return;
+                    }
                     if (_asyncOutbox != null)
                     {
                         // Explicitly re-parent the MarkDispatched DB span to the confirmation
@@ -1125,6 +1166,17 @@ namespace Paramore.Brighter
                         if (result.Success)
                         {
                             Log.SentMessage(s_logger, result.MessageId.Value);
+
+                            // A Call sent via CallViaExternalBus has no outbox row: marking it dispatched
+                            // throws on stores that require the row (DynamoDB, Firestore) and turns every
+                            // confirmed Call into a false MarkDispatchedFailed. CallViaExternalBus records
+                            // its ids before the send; skip the mark for those.
+                            if (TryRemoveCallConfirmation(result.MessageId))
+                            {
+                                Log.SkippedMarkDispatchedForCall(s_logger, result.MessageId.Value,
+                                    result.Topic?.Value ?? string.Empty);
+                                return;
+                            }
 
                             if (_outBox != null)
                             {
@@ -1382,8 +1434,8 @@ namespace Paramore.Brighter
                                 )
                                 .ConfigureAwait(continueOnCapturedContext);
 
-                            if (sent.Error is not null)
-                                RaiseBatchSendFailed(producer, batch, sent.Error);
+                            if (sent.Fault is not null)
+                                RaiseBatchSendFailed(producer, batch, sent.Fault);
 
                             if (producer is not ISupportPublishConfirmation && sent.Succeeded)
                             {
@@ -1525,8 +1577,8 @@ namespace Paramore.Brighter
                             )
                             .ConfigureAwait(continueOnCapturedContext);
 
-                        if (sent.Error is not null)
-                            RaiseSendFailed(producer, message, sent.Error);
+                        if (sent.Fault is not null)
+                            RaiseSendFailed(producer, message, sent.Fault);
 
                         if (!sent.Succeeded) UntrackPendingConfirmation(message.Id);
 
@@ -1920,16 +1972,62 @@ namespace Paramore.Brighter
         private void TrackPendingConfirmation(Id messageId, OutboxClearSource clearSource, DateTimeOffset? createdAt)
         {
             if (_outboxMeter is not { Enabled: true }) return;
-            _pendingConfirmations[messageId.Value] = (clearSource, createdAt);
+            lock (_pendingConfirmations)
+            {
+                if (!_pendingConfirmations.TryGetValue(messageId.Value, out var pending))
+                    _pendingConfirmations[messageId.Value] = pending = new();
+                pending.Enqueue((clearSource, createdAt));
+            }
         }
 
         private void UntrackPendingConfirmation(Id messageId)
-            => _pendingConfirmations.TryRemove(messageId.Value, out _);
+            => TryTakePendingConfirmation(messageId, out _);
+
+        private bool TryTakePendingConfirmation(
+            Id messageId, out (OutboxClearSource ClearSource, DateTimeOffset? CreatedAt) entry)
+        {
+            lock (_pendingConfirmations)
+            {
+                if (!_pendingConfirmations.TryGetValue(messageId.Value, out var pending))
+                {
+                    entry = default;
+                    return false;
+                }
+
+                entry = pending.Dequeue();
+                if (pending.Count == 0) _pendingConfirmations.Remove(messageId.Value);
+                return true;
+            }
+        }
 
         private void RecordClearedOnConfirmation(PublishConfirmationResult result, DateTimeOffset dispatchedAt)
         {
-            if (!_pendingConfirmations.TryRemove(result.MessageId.Value, out var pending)) return;
+            if (!TryTakePendingConfirmation(result.MessageId, out var pending)) return;
             RecordCleared(result.Topic ?? RoutingKey.Empty, pending.ClearSource, pending.CreatedAt, dispatchedAt);
+        }
+
+        private void TrackCallConfirmation(Id messageId)
+        {
+            lock (_callConfirmationsLock)
+            {
+                _callConfirmations.Add(messageId.Value);
+            }
+        }
+
+        private bool TryRemoveCallConfirmation(Id messageId)
+        {
+            lock (_callConfirmationsLock)
+            {
+                return _callConfirmations.Remove(messageId.Value);
+            }
+        }
+
+        private void UntrackCallConfirmation(Id messageId)
+        {
+            lock (_callConfirmationsLock)
+            {
+                _callConfirmations.Remove(messageId.Value);
+            }
         }
 
         private void RecordCleared(
@@ -1971,6 +2069,9 @@ namespace Paramore.Brighter
             
             [LoggerMessage(LogLevel.Information, "Sent message: Id:{Id}")]
             public static partial void SentMessage(ILogger logger, string id);
+
+            [LoggerMessage(LogLevel.Debug, "Confirmation for Call Id:{Id} on {Topic}; it has no outbox row, skipping the mark-dispatched write")]
+            public static partial void SkippedMarkDispatchedForCall(ILogger logger, string id, string topic);
 
             [LoggerMessage(LogLevel.Warning, "Publish confirmation failed for message Id:{Id} on topic {Topic}")]
             public static partial void ConfirmationFailed(ILogger logger, string id, string topic);

@@ -29,7 +29,6 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -39,7 +38,7 @@ public class OffsetTicksCooldownTests
     private static readonly TimeSpan s_interval = TimeSpan.FromSeconds(5);
     private static readonly RoutingKey s_orders = new("orders");
 
-    [Fact]
+    [Test]
     public async Task When_three_instances_with_offset_ticks_sweep_should_exclude_the_topic_until_the_cooldown_duration()
     {
         // Arrange
@@ -71,8 +70,11 @@ public class OffsetTicksCooldownTests
         var afterCooldown = await breakers[0].ReadTrippedTopicsAsync();
 
         // Assert
-        Assert.Equal(12, excludedAtEachRead.Count);
-        Assert.All(excludedAtEachRead, Assert.True);
-        Assert.DoesNotContain(s_orders, afterCooldown);
+        await Assert.That(excludedAtEachRead.Count).IsEqualTo(12);
+        foreach (var item in excludedAtEachRead)
+        {
+            await Assert.That(item).IsTrue();
+        }
+        await Assert.That(afterCooldown).DoesNotContain(s_orders);
     }
 }

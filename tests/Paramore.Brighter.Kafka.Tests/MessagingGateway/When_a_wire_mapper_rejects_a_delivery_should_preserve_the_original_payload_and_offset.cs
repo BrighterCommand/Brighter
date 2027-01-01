@@ -28,12 +28,11 @@ THE SOFTWARE. */
 using System;
 using System.Threading.Tasks;
 using Paramore.Brighter.MessagingGateway.Kafka;
-using Xunit;
 
 namespace Paramore.Brighter.Kafka.Tests.MessagingGateway;
 
-[Trait("Category", "Kafka")]
-[Collection("Kafka")]
+[Property("Category", "Kafka")]
+[NotInParallel("Kafka")]
 public class KafkaWireMappingFailureTests
 {
     public enum MappingFailure
@@ -43,10 +42,10 @@ public class KafkaWireMappingFailureTests
         InvalidJsonBody
     }
 
-    [Theory]
-    [InlineData(MappingFailure.CallbackThrows)]
-    [InlineData(MappingFailure.CallbackCancels)]
-    [InlineData(MappingFailure.InvalidJsonBody)]
+    [Test]
+    [Arguments(MappingFailure.CallbackThrows)]
+    [Arguments(MappingFailure.CallbackCancels)]
+    [Arguments(MappingFailure.InvalidJsonBody)]
     public async Task When_a_wire_mapper_rejects_a_delivery_should_preserve_the_original_payload_and_offset(MappingFailure failureMode)
     {
         //Arrange
@@ -75,11 +74,11 @@ public class KafkaWireMappingFailureTests
 
             //Assert
 #pragma warning disable CS0618 // MT_UNACCEPTABLE is the message pump control signal for an unreadable delivery.
-            Assert.Equal(MessageType.MT_UNACCEPTABLE, received.Header.MessageType);
+            await Assert.That(received.Header.MessageType).IsEqualTo(MessageType.MT_UNACCEPTABLE);
 #pragma warning restore CS0618
-            Assert.Equal(sent.Id, received.Id);
-            Assert.Equal("bad", received.Body.Value);
-            Assert.IsType<Confluent.Kafka.TopicPartitionOffset>(received.Header.Bag[HeaderNames.PARTITION_OFFSET]);
+            await Assert.That(received.Id).IsEqualTo(sent.Id);
+            await Assert.That(received.Body.Value).IsEqualTo("bad");
+            await Assert.That(received.Header.Bag[HeaderNames.PARTITION_OFFSET]).IsTypeOf<Confluent.Kafka.TopicPartitionOffset>();
             await channel.AcknowledgeAsync(received);
         }
         finally

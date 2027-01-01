@@ -1,5 +1,5 @@
 ---
-allowed-tools: Bash(dotnet run .claude/commands/spec/resolve_route.cs -- specs/:*), Bash(cat:*), Bash(grep:*), Bash(test:*), Bash(ls:*), Read, Glob
+allowed-tools: Bash(dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/:*), Bash(cat:*), Bash(grep:*), Bash(test:*), Bash(ls:*), Read, Glob
 description: Show all specifications and their status
 ---
 
@@ -13,7 +13,7 @@ Current spec directory: specs/
 
 ### Step 1: Gather Information
 
-Run `dotnet run .claude/commands/spec/resolve_route.cs -- specs/ --all` once. It prints one
+Run `dotnet run .agents/crave/scripts/spec/resolve_route.cs -- specs/ --all` once. It prints one
 `route-current: ` line and then one `route-report: ` line per spec directory. Never read the approval
 marker files yourself, and never fall back to them: the resolver
 is the only source of a spec's flow, steps and next step. Never stop on a spec's `stop` field.
@@ -25,7 +25,7 @@ Apply the `--all` rule:
   `route-current line does not parse`, and print nothing else. Create or modify no file.
   `{command}` is `/spec:status`.
 
-  `{command} could not run the route resolver (.claude/commands/spec/resolve_route.cs): {state}. This is a tooling fault, not a fault in the spec — re-run after restoring the script.`
+  `{command} could not run the route resolver (.agents/crave/scripts/spec/resolve_route.cs): {state}. This is a tooling fault, not a fault in the spec — re-run after restoring the script.`
 
 - Otherwise parse each `route-report: ` line on its own, and match it to its spec directory by
   `spec`. `specs: 0` with no `route-report: ` line is a valid run.

@@ -24,7 +24,6 @@ THE SOFTWARE. */
 using System;
 using System.Threading.Tasks;
 using Paramore.Brighter.CircuitBreaker;
-using Xunit;
 
 namespace Paramore.Brighter.Core.Tests.CircuitBreaker.Distributed;
 
@@ -35,7 +34,7 @@ public class InMemoryTrippedTopicStoreRunOutRowTests
     private static readonly DateTimeOffset s_now = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan s_tripLength = TimeSpan.FromSeconds(50);
 
-    [Fact]
+    [Test]
     public async Task When_a_row_has_run_out_but_is_not_ended_should_not_be_live()
     {
         // Arrange
@@ -48,8 +47,8 @@ public class InMemoryTrippedTopicStoreRunOutRowTests
         var endedAgain = await Store.EndExpiredAsync(new TripWindow(s_now, s_tripLength));
 
         // Assert
-        Assert.Empty(live);
-        Assert.Equal(topic, Assert.Single(ended).Topic);
-        Assert.Empty(endedAgain);
+        await Assert.That(live).IsEmpty();
+        await Assert.That((await Assert.That(ended).HasSingleItem()).Topic).IsEqualTo(topic);
+        await Assert.That(endedAgain).IsEmpty();
     }
 }

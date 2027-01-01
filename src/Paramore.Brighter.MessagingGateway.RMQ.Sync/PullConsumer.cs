@@ -70,6 +70,26 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
             }
         }
 
+        // OnCancel nacks the buffer on another thread. A nack sent after the channel closes makes the broker close the
+        // connection, which other gateways share. In RabbitMQ.Client 6.8.1 BasicCancel can throw NullReferenceException
+        // if the broker already cancelled the consumer; wait for OnCancel either way.
+        internal void stopForDispose(string consumerTag)
+        {
+            Task<bool> cancelled = _cancelled.Task;
+            try
+            {
+                Model.BasicCancel(consumerTag);
+            }
+            catch (NullReferenceException)
+            {
+            }
+
+            if (!cancelled.Wait(Model.ContinuationTimeout))
+            {
+                Log.ReturningBufferedMessagesTimedOut(s_logger);
+            }
+        }
+
         /// <inheritdoc />
         public override void HandleModelShutdown(object model, ShutdownEventArgs reason)
         {
@@ -167,6 +187,9 @@ namespace Paramore.Brighter.MessagingGateway.RMQ.Sync
 
         private static partial class Log
         {
+            [LoggerMessage(LogLevel.Warning, "Timed out waiting for the cancelled consumer to return its buffered messages")]
+            public static partial void ReturningBufferedMessagesTimedOut(ILogger logger);
+
             [LoggerMessage(LogLevel.Warning, "Tried to nack unhandled messages on shutdown but failed for {ErrorMessage}")]
             public static partial void NackUnhandledMessagesOnShutdownFailed(ILogger logger, string errorMessage);
         }

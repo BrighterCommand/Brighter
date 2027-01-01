@@ -1,10 +1,13 @@
-﻿namespace Paramore.Brighter.TickerQ.Tests.TestDoubles;
+using System.Collections.Concurrent;
 
-public class MyEventHandlerAsync(IDictionary<string, string> receivedMessages) : RequestHandlerAsync<MyEvent>
+namespace Paramore.Brighter.TickerQ.Tests.TestDoubles;
+
+public class MyEventHandlerAsync(ConcurrentDictionary<string, string> receivedMessages, ArrivalLog handled) : RequestHandlerAsync<MyEvent>
 {
     public override async Task<MyEvent> HandleAsync(MyEvent command, CancellationToken cancellationToken = default)
     {
-        receivedMessages.Add(nameof(MyEventHandlerAsync), command.Id);
+        receivedMessages[command.Id] = nameof(MyEventHandlerAsync);
+        handled.Record(command.Id);
         return await base.HandleAsync(command, cancellationToken).ConfigureAwait(ContinueOnCapturedContext);
     }
 }

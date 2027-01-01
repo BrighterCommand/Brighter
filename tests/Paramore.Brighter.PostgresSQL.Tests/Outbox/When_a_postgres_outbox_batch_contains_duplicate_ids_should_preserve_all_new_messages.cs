@@ -23,46 +23,45 @@ THE SOFTWARE. */
 
 using System.Threading.Tasks;
 using Paramore.Brighter.Outbox.PostgreSql;
-using Xunit;
 
 namespace Paramore.Brighter.PostgresSQL.Tests.Outbox;
 
-[Trait("Category", "PostgresSql")]
+[Property("Category", "PostgresSql")]
 public class PostgreSqlBulkDuplicatePreservationTests
 {
-    [Theory]
-    [InlineData(false, false, false, false, false)]
-    [InlineData(false, false, false, false, true)]
-    [InlineData(false, false, false, true, false)]
-    [InlineData(false, false, false, true, true)]
-    [InlineData(false, false, true, false, false)]
-    [InlineData(false, false, true, false, true)]
-    [InlineData(false, false, true, true, false)]
-    [InlineData(false, false, true, true, true)]
-    [InlineData(false, true, false, false, false)]
-    [InlineData(false, true, false, false, true)]
-    [InlineData(false, true, false, true, false)]
-    [InlineData(false, true, false, true, true)]
-    [InlineData(false, true, true, false, false)]
-    [InlineData(false, true, true, false, true)]
-    [InlineData(false, true, true, true, false)]
-    [InlineData(false, true, true, true, true)]
-    [InlineData(true, false, false, false, false)]
-    [InlineData(true, false, false, false, true)]
-    [InlineData(true, false, false, true, false)]
-    [InlineData(true, false, false, true, true)]
-    [InlineData(true, false, true, false, false)]
-    [InlineData(true, false, true, false, true)]
-    [InlineData(true, false, true, true, false)]
-    [InlineData(true, false, true, true, true)]
-    [InlineData(true, true, false, false, false)]
-    [InlineData(true, true, false, false, true)]
-    [InlineData(true, true, false, true, false)]
-    [InlineData(true, true, false, true, true)]
-    [InlineData(true, true, true, false, false)]
-    [InlineData(true, true, true, false, true)]
-    [InlineData(true, true, true, true, false)]
-    [InlineData(true, true, true, true, true)]
+    [Test]
+    [Arguments(false, false, false, false, false)]
+    [Arguments(false, false, false, false, true)]
+    [Arguments(false, false, false, true, false)]
+    [Arguments(false, false, false, true, true)]
+    [Arguments(false, false, true, false, false)]
+    [Arguments(false, false, true, false, true)]
+    [Arguments(false, false, true, true, false)]
+    [Arguments(false, false, true, true, true)]
+    [Arguments(false, true, false, false, false)]
+    [Arguments(false, true, false, false, true)]
+    [Arguments(false, true, false, true, false)]
+    [Arguments(false, true, false, true, true)]
+    [Arguments(false, true, true, false, false)]
+    [Arguments(false, true, true, false, true)]
+    [Arguments(false, true, true, true, false)]
+    [Arguments(false, true, true, true, true)]
+    [Arguments(true, false, false, false, false)]
+    [Arguments(true, false, false, false, true)]
+    [Arguments(true, false, false, true, false)]
+    [Arguments(true, false, false, true, true)]
+    [Arguments(true, false, true, false, false)]
+    [Arguments(true, false, true, false, true)]
+    [Arguments(true, false, true, true, false)]
+    [Arguments(true, false, true, true, true)]
+    [Arguments(true, true, false, false, false)]
+    [Arguments(true, true, false, false, true)]
+    [Arguments(true, true, false, true, false)]
+    [Arguments(true, true, false, true, true)]
+    [Arguments(true, true, true, false, false)]
+    [Arguments(true, true, true, false, true)]
+    [Arguments(true, true, true, true, false)]
+    [Arguments(true, true, true, true, true)]
     public async Task When_a_postgres_outbox_batch_contains_duplicate_ids_should_preserve_all_new_messages(
         bool useAsync, bool binaryPayload, bool hasCausation, bool alreadyStored, bool hasDataRef)
     {
@@ -105,22 +104,21 @@ public class PostgreSqlBulkDuplicatePreservationTests
         var storedOriginal = useAsync
             ? await outbox.GetAsync(original.Id, batchContext)
             : outbox.Get(original.Id, batchContext);
-        Assert.Equal(before.Id, storedBefore.Id);
-        Assert.Equal(before.Body.Value, storedBefore.Body.Value);
-        Assert.Equal(after.Id, storedAfter.Id);
-        Assert.Equal(after.Body.Value, storedAfter.Body.Value);
-        Assert.Equal(original.Id, storedOriginal.Id);
-        Assert.Equal(original.Body.Value, storedOriginal.Body.Value);
-        Assert.Equal(hasDataRef ? before.Header.DataRef : null, storedBefore.Header.DataRef);
-        Assert.Null(storedAfter.Header.DataRef);
-        Assert.Equal(hasDataRef ? original.Header.DataRef : null, storedOriginal.Header.DataRef);
-        Assert.Equal(3L, store.Count());
+        await Assert.That(storedBefore.Id).IsEqualTo(before.Id);
+        await Assert.That(storedBefore.Body.Value).IsEqualTo(before.Body.Value);
+        await Assert.That(storedAfter.Id).IsEqualTo(after.Id);
+        await Assert.That(storedAfter.Body.Value).IsEqualTo(after.Body.Value);
+        await Assert.That(storedOriginal.Id).IsEqualTo(original.Id);
+        await Assert.That(storedOriginal.Body.Value).IsEqualTo(original.Body.Value);
+        await Assert.That(storedBefore.Header.DataRef).IsEqualTo(hasDataRef ? before.Header.DataRef : null);
+        await Assert.That(storedAfter.Header.DataRef).IsNull();
+        await Assert.That(storedOriginal.Header.DataRef).IsEqualTo(hasDataRef ? original.Header.DataRef : null);
+        await Assert.That(store.Count()).IsEqualTo(3L);
         if (hasCausation)
         {
-            Assert.Equal("batch-causation", store.ReadCausationId(before.Id));
-            Assert.Equal("batch-causation", store.ReadCausationId(after.Id));
-            Assert.Equal(alreadyStored ? "original-causation" : "batch-causation",
-                store.ReadCausationId(original.Id));
+            await Assert.That(store.ReadCausationId(before.Id)).IsEqualTo("batch-causation");
+            await Assert.That(store.ReadCausationId(after.Id)).IsEqualTo("batch-causation");
+            await Assert.That(store.ReadCausationId(original.Id)).IsEqualTo(alreadyStored ? "original-causation" : "batch-causation");
         }
     }
 }

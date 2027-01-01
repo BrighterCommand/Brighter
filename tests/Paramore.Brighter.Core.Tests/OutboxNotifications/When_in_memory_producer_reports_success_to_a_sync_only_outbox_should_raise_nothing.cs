@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -8,13 +8,14 @@ using Paramore.Brighter.Core.Tests.Archiving.TestDoubles;
 using Paramore.Brighter.Core.Tests.OutboxNotifications.TestDoubles;
 using Paramore.Brighter.Extensions;
 using Polly.Registry;
-using Xunit;
+using TUnit.Assertions.Enums;
+using Paramore.Brighter.Core.Tests.TestDoubles;
 
 namespace Paramore.Brighter.Core.Tests.OutboxNotifications;
 
 public class SyncOnlyOutboxConfirmationNotificationTests
 {
-    [Fact]
+    [Test]
     public async Task When_in_memory_producer_reports_success_to_a_sync_only_outbox_should_raise_nothing()
     {
         //Arrange
@@ -30,7 +31,7 @@ public class SyncOnlyOutboxConfirmationNotificationTests
         var outbox = new SyncOnlyOutboxWrapper(new InMemoryOutbox(timeProvider));
         using var mediator = new OutboxProducerMediator<Message, CommittableTransaction>(
             producerRegistry,
-            new ResiliencePipelineRegistry<string>().AddBrighterDefault(),
+            DefaultResiliencePipelines.SkippingRetryDelays(),
             new MessageMapperRegistry(new SimpleMessageMapperFactory(_ => null!), null),
             new EmptyMessageTransformerFactory(),
             new EmptyMessageTransformerFactoryAsync(),
@@ -46,13 +47,13 @@ public class SyncOnlyOutboxConfirmationNotificationTests
         mediator.AddToOutbox(m1, context);
 
         //Act
-        var exception = Record.Exception(
+        var exception = TestExceptionRecorder.Capture(
             () => mediator.ClearOutbox([m1.Id], context));
         notifications.Dispose();
 
         //Assert
-        Assert.Null(exception);
-        Assert.Equal(["m1"], bus.Stream(orders).Select(m => m.Id.Value));
-        Assert.Empty(await subscriber.ReceivedWhenClosedAsync());
+        await Assert.That(exception).IsNull();
+        await Assert.That(bus.Stream(orders).Select(m => m.Id.Value)).IsEquivalentTo(["m1"], CollectionOrdering.Matching);
+        await Assert.That(await subscriber.ReceivedWhenClosedAsync()).IsEmpty();
     }
 }

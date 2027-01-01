@@ -27,23 +27,24 @@ using System.Threading.Tasks;
 using Grpc.Core;
 using Paramore.Brighter.CircuitBreaker;
 using Paramore.Brighter.Gcp.Tests.TestDoubles;
-using Xunit;
 
 namespace Paramore.Brighter.Gcp.Tests.Firestore.CircuitBreaker;
 
-[Trait("Category", "Firestore")]
-public class FirestoreWriteAbortRetryTests : IAsyncLifetime
+[Property("Category", "Firestore")]
+public class FirestoreWriteAbortRetryTests
 {
     private static readonly DateTimeOffset s_now = new(2026, 10, 31, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan s_tripTime = TimeSpan.FromMinutes(1);
 
     private readonly FirestoreTrippedTopicStoreProvider _provider = new();
 
+    [Before(HookType.Test)]
     public Task InitializeAsync() => Task.CompletedTask;
 
+    [After(HookType.Test)]
     public Task DisposeAsync() => _provider.DeleteStoreAsync();
 
-    [Fact]
+    [Test]
     public async Task When_a_firestore_trip_write_transaction_is_aborted_should_retry_it_once()
     {
         // Arrange
@@ -57,17 +58,17 @@ public class FirestoreWriteAbortRetryTests : IAsyncLifetime
         var written = await store.WriteAsync([new TopicTrip(topic, stamp)]);
 
         // Assert
-        var result = Assert.Single(written);
-        Assert.Equal(topic, result.Topic);
-        Assert.Null(result.PriorTripTime);
-        Assert.Equal(stamp, result.StoredTripTime);
-        Assert.Equal(2, handler.Commits);
-        var live = Assert.Single(await (await _provider.CreateStoreAsync()).ReadLiveAsync(window));
-        Assert.Equal(topic, live.Topic);
-        Assert.Equal(stamp, live.TripTime);
+        var result = await Assert.That(written).HasSingleItem();
+        await Assert.That(result.Topic).IsEqualTo(topic);
+        await Assert.That(result.PriorTripTime).IsNull();
+        await Assert.That(result.StoredTripTime).IsEqualTo(stamp);
+        await Assert.That(handler.Commits).IsEqualTo(2);
+        var live = await Assert.That(await (await _provider.CreateStoreAsync()).ReadLiveAsync(window)).HasSingleItem();
+        await Assert.That(live.Topic).IsEqualTo(topic);
+        await Assert.That(live.TripTime).IsEqualTo(stamp);
     }
 
-    [Fact]
+    [Test]
     public async Task When_a_firestore_trip_write_transaction_is_aborted_twice_should_fail_and_store_nothing()
     {
         // Arrange
@@ -78,11 +79,11 @@ public class FirestoreWriteAbortRetryTests : IAsyncLifetime
         var store = _provider.CreateStoreOver(handler);
 
         // Act
-        var thrown = await Assert.ThrowsAsync<RpcException>(() => store.WriteAsync([new TopicTrip(topic, stamp)]));
+        var thrown = await Assert.That(() => store.WriteAsync([new TopicTrip(topic, stamp)])).ThrowsExactly<RpcException>();
 
         // Assert
-        Assert.Equal(StatusCode.Aborted, thrown.StatusCode);
-        Assert.Equal(2, handler.Commits);
-        Assert.Empty(await (await _provider.CreateStoreAsync()).ReadLiveAsync(window));
+        await Assert.That(thrown.StatusCode).IsEqualTo(StatusCode.Aborted);
+        await Assert.That(handler.Commits).IsEqualTo(2);
+        await Assert.That(await (await _provider.CreateStoreAsync()).ReadLiveAsync(window)).IsEmpty();
     }
 }
