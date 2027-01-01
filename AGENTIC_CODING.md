@@ -31,7 +31,6 @@ We welcome code authored with an agent. **You remain responsible for the code yo
 | `.agent_instructions/` | An agent-oriented version of our contribution guidelines: build, code style, design principles, testing, documentation and dependency management. |
 | `.claude/commands/` | Slash commands that drive our preferred workflows: `/spec:*`, `/bugfix:*`, `/tdd:test-first`, `/refactor:tidy-first`, `/refactor:smells` and `/adr`. See the [commands README](.claude/commands/README.md). |
 | `PROMPT.md` | Not provided: you create it. A gitignored file of session state that lets work continue across agent sessions. See [Working Across Sessions](#working-across-sessions-promptmd). |
-| `.slopwatch/` | Configuration and a legacy baseline for [SlopWatch](https://github.com/Aaronontheweb/dotnet-slopwatch), which we are trialing to catch agents reward-hacking (for example, weakening a test to make it pass). |
 
 Because our instructions live in plain Markdown under `.agent_instructions/`, any agent can use them.
 
