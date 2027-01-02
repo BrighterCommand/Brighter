@@ -79,7 +79,9 @@ public class MessagingGatewayGenerator(
                 configuration,
                 configuration.MessagingGateway,
                 folderName: GetFolderName(configuration.MessagingGateway),
-                modelPrefix: configuration.MessagingGateway.Prefix));
+                modelPrefix: string.IsNullOrEmpty(configuration.MessagingGateway.Prefix)
+                    ? string.Empty
+                    : $".{configuration.MessagingGateway.Prefix}"));
         }
         else if (configuration.MessagingGateways != null)
         {

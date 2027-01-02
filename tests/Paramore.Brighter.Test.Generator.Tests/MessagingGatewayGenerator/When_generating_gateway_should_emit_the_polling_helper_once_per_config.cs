@@ -77,7 +77,7 @@ public class PollingHelperEmissionTests : IDisposable
         await Assert.That(File.Exists(expectedPath)).IsTrue().Because($"Expected ConformancePolling.cs at {expectedPath}");
 
         var content = await File.ReadAllTextAsync(expectedPath);
-        await Assert.That(content).Contains("namespace MyApp.Tests.MessagingGatewayTest;");
+        await Assert.That(content).Contains("namespace MyApp.Tests.MessagingGateway.Test;");
     }
 
     public void Dispose()

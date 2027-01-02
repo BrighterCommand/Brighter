@@ -50,7 +50,9 @@ public class OutboxGenerator(ILogger<OutboxGenerator> logger) : BaseGenerator(lo
                 configuration,
                 configuration.Outbox,
                 folderName: configuration.Outbox.Prefix,
-                modelPrefix: configuration.Outbox.Prefix));
+                modelPrefix: string.IsNullOrEmpty(configuration.Outbox.Prefix)
+                    ? string.Empty
+                    : $".{configuration.Outbox.Prefix}"));
         }
         else if (configuration.Outboxes != null)
         {
