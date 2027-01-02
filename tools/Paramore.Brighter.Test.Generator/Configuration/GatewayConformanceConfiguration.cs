@@ -51,8 +51,7 @@ public class GatewayConformanceConfiguration
     public List<string> AdditionalExpectedSubjects { get; set; } = new();
 
     /// <summary>
-    /// Gets or sets the test category to apply to generated test classes. Unused by the sweep
-    /// guard; present for symmetry with the other configuration sections.
+    /// Gets or sets the test category to apply to the generated conformance sweep test class.
     /// </summary>
     public string? Category { get; set; }
 

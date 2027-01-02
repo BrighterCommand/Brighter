@@ -35,7 +35,8 @@ using TUnit.Assertions;
 
 namespace {{ Namespace }}.MessagingGateway.Generated.Conformance;
 
-public class GatewayChannelFactoryDeclarationTests
+{% if Category != null %}{% assign trimmedCategory = Category | strip %}{% if trimmedCategory != "" %}[Property("Category", "{{ trimmedCategory }}")]
+{% endif %}{% endif %}public class GatewayChannelFactoryDeclarationTests
 {
     [Test]
     public async Task When_sweeping_the_gateway_assembly_should_find_no_invalid_channel_factory_declaration()
