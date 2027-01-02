@@ -103,12 +103,24 @@ public sealed class TrippedTopicStoreAudit
     }
 
     /// <summary>
+    /// Audits <paramref name="outboxDirectories"/> against <paramref name="configurations"/>,
+    /// extracting each configuration's store types with the same precedence as
+    /// <see cref="Generators.TrippedTopicStoreGenerator"/>.
+    /// </summary>
+    /// <param name="outboxDirectories">The outbox directory names to audit.</param>
+    /// <param name="configurations">The loaded test configurations to audit.</param>
+    /// <returns>The audit.</returns>
+    public static TrippedTopicStoreAudit Of(
+        IEnumerable<string> outboxDirectories, IEnumerable<TestConfiguration> configurations) =>
+        Of(outboxDirectories, configurations.SelectMany(StoreTypesOf));
+
+    /// <summary>
     /// Audits every outbox under <c>src/</c> against every project's <c>test-configuration.json</c>
     /// under <paramref name="testsRoot"/>.
     /// </summary>
     /// <remarks>
-    /// Only turns the repository tree into the names <see cref="Of"/> takes, reading each
-    /// configuration through the generator's <see cref="TestConfigurationLoader"/>.
+    /// Only turns the repository tree into the names <see cref="Of(IEnumerable{string}, IEnumerable{string})"/> takes,
+    /// reading each configuration through the generator's <see cref="TestConfigurationLoader"/>.
     /// </remarks>
     /// <param name="testsRoot">
     /// The repository's <c>tests</c> folder - see <see cref="GeneratedTreeAudit.LocateTestsRoot"/>.
@@ -118,21 +130,23 @@ public sealed class TrippedTopicStoreAudit
     {
         var outboxDirectories = AuditSupport.SourceDirectoryNames(testsRoot, "Paramore.Brighter.Outbox.*");
 
-        var configuredStoreTypes = AuditSupport.LoadEveryTestConfiguration(testsRoot).SelectMany(StoreTypesOf);
-
-        return Of(outboxDirectories, configuredStoreTypes);
+        return Of(outboxDirectories, AuditSupport.LoadEveryTestConfiguration(testsRoot));
     }
 
-    private static IEnumerable<string> StoreTypesOf(TestConfiguration configuration)
+    internal static IEnumerable<string> StoreTypesOf(TestConfiguration configuration)
     {
         if (configuration.TrippedTopicStore != null)
         {
             yield return configuration.TrippedTopicStore.StoreType;
+            yield break;
         }
 
-        foreach (var store in configuration.TrippedTopicStores?.Values ?? Enumerable.Empty<TrippedTopicStoreConfiguration>())
+        if (configuration.TrippedTopicStores != null)
         {
-            yield return store.StoreType;
+            foreach (var store in configuration.TrippedTopicStores.Values)
+            {
+                yield return store.StoreType;
+            }
         }
     }
 }
