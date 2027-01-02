@@ -74,7 +74,7 @@ public class WhenGeneratingGatewayShouldEmitRejectionMetadataKeysOncePerConfig :
         await Assert.That(rejectionReasonPos < rejectionMessagePos).IsTrue().Because("RejectionReason must precede RejectionMessage");
         await Assert.That(rejectionMessagePos < rejectionTimestampPos).IsTrue().Because("RejectionMessage must precede RejectionTimestamp");
 
-        await Assert.That(content).Contains("namespace MyApp.Tests.MessagingGatewayTest;");
+        await Assert.That(content).Contains("namespace MyApp.Tests.MessagingGateway.Test;");
     }
 
     [Test]

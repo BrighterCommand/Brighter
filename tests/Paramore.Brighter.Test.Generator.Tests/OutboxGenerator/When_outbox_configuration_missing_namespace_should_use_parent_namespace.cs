@@ -44,7 +44,7 @@ public class WhenOutboxConfigurationMissingNamespaceShouldUseParentNamespace : I
         // Assert
         var generated = ReadGeneratedSyncStoredMessageTest();
         // The whole line: a prefix such as "namespace MyApp.Tests.Outbox" would also match MyApp.Tests.OutboxAnythingElse
-        await Assert.That(generated).Contains("namespace MyApp.Tests.OutboxSqlServer.Sync;");
+        await Assert.That(generated).Contains("namespace MyApp.Tests.Outbox.SqlServer.Sync;");
     }
 
     // The generator does not write per-render values back onto the configuration, so assert on a
